@@ -488,7 +488,8 @@ describe('runAgentTask — fix-comments', () => {
         prNumber: 306,
         headRef: 'ronin/228/slice-1',
         threads: [{ commentId: 55, threadId: 'PRRT_5' }],
-        allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'pr.update-body', 'git.push', 'services.up', 'services.run', 'result.report'],
+        newIssues: { max: 3, fromIssue: 228 },
+        allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'pr.update-body', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
       }),
     }));
     expect(runClaudeHeadless.mock.calls[0][3].pluginDir).toMatch(/\/plugin$/);
@@ -554,7 +555,8 @@ describe('runAgentTask — thread-reply-external', () => {
         headRef: 'feat/z',
         threads: [],
         triggers: [{ id: 30, kind: 'review' }],
-        allowed: ['pr.reply', 'pr.comment', 'git.push', 'services.up', 'services.run', 'result.report'],
+        newIssues: { max: 3 },
+        allowed: ['pr.reply', 'pr.comment', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
       }),
     }));
     const prompt = runClaudeHeadless.mock.calls[0][1] as string;
@@ -582,7 +584,8 @@ describe('runAgentTask — review-request', () => {
       scope: expect.objectContaining({
         threads: [],
         triggers: [{ id: 1, kind: 'issue' }],
-        allowed: ['pr.reply', 'pr.comment', 'pr.update-body', 'git.push', 'services.up', 'services.run', 'result.report'],
+        newIssues: { max: 3, fromIssue: 228 },
+        allowed: ['pr.reply', 'pr.comment', 'pr.update-body', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
       }),
     }));
     const prompt = runClaudeHeadless.mock.calls[0][1] as string;
@@ -630,8 +633,9 @@ describe('runAgentTask — fix-comments-external', () => {
         headRef: 'feat/cambio-cliente-pedido-creado',
         startSha: 'start-sha',
         threads: [{ commentId: 55, threadId: 'PRRT_5' }],
+        newIssues: { max: 3 },
         triggers: [{ id: 9, kind: 'issue' }],
-        allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'git.push', 'services.up', 'services.run', 'result.report'],
+        allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
       },
     }));
     const opts = runClaudeHeadless.mock.calls[0][3];
@@ -739,6 +743,43 @@ describe('runAgentTask — fix-review', () => {
     expect(prompt).toContain('gh pr view 229 --comments');
     expect(prompt).toContain('deja un solo pr.comment que resuma la tanda');
     expect(prompt).toContain('primer comentario 77');
+  });
+});
+
+describe('runAgentTask — new issues asked for on a PR (#458)', () => {
+  const scopeOf = () => (startActionsServer.mock.calls.at(-1)![0] as { scope: { allowed: string[]; newIssues?: unknown; triggers: unknown[] } }).scope;
+  const general = { id: 1, kind: 'issue' as const, body: '@ronin-agent abrí un issue con esto', reactionsEyes: 0, authorLogin: 'someone' };
+  const inline = { ...general, id: 2, kind: 'review' as const, thread: { path: 'src/a.ts', line: 3, diffHunk: '@@', comments: [] } };
+  const tablero = { ...general, id: 3, kind: 'command' as const };
+
+  it('may open them from a general comment, a line comment or the tablero, on ronin’s PR or a person’s', async () => {
+    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'REVIEW_REQUIRED' });
+    for (const mention of [general, inline, tablero]) {
+      await runAgentTask({ type: 'review-request', issueNumber: 228, prNumber: 229, mentions: [mention] });
+      expect(scopeOf().allowed, mention.kind).toContain('issue.create');
+      expect(scopeOf().newIssues).toEqual({ max: 3, fromIssue: 228 });
+      expect(scopeOf().triggers).toEqual([{ id: mention.id, kind: mention.kind }]);
+    }
+    await runAgentTask({ type: 'fix-comments', issueNumber: 228, prNumber: 229, trigger: [general], openThreads: [] });
+    expect(scopeOf().newIssues).toEqual({ max: 3, fromIssue: 228 });
+    await runAgentTask({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [inline] });
+    expect(scopeOf().newIssues).toEqual({ max: 3 });
+    await runAgentTask({ type: 'fix-comments-external', prNumber: 305, headRefName: 'someone-else/x', trigger: [tablero], openThreads: [] });
+    expect(scopeOf().newIssues).toEqual({ max: 3 });
+  });
+
+  it('never where nobody asked: a review’s changes, the internal review’s fixes', async () => {
+    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'CHANGES_REQUESTED' });
+    await runAgentTask({ type: 'fix-review', issueNumber: 228, prNumber: 229, openThreads: [] });
+    expect(scopeOf().allowed).not.toContain('issue.create');
+    await runAgentTask({ type: 'fix-internal-review', issueNumber: 228, prNumber: 229, findings: [] });
+    expect(scopeOf().allowed).not.toContain('issue.create');
+    expect(scopeOf().newIssues).toBeUndefined();
+  });
+
+  it('the skills that answer send a request for one to the open-issue skill', () => {
+    for (const skill of ['answer-mentions', 'address-comments']) expect(readFileSync(`plugin/skills/${skill}/SKILL.md`, 'utf8'), skill).toContain('ronin:open-issue');
+    expect(readFileSync('plugin/skills/open-issue/SKILL.md', 'utf8')).toContain('ronin-act issue.create');
   });
 });
 

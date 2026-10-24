@@ -41,6 +41,10 @@ export interface RunScope {
   // The issue a run may comment on or edit (issue.comment,
   // issue.update-body): its whole body, or only what it adds at the end.
   issue?: { number: number; body?: 'replace' | 'append' };
+  // New issues a person asked for in the run's mentions or comments
+  // (#458): how many at most, and the issue the PR is for, whose Linear
+  // project they get.
+  newIssues?: { max: number; fromIssue?: number };
   threads: ScopeThread[];
   // The comments that asked for the run: a review comment is answered in
   // its thread (pr.reply), a general one or a review's own text with
@@ -107,6 +111,15 @@ export const ACTIONS = {
   'issue.update-body': {
     summary: 'Cambia la descripción del issue de esta corrida: la reemplaza entera o le agrega texto al final, según lo que la corrida permita.',
     input: z.object({ body: z.string().trim().min(1).max(60_000).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' }).describe('La descripción entera, o lo que se agrega al final') }),
+  },
+  'issue.create': {
+    summary: 'Abre un issue nuevo que una persona pidió en una mención o un comentario de esta corrida. ronin le agrega al final de qué PR y de qué comentario salió.',
+    input: z.object({
+      title: z.string().trim().min(1).max(256).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }).describe('El título del issue'),
+      body: z.string().trim().min(1).max(60_000).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' }).describe('La descripción, en Markdown'),
+      fromCommentId: commentId.optional().describe('El id del comentario que lo pidió; si la corrida atiende uno solo, no hace falta'),
+      assignRonin: z.boolean().default(false).describe('Asignarlo a ronin, que empieza a trabajarlo: solo si el pedido lo dice explícitamente'),
+    }),
   },
   'git.push': {
     summary: 'Sube el checkout a la rama de la corrida, sin cambios sin commitear. Según la corrida: un amend del commit con el que empezaste, tu propia rama sobre su base, o commits nuevos encima del que empezaste.',
@@ -242,6 +255,12 @@ export async function validateAction(
     }
   }
   if ((action.name === 'issue.comment' || action.name === 'issue.update-body') && !scope.issue) throw new ActionRefused('esta corrida no tiene un issue');
+  if (action.name === 'issue.create') {
+    if (!scope.newIssues) throw new ActionRefused('esta corrida no abre issues');
+    const from = action.input.fromCommentId;
+    if (from !== undefined && !scope.triggers.some((t) => t.id === from)) throw new ActionRefused(`el comentario ${from} no es de los que pidieron esta corrida`);
+    if (from === undefined && scope.triggers.length > 1) throw new ActionRefused(`di con fromCommentId qué comentario lo pidió: ${scope.triggers.map((t) => t.id).join(', ')}`);
+  }
   if (action.name === 'issue.update-body' && !scope.issue?.body) throw new ActionRefused('esta corrida no puede cambiar la descripción del issue');
   return action;
 }

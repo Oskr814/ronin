@@ -13,6 +13,17 @@ const scope: RunScope = {
 const refusal = (p: Promise<unknown>) => p.then(() => 'aceptada', (e) => (e instanceof ActionRefused ? e.message : `otro error: ${e}`));
 
 describe('validateAction', () => {
+  it('opens an issue only in a run a person asked it in, said which comment asked for it (#458)', async () => {
+    const asked: RunScope = { ...scope, newIssues: { max: 3 }, allowed: ['issue.create'] };
+    const issue = { title: 'Backoffice: un componente para los roles', body: 'Contexto…' };
+    expect(await validateAction(asked, 'issue.create', { ...issue, fromCommentId: 300 })).toEqual({ name: 'issue.create', input: { ...issue, fromCommentId: 300, assignRonin: false } });
+    expect(await refusal(validateAction(asked, 'issue.create', issue))).toContain('di con fromCommentId');
+    expect(await refusal(validateAction({ ...asked, triggers: [{ id: 300, kind: 'review' }] }, 'issue.create', issue))).toBe('aceptada');
+    expect(await refusal(validateAction(asked, 'issue.create', { ...issue, fromCommentId: 999 }))).toContain('no es de los que pidieron');
+    expect(await refusal(validateAction(asked, 'issue.create', { ...issue, fromCommentId: 300, body: 'Que lo vea @alguien' }))).toContain('@');
+    expect(await refusal(validateAction({ ...asked, newIssues: undefined }, 'issue.create', { ...issue, fromCommentId: 300 }))).toContain('no abre issues');
+  });
+
   it('accepts a reply to a listed thread or to a review trigger', async () => {
     expect(await validateAction(scope, 'pr.reply', { commentId: 100, body: 'Listo, lo cambié.' })).toEqual({ name: 'pr.reply', input: { commentId: 100, body: 'Listo, lo cambié.' } });
     expect(await refusal(validateAction(scope, 'pr.reply', { commentId: 300, body: 'Hecho.' }))).toBe('aceptada');

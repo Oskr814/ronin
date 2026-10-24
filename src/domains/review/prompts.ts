@@ -130,6 +130,11 @@ function selfReviewLine(selfReview: boolean): string {
 // (tick.ts) until they approve.
 const selfReviewsOwnPr = (pr: Pick<PullRequestStatus, 'reviewDecision'>) => pr.reviewDecision === 'CHANGES_REQUESTED';
 
+// How many issues one run may open (#458): a mention asks for one or two;
+// more is the agent getting carried away.
+export const NEW_ISSUES_MAX = 3;
+const newIssuesScope = (asked: { fromIssue?: number } | undefined) => (asked ? { newIssues: { max: NEW_ISSUES_MAX, ...asked } } : {});
+
 async function addressComments(task: {
   prNumber: number;
   headRefName: string;
@@ -140,6 +145,9 @@ async function addressComments(task: {
   rules: string[];
   allowUpdateBody: boolean;
   selfReview: boolean;
+  // A person may ask in them for new issues (#458): issue.create, with the
+  // issue the PR is for, if any.
+  newIssues?: { fromIssue?: number };
 }): Promise<PreparedTask> {
   const criteria = await loadReviewCriteria();
   const triggerList = task.trigger
@@ -156,10 +164,12 @@ async function addressComments(task: {
       prNumber: task.prNumber,
       headRef: task.headRefName,
       threads: threads.map((t) => ({ commentId: t.commentId!, threadId: t.id })),
+      ...newIssuesScope(task.newIssues),
       triggers: task.trigger.map((m) => ({ id: m.id, kind: m.kind })),
       allowed: [
         'pr.reply', 'pr.comment', 'pr.resolve-thread',
         ...(task.allowUpdateBody ? ['pr.update-body' as const] : []),
+        ...(task.newIssues ? ['issue.create' as const] : []),
         'git.push', 'services.up', 'services.run', 'result.report',
       ],
     },
@@ -187,6 +197,9 @@ async function answerMentions(task: {
   rules: string[];
   allowUpdateBody: boolean;
   selfReview: boolean;
+  // A person may ask in them for new issues (#458): issue.create, with the
+  // issue the PR is for, if any.
+  newIssues?: { fromIssue?: number };
 }): Promise<PreparedTask> {
   const criteria = await loadReviewCriteria();
   const mentionList = task.mentions
@@ -199,10 +212,12 @@ async function answerMentions(task: {
       prNumber: task.prNumber,
       headRef: task.headRefName,
       threads: [],
+      ...newIssuesScope(task.newIssues),
       triggers: task.mentions.map((m) => ({ id: m.id, kind: m.kind })),
       allowed: [
         'pr.reply', 'pr.comment',
         ...(task.allowUpdateBody ? ['pr.update-body' as const] : []),
+        ...(task.newIssues ? ['issue.create' as const] : []),
         'git.push', 'services.up', 'services.run', 'result.report',
       ],
     },
@@ -282,6 +297,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         ],
         allowUpdateBody: true,
         selfReview: selfReviewsOwnPr(pr),
+        newIssues: { fromIssue: task.issueNumber },
       });
     }
 
@@ -298,6 +314,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         ],
         allowUpdateBody: true,
         selfReview: selfReviewsOwnPr(pr),
+        newIssues: { fromIssue: task.issueNumber },
       });
     }
 
@@ -310,6 +327,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         allowUpdateBody: false,
         // Not ronin's PR: no internal review goes over it.
         selfReview: true,
+        newIssues: {},
       });
 
     case 'thread-reply-external':
@@ -321,6 +339,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         rules: ['No toques las etiquetas ni la descripción del PR: no es tu papel aquí.'],
         allowUpdateBody: false,
         selfReview: true,
+        newIssues: {},
       });
 
     case 'external-review':

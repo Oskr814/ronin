@@ -1,10 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
-import { addIssueAssignees, createPullRequest, getIssueBody, getPullRequestStatus, postIssueComment, replyToComment, resolveReviewThread, setIssueBody, setPullRequestBody } from '../github/github.js';
+import { addIssueAssignees, createIssue, createPullRequest, getIssueBody, getPullRequestStatus, postIssueComment, replyToComment, resolveReviewThread, setIssueBody, setPullRequestBody, type CommentKind } from '../github/github.js';
 import { closingRefs, HELP_FOOTER_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
+import { activeRepo } from '../agents/repo-context.js';
+import { config } from '../config/config.js';
+import { queueLinearAssignment } from '../linear/linear-assign.js';
+import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
 
 // What each action does, once catalog.ts accepted it: as ronin, with its
@@ -137,6 +141,21 @@ export function bodyKeepsWhatItMust(current: string, next: string): string | nul
   return null;
 }
 
+// Where on GitHub the comment that asked for something is; a request from
+// the tablero (#446) isn't there.
+function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }): string | null {
+  const pr = `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
+  switch (comment.kind) {
+    case 'issue': return `${pr}#issuecomment-${comment.id}`;
+    case 'review': return `${pr}#discussion_r${comment.id}`;
+    case 'review-body': return `${pr}#pullrequestreview-${comment.id}`;
+    case 'command': return null;
+  }
+}
+
+// The issues each run opened (issue.create), against its limit.
+const opened = new WeakMap<RunScope, number>();
+
 export async function executeAction(scope: RunScope, checkout: RunCheckout, action: ValidAction, { services, app, knowledge }: RunTools = {}): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -188,6 +207,23 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
       const next = issue.body === 'append' ? `${(await getIssueBody(issue.number)).trimEnd()}\n\n${action.input.body}` : action.input.body;
       await setIssueBody(issue.number, next);
       return {};
+    }
+    case 'issue.create': {
+      const limit = scope.newIssues!;
+      const count = opened.get(scope) ?? 0;
+      if (count >= limit.max) throw new ActionRefused(`esta corrida ya abrió ${count} issue(s), el máximo: deja el resto redactado en tu respuesta`);
+      const pr = prNumberOf(scope);
+      const asked = action.input.fromCommentId !== undefined ? scope.triggers.find((t) => t.id === action.input.fromCommentId) : scope.triggers[0];
+      const url = asked ? commentUrl(pr, asked) : null;
+      // Where it came from, written by ronin: the agent can't leave it out.
+      const footer = `---\nSurgió en #${pr}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
+      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, [], action.input.assignRonin ? [config.githubLogin] : []);
+      opened.set(scope, count + 1);
+      if (limit.fromIssue !== undefined) {
+        await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue })
+          .catch((error) => log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error));
+      }
+      return { number: issue.number, url: issue.url };
     }
     case 'git.push': {
       const sha = await takeHead(scope, checkout);
