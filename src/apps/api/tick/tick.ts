@@ -785,6 +785,10 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
 // Same isolation rationale: a failure here must never reach tick()'s outer
 // catch, and must never block review of any other candidate this tick.
 export async function processTrustedFixCandidate(candidate: TrustedFixCandidate): Promise<void> {
+  // One asked from the tablero (#446) is taken here: another process may have it.
+  const trigger = await claimTableroMentions(candidate.trigger);
+  if (!trigger.length) return;
+  candidate = { ...candidate, trigger };
   try {
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está resolviendo comentarios…', { context: 'ronin/fix-comments' });
     await runAgentTask(reviewTask({
@@ -799,9 +803,10 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
     // loop: not being marked done is what makes
     // findTrustedFixCommentsCommand treat this comment as unprocessed and
     // retry it on the next tick.
-    for (const m of candidate.trigger) await markProcessed(m);
+    for (const m of candidate.trigger) await (isTableroMention(m) ? settleTableroMention(m) : markProcessed(m));
   } catch (error) {
     await setReviewStatus(candidate.prNumber, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
+    for (const m of candidate.trigger.filter(isTableroMention)) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     log.error(`fix-comments-external failed for PR #${candidate.prNumber}`, error);
   }
 }

@@ -1122,6 +1122,12 @@ describe('processTrustedFixCandidate', () => {
     expect(addReaction).not.toHaveBeenCalled();
   });
 
+  it("leaves alone a request from the tablero it couldn't take: another process has it", async () => {
+    const asked = { id: 31, kind: 'command' as const, body: 'Agregá un test', reactionsEyes: 0, authorLogin: 'ana-dev' };
+    await processTrustedFixCandidate({ ...candidate, trigger: [asked] });
+    expect(runAgentTask).not.toHaveBeenCalled();
+  });
+
   it('swallows the error instead of propagating it', async () => {
     runAgentTask.mockRejectedValue(new Error('boom'));
 
@@ -1222,7 +1228,7 @@ describe('runExternalReviews', () => {
     const review = (prNumber: number) => ({ prNumber, headRefName: 'x', headSha: `sha${prNumber}`, baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true });
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [review(305), review(306)],
-      trustedFixCandidates: [{ prNumber: 599, headRefName: 'feat/y', trigger: [], openThreads: [] }],
+      trustedFixCandidates: [{ prNumber: 599, headRefName: 'feat/y', trigger: [{ id: 9, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }], openThreads: [] }],
       threadMentionCandidates: [],
     });
     let reviewsInFlight = 0;

@@ -43,6 +43,12 @@ vi.mock('../commands/mentions.js', async (importOriginal) => {
   };
 });
 
+const refuseTableroMention = vi.fn();
+vi.mock('@platform/commands/mentions.js', () => ({
+  isTableroMention: (m: { kind: string }) => m.kind === 'command',
+  refuseTableroMention: (...args: unknown[]) => refuseTableroMention(...args),
+}));
+
 import { findPrsNeedingReview } from './external.js';
 
 function extPr(overrides: Partial<{ number: number; headRefName: string; headRefOid: string; baseRefName: string; isCrossRepository: boolean }> = {}) {
@@ -60,6 +66,7 @@ beforeEach(() => {
   getLastReviewedSha.mockReset().mockResolvedValue(undefined);
   pruneLastReviewedSha.mockReset().mockResolvedValue(undefined);
   findUnprocessedMentions.mockReset().mockResolvedValue([]);
+  refuseTableroMention.mockReset().mockResolvedValue(undefined);
 });
 
 describe('findPrsNeedingReview — reviewCandidates (read-only path, unchanged behavior)', () => {
@@ -336,5 +343,32 @@ describe('findPrsNeedingReview — threadMentionCandidates', () => {
     const { threadMentionCandidates } = await findPrsNeedingReview();
 
     expect(threadMentionCandidates).toEqual([]);
+  });
+});
+
+describe('findPrsNeedingReview — an adjustment asked from the tablero (#446)', () => {
+  const asked = { id: 31, kind: 'command' as const, body: 'Agregá un test para el total en cero', reactionsEyes: 0, authorLogin: 'ana-dev' };
+
+  it('is a trusted fix on a PR a person opened: ronin pushes it to that branch', async () => {
+    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
+    findUnprocessedMentions.mockResolvedValue([asked]);
+
+    const { trustedFixCandidates, reviewCandidates } = await findPrsNeedingReview();
+
+    expect(trustedFixCandidates).toEqual([{ prNumber: 10, headRefName: 'feature/x', trigger: [asked], openThreads: [] }]);
+    expect(reviewCandidates).toEqual([]);
+    expect(refuseTableroMention).not.toHaveBeenCalled();
+  });
+
+  it("is refused on a fork, whose branch ronin can't push to, and doesn't start a review", async () => {
+    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: true })]);
+    getLastReviewedSha.mockResolvedValue('sha-a');
+    findUnprocessedMentions.mockResolvedValue([asked]);
+
+    const { trustedFixCandidates, reviewCandidates } = await findPrsNeedingReview();
+
+    expect(refuseTableroMention).toHaveBeenCalledWith(asked, expect.stringContaining('fork'));
+    expect(trustedFixCandidates).toEqual([]);
+    expect(reviewCandidates).toEqual([]);
   });
 });

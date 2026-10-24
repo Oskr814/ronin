@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 // A person's PR, without an issue, on its Archivos tab; carla-dev looks.
-const PR = detail({ ref: { kind: 'pr', number: 50 }, issue: undefined, pr: doc({ number: 50, title: 'Ordenar la lista', author: 'beto-dev', url: 'https://github.com/acme/tienda/pull/50', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'orden', isDraft: false, reviewDecision: '', decisions: [] }) });
+const PR = detail({ ref: { kind: 'pr', number: 50 }, issue: undefined, pr: doc({ number: 50, title: 'Ordenar la lista', author: 'beto-dev', url: 'https://github.com/acme/tienda/pull/50', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'orden', isDraft: true, reviewDecision: '', decisions: [] }) });
 const person = () => itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: PR, doc: 'files', me: 'carla-dev' });
 let shown: ReturnType<typeof person>;
 function show(read: ReturnType<typeof person>) {

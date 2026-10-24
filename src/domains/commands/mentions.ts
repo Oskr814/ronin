@@ -138,8 +138,10 @@ export async function findTrustedFixCommentsCommand(prNumber: number): Promise<C
 // The filter half of findTrustedFixCommentsCommand, for a caller that
 // already has the PR's unprocessed mentions and needs them for something
 // else too (findPrsNeedingReview) — saves listing them twice.
+// What's asked from the tablero (#446, kind "command") is one too: who asks
+// there has the tablero's own permissions.
 export function trustedFixCommands(unprocessed: Comment[]): Comment[] {
-  return unprocessed.filter((c) => isFixCommentsCommand(c.body) && c.authorLogin !== '');
+  return unprocessed.filter((c) => c.kind === 'command' || (isFixCommentsCommand(c.body) && c.authorLogin !== ''));
 }
 
 // Mentions left inside a review thread (an inline comment or a reply to

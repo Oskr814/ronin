@@ -55,30 +55,35 @@ function textOf(body: Record<string, unknown>): string {
 // A spec ronin wrote (/spec): its branch is ronin/<issue>/spec.
 export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => /^ronin\/\d+\/spec$/.test(pr.headRefName ?? '');
 
-// Whether a PR's page offers the decisions: ronin's, open, and not a draft —
+// Whether a PR's page offers the decisions: open and not a draft, whoever opened it —
 // but for a spec, which an older one may still be: approving it is what
 // starts it, and ronin takes it out of draft then.
 // Starts the run that takes a PR's mentions now (apps/api/routes.ts hands it the job queue).
 // `flows`: which of the run's flows, the issues' by default.
 export type Wake = (repo: string, resources: string[], flows?: string[]) => Promise<void>;
 
-async function askRonin(repo: string, target: DecisionTarget, login: string, kind: 'adjust' | 'answer', text: string, wake: Wake): Promise<{ command: Command }> {
+// A PR ronin didn't open is taken by the review's flow (fix-comments-external,
+// domains/review/external.ts), its own by the issues'.
+async function askRonin(repo: string, target: DecisionTarget, login: string, kind: 'adjust' | 'answer', text: string, wake: Wake, botLogin: string): Promise<{ command: Command }> {
   const db = getDb()!;
   const { command } = await createCommand(db, { repo, number: target.prNumber, kind, args: { text }, requestedBy: login });
-  await wake(repo, [prResource(target.prNumber), ...(target.issueNumber !== undefined ? [issueResource(target.issueNumber)] : [])])
+  const woken = same(target.pr.author, botLogin)
+    ? wake(repo, [prResource(target.prNumber), ...(target.issueNumber !== undefined ? [issueResource(target.issueNumber)] : [])])
+    : wake(repo, [prResource(target.prNumber)], ['review']);
+  await woken
     .catch((error) => log.error(`tablero: no se pudo despertar el PR #${target.prNumber}; lo toma el próximo tick`, error));
   log.info(`tablero: ${login} pidió ${kind} en ${repo}#${target.prNumber} (comando ${command.id})`);
   return { command };
 }
 
-export function decidable(pr: Pick<Discussion, 'author' | 'state' | 'isDraft' | 'headRefName'>, botLogin: string): boolean {
-  return same(pr.author, botLogin) && pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
+export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefName'>): boolean {
+  return pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
 }
 
 export async function runDecision(entry: RepoEntry, target: DecisionTarget, session: Session, body: Record<string, unknown>, botLogin: string, wake?: Wake): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
-  if (!decidable(pr, botLogin)) throw new DecisionError('esto es solo para los PRs abiertos de ronin: los demás se revisan con Revisar');
+  if (!decidable(pr)) throw new DecisionError('esto es solo para los PRs abiertos que no son borrador');
   const pending = await pendingReview(session.token, repo, prNumber);
   switch (body.decision) {
     case 'approve': {
@@ -113,13 +118,13 @@ export async function runDecision(entry: RepoEntry, target: DecisionTarget, sess
         return commentOnIssue(session.token, repo, prNumber, `@${botLogin} /fix-comments${text ? `\n\n${text}` : ''}`);
       }
       if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
-      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', text, wake);
+      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', text, wake, botLogin);
       return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
     }
     case 'answer': {
       const text = textOf(body);
       if (!text) throw new DecisionError('elegí o escribí al menos una respuesta');
-      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake);
+      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
       return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
     }
     case 'close': {

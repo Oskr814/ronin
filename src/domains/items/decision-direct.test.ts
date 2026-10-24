@@ -54,6 +54,12 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     expect((await listCommands(db, 'acme/product', [918])).map((c) => c.kind)).toEqual(['answer', 'adjust']);
   });
 
+  it("asks it the same on a PR a person opened, waking the review's flow, which pushes to that branch", async () => {
+    const done = await runDecision(ENTRY, target({ author: 'ana-dev', headRefName: 'feat/telefono' }), SESSION, { decision: 'adjust', text: 'Agregá un test para el total en cero' }, 'ronin-agent', wake);
+    expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'Agregá un test para el total en cero' } });
+    expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918'], ['review']);
+  });
+
   it('keeps on GitHub what lives there: line comments from Archivos, a spec, or no way to wake the run', async () => {
     pendingReview.mockResolvedValueOnce({ id: 'PRR_1', threads: [] });
     await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Mirá los comentarios' }, 'ronin-agent', wake);
