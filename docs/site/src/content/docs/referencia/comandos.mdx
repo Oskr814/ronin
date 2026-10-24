@@ -39,6 +39,20 @@ Desde el tablero no hace falta escribirlos: el menú **Acciones** de cada ficha 
 - **En un hilo de review de un PR de una persona:** lee el hilo y el código al que apunta. Si el pedido es concreto lo aplica; si es una pregunta, la responde. No resuelve el hilo.
 - **En un comentario general del PR de una persona, o en un fork:** hace una review de solo lectura enfocada en tu pedido. No pushea nada.
 
+#### Abrir un issue
+
+```
+@ronin-agent abrí un issue para extraer este formateo de fechas a un helper compartido
+```
+
+Si el pedido es abrir un issue, ronin lo abre y responde con el enlace. Sirve para lo que surge en la review y queda fuera del PR. Vale en un comentario general de un PR de ronin, en una línea de cualquier PR (en GitHub o desde la pestaña [Archivos](/ronin/guias/revisar-un-pr/) del tablero), con `/fix-comments` y en lo que se le pide desde el tablero. No vale en un comentario general del PR de una persona, que es una review de solo lectura.
+
+- **Qué escribe:** el contexto, el problema con enlaces al código y el alcance. Al final, ronin agrega de qué PR y de qué comentario salió.
+- **Antes busca:** si ya hay un issue abierto sobre lo mismo, responde con ese en lugar de abrir otro.
+- **Como mucho tres por pedido.** Lo que pase de eso lo deja redactado en la respuesta.
+- **Sin asignar:** queda para que el equipo lo decida. Si escribís «y asignáselo a ronin», sale asignado y ronin empieza a trabajarlo.
+- **Linear:** si el PR es de un issue con proyecto, el nuevo entra al mismo proyecto.
+
 Mientras trabaja, el PR muestra el check `ronin/review`. Es informativo y nunca bloquea el merge.
 
 ### `/fix-comments`

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { RunScope } from './catalog.js';
+import { withActiveRepo } from '../agents/repo-context.js';
+import { config } from '../config/config.js';
 
 const replyToComment = vi.fn();
 const postIssueComment = vi.fn();
@@ -15,7 +17,9 @@ const createPullRequest = vi.fn(async (..._args: unknown[]) => 51);
 const addIssueAssignees = vi.fn();
 const getIssueBody = vi.fn();
 const setIssueBody = vi.fn();
+const createIssue = vi.fn(async (..._args: unknown[]) => ({ number: 77, url: 'https://github.com/o/r/issues/77' }));
 vi.mock('../github/github.js', () => ({
+  createIssue: (...args: unknown[]) => createIssue(...args),
   createPullRequest: (...args: unknown[]) => createPullRequest(...args),
   addIssueAssignees: (...args: unknown[]) => addIssueAssignees(...args),
   getIssueBody: (...args: unknown[]) => getIssueBody(...args),
@@ -26,6 +30,9 @@ vi.mock('../github/github.js', () => ({
   postIssueComment: (...args: unknown[]) => postIssueComment(...args),
   resolveReviewThread: (...args: unknown[]) => resolveReviewThread(...args),
 }));
+
+const queueLinearAssignment = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('../linear/linear-assign.js', () => ({ queueLinearAssignment: (...args: unknown[]) => queueLinearAssignment(...args) }));
 
 const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
@@ -265,5 +272,31 @@ describe('the bitácora (#442)', () => {
 
   it('refuses it in a run that has none', async () => {
     await expect(executeAction(scope, checkout, { name: 'knowledge.show', input: { ids: [] } })).rejects.toThrow(ActionRefused);
+  });
+});
+
+describe('issue.create (#458)', () => {
+  const checkout = rootCheckout('/tmp', '/tmp');
+  const scope = (over: Partial<RunScope> = {}): RunScope => ({ prNumber: 42, threads: [], triggers: [{ id: 300, kind: 'review' }], newIssues: { max: 2, fromIssue: 40 }, allowed: ['issue.create'], ...over });
+  const input = { title: 'Backoffice: roles', body: 'Contexto', assignRonin: false };
+  const run = (s: RunScope, over: Partial<typeof input & { fromCommentId: number }> = {}) =>
+    withActiveRepo({ productRepo: 'redmotos/shoppingcart', productRepoPath: '/tmp' }, () => executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }));
+
+  it('opens it as ronin, saying which PR and comment it came from, into the Linear project of the PR’s issue', async () => {
+    expect(await run(scope())).toEqual({ number: 77, url: 'https://github.com/o/r/issues/77' });
+    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/redmotos/shoppingcart/pull/42#discussion_r300).', [], []);
+    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 77, fromIssue: 40 });
+  });
+
+  it('assigns it to ronin only when asked; one asked for from the tablero has no comment on GitHub', async () => {
+    await run(scope({ triggers: [{ id: 5, kind: 'command' }], newIssues: { max: 2 } }), { assignRonin: true });
+    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.', [], [config.githubLogin]);
+  });
+
+  it('stops at the run’s limit', async () => {
+    const s = scope();
+    await run(s);
+    await run(s);
+    await expect(run(s)).rejects.toThrow('el máximo');
   });
 });
