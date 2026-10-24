@@ -8,6 +8,7 @@ import { sendMail } from '@platform/notify/notifier.js';
 import { addEvent, listRequests, updateRequest, type PortalRequest } from '../portal/requests.js';
 import { DeployError, lastRelease, pendingChanges, planRelease, problemText, publishRelease, readRepo, type Problem } from './deploy.js';
 import { nextTag, type TagProblem } from './tag-pattern.js';
+import { followSoon } from './follow.js';
 
 // The automatic deploy of the portal's requests (#353), a step of the tick
 // for each repo with deploy.auto in repos.json: the PRs of requests merged
@@ -94,6 +95,8 @@ export async function autoDeploy(now = new Date()): Promise<void> {
       break;
     }
     const record = await publishRelease({ tag: next.tag, prs, prerelease: false, by: config.githubLogin });
+    // Its people hear it's live as soon as it is (#462), not at a later tick.
+    void followSoon(record);
     log.info(`deploy automático: ${entry.productRepo} publicó ${record.tag} con ${record.pedidos.map((n) => `P-${n}`).join(', ')}`);
     await note(null, record.tag);
   } catch (error) {

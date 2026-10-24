@@ -31,7 +31,11 @@ Cada repo con `deploy` en [`repos.json`](/ronin/referencia/repos-json/) tiene su
 
 </Steps>
 
-**Cuando el workflow termina bien,** cada pedido del portal que entró en el release lo anota en su actividad, y su persona recibe «Ya está en la aplicación». Un pre-release solo se anota, sin correo.
+**ronin sigue el workflow** apenas publica el release, desde el tablero o en el despliegue automático, hasta que termina.
+
+**Cuando termina bien,** cada pedido del portal que entró en el release lo anota en su actividad, y su persona recibe «Ya está en la aplicación», una sola vez. También los pedidos grandes, los que tomó el equipo: cuentan en el release que lleva el último de sus PRs, una vez cerrado su issue. Un pre-release solo se anota, sin correo.
+
+**Un release hecho directo en GitHub** también cuenta. En cada tick, ronin busca los releases de las últimas 24 horas que no publicó él, arma lo que trae cada uno desde el release anterior y lo sigue igual. En la lista figura como publicado por *GitHub*.
 
 **Si el workflow falla,** podés volver a correrlo desde GitHub (*Re-run jobs*). ronin lo sigue mirando durante 30 días: si termina bien, queda *desplegado* y avisa a sus pedidos.
 

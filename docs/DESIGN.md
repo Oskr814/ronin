@@ -1512,6 +1512,7 @@ La tabla `deploys` de Postgres con `DATABASE_URL` (#235: los cambios y los pedid
 #### 18.6 El seguimiento (`followDeploys`) y los pedidos
 
 - **Quién lo sigue:**
+  - **el proceso que lo publicó** (#462): el tablero (`publishBoardRelease`) y el despliegue automático (`auto.ts`) lanzan `followSoon`, que mira el workflow cada 20 s durante una hora como mucho, sin que nadie lo espere. Así la persona se entera apenas está en la aplicación, no en el tick siguiente. Si el proceso se reinicia o pasa la hora, sigue el tick;
   - **el tick,** con el paso `deploys`, solo en los repos con `deploy`;
   - **el webhook `workflow_run` (`completed`),** de un `push` o un `release`. El CI de un PR no cuenta. `scripts/init-webhooks.sh` suscribe el evento;
   - **la página *Despliegues*,** al leerla si hay uno en curso.
@@ -1519,7 +1520,10 @@ La tabla `deploys` de Postgres con `DATABASE_URL` (#235: los cambios y los pedid
   - todos terminaron bien (`success`, `skipped` o `neutral`): *desplegado*;
   - alguno falló: *falló*;
   - ninguno apareció en 2 horas: *sin workflow* (el repo no despliega con ese tag).
+- **Una sola vez** (#462): `checkDeploy` cambia el estado dentro del lock del registro (`updateDeploy`), y solo la llamada que lo cambió anota los pedidos. Antes de los correos, `claimNotice` pone `notifiedAt` (columna `notified_at`, migración 0013) con el mismo lock: quien lo pone, manda. El tick, el webhook y `followSoon` pueden mirar el mismo despliegue a la vez.
+- **Los releases hechos fuera de ronin** (#462, `recordFoundReleases`): antes de seguir, el tick lista los releases de GitHub. Uno publicado después del registro más nuevo del repo, en las últimas 24 horas y sin registro, gana el suyo: `by: 'GitHub'` (`FOUND_BY`), modo `all`, y lo que trae desde el release anterior de su tipo (`changesBetween`, con las reglas de `pendingChanges`), con sus pedidos. Desde ahí se sigue como cualquiera. Todo bajo el lock de publicar: un release que ronin está publicando no se confunde con uno de afuera.
 - **Cada pedido que entró en el release** suma el evento `deploy` (*publicado*, *desplegado* o *falló*). Si se desplegó y no es un pre-release, el pedido gana `deployed: { tag, at }` y su persona recibe *Ya está en la aplicación*. Un pre-release (QA) solo se anota: nadie recibe un correo por algo que no está en producción.
+- **Los pedidos grandes** (#462, `finishedBigRequests`): no tienen `pr`, así que no entran por sus cambios. Al desplegarse un release, cuenta un pedido cerrado como hecho (`resolved` o `done`), sin `deployed`, cuyo issue nombra alguno de sus PRs: una slice («Parte de #N») o el que lo cerró (`closingRefs`). Se decide al terminar, no al planear: el issue se cierra un momento después de mergearse su último PR. Solo se leen los PRs si hay alguno esperando.
 
 #### 18.7 La página (`/despliegues`)
 
