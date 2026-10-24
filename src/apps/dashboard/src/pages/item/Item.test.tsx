@@ -6,6 +6,7 @@ import { filesKey, type FilesRead } from './files/model.js';
 import { Item } from './Item.js';
 import type { ItemDetail, ItemRun, SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { detail, doc, item, itemRead, NOW, type ItemRead } from './test-view.js';
+import { commandsKey } from '@apps/dashboard/src/shell/state.js';
 
 // The item's page on what the shell read of it: what it draws, its keys,
 // and the bodies it sends.
@@ -268,6 +269,19 @@ describe('an item’s page', () => {
     const { container } = show({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }, { type: 'tool', name: 'Read', summary: 'total.ts' }, { type: 'tool', name: 'Bash', summary: '$ pnpm test' }] } });
     expect(container.querySelector('.livecard .say')?.textContent).toBe('Busco el total.');
     expect([...container.querySelectorAll('.livecard li')].map((li) => li.textContent)).toEqual(['Leyó total.ts', 'Corrió pnpm test']);
+  });
+
+  it('shows the run of something asked from the tablero only under its request, which opens its transcript (#446)', () => {
+    vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
+    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'review-request', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
+    const shown = itemRead({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }] } });
+    const command = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'running', messages: [], runId: 'r1', error: null, createdAt: '2026-10-21T14:49:50Z', startedAt: '2026-10-21T14:49:55Z', finishedAt: null };
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [command]]] });
+    expect(container.querySelector('.livecard')).toBeNull();
+    expect(container.querySelector('.act-line .latest')?.textContent).toContain('trabajando');
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver transcripción →' }));
+    expect(container.querySelector('#tx, .tx')).not.toBeNull();
   });
 
   it("says which slice a slice's PR is, and goes back to its issue", () => {

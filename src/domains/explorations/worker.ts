@@ -5,6 +5,7 @@
 // same process redoes the after images reviewers asked for, which also need
 // the app up.
 import { replyToAsker } from '@platform/commands/mentions.js';
+import { withCommands } from '@platform/commands/run-link.js';
 import { log } from '@platform/logger.js';
 import {
   acquireExploreLock,
@@ -30,7 +31,7 @@ function triggerOf(r: ExploreWorkerRequest): ExplorationTrigger {
 }
 
 async function main(): Promise<void> {
-  await withProductRepo(request.repo, async () => {
+  await withCommands(request.trigger?.commands ?? [], () => withProductRepo(request.repo, async () => {
     if (!(await acquireExploreLock())) {
       log.info(`exploración ${request.appName}: ya hay otra corrida en este repo, no arranco`);
       return;
@@ -93,7 +94,7 @@ async function main(): Promise<void> {
       await reactToTrigger(request.trigger, failed);
       await releaseExploreLock();
     }
-  });
+  }));
 }
 
 runWorker('explore-worker', main);

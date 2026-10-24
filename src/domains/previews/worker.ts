@@ -6,6 +6,7 @@
 // update nobody asked for. Asked from the tablero (#446), it answers in its
 // command instead, and so do the updates of a preview asked from there.
 import { commentOnSpecPr, getPrHead, replyToComment } from '@platform/github/github.js';
+import { withCommands } from '@platform/commands/run-link.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import {
@@ -100,7 +101,7 @@ async function main(): Promise<void> {
   const db = getDb();
   if (command && db) await startCommand(db, command).catch((error) => log.error(`preview PR #${request.prNumber}: no se pudo marcar el comando ${command} como empezado`, error));
   try {
-    await withProductRepo(request.repo, async () => {
+    await withCommands(command ? [command] : [], () => withProductRepo(request.repo, async () => {
       if (!(await acquirePreviewLock(request.prNumber))) {
         // The update that holds the lock reads the PR's head again before it
         // lets go (see update), so this commit isn't lost.
@@ -115,7 +116,7 @@ async function main(): Promise<void> {
       } finally {
         await releasePreviewLock(request.prNumber);
       }
-    });
+    }));
   } catch (error) {
     failure ??= (error as Error).message;
     throw error;

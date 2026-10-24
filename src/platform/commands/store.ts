@@ -111,6 +111,13 @@ export async function finishCommand(db: Db, id: string, outcome: { error?: strin
   return row ? told(db, toCommand(row)) : null;
 }
 
+// The run that answers it, the first one (platform/commands/run-link.ts).
+export async function linkCommandRun(db: Db, id: string, runId: string): Promise<Command | null> {
+  const row = await db.updateTable('commands').set({ run_id: runId })
+    .where('id', '=', id).where('run_id', 'is', null).returning(COLUMNS).executeTakeFirst();
+  return row ? told(db, toCommand(row)) : null;
+}
+
 // An item's commands (its issue and its PR), newest first.
 export async function listCommands(db: Db, repo: string, numbers: number[], limit = 50): Promise<Command[]> {
   if (!numbers.length) return [];
