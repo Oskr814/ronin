@@ -282,7 +282,10 @@ export function Item({ id }: { id: string }) {
   if (!v) return null;
   if (v.view === 'history') return <History v={v} />;
   if (v.view === 'tx') return <Transcript v={v} />;
-  const actions = v.detail?.data?.actions;
+  // An issue with its PR: the PR's tabs offer what's asked on the PR, the
+  // Issue tab what's asked on the issue. Both at once were too many.
+  const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
+  const actions = v.detail?.data?.actions?.filter((a) => hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
   const menuEl = actions?.length && session.can(v.item.repo, 'acciones') ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
   return <>
     <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} />

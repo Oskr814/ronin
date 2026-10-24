@@ -161,8 +161,20 @@ describe('an item’s page', () => {
     expect(shell.toast).toHaveBeenCalledWith('Se lo pediste a ronin: empieza ahora y responde bajo la actividad.', undefined);
   });
 
+  it("offers, on an issue with its PR, the PR's actions on the PR's tabs and the issue's on its tab", () => {
+    const both = [...actions, { id: 'close-issue' as const, label: 'Cerrar el issue', command: 'close', help: '', target: 41, preview: '' }];
+    const shown = () => [...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
+    show({ detail: { ...person, actions: both }, doc: 'pr' });
+    fireEvent.keyDown(document, { key: 'm' });
+    expect(shown()).toEqual(['preview']);
+    cleanup();
+    show({ detail: { ...person, actions: both }, doc: 'issue' });
+    fireEvent.keyDown(document, { key: 'm' });
+    expect(shown()).toEqual(['close-issue']);
+  });
+
   it('asks for an action from the menu: M, its number, the text and the app', async () => {
-    show({ detail: { ...person, actions }, doc: 'issue' });
+    show({ detail: { ...person, actions }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
     fireEvent.keyDown(document, { key: '1' });
     fireEvent.change(document.getElementById('dlg-text')!, { target: { value: 'un pedido con envío' } });
@@ -186,7 +198,7 @@ describe('an item’s page', () => {
       // Its runs read again: the command among them, as the server keeps it.
       : String(input) === '/api/items/acme%2Ftienda%2341' ? new Response(JSON.stringify({ runs: [], commands: [command] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       : answer(input, init)));
-    const { container, shell } = show({ detail: { ...person, actions: direct }, doc: 'issue' });
+    const { container, shell } = show({ detail: { ...person, actions: direct }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
     fireEvent.keyDown(document, { key: '1' });
     expect(document.getElementById('dlg-said')!.textContent).toContain('Se lo pedís a ronin');
@@ -352,7 +364,7 @@ describe('an item’s page', () => {
 
     it('closes an action\'s dialog at once and shows its comment as it is sent', async () => {
       const release = hold();
-      const { container } = show({ detail: { ...person, actions }, doc: 'issue' });
+      const { container } = show({ detail: { ...person, actions }, doc: 'pr' });
       fireEvent.keyDown(document, { key: 'm' });
       fireEvent.keyDown(document, { key: '1' });
       fireEvent.change(document.getElementById('dlg-text')!, { target: { value: 'un pedido con envío' } });
@@ -365,7 +377,7 @@ describe('an item’s page', () => {
 
     it('brings an action GitHub said no to back to its dialog, with its text and why', async () => {
       failNext = 'GitHub no respondió';
-      const { container } = show({ detail: { ...person, actions }, doc: 'issue' });
+      const { container } = show({ detail: { ...person, actions }, doc: 'pr' });
       fireEvent.keyDown(document, { key: 'm' });
       fireEvent.keyDown(document, { key: '1' });
       fireEvent.change(document.getElementById('dlg-text')!, { target: { value: 'otra vez' } });
