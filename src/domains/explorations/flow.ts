@@ -1,4 +1,5 @@
 import { isProcessed, markProcessed } from '@platform/state/processed-comments.js';
+import { withCommands } from '@platform/commands/run-link.js';
 import { join } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
@@ -639,7 +640,7 @@ export async function processExplorationPr(pr: PullRequestStatus): Promise<void>
   try {
     await developNow(pr, batch, comments, !busy).catch((error) => log.error(`exploración: no se pudo mandar a desarrollar desde el PR #${pr.number}`, error));
     if (busy) return;
-    await feedbackAndMerge(pr, batch, comments, askedGeneral);
+    await withCommands([...askedFicha, ...askedGeneral].map((c) => c.id), () => feedbackAndMerge(pr, batch, comments, askedGeneral));
   } catch (error) {
     // The agent failed: what was asked from the tablero waits for the next pass, saying so.
     for (const c of [...askedFicha, ...askedGeneral]) await settleTableroMention(c, { error: (error as Error).message.slice(0, 200) }).catch(() => {});

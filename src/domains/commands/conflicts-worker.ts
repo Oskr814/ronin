@@ -4,6 +4,7 @@
 // argument, holds the PR's lock while it runs, and answers the comment that
 // asked for it — or its command, asked from the tablero (#446).
 import { getPrHead, replyToComment } from '@platform/github/github.js';
+import { withCommands } from '@platform/commands/run-link.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import {
@@ -43,7 +44,7 @@ async function run(): Promise<void> {
 async function main(): Promise<void> {
   await answer.start();
   try {
-    await withProductRepo(request.repo, async () => {
+    await withCommands(request.command ? [request.command] : [], () => withProductRepo(request.repo, async () => {
       if (!(await acquireConflictsLock(request.prNumber))) {
         await reply('Ya estoy resolviendo los conflictos de este PR. Esperá a que termine.', true);
         return;
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
       } finally {
         await releaseConflictsLock(request.prNumber);
       }
-    });
+    }));
   } finally {
     await answer.done();
   }

@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
 import { DAY_MS, dayMonth, hhmm, isMobile } from '@apps/dashboard/src/lib/format.js';
 import { duration, Ending, money, RUN_STATE, RunDot, Since, Skeleton, Steps, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { short } from '@ui/time.js';
+import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { type Entry, entryRun, FAILED, runEntries, runsOf, runNames } from './model.js';
 
 // An item's runs (#85): the activity line under its head, with the run going
@@ -19,6 +21,10 @@ const SHOWN = 3;
 export function Activity({ v }: { v: ItemView }) {
   const { item } = v;
   const runs = runsOf(v);
+  // The runs that answer what was asked from the tablero (#446): their
+  // command shows them, with «Ver transcripción», instead of a card here.
+  const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
+  const asked = new Set((commands ?? []).flatMap((c) => (c.runId ? [c.runId] : [])));
   const open = (i: number) => showRun(item.id, i, 'tx');
   if (runs.length === 0) return <div className="activity"><div className="act-line"><span className="lbl">Actividad</span><span className="m">{v.runs === null ? 'Cargando…' : 'Sin corridas de agentes en los últimos 14 días.'}</span></div></div>;
   const entries = runEntries(runs);
@@ -29,8 +35,9 @@ export function Activity({ v }: { v: ItemView }) {
     const run = entryRun(runs, entry);
     return <button key={entry.idx[0]} className="pill" onClick={() => open(entry.idx[0])}><RunDot state={run.state} />{runNames.entryName(item, runs, entry)}<span className="m">{short(Date.now() - Date.parse(run.endedAt ?? run.startedAt))}</span></button>;
   });
+  const answering = latest.state === 'running' && entries[0].idx.some((i) => asked.has(runs[i].runId));
   let summary = null;
-  if (latest.state !== 'running') {
+  if (latest.state !== 'running' || answering) {
     const label = (RUN_STATE[latest.state] ?? RUN_STATE.error)[2];
     const facts = [label, `hace ${short(Date.now() - Date.parse(latest.endedAt ?? latest.startedAt))}`, latest.durationMs !== undefined ? duration(latest.durationMs) : null, latest.costUsd !== undefined ? money(latest.costUsd) : null].filter(Boolean).join(' · ');
     summary = <span className="latest"><RunDot state={latest.state} /><b>{runNames.entryName(item, runs, entries[0])}</b><span className="m">{facts}</span></span>;
@@ -38,7 +45,7 @@ export function Activity({ v }: { v: ItemView }) {
   const line = <div className="act-line"><span className="lbl">Actividad</span>{summary}{older.length > 0 && <span className="pills">{older}</span>}<span className="sp">{entries.length > SHOWN
     ? <button className="link" onClick={() => showRun(item.id, v.runIdx, 'history')}>Historial ({entries.length}) →</button>
     : <button className="link" onClick={() => open(0)}>transcript →</button>}</span></div>;
-  if (latest.state !== 'running') return <div className="activity">{line}{latest.state === 'error' && latest.error && <div className="last-err">{latest.error}</div>}</div>;
+  if (latest.state !== 'running' || answering) return <div className="activity">{line}{latest.state === 'error' && latest.error && <div className="last-err">{latest.error}</div>}</div>;
   // The run going on: what the agent last said and its last few steps.
   const lines = v.run?.runId === latest.runId ? v.run.lines : [];
   const said = [...lines].reverse().find((l) => l.type === 'text');
