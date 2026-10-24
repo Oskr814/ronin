@@ -31,7 +31,9 @@ export interface RepoEntry {
   exploreNightlyOff?: string[];
   // Each app's bitácora (#412, #437): the apps whose portal runs leave it
   // out (on by default), and those whose previews use it (off by default).
-  knowledge?: { portalOff?: string[]; previews?: string[] };
+  // `code`: the runs that change code read and write it, and the repo's own
+  // (#442, off by default).
+  knowledge?: { portalOff?: string[]; previews?: string[]; code?: boolean };
   // Model/effort defaults for the Claude account this entry runs under
   // (claudeConfigDir), for when that account can't afford the global ones —
   // see config.ts's agentModelFor for how they combine with the env vars.

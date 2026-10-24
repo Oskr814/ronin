@@ -112,6 +112,9 @@ export function Repo({ data, repo }: { data: Data; repo: string }) {
     <Sec title="Ejecución">
       <Row label="Tareas en paralelo" desc={`Los agentes de este repo que corren a la vez; el resto espera en su cola, que no comparte con los otros repos. Vacío: el general (${d.defaults.concurrency}, en Agentes).`} ctl={<><input className="aj-num" type="number" min="1" step="1" max={d.maxConcurrency} data-ajconc defaultValue={r.concurrency ?? ''} placeholder={String(d.defaults.concurrency)} aria-label="Tareas en paralelo" ref={onCommit((el) => save({ concurrency: el.value.trim() ? Number(el.value) : null }))} /><span className="aj-unit">a la vez</span></>} />
     </Sec>
+    <Sec title="Bitácora">
+      <Row label="En las corridas que cambian código" desc="Al atender una mención o comentarios en un PR, arreglar lo que encontró la review interna o implementar un issue o una slice, los agentes leen y completan la bitácora del repo (las zonas del código, sus trampas y cómo se prueba) y la de cada app que toca el PR." ctl={<Switch on={r.knowledgeCode} data-ajknowledgecode="" label="Bitácora en las corridas que cambian código" onToggle={() => save({ knowledgeCode: !r.knowledgeCode })} />} />
+    </Sec>
     <Sec title="Merge">
       <Row label="Auto-merge en los PRs de ronin" desc="Los PRs que ronin abre para un issue salen con ronin:auto-merge y se mergean apenas un dev los aprueba y CI está en verde. Sacarle el label a uno lo deja para mergear a mano. Apagado: solo los que alguien marque con /auto-merge." ctl={<Switch on={r.autoMerge} data-ajautomerge="" label="Auto-merge en los PRs de ronin" onToggle={() => save({ autoMerge: !r.autoMerge })} />} />
     </Sec>

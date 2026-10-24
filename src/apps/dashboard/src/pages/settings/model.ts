@@ -103,6 +103,7 @@ export interface Repo {
   deploy: { prerelease: boolean; selective: boolean; auto: string | null } | null;
   agent: { model: string; effort: string };
   autoMerge: boolean;
+  knowledgeCode: boolean;
   concurrency: number | null;
   apiFallback: { apiKeyEnv: string; model: string; maxUsd: number; connected: boolean } | null;
 }

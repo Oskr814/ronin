@@ -46,11 +46,16 @@ export function validateRepos(parsed: unknown): RepoEntry[] {
   return entries;
 }
 
-// The bitácora's switches (#437): lists of app names.
+// The bitácora's switches (#437): lists of app names, and `code` (#442),
+// for the whole repo.
 function validateKnowledge(value: unknown, where: string): void {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`${where} debe ser un objeto`);
   for (const [key, list] of Object.entries(value)) {
-    if (key !== 'portalOff' && key !== 'previews') throw new Error(`${where}.${key} no existe (son portalOff y previews)`);
+    if (key === 'code') {
+      if (typeof list !== 'boolean') throw new Error(`${where}.code debe ser true o false`);
+      continue;
+    }
+    if (key !== 'portalOff' && key !== 'previews') throw new Error(`${where}.${key} no existe (son portalOff, previews y code)`);
     if (!Array.isArray(list) || list.some((a) => typeof a !== 'string' || a.length === 0)) throw new Error(`${where}.${key} debe ser una lista de nombres de apps`);
   }
 }

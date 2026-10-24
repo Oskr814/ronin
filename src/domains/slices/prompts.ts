@@ -6,6 +6,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
 import { baseBranchFor, planBranch, sliceBranch, specBranch } from './stack.js';
 import { runServices } from '../product-app/services.js';
+import { withCodeKnowledge } from '../knowledge/code.js';
 
 // What the agent is told for each task of an issue's own work — planning,
 // slices, its PRs' CI and its spec; platform/agents/agent-task.ts runs it.
@@ -47,8 +48,9 @@ const stripOrigin = (ref: string) => ref.replace(/^origin\//, '');
 // skill and ronin's actions (#257): the agent pushes the branch it built on
 // its base and opens its PR, whose base, draft state and closing issue ronin
 // decides. It may comment on the issue only when it's the one that asks.
+// With the bitácora when the repo has it on (#442).
 function implementTask(task: { branch: string; base: string; issueNumber: number; allowComment: boolean; closes?: number; prompt: string[] }): PreparedTask {
-  return {
+  return withCodeKnowledge({
     branch: task.branch,
     checkout: { kind: 'branch', baseBranch: task.base },
     actions: {
@@ -69,7 +71,7 @@ function implementTask(task: { branch: string; base: string; issueNumber: number
       `Reglas de la descripción del PR (confiables, de ronin):\n${PR_BODY_RULE}`,
       `Reglas de los commits:\n${COMMIT_STYLE_RULE}`,
     ].join('\n\n'),
-  };
+  });
 }
 
 export function sliceTask(task: SliceTask): AgentTask & SliceTask {

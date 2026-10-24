@@ -1326,9 +1326,16 @@ Los agentes del portal exploraban el repo de cero en cada pedido. La memoria de 
 - **El commit de lo que escriben:** el de la cabeza del PR (`saveLearned` con `commit`), no el de la rama base. `staleIds` compara los archivos de cada entrada entre su commit y la rama base. Lo que el PR cambió queda *a verificar* mientras la rama base tenga otros archivos. Cuando el PR se mergea, aunque sea con squash, son los mismos y la entrada vale sin que nadie la toque. Si el PR nunca se mergea, sigue *a verificar* hasta que se borra por falta de uso.
 - **El catálogo de seeds sigue aparte:** describe los datos del seed y se invalida por su hash. La bitácora describe la app y el código.
 
-**Encendido por app:** `knowledge` en `repos.json` (`knowledgeOn`), con sus interruptores en Ajustes → Repos.
+**En las corridas que cambian código (#442, `domains/knowledge/code.ts`).** `review-request`, `fix-comments`, `fix-review`, `fix-comments-external`, `thread-reply-external`, `fix-internal-review`, `implement-slice` y `fix-issue` buscaban en el código de cero: leer código era lo que más tiempo se llevaba (36 % en `review-request`). La bitácora era sobre todo de pantallas, y a quien cambia código le falta dónde está cada cosa, cómo se conecta y cómo se prueba.
+- **Zonas** (`Z1`…): una parte del código, con nombre, resumen, archivos, `connects` (endpoints, entidades, eventos, otras zonas) y `tests` (qué tests, con qué comando y servicios). `mergeLearned` junta una por su id o por su nombre. Hasta 60 por bitácora.
+- **La bitácora del repo:** `knowledgePath(null)`, `<datos>/knowledge/<repo>/bitacora.json`, junto a las carpetas de sus apps. Guarda las zonas y trampas que no son de una app (una API, un paquete compartido, los hooks). No tiene pantallas.
+- **Por acciones, no por archivo:** estas corridas no están selladas y corren como el usuario del agente, y lo que necesitan depende de lo que toca el PR. `withCodeKnowledge` les suma `knowledge.show` y `knowledge.learn` (`RunKnowledge` en `actions/executors.ts`) y una línea en el prompt que manda a la skill `code-knowledge`. Sin argumentos, `knowledge.show` devuelve el índice del repo y el de las apps que toca el PR (`appsTouched` sobre `ronin.app.json` y `git diff <rama base>...<commit>`, en el repo de ronin, nunca en el checkout del agente; un repo de una sola app, esa), y nombra las demás. Con `bitacora` e `ids`, el detalle. `knowledge.learn` pasa por `parseLearned` y `saveLearned`.
+- **El commit:** el de inicio de la corrida (`startSha`). Lo *a verificar* se mide contra ese commit, y lo que se escribe se basa en él, como en las previews.
+
+**Encendido:** `knowledge` en `repos.json` (`knowledgeOn`), con sus interruptores en Ajustes → Repos.
 - `portalOff` apaga los pedidos de una app: el portal la usa por defecto.
 - `previews` la prende en las previews de una app: apagada por defecto.
+- `code: true` la prende en las corridas que cambian código, para todo el repo: apagada por defecto.
 - Apagada, la corrida no la recibe y lo que aprende no se guarda.
 
 ### 17. Reuniones: de las notas al trabajo planificado (#62)

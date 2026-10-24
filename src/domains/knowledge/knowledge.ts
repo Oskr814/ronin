@@ -10,6 +10,9 @@ import { log } from '@platform/logger.js';
 // one on the running app, with the script of captures that worked, #411),
 // the traps that cost time, and the requests already merged. One file per
 // repo and app in ronin's data dir: never in this repo nor the product's.
+// The runs that change code (#442) add the zones of the code — a module, a
+// service, a package: where it is, what it connects to and how it's tested
+// — and keep what isn't any app's in the repo's own file.
 // It describes the code and the app, never people: no request's text, no
 // client's data. See docs/DESIGN.md §16.16.
 
@@ -45,6 +48,16 @@ export interface Trap extends Entry {
   text: string;
 }
 
+// A part of the code (#442): Z1, Z2…
+export interface Zone extends Entry {
+  name: string;
+  summary: string;
+  // Endpoints, entities, events, other zones: what it talks to.
+  connects: string[];
+  // Which tests cover it, with what command and which services.
+  tests?: string;
+}
+
 // A request whose PR merged: what it was about and what it touched, from
 // its diff, without an agent.
 export interface Resolved {
@@ -57,6 +70,7 @@ export interface Resolved {
 
 export interface Knowledge {
   screens: Screen[];
+  zones: Zone[];
   traps: Trap[];
   resolved: Resolved[];
 }
@@ -65,33 +79,44 @@ export interface Knowledge {
 export interface Learned {
   used: string[];
   screens: Array<Omit<Screen, 'id' | 'commit' | 'updatedAt' | 'usedAt'> & { id?: string; capture?: number }>;
+  zones: Array<Omit<Zone, 'id' | 'commit' | 'updatedAt' | 'usedAt'> & { id?: string }>;
   traps: Array<{ id?: string; text: string; files: string[] }>;
   removed: string[];
 }
 
-// Who reads and writes it: the portal's runs, on by default, or a PR's
-// preview (#437), on per app — repos.json's `knowledge`.
-export type KnowledgeUse = 'portal' | 'previews';
+// Who reads and writes it: the portal's runs, on by default, a PR's
+// preview (#437), on per app, or the runs that change code (#442), on per
+// repo — repos.json's `knowledge`.
+export type KnowledgeUse = 'portal' | 'previews' | 'code';
 
-export function knowledgeOn(appName: string, use: KnowledgeUse): boolean {
+export function knowledgeOn(appName: string | null, use: KnowledgeUse): boolean {
   const k = activeRepo().knowledge;
+  if (use === 'code') return k?.code === true;
+  if (appName === null) return false;
   return use === 'portal' ? !(k?.portalOff ?? []).includes(appName) : (k?.previews ?? []).includes(appName);
 }
 
 const UNUSED_DAYS = 30;
-export const LIMITS = { screens: 80, traps: 40, resolved: 50 };
+export const LIMITS = { screens: 80, zones: 60, traps: 40, resolved: 50 };
 const MAX_INDEX = 4_000;
-const empty = (): Knowledge => ({ screens: [], traps: [], resolved: [] });
+const empty = (): Knowledge => ({ screens: [], zones: [], traps: [], resolved: [] });
+// A file from before the zones (#442) has none.
+const complete = (k: Knowledge): Knowledge => Object.assign(k, { ...empty(), ...k });
+export const isEmpty = (k: Knowledge) => !k.screens.length && !k.zones.length && !k.traps.length && !k.resolved.length;
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export function knowledgePath(appName: string, repo = activeRepo().productRepo): string {
+// `appName` null: the repo's own (#442), next to its apps' folders.
+export function knowledgePath(appName: string | null, repo = activeRepo().productRepo): string {
+  if (appName === null) return join(config.knowledge.dataDir, slug(repo), 'bitacora.json');
   return join(config.knowledge.dataDir, slug(repo), slug(appName) || 'app', 'bitacora.json');
 }
 
-export function readKnowledge(appName: string): Promise<Knowledge> {
-  return readJson(knowledgePath(appName), empty).catch((error) => {
-    log.error(`bitácora: no se pudo leer la de ${appName}; sigue sin ella`, error);
+const nameOf = (appName: string | null) => appName ?? 'el repo';
+
+export function readKnowledge(appName: string | null): Promise<Knowledge> {
+  return readJson(knowledgePath(appName), empty).then(complete, (error) => {
+    log.error(`bitácora: no se pudo leer la de ${nameOf(appName)}; sigue sin ella`, error);
     return empty();
   });
 }
@@ -107,12 +132,14 @@ export async function baseCommit(): Promise<string> {
 // Entries unused for a month go, and each list keeps its most recently
 // used up to its limit.
 export function prune(k: Knowledge, now = new Date()): void {
+  complete(k);
   const cutoff = now.getTime() - UNUSED_DAYS * 24 * 3600_000;
   const keep = <T extends Entry>(list: T[], max: number) => list
     .filter((e) => Date.parse(e.usedAt) >= cutoff)
     .sort((a, b) => b.usedAt.localeCompare(a.usedAt))
     .slice(0, max);
   k.screens = keep(k.screens, LIMITS.screens);
+  k.zones = keep(k.zones, LIMITS.zones);
   k.traps = keep(k.traps, LIMITS.traps);
   k.resolved = [...k.resolved].sort((a, b) => b.mergedAt.localeCompare(a.mergedAt)).slice(0, LIMITS.resolved);
 }
@@ -124,7 +151,7 @@ export async function staleIds(k: Knowledge, ref?: string): Promise<Set<string>>
   const repo = activeRepo();
   const head = ref ?? repo.worktreeBaseRef ?? config.worktreeBaseRef;
   const byCommit = new Map<string, Entry[]>();
-  for (const e of [...k.screens, ...k.traps]) byCommit.set(e.commit, [...(byCommit.get(e.commit) ?? []), e]);
+  for (const e of [...k.screens, ...k.zones, ...k.traps]) byCommit.set(e.commit, [...(byCommit.get(e.commit) ?? []), e]);
   const stale = new Set<string>();
   for (const [commit, entries] of byCommit) {
     const files = [...new Set(entries.flatMap((e) => e.files))];
@@ -148,6 +175,7 @@ export function knowledgeIndex(k: Knowledge, stale: Set<string>): string {
   const mark = (id: string) => (stale.has(id) ? ' (a verificar)' : '');
   const sections = [
     k.screens.length ? `Pantallas:\n${k.screens.map((s) => `- ${s.id} ${clip(s.name, 80)} — ${clip(s.route, 100)}${s.reach?.script ? ' [guion]' : ''}${mark(s.id)}`).join('\n')}` : '',
+    k.zones.length ? `Zonas del código:\n${k.zones.map((z) => `- ${z.id} ${clip(z.name, 60)} — ${clip(z.summary, 110)}${mark(z.id)}`).join('\n')}` : '',
     k.traps.length ? `Trampas:\n${k.traps.map((t) => `- ${t.id} ${clip(t.text, 140)}${mark(t.id)}`).join('\n')}` : '',
     k.resolved.length ? `Pedidos resueltos:\n${k.resolved.map((r) => `- P-${r.request} ${clip(r.summary, 80)} — ${clip(r.files.slice(0, 4).join(', '), 120)}${r.files.length > 4 ? '…' : ''}`).join('\n')}` : '',
   ].filter(Boolean);
@@ -158,7 +186,7 @@ export function knowledgeIndex(k: Knowledge, stale: Set<string>): string {
 // entry saying whether to check it first.
 export function knowledgeFile(k: Knowledge, stale: Set<string>): string {
   const flag = <T extends Entry>(e: T) => ({ ...e, ...(stale.has(e.id) ? { verificar: true } : {}) });
-  return JSON.stringify({ screens: k.screens.map(flag), traps: k.traps.map(flag), resolved: k.resolved }, null, 2);
+  return JSON.stringify({ screens: k.screens.map(flag), zones: k.zones.map(flag), traps: k.traps.map(flag), resolved: k.resolved }, null, 2);
 }
 
 export interface KnowledgeForRun {
@@ -179,7 +207,7 @@ export async function knowledgeForRun(appName: string, dir?: string, use: Knowle
     if (!knowledgeOn(appName, use)) return undefined;
     const k = await readKnowledge(appName);
     prune(k);
-    if (!k.screens.length && !k.traps.length && !k.resolved.length) return { index: '', empty: true };
+    if (isEmpty(k)) return { index: '', empty: true };
     const stale = await staleIds(k);
     if (!dir) return { index: knowledgeIndex(k, stale) };
     const path = join(dir, 'bitacora.json');
@@ -222,6 +250,17 @@ export function parseLearned(value: unknown): Learned | undefined {
       ...(Number.isInteger(s.captura) ? { capture: s.captura as number } : {}),
     });
   }
+  const zones: Learned['zones'] = [];
+  for (const item of Array.isArray(v.zonas) ? v.zonas.slice(0, 10) : []) {
+    if (typeof item !== 'object' || item === null) continue;
+    const z = item as Record<string, unknown>;
+    const name = text(z.nombre, 120);
+    const summary = text(z.resumen, 400);
+    const files = strings(z.archivos, 20);
+    if (!name || !summary || !files.length) continue;
+    const tests = text(z.tests, 400);
+    zones.push({ ...(text(z.id, 10) ? { id: text(z.id, 10) } : {}), name, summary, files, connects: strings(z.conecta, 15, 200), ...(tests ? { tests } : {}) });
+  }
   const traps: Learned['traps'] = [];
   for (const item of Array.isArray(v.trampas) ? v.trampas.slice(0, 10) : []) {
     if (typeof item !== 'object' || item === null) continue;
@@ -229,8 +268,8 @@ export function parseLearned(value: unknown): Learned | undefined {
     const body = text(t.texto, 400);
     if (body) traps.push({ ...(text(t.id, 10) ? { id: text(t.id, 10) } : {}), text: body, files: strings(t.archivos, 20) });
   }
-  const learned = { used: strings(v.usadas, 40, 10), screens, traps, removed: strings(v.borrar, 20, 10) };
-  return learned.used.length || screens.length || traps.length || learned.removed.length ? learned : undefined;
+  const learned = { used: strings(v.usadas, 40, 10), screens, zones, traps, removed: strings(v.borrar, 20, 10) };
+  return learned.used.length || screens.length || zones.length || traps.length || learned.removed.length ? learned : undefined;
 }
 
 // One capture of the run's script (bin/ronin-shots.mjs), by its number.
@@ -247,13 +286,16 @@ function captureOf(script: string | undefined, n: number | undefined): unknown {
 const nextId = (prefix: string, list: Entry[]) => `${prefix}${Math.max(0, ...list.map((e) => Number(e.id.slice(1)) || 0)) + 1}`;
 
 // Folds what a run learned into the app's bitácora: a screen by its id or
-// its route, a trap by its id, each written or confirmed now on `commit`;
-// what it used is fresh again; what it found wrong goes.
+// its route, a zone by its id or its name, a trap by its id, each written
+// or confirmed now on `commit`; what it used is fresh again; what it found
+// wrong goes.
 export function mergeLearned(k: Knowledge, learned: Learned, commit: string, opts: { script?: string; now?: Date } = {}): void {
+  complete(k);
   const at = (opts.now ?? new Date()).toISOString();
   k.screens = k.screens.filter((s) => !learned.removed.includes(s.id));
+  k.zones = k.zones.filter((z) => !learned.removed.includes(z.id));
   k.traps = k.traps.filter((t) => !learned.removed.includes(t.id));
-  for (const e of [...k.screens, ...k.traps]) if (learned.used.includes(e.id)) e.usedAt = at;
+  for (const e of [...k.screens, ...k.zones, ...k.traps]) if (learned.used.includes(e.id)) e.usedAt = at;
   for (const { capture, id, ...screen } of learned.screens) {
     const existing = k.screens.find((s) => (id && s.id === id) || s.route.toLowerCase() === screen.route.toLowerCase());
     const script = captureOf(opts.script, capture) ?? existing?.reach?.script;
@@ -261,6 +303,12 @@ export function mergeLearned(k: Knowledge, learned: Learned, commit: string, opt
     const next: Screen = { ...screen, id: existing?.id ?? nextId('S', k.screens), commit, updatedAt: at, usedAt: at, ...(reach ? { reach } : {}) };
     if (existing) Object.assign(existing, next);
     else k.screens.push(next);
+  }
+  for (const { id, ...zone } of learned.zones) {
+    const existing = k.zones.find((z) => (id && z.id === id) || z.name.toLowerCase() === zone.name.toLowerCase());
+    const next: Zone = { ...zone, id: existing?.id ?? nextId('Z', k.zones), commit, updatedAt: at, usedAt: at };
+    if (existing) Object.assign(existing, next);
+    else k.zones.push(next);
   }
   for (const { id, ...trap } of learned.traps) {
     const existing = id ? k.traps.find((t) => t.id === id) : undefined;
@@ -275,14 +323,15 @@ export function mergeLearned(k: Knowledge, learned: Learned, commit: string, opt
 // the request it came with. `commit`: what the run's checkout was, when not
 // the base branch — a preview's PR head (#437). What that PR changed then
 // stays to check until the base branch has the same files (staleIds).
-export async function saveLearned(appName: string, learned: Learned | undefined, opts: { script?: string; commit?: string; use?: KnowledgeUse } = {}): Promise<void> {
+// `appName` null: the repo's own (#442).
+export async function saveLearned(appName: string | null, learned: Learned | undefined, opts: { script?: string; commit?: string; use?: KnowledgeUse } = {}): Promise<void> {
   if (!learned) return;
   try {
     if (!knowledgeOn(appName, opts.use ?? 'portal')) return;
     const commit = opts.commit ?? await baseCommit();
     await withJson(knowledgePath(appName), empty, (k) => mergeLearned(k, learned, commit, opts));
   } catch (error) {
-    log.error(`bitácora: no se pudo guardar lo aprendido sobre ${appName}`, error);
+    log.error(`bitácora: no se pudo guardar lo aprendido sobre ${nameOf(appName)}`, error);
   }
 }
 

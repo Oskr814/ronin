@@ -39,7 +39,7 @@ describe('parsePortalResult', () => {
   });
 
   it('keeps what it learned about the app, with any action (#412)', () => {
-    expect(parsePortalResult(json({ accion: 'grande', mensaje: 'Es grande.', bitacora: { trampas: [{ texto: 'El seed no trae anulados.' }] } }), 0).bitacora).toEqual({ used: [], screens: [], traps: [{ text: 'El seed no trae anulados.', files: [] }], removed: [] });
+    expect(parsePortalResult(json({ accion: 'grande', mensaje: 'Es grande.', bitacora: { trampas: [{ texto: 'El seed no trae anulados.' }] } }), 0).bitacora).toEqual({ used: [], screens: [], zones: [], traps: [{ text: 'El seed no trae anulados.', files: [] }], removed: [] });
     expect(parsePortalResult(json({ accion: 'responder', mensaje: 'Ya existe.' }), 0).bitacora).toBeUndefined();
   });
 
