@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { createUser } from './accounts.js';
+import { createUser, setMailPrefs } from './accounts.js';
 import { activePriority, byPriority, createRequest, getRequest, prioritizedToday, updateRequest, type PortalRequest } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -14,6 +14,8 @@ const PRIORITY = { impact: 'blocks' as const, reason: 'Sin esto no facturamos', 
 
 async function request(over: Partial<PortalRequest> = {}): Promise<PortalRequest> {
   const user = await createUser({ email: `persona${Math.random()}@gmail.com`, name: 'Ana Pérez', grants: [], createdBy: 'oskr814' });
+  // Every group on (#461): what these tests check is what each email says.
+  await setMailPrefs(user.id, { answer: true, updates: true });
   const r = await createRequest({ userId: user.id, repo: 'acme/tienda', app: 'backoffice', text: 'Filtrar por sucursal', images: [] });
   return updateRequest(r.number, (x) => { Object.assign(x, over); return x; });
 }

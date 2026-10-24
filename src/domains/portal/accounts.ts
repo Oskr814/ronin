@@ -37,7 +37,22 @@ export interface PortalUser {
   // The dashboard login of the admin who created it.
   createdBy: string;
   lastLoginAt?: string;
+  // The emails about their requests they chose (#461); what's absent is
+  // MAIL_DEFAULTS.
+  mails?: Partial<MailPrefs>;
 }
+
+// The person's emails about their requests, in three groups (#461): when
+// ronin or the team asks or writes them something, the request's other
+// news, and when it's live in the app. The account's own (invitation,
+// password) always go.
+export type MailTopic = 'answer' | 'updates' | 'deployed';
+export type MailPrefs = Record<MailTopic, boolean>;
+export const MAIL_TOPICS: MailTopic[] = ['answer', 'updates', 'deployed'];
+// Fewer emails (#461): only the one that says it's live, unless they choose.
+export const MAIL_DEFAULTS: MailPrefs = { answer: false, updates: false, deployed: true };
+
+export const mailPrefs = (user: Pick<PortalUser, 'mails'>): MailPrefs => ({ ...MAIL_DEFAULTS, ...user.mails });
 
 export type LinkKind = 'invite' | 'reset';
 
@@ -213,6 +228,20 @@ export async function redeemLink(token: string, passwordHash: string, now = Date
     delete user.link;
     user.sessionVersion += 1;
     return user;
+  });
+}
+
+// What they chose, on top of what they had; only what differs from the
+// default is kept.
+export async function setMailPrefs(id: string, patch: Partial<MailPrefs>): Promise<MailPrefs> {
+  return withAccounts((data) => {
+    const user = data.users.find((u) => u.id === id);
+    if (!user) throw new Error(`no existe la cuenta ${id}`);
+    const next = { ...mailPrefs(user), ...patch };
+    const kept = Object.fromEntries(MAIL_TOPICS.filter((t) => next[t] !== MAIL_DEFAULTS[t]).map((t) => [t, next[t]]));
+    if (Object.keys(kept).length) user.mails = kept;
+    else delete user.mails;
+    return next;
   });
 }
 

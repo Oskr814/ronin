@@ -26,7 +26,7 @@ afterEach(() => {
 
 const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
 
-const ME = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 } };
+const ME = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true } };
 
 describe('the login', () => {
   it('says what the server said on a wrong password, keeps the email, and enters with the right one', async () => {

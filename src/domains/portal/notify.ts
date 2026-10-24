@@ -5,15 +5,30 @@ import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { recipientsFor, type NotifyEvent } from '@platform/notify/notifications.js';
 import { sendMail, type Mail } from '@platform/notify/notifier.js';
-import type { PortalUser } from './accounts.js';
-import { bigRequestMail, decideMail, PORTAL_FROM_NAME, teamRequestMail } from './mail.js';
+import { getUser, mailPrefs, type PortalUser } from './accounts.js';
+import { bigRequestMail, decideMail, PORTAL_FROM_NAME, teamRequestMail, type PersonMail } from './mail.js';
 import { activePriority, noteEvent, patchOf, prototypePatchPath, requestDir, type PortalRequest } from './requests.js';
+
+const isPersonMail = (m: Mail): m is PersonMail => 'topic' in m;
+
+// Whether the person keeps that group of emails on (#461). An account that
+// can't be read gets the defaults.
+async function wanted(userId: string, mail: Mail): Promise<boolean> {
+  if (!isPersonMail(mail)) return true;
+  const user = await getUser(userId).catch(() => undefined);
+  return mailPrefs(user ?? {})[mail.topic];
+}
 
 // Sends a request's emails and logs the ones that fail: a lost email never
 // holds a request back. Each one, sent or not, goes to the request's
-// activity (#132).
+// activity (#132); one the person turned off, as not sent (#461).
 export async function sendPortalMails(request: PortalRequest, mails: Array<Mail | undefined>): Promise<void> {
-  const sent = mails.filter((m): m is Mail => Boolean(m));
+  const sent: Mail[] = [];
+  for (const mail of mails) {
+    if (!mail) continue;
+    if (await wanted(request.userId, mail)) sent.push(mail);
+    else await noteEvent(request.number, { kind: 'mail', to: 'person', subject: mail.subject, ok: true, muted: true });
+  }
   const results = await Promise.allSettled(sent.map((m) => sendMail(m, PORTAL_FROM_NAME)));
   for (const [i, result] of results.entries()) {
     if (result.status === 'rejected') log.error(`portal: no se pudo enviar un correo del pedido P-${request.number}`, result.reason);
@@ -24,6 +39,10 @@ export async function sendPortalMails(request: PortalRequest, mails: Array<Mail 
 // One mail about several requests (a release that carried them all): sent
 // once, and noted on each.
 export async function sendRequestsMail(requests: PortalRequest[], mail: Mail): Promise<void> {
+  if (requests.length && !(await wanted(requests[0].userId, mail))) {
+    for (const request of requests) await noteEvent(request.number, { kind: 'mail', to: 'person', subject: mail.subject, ok: true, muted: true });
+    return;
+  }
   const ok = await sendMail(mail, PORTAL_FROM_NAME).then(() => true, (error) => {
     log.error(`portal: no se pudo enviar un correo de los pedidos ${requests.map((r) => `P-${r.number}`).join(', ')}`, error);
     return false;

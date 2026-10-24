@@ -1,5 +1,5 @@
 import type { Mail } from '@platform/notify/notifier.js';
-import type { LinkKind, PortalUser } from './accounts.js';
+import type { LinkKind, MailTopic, PortalUser } from './accounts.js';
 import type { PortalApp } from './apps.js';
 import { interviewRecord } from './interview.js';
 import { activePriority, impactLine, type PortalRequest } from './requests.js';
@@ -9,6 +9,10 @@ import { activePriority, impactLine, type PortalRequest } from './requests.js';
 // account as the blockers, for every repo.
 
 export const PORTAL_FROM_NAME = 'ronin · Pedidos de ajustes';
+
+// An email to the person about their request, with the group it belongs to:
+// it's sent only if they keep that group on (#461, accounts.ts's mailPrefs).
+export type PersonMail = Mail & { topic: MailTopic };
 
 const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -59,13 +63,14 @@ export const requestUrl = (portalUrl: string, n: number) => `${portalUrl}/p/${n}
 
 // To the person, when ronin answered them (a question, an answer, a
 // proposal): the reply itself, so they don't need to keep the page open.
-export function replyMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function replyMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const reply = request.messages.filter((m) => m.from === 'ronin').at(-1)?.text ?? '';
   const ask = request.status === 'asking';
   const lines = [`Hola ${first},`, `ronin ${ask ? 'te hizo una pregunta' : 'te respondió'} sobre tu pedido P-${request.number} ("${request.title}"):`];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: ask ? 'answer' : 'updates',
     to: user.email,
     subject: `${ask ? 'ronin te hizo una pregunta' : 'ronin te respondió'}: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${reply}\n\n${ask ? 'Respóndele desde el portal: ' : ''}${url}`,
@@ -75,12 +80,13 @@ export function replyMail(request: PortalRequest, user: PortalUser, portalUrl: s
 
 // To the person, when ronin proposed a small change in words only (#409):
 // they approve it, ask for an adjustment or turn it down in the portal.
-export function proposalMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function proposalMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const reply = request.messages.filter((m) => m.from === 'ronin').at(-1)?.text ?? '';
   const lines = [`Hola ${first},`, `ronin te propone un cambio para tu pedido P-${request.number} ("${request.title}"):`];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'answer',
     to: user.email,
     subject: `Revisa la propuesta: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${reply}\n\nDecide en el portal: ${url}`,
@@ -90,7 +96,7 @@ export function proposalMail(request: PortalRequest, user: PortalUser, portalUrl
 
 // To the person, when ronin left them questions about a big request
 // (#225): they answer them in the portal, in a form.
-export function interviewMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function interviewMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const reply = request.messages.filter((m) => m.from === 'ronin').at(-1);
   const count = reply?.questions?.length ?? 0;
@@ -100,6 +106,7 @@ export function interviewMail(request: PortalRequest, user: PortalUser, portalUr
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'answer',
     to: user.email,
     subject: `ronin te dejó unas preguntas: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${reply?.text ?? ''}\n\nRespóndelas desde el portal: ${url}`,
@@ -109,7 +116,7 @@ export function interviewMail(request: PortalRequest, user: PortalUser, portalUr
 
 // To the person, when ronin wrote what it understood after the interview
 // (#225): they confirm it, or correct it, in the portal.
-export function understoodMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function understoodMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const decisions = request.messages.filter((m) => m.from === 'ronin').at(-1)?.understood?.decisions ?? [];
   const lines = [
@@ -119,6 +126,7 @@ export function understoodMail(request: PortalRequest, user: PortalUser, portalU
   const list = decisions.map((d) => `${d.topic}: ${d.decision}`);
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'answer',
     to: user.email,
     subject: `Revisa lo que entendí: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${list.map((l) => `- ${l}`).join('\n')}\n\nRevísalo en el portal: ${url}`,
@@ -129,7 +137,7 @@ export function understoodMail(request: PortalRequest, user: PortalUser, portalU
 // To the person, when the prototype is ready: they approve it, ask for an
 // adjustment or turn it down in the portal (the images are only there,
 // behind their login).
-export function prototypeMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function prototypeMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const lines = [
     `Hola ${first},`,
@@ -138,6 +146,7 @@ export function prototypeMail(request: PortalRequest, user: PortalUser, portalUr
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'answer',
     to: user.email,
     subject: `Tu prototipo está listo: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -147,7 +156,7 @@ export function prototypeMail(request: PortalRequest, user: PortalUser, portalUr
 
 // To the person, when the request goes to the dev team: too big for the
 // portal, or they turned the prototype down.
-export function bigRequestMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function bigRequestMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const lines = [
     `Hola ${first},`,
@@ -160,6 +169,7 @@ export function bigRequestMail(request: PortalRequest, user: PortalUser, portalU
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'updates',
     to: user.email,
     subject: `Recibimos tu pedido: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -168,7 +178,7 @@ export function bigRequestMail(request: PortalRequest, user: PortalUser, portalU
 }
 
 // To the person, when the change merged.
-export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const lines = [
     `Hola ${first},`,
@@ -179,6 +189,7 @@ export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: st
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'updates',
     to: user.email,
     subject: `Listo, sale en la próxima actualización: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -188,13 +199,14 @@ export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: st
 
 // To the person, once the release that carried their changes deployed
 // (#158): one mail for all of theirs it carried, each with its link.
-export function deployedMail(requests: PortalRequest[], user: PortalUser, portalUrl: string): Mail {
+export function deployedMail(requests: PortalRequest[], user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   if (requests.length > 1) {
     const what = (r: PortalRequest) => `P-${r.number}: ${r.bug ? 'el arreglo del error ' : ''}"${r.title}"`;
     const intro = [`Hola ${first},`, `Estos ${requests.length} pedidos tuyos ya están en la aplicación:`];
     const outro = 'Si no los ves, recarga la página. Gracias por pedirlos.';
     return {
+    topic: 'deployed',
       to: user.email,
       subject: `Ya están en la aplicación: ${requests.length} de tus pedidos`,
       text: `${intro.join('\n\n')}\n\n${requests.map((r) => `- ${what(r)}\n  ${requestUrl(portalUrl, r.number)}`).join('\n')}\n\n${outro}`,
@@ -211,6 +223,7 @@ export function deployedMail(requests: PortalRequest[], user: PortalUser, portal
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'deployed',
     to: user.email,
     subject: `Ya está en la aplicación: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -219,7 +232,7 @@ export function deployedMail(requests: PortalRequest[], user: PortalUser, portal
 }
 
 // To the person, when the team closed its issue: solved, or not for now.
-export function closedMail(request: PortalRequest, user: PortalUser, portalUrl: string): Mail {
+export function closedMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const solved = request.status === 'resolved';
   // The team's reason, when they wrote one closing it from the tablero.
@@ -234,6 +247,7 @@ export function closedMail(request: PortalRequest, user: PortalUser, portalUrl: 
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'updates',
     to: user.email,
     subject: `${solved ? 'Resuelto' : 'Revisamos tu pedido'}: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -244,7 +258,7 @@ export function closedMail(request: PortalRequest, user: PortalUser, portalUrl: 
 // To the person, when a request still waits on them past PORTAL_REMIND_HOURS
 // (#404, expire.ts): once per wait, with when it's cancelled. `timezone`:
 // the team's clock, the one the person reads.
-export function reminderMail(request: PortalRequest, user: PortalUser, portalUrl: string, expiresAt: Date, timezone: string): Mail {
+export function reminderMail(request: PortalRequest, user: PortalUser, portalUrl: string, expiresAt: Date, timezone: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const what = `tu pedido P-${request.number} ("${request.title}")`;
   const waiting = ({
@@ -257,6 +271,7 @@ export function reminderMail(request: PortalRequest, user: PortalUser, portalUrl
   const lines = [`Hola ${first},`, waiting, `Si no respondes, lo cancelamos el ${at}.`];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'answer',
     to: user.email,
     subject: `Tu pedido espera tu respuesta: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -266,7 +281,7 @@ export function reminderMail(request: PortalRequest, user: PortalUser, portalUrl
 
 // To the person, when a request expired (#404): cancelled because they
 // didn't answer, or closed because nothing was left to do.
-export function expiredMail(request: PortalRequest, user: PortalUser, portalUrl: string, hours: number, answered: boolean): Mail {
+export function expiredMail(request: PortalRequest, user: PortalUser, portalUrl: string, hours: number, answered: boolean): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const what = `tu pedido P-${request.number} ("${request.title}")`;
   const lines = [
@@ -276,6 +291,7 @@ export function expiredMail(request: PortalRequest, user: PortalUser, portalUrl:
   ];
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'updates',
     to: user.email,
     subject: `${answered ? 'Cerramos tu pedido' : 'Cancelamos tu pedido'}: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
@@ -305,7 +321,7 @@ export function teamPrMail(request: PortalRequest, user: PortalUser | undefined,
 export const TEAM_NAME = 'Equipo de desarrollo';
 
 // To the person, when someone of the team wrote to them about their request.
-export function teamWroteMail(request: PortalRequest, user: PortalUser, portalUrl: string, text: string, images: number): Mail {
+export function teamWroteMail(request: PortalRequest, user: PortalUser, portalUrl: string, text: string, images: number): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
   const said = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const lines = [
@@ -317,6 +333,7 @@ export function teamWroteMail(request: PortalRequest, user: PortalUser, portalUr
   ].filter(Boolean);
   const url = requestUrl(portalUrl, request.number);
   return {
+    topic: 'answer',
     to: user.email,
     subject: `El equipo te escribió sobre tu pedido P-${request.number}`,
     text: `${lines.join('\n\n')}\n\n${url}`,

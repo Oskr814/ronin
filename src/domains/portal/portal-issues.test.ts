@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
-import { createUser } from './accounts.js';
+import { createUser, setMailPrefs } from './accounts.js';
 import { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest, type PortalRequest } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -34,6 +34,8 @@ const { seal } = await import('@platform/crypto/sealed.js');
 
 async function approvedRequest(over: Partial<PortalRequest> = {}): Promise<number> {
   const user = await createUser({ email: `mf${Math.random()}@x.com`, name: 'María Fernández', grants: [], createdBy: 'oskr814' });
+  // Every group on (#461): what these tests check is what each email says.
+  await setMailPrefs(user.id, { answer: true, updates: true });
   const r = await createRequest({ userId: user.id, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'El total en negrita, @alguien', images: [{ ext: 'png', data: Buffer.from('x') }] });
   for (const file of ['p1-antes-1.png', 'p1-despues-1.png']) {
     await mkdir(dirname(requestImagePath(r.number, file)), { recursive: true });

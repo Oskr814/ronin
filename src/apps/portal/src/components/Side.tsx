@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Me, Summary } from '../api.js';
 import { FILTERS, initials } from '../lib/text.js';
 import { Chip } from './Chip.js';
+import { Mails } from './Mails.js';
 
 // The theme, on the page's root (theme.js puts it there before the first
 // paint), and remembered in the browser.
@@ -56,6 +57,7 @@ export function Side({ me, requests, current, onNew, onOpen, onOut }: {
   const [dark, toggleTheme] = useTheme();
   const themeLabel = dark ? 'Tema claro' : 'Tema oscuro';
   const [filter, setFilter] = useState<string | null>(null);
+  const [mails, setMails] = useState(false);
   const pick = (id: string) => setFilter(filter === id ? null : id);
   const shown = FILTERS.find((f) => f.id === filter);
   const list = shown ? requests.filter((r) => inFilter(shown, r.status)) : requests;
@@ -75,10 +77,12 @@ export function Side({ me, requests, current, onNew, onOpen, onOut }: {
           ))
           : <div className="none">{requests.length ? 'No tienes pedidos aquí.' : 'Todavía no tienes pedidos.'}</div>}
       </div>
+      {mails && <Mails me={me} onClose={() => setMails(false)} />}
       <div className="me">
         <div className="av" aria-hidden="true">{initials(me.name)}</div>
         <div className="who">{me.name}<small>{me.email}</small></div>
         <div className="acts">
+          <button className="btn" title="Correos" aria-label="Correos" aria-expanded={mails} onClick={() => setMails(!mails)}>✉</button>
           <button className="btn" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>{dark ? '☀' : '☾'}</button>
           <button className="btn" onClick={onOut}>Salir</button>
         </div>

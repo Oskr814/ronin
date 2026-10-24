@@ -130,7 +130,10 @@ function shownEvent(d: Detail, e: RequestEvent): Shown {
     // Its reason is the team's message to the person, just above.
     case 'priority-removed': return ['', 'person', `${e.by} le quitó la prioridad`, null, true];
     case 'decided': return e.decision === 'approved' ? ['ok', 'ok', `${who} aprobó el prototipo`, null] : ['warn', 'person', `${who} no aprobó el prototipo`, null];
-    case 'mail': return [e.ok ? 'mail' : 'crit', 'mail', e.ok ? `Correo a ${mailTo(d, e.to)}` : `No salió el correo a ${mailTo(d, e.to)}`, <span className="m">{e.subject}</span>, e.ok];
+    // Turned off by the person in the portal (#461): not a failure.
+    case 'mail': return e.muted
+      ? ['', 'mail', `Sin correo a ${mailTo(d, e.to)}: lo tiene apagado`, <span className="m">{e.subject}</span>, true]
+      : [e.ok ? 'mail' : 'crit', 'mail', e.ok ? `Correo a ${mailTo(d, e.to)}` : `No salió el correo a ${mailTo(d, e.to)}`, <span className="m">{e.subject}</span>, e.ok];
     case 'issue': return ['ok', 'ok', e.team ? `Abrió el issue del equipo #${e.number}` : `Abrió el issue #${e.number} para ronin`, null];
     case 'pr': return ['ok', 'ok', `ronin abrió el PR #${e.number}, con ronin:auto-merge`, null];
     case 'pr-closed': return ['warn', 'crit', `El PR #${e.number} se cerró sin merge`, null];

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import type { AppRun, PrototypeTarget } from './app-run.js';
-import { createUser } from './accounts.js';
+import { createUser, setMailPrefs } from './accounts.js';
 import { createRequest, getRequest, MAX_REPRODUCTIONS, prototypePatchPath, requestImagePath, updateRequest } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -54,6 +54,8 @@ function agentWrites(result: unknown, check?: (target: PrototypeTarget) => void 
 
 async function errorRequest(over: { questions?: number; tries?: number } = {}) {
   const user = await createUser({ email: 'km@x.com', name: 'Karla Mejía', grants: [], createdBy: 'oskr814' });
+  // Every group on (#461): what these tests check is what each email says.
+  await setMailPrefs(user.id, { answer: true, updates: true });
   const r = await createRequest({ userId: user.id, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Filtro hasta hoy y no me salen los de hoy', images: [] });
   await updateRequest(r.number, (x) => {
     x.status = 'reproducing';
