@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import type { PrototypeDraft, PrototypeTarget } from './app-run.js';
-import { createUser } from './accounts.js';
+import { createUser, setMailPrefs } from './accounts.js';
 import { createRequest, getRequest, MAX_PROTOTYPES, prototypePatchPath, requestImagePath, updateRequest } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -34,6 +34,8 @@ const draft: PrototypeDraft = {
 
 async function minorRequest() {
   const user = await createUser({ email: 'mf@x.com', name: 'María Fernández', grants: [], createdBy: 'oskr814' });
+  // Every group on (#461): what these tests check is what each email says.
+  await setMailPrefs(user.id, { answer: true, updates: true });
   const r = await createRequest({ userId: user.id, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'El nombre del cliente como enlace', images: [] });
   await updateRequest(r.number, (x) => {
     x.status = 'minor';

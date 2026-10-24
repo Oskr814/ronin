@@ -41,7 +41,7 @@ function Side({ d }: { d: Detail }) {
       <div className="pd-card"><h3>Corridas</h3>{d.runs.length ? (
         <div className="pd-costs">{d.runs.slice().reverse().map((run) => <div key={run.runId}><span>{typeName(run.taskType)}</span><span>{run.costUsd !== undefined ? money(run.costUsd) : run.state === 'running' ? 'en curso' : '—'}</span></div>)}<div className="tot"><span>{d.runs.length} {d.runs.length === 1 ? 'corrida' : 'corridas'}</span><span>{money(d.costUsd)}</span></div></div>
       ) : <p className="m">Ninguna en los últimos 14 días.</p>}</div>
-      {mails.length > 0 && <div className="pd-card"><h3>Correos</h3><div className="pd-mails">{mails.map((e, i) => <div key={i} className={e.event.ok ? '' : 'bad'}><span className="tm">{hhmm(e.at)}</span><span>{e.event.ok ? '' : 'no salió · '}a {e.event.to === 'team' ? 'el equipo' : d.person}</span></div>)}</div></div>}
+      {mails.length > 0 && <div className="pd-card"><h3>Correos</h3><div className="pd-mails">{mails.map((e, i) => <div key={i} className={e.event.ok ? '' : 'bad'}><span className="tm">{hhmm(e.at)}</span><span>{e.event.muted ? 'apagado · ' : e.event.ok ? '' : 'no salió · '}a {e.event.to === 'team' ? 'el equipo' : d.person}</span></div>)}</div></div>}
     </div>
   );
 }

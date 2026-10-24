@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { log } from '@platform/logger.js';
 import { body, jsonBody, onError, type NodeEnv } from '@platform/http/middleware.js';
-import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink, type PortalUser } from './accounts.js';
+import { findUserByEmail, mailPrefs, normalizeEmail, recordLogin, redeemLink, setMailPrefs, userForLink, type PortalUser } from './accounts.js';
 import { grantedApps } from './apps.js';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
 import { RateLimit } from './rate-limit.js';
@@ -54,7 +54,7 @@ function sessionCookie(user: PortalUser, config: PortalConfig): string {
 async function me(user: PortalUser, config: PortalConfig, deps: PortalDeps) {
   const limit = user.dailyLimit ?? config.dailyLimit;
   // Prioritarios (#430): how many they marked today, of how many.
-  return { name: user.name, email: user.email, apps: grantedApps(user.grants, await deps.entries()), today: { used: await startedToday(user.id), limit, priorityUsed: await prioritizedToday(user.id), priorityLimit: config.priorityDailyLimit } };
+  return { name: user.name, email: user.email, apps: grantedApps(user.grants, await deps.entries()), today: { used: await startedToday(user.id), limit, priorityUsed: await prioritizedToday(user.id), priorityLimit: config.priorityDailyLimit }, mails: mailPrefs(user) };
 }
 
 // Whatever comes that isn't a string counts as an empty one, as the checks
@@ -64,7 +64,7 @@ const json = () => jsonBody(MAX_BODY, BAD_BODY);
 const tooMany = (c: Context) => c.json({ error: TOO_MANY }, 429);
 
 // Only POST on the paths below: another method is a 405, not a missing page.
-const POSTS = ['/login', '/forgot', '/link', '/password'];
+const POSTS = ['/login', '/forgot', '/link', '/password', '/mails'];
 
 export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
   const routes = new Hono<NodeEnv>()
@@ -76,6 +76,15 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       if (user) return c.json(await me(user, config, deps), 200);
       c.header('Set-Cookie', portalCookie('', 0));
       return c.json({ error: 'sin sesión' }, 401);
+    })
+
+    // The emails about their requests they want (#461): one switch or more.
+    .post('/mails', json(), body(z.object({ answer: z.boolean().optional(), updates: z.boolean().optional(), deployed: z.boolean().optional() }).strict()), async (c) => {
+      const user = await portalUser(c.env.incoming, config);
+      if (!user) return c.json({ error: 'sin sesión' }, 401);
+      const mails = await setMailPrefs(user.id, c.req.valid('json'));
+      log.info(`portal: ${user.email} eligió sus correos: ${Object.entries(mails).map(([k, v]) => `${k}=${v ? 'sí' : 'no'}`).join(', ')}`);
+      return c.json({ mails }, 200);
     })
 
     .post('/logout', (c) => {

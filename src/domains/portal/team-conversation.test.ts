@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { createUser } from './accounts.js';
+import { createUser, setMailPrefs } from './accounts.js';
 import { addPersonMessage, createRequest, getRequest, updateRequest, type PortalRequest } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -18,6 +18,8 @@ const PNG = { ext: 'png' as const, data: Buffer.from('x') };
 
 async function teams(over: Partial<PortalRequest> = {}): Promise<number> {
   const user = await createUser({ email: `persona${Math.random()}@gmail.com`, name: 'Ana Pérez', grants: [], createdBy: 'oskr814' });
+  // Every group on (#461): what these tests check is what each email says.
+  await setMailPrefs(user.id, { answer: true, updates: true });
   const r = await createRequest({ userId: user.id, repo: 'acme/tienda', app: 'web', text: 'Un reporte nuevo', images: [] });
   await updateRequest(r.number, (x) => {
     x.status = 'big';

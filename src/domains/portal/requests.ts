@@ -345,7 +345,8 @@ export type RequestEvent = { at: string } & (
   // The interview (#225): a round of questions, its answers, a summary, a
   // correction, or sending it to the team (confirmed, or without answering).
   | { kind: 'interview'; step: 'asked' | 'answered' | 'summary' | 'corrected' | 'confirmed' | 'skipped'; round: number }
-  | { kind: 'mail'; to: 'person' | 'team'; subject: string; ok: boolean }
+  // `muted`: not sent, because the person turned that group off (#461).
+  | { kind: 'mail'; to: 'person' | 'team'; subject: string; ok: boolean; muted?: boolean }
   | { kind: 'issue'; number: number; team: boolean }
   | { kind: 'pr'; number: number }
   | { kind: 'pr-closed'; number: number }

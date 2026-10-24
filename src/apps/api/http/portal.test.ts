@@ -103,7 +103,22 @@ describe('request portal', () => {
     expect(setCookie).toMatch(/^ronin_portal=.+HttpOnly; Secure; SameSite=Lax/);
     const me = await (await fetch(`${base}/api/portal/me`, { headers: { Cookie: cookieOf(res) } })).json();
     // The grant for a repo that's no longer in the portal offers nothing.
-    expect(me).toEqual({ name: 'María Fernández', email: 'mfernandez@redmotoshn.com', apps: [{ repo: 'redmotos/shoppingcart', org: 'Red Motos', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }], today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 } });
+    expect(me).toEqual({ name: 'María Fernández', email: 'mfernandez@redmotoshn.com', apps: [{ repo: 'redmotos/shoppingcart', org: 'Red Motos', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }], today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true } });
+  });
+
+  it('keeps the emails the person chose, one switch at a time, and only theirs (#461)', async () => {
+    await maria();
+    const cookie = cookieOf(await post('/api/portal/login', { email: 'mfernandez@redmotoshn.com', password: 'clave-de-maria' }));
+    const res = await post('/api/portal/mails', { updates: true }, { Cookie: cookie });
+    expect(res.status).toBe(200);
+    expect((await res.json()).mails).toEqual({ answer: false, updates: true, deployed: true });
+    await post('/api/portal/mails', { deployed: false }, { Cookie: cookie });
+    const me = await (await fetch(`${base}/api/portal/me`, { headers: { Cookie: cookie } })).json();
+    expect(me.mails).toEqual({ answer: false, updates: true, deployed: false });
+    expect((await post('/api/portal/mails', { updates: 'sí' }, { Cookie: cookie })).status).toBe(400);
+    expect((await post('/api/portal/mails', { otro: true }, { Cookie: cookie })).status).toBe(400);
+    expect((await post('/api/portal/mails', { updates: true })).status).toBe(401);
+    expect((await fetch(`${base}/api/portal/mails`)).status).toBe(405);
   });
 
   it('answers the same to a wrong password, an unknown email and an account without a password', async () => {

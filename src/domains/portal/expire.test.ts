@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { createUser } from './accounts.js';
+import { createUser, setMailPrefs } from './accounts.js';
 import { addPersonMessage, addRoninMessage, createRequest, getRequest, updateRequest, type PortalRequest, type RequestStatus } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -17,6 +17,8 @@ const at = (hours: number) => new Date(T0.getTime() + hours * H);
 // A request ronin left waiting on the person at T0.
 async function waiting(status: RequestStatus, over: Partial<PortalRequest> = {}): Promise<number> {
   const user = await createUser({ email: `persona${Math.random()}@gmail.com`, name: 'Ana Pérez', grants: [], createdBy: 'oskr814' });
+  // Every group on (#461): what these tests check is what each email says.
+  await setMailPrefs(user.id, { answer: true, updates: true });
   const r = await createRequest({ userId: user.id, repo: 'acme/tienda', app: 'backoffice', text: 'El total en negrita', images: [] }, at(-1));
   await updateRequest(r.number, (x) => {
     x.status = status;

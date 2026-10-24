@@ -118,7 +118,15 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
 
 ## Los correos
 
-- **A la persona:** cada respuesta de ronin, las preguntas de la entrevista y su resumen, el prototipo, el paso al equipo, lo que le escriba el equipo, el recordatorio y la cancelación si no responde, el merge, el despliegue y el cierre.
+- **A la persona:** lo que eligió en **Correos** (✉, junto a «Salir»), en tres grupos. La invitación y el cambio de contraseña llegan siempre.
+
+  | Grupo | Qué trae | Por defecto |
+  |---|---|---|
+  | **Cuando te preguntamos algo o te escribimos** | Una pregunta de ronin, la propuesta, las preguntas de la entrevista y su resumen, el prototipo, el recordatorio de que el pedido espera y lo que le escriba el equipo. | Apagado |
+  | **Novedades de tus pedidos** | Una respuesta de ronin sin pregunta, el paso al equipo, el merge («sale en la próxima actualización»), el cierre y la cancelación. | Apagado |
+  | **Cuando sale una actualización** | *Ya está en la aplicación*, cuando el despliegue que lo lleva termina bien. | Prendido |
+
+  Con el primer grupo apagado, quien no entra al portal no se entera de que ronin le preguntó algo, y el pedido se cancela solo si nadie responde. Un correo apagado no sale: en la actividad del pedido figura como *Sin correo: lo tiene apagado*.
 - **Al equipo del repo:** el pedido que espera su decisión (marcado si es [prioritario](#pedidos-prioritarios)), el issue de un pedido que es suyo, el PR que espera aprobación y las respuestas de la persona al equipo. Le llega a quien eligió esos avisos en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta).
 
 ## Los pedidos en el tablero
@@ -129,7 +137,7 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
 - **La ficha de un pedido** (`/pedidos/<n>`):
   - **Las etapas:** Pedido → Conversación → Prototipo → Aprobación → Issue → PR → Listo. Mientras espera al equipo, la aprobación dice *Decisión del equipo*. Un pedido grande pasa a *PR* cuando su issue tiene un PR abierto, del equipo o de una slice de ronin, y la ficha lo muestra en *Issue y PR*.
   - **Ahora:** qué falta y quién lo tiene que hacer. Si ronin está trabajando, la corrida en vivo. Si espera al equipo, las tres acciones de arriba (hace falta el permiso para las acciones del repo). Si espera a la persona, cuándo vence y si ya le llegó el recordatorio. Sin issue, o en el issue del equipo, **Cerrar pedido**.
-  - **Actividad:** todo en orden con su hora: los mensajes, cada corrida con su duración y costo, la clasificación, cada ronda de la entrevista, la decisión de la persona y la del dev, la aprobación del PR a su nombre, cada correo (y si salió), el recordatorio, el vencimiento o quién lo cerró, el issue, el PR, el merge y el release que lo llevó.
+  - **Actividad:** todo en orden con su hora: los mensajes, cada corrida con su duración y costo, la clasificación, cada ronda de la entrevista, la decisión de la persona y la del dev, la aprobación del PR a su nombre, cada correo (si salió, si falló o si la persona lo tiene apagado), el recordatorio, el vencimiento o quién lo cerró, el issue, el PR, el merge y el release que lo llevó.
   - **Conversación:** lo mismo que ve la persona, con las preguntas de la entrevista, sus respuestas y el resumen. Los mensajes del equipo dicen quién los escribió. Mientras el equipo tiene el pedido, abajo está la caja para escribirle a la persona.
   - **Para el equipo:** por qué es chico o grande, lo que definió la persona en la entrevista, el resumen técnico, lo que se le pidió al prototipo y el diff de cada uno.
   - **Issue y PR:** como en su ficha, con **Revisar el PR** (abre *Archivos*) y **Abrir la ficha**.

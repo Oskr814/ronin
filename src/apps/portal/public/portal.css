@@ -67,6 +67,15 @@ a { color: inherit; }
 .me .who small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .me .acts { margin-left: auto; display: flex; gap: 4px; }
 .me .btn { padding: 4px 8px; font-size: 12px; font-weight: 500; }
+.mails { border-top: 1px solid var(--rule); padding: 10px 16px 12px; display: grid; gap: 8px; }
+.mails-h { display: flex; align-items: center; }
+.mails-h h3 { margin: 0; }
+.mails-h .btn { margin-left: auto; padding: 3px 8px; font-size: 12px; }
+.mail-opt { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 13px; }
+.mail-opt input { margin: 3px 0 0; flex: none; accent-color: var(--hanko); }
+.mail-opt b { display: block; font-weight: 600; }
+.mail-opt small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.mails-f { margin: 0; font-size: 12px; color: var(--faint); }
 
 .main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .top { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--rule); background: var(--panel); min-height: 49px; }
