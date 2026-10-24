@@ -8,6 +8,7 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { short } from '@ui/time.js';
+import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { decisionOf, pedidosOf, FICHA_DOT, FICHA_GROUPS, fichaKey, fichaStatus, listas, postDecision, postFichaComment, setLista, useExploration, visibleFichas, type FichaActionId, type FichaAsked, type FichaFilter, type FichaStatus, type FindingCard, type FindingImage } from './fichas.js';
 import { Avatar } from './model.js';
 
@@ -323,7 +324,7 @@ function Thread({ v, data, f }: { v: ItemView; data: Exploration; f: FindingCard
     )) })),
     ...asked.map((p) => ({ at: p.createdAt, key: `p${p.id}`, el: [
       <article key={`p${p.id}`} className="cm" data-pedido={p.id}><header><Avatar login={p.requestedBy} /><b>{p.requestedBy}</b><span>{when(p.createdAt)}</span><span className="chip idle">desde el tablero</span>{(p.status === 'queued' || p.status === 'running') && <span className="chip run">ronin está en eso</span>}</header><Md text={String(p.args.body ?? p.args.text ?? '')} repo={item.repo} /></article>,
-      ...p.messages.map((m, i) => <article key={`p${p.id}-${i}`} className="cm bot reply"><header><Avatar login={data.ronin} /><b>{data.ronin}</b><span>{when(m.at)}</span></header><Md text={m.text} repo={item.repo} /></article>),
+      ...p.messages.map((m, i) => { const lead = leadIcon(m.text); return <article key={`p${p.id}-${i}`} className="cm bot reply"><header><Avatar login={data.ronin} /><b>{data.ronin}</b>{lead.icon}<span>{when(m.at)}</span></header><Md text={lead.text} repo={item.repo} /></article>; }),
     ] })),
   ].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
   const talked = f.comments.length + asked.length;

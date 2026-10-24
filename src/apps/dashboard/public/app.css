@@ -1757,7 +1757,7 @@ select.aj-in { width: auto; min-width: 180px; }
 .xn-fns .check { margin-bottom: 8px; }
 .xn-fns code { font-size: 11.5px; }
 /* What was asked of ronin from the tablero (#446, pages/item/Commands.tsx). */
-.cmds { flex: none; border-bottom: 1px solid var(--rule); background: var(--side); padding: 2px 0 6px; }
+.cmds { flex: none; max-height: 40vh; overflow-y: auto; border-bottom: 1px solid var(--rule); background: var(--side); padding: 2px 0 6px; }
 .cmd { padding: 4px 20px; font-size: 13px; }
 .cmd-top { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; color: var(--ink-2); white-space: nowrap; }
 .cmd-top:disabled { cursor: default; }
@@ -1765,7 +1765,15 @@ select.aj-in { width: auto; min-width: 180px; }
 .cmd-top b { font-weight: 500; color: var(--ink); }
 .cmd-top .m { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .cmd-top .n { margin-left: auto; color: var(--run); font-size: 12px; flex: none; }
-.cmd-say { margin: 4px 0 2px 18px; max-width: 80ch; color: var(--ink); overflow-wrap: anywhere; }
+.cmd-say { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 2px 18px; max-width: 80ch; color: var(--ink); overflow-wrap: anywhere; }
+.cmd-say > .md { flex: 1; min-width: 0; }
+.cmd-say > .md > :first-child { margin-top: 0; }
+/* Closed, an answer shows its first lines: «ver todo» opens the rest. */
+.cmd-say.clip > .md { max-height: 4.6em; overflow: hidden; }
+.cmd-say.cut > .md { -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+.lead-ic { flex: none; display: inline-flex; margin-top: 2px; }
+.lead-ic svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lead-ic.ok { color: var(--ok); } .lead-ic.warn { color: var(--warn); } .lead-ic.crit { color: var(--crit); } .lead-ic.run { color: var(--run); } .lead-ic.idle { color: var(--muted); }
 .cmd-say.m { color: var(--muted); }
 .cmd.running .cmd-say:not(.m), .cmd.queued .cmd-say:not(.m) { border-left: 2px solid var(--run); padding-left: 10px; margin-left: 16px; }
 @media (max-width: 760px) { .cmd { padding: 4px 16px; } .cmd-top { flex-wrap: wrap; white-space: normal; } }
