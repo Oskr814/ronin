@@ -263,6 +263,12 @@ describe('an item’s page', () => {
     await waitFor(() => expect(container.querySelector('.state')?.textContent).toContain('aprobado'));
   });
 
+  it('shows each kind of run once in the activity line, its latest', () => {
+    const run = (runId: string, taskType: string, min: number) => ({ runId, repo: 'acme/tienda', taskType, label: '', account: 'a', worktree: '/w', startedAt: new Date(NOW - min * 60_000).toISOString(), endedAt: new Date(NOW - min * 60_000 + 1000).toISOString(), state: 'ok' as const, steps: 3 });
+    const { container } = show({ runs: [run('r3', 'fix-issue', 5), run('r2', 'internal-review', 10), run('r1', 'internal-review', 20), run('r0', 'fix-issue', 30)] });
+    expect([...container.querySelectorAll('.act-line .pill')].map((p) => p.textContent)).toHaveLength(1);
+  });
+
   it('shows the run going on: what the agent last said and its last steps', () => {
     vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
     const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-issue', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };

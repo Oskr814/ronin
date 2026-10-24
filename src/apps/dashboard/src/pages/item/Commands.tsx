@@ -36,6 +36,18 @@ const STATE: Record<string, [string, string]> = {
   done: ['ok', 'listo'],
   failed: ['error', 'no se pudo'],
 };
+// The same thing asked again is one row, its latest: a PR's preview (up,
+// down or moved to a new commit) or its auto-merge, an adjustment, a spike.
+const FAMILY: Record<string, string> = { 'preview-stop': 'preview', 'preview-update': 'preview', 'auto-merge-off': 'auto-merge-on' };
+export function latestOfEach(list: ItemCommand[]): ItemCommand[] {
+  const seen = new Set<string>();
+  return list.filter((c) => {
+    const key = `${FAMILY[c.kind] ?? c.kind}:${c.number}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 export const commandName = (c: ItemCommand) => (NAME[c.kind] ?? ((x: ItemCommand) => x.kind))(c);
 
 // What the server answered for something asked straight to ronin: under the
@@ -49,7 +61,7 @@ export function Commands({ v }: { v: ItemView }) {
   const id = v.item.id;
   // Kept with the item's runs (shell/state.ts readRuns); here only to follow them.
   const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
-  const commands = (data ?? []).filter((c, i) => c.status === 'queued' || c.status === 'running' || (i < SHOWN && Date.now() - Date.parse(c.finishedAt ?? c.createdAt) < RECENT_MS)).slice(0, SHOWN);
+  const commands = latestOfEach(data ?? []).filter((c, i) => c.status === 'queued' || c.status === 'running' || (i < SHOWN && Date.now() - Date.parse(c.finishedAt ?? c.createdAt) < RECENT_MS)).slice(0, SHOWN);
   if (!commands.length) return null;
   return <div className="cmds" aria-label="Pedidos a ronin">{commands.map((c, i) => <Row key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />)}</div>;
 }
