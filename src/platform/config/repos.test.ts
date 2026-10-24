@@ -59,7 +59,9 @@ describe('loadRepos', () => {
   it('loads the bitácora’s switches, and rejects anything but lists of app names (#437)', async () => {
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { portalOff: ['tienda'], previews: ['backoffice'] } }]));
     expect((await loadRepos())[0].knowledge).toEqual({ portalOff: ['tienda'], previews: ['backoffice'] });
-    for (const bad of [['backoffice'], { previews: 'backoffice' }, { otra: ['backoffice'] }]) {
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { previews: ['backoffice'], code: true } }]));
+    expect((await loadRepos())[0].knowledge).toEqual({ previews: ['backoffice'], code: true });
+    for (const bad of [['backoffice'], { previews: 'backoffice' }, { otra: ['backoffice'] }, { code: 'sí' }]) {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: bad }]));
       await expect(loadRepos()).rejects.toThrow('knowledge');
     }

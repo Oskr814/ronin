@@ -131,6 +131,24 @@ export const ACTIONS = {
       oneOff: z.boolean().default(false).describe('En un contenedor nuevo del servicio en vez del que corre'),
     }),
   },
+  'knowledge.show': {
+    summary: 'Muestra la bitácora: sin argumentos, el índice de la del repo y de las apps que toca el PR, y qué otras hay; con bitacora, el índice de esa; con bitacora e ids, el detalle de esas entradas.',
+    input: z.object({
+      bitacora: z.string().trim().min(1).max(80).optional().describe('"repo", o el nombre de una app'),
+      ids: z.array(z.string().trim().min(1).max(10)).max(40).default([]).describe('Las entradas de las que quieres el detalle, p. ej. ["Z2", "T1"]'),
+    }),
+  },
+  'knowledge.learn': {
+    summary: 'Guarda en una bitácora lo que aprendiste y qué entradas te sirvieron. Lo que no tiene la forma que pide se descarta.',
+    input: z.object({
+      bitacora: z.string().trim().min(1).max(80).describe('"repo" para lo que no es de una app, o el nombre de la app'),
+      usadas: z.array(z.string()).max(40).default([]).describe('Los ids de las entradas que te sirvieron'),
+      zonas: z.array(z.record(z.string(), z.unknown())).max(10).default([]).describe('{"id"?, "nombre", "resumen", "archivos": [...], "conecta": [...], "tests"?}'),
+      pantallas: z.array(z.record(z.string(), z.unknown())).max(10).default([]).describe('Solo en la de una app: {"id"?, "ruta", "nombre", "componentes", "endpoints", "entidades", "archivos"}'),
+      trampas: z.array(z.record(z.string(), z.unknown())).max(10).default([]).describe('{"id"?, "texto", "archivos": [...]}'),
+      borrar: z.array(z.string()).max(20).default([]).describe('Los ids de las entradas que resultaron estar mal'),
+    }),
+  },
   'result.report': {
     summary: 'Reporta el resultado de la corrida. Es lo último que haces.',
     input: z.object({

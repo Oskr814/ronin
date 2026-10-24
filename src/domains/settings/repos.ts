@@ -13,7 +13,7 @@ import { patternProblem } from '../deploys/tag-pattern.js';
 // Ajustes → Repos (#174, stage 5), admins only:
 //   GET  /api/settings/repos                  each repo of repos.json, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
-//                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { concurrency } | { notifyTo }
+//                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { knowledgeCode } | { concurrency } | { notifyTo }
 //                                            | { apiFallback: null | { apiKeyEnv?, model?, maxUsd? } }
 //
 // repos.json stays where every repo lives: what changes here is written
@@ -87,6 +87,7 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
         deploy: entry.deploy ? { prerelease: entry.deploy.prerelease === true, selective: entry.deploy.selective === true, auto: entry.deploy.auto?.tag ?? null } : null,
         agent: { model: entry.agent?.model ?? '', effort: entry.agent?.effort ?? '' },
         autoMerge: entry.autoMerge !== false,
+        knowledgeCode: entry.knowledge?.code === true,
         concurrency: entry.concurrency ?? null,
         apiFallback: entry.apiFallback ? { ...entry.apiFallback, connected: Boolean(process.env[entry.apiFallback.apiKeyEnv]) } : null,
       };
@@ -308,6 +309,19 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     if (body.autoMerge) delete raw.autoMerge;
     else raw.autoMerge = false;
     if (before !== body.autoMerge) changes.push({ what: 'auto-merge en los PRs de ronin', from: yesNo(before), to: yesNo(body.autoMerge) });
+  }
+
+  // The bitácora in the runs that change code (#442): for the whole repo,
+  // off by default, so only true is written.
+  if (body.knowledgeCode !== undefined) {
+    if (typeof body.knowledgeCode !== 'boolean') throw new SettingsError('La bitácora en las corridas de código: es sí o no.');
+    const knowledge = { ...((raw.knowledge as Record<string, unknown> | undefined) ?? {}) };
+    const before = knowledge.code === true;
+    if (body.knowledgeCode) knowledge.code = true;
+    else delete knowledge.code;
+    if (Object.keys(knowledge).length) raw.knowledge = knowledge;
+    else delete raw.knowledge;
+    if (before !== body.knowledgeCode) changes.push({ what: 'bitácora en las corridas que cambian código', from: yesNo(before), to: yesNo(body.knowledgeCode) });
   }
 
   if (body.agent !== undefined) {

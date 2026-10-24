@@ -81,6 +81,17 @@ describe('editRepo', () => {
     await expect(edit({ app: { id: 'backoffice', knowledgePreviews: 'sí' } })).rejects.toThrow(/sí o no/);
   });
 
+  it('turns the bitácora on in the runs that change code, for the whole repo (#442)', async () => {
+    await edit({ app: { id: 'backoffice', knowledgePreviews: true } });
+    await edit({ knowledgeCode: true });
+    expect(file()[0].knowledge).toEqual({ previews: ['backoffice'], code: true });
+    await edit({ app: { id: 'backoffice', knowledgePreviews: false } });
+    expect(file()[0].knowledge).toEqual({ code: true });
+    await edit({ knowledgeCode: false });
+    expect(file()[0].knowledge).toBeUndefined();
+    await expect(edit({ knowledgeCode: 'sí' })).rejects.toThrow(/sí o no/);
+  });
+
   it('turns the nightly exploration off without taking the app out of the exploration (#426)', async () => {
     await expect(edit({ app: { id: 'backoffice', nightly: false } })).rejects.toThrow(/primero prende/);
     await edit({ app: { id: 'backoffice', explore: true } });

@@ -66,10 +66,19 @@ export interface RunApp {
   exec(service: string, command: string, oneOff: boolean): Promise<{ exitCode: number; output: string }>;
 }
 
+// The bitácora of the repo and its apps, for a run that changes code
+// (#442, domains/knowledge/code.ts). `startSha`: the commit the run started
+// from, what what it reads is checked against and what it writes is based on.
+export interface RunKnowledge {
+  show(startSha: string, bitacora: string | undefined, ids: string[]): Promise<ActionResult>;
+  learn(startSha: string, bitacora: string, learned: Record<string, unknown>): Promise<ActionResult>;
+}
+
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
   services?: RunServices;
   app?: RunApp;
+  knowledge?: RunKnowledge;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -128,7 +137,7 @@ export function bodyKeepsWhatItMust(current: string, next: string): string | nul
   return null;
 }
 
-export async function executeAction(scope: RunScope, checkout: RunCheckout, action: ValidAction, { services, app }: RunTools = {}): Promise<ActionResult> {
+export async function executeAction(scope: RunScope, checkout: RunCheckout, action: ValidAction, { services, app, knowledge }: RunTools = {}): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
       // A request from the tablero (#446) is answered there, not on GitHub.
@@ -202,6 +211,14 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
     case 'app.exec':
       if (!app) throw new ActionRefused('esta corrida no tiene una app levantada');
       return await app.exec(action.input.service, action.input.command, action.input.oneOff);
+    case 'knowledge.show':
+      if (!knowledge || !scope.startSha) throw new ActionRefused('esta corrida no tiene bitácora');
+      return await knowledge.show(scope.startSha, action.input.bitacora, action.input.ids);
+    case 'knowledge.learn': {
+      if (!knowledge || !scope.startSha) throw new ActionRefused('esta corrida no tiene bitácora');
+      const { bitacora, ...learned } = action.input;
+      return await knowledge.learn(scope.startSha, bitacora, learned);
+    }
     case 'result.report':
       return {};
   }

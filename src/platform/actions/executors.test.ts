@@ -250,3 +250,20 @@ describe('git.push from a worktree', () => {
     expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(amended);
   });
 });
+
+describe('the bitácora (#442)', () => {
+  const scope: RunScope = { startSha: 'abc123', threads: [], triggers: [], allowed: ['knowledge.show', 'knowledge.learn'] };
+  const checkout = rootCheckout('/tmp', '/tmp');
+
+  it('asks the run’s bitácora, on the commit the run started from', async () => {
+    const knowledge = { show: vi.fn(async () => ({ bitacoras: [] })), learn: vi.fn(async () => ({ guardado: {} })) };
+    expect(await executeAction(scope, checkout, { name: 'knowledge.show', input: { bitacora: 'repo', ids: ['Z1'] } }, { knowledge })).toEqual({ bitacoras: [] });
+    expect(knowledge.show).toHaveBeenCalledWith('abc123', 'repo', ['Z1']);
+    await executeAction(scope, checkout, { name: 'knowledge.learn', input: { bitacora: 'backoffice', usadas: ['S1'], zonas: [], pantallas: [], trampas: [], borrar: [] } }, { knowledge });
+    expect(knowledge.learn).toHaveBeenCalledWith('abc123', 'backoffice', { usadas: ['S1'], zonas: [], pantallas: [], trampas: [], borrar: [] });
+  });
+
+  it('refuses it in a run that has none', async () => {
+    await expect(executeAction(scope, checkout, { name: 'knowledge.show', input: { ids: [] } })).rejects.toThrow(ActionRefused);
+  });
+});

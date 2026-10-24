@@ -14,7 +14,7 @@ import { recordAgentRun } from './metrics.js';
 import { currentRunGroup } from './run-group.js';
 import { host } from '../host/host.js';
 import type { RunScope } from '../actions/catalog.js';
-import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunApp, type RunCheckout, type RunServices, type RunTools } from '../actions/executors.js';
+import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunApp, type RunCheckout, type RunKnowledge, type RunServices, type RunTools } from '../actions/executors.js';
 import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from './agent-user.js';
 import { startActionsServer, type ActionsServer } from '../actions/server.js';
 import { mintReadToken } from '../github/read-token.js';
@@ -90,6 +90,8 @@ export interface PreparedTask {
   // The app the run works on, which the task already brought up: what
   // app.exec runs in.
   app?: RunApp;
+  // The bitácora the knowledge.* actions read and write (#442).
+  knowledge?: RunKnowledge;
   // A run that only reads and leaves its result in files (#257): sealed,
   // as the agent's user, with the read token, writing only in outputDir —
   // which it gets for the run, with whatever ronin put there for it to
@@ -183,7 +185,7 @@ export async function reclaimOutput(dir: string): Promise<void> {
 }
 
 export async function runAgentTask(task: AgentTask): Promise<string> {
-  const { branch, prompt: asked, checkout, agents, mcpConfigFile, actions, services: makeServices, app, sealed, ...prepared } = await task.prepare();
+  const { branch, prompt: asked, checkout, agents, mcpConfigFile, actions, services: makeServices, app, knowledge, sealed, ...prepared } = await task.prepare();
   // What was asked of ronin on this issue or PR from the tablero, and what
   // it answered (#446): the part of the conversation that isn't on GitHub.
   const prompt = asked + (await tableroContext(task, actions?.triggers ?? []));
@@ -256,7 +258,7 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
         ? agentCheckout(worktreeDir, activeRepo().productRepoPath, as)
         : rootCheckout(worktreeDir, activeRepo().productRepoPath);
       services = makeServices?.(worktreeDir, as) ?? null;
-      server = await startRunActions(actions, runCheckout, { ...(services ? { services } : {}), ...(app ? { app } : {}) }, `${task.type} #${tag}`);
+      server = await startRunActions(actions, runCheckout, { ...(services ? { services } : {}), ...(app ? { app } : {}), ...(knowledge ? { knowledge } : {}) }, `${task.type} #${tag}`);
     }
     const runOpts: HeadlessRunOptions = {
       model,

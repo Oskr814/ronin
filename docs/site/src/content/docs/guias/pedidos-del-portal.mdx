@@ -92,12 +92,26 @@ ronin guarda una bitácora por repo y app, con lo que aprendieron sus agentes al
 
 Los agentes reciben un índice corto y abren el detalle cuando lo necesitan. Se apaga por app en [Ajustes → Repos](/ronin/operar/ajustes/) (*Bitácora*, debajo de la app en el portal). Las [previews](/ronin/guias/probar-con-preview/) también la pueden usar, si se prende *Bitácora en las previews*. Cada entrada guarda el commit en el que se basa. Si sus archivos cambiaron desde entonces, el agente la ve como *a verificar* y la confirma antes de usarla. Lo que nadie usa en 30 días se borra solo.
 
+### En las corridas que cambian código
+
+Con *Bitácora en las corridas que cambian código* prendido en [Ajustes → Repos](/ronin/operar/ajustes/), los agentes que cambian código también la leen y la completan: cuando atienden una mención o comentarios en un PR, cuando arreglan lo que encontró la review interna y cuando implementan un issue o una slice. Viene apagado.
+
+- **Antes de buscar en el código,** el agente mira el índice de la bitácora del repo y el de cada app que toca el PR, y abre el detalle de lo que le sirve.
+- **Antes de terminar,** deja lo que le costó encontrar.
+- **Las zonas del código:** además de pantallas y trampas, guardan las partes del código (un módulo, un servicio, un paquete): qué hacen, sus archivos de entrada, con qué se conectan y cómo se prueban.
+- **La bitácora del repo:** lo que no es de una app (una API, un paquete compartido, los hooks o cómo correr los tests) va en una bitácora del repo, junto a las de sus apps. Las pantallas siguen siendo de cada app.
+
+Lo que aprende una corrida de código les sirve también al portal y a las previews de esa app, y al revés. Lo que escribe se basa en el commit del PR: lo que el PR cambió queda *a verificar* hasta que se mergea.
+
+### Qué guarda y dónde
+
 La bitácora describe el código y la app, no a las personas: no guarda el texto de los pedidos ni datos de clientes.
 
-Vive en el directorio de datos de ronin (`KNOWLEDGE_DATA_DIR`, `/data/knowledge` con Docker), un `bitacora.json` por repo y app. Si quedó mal, se puede borrar entera o la de una app, y los agentes vuelven a partir del código:
+Vive en el directorio de datos de ronin (`KNOWLEDGE_DATA_DIR`, `/data/knowledge` con Docker): un `bitacora.json` por repo y app, y el del repo en la carpeta del repo. Si quedó mal, se puede borrar entera o la de una app, y los agentes vuelven a partir del código:
 
 ```sh
 docker compose exec runner rm /data/knowledge/<repo>/<app>/bitacora.json
+docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del repo
 ```
 
 `<repo>` es el nombre del repo en minúsculas, con guiones en lugar de `/` (`redmotos-shoppingcart`, por ejemplo).

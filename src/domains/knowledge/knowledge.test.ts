@@ -12,7 +12,7 @@ import {
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const NOW = new Date('2026-10-24T12:00:00Z');
-const empty = (): Knowledge => ({ screens: [], traps: [], resolved: [] });
+const empty = (): Knowledge => ({ screens: [], zones: [], traps: [], resolved: [] });
 const screen = (over: Partial<Screen> = {}): Screen => ({
   id: 'S1', route: '/orders/:id', name: 'Detalle del pedido', components: ['web/src/orders/Detail.tsx'], endpoints: ['GET /api/orders/{id}'], entities: ['Order'],
   files: ['web/src/orders/Detail.tsx'], commit: 'c0', updatedAt: NOW.toISOString(), usedAt: NOW.toISOString(), ...over,
@@ -51,6 +51,7 @@ describe('what an agent learned (#412)', () => {
     expect(learned).toEqual({
       used: ['S2'],
       screens: [{ id: 'S1', route: '/orders/:id', name: 'Detalle del pedido', components: ['web/src/orders/Detail.tsx'], endpoints: ['GET /api/orders/{id}'], entities: ['Order'], files: ['web/src/orders/Detail.tsx'], reach: { role: 'Admin', viewport: 'desktop', steps: 'Pedidos → el primero' }, capture: 1 }],
+      zones: [],
       traps: [{ text: 'El seed no trae pedidos anulados: se crean por SQL.', files: ['db/seed.sql'] }],
       removed: ['T9'],
     });
@@ -67,6 +68,7 @@ describe('what an agent learned (#412)', () => {
         { route: '/ORDERS/:id', name: 'Detalle', components: [], endpoints: [], entities: [], files: ['web/src/orders/Detail.tsx'], capture: 1 },
         { route: '/clients', name: 'Clientes', components: [], endpoints: [], entities: [], files: [] },
       ],
+      zones: [],
       traps: [{ text: 'Hay que prender el flag de catálogos.', files: [] }],
       removed: ['T1'],
     }, 'c1', { script, now: NOW });
@@ -79,6 +81,7 @@ describe('what an agent learned (#412)', () => {
   it('drops what nobody used in a month, and keeps each list within its limit', () => {
     const k: Knowledge = {
       screens: [screen({ usedAt: '2026-09-01T00:00:00Z' }), ...Array.from({ length: LIMITS.screens + 5 }, (_, i) => screen({ id: `S${i + 2}`, usedAt: new Date(NOW.getTime() - i * 60_000).toISOString() }))],
+      zones: [],
       traps: [],
       resolved: Array.from({ length: LIMITS.resolved + 3 }, (_, i) => ({ request: i, summary: 's', files: [], mergedAt: new Date(NOW.getTime() - i * 60_000).toISOString() })),
     };
@@ -102,7 +105,7 @@ describe('what an agent learned (#412)', () => {
     await inRepo(path, async () => {
       expect(await knowledgeForRun('backoffice', out)).toEqual({ index: '', empty: true });
       const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: path, encoding: 'utf8' }).trim();
-      await saveLearned('backoffice', { used: [], screens: [{ route: '/orders', name: 'Pedidos', components: [], endpoints: [], entities: [], files: ['web/src/orders/List.tsx'] }], traps: [{ text: 'El seed trae un solo cliente con catálogos.', files: [] }], removed: [] });
+      await saveLearned('backoffice', { used: [], screens: [{ route: '/orders', name: 'Pedidos', components: [], endpoints: [], entities: [], files: ['web/src/orders/List.tsx'] }], zones: [], traps: [{ text: 'El seed trae un solo cliente con catálogos.', files: [] }], removed: [] });
       await saveResolved('backoffice', { request: 12, summary: 'Enlace a la ficha del cliente', files: ['web/src/orders/Detail.tsx'], pr: 40, mergedAt: NOW.toISOString() });
       const saved = await readKnowledge('backoffice');
       expect(saved.screens[0]).toMatchObject({ id: 'S1', commit });
@@ -124,8 +127,9 @@ describe('what an agent learned (#412)', () => {
     });
   });
 
-  it('keeps each app of each repo apart, in ronin’s data dir', () => {
+  it('keeps each app of each repo apart, in ronin’s data dir, and the repo’s own next to them (#442)', () => {
     expect(knowledgePath('Back Office', 'RedMotos/shoppingcart')).toMatch(/knowledge-data\/redmotos-shoppingcart\/back-office\/bitacora\.json$/);
+    expect(knowledgePath(null, 'RedMotos/shoppingcart')).toMatch(/knowledge-data\/redmotos-shoppingcart\/bitacora\.json$/);
   });
 
   it('keeps the index within a few KB', () => {
@@ -134,8 +138,58 @@ describe('what an agent learned (#412)', () => {
   });
 });
 
+describe('zones of the code (#442)', () => {
+  it('takes a zone with its name, summary and files; by its id or its name it is the same one', () => {
+    const learned = parseLearned({
+      usadas: ['Z1'],
+      zonas: [
+        { nombre: 'Catálogos (API)', resumen: 'Arma los catálogos: CatalogueService, con la búsqueda por descripción.', archivos: ['api/Services/CatalogueService.cs'], conecta: ['GET /api/catalogue', 'Catalogue'], tests: 'dotnet test --filter Catalogue, con postgres arriba' },
+        { nombre: 'Sin archivos', resumen: 'x', archivos: [] },
+      ],
+    });
+    expect(learned?.zones).toEqual([{ name: 'Catálogos (API)', summary: 'Arma los catálogos: CatalogueService, con la búsqueda por descripción.', files: ['api/Services/CatalogueService.cs'], connects: ['GET /api/catalogue', 'Catalogue'], tests: 'dotnet test --filter Catalogue, con postgres arriba' }]);
+    const k = empty();
+    mergeLearned(k, learned!, 'c1', { now: NOW });
+    mergeLearned(k, { used: [], screens: [], zones: [{ name: 'catálogos (api)', summary: 'Otra vez', files: ['api/Services/CatalogueService.cs'], connects: [] }], traps: [], removed: [] }, 'c2', { now: NOW });
+    expect(k.zones).toEqual([expect.objectContaining({ id: 'Z1', summary: 'Otra vez', commit: 'c2' })]);
+    expect(knowledgeIndex(k, new Set(['Z1']))).toBe('Zonas del código:\n- Z1 catálogos (api) — Otra vez (a verificar)');
+    mergeLearned(k, { used: [], screens: [], zones: [], traps: [], removed: ['Z1'] }, 'c3', { now: NOW });
+    expect(k.zones).toEqual([]);
+  });
+
+  it('reads a bitácora from before the zones, and writes into it', async () => {
+    const { path } = repo();
+    await withActiveRepo({ productRepo: 'redmotos/old', productRepoPath: path, worktreeBaseRef: 'main', knowledge: { code: true } }, async () => {
+      execFileSync('mkdir', ['-p', join(knowledgePath('backoffice'), '..')]);
+      writeFileSync(knowledgePath('backoffice'), JSON.stringify({ screens: [screen()], traps: [], resolved: [] }));
+      expect((await readKnowledge('backoffice')).zones).toEqual([]);
+      await saveLearned('backoffice', { used: ['S1'], screens: [], zones: [{ name: 'Pedidos', summary: 'La lista de pedidos.', files: ['web/src/orders/List.tsx'], connects: [] }], traps: [], removed: [] }, { use: 'code' });
+      await saveResolved('backoffice', { request: 3, summary: 's', files: [], mergedAt: NOW.toISOString() });
+      const k = await readKnowledge('backoffice');
+      expect(k.screens).toHaveLength(1);
+      expect(k.zones).toEqual([expect.objectContaining({ id: 'Z1', name: 'Pedidos' })]);
+    });
+  });
+
+  it('the runs that change code use it once the repo turns it on, the repo’s own included', async () => {
+    const { path } = repo();
+    const learned = { used: [], screens: [], zones: [], traps: [{ text: 'El hook de pre-commit necesita las dependencias de todas las apps.', files: ['.husky/pre-commit'] }], removed: [] };
+    await withActiveRepo({ productRepo: 'redmotos/code', productRepoPath: path, worktreeBaseRef: 'main' }, async () => {
+      expect(knowledgeOn(null, 'code')).toBe(false);
+      await saveLearned(null, learned, { use: 'code' });
+      expect((await readKnowledge(null)).traps).toEqual([]);
+    });
+    await withActiveRepo({ productRepo: 'redmotos/code', productRepoPath: path, worktreeBaseRef: 'main', knowledge: { code: true } }, async () => {
+      expect(knowledgeOn(null, 'code')).toBe(true);
+      expect(knowledgeOn(null, 'portal')).toBe(false);
+      await saveLearned(null, learned, { use: 'code' });
+      expect((await readKnowledge(null)).traps).toEqual([expect.objectContaining({ id: 'T1' })]);
+    });
+  });
+});
+
 describe('who uses the bitácora (#437)', () => {
-  const learned = { used: [], screens: [{ route: '/orders', name: 'Pedidos', components: [], endpoints: [], entities: [], files: ['web/src/orders/List.tsx'] }], traps: [], removed: [] };
+  const learned = { used: [], screens: [{ route: '/orders', name: 'Pedidos', components: [], endpoints: [], entities: [], files: ['web/src/orders/List.tsx'] }], zones: [], traps: [], removed: [] };
   const at = <T>(path: string, knowledge: { portalOff?: string[]; previews?: string[] } | undefined, fn: () => Promise<T>) =>
     withActiveRepo({ productRepo: 'redmotos/previews', productRepoPath: path, worktreeBaseRef: 'main', ...(knowledge ? { knowledge } : {}) }, fn);
 
