@@ -36,7 +36,15 @@ export function Activity({ v }: { v: ItemView }) {
   const from = answering ? 1 : 0;
   const first = entries[from] as Entry | undefined;
   const latest = entryRun(runs, first ?? entries[0]);
-  const older = entries.slice(from + 1, SHOWN + from).map((entry) => {
+  // Each kind of run once, its latest: a preview asked three times is one pill.
+  const named = new Set(first ? [runNames.entryName(item, runs, first)] : []);
+  const distinct = entries.slice(from + 1).filter((entry) => {
+    const name = runNames.entryName(item, runs, entry);
+    if (named.has(name)) return false;
+    named.add(name);
+    return true;
+  });
+  const older = distinct.slice(0, SHOWN - 1).map((entry) => {
     const run = entryRun(runs, entry);
     return <button key={entry.idx[0]} className="pill" onClick={() => open(entry.idx[0])}><RunDot state={run.state} />{runNames.entryName(item, runs, entry)}<span className="m">hace {short(Date.now() - Date.parse(run.endedAt ?? run.startedAt))}</span></button>;
   });
