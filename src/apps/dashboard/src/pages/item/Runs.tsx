@@ -29,23 +29,27 @@ export function Activity({ v }: { v: ItemView }) {
   if (runs.length === 0) return <div className="activity"><div className="act-line"><span className="lbl">Actividad</span><span className="m">{v.runs === null ? 'Cargando…' : 'Sin corridas de agentes en los últimos 14 días.'}</span></div></div>;
   const entries = runEntries(runs);
   // The latest run (a group of steps as one) is the line itself, or the card
-  // below it; the next ones, pills that open their transcript.
-  const latest = entryRun(runs, entries[0]);
-  const older = entries.slice(1, SHOWN).map((entry) => {
+  // below it; the next ones, pills that open their transcript. One going on
+  // for something asked from the tablero is shown by its request (#446):
+  // the line starts at the one before.
+  const answering = entryRun(runs, entries[0]).state === 'running' && entries[0].idx.some((i) => asked.has(runs[i].runId));
+  const from = answering ? 1 : 0;
+  const first = entries[from] as Entry | undefined;
+  const latest = entryRun(runs, first ?? entries[0]);
+  const older = entries.slice(from + 1, SHOWN + from).map((entry) => {
     const run = entryRun(runs, entry);
     return <button key={entry.idx[0]} className="pill" onClick={() => open(entry.idx[0])}><RunDot state={run.state} />{runNames.entryName(item, runs, entry)}<span className="m">hace {short(Date.now() - Date.parse(run.endedAt ?? run.startedAt))}</span></button>;
   });
-  const answering = latest.state === 'running' && entries[0].idx.some((i) => asked.has(runs[i].runId));
   let summary = null;
-  if (latest.state !== 'running' || answering) {
+  if (first && latest.state !== 'running') {
     const label = (RUN_STATE[latest.state] ?? RUN_STATE.error)[2];
     const facts = [label, `hace ${short(Date.now() - Date.parse(latest.endedAt ?? latest.startedAt))}`, latest.durationMs !== undefined ? duration(latest.durationMs) : null, latest.costUsd !== undefined ? money(latest.costUsd) : null].filter(Boolean).join(' · ');
-    summary = <span className="latest"><RunDot state={latest.state} /><b>{runNames.entryName(item, runs, entries[0])}</b><span className="m">{facts}</span></span>;
+    summary = <span className="latest"><RunDot state={latest.state} /><b>{runNames.entryName(item, runs, first)}</b><span className="m">{facts}</span></span>;
   }
   const line = <div className="act-line"><span className="lbl">Actividad</span>{summary}{older.length > 0 && <span className="pills">{older}</span>}<span className="sp">{entries.length > SHOWN
     ? <button className="link" onClick={() => showRun(item.id, v.runIdx, 'history')}>Historial ({entries.length}) →</button>
     : <button className="link" onClick={() => open(0)}>transcript →</button>}</span></div>;
-  if (latest.state !== 'running' || answering) return <div className="activity">{line}{latest.state === 'error' && latest.error && <div className="last-err">{latest.error}</div>}</div>;
+  if (!first || latest.state !== 'running') return <div className="activity">{line}{latest.state === 'error' && latest.error && <div className="last-err">{latest.error}</div>}</div>;
   // The run going on: what the agent last said and its last few steps.
   const lines = v.run?.runId === latest.runId ? v.run.lines : [];
   const said = [...lines].reverse().find((l) => l.type === 'text');
