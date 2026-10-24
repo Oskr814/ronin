@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { type ItemView, useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
 import { commandsKey, itemCommands, loadRuns, queryClient } from '@apps/dashboard/src/shell/state.js';
 import { RunDot } from '@apps/dashboard/src/lib/runs.js';
+import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
 
 // What was asked of ronin on the item from the tablero (#446), under its
@@ -53,23 +54,42 @@ export function Commands({ v }: { v: ItemView }) {
 }
 
 function Row({ c, first, repo }: { c: ItemCommand; first: boolean; repo: string }) {
-  const markdown = useMarkdown();
   const going = c.status === 'queued' || c.status === 'running';
   const [open, setOpen] = useState(false);
+  // Whether the answer shown closed is cut: a preview's runs long, and
+  // would push the item's tabs off the screen.
+  const [cut, setCut] = useState(false);
+  const clip = useRef<HTMLDivElement>(null);
   const [state, label] = STATE[c.status] ?? STATE.failed;
   const last = c.messages[c.messages.length - 1];
   // The last answer of the one going on, or of the latest; all of them, opened.
   const said = open ? c.messages : (going || first) && last ? [last] : [];
+  useLayoutEffect(() => {
+    if (!open) setCut(Boolean(clip.current && clip.current.scrollHeight > clip.current.clientHeight + 1));
+  }, [open, last?.text]);
   const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'ronin, por un push' : c.requestedBy;
+  const more = open ? 'menos' : c.messages.length > 1 ? `${c.messages.length} respuestas` : cut ? 'ver todo' : '';
   return (
     <div className={`cmd ${c.status}`} data-command={c.id}>
-      <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!c.messages.length}>
+      <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!more}>
         <RunDot state={state} /><b>{commandName(c)}</b><span className="m">{label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}</span>
-        {c.messages.length > 1 && <span className="n">{open ? 'menos' : `${c.messages.length} respuestas`}</span>}
+        {more && <span className="n">{more}</span>}
       </button>
       {typeof c.args.text === 'string' && c.args.text && (open || going || first) && <div className="cmd-ask m">«{c.args.text}»</div>}
-      {said.map((m, i) => <div key={i} className="cmd-say md" dangerouslySetInnerHTML={{ __html: markdown.html(m.text, repo) }} />)}
+      {said.map((m, i) => <Said key={i} text={m.text} repo={repo} clip={open ? undefined : clip} cut={cut} />)}
       {!c.messages.length && going && <div className="cmd-say m">{c.status === 'queued' ? 'Esperando a que el runner lo tome…' : 'Arrancando…'}</div>}
+    </div>
+  );
+}
+
+// One answer, its leading emoji as an icon; closed, only its first lines.
+function Said({ text, repo, clip, cut }: { text: string; repo: string; clip?: RefObject<HTMLDivElement | null>; cut?: boolean }) {
+  const markdown = useMarkdown();
+  const lead = leadIcon(text);
+  return (
+    <div className={`cmd-say${clip ? ' clip' : ''}${clip && cut ? ' cut' : ''}`}>
+      {lead.icon}
+      <div ref={clip} className="md" dangerouslySetInnerHTML={{ __html: markdown.html(lead.text, repo) }} />
     </div>
   );
 }
