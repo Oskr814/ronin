@@ -3,6 +3,7 @@ import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useSession } from '@apps/dashboard/src/shell/hooks.js';
+import { canDo, openNewIssue } from '@apps/dashboard/src/shell/state.js';
 import { useExpanded } from '../Doc.js';
 import { Avatar } from '../model.js';
 import type { Content } from './Files.js';
@@ -177,6 +178,19 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
   );
 }
 
+// A thread as a new issue (#458): its first comment's first line as the
+// title, the conversation quoted, and where it came from. A mention in it
+// goes in backticks: quoting it shouldn't ping anyone again, nor ask ronin.
+export function threadIssue(t: Pick<SeenThread, 'comments' | 'path' | 'line' | 'url'>): { title: string; body: string } {
+  const quiet = (s: string) => s.replace(/(^|[^\w`])@([A-Za-z0-9][\w-]*)/g, '$1`@$2`');
+  const firstLine = (t.comments[0]?.body ?? '').split('\n').map((l) => l.replace(/[#>*_`]/g, '').replace(/@[\w-]+/g, '').trim()).find(Boolean) ?? '';
+  const title = firstLine ? (firstLine.length > 90 ? `${firstLine.slice(0, 89)}…` : firstLine) : `Sobre ${t.path}`;
+  const quoted = t.comments.map((x) => `> **${x.author || 'alguien'}:**\n${quiet(x.body).split('\n').map((l) => `> ${l}`).join('\n')}`).join('\n>\n');
+  const pr = /\/pull\/(\d+)/.exec(t.url)?.[1];
+  const where = `\`${t.path}\`${t.line !== null ? ` (línea ${t.line})` : ''}`;
+  return { title, body: `${quoted}\n\n---\nSurgió en ${pr ? `#${pr}` : 'un PR'}, en [este hilo](${t.comments[0]?.url ?? t.url}) sobre ${where}.` };
+}
+
 // A thread on the diff: GitHub's comments, then what the person's review
 // adds (only they see it until they send it), and how to answer.
 export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread; Composer: ComposerT }) {
@@ -205,7 +219,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
         ? <Composer ctx={ctx} file={null} />
         // A thread the review starts takes no replies or resolving until it's sent.
         // Nor one still on its way.
-        : !t.mine && !t.id.startsWith(SENDING) && <div className="tfoot"><button className="treply" onClick={() => ctx.openComposer({ path: t.path, reply: t.id, commentId: t.comments[t.comments.length - 1].id })}>Responder…</button><button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>{busy ? '…' : t.isResolved ? 'Reabrir' : 'Resolver conversación'}</button></div>}
+        : !t.mine && !t.id.startsWith(SENDING) && <div className="tfoot"><button className="treply" onClick={() => ctx.openComposer({ path: t.path, reply: t.id, commentId: t.comments[t.comments.length - 1].id })}>Responder…</button><button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>{busy ? '…' : t.isResolved ? 'Reabrir' : 'Resolver conversación'}</button>{canDo(ctx.item.repo, 'acciones') && <button className="btn-s" data-tissue={t.id} title="Abrir un issue nuevo con esta conversación" onClick={() => openNewIssue(ctx.item.repo, threadIssue(t))}>Crear issue</button>}</div>}
     </details>
   );
 }

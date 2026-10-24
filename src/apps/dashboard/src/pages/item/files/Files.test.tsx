@@ -3,6 +3,8 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '../Item.js';
+import { S } from '@apps/dashboard/src/shell/state.js';
+import { threadIssue } from './Diff.js';
 import { detail, doc, itemRead } from '../test-view.js';
 
 // Archivos of a person's PR, on what the shell read of it, and a server that answers with invented files: what's sent when
@@ -118,6 +120,30 @@ describe('Archivos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resolver conversación' }));
     await waitFor(() => expect(posted).toHaveLength(2));
     expect(posted[1]).toEqual([FILES, { action: 'resolve', threadId: 'T1', resolved: true }]);
+  });
+
+  // #458: a conversation that's for another day, as a new issue of the repo.
+  it('opens Nuevo issue from a thread, with the conversation and where it came from', async () => {
+    show(person());
+    await screen.findByText('¿Por qué 4?');
+    fireEvent.click(screen.getByRole('button', { name: 'Crear issue' }));
+    expect(S.newIssue).toMatchObject({
+      repo: 'acme/tienda',
+      title: '¿Por qué 4?',
+      body: '> **ana-dev:**\n> ¿Por qué 4?\n\n---\nSurgió en #50, en [este hilo](https://github.com/acme/tienda/pull/50#discussion_r1) sobre `web/src/Lista.tsx` (línea 3).',
+    });
+    expect(posted).toEqual([]);
+  });
+
+  it('quotes the whole thread without pinging anyone again', () => {
+    const t = { path: 'api/a.ts', line: null, url: 'https://github.com/acme/tienda/pull/7#discussion_r9', comments: [
+      { id: 1, author: 'ana-dev', body: '@ronin-agent abrí un issue: extraer el formateo\nde fechas', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r9' },
+      { id: 2, author: '', body: 'De acuerdo, `@scope/pkg` ya lo tiene.', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r10' },
+    ] };
+    expect(threadIssue(t)).toEqual({
+      title: 'abrí un issue: extraer el formateo',
+      body: '> **ana-dev:**\n> `@ronin-agent` abrí un issue: extraer el formateo\n> de fechas\n>\n> **alguien:**\n> De acuerdo, `@scope/pkg` ya lo tiene.\n\n---\nSurgió en #7, en [este hilo](https://github.com/acme/tienda/pull/7#discussion_r9) sobre `api/a.ts`.',
+    });
   });
 
   // #368: in the thread at once, as being sent; undone if GitHub says no.

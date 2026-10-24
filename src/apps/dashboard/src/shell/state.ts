@@ -312,9 +312,10 @@ export function toggleKeysHelp() {
   changed();
 }
 
-export function openNewIssue(repo: string) {
+// `prefill`: what a review thread in Archivos starts it with (#458).
+export function openNewIssue(repo: string, prefill: { title?: string; body?: string } = {}) {
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
-  S.newIssue = { repo, title: '', body: '', after: 'none', app: apps[0] ?? '', instruction: '', projectId: '', cycleId: '', tab: 'write', sending: false, error: null };
+  S.newIssue = { repo, title: prefill.title ?? '', body: prefill.body ?? '', after: 'none', app: apps[0] ?? '', instruction: '', projectId: '', cycleId: '', tab: 'write', sending: false, error: null };
   changed();
 }
 
