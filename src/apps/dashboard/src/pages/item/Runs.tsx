@@ -33,7 +33,7 @@ export function Activity({ v }: { v: ItemView }) {
   const latest = entryRun(runs, entries[0]);
   const older = entries.slice(1, SHOWN).map((entry) => {
     const run = entryRun(runs, entry);
-    return <button key={entry.idx[0]} className="pill" onClick={() => open(entry.idx[0])}><RunDot state={run.state} />{runNames.entryName(item, runs, entry)}<span className="m">{short(Date.now() - Date.parse(run.endedAt ?? run.startedAt))}</span></button>;
+    return <button key={entry.idx[0]} className="pill" onClick={() => open(entry.idx[0])}><RunDot state={run.state} />{runNames.entryName(item, runs, entry)}<span className="m">hace {short(Date.now() - Date.parse(run.endedAt ?? run.startedAt))}</span></button>;
   });
   const answering = latest.state === 'running' && entries[0].idx.some((i) => asked.has(runs[i].runId));
   let summary = null;
