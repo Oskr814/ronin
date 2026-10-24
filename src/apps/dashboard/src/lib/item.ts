@@ -31,6 +31,6 @@ export const reviewable = (item: Item, d: ItemDetail) => (item.kind === 'pr' || 
 // A spec ronin wrote (/spec): its branch is ronin/<issue>/spec, as
 // domains/items/decision.ts's isSpecPr reads it.
 export const isSpecPr = (pr: { headRefName?: string }) => /^ronin\/\d+\/spec$/.test(pr.headRefName ?? '');
-// A PR ronin opened, decided in the item's page (pages/item/Decide.tsx,
-// #195): not a draft, but for a spec, which approving starts.
-export const decidable = (item: Item, d: ItemDetail) => reviewable(item, d) && Boolean(d.ronin) && sameLogin(d.pr!.author, d.ronin) && (!d.pr!.isDraft || isSpecPr(d.pr!));
+// A PR decided in the item's page (pages/item/Decide.tsx, #195), whoever
+// opened it: not a draft, but for a spec, which approving starts.
+export const decidable = (item: Item, d: ItemDetail) => reviewable(item, d) && Boolean(d.ronin) && (!d.pr!.isDraft || isSpecPr(d.pr!));

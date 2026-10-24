@@ -40,6 +40,14 @@ export async function settleTableroMention(m: Pick<Comment, 'id'>, outcome: { er
   else await finishCommand(db, String(m.id));
 }
 
+// One ronin can't do at all: taken, said why where it was asked, and ended.
+export async function refuseTableroMention(m: Pick<Comment, 'id'>, why: string): Promise<void> {
+  const db = getDb();
+  if (!db || !(await claimCommand(db, String(m.id)))) return;
+  await noteCommand(db, String(m.id), why);
+  await finishCommand(db, String(m.id), { error: why });
+}
+
 // The ones taken that nobody answered or ended (a pass that left them for
 // later): back to waiting, quietly.
 export async function releaseTableroMentions(ids: number[]): Promise<void> {

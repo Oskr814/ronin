@@ -38,16 +38,15 @@ beforeEach(() => {
 });
 
 describe('decidable', () => {
-  it("is for ronin's open PRs that aren't drafts", () => {
-    expect(decidable(PR, 'Ronin-Agent')).toBe(true);
-    expect(decidable({ ...PR, author: 'ana' }, 'ronin-agent')).toBe(false);
-    expect(decidable({ ...PR, state: 'MERGED' }, 'ronin-agent')).toBe(false);
-    expect(decidable({ ...PR, isDraft: true }, 'ronin-agent')).toBe(false);
+  it("is for every open PR that isn't a draft, whoever opened it", () => {
+    expect(decidable(PR)).toBe(true);
+    expect(decidable({ ...PR, state: 'MERGED' })).toBe(false);
+    expect(decidable({ ...PR, isDraft: true })).toBe(false);
   });
 
   it('is for the spec ronin wrote even while an older one is still a draft: approving it is the go', () => {
-    expect(decidable({ ...PR, isDraft: true, headRefName: 'ronin/912/spec' }, 'ronin-agent')).toBe(true);
-    expect(decidable({ ...PR, isDraft: true, headRefName: 'ronin/912/slice-1' }, 'ronin-agent')).toBe(false);
+    expect(decidable({ ...PR, isDraft: true, headRefName: 'ronin/912/spec' })).toBe(true);
+    expect(decidable({ ...PR, isDraft: true, headRefName: 'ronin/912/slice-1' })).toBe(false);
   });
 });
 
@@ -77,8 +76,8 @@ describe('runDecision on a spec ronin wrote', () => {
 });
 
 describe('runDecision', () => {
-  it("refuses a PR that isn't ronin's, and a decision that doesn't exist", async () => {
-    await expect(run({ decision: 'approve' }, { author: 'ana' })).rejects.toThrow(DecisionError);
+  it("refuses a draft, and a decision that doesn't exist", async () => {
+    await expect(run({ decision: 'approve' }, { isDraft: true })).rejects.toThrow(DecisionError);
     await expect(run({ decision: 'merge' })).rejects.toThrow('no existe esa decisión');
     expect(submitReview).not.toHaveBeenCalled();
   });

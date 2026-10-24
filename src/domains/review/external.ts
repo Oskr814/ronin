@@ -10,6 +10,7 @@ import {
 import { isCommitAvailable, fetchCommit, pruneReviewedPins } from '@platform/git/worktree.js';
 import { getLastReviewedSha, pruneLastReviewedSha } from '@platform/state/local-state.js';
 import { findUnprocessedMentions, trustedFixCommands, trustedThreadMentions } from '../commands/index.js';
+import { isTableroMention, refuseTableroMention } from '@platform/commands/mentions.js';
 import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -109,7 +110,12 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
     // candidate this tick.
     try {
       // Listed once and used for both decisions below.
-      const [mentions, lastSha] = await Promise.all([findUnprocessedMentions(pr.number), getLastReviewedSha(pr.number)]);
+      const [all, lastSha] = await Promise.all([findUnprocessedMentions(pr.number), getLastReviewedSha(pr.number)]);
+      // An adjustment asked from the tablero (#446) is a change ronin pushes:
+      // on a fork's branch it can't, and says so where it was asked.
+      const asked = all.filter(isTableroMention);
+      if (pr.isCrossRepository) for (const m of asked) await refuseTableroMention(m, 'Este PR viene de un fork: no puedo subir commits a su rama.');
+      const mentions = pr.isCrossRepository ? all.filter((m) => !isTableroMention(m)) : all;
       // A fork's code stays untrusted no matter who comments — the trust
       // check on the comment author never even runs for one, so a fork PR
       // can only ever end up in reviewCandidates, never trustedFixCandidates.

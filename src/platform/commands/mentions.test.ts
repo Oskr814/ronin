@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { answerTableroMention, claimTableroMentions, issuesWithTableroCommands, replyToAsker, settleTableroMention, tableroConversation, tableroIssueCommands, tableroMentions } from './mentions.js';
+import { answerTableroMention, claimTableroMentions, refuseTableroMention, issuesWithTableroCommands, replyToAsker, settleTableroMention, tableroConversation, tableroIssueCommands, tableroMentions } from './mentions.js';
 import { createCommand, getCommand } from './store.js';
 
 // An adjustment asked from the tablero (#446), as the review-request run
@@ -40,6 +40,15 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked in words from the tablero, as
     await answerTableroMention(again.id, 'Listo: lo acorté.');
     await settleTableroMention(again);
     expect(await getCommand(db, command.id)).toMatchObject({ status: 'done' });
+  });
+
+  it("ends one ronin can't do, saying why, once: not back to wait", async () => {
+    const { command } = await createCommand(db, { repo: 'acme/web', number: 42, kind: 'adjust', args: { text: 'x' }, requestedBy: 'ana-dev' });
+    await refuseTableroMention({ id: Number(command.id) }, 'Este PR viene de un fork.');
+    await refuseTableroMention({ id: Number(command.id) }, 'Este PR viene de un fork.');
+    const ended = await getCommand(db, command.id);
+    expect(ended).toMatchObject({ status: 'failed', error: 'Este PR viene de un fork.' });
+    expect(ended!.messages.map((m) => m.text)).toEqual(['Este PR viene de un fork.']);
   });
 
   it('gives the agent what was asked before and what it answered, without the ones it answers now', async () => {
