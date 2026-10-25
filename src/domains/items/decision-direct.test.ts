@@ -60,6 +60,19 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918'], ['review']);
   });
 
+  it('asks for a change from a range of Archivos with where it is, leaving the pending review alone (#491)', async () => {
+    pendingReview.mockResolvedValue({ id: 'R_1', threads: [] });
+    const files = { ...FILES, files: [{ path: 'src/total.ts', status: 'modified' as const, additions: 1, deletions: 0 }] };
+
+    const done = await runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'Que redondee a dos decimales', path: 'src/total.ts', subject: 'line', side: 'RIGHT', line: 14, startLine: 12 }, 'ronin-agent', wake);
+
+    expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'En `src/total.ts`, líneas 12–14:\n\nQue redondee a dos decimales' } });
+    expect(submitReview).not.toHaveBeenCalled();
+    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
+    await expect(runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'x', path: 'otro.ts', subject: 'file' }, 'ronin-agent', wake)).rejects.toThrow('el PR no cambia ese archivo');
+  });
+
   it('keeps on GitHub what lives there: line comments from Archivos, a spec, or no way to wake the run', async () => {
     pendingReview.mockResolvedValueOnce({ id: 'PRR_1', threads: [] });
     await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Mirá los comentarios' }, 'ronin-agent', wake);

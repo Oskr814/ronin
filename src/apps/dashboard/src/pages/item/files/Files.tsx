@@ -1,11 +1,13 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
-import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
+import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
 import { useMarkdown, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { landOn } from '@apps/dashboard/src/lib/motion.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { itemParam, oneOr, type ItemPage } from '../model.js';
+import { showCommand } from '../Commands.js';
+import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
 import { ReviewPanel, type Review } from '../Review.js';
 import { BIG_DIFF_LINES, FILE_STATUS, fileAnchor, linesForSuggestion, pendingOf, SENDING, threadsSeen, type PrFile } from './diff.js';
 import { diffRows, DiffTable, FileThread, type Composing, type FilesCtx } from './Diff.js';
@@ -223,6 +225,24 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       if (failed(e)) return;
       mark(!on);
       shell.toast(`No se pudo marcar como visto: ${(e as Error).message}`);
+    }
+  };
+
+  // A change asked of ronin from a line, a range or a file (#491): straight
+  // to it, with where it is, without going through GitHub or the review.
+  const askRonin = async () => {
+    const c = comp;
+    if (!c || c.sending || c.reply || c.edit) return;
+    if (!c.text.trim()) return setComp({ ...c, error: 'Escribí qué debería cambiar ronin.' });
+    setComp({ ...c, sending: 'ronin', error: null });
+    const spot = c.subject === 'line' ? { side: c.side, line: c.line, ...(c.startLine ? { startLine: c.startLine } : {}) } : {};
+    try {
+      const sent = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(key), json: { decision: 'adjust-line', text: c.text.trim(), path: c.path, subject: c.subject, ...spot } }))) as { url?: string; command?: ItemCommand };
+      setComp(null);
+      if (sent.command) showCommand(key, sent.command);
+      shell.toast(sent.command ? 'Se lo pediste a ronin: empieza ahora y responde bajo la actividad.' : 'Listo: se lo pediste a ronin en el PR.', sent.url);
+    } catch (e) {
+      if (!failed(e)) setComp({ ...c, sending: false, error: `No se pudo: ${(e as Error).message}` });
     }
   };
 
@@ -450,6 +470,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     openComposer,
     focus: () => { focusBox.current = true; },
     send,
+    // On an open PR that isn't a draft (a spec's goes through its review), for whoever may ask ronin.
+    askRonin: canDo(v.item.repo, 'acciones') && v.detail?.data?.pr?.state === 'OPEN' && !v.detail.data.pr.isDraft && !isSpecPr(v.detail.data.pr) ? askRonin : null,
     resolve,
     deletePending,
     showMore,
@@ -568,11 +590,13 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
   const canSuggest = !c.reply && !c.edit && c.subject === 'line' && c.side === 'RIGHT' && file;
   const send = (m: 'now' | 'review' | 'edit', label: string, primary: boolean) => <button className={`btn-s${primary ? ' primary' : ''}`} disabled={Boolean(c.sending)} onClick={() => void ctx.send(m)}>{c.sending === m ? 'Enviando…' : label}</button>;
   // As in GitHub: once a review is started, what's written goes into it.
+  // A new comment can also be a change asked of ronin right there (#491).
+  const ask = !c.reply && !c.edit && ctx.askRonin && <button className="btn-s" title="ronin lo cambia en estas líneas y responde bajo la actividad. No se comenta nada en GitHub." disabled={Boolean(c.sending)} onClick={() => void ctx.askRonin!()}>{c.sending === 'ronin' ? 'Pidiendo…' : 'Pedírselo a ronin'}</button>;
   const buttons = c.edit
     ? send('edit', 'Guardar', true)
     : ctx.review
-      ? send('review', 'Sumar a la revisión', true)
-      : <>{send('now', c.reply ? 'Responder ya' : 'Comentar ya', false)}{send('review', 'Empezar una revisión', true)}</>;
+      ? <>{ask}{send('review', 'Sumar a la revisión', true)}</>
+      : <>{ask}{send('now', c.reply ? 'Responder ya' : 'Comentar ya', false)}{send('review', 'Empezar una revisión', true)}</>;
   return (
     <div className="dcomp"><div className="dct"><button className="dtb" aria-selected={!c.preview} onClick={() => { ctx.setComp({ ...c, preview: false }); ctx.focus(); }}>Escribir</button><button className="dtb" aria-selected={Boolean(c.preview)} onClick={() => ctx.setComp({ ...c, preview: true })}>Vista previa</button>{canSuggest && <button className="dtool" title="Proponer el código que va en esas líneas" onClick={ctx.suggest}>± Sugerir cambio</button>}<span className="where">{where}</span></div>
       {c.preview

@@ -30,7 +30,7 @@ export interface Composing {
   edit?: string;
   text: string;
   preview: boolean;
-  sending?: 'now' | 'review' | 'edit' | false;
+  sending?: 'now' | 'review' | 'edit' | 'ronin' | false;
   error?: string | null;
 }
 
@@ -50,6 +50,8 @@ export interface FilesCtx {
   openComposer(spot: Omit<Composing, 'text' | 'preview'> & { text?: string }): void;
   focus(): void;
   send(how?: 'now' | 'review' | 'edit'): Promise<void>;
+  // Asking ronin for a change on the spot (#491); null when it can't be asked here.
+  askRonin: (() => Promise<void>) | null;
   resolve(threadId: string, resolved: boolean): Promise<void>;
   deletePending(nodeId: string): Promise<void>;
   showMore(path: string, at: string, more: number): Promise<void>;

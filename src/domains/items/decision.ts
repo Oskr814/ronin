@@ -31,7 +31,10 @@ export class DecisionError extends DomainError {}
 // `answer`: the answers to the questions its internal review left in the
 // description (#194), a mention like an adjustment's, without the pending
 // comments of Archivos.
-export type Decision = 'approve' | 'adjust' | 'close' | 'answer';
+// `adjust-line`: an adjustment asked from a line, a range or a file of
+// Archivos (#491), straight to ronin with where it is, without the pending
+// comments.
+export type Decision = 'approve' | 'adjust' | 'adjust-line' | 'close' | 'answer';
 
 // GitHub's own limit on a comment's body.
 const MAX_TEXT = 65_536;
@@ -74,6 +77,19 @@ async function askRonin(repo: string, target: DecisionTarget, login: string, kin
     .catch((error) => log.error(`tablero: no se pudo despertar el PR #${target.prNumber}; lo toma el próximo tick`, error));
   log.info(`tablero: ${login} pidió ${kind} en ${repo}#${target.prNumber} (comando ${command.id})`);
   return { command };
+}
+
+// Where in the PR an adjustment from Archivos is: the file, and its lines
+// in the PR's version (or in the one before), for the agent to find them.
+function whereOf(body: Record<string, unknown>, files: PrFiles): string {
+  const path = typeof body.path === 'string' ? body.path : '';
+  if (!files.files.some((f) => f.path === path)) throw new DecisionError('el PR no cambia ese archivo');
+  if (body.subject === 'file') return `En \`${path}\`:`;
+  const line = Number.isInteger(body.line) && (body.line as number) > 0 ? (body.line as number) : 0;
+  const start = Number.isInteger(body.startLine) && (body.startLine as number) > 0 && (body.startLine as number) < line ? (body.startLine as number) : 0;
+  if (!line) throw new DecisionError('esa línea no es del diff');
+  const before = body.side === 'LEFT' ? ', en la versión anterior al PR' : '';
+  return `En \`${path}\`, ${start ? `líneas ${start}–${line}` : `línea ${line}`}${before}:`;
 }
 
 export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefName'>): boolean {
@@ -120,6 +136,13 @@ export async function runDecision(entry: RepoEntry, target: DecisionTarget, sess
       if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
       if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', text, wake, botLogin);
       return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
+    }
+    case 'adjust-line': {
+      const text = textOf(body);
+      if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
+      const asked = `${whereOf(body, files)}\n\n${text}`;
+      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
+      return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${asked}`);
     }
     case 'answer': {
       const text = textOf(body);
