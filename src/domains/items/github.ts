@@ -86,14 +86,21 @@ export function linkPrs(prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>, clos
   return links;
 }
 
+// How the latest closed issues and PRs closed, per repo, as last read.
+const lastClosed = new Map<string, Record<number, GithubState>>();
+
 async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>> {
   return withActiveRepo(entry, async () => {
     const [managed, openIssues, prs, closing, closed, blocks] = await Promise.all([
       listOpenManagedIssues(), listOpenIssues(), listOpenPrsWithChecks(), listPrClosingIssues(),
-      // Only for the icons: without it the dashboard still works.
-      listRecentlyClosed().catch((error) => {
+      // Only for the icons: without it the dashboard still works, with the
+      // last one read (GitHub failing for a moment shouldn't forget how they closed).
+      listRecentlyClosed().then((read) => {
+        lastClosed.set(entry.productRepo, read);
+        return read;
+      }, (error) => {
         log.error(`tablero: no se pudieron leer los cerrados de ${entry.productRepo}`, error);
-        return {} as Record<number, GithubState>;
+        return lastClosed.get(entry.productRepo) ?? {};
       }),
       getBlocks(),
     ]);
@@ -173,4 +180,5 @@ export function forgetGithub(repo: string): void {
 
 export function resetGithubCache(): void {
   cache.clear();
+  lastClosed.clear();
 }

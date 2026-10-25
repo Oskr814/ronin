@@ -33,14 +33,21 @@ beforeEach(() => {
 });
 
 describe('repoGithub', () => {
-  it('reads how the latest closed issues and PRs closed, and does without it if that read fails (#129)', async () => {
-    expect((await repoGithub(ENTRY))?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
-    resetGithubCache();
+  it('reads how the latest closed issues and PRs closed, and keeps the last read if that read fails (#129)', async () => {
+    const first = await repoGithub(ENTRY);
     listRecentlyClosed.mockRejectedValue(new Error('graphql'));
-    const data = await repoGithub(ENTRY);
-    expect(data?.closed).toEqual({});
-    expect(data?.error).toBeUndefined();
-    expect(data?.issues).toHaveLength(1);
+
+    // A run changed since: read again, now with GitHub failing on the closed ones.
+    const again = await repoGithub(ENTRY, Date.now() + 1000);
+    resetGithubCache();
+    const fresh = await repoGithub(ENTRY);
+
+    expect(first?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
+    expect(again?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
+    expect(again?.error).toBeUndefined();
+    expect(again?.issues).toHaveLength(1);
+    // Never read: nothing to keep.
+    expect(fresh?.closed).toEqual({});
   });
 
   it('reads the issues with their slices', async () => {

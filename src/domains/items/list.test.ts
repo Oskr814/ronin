@@ -50,11 +50,11 @@ describe('buildItems — issues only (#100)', () => {
     expect(items.some((i) => i.id === 'acme/product#920')).toBe(false);
   });
 
-  it('keeps the exploration PR pinned, a PR without an issue unlisted and a closed issue ronin worked on listed', () => {
+  it('keeps the exploration PR pinned, a PR without an issue unlisted and an issue ronin worked on listed while GitHub could not be read', () => {
     const items = buildItems([REPO], [
       run({ runId: 'a', taskType: 'external-review', prNumber: 722 }),
       run({ runId: 'b', taskType: 'spike', issueNumber: 300 }),
-    ], [github({ prs: [pr({ number: 911, headRefName: 'ronin/exploration/2026-10-16' }), pr({ number: 722, headRefName: 'feat/scanner', author: 'oskr' })] })]);
+    ], [github({ fetchedAt: '', error: 'GitHub no respondió', prs: [pr({ number: 911, headRefName: 'ronin/exploration/2026-10-16' }), pr({ number: 722, headRefName: 'feat/scanner', author: 'oskr' })] })]);
     expect(Object.fromEntries(items.map((i) => [i.id, [i.kind, i.listed, i.pinned ?? false]]))).toEqual({
       'acme/product#911': ['pr', true, true],
       'acme/product#722': ['pr', false, false],
@@ -62,17 +62,24 @@ describe('buildItems — issues only (#100)', () => {
     });
   });
 
-  it("stops listing an issue ronin worked on once it's closed, and keeps one whose state is unknown", () => {
-    const items = buildItems([REPO], [
+  it("stops listing an issue ronin worked on once it's closed, also when how it closed couldn't be read", () => {
+    const runs = [
       run({ runId: 'a', taskType: 'implement-slice', issueNumber: 300 }),
       run({ runId: 'b', taskType: 'spike', issueNumber: 301 }),
       run({ runId: 'c', taskType: 'spike', issueNumber: 302 }),
-    ], [github({ closed: { 300: 'completed', 301: 'not_planned' } })]);
-    expect(Object.fromEntries(items.map((i) => [i.id, [i.github, i.listed]]))).toEqual({
-      'acme/product#300': ['completed', false],
-      'acme/product#301': ['not_planned', false],
-      'acme/product#302': [undefined, true],
+    ];
+
+    const items = buildItems([REPO], runs, [github({ closed: { 300: 'completed', 301: 'not_planned' } })]);
+    const unread = buildItems([REPO], runs, [github({ fetchedAt: '', error: 'GitHub no respondió' })]);
+
+    expect(Object.fromEntries(items.map((i) => [i.id, [i.github, i.listed, i.title]]))).toEqual({
+      'acme/product#300': ['completed', false, 'Issue #300'],
+      'acme/product#301': ['not_planned', false, 'Issue #301'],
+      // Not among the open ones, though its closed state is missing.
+      'acme/product#302': [undefined, false, 'Issue #302'],
     });
+    // GitHub not read yet: nothing to say it closed.
+    expect(unread.map((i) => i.listed)).toEqual([true, true, true]);
   });
 
   it('says when the PR has conflicts', () => {
