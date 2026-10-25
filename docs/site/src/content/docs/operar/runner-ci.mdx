@@ -32,7 +32,7 @@ Dos servicios de `compose.yml`, con el perfil `ci`:
 | `ci-runner` | El runner de GitHub Actions, con su imagen oficial, las herramientas de compilación y los hooks de ronin que piden el turno. Los jobs corren como el usuario `runner`, como en los de GitHub. |
 | `ci-docker` | Su propio Docker, para los `services:` de los workflows (un Postgres, por ejemplo). Sus puertos se publican en el `localhost` del runner, como en GitHub. |
 
-Cada uno usa como máximo 3 núcleos (`CI_RUNNER_CPUS` en el `.env` lo cambia) y tiene poco peso en el reparto de CPU: si ronin u otra cosa de la máquina necesita el procesador, el CI cede primero. Sin el límite, un CI de un monorepo puede ocupar todos los núcleos.
+Los dos van fijos en 3 núcleos (`CI_RUNNER_CPUSET` en el `.env`, por defecto `0-2`) y tienen poco peso en el reparto de CPU: si ronin u otra cosa de la máquina necesita esos núcleos, el CI cede primero. Sin el límite, un CI de un monorepo puede ocupar todos. Van fijos y no con una cuota porque las herramientas reparten su trabajo según los núcleos que ven: con una cuota veían los 6, lanzaban trabajo para 6 en 3 y algún test se pasaba de su tiempo.
 
 Los jobs corren el código del repo, así que los dos servicios no ven nada de ronin: ni la base, ni los tokens, ni el `.env`. Tienen su propia red, y lo único que comparten con ronin es la carpeta de los turnos. Solo necesitan salida a internet por HTTPS: no se abre ningún puerto.
 
