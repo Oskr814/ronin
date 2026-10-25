@@ -1354,11 +1354,25 @@ export async function tick(): Promise<void> {
 // withActiveRepo. Takes every resource of the scope first, waiting for
 // whoever holds them, so everything it reads after is fresh. `onPinned`
 // runs once it has them, before reading anything.
+// Repo-wide steps that never touch the event's issue or PR, run before
+// waiting for them (#474): a suite failed for lack of Actions minutes comes
+// with its PR, and a long review holding that PR kept the CI from moving to
+// ronin's runner for as long as the review took.
+const UNPINNED: Flow[] = ['ci-quota'];
+
 export async function runScoped(scope: Scope, onPinned: () => Promise<void> = async () => {}): Promise<void> {
-  await pinResources(scope.resources);
+  if (scope.flows.includes('ci-quota')) {
+    await repoStep(scope, 'ci-quota', () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)));
+  }
+  const pinned = { ...scope, flows: scope.flows.filter((flow) => !UNPINNED.includes(flow)) };
+  if (pinned.flows.length === 0) {
+    await onPinned();
+    return;
+  }
+  await pinResources(pinned.resources);
   try {
     await onPinned();
-    await tickOneRepo(scope);
+    await tickOneRepo(pinned);
   } finally {
     await unpinResources();
   }

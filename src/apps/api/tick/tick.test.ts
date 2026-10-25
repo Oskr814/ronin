@@ -34,6 +34,10 @@ vi.mock('@platform/config/config.js', () => ({
   LABEL_STATES: { ready: 'ronin:ready', 'in-progress': 'ronin:in-progress', blocked: 'ronin:blocked', done: 'ronin:done' },
 }));
 
+// What a scoped run did, in order (runScoped).
+const order = vi.hoisted(() => [] as string[]);
+vi.mock('@domains/ci/quota.js', () => ({ followCiQuota: async () => { order.push('ci-quota'); } }));
+
 vi.mock('@platform/locks/locks.js', () => ({
   issueResource: (n: number) => `issue-${n}`,
   prResource: (n: number) => `pr-${n}`,
@@ -41,8 +45,8 @@ vi.mock('@platform/locks/locks.js', () => ({
   unlockResource: async () => {},
   withResourceLock: async (_r: string, _m: string, fn: () => Promise<void>) => { await fn(); return true; },
   withSlots: (_k: string, _l: number, _c: unknown, fn: () => Promise<unknown>) => fn(),
-  pinResources: async () => {},
-  unpinResources: async () => {},
+  pinResources: async (resources: string[]) => { order.push(`pin ${resources.join(',')}`); },
+  unpinResources: async () => { order.push('unpin'); },
 }));
 
 const activeRepo = vi.fn();
@@ -1175,6 +1179,25 @@ describe('runScoped', () => {
     expect(runExternalReview).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 41 }));
     // The issue pipeline isn't one of the event's flows: not even listed.
     expect(listTrackingIssues).not.toHaveBeenCalled();
+  });
+  // #474: a review holding the PR kept the CI parked for as long as it ran.
+  it("checks the Actions minutes before waiting for the event's PR", async () => {
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [], threadMentionCandidates: [] });
+    order.length = 0;
+
+    await runScoped({ flows: ['review', 'ci-quota'], resources: ['pr-575'] });
+
+    expect(order).toEqual(['ci-quota', 'pin pr-575', 'unpin']);
+  });
+
+  it('takes no PR at all when the minutes are all the event moves', async () => {
+    order.length = 0;
+    const onPinned = vi.fn(async () => {});
+
+    await runScoped({ flows: ['ci-quota'], resources: ['pr-575'] }, onPinned);
+
+    expect(order).toEqual(['ci-quota']);
+    expect(onPinned).toHaveBeenCalledOnce();
   });
 });
 
