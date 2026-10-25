@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { acquireLock } from '../workers/worker-launch.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { getDb } from '../db/db.js';
-import { clearWaiting, markWaiting, release as releaseInDb, tryTake } from './locks-db.js';
+import { aheadOf, clearWaiting, freeSlots, markWaiting, queueForSlot, release as releaseInDb, tryTake } from './locks-db.js';
 
 // Who works on what, across every ronin process on this runner: the cron
 // tick and the event handlers the webhook server starts
@@ -132,11 +132,13 @@ function repoName(): string | undefined {
   }
 }
 
-async function takeSlot(prefix: string, count: number, onWait: () => Promise<void>): Promise<Key> {
+async function takeSlot(prefix: string, count: number, onWait: () => Promise<void>, myTurn: () => Promise<boolean> = async () => true): Promise<Key> {
   for (;;) {
-    for (let i = 0; i < count; i++) {
-      const key = slotKey(`${prefix}-${i}`);
-      if (await take(key)) return key;
+    if (await myTurn()) {
+      for (let i = 0; i < count; i++) {
+        const key = slotKey(`${prefix}-${i}`);
+        if (await take(key)) return key;
+      }
     }
     await onWait();
     await sleep(POLL_MS);
@@ -151,8 +153,34 @@ let waitSeq = 0;
 class WaitMark {
   private path: string | null = null;
   private row: string | null = null;
+  // Its row has its turn for a slot (queue), not only the dashboard's mark.
+  private queued = false;
 
   constructor(private readonly kind: string, private readonly label: string) {}
+
+  // Whether one of the repo's `limit` slots is its to take (#474): with
+  // nobody in line ahead of it for a free one. Without the database, first
+  // come first served, as always.
+  async myTurn(limit: number, priority: number): Promise<boolean> {
+    const db = getDb();
+    if (!db) return true;
+    const repo = repoName();
+    try {
+      return (await aheadOf(db, repo ?? null, priority, this.queued ? this.row : null)) < (await freeSlots(db, repo ?? '', limit));
+    } catch {
+      return true;
+    }
+  }
+
+  // In line for a slot, at `priority`: the dashboard shows it waiting as set() does.
+  async queue(priority: number): Promise<void> {
+    const db = getDb();
+    if (!db) return this.set();
+    if (this.queued) return;
+    const repo = repoName();
+    this.row = await queueForSlot(db, { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }, priority, this.row).catch(() => this.row);
+    this.queued = true;
+  }
 
   async set(): Promise<void> {
     if (this.path || this.row) return;
@@ -187,14 +215,17 @@ class WaitMark {
   }
 }
 
-export async function withSlots<T>(kind: string, limit: number, caps: Record<string, number>, fn: () => Promise<T>, label = kind): Promise<T> {
+// `priority` orders what waits for the repo's slots, the higher first, and
+// in line otherwise (#474): a CI job ronin runs takes a turn as any other
+// job, at the lowest one. The kind's own cap is first come first served.
+export async function withSlots<T>(kind: string, limit: number, caps: Record<string, number>, fn: () => Promise<T>, label = kind, priority = 0): Promise<T> {
   const mark = new WaitMark(kind, label);
   const onWait = () => mark.set();
   try {
     const cap = caps[kind];
     const kindSlot = cap === undefined ? null : await takeSlot(`kind-${kind}`, cap, onWait);
     try {
-      const slot = await takeSlot('all', limit, onWait);
+      const slot = await takeSlot('all', limit, () => mark.queue(priority), () => mark.myTurn(limit, priority));
       await mark.clear();
       try {
         return await fn();

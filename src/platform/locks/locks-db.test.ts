@@ -84,4 +84,42 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
     expect(await waitingDb(db)).toEqual([]);
     expect(await db.selectFrom('locks').selectAll().execute()).toEqual([]);
   });
+
+  // #474: a free slot goes to the first in line, the more urgent first; not
+  // to whichever process asks first.
+  it('hands a free slot to the most urgent in line, then by arrival; the one waiting too long goes first', async () => {
+    const order: string[] = [];
+    let open!: () => void;
+    const holding = withSlots('issue', 1, {}, () => new Promise<void>((r) => { open = r; }), 'issue #1');
+    await vi.waitFor(() => expect(open).toBeDefined());
+    const job = (label: string, priority: number) => withSlots(label.split(' ')[0], 1, {}, async () => { order.push(label); }, label, priority);
+    const waiting = [job('ci a', -1)];
+    await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(1));
+    waiting.push(job('issue b', 0));
+    await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(2));
+    waiting.push(job('issue c', 0));
+    await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(3));
+    open();
+    await Promise.all([holding, ...waiting]);
+    expect(order).toEqual(['issue b', 'issue c', 'ci a']);
+
+    // In line for 21 hours, the CI job goes before a newer, more urgent one.
+    order.length = 0;
+    const again = withSlots('issue', 1, {}, () => new Promise<void>((r) => { open = r; }), 'issue #1');
+    await vi.waitFor(async () => expect((await slotsInUseDb(db))['acme/app']).toBe(1));
+    const late = [job('ci viejo', -1)];
+    await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(1));
+    await sql`update lock_waits set turn = now() - interval '21 hours'`.execute(db);
+    late.push(job('issue nuevo', 0));
+    await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(2));
+    open();
+    await Promise.all([again, ...late]);
+    expect(order).toEqual(['ci viejo', 'issue nuevo']);
+  }, 60_000);
+
+  it('lets a newcomer by when a slot is free and nobody waits for it', async () => {
+    const ran = vi.fn(async () => 'ok');
+    expect(await withSlots('ci', 2, {}, ran, 'ci', -1)).toBe('ok');
+    expect(await waitingDb(db)).toEqual([]);
+  });
 });
