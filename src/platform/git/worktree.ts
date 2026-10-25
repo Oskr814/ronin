@@ -202,7 +202,7 @@ export async function ensureExternalReviewWorktree(prNumber: number, headSha: st
   // GitHub exposes every PR's head under refs/pull/<n>/head on the BASE
   // repo regardless of which fork it lives on — this is what makes fork
   // PRs reachable at all without adding the fork as a remote.
-  await host().exec('git', ['fetch', 'origin', `pull/${prNumber}/head`], { cwd: activeRepo().productRepoPath });
+  await fetchPrHead(prNumber, headSha);
 
   // The directory existing is not enough: a previous run's cleanup can leave a
   // *non-git* directory behind (it unregisters the worktree and drops the
@@ -255,6 +255,19 @@ export async function isCommitAvailable(sha: string): Promise<boolean> {
 // forever.
 export async function fetchCommit(sha: string): Promise<void> {
   await productGit(['fetch', 'origin', sha]).catch(() => {});
+}
+
+// A PR's head, through refs/pull/<n>/head (see ensureExternalReviewWorktree).
+// GitHub sometimes never creates that ref for a PR, though its merge ref and
+// its branch are there (Bmedical#564): then its head commit, by SHA, which
+// GitHub serves while it's reachable.
+export async function fetchPrHead(prNumber: number, sha: string): Promise<void> {
+  try {
+    await productGit(['fetch', 'origin', `pull/${prNumber}/head`]);
+  } catch (error) {
+    log.info(`PR #${prNumber}: no pude traer refs/pull/${prNumber}/head; traigo ${sha.slice(0, 7)} por su SHA`);
+    await productGit(['fetch', 'origin', sha]).catch(() => { throw error; });
+  }
 }
 
 export async function pinReviewedSha(prNumber: number, sha: string): Promise<void> {
@@ -359,7 +372,7 @@ export function agentPrCloneDirFor(prNumber: number): string {
 }
 
 export async function ensureAgentPrClone(prNumber: number, headSha: string, user: AgentUser): Promise<string> {
-  await host().exec('git', ['fetch', 'origin', `pull/${prNumber}/head`], { cwd: activeRepo().productRepoPath });
+  await fetchPrHead(prNumber, headSha);
   return agentCloneAt(agentPrCloneDirFor(prNumber), headSha, user);
 }
 

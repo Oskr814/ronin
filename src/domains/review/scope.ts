@@ -3,6 +3,7 @@ import type { ReviewFinding } from './output.js';
 import type { BotThread } from '@platform/github/github.js';
 import { slug } from './render.js';
 import { host } from '@platform/host/host.js';
+import { fetchPrHead } from '@platform/git/worktree.js';
 
 
 // Which lines of the PR a review comment can be anchored to, and where each
@@ -75,7 +76,8 @@ const DIFF_STAT_MAX_LINES = 300;
 // base first, so every later git call on headSha (changedLinesSince,
 // commentableLines) finds both.
 export async function diffContext(prNumber: number, headSha: string, baseRefName: string): Promise<{ mergeBase: string; stat: string }> {
-  await git(['fetch', 'origin', baseRefName, `pull/${prNumber}/head`]);
+  await git(['fetch', 'origin', baseRefName]);
+  await fetchPrHead(prNumber, headSha);
   const mergeBase = (await git(['merge-base', `origin/${baseRefName}`, headSha])).trim();
   const lines = (await git(['diff', '--stat=200', mergeBase, headSha])).trimEnd().split('\n');
   const stat = lines.length > DIFF_STAT_MAX_LINES

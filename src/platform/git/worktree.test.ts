@@ -362,6 +362,19 @@ describe('ensureExternalReviewWorktree — checkout by SHA', () => {
     expect(existsSync(join(dir, 'stale.txt'))).toBe(false);
   });
 
+  // Bmedical#564: GitHub had its merge ref and its branch, never refs/pull/564/head.
+  it('fetches the head by SHA when GitHub never made refs/pull/<n>/head', async () => {
+    // GitHub serves a reachable commit by SHA; a bare repo has to be told.
+    await git(originDir, ['config', 'uploadpack.allowReachableSHA1InWant', 'true']);
+    const sha = await pushPrHead(305, 'ronin/1/slice-1', 'no pull ref\n');
+    await git(originDir, ['update-ref', '-d', 'refs/pull/305/head']);
+
+    const dir = await withRepo(() => ensureExternalReviewWorktree(305, sha));
+
+    expect((await git(dir, ['rev-parse', 'HEAD'])).trim()).toBe(sha);
+    expect(await readFile(join(dir, 'contributed.txt'), 'utf8')).toBe('no pull ref\n');
+  });
+
   it('works for a PR whose head branch is named `main`, already checked out in the primary worktree', async () => {
     const sha = await pushPrHead(305, 'main', 'fork main work\n');
 
