@@ -5,6 +5,7 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 import { getAutoDeploy } from '@platform/state/local-state.js';
 import { DeployError, followDeploys, listDeploys, pendingChanges, planRelease, problemText, publishRelease, readRepo, type DeployRecord, type RepoRead, type Pending, type PendingChange, type Plan, type ReleaseRequest } from './index.js';
 import { DomainError } from '@platform/errors.js';
+import { followSoon } from './follow.js';
 
 // The dashboard's deploys (#158): each repo with `deploy` in repos.json,
 // what's merged and not deployed yet, its last releases and how their
@@ -153,6 +154,9 @@ export async function publishBoardRelease(entry: RepoEntry, body: ReleaseBody, l
   return withActiveRepo(entry, async () => {
     try {
       const record = await publishRelease({ ...body, by: login }).finally(() => reads.delete(entry.productRepo));
+      // Followed from here until its workflow ends (#462): its people hear
+      // it's live right away. The tick goes on if this process restarts.
+      void followSoon(record);
       return { tag: record.tag, url: record.url, pedidos: record.pedidos };
     } catch (error) {
       if (error instanceof DeployError) throw new DeployBoardError(error.message, { status: 409, details: error.plan ? { plan: planView(error.plan) } : {} });

@@ -60,6 +60,7 @@ export interface DeploysTable {
   runs: ColumnType<unknown | null, string | null, string | null>;
   ended_at: ColumnType<Date | null, string | null, string | null>;
   release_error: string | null;
+  notified_at: ColumnType<Date | null, string | null, string | null>;
 }
 
 // Reuniones (domains/meetings/meetings.ts): each meeting, its record as a document.

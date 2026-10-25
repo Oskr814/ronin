@@ -14,6 +14,8 @@ vi.mock('@platform/github/github.js', () => ({
   listMergedPrs: (...args: unknown[]) => listMergedPrs(...args),
 }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+const followSoon = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('./follow.js', () => ({ followSoon: (...args: unknown[]) => followSoon(...args) }));
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 vi.mock('@platform/notify/notifications.js', () => ({ recipientsFor: async () => 'equipo@example.com' }));
@@ -92,6 +94,8 @@ describe('the automatic deploy of the requests (#353)', () => {
   it("publishes the requests' PRs that apply, leaves out the one that doesn't (once), and nothing else", async () => {
     await run();
     expect(createRelease).toHaveBeenCalledOnce();
+    // Followed right away, so its people hear it is live (#462).
+    expect(followSoon).toHaveBeenCalledOnce();
     expect(createRelease.mock.calls[0][0]).toMatchObject({ tag: 'v1.4.8', prerelease: false });
     expect(await git(origin, ['show', 'v1.4.8:b.txt'])).toBe('b');
     expect(await git(origin, ['show', 'v1.4.8:a.txt'])).toBe('uno');

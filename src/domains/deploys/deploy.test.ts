@@ -23,8 +23,10 @@ vi.mock('../portal/requests.js', async (importOriginal) => ({
 }));
 
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
-import { appsOf, pendingChanges, planRelease, prOf, publishRelease, validTag } from './deploy.js';
-import { listDeploys } from './store.js';
+import { appsOf, pendingChanges, planRelease, prOf, publishRelease, recordFoundReleases, validTag } from './deploy.js';
+import { addDeploy, FOUND_BY, listDeploys } from './store.js';
+import { config } from '@platform/config/config.js';
+import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 
 const execFileAsync = promisify(execFile);
 const git = async (cwd: string, args: string[]) => (await execFileAsync('git', args, { cwd })).stdout.trim();
@@ -221,5 +223,44 @@ describe('helpers', () => {
   it('takes tags GitHub and git take', () => {
     expect(['v1.2.3', 'rc20261018', 'v20261018-b'].every(validTag)).toBe(true);
     expect(['', '-v1', 'v1..2', 'v1.lock', 'a/b', 'v1 2'].some(validTag)).toBe(false);
+  });
+});
+
+describe('releases made outside ronin (#462)', () => {
+  const NOW = Date.parse('2026-10-24T12:00:00Z');
+  const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString();
+
+  beforeEach(async () => {
+    await rm(config.deploys.dataDir, { recursive: true, force: true });
+    // Someone tagged main's head on GitHub, an hour ago.
+    await git(clone, ['tag', 'v1.0.1', 'origin/main']);
+    await git(clone, ['push', '-q', 'origin', 'v1.0.1']);
+  });
+
+  it('records one with what it carried since the release before it, once', async () => {
+    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), { ...release('v1.0.1', hoursAgo(1)), url: 'https://github.com/acme/app/releases/tag/v1.0.1' }]);
+    expect(await inRepo(() => recordFoundReleases(NOW))).toBe(1);
+    const [found] = await listDeploys();
+    expect(found).toMatchObject({ repo: 'acme/app', tag: 'v1.0.1', base: 'v1.0.0', by: FOUND_BY, state: 'running', pedidos: [7], url: 'https://github.com/acme/app/releases/tag/v1.0.1', at: hoursAgo(1) });
+    expect(found.changes.map((c) => c.pr)).toEqual([1, 2, 3]);
+    expect(noteEvent).toHaveBeenCalledWith(7, expect.objectContaining({ kind: 'deploy', tag: 'v1.0.1', state: 'published' }));
+    expect(await inRepo(() => recordFoundReleases(NOW))).toBe(0);
+  });
+
+  it('leaves alone an old one, one before the newest ronin knows, and one ronin is publishing right now', async () => {
+    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), release('v1.0.1', hoursAgo(30))]);
+    expect(await inRepo(() => recordFoundReleases(NOW))).toBe(0);
+    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), release('v1.0.1', hoursAgo(1))]);
+    await addDeploy({ repo: 'acme/app', tag: 'v2.0.0', prerelease: false, mode: 'all', base: null, sha: 'x', url: '', changes: [], pedidos: [], by: 'persona', at: hoursAgo(0.5), state: 'deployed' });
+    expect(await inRepo(() => recordFoundReleases(NOW))).toBe(0);
+    await rm(config.deploys.dataDir, { recursive: true, force: true });
+    await inRepo(async () => {
+      await tryLockResource('deploy-publish');
+      try {
+        expect(await recordFoundReleases(NOW)).toBe(0);
+      } finally {
+        await unlockResource('deploy-publish');
+      }
+    });
   });
 });

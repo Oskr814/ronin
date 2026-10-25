@@ -6,7 +6,7 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { errorLine, listRequests, noteEvent, type PortalRequest } from '../portal/requests.js';
-import { addDeploy, listDeploys, type DeployRecord } from './store.js';
+import { addDeploy, FOUND_BY, listDeploys, type DeployRecord } from './store.js';
 import { host } from '@platform/host/host.js';
 
 // A deploy (#158) is a GitHub release: ronin publishes it on the tag someone
@@ -170,6 +170,13 @@ export async function pendingChanges(opts: { prerelease?: boolean } = {}, read?:
   ])).map((out) => out.trim());
   if (!release) return { branch, head, base: null, changes: [] };
   const base = { tag: release.tagName, sha: baseSha };
+  return { branch, head, base, changes: await changesBetween(base, head, { merged: mergedPrs, requests: allRequests }) };
+}
+
+// What `head` has that the release `base` doesn't, by pendingChanges' rules:
+// for the branch's head, or for a release someone made outside ronin (#462).
+export async function changesBetween(base: { tag: string; sha: string }, head: string, read: Pick<RepoRead, 'merged' | 'requests'>): Promise<PendingChange[]> {
+  const { merged: mergedPrs, requests: allRequests } = read;
   // Where the release left the branch: itself, or what its cherry-picks went onto.
   const from = (await git(['merge-base', base.sha, head])).trim();
   // The branch's own commits, each with its subject and the files it changed
@@ -198,7 +205,7 @@ export async function pendingChanges(opts: { prerelease?: boolean } = {}, read?:
     if (pr && carried.has(pr)) continue;
     changes.push({ sha, subject: known && !subject.includes(`#${pr}`) ? `${known.title} (#${pr})` : subject, pr, files, apps: appsOf(files, paths), pedidos: pr ? requests.filter((r) => r.pr === pr).map((r) => r.number) : [] });
   }
-  return { branch, head, base, changes };
+  return changes;
 }
 
 // Who the cherry-picks say committed them; each keeps its author.
@@ -360,6 +367,61 @@ export async function publishRelease(req: PublishRequest): Promise<DeployRecord>
     }
     if (record.releaseError) throw new DeployError(`Se subió el tag ${plan.tag}, pero no se pudo crear el release: ${record.releaseError}`, plan);
     return record;
+  } finally {
+    await unlockResource(PUBLISH_RESOURCE);
+  }
+}
+
+// How far back the tick looks for releases made outside ronin (#462): enough
+// for a runner that was down a while, not so much that it tells people
+// about a release that's been live for days.
+export const FOUND_WITHIN_MS = 24 * 60 * 60_000;
+
+// The releases someone made on GitHub, outside ronin, since the newest one
+// ronin knows (and within FOUND_WITHIN_MS): each gets its record, with what
+// it carried since the release of its kind before it, so followDeploys
+// follows it and tells its people like any other. Under the publishing lock:
+// a release ronin is publishing right now isn't someone else's. Returns how
+// many it found.
+export async function recordFoundReleases(now = Date.now()): Promise<number> {
+  if (!(await tryLockResource(PUBLISH_RESOURCE))) return 0;
+  try {
+    const repo = activeRepo().productRepo;
+    const records = await listDeploys(repo);
+    const known = new Set(records.map((d) => d.tag));
+    const newest = records[0]?.at ?? '';
+    const releases = await listReleases();
+    const found = releases
+      .filter((r) => !r.isDraft && !known.has(r.tagName) && r.publishedAt > newest && now - Date.parse(r.publishedAt) < FOUND_WITHIN_MS)
+      .sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
+    if (!found.length) return 0;
+    const read = await readRepo();
+    for (const release of found) {
+      const sha = (await git(['rev-parse', `refs/tags/${release.tagName}^{commit}`])).trim();
+      const before = lastRelease(read.releases.filter((r) => r.publishedAt < release.publishedAt), release.isPrerelease);
+      const base = before ? { tag: before.tagName, sha: (await git(['rev-parse', `refs/tags/${before.tagName}^{commit}`])).trim() } : null;
+      const changes = base ? await changesBetween(base, sha, read) : [];
+      const record: DeployRecord = {
+        repo,
+        tag: release.tagName,
+        prerelease: release.isPrerelease,
+        mode: 'all',
+        base: base?.tag ?? null,
+        sha,
+        url: release.url,
+        changes: changes.map((c) => ({ pr: c.pr, subject: c.subject })),
+        pedidos: [...new Set(changes.flatMap((c) => c.pedidos))],
+        by: FOUND_BY,
+        at: release.publishedAt,
+        state: 'running',
+      };
+      await addDeploy(record);
+      log.info(`deploy: ${release.tagName} de ${repo} se publicó fuera de ronin; lo sigo (${changes.length} cambios, ${record.pedidos.length} pedidos)`);
+      for (const n of record.pedidos) {
+        await noteEvent(n, { kind: 'deploy', tag: record.tag, state: 'published', prerelease: record.prerelease }).catch((error) => log.error(`deploy: no se pudo anotar ${record.tag} en el pedido P-${n}`, error));
+      }
+    }
+    return found.length;
   } finally {
     await unlockResource(PUBLISH_RESOURCE);
   }

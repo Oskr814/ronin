@@ -33,6 +33,13 @@ function behaves(name: string, setup: () => Promise<void>) {
       expect(await updateDeploy('acme/app', 'v9', () => {})).toBeUndefined();
     });
 
+    it('keeps when its people were told it is live (#462)', async () => {
+      await addDeploy(deploy('v1.0.0', '2026-10-18T10:00:00.000Z'));
+      expect((await listDeploys())[0].notifiedAt).toBeUndefined();
+      await updateDeploy('acme/app', 'v1.0.0', (r) => { r.notifiedAt = '2026-10-18T10:21:00.000Z'; });
+      expect((await listDeploys())[0].notifiedAt).toBe('2026-10-18T10:21:00.000Z');
+    });
+
     it('takes changes to one at a time, so none is lost', async () => {
       await addDeploy(deploy('v1.0.0', '2026-10-18T10:00:00.000Z', { pedidos: [] }));
       await Promise.all([1, 2, 3, 4, 5].map((n) => updateDeploy('acme/app', 'v1.0.0', (r) => { r.pedidos.push(n); })));

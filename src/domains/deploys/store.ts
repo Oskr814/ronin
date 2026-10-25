@@ -25,6 +25,8 @@ export interface DeployRecord {
   url: string;
   changes: Array<{ pr: number | null; subject: string }>;
   pedidos: number[];
+  // A GitHub login, or FOUND_BY: a release made on GitHub, outside ronin,
+  // that the tick found (#462).
   by: string;
   at: string;
   // Its workflow runs: still going, all ended well, one failed, or none
@@ -34,7 +36,12 @@ export interface DeployRecord {
   endedAt?: string;
   // The tag went up but the release couldn't be created.
   releaseError?: string;
+  // When its people were told it's live (#462): set once, by whoever
+  // followed it to the end first (the dashboard's follower or the tick).
+  notifiedAt?: string;
 }
+
+export const FOUND_BY = 'GitHub';
 
 interface DeployFile {
   deploys: DeployRecord[];
@@ -63,6 +70,7 @@ const fromRow = (r: Selectable<DeploysTable>): DeployRecord => ({
   ...(r.runs ? { runs: r.runs as DeployRecord['runs'] } : {}),
   ...(r.ended_at ? { endedAt: r.ended_at.toISOString() } : {}),
   ...(r.release_error ? { releaseError: r.release_error } : {}),
+  ...(r.notified_at ? { notifiedAt: r.notified_at.toISOString() } : {}),
 });
 
 const toRow = (d: DeployRecord) => ({
@@ -81,6 +89,7 @@ const toRow = (d: DeployRecord) => ({
   runs: d.runs ? JSON.stringify(d.runs) : null,
   ended_at: d.endedAt ?? null,
   release_error: d.releaseError ?? null,
+  notified_at: d.notifiedAt ?? null,
 });
 
 // Newest first.
