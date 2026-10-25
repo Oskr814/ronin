@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { appDown, appRerun, appStateDir, appUp, isAgentCheckout as isAgentClone, removeAppCheckout, stepLabel, type AppSession } from '../product-app/index.js';
 import { appStack } from '../product-app/services.js';
 import { APP_MANIFEST_FILE, appsTouched, parseAppManifest, publicizeTemplate, publicPortsIn, publicUrl, stepsToRerun, type AppDefinition, type AppStep, type AppUser, type TemplateContext } from '../product-app/index.js';
-import { agentCloneAt } from '@platform/git/worktree.js';
+import { agentCloneAt, fetchPrHead } from '@platform/git/worktree.js';
 import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from '@platform/agents/agent-user.js';
 import { commentOnSpecPr, listOpenPrHeads, type CommentKind, type PrHead } from '@platform/github/github.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
@@ -296,7 +296,7 @@ async function ensurePreviewWorktree(prNumber: number, sha: string): Promise<str
   const dir = previewDirFor(prNumber);
   const repo = activeRepo().productRepoPath;
   const user = await previewUser();
-  await host().exec('git', ['fetch', 'origin', `pull/${prNumber}/head`], { cwd: repo });
+  await fetchPrHead(prNumber, sha);
   if (user ? await isAgentClone(dir) : await isLiveWorktree(dir)) {
     await resetCheckout(dir, sha, user);
     return dir;
@@ -706,7 +706,7 @@ export async function planInPlaceUpdate(
   pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>,
 ): Promise<{ app: AppDefinition; steps: AppStep[] } | { reason: string }> {
   const dir = previewDirFor(prNumber);
-  await host().exec('git', ['fetch', 'origin', `pull/${prNumber}/head`], { cwd: activeRepo().productRepoPath });
+  await fetchPrHead(prNumber, pr.headRefOid);
   let changed: string[];
   try {
     changed = await changedFiles(state.sha, pr.headRefOid);
