@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { withVersions } from './static.js';
+import { serveStatic, withVersions } from './static.js';
 
 describe('withVersions', () => {
   it("names each local script and stylesheet with its content's hash, which changes with it", () => {
@@ -20,5 +20,30 @@ describe('withVersions', () => {
     const second = withVersions(html, root);
     expect(second.match(/portal\.js\?v=(\w+)/)?.[1]).not.toBe(first.match(/portal\.js\?v=(\w+)/)?.[1]);
     expect(second.match(/portal\.css\?v=(\w+)/)?.[1]).toBe(first.match(/portal\.css\?v=(\w+)/)?.[1]);
+  });
+});
+
+describe('serveStatic', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ronin-static-'));
+  writeFileSync(join(root, 'index.html'), '<p>la app</p>');
+  writeFileSync(join(root, 'portal.css'), 'body{}');
+  const serve = (path: string) => {
+    let status = 0;
+    let body = '';
+    const res = { writeHead: (s: number) => { status = s; return res; }, end: (b?: string | Buffer) => { body = String(b ?? ''); } };
+    serveStatic(path, res as never, root);
+    return { status, body };
+  };
+
+  it('answers an app route with the app, also one ending in a release tag (#462)', () => {
+    for (const path of ['/contrasena', '/p/12', '/novedades/redmotos/shoppingcart/v1.13.119', '/novedades/acme/app/v2026.10.23-3']) {
+      expect(serve(path), path).toEqual({ status: 200, body: '<p>la app</p>' });
+    }
+  });
+
+  it('serves a file, and a missing one is a 404', () => {
+    expect(serve('/portal.css')).toEqual({ status: 200, body: 'body{}' });
+    expect(serve('/assets/missing.js').status).toBe(404);
+    expect(serve('/../etc/passwd.txt').status).toBe(404);
   });
 });
