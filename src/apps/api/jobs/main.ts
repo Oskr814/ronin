@@ -11,6 +11,7 @@ import { log } from '@platform/logger.js';
 import { drain } from './drain.js';
 import { startRunner } from './runner.js';
 import { startScheduler } from './scheduler.js';
+import { watchCiTurns } from '@domains/ci/turns.js';
 
 const db = getDb();
 if (!db) throw new Error('DATABASE_URL no está seteado: el runner toma los trabajos de la cola en Postgres.');
@@ -26,6 +27,8 @@ try {
 
 const stopScheduler = startScheduler(db);
 const stopRunner = startRunner(db);
+// The turns of the CI jobs ronin runs (#474).
+const stopCiTurns = watchCiTurns();
 // Keeps the process up: the timers above don't.
 const alive = setInterval(() => {}, 1 << 30);
 
@@ -35,6 +38,7 @@ async function stop(signal: NodeJS.Signals) {
   stopping = true;
   log.info(`runner: ${signal}, no toma más trabajos y espera a los que están corriendo`);
   stopScheduler();
+  stopCiTurns();
   await stopRunner();
   await drain((busy) => log.info(`runner: esperando a ${busy} proceso(s) antes de salir`));
   log.info('runner: no queda nada corriendo, sale');

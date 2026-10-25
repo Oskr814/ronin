@@ -63,6 +63,7 @@ import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorat
 import { maybeLaunchNightlyExploration } from '@domains/explorations/index.js';
 import { sweepPreviews } from '@domains/previews/index.js';
 import { followPortalIssues } from '@domains/portal/follow.js';
+import { followCiQuota } from '@domains/ci/quota.js';
 import { followDeploys } from '@domains/deploys/follow.js';
 import { autoDeploy } from '@domains/deploys/auto.js';
 import type { DeployRecord } from '@domains/deploys/store.js';
@@ -1131,6 +1132,8 @@ export type Flow =
   // The releases ronin published (#158): their workflow ending tells the
   // portal requests they carried.
   | 'deploys'
+  // A repo out of Actions minutes: its CI goes to ronin's runner (#474).
+  | 'ci-quota'
   // A running /preview moving to its PR's new commit. Only an event's
   // handler launches it, before it waits for anything (see
   // apps/api/webhooks/handler.ts); the cron pass does it in the sweeps.
@@ -1236,6 +1239,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   }, steps);
   // Before the flows, so a merge doesn't wait behind a long review run.
   await repoStep(scope, 'auto-merge', () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los PRs con el label', error)), steps);
+  // A repo out of Actions minutes runs its CI on ronin's runner (#474).
+  await repoStep(scope, 'ci-quota', () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)), steps);
   await repoStep(scope, 'portal', () => followPortalIssues().catch((error) => log.error('portal: no se pudieron seguir los issues de los pedidos', error)), steps);
   // The releases published from the dashboard (#158): how their workflow ended.
   if (activeRepo().deploy) await repoStep(scope, 'deploys', () => followDeploys().catch((error) => log.error('deploy: no se pudieron seguir los despliegues', error)), steps);

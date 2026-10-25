@@ -52,7 +52,8 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
   pull_request_review: { submitted: ['auto-merge', 'assign', ...PR_ACTIVITY] },
   // CI finishing on a PR: one with ronin:auto-merge merges right then, a
   // slice with failing checks gets its fix-e2e.
-  check_suite: { completed: ['auto-merge', 'issues'] },
+  // A suite failed for lack of Actions minutes moves its CI to ronin (#474).
+  check_suite: { completed: ['auto-merge', 'issues', 'ci-quota'] },
   // GitHub's "released" action fires only for a real, non-draft,
   // non-prerelease publish — unlike "published" (fires for pre-releases too)
   // or "created" (fires for drafts): its entry in Novedades is written right

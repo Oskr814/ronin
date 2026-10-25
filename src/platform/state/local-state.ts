@@ -13,6 +13,12 @@ import { writeFileAtomic } from '../fs/atomic-json.js';
 // safe to treat as empty. Never committed (see .gitignore). With
 // DATABASE_URL (#235, stage 3.3), it's rows of repo_state instead
 // (local-state-db.ts), one per entry.
+export interface CiHostingState {
+  since?: string;
+  label?: string;
+  seen: string[];
+}
+
 export interface LocalState {
   claimedIssues: number[];
   // PR number -> consecutive-tick count of "checks still pending" — kept
@@ -54,6 +60,10 @@ export interface LocalState {
   // The last pass of the automatic deploy (#353, domains/deploys/auto.ts):
   // the batch it published, or why the repo isn't deploying on its own.
   autoDeploy?: AutoDeployState;
+  // ronin hosting the repo's CI while its Actions minutes are out (#474,
+  // domains/ci/quota.ts): since when, with which runner label, and the
+  // failed workflow runs already looked at.
+  ciHosting?: CiHostingState;
   // Issue or PR number -> why ronin last blocked it (notifier.ts), for the
   // dashboard (#65). Today the reason only goes out by
   // email and to the log. Shown only while the item has ronin:blocked, so
@@ -172,6 +182,7 @@ export async function readStateFile(path: string): Promise<LocalState> {
       linearPending: raw.linearPending ?? [],
       ...(raw.autoMergeDefaulted ? { autoMergeDefaulted: raw.autoMergeDefaulted } : {}),
       ...(raw.autoDeploy ? { autoDeploy: raw.autoDeploy } : {}),
+      ...(raw.ciHosting ? { ciHosting: raw.ciHosting } : {}),
     };
   } catch {
     return { claimedIssues: [], checksPendingCounts: {}, lastReviewedSha: {}, internalReviewedSha: {}, internalReviewFailed: {}, failureSignatures: {}, nightlyExploration: {}, processedComments: {}, blocks: {}, linearPending: [] };
@@ -327,6 +338,18 @@ export async function setAutoDeploy(next: AutoDeployState): Promise<void> {
     // The last batch stays known until another goes out.
     const tag = next.tag ?? state.autoDeploy?.tag;
     state.autoDeploy = { ...next, ...(tag ? { tag } : {}) };
+    await writeLocalState(state);
+  });
+}
+
+export async function getCiHosting(): Promise<CiHostingState> {
+  return (await readLocalState()).ciHosting ?? { seen: [] };
+}
+
+export async function setCiHosting(next: CiHostingState): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.ciHosting = next;
     await writeLocalState(state);
   });
 }
