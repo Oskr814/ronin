@@ -140,6 +140,9 @@ export interface LockWaitsTable {
   repo: string | null;
   since: ColumnType<Date, string, string>;
   lease_until: ColumnType<Date, string, string>;
+  // Waiting for one of the repo's slots, from when and how urgent (#474).
+  priority: ColumnType<number, number | undefined, number>;
+  turn: MaybeStamp;
 }
 
 // The local state of each repo (platform/state/local-state.ts), an entry per row.

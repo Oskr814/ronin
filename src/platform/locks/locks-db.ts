@@ -72,6 +72,48 @@ export async function markWaiting(db: Db, wait: { kind: string; label: string; r
   return String(row.id);
 }
 
+// In line for one of the repo's slots (#474), from now and at `priority`:
+// its row of markWaiting, or a new one.
+export async function queueForSlot(db: Db, wait: { kind: string; label: string; repo?: string }, priority: number, id: string | null): Promise<string> {
+  if (id) {
+    await db.updateTable('lock_waits').set({ priority, turn: new Date().toISOString() }).where('id', '=', id).execute();
+    return id;
+  }
+  const row = await db.insertInto('lock_waits')
+    .values({ holder: holderId(), kind: wait.kind, label: wait.label, repo: wait.repo ?? null, since: new Date().toISOString(), lease_until: leaseUntil(), priority, turn: new Date().toISOString() })
+    .returning('id').executeTakeFirstOrThrow();
+  renewWhileHeld(db, 1);
+  return String(row.id);
+}
+
+// Waiting longer than this, it goes ahead of any priority: GitHub cancels a
+// CI job no runner took within 24 h (#474), and nothing should wait forever.
+export const OVERDUE_HOURS = 20;
+const urgency = (table: string) => sql.raw(`case when ${table}.turn < now() - interval '${OVERDUE_HOURS} hours' then 1000000 else ${table}.priority end`);
+
+// How many of the repo's live ones are in line ahead of it: more urgent, or
+// as urgent and in line before. `id` null: one about to get in line now.
+export async function aheadOf(db: Db, repo: string | null, priority: number, id: string | null): Promise<number> {
+  const mine = id
+    ? sql`(select ${urgency('me')} from lock_waits me where me.id = ${id})`
+    : sql`${priority}::integer`;
+  const before = id
+    ? sql`(o.turn, o.id) < (select me.turn, me.id from lock_waits me where me.id = ${id})`
+    : sql`true`;
+  const { rows } = await sql<{ n: string }>`
+    select count(*) as n from lock_waits o
+    where o.repo is not distinct from ${repo} and o.turn is not null and o.lease_until > now() and o.id::text <> ${id ?? ''}
+      and (${urgency('o')} > ${mine} or (${urgency('o')} = ${mine} and ${before}))`.execute(db);
+  return Number(rows[0]?.n ?? 0);
+}
+
+// Of the repo's `limit` slots, how many nobody holds.
+export async function freeSlots(db: Db, scope: string, limit: number): Promise<number> {
+  const { n } = await db.selectFrom('locks').select((eb) => eb.fn.countAll<string>().as('n'))
+    .where('scope', '=', scope).where('name', 'like', 'all-%').where('lease_until', '>', sql<Date>`now()`).executeTakeFirstOrThrow();
+  return limit - Number(n);
+}
+
 export async function clearWaiting(db: Db, id: string): Promise<void> {
   const gone = await db.deleteFrom('lock_waits').where('id', '=', id).returning('id').execute();
   if (gone.length) renewWhileHeld(db, -1);
