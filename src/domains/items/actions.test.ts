@@ -109,6 +109,15 @@ describe('rerun-checks (#491)', () => {
   });
 });
 
+describe('internal-review (#491)', () => {
+  it('offers asking for the internal review again only when it failed on the head', () => {
+    const detail = { fetchedAt: '', pr: discussion(849) };
+
+    expect(ids(listActions(PR_REF, gh(), { ...detail, internalReviewFailed: true }, 'Oskr814'))).toContain('internal-review');
+    expect(ids(listActions(PR_REF, gh(), detail, 'Oskr814'))).not.toContain('internal-review');
+  });
+});
+
 describe('actionComment', () => {
   it('is the command after the mention, with what to prepare below it, or just the answer', () => {
     expect(actionComment({ id: 'resolve-conflicts', command: '/resolve-conflicts' })).toBe('@ronin-agent /resolve-conflicts');

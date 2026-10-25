@@ -33,6 +33,9 @@ export interface ItemDetail {
   // The questions ronin's internal review left in its PR's description
   // (#194), with their suggested answers: the page asks them.
   questions?: PrQuestion[];
+  // ronin's internal review didn't run on the PR's head (#491): the page
+  // says so and offers asking for it again. Read apart (service.ts), not cached.
+  internalReviewFailed?: boolean;
   error?: string;
 }
 

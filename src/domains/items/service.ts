@@ -5,6 +5,8 @@ import type { Db } from '@platform/db/db.js';
 import { accountName, listUsage } from '@platform/claude/claude-usage.js';
 import { apiBudgetsToWarn } from '@platform/claude/api-fallback.js';
 import { itemKindOf } from '@platform/github/github.js';
+import { getInternalReviews } from '@platform/state/local-state.js';
+import { log } from '@platform/logger.js';
 import { slotsInUseDb, waitingDb } from '@platform/locks/locks-db.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { loadRepos } from '@platform/config/repos.js';
@@ -169,7 +171,9 @@ async function itemRef(access: Access, id: string) {
 // The item, with what GitHub has on it.
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
-  return ctx && { ...ctx, detail: await itemDetail(ctx.entry, ctx.ref, ctx.changedSince) };
+  if (!ctx) return ctx;
+  const [read, internalReviewFailed] = await Promise.all([itemDetail(ctx.entry, ctx.ref, ctx.changedSince), internalReviewFailedOn(ctx)]);
+  return { ...ctx, detail: { ...read, ...(internalReviewFailed ? { internalReviewFailed } : {}) } };
 }
 
 // The files of the item's PR: a PR's own, an issue's moving PR's. Null for
@@ -186,6 +190,20 @@ export async function filesContext(access: Access, id: string) {
 export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>, login: string) {
   const paths = await repoAppPaths(ctx.entry);
   return listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+}
+
+// Whether ronin's internal review failed on the head of the item's PR
+// (#491): the page says so, and offers asking for it again.
+async function internalReviewFailedOn(ctx: { entry: RepoEntry; ref: { kind: string; number: number; pr?: number }; gh?: RepoGithub }): Promise<boolean> {
+  const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
+  const head = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber)?.headRefOid : undefined;
+  if (prNumber === undefined || !head) return false;
+  try {
+    return (await withActiveRepo(ctx.entry, () => getInternalReviews())).failed[prNumber] === head;
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la review interna de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return false;
+  }
 }
 
 export async function detail(access: Access, id: string, login: string) {

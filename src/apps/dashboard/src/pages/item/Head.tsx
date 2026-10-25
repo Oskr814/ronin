@@ -78,6 +78,8 @@ export function Head({ v, actions, decide, review, explore }: { v: ItemPage; act
   if (pr?.reviewDecision === 'APPROVED') chips.push(['ok', `${of}aprobado`]);
   else if (pr?.reviewDecision === 'CHANGES_REQUESTED') chips.push(['warn', `${of}cambios pedidos`]);
   if (pr?.isDraft) chips.push(['idle', `${of}draft`]);
+  // It didn't block the PR (#491): it's said here, and Acciones asks for it again.
+  if (d?.internalReviewFailed) chips.push(['warn', `${of}la review interna no corrió`]);
   const facts: string[] = [];
   if (item.slices?.length) facts.push(`${item.slices.filter((s) => s.status === 'merged').length} de ${item.slices.length} slices mergeadas`);
   if (item.note && item.status !== 'running') facts.push(item.note);

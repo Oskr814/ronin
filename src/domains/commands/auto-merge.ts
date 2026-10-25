@@ -46,11 +46,14 @@ export interface AutoMergeBlockers {
 // would land it in that branch, not in the root. `internalReviewed`: per
 // PR, the head its internal review (#194, domains/review/internal.ts) is
 // done with — a slice PR waits for the one of its head, and for the
-// questions it left in the description to be answered.
+// questions it left in the description to be answered. `internalFailed`:
+// the head it failed on, which it doesn't wait for (#491): the tablero says
+// it didn't run, and someone can ask for it again.
 export function autoMergeBlockers(
   candidate: Pick<AutoMergeCandidate, 'status' | 'conflicting'>,
   openPrsByHead: Map<string, number>,
   internalReviewed: Record<string, string> = {},
+  internalFailed: Record<string, string> = {},
 ): AutoMergeBlockers {
   const pr = candidate.status;
   if (candidate.conflicting) return { disable: `tiene conflictos con \`${pr.baseRefName}\``, waits: [] };
@@ -64,7 +67,7 @@ export function autoMergeBlockers(
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
   if (issueFromSliceBranch(pr.headRefName) !== null) {
-    if (internalReviewed[pr.number] !== pr.headRefOid) waits.push('la review interna de ronin');
+    if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna de ronin');
     if (openQuestions(pr.body)) waits.push('que se respondan las preguntas de la descripción');
   }
   return { waits };
@@ -91,10 +94,10 @@ export async function sweepAutoMerge(): Promise<void> {
     await seedInternalReviews(candidates.filter((c) => issueFromSliceBranch(c.status.headRefName) !== null).map((c) => c.status));
     internal = await getInternalReviews();
   }
-  const { reviewed } = internal;
+  const { reviewed, failed } = internal;
   for (const candidate of labeled) {
     const prNumber = candidate.status.number;
-    const blockers = autoMergeBlockers(candidate, heads, reviewed);
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed);
     if (blockers.disable) {
       await turnOff(prNumber, blockers.disable);
       continue;

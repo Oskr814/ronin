@@ -115,6 +115,9 @@ describe('autoMergeBlockers', () => {
     expect(autoMergeBlockers(slice, none).waits).toEqual(['la review interna de ronin']);
     expect(autoMergeBlockers(slice, none, { 20: 'h1' }).waits).toEqual(['la review interna de ronin']);
     expect(autoMergeBlockers(slice, none, { 20: 'h2' }).waits).toEqual([]);
+    // Failed on its head: the tablero says so, the merge doesn't wait (#491).
+    expect(autoMergeBlockers(slice, none, {}, { 20: 'h2' }).waits).toEqual([]);
+    expect(autoMergeBlockers(slice, none, {}, { 20: 'h1' }).waits).toEqual(['la review interna de ronin']);
     expect(autoMergeBlockers(candidate({ number: 21 }), none, {}).waits).toEqual([]);
   });
 

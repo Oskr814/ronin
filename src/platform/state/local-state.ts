@@ -320,6 +320,16 @@ export async function setInternalReview(prNumber: number, outcome: { reviewed: s
   });
 }
 
+// The internal review asked for again from the tablero (#491): its head is
+// due again.
+export async function clearInternalReviewFailure(prNumber: number): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    delete state.internalReviewFailed[prNumber];
+    await writeLocalState(state);
+  });
+}
+
 // Like pruneLastReviewedSha, with the open PRs the tick already listed.
 export async function pruneInternalReviewedSha(openPrNumbers: number[]): Promise<void> {
   return withLocalStateLock(async () => {

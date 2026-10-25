@@ -172,8 +172,10 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       : pr.mergeable === 'CONFLICTING' ? <>Tiene conflictos con {pr.baseRefName ?? 'la base'}: no se va a mergear hasta que se resuelvan.</>
       : checks?.[0] === 'crit' ? <><span className="crit">Un check falla: no se va a mergear hasta que pase.</span> Quizá conviene <b>Ajustar</b>.</>
         : checks?.[0] === 'run' ? 'ronin lo mergea apenas pasen los checks.' : 'ronin lo mergea en el próximo tick.';
+    // It doesn't hold the merge back (#491): said before approving.
+    const unreviewed = v.detail?.data?.internalReviewFailed ? <span className="warn"> La review interna de ronin no corrió en el último commit: se mergea sin ella. Para pedirla, <b>Acciones</b>.</span> : null;
     return (
-      <div className="drop ok" role="dialog" aria-label="Aprobar y mergear"><div className="dt">Lo aprobás como <b>{me}</b>{autoMerge && <> y comentás <code>{`@${bot} /auto-merge`}</code> a tu nombre</>}. {when}
+      <div className="drop ok" role="dialog" aria-label="Aprobar y mergear"><div className="dt">Lo aprobás como <b>{me}</b>{autoMerge && <> y comentás <code>{`@${bot} /auto-merge`}</code> a tu nombre</>}. {when}{unreviewed}
         {n > 0 && <p className="warnbox">{oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero ronin no {n === 1 ? 'lo atiende' : 'los atiende'}: para eso, <b>Ajustar</b>.</p>}</div>{err}
         {footer('↵', 'ok-solid', 'Aprobar y mergear')}</div>
     );

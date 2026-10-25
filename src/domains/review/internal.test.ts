@@ -123,12 +123,12 @@ describe('runInternalReview', () => {
     expect(reviewPr.mock.calls[0][0]).not.toHaveProperty('previousSha');
   });
 
-  it('records a failure on the head, says so on the PR and rethrows', async () => {
+  it('records a failure on the head without marking the commit failed, and rethrows (#491)', async () => {
     reviewPr.mockRejectedValue(new Error('timeout'));
 
     await expect(runInternalReview(7, pr)).rejects.toThrow('timeout');
 
     expect(setInternalReview).toHaveBeenCalledWith(40, { failed: 'head1' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'error', expect.stringContaining('falló'), { sha: 'head1', context: 'ronin/review-interna' });
+    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', expect.stringContaining('no corrió'), { sha: 'head1', context: 'ronin/review-interna' });
   });
 });

@@ -11,7 +11,8 @@ import { DomainError } from '@platform/errors.js';
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand, type Command } from '@platform/commands/store.js';
 import { launchConflictsWorker, setAutoMerge } from '../commands/index.js';
-import { issueResource } from '@platform/locks/locks.js';
+import { issueResource, prResource } from '@platform/locks/locks.js';
+import { clearInternalReviewFailure } from '@platform/state/local-state.js';
 import type { Wake } from './decision.js';
 import { launchPreviewWorker } from '../previews/index.js';
 
@@ -34,7 +35,7 @@ import { launchPreviewWorker } from '../previews/index.js';
 // apps, a /spec that turns it into a spec in a draft PR, or an /explore with the issue as its focus (#376). Any open issue can also be closed, as not planned, with
 // its reason as a comment first.
 
-export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'explore' | 'close-issue' | 'rerun-checks';
+export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'explore' | 'close-issue' | 'rerun-checks' | 'internal-review';
 
 export interface ActionView {
   id: ActionId;
@@ -61,7 +62,7 @@ export interface ActionView {
 }
 
 // The actions that go straight to ronin, with a database to keep them.
-const DIRECT: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'resolve-conflicts', 'auto-merge-on', 'auto-merge-off', 'unblock', 'spike', 'spec', 'explore']);
+const DIRECT: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'resolve-conflicts', 'auto-merge-on', 'auto-merge-off', 'unblock', 'spike', 'spec', 'explore', 'internal-review']);
 const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
 
 const MAX_TEXT = 4000;
@@ -85,6 +86,12 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
       actions.push({
         id: 'rerun-checks', label: `Relanzar los checks fallidos${on}`, command: 'Re-run failed jobs', target: prNumber,
         help: `GitHub vuelve a correr ${failed === 1 ? 'el job que falló' : 'los jobs que fallaron'}, sin cambiar el código. Para cuando el CI falló por algo de afuera: los minutos de Actions, un runner caído.`,
+      });
+    }
+    if (detail?.internalReviewFailed) {
+      actions.push({
+        id: 'internal-review', label: `Pedir la review interna${on}`, command: 'review interna', target: prNumber, primary: true,
+        help: 'No corrió en el último commit (por ejemplo, Claude se quedó sin cuota). ronin la vuelve a correr en cuanto retoma el issue, y arregla lo que encuentre antes del merge.',
       });
     }
     const preview = gh?.previews.find((p) => p.prNumber === prNumber);
@@ -199,7 +206,7 @@ export async function runAction(
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la app: una de ${action.apps.join(', ')}.`);
   if (action.apps && action.id !== 'preview') text = text.replace(/\s+/g, ' ');
 
-  if (action.direct) return askRonin(entry, action, session.login, text, app, wake);
+  if (action.direct) return askRonin(entry, action, session.login, text, app, wake, ref);
   if (action.id === 'assign') {
     // The context first, so it's on the issue when ronin reads it.
     if (text) await post(session.token, entry.productRepo, action.target, text);
@@ -237,10 +244,22 @@ export async function runAction(
 // it, to answer there. A preview or resolving conflicts, in their worker;
 // asked again while the first waits or runs, the first, with who asked for
 // it. Auto-merge, here: it's a label and an answer.
-async function askRonin(entry: RepoEntry, action: ActionView, login: string, text: string, app: string, wake?: Wake): Promise<{ command: Command; existing: boolean }> {
+async function askRonin(entry: RepoEntry, action: ActionView, login: string, text: string, app: string, wake?: Wake, ref?: ItemRef): Promise<{ command: Command; existing: boolean }> {
   const db = getDb()!;
-  const woken = (flows: string[]) => (wake ?? (async () => {}))(entry.productRepo, [issueResource(action.target)], flows)
+  const woken = (flows: string[], resources = [issueResource(action.target)]) => (wake ?? (async () => {}))(entry.productRepo, resources, flows)
     .catch((error) => log.error(`tablero: no se pudo despertar #${action.target}; lo toma el próximo tick`, error));
+  // The internal review asked again (#491): its head is due again, and the
+  // issue's flow, which runs it, is woken up.
+  if (action.id === 'internal-review') {
+    const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: 'internal-review', requestedBy: login });
+    await withActiveRepo(entry, () => clearInternalReviewFailure(action.target));
+    await noteCommand(db, command.id, 'La review interna vuelve a correr en cuanto retome el issue. Si encuentra algo, lo arregla antes del merge.');
+    const done = (await finishCommand(db, command.id))!;
+    const issue = ref?.kind === 'issue' ? ref.number : ref?.issue;
+    await woken(['issues'], [...(issue !== undefined ? [issueResource(issue)] : []), prResource(action.target)]);
+    log.info(`tablero: ${login} pidió la review interna de ${entry.productRepo}#${action.target} (comando ${command.id})`);
+    return { command: done, existing: false };
+  }
   // The answer that unblocks an issue: kept for the agent that takes it up
   // again (agent-task.ts gives it what was asked from the tablero), and the
   // issue back in the pipeline, as when someone moves the label by hand.
