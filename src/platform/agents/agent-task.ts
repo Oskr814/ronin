@@ -44,7 +44,9 @@ export type TaskCheckout =
   // re-review must always see the PR's current head — see final review
   // Fix 1. Its code is untrusted, so the run strips the project config
   // Claude Code would load from it, and the checkout goes once it ends.
-  | { kind: 'untrusted-pr-head'; prNumber: number; sha: string }
+  // `dir`: a clone of its own, apart from the one a review of the same PR
+  // uses at the same time (agent's user only).
+  | { kind: 'untrusted-pr-head'; prNumber: number; sha: string; dir?: string }
   // The branch of an open, same-repo PR, detached: a person's branch is
   // routinely checked out in the primary worktree at the same time (the
   // human who asked is often the one actively developing it there), and a
@@ -111,6 +113,8 @@ export interface AgentTask {
   sliceTitle?: string;
   // Builds the prompt and says where it runs; called once, first thing.
   prepare(): Promise<PreparedTask>;
+  // Told the run's id once its record exists, for whoever shows its transcript.
+  onRun?(runId: string): Promise<void>;
 }
 
 async function tableroContext(task: Pick<AgentTask, 'issueNumber' | 'prNumber'>, triggers: Array<{ id: number; kind: string }>): Promise<string> {
@@ -137,7 +141,7 @@ async function checkoutDir(checkout: TaskCheckout, branch: string, as: AgentUser
   switch (checkout.kind) {
     case 'branch': return as ? ensureAgentBranchClone(branch, checkout.baseBranch ?? activeRepo().worktreeBaseRef ?? config.worktreeBaseRef, as) : ensureWorktree(branch, checkout.baseBranch);
     case 'dir': return typeof checkout.dir === 'string' ? checkout.dir : checkout.dir();
-    case 'untrusted-pr-head': return as ? ensureAgentPrClone(checkout.prNumber, checkout.sha, as) : ensureExternalReviewWorktree(checkout.prNumber, checkout.sha);
+    case 'untrusted-pr-head': return as ? ensureAgentPrClone(checkout.prNumber, checkout.sha, as, checkout.dir) : ensureExternalReviewWorktree(checkout.prNumber, checkout.sha);
     case 'pr-branch': return as ? ensureAgentClone(branch, as) : ensureTrustedFixWorktree(branch);
   }
 }
@@ -246,6 +250,7 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
   // The commands from the tablero it answers show it as theirs (#446).
   const answering = [...currentCommands(), ...(actions?.triggers ?? []).filter((t) => t.kind === 'command').map((t) => String(t.id))];
   if (answering.length) await linkRun(answering, record.runId);
+  await task.onRun?.(record.runId).catch((error) => log.error(`${task.type}: no se pudo anotar la corrida ${record.runId}`, error));
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
   try {
@@ -334,7 +339,7 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
     await services?.close().catch((cleanupError) => log.error(`${task.type}: no se pudieron bajar los servicios de ${label}`, cleanupError));
     if (agentsFile) await host().fs.rm(agentsFile, { force: true }).catch(() => {});
     if (checkout.kind === 'untrusted-pr-head') {
-      await (as ? removeAgentPrClone(checkout.prNumber) : removeExternalReviewWorktree(checkout.prNumber)).catch((cleanupError) =>
+      await (as ? removeAgentPrClone(checkout.prNumber, checkout.dir) : removeExternalReviewWorktree(checkout.prNumber)).catch((cleanupError) =>
         log.error(`${task.type} cleanup falló para PR #${checkout.prNumber}`, cleanupError),
       );
     }
