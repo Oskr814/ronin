@@ -58,7 +58,11 @@ a { color: inherit; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; }
 .brand b { font-size: 15px; }
 .side .new { margin: 0 12px 10px; }
-.nav-l { margin: 0 12px 6px; padding: 7px 10px; border-radius: 7px; text-align: left; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+/* Lined up with the filters below: same inset, padding and gap. */
+.nav-l { margin: 0 8px 6px; padding: 6px 8px; border-radius: 6px; text-align: left; font-size: 13.5px; font-weight: 600; color: var(--ink-2); display: flex; align-items: center; gap: 9px; }
+.nav-l .ic { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* What came out since they last opened Novedades. */
+.nav-n { margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 99px; background: var(--hanko); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .nav-l:hover { background: var(--hover); }
 .nav-l[aria-current="page"] { background: var(--raise); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
 .ups { display: grid; gap: 8px; }
@@ -84,6 +88,8 @@ a { color: inherit; }
 .me .who small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .me .acts { margin-left: auto; display: flex; gap: 4px; }
 .me .btn { padding: 4px 8px; font-size: 12px; font-weight: 500; }
+/* The same size as the theme button's ☀/☾: a ✉ character came out too small to tell. */
+.me .btn .ic { width: 16px; height: 16px; display: block; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .mails { border-top: 1px solid var(--rule); padding: 10px 16px 12px; display: grid; gap: 8px; }
 .mails-h { display: flex; align-items: center; }
 .mails-h h3 { margin: 0; }

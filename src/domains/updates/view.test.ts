@@ -4,7 +4,7 @@ import { config } from '@platform/config/config.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
-const { updateFor, updatesFor } = await import('./view.js');
+const { unreadUpdates, updateFor, updatesFor } = await import('./view.js');
 const { saveUpdate } = await import('./store.js');
 const { addDeploy } = await import('../deploys/store.js');
 const { createRequest, updateRequest } = await import('../portal/requests.js');
@@ -55,6 +55,16 @@ describe('what a person sees in Novedades (#462)', () => {
     });
     expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.3')).toBeNull();
     expect(await updateFor(ana, [], 'acme/app', 'v1.0.2')).toBeNull();
+  });
+
+  it('counts what came out since they last opened Novedades, or since their account was made', async () => {
+    for (const [tag, endedAt] of [['v1', '2026-10-20T10:00:00Z'], ['v2', '2026-10-22T10:00:00Z'], ['v3', '2026-10-24T10:00:00Z']]) {
+      await addDeploy(record(tag, { endedAt }));
+      await saveUpdate({ repo: 'acme/app', tag, state: 'ready', attempts: 1, createdAt: '', summaries: {}, items: [{ title: tag, text: 'x', app: 'backoffice', pr: null }], prIssues: {} });
+    }
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-21T00:00:00Z' }, [backoffice])).toBe(2);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z', updatesSeenAt: '2026-10-23T00:00:00Z' }, [backoffice])).toBe(1);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z' }, [])).toBe(0);
   });
 
   it('without its entry, the requests it carried; and nothing when it carried none of their apps', async () => {

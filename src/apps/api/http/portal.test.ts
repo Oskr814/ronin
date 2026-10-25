@@ -103,7 +103,7 @@ describe('request portal', () => {
     expect(setCookie).toMatch(/^ronin_portal=.+HttpOnly; Secure; SameSite=Lax/);
     const me = await (await fetch(`${base}/api/portal/me`, { headers: { Cookie: cookieOf(res) } })).json();
     // The grant for a repo that's no longer in the portal offers nothing.
-    expect(me).toEqual({ name: 'María Fernández', email: 'mfernandez@redmotoshn.com', apps: [{ repo: 'redmotos/shoppingcart', org: 'Red Motos', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }], today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true } });
+    expect(me).toEqual({ name: 'María Fernández', email: 'mfernandez@redmotoshn.com', apps: [{ repo: 'redmotos/shoppingcart', org: 'Red Motos', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }], today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true }, updates: 0 });
   });
 
   it('shows Novedades only behind a session (#462)', async () => {
@@ -114,6 +114,8 @@ describe('request portal', () => {
     expect(list.status).toBe(200);
     expect(await list.json()).toEqual([]);
     expect((await fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v9.9.9`, { headers: { Cookie: cookie } })).status).toBe(404);
+    expect((await post('/api/portal/updates/seen', {})).status).toBe(401);
+    expect(await (await post('/api/portal/updates/seen', {}, { Cookie: cookie })).json()).toEqual({ updates: 0 });
   });
 
   it('keeps the emails the person chose, one switch at a time, and only theirs (#461)', async () => {

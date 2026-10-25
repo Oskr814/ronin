@@ -28,13 +28,14 @@ afterEach(() => {
 const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
 
 describe('Novedades (#462)', () => {
-  it('lists the updates with their summary, and says which bring something of theirs', async () => {
+  it('lists the updates with their summary, and says which bring something of theirs; opened, none is new anymore', async () => {
     const onOpen = vi.fn();
     wrap(<Updates onMenu={() => {}} onOpen={onOpen} />);
     fireEvent.click(await screen.findByRole('button', { name: /Backoffice/ }));
     expect(screen.getByText('Ahora filtras los pedidos por cliente.')).toBeTruthy();
     expect(screen.getByText('Tu pedido')).toBeTruthy();
     expect(onOpen).toHaveBeenCalledWith('/novedades/acme/app/v1.0.2');
+    expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).endsWith('/updates/seen') && init?.method === 'POST')).toBe(true);
   });
 
   it('shows one app by app, marking what they asked for', async () => {

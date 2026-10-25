@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api.js';
 import { Mails } from './Mails.js';
 
-const ME: Me = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true } };
+const ME: Me = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true }, updates: 0 };
 let posted: unknown[] = [];
 let fail = false;
 beforeEach(() => {

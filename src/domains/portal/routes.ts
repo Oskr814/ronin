@@ -12,6 +12,7 @@ import { updateRoutes } from './routes-updates.js';
 import { sendPasswordLink } from './send-link.js';
 import { portalCookie, sealPortalSession } from './session.js';
 import { clientIp, portalUser, type PortalConfig, type PortalDeps } from './http.js';
+import { unreadUpdates } from '../updates/view.js';
 
 // The request portal's API (#114), on the public listener, in Hono (#235,
 // stage 6) — apps/api/http/portal.ts mounts it under /api/portal:
@@ -56,7 +57,10 @@ function sessionCookie(user: PortalUser, config: PortalConfig): string {
 async function me(user: PortalUser, config: PortalConfig, deps: PortalDeps) {
   const limit = user.dailyLimit ?? config.dailyLimit;
   // Prioritarios (#430): how many they marked today, of how many.
-  return { name: user.name, email: user.email, apps: grantedApps(user.grants, await deps.entries()), today: { used: await startedToday(user.id), limit, priorityUsed: await prioritizedToday(user.id), priorityLimit: config.priorityDailyLimit }, mails: mailPrefs(user) };
+  const apps = grantedApps(user.grants, await deps.entries());
+  // Novedades (#462): how many came out since they last looked.
+  const updates = await unreadUpdates(user, apps).catch(() => 0);
+  return { name: user.name, email: user.email, apps, today: { used: await startedToday(user.id), limit, priorityUsed: await prioritizedToday(user.id), priorityLimit: config.priorityDailyLimit }, mails: mailPrefs(user), updates };
 }
 
 // Whatever comes that isn't a string counts as an empty one, as the checks

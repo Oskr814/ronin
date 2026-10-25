@@ -37,6 +37,8 @@ export interface PortalUser {
   // The dashboard login of the admin who created it.
   createdBy: string;
   lastLoginAt?: string;
+  // When they last opened Novedades (#462): what came out since is new to them.
+  updatesSeenAt?: string;
   // The emails about their requests they chose (#461); what's absent is
   // MAIL_DEFAULTS.
   mails?: Partial<MailPrefs>;
@@ -228,6 +230,13 @@ export async function redeemLink(token: string, passwordHash: string, now = Date
     delete user.link;
     user.sessionVersion += 1;
     return user;
+  });
+}
+
+export async function markUpdatesSeen(id: string, now = new Date()): Promise<void> {
+  await withAccounts((data) => {
+    const user = data.users.find((u) => u.id === id);
+    if (user) user.updatesSeenAt = now.toISOString();
   });
 }
 
