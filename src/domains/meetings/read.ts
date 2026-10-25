@@ -71,14 +71,18 @@ async function notifyTeam(meeting: Meeting): Promise<void> {
 export async function readMeeting(n: number): Promise<void> {
   const meeting = await getMeeting(n);
   if (!meeting || !(meeting.status === 'pending' || meeting.status === 'reading')) return;
-  const outDir = join(activeRepo().worktreeBasePath, 'meeting-read-out', `R-${n}`);
+  const outDir = join(activeRepo().worktreeBasePath, `meeting-read-R-${n}-out`);
   let dir: string | undefined;
   try {
     await updateMeeting(n, (m) => {
       m.status = 'reading';
     });
     await host().fs.rm(outDir, { recursive: true, force: true });
-    await host().fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    // Right under the worktrees, not in a folder of its own: the agent's
+    // user gets this one (agent-task.ts's handOutput), and couldn't get
+    // through a parent only root can open.
+    await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
+    await host().fs.mkdir(outDir, { mode: 0o700 });
     const lines = noteLines(await readNotes(n));
     const notesPath = join(outDir, 'notes.txt');
     await host().fs.writeFile(notesPath, lines.map((line, i) => `[${i + 1}] ${line}`).join('\n'), { mode: 0o600 });
