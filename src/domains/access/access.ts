@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { GithubUserError } from '@platform/github/github-as-user.js';
+import { GithubUserError, SESSION_REVOKED } from '@platform/github/github-as-user.js';
 import type { Perms } from './team.js';
 import { githubFetch } from '@platform/github/rest.js';
 
@@ -40,7 +40,7 @@ export const enough = (permission: Permission | null) => permission !== null && 
 // 401 (token revoked or expired) is the session's end, as with the actions.
 export async function repoPermission(token: string, repo: string): Promise<Permission | null> {
   const response = await githubFetch(`/repos/${repo}`, { token });
-  if (response.status === 401) throw new GithubUserError('Tu sesión de GitHub venció o se revocó. Volvé a entrar.', true);
+  if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
   // An org that restricts OAuth apps answers 403 or 404 too: no access until it approves the dashboard.
   if (response.status === 404 || response.status === 403) return null;
   if (!response.ok) throw new Error(`GitHub respondió ${response.status} al leer ${repo}`);

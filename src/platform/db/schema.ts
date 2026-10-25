@@ -238,6 +238,14 @@ export interface FindingDecisionsTable {
   applied_at: MaybeStamp;
 }
 
+// The GitHub tokens the dashboard handed out, sealed (apps/api/http/tokens.ts).
+export interface DashboardTokensTable {
+  token_hash: string;
+  login: string;
+  token: string;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
 export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
@@ -258,4 +266,5 @@ export interface Database {
   api_budgets: ApiBudgetsTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
+  dashboard_tokens: DashboardTokensTable;
 }

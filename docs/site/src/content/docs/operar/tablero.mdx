@@ -34,7 +34,14 @@ Lo que se cambia en Ajustes queda en `SETTINGS_DATA_DIR`, fuera de git, o en Pos
 
 Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub te pide aceptar el permiso `repo`: con él, el tablero comenta y aprueba **a tu nombre**. Si lo destildás, no te deja entrar.
 
-- La sesión dura `DASHBOARD_SESSION_DAYS` (7 días) y guarda el permiso cifrado. Al salir, el tablero lo revoca en GitHub, y al volver a entrar revoca el de la sesión anterior de ese navegador: GitHub guarda diez por persona y, al pasar de diez, revoca el más viejo, que podía ser el de otro equipo. Al entrar, vuelve a la página donde estabas.
+- La sesión dura `DASHBOARD_SESSION_DAYS` (7 días) y guarda el permiso cifrado. Al entrar, vuelve a la página donde estabas.
+- GitHub guarda hasta diez permisos por persona para el tablero y, al pasar de diez, revoca el más viejo, aunque otro navegador lo siga usando. Para no llegar a diez, el tablero revoca los que ya no usa nadie:
+  - al salir, el de esa sesión;
+  - al volver a entrar, el de la sesión anterior de ese navegador;
+  - y al entrar, los tuyos de hace más de `DASHBOARD_SESSION_DAYS`, aunque entres desde un navegador sin la sesión anterior (otro navegador, el navegador de una app en el teléfono o cookies borradas). Ninguna sesión puede seguir usándolos.
+- Si elegiste *Aprobar y desplegar* en un pedido, el tablero guarda tu permiso para aprobar el PR a tu nombre cuando pase el CI. Al volver a entrar, esas decisiones pendientes pasan a tu permiso nuevo. Si sales antes de que el PR se apruebe, ese permiso no se revoca hasta usarse.
+- Las entradas, las salidas, las revocaciones y los rechazos de GitHub quedan en `logs/auth-<fecha>.log`, en el directorio de datos.
+- Los permisos de antes de esta versión no los conoce el tablero. Si GitHub te saca la sesión seguido, revócalos todos una vez desde GitHub → *Settings* → *Applications* → *Authorized OAuth Apps* → la app del tablero → *Revoke*, y vuelve a entrar.
 - Si alguien sale de la lista, deja de entrar en el momento, aunque tenga la sesión abierta. Si pierde en GitHub el acceso a todos los repos, en 10 minutos como mucho.
 - Si en la pantalla de GitHub aparece **Request access** junto a una organización, pedilo y que un admin lo apruebe: sin eso, el tablero no puede comentar en sus repos.
 

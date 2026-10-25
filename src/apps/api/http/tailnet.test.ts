@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTailnetHandler } from './tailnet.js';
-import { sealSession, type AuthConfig, type GithubOAuth } from './auth.js';
+import { sealSession, type AuthConfig, type GithubOAuth, type TokenLedger } from './auth.js';
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/product' }] }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));
@@ -21,6 +21,14 @@ const github: GithubOAuth = {
   revokeToken: vi.fn(async () => {}),
 };
 
+const calls: string[] = [];
+const ledger: TokenLedger = {
+  issued: vi.fn(async (login: string, token: string) => { calls.push(`issued ${login} ${token}`); }),
+  revoked: vi.fn(async (token: string) => { calls.push(`revoked ${token}`); }),
+  needed: vi.fn(async () => false),
+};
+vi.mocked(github.revokeToken).mockImplementation(async (token: string) => { calls.push(`revoke ${token}`); });
+
 let server: Server;
 let base: string;
 const session = (token = 'gho_token', login = 'oskr814') => `ronin_session=${sealSession({ login, token }, AUTH.sessionSecret, 7)}`;
@@ -31,7 +39,7 @@ beforeAll(async () => {
   writeFileSync(join(web, 'app.js'), 'console.log(1)');
   mkdirSync(join(web, 'fonts'));
   writeFileSync(join(tmpdir(), 'ronin-secret.txt'), 'secret');
-  const handle = createTailnetHandler(AUTH, { github, webRoot: web, access });
+  const handle = createTailnetHandler(AUTH, { github, webRoot: web, access, ledger });
   server = createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -172,10 +180,31 @@ describe('tailnet listener', () => {
     expect(github.revokeToken).not.toHaveBeenCalled();
   });
 
+  // The ledger moves the deploy decisions waiting on the old token first, and
+  // only then is the old token revoked.
+  it('keeps the new token before revoking the browser\'s previous one, and forgets that one', async () => {
+    calls.length = 0;
+    const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
+    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${session('gho_anterior')}` } });
+    await vi.waitFor(() => expect(calls).toEqual(['issued oskr814 gho_token', 'revoke gho_anterior', 'revoked gho_anterior']));
+  });
+
+  it('on logout, leaves on GitHub a token a deploy decision still needs', async () => {
+    calls.length = 0;
+    vi.mocked(ledger.needed).mockResolvedValueOnce(true);
+    const res = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_decision') } });
+    expect(res.status).toBe(204);
+    expect(res.headers.getSetCookie()[0]).toMatch(/^ronin_session=;.*Max-Age=0/);
+    expect(ledger.needed).toHaveBeenCalledWith('oskr814', 'gho_decision');
+    expect(calls).toEqual([]);
+  });
+
   it('revokes the token on logout, and clears the cookie even if GitHub fails', async () => {
     const ok = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_salir') } });
     expect(ok.status).toBe(204);
     expect(github.revokeToken).toHaveBeenCalledWith('gho_salir', AUTH);
+    expect(ledger.revoked).toHaveBeenCalledWith('gho_salir');
     vi.mocked(github.revokeToken).mockRejectedValueOnce(new Error('GitHub caído'));
     const failed = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_otro') } });
     expect(failed.status).toBe(204);

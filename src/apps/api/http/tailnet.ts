@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleAuth, readSession, type AuthConfig, type GithubOAuth } from './auth.js';
+import { githubOAuth, handleAuth, readSession, type AuthConfig, type GithubOAuth, type TokenLedger } from './auth.js';
+import { dbLedger } from './tokens.js';
+import { authLog } from './auth-log.js';
 import type { Session } from '@domains/access/http.js';
 import type { Access } from '@domains/access/access.js';
 import { teamAccess } from '@domains/access/team.js';
@@ -23,13 +25,19 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'same-origin',
 };
 
+const REJECTED_LOG_MS = 3_600_000;
+
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
 // The repos a session sees (access/access.ts), from repos.json.
 type AccessOf = (session: Session) => Promise<Access>;
 
-export function createTailnetHandler(auth: AuthConfig, options: { github?: GithubOAuth; webRoot?: string; access?: AccessOf } = {}): Handler {
+export function createTailnetHandler(auth: AuthConfig, options: { github?: GithubOAuth; webRoot?: string; access?: AccessOf; ledger?: TokenLedger } = {}): Handler {
   const root = options.webRoot ?? WEB_ROOT;
+  // The tokens handed out, in the database (tokens.ts).
+  const ledger = options.ledger ?? dbLedger(auth, options.github ?? githubOAuth);
+  // A dead token fails every request the page makes until they log in: logged once an hour.
+  const rejectedAt = new Map<string, number>();
   // The team in Ajustes (#174, access/team.ts) on top of GitHub's answer: its admins, hidden repos and permissions.
   const accessOf: AccessOf = options.access ?? (async (session) => teamAccess(session, await loadRepos()));
   // At login, past the lists: an admin, or someone with a repo to see.
@@ -56,7 +64,7 @@ export function createTailnetHandler(auth: AuthConfig, options: { github?: Githu
     }
 
     if (path.startsWith('/api/')) {
-      if (await handleAuth(req, res, path, auth, options.github, canEnter)) return;
+      if (await handleAuth(req, res, path, auth, options.github, canEnter, ledger)) return;
       const session = readSession(req, auth);
       const unauthorized = (error: string) => res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
       if (!session) {
@@ -72,6 +80,10 @@ export function createTailnetHandler(auth: AuthConfig, options: { github?: Githu
         access = await accessOf(session);
       } catch (error) {
         if (error instanceof GithubUserError) {
+          if (error.relogin && Date.now() - (rejectedAt.get(session.login) ?? 0) > REJECTED_LOG_MS) {
+            rejectedAt.set(session.login, Date.now());
+            authLog(`GitHub ya no acepta el token de ${session.login}`);
+          }
           unauthorized(error.message);
           return;
         }
