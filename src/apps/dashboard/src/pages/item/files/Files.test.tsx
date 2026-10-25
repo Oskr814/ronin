@@ -43,7 +43,17 @@ beforeEach(() => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
     const url = String(input);
     if (url.endsWith('/files/mine')) return json(mine);
-    if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET')) return json({ headSha: 'def5678', presentation });
+    if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET')) return json({ headSha: 'def5678', presentation, questions: [], reviewed: [] });
+    if (url.endsWith('/files/presentation/questions')) {
+      const asked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number; question: string };
+      posted.push([url, asked]);
+      return json({ question: { id: '1', path: asked.path, part: asked.part, question: asked.question, answer: null, status: 'pending', error: null, runId: null, askedBy: 'carla-dev', askedAt: at } });
+    }
+    if (url.endsWith('/files/presentation/reviewed')) {
+      const marked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number };
+      posted.push([url, marked]);
+      return json({ reviewed: [`${marked.path}#${marked.part}`] });
+    }
     if (url.endsWith('/files/presentation')) {
       posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
       return json({ presentation: { ...PRESENTED, status: 'pending', data: null } });
@@ -90,7 +100,7 @@ const PRESENTED = {
   data: {
     summary: ['Ordena la lista por fecha.'],
     files: [
-      { path: 'web/src/orden.ts', summary: 'El orden, nuevo.', parts: [{ from: 1, to: 1, name: 'orden', text: 'El criterio.', kind: 'decision' }], uncovered: [], lines: 1, covered: 1 },
+      { path: 'web/src/orden.ts', summary: 'El orden, nuevo.', parts: [{ from: 1, to: 1, name: 'orden', text: 'El criterio.', kind: 'decision', questions: [{ question: '¿Por qué por fecha?', answer: 'Lo pidió @ana-dev en el issue.' }] }], uncovered: [], lines: 1, covered: 1 },
       { path: 'web/src/Lista.tsx', summary: 'La lista lo usa.', parts: [{ from: 2, to: 2, name: 'b', text: 'Ahora vale 3.' }], uncovered: [{ from: 3, to: 3 }], lines: 3, covered: 2 },
     ],
     lines: 4, covered: 3, dropped: [],
@@ -281,5 +291,31 @@ describe('Archivos', () => {
     await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: true }]]));
     await waitFor(() => expect(document.querySelector('.tour-banners')).toBeNull());
     expect(screen.getByText('Presentación pedida…')).toBeTruthy();
+  });
+
+  it('takes a suggested question to the person’s review, asks one of its own and marks the part (#479)', async () => {
+    presentation = PRESENTED;
+    show(person());
+    fireEvent.click(await screen.findByRole('button', { name: /^Presentar/ }));
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    await waitFor(() => expect(document.querySelector('.balloon h3')!.textContent).toBe('orden'));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Preguntar/ }));
+    fireEvent.click(screen.getByText('¿Por qué por fecha?'));
+    fireEvent.click(screen.getByRole('button', { name: 'Comentar en estas líneas' }));
+    await waitFor(() => expect(posted.length).toBe(1));
+    fireEvent.change(screen.getByLabelText('Tu pregunta sobre esta parte'), { target: { value: '¿Y si no hay fecha?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
+    await screen.findByText('ronin está respondiendo…');
+    fireEvent.click(screen.getByRole('button', { name: 'Me convence' }));
+
+    await waitFor(() => expect(posted).toEqual([
+      [FILES, { action: 'comment', path: 'web/src/orden.ts', commitId: 'def5678', subject: 'line', side: 'RIGHT', line: 1, text: '¿Por qué por fecha?\n\n> Lo pidió `@ana-dev` en el issue.\n> — ronin, en la presentación del PR', review: true }],
+      ['/api/items/acme%2Ftienda%2350/files/presentation/questions', { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, question: '¿Y si no hay fecha?' }],
+      ['/api/items/acme%2Ftienda%2350/files/presentation/reviewed', { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, on: true }],
+    ]));
+    expect(await screen.findByRole('button', { name: '✓ Me convence' })).toBeTruthy();
+    expect(document.querySelector('.tour-rail')!.textContent).toContain('Te convencen 1 de 2 partes');
   });
 });

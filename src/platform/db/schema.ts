@@ -256,6 +256,35 @@ export interface PrPresentationsTable {
   finished_at: MaybeStamp;
 }
 
+// What's asked about a part of a presentation, and ronin's answer (domains/presentations/questions.ts, #479).
+export interface PresentationQuestionsTable {
+  id: Generated<string>;
+  repo: string;
+  pr: number;
+  head_sha: string;
+  path: string;
+  part: number;
+  question: string;
+  answer: string | null;
+  status: string;
+  error: string | null;
+  run_id: string | null;
+  asked_by: string;
+  asked_at: Stamp;
+  answered_at: MaybeStamp;
+}
+
+// A part someone marked as convincing (#479): only theirs.
+export interface PresentationReviewedTable {
+  repo: string;
+  pr: number;
+  head_sha: string;
+  path: string;
+  part: number;
+  login: string;
+  at: Stamp;
+}
+
 // The GitHub tokens the dashboard handed out, sealed (apps/api/http/tokens.ts).
 export interface DashboardTokensTable {
   token_hash: string;
@@ -285,5 +314,7 @@ export interface Database {
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   pr_presentations: PrPresentationsTable;
+  presentation_questions: PresentationQuestionsTable;
+  presentation_reviewed: PresentationReviewedTable;
   dashboard_tokens: DashboardTokensTable;
 }

@@ -289,6 +289,8 @@ const TASK_MODEL_DEFAULTS: Record<string, string> = {
   // The portal interview's answers, read against the analysis already made
   // (#225): no code to read, and the person is waiting on the page.
   'portal-interview': 'sonnet',
+  // One question about a part already explained (#479): someone waits on the page.
+  'present-answer': 'sonnet',
 };
 
 // The effort a task type runs with when nothing more specific says.
