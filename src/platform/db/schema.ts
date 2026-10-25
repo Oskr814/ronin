@@ -241,6 +241,21 @@ export interface FindingDecisionsTable {
   applied_at: MaybeStamp;
 }
 
+// A PR presented by ronin, per head (domains/presentations/store.ts, #479).
+export interface PrPresentationsTable {
+  repo: string;
+  pr: number;
+  head_sha: string;
+  status: string;
+  source: string | null;
+  data: ColumnType<unknown, string | null | undefined, string | null>;
+  error: string | null;
+  run_ids: ColumnType<unknown, string | undefined, string>;
+  requested_by: string;
+  requested_at: Stamp;
+  finished_at: MaybeStamp;
+}
+
 // The GitHub tokens the dashboard handed out, sealed (apps/api/http/tokens.ts).
 export interface DashboardTokensTable {
   token_hash: string;
@@ -269,5 +284,6 @@ export interface Database {
   api_budgets: ApiBudgetsTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
+  pr_presentations: PrPresentationsTable;
   dashboard_tokens: DashboardTokensTable;
 }

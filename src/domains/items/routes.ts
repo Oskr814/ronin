@@ -17,6 +17,7 @@ import { expireGithub, repoGithub, updateGithub } from './github.js';
 import { itemRunKeys } from './list.js';
 import type { Wake } from './decision.js';
 import { getDb } from '@platform/db/db.js';
+import { codeRuns, launchPresentWorker, latestPresentation, requestPresentation } from '../presentations/index.js';
 import { listCommands } from '@platform/commands/store.js';
 import { repoLinear } from './linear.js';
 import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
@@ -147,6 +148,39 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       const { token, login } = c.env.session;
       const { viewed, review } = await personFiles(token, login, ctx.entry.productRepo, ctx.prNumber);
       return c.json({ viewed, review }, 200);
+    })
+    // Its presentation (#479): the head's, or the last one made; null if
+    // none was asked for, or without a database to keep it.
+    .get('/:id/files/presentation', async (c) => {
+      const ctx = await filesContext(c.env.access, c.req.param('id'));
+      if (!ctx) return c.json(NO_PR, 404);
+      const db = getDb();
+      const presentation = db && ctx.files.headSha ? await latestPresentation(db, ctx.entry.productRepo, ctx.prNumber, ctx.files.headSha) : null;
+      return c.json({ headSha: ctx.files.headSha, presentation }, 200);
+    })
+    // { again? }: the head's, made by its worker; again, made over.
+    .post('/:id/files/presentation', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+      const given = c.req.valid('json');
+      const ctx = await filesContext(c.env.access, c.req.param('id'));
+      if (!ctx) return c.json(NO_PR, 404);
+      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+      if (refused) return refused;
+      const db = getDb();
+      if (!db) return c.json({ error: 'presentar un PR necesita la base de datos de ronin' }, 409);
+      if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del PR'}` }, 502);
+      const repo = ctx.entry.productRepo;
+      const { row, existing } = await requestPresentation(db, { repo, pr: ctx.prNumber, headSha: ctx.files.headSha, by: c.env.session.login, again: given.again === true });
+      if (!existing) {
+        // ronin's own: told from the runs that wrote its code, its issue's and its own.
+        const gh = await repoGithub(ctx.entry);
+        const issueNumber = gh?.prIssue[ctx.prNumber];
+        const own = ctx.files.author === config.githubLogin;
+        const keys = own ? [...itemRunKeys(`${repo}#${issueNumber ?? ctx.prNumber}`, gh), `${repo}#${ctx.prNumber}`] : [];
+        const runIds = own ? codeRuns((await visibleRuns(c.env.access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)))) : [];
+        launchPresentWorker({ repo, pr: ctx.prNumber, headSha: ctx.files.headSha, runIds, ...(issueNumber !== undefined ? { issueNumber } : {}) });
+        log.info(`tablero: ${c.env.session.login} pidió presentar ${repo}#${ctx.prNumber} (${ctx.files.headSha.slice(0, 7)}, ${runIds.length} corridas)`);
+      }
+      return c.json({ presentation: row }, 200);
     })
     .get('/:id/exploration', async (c) => {
       const found = await exploration(c.env.access, c.req.param('id'));

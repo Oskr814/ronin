@@ -1,0 +1,79 @@
+import { join } from 'node:path';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { runAgentTask } from '@platform/agents/agent-task.js';
+import { getPrFiles, getPrHead } from '@platform/github/github.js';
+import { host } from '@platform/host/host.js';
+import { log } from '@platform/logger.js';
+import type { Db } from '@platform/db/db.js';
+import { numberedDiff } from './diff.js';
+import { missingLines, parsePresentation, type Presentation } from './parts.js';
+import { presentTask } from './prompts.js';
+import { addPresentationRun, finishPresentation, startPresentation, type PresentationSource } from './store.js';
+import { transcriptOf } from './transcript.js';
+
+// One PR presented (#479), inside its worker (worker.ts): the diff GitHub
+// shows at the asked head, numbered for the agent; the transcript of the
+// runs that wrote it, if ronin did; one run of the present-pr skill, checked
+// against that diff (parts.ts); and, when its parts leave changed code
+// unexplained, a second run told what's missing. The better of the two is
+// kept, whatever its coverage: the tablero marks what's still unexplained.
+
+export interface PresentRequest {
+  repo: string;
+  pr: number;
+  headSha: string;
+  // The runs that wrote its code (transcript.ts's codeRuns): none for someone else's PR.
+  runIds: string[];
+  issueNumber?: number;
+}
+
+const better = (a: Presentation, b: Presentation) => (b.covered / Math.max(1, b.lines) > a.covered / Math.max(1, a.lines) ? b : a);
+
+// Never throws: a failure leaves it 'failed', for someone to present again.
+export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
+  const key = { repo: req.repo, pr: req.pr, headSha: req.headSha };
+  const outDir = join(activeRepo().worktreeBasePath, 'present-pr-out', `pr-${req.pr}`);
+  try {
+    const transcript = req.runIds.length ? transcriptOf(req.runIds) : '';
+    const source: PresentationSource = transcript ? 'run' : 'reading';
+    await startPresentation(db, key, source);
+    const [files, head] = await Promise.all([getPrFiles(req.pr), getPrHead(req.pr)]);
+    if (files.headSha !== req.headSha) throw new Error('llegó un commit nuevo mientras se armaba: presentalo otra vez');
+    await host().fs.rm(outDir, { recursive: true, force: true });
+    await host().fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    const diffPath = join(outDir, 'diff.txt');
+    await host().fs.writeFile(diffPath, numberedDiff(files.files), { mode: 0o600 });
+    const transcriptPath = join(outDir, 'transcript.txt');
+    if (transcript) await host().fs.writeFile(transcriptPath, transcript, { mode: 0o600 });
+    const outputPath = join(outDir, 'result.json');
+    const task = {
+      type: 'present-pr' as const, prNumber: req.pr, headSha: req.headSha, title: head.title, body: head.body, source,
+      ...(req.issueNumber !== undefined ? { issueNumber: req.issueNumber } : {}),
+      checkoutDir: join(activeRepo().worktreeBasePath, `present-pr-${req.pr}`),
+      diffPath, ...(transcript ? { transcriptPath } : {}), outputPath,
+      onRun: (runId: string) => addPresentationRun(db, key, runId),
+    };
+    const run = async (previous?: { path: string; missing: string }) => {
+      await host().fs.rm(outputPath, { force: true });
+      await runAgentTask(presentTask({ ...task, ...(previous ? { previous } : {}) }));
+      return parsePresentation(await host().fs.readFile(outputPath, 'utf8').catch(() => { throw new Error('el agente no dejó su resultado'); }), files.files);
+    };
+    let presentation = await run();
+    if (presentation.dropped.length) log.info(`presentación PR #${req.pr}: quedaron fuera ${presentation.dropped.join('; ')}`);
+    if (presentation.covered < presentation.lines) {
+      const previousPath = join(outDir, 'previous.json');
+      await host().fs.rename(outputPath, previousPath);
+      const second = await run({ path: previousPath, missing: missingLines(presentation) })
+        .catch((error) => (log.error(`presentación PR #${req.pr}: la segunda vuelta falló, queda la primera`, error), presentation));
+      presentation = better(presentation, second);
+    }
+    await finishPresentation(db, key, { data: presentation });
+    log.info(`presentación PR #${req.pr}: ${presentation.covered} de ${presentation.lines} líneas explicadas`);
+  } catch (error) {
+    log.error(`presentación PR #${req.pr}: no se pudo armar`, error);
+    await finishPresentation(db, key, { error: (error as Error).message.split('\n')[0].slice(0, 300) })
+      .catch((e) => log.error(`presentación PR #${req.pr}: no se pudo guardar la falla`, e));
+  } finally {
+    await host().fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
+  }
+}

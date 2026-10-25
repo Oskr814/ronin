@@ -371,9 +371,9 @@ export function agentPrCloneDirFor(prNumber: number): string {
   return join(activeRepo().worktreeBasePath, `agent-external-pr-${prNumber}`);
 }
 
-export async function ensureAgentPrClone(prNumber: number, headSha: string, user: AgentUser): Promise<string> {
+export async function ensureAgentPrClone(prNumber: number, headSha: string, user: AgentUser, dir = agentPrCloneDirFor(prNumber)): Promise<string> {
   await fetchPrHead(prNumber, headSha);
-  return agentCloneAt(agentPrCloneDirFor(prNumber), headSha, user);
+  return agentCloneAt(dir, headSha, user);
 }
 
 // A clone of the agent's user at `ref`, in `dir`: what the helpers above
@@ -404,8 +404,8 @@ export async function removeAgentClone(branch: string): Promise<void> {
   await host().fs.rm(agentCloneDirFor(branch), { recursive: true, force: true });
 }
 
-export async function removeAgentPrClone(prNumber: number): Promise<void> {
-  await host().fs.rm(agentPrCloneDirFor(prNumber), { recursive: true, force: true });
+export async function removeAgentPrClone(prNumber: number, dir = agentPrCloneDirFor(prNumber)): Promise<void> {
+  await host().fs.rm(dir, { recursive: true, force: true });
 }
 
 // Counterpart cleanup — mirrors removeExternalReviewWorktree. Not picked up
