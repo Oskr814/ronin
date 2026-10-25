@@ -65,6 +65,8 @@ export function Head({ v, actions, decide, review, explore }: { v: ItemPage; act
   }
   const pr = item.pr;
   const prDoc = d?.pr;
+  // GitHub's title once read: the list's falls back to "Issue #N" for one closed long ago.
+  const title = (item.kind === 'issue' ? d?.issue?.title : item.kind === 'pr' ? prDoc?.title : undefined) || item.title;
   const pending = v.files.pending.length;
   // For an issue, what's said about its PR is said with the PR's number.
   const of = item.kind === 'issue' && pr ? `#${pr.number}: ` : '';
@@ -88,7 +90,7 @@ export function Head({ v, actions, decide, review, explore }: { v: ItemPage; act
   return (
     <div className="head">
       <div className="crumb"><i style={{ background: repoColor(item.repo) }} />{item.repo} · {item.kind === 'pr' ? 'Pull request' : item.kind === 'issue' ? 'Issue' : 'Tarea'}</div>
-      <div className="row"><h1>{item.title}{item.number !== undefined && <> <span className="n">{itemRef(item, runNames.kind)}</span></>}</h1>{general}{v.decidable ? <div className="hbtns"><DecideBar v={v} decide={decide} />{actions}</div> : reviewButton}{!v.decidable && actions}{finish}</div>
+      <div className="row"><h1>{title}{item.number !== undefined && <> <span className="n">{itemRef(item, runNames.kind)}</span></>}</h1>{general}{v.decidable ? <div className="hbtns"><DecideBar v={v} decide={decide} />{actions}</div> : reviewButton}{!v.decidable && actions}{finish}</div>
       <div className="state"><GhPill item={item} d={d} />{spec && slice && <button className="chip plain goped" title={spec.title} onClick={() => shell.openItem(spec.id)}>slice {slice.index + 1} de {spec.slices!.length} de #{spec.number}</button>}{d?.pedido && <button className="chip plain goped" title={d.pedido.title} onClick={() => shell.openRequest(d.pedido!.number)}>del pedido P-{d.pedido.number}</button>}<LinearChips v={v} /><Chips chips={chips} />{v.decidable && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}{facts.map((f, i) => <span key={i}>{f}</span>)}</div><DecidedNote id={item.id} /></div>
   );
 }

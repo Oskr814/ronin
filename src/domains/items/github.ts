@@ -1,5 +1,5 @@
 import { config, LABEL_DIRECT_ISSUE, LABEL_STATES } from '@platform/config/config.js';
-import { listOpenIssues, listOpenManagedIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type GithubState, type OpenIssue, type OpenPr } from '@platform/github/github.js';
+import { listOpenIssues, listOpenManagedIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type GithubState, type RecentlyClosed, type OpenIssue, type OpenPr } from '@platform/github/github.js';
 import { getBlocks, type BlockRecord } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -57,6 +57,10 @@ export interface RepoGithub {
   prIssue: Record<number, number>;
   // How the latest closed issues and PRs closed, by number (#129).
   closed?: Record<number, GithubState>;
+  // Their titles, and the PR that closed each issue: a closed issue's page
+  // keeps its title, its PR and its files.
+  closedTitles?: Record<number, string>;
+  closedBy?: Record<number, number>;
   previews: PreviewView[];
   blocks: Record<string, BlockRecord>;
   error?: string;
@@ -87,7 +91,7 @@ export function linkPrs(prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>, clos
 }
 
 // How the latest closed issues and PRs closed, per repo, as last read.
-const lastClosed = new Map<string, Record<number, GithubState>>();
+const lastClosed = new Map<string, RecentlyClosed>();
 
 async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>> {
   return withActiveRepo(entry, async () => {
@@ -100,7 +104,7 @@ async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>
         return read;
       }, (error) => {
         log.error(`tablero: no se pudieron leer los cerrados de ${entry.productRepo}`, error);
-        return lastClosed.get(entry.productRepo) ?? {};
+        return lastClosed.get(entry.productRepo) ?? { states: {}, titles: {}, closedBy: {} };
       }),
       getBlocks(),
     ]);
@@ -119,7 +123,9 @@ async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>
       openIssues,
       prs,
       prIssue: linkPrs(prs, closing, issues, new Set([...openIssues, ...issues].map((i) => i.number))),
-      closed,
+      closed: closed.states,
+      closedTitles: closed.titles,
+      closedBy: closed.closedBy,
       blocks,
     };
   });

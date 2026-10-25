@@ -28,7 +28,7 @@ beforeEach(() => {
   listOpenPrsWithChecks.mockReset().mockResolvedValue([]);
   listOpenIssues.mockReset().mockResolvedValue([{ number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] }, { number: 405, title: 'Otro', url: 'v', labels: [] }]);
   listPrClosingIssues.mockReset().mockResolvedValue({});
-  listRecentlyClosed.mockReset().mockResolvedValue({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
+  listRecentlyClosed.mockReset().mockResolvedValue({ states: { 870: 'completed', 871: 'not_planned', 880: 'merged' }, titles: { 870: 'Exportar' }, closedBy: { 870: 880 } });
   listPreviewStates.mockReset().mockResolvedValue([]);
 });
 
@@ -44,6 +44,8 @@ describe('repoGithub', () => {
 
     expect(first?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
     expect(again?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
+    expect(again?.closedTitles).toEqual({ 870: 'Exportar' });
+    expect(again?.closedBy).toEqual({ 870: 880 });
     expect(again?.error).toBeUndefined();
     expect(again?.issues).toHaveLength(1);
     // Never read: nothing to keep.

@@ -240,7 +240,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       repo: last.repo,
       ...(number !== undefined ? { number } : {}),
       kind: last.issueNumber !== undefined ? 'issue' : last.prNumber !== undefined ? 'pr' : 'other',
-      title: open?.title ?? openIssue?.title ?? last.sliceTitle ?? (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
+      title: open?.title ?? openIssue?.title ?? (number !== undefined ? gh?.closedTitles?.[number] : undefined) ?? last.sliceTitle ?? (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
       ...(open ? { url: open.url, pr: prView(open) } : {}),
       ...(state ? { github: state } : {}),
       status: runStatus(itemRuns),
