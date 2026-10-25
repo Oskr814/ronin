@@ -74,6 +74,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda (por ahora, Ajustes, Despliegues, Reuniones y el Portal). Sin ella, archivos. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |
 | `TEST_DATABASE_URL` | — | Solo para las pruebas que necesitan un Postgres real. |
+| `GITHUB_API_URL`, `GITHUB_WEB_URL` | `https://api.github.com`, `https://github.com` | Otro GitHub, para la API y para el login del tablero. Solo para levantar ronin contra un GitHub falso ([#497](https://github.com/Oskr814/ronin/issues/497)); en una instalación, nunca. |
 
 Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/operar/tablero/).
 

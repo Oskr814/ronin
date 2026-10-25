@@ -139,7 +139,7 @@ const TIMEOUT_MS = 60_000;
 // Sends it; the body as text, as gh printed it, and the next page if any.
 export async function callGithubApi(request: ApiRequest, token: string, operation: string): Promise<{ text: string; next: string | null }> {
   const body = request.inputFile !== undefined ? await readFile(request.inputFile, 'utf8') : request.body !== undefined ? JSON.stringify(request.body) : undefined;
-  const url = request.path.startsWith('https://') ? request.path : `${GITHUB_API}${request.path}`;
+  const url = /^https?:\/\//.test(request.path) ? request.path : `${GITHUB_API}${request.path}`;
   return timedGithub(async () => {
     let response: Response;
     try {

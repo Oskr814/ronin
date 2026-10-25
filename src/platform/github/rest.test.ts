@@ -27,6 +27,34 @@ describe('githubFetch', () => {
   });
 });
 
+describe('another GitHub', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('calls the API and the login at GITHUB_API_URL and GITHUB_WEB_URL, without their trailing slash', async () => {
+    vi.stubEnv('GITHUB_API_URL', 'http://127.0.0.1:4100/');
+    vi.stubEnv('GITHUB_WEB_URL', 'http://127.0.0.1:4100');
+    vi.resetModules();
+
+    const rest = await import('./rest.js');
+
+    expect(rest.GITHUB_API).toBe('http://127.0.0.1:4100');
+    expect(rest.GITHUB_WEB).toBe('http://127.0.0.1:4100');
+  });
+
+  it("is GitHub's when they're unset or empty", async () => {
+    vi.stubEnv('GITHUB_API_URL', '');
+    vi.resetModules();
+
+    const rest = await import('./rest.js');
+
+    expect(rest.GITHUB_API).toBe('https://api.github.com');
+    expect(rest.GITHUB_WEB).toBe('https://github.com');
+  });
+});
+
 describe('parseRepo', () => {
   it('splits owner/name', () => {
     expect(parseRepo('acme/tienda')).toEqual({ owner: 'acme', name: 'tienda' });

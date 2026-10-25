@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { timedGithub } from '@platform/timing.js';
 import { parseCookies } from '@platform/http/cookies.js';
 import type { Session } from '@domains/access/http.js';
-import { githubFetch } from '@platform/github/rest.js';
+import { GITHUB_WEB, githubFetch } from '@platform/github/rest.js';
 import { authLog } from './auth-log.js';
 
 // Login with GitHub for the dashboard (#65). The OAuth App asks for the
@@ -135,7 +135,7 @@ export interface GithubOAuth {
 
 export const githubOAuth: GithubOAuth = {
   async exchangeCode(code, config) {
-    const response = await timedGithub(() => fetch('https://github.com/login/oauth/access_token', {
+    const response = await timedGithub(() => fetch(`${GITHUB_WEB}/login/oauth/access_token`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ client_id: config.githubClientId, client_secret: config.githubClientSecret, code, redirect_uri: callbackUrl(config) }),
@@ -183,7 +183,7 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
     const state = randomBytes(16).toString('base64url');
     const params = new URLSearchParams({ client_id: config.githubClientId, redirect_uri: callbackUrl(config), scope: OAUTH_SCOPE, state, allow_signup: 'false' });
     const next = safeNext(new URL(req.url ?? '/', 'http://localhost').searchParams.get('next'));
-    redirect(res, `https://github.com/login/oauth/authorize?${params}`, [cookie(STATE_COOKIE, state, STATE_MAX_AGE_S, '/api/auth'), cookie(NEXT_COOKIE, next, STATE_MAX_AGE_S, '/api/auth')]);
+    redirect(res, `${GITHUB_WEB}/login/oauth/authorize?${params}`, [cookie(STATE_COOKIE, state, STATE_MAX_AGE_S, '/api/auth'), cookie(NEXT_COOKIE, next, STATE_MAX_AGE_S, '/api/auth')]);
     return true;
   }
 

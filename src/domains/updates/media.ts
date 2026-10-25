@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
+import { GITHUB_API } from '@platform/github/rest.js';
 
 // An update's screenshots (#462), as the old changelog showed them: the
 // images of each change's PR, downloaded with ronin's token (they're private
@@ -35,7 +36,7 @@ export function imageSource(raw: string, repo: string): { url: string; auth: boo
   const rawFile = url.hostname === 'raw.githubusercontent.com' ? /^\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url.pathname) : null;
   const m = blob ?? rawFile;
   if (m && m[1].toLowerCase() === owner.toLowerCase() && m[2].toLowerCase() === name.toLowerCase()) {
-    return { url: `https://api.github.com/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`, auth: true, accept: 'application/vnd.github.raw' };
+    return { url: `${GITHUB_API}/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`, auth: true, accept: 'application/vnd.github.raw' };
   }
   return null;
 }

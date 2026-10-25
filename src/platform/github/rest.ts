@@ -4,7 +4,12 @@ import { timedGithub } from '../timing.js';
 // and the time it takes counted as Server-Timing's github (#235, stage 1).
 // What an answer means (a 401, a 404) is each caller's to say.
 
-export const GITHUB_API = 'https://api.github.com';
+// Another GitHub only for a preview of ronin itself, against a fake one
+// (#497): GITHUB_API_URL for the API, GITHUB_WEB_URL for the OAuth login.
+// Unset, GitHub's.
+const baseUrl = (value: string | undefined, fallback: string) => (value || fallback).replace(/\/+$/, '');
+export const GITHUB_API = baseUrl(process.env.GITHUB_API_URL, 'https://api.github.com');
+export const GITHUB_WEB = baseUrl(process.env.GITHUB_WEB_URL, 'https://github.com');
 
 const TIMEOUT_MS = 15_000;
 

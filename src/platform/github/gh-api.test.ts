@@ -94,4 +94,13 @@ describe('a call', () => {
     vi.stubGlobal('fetch', answer(200, [], { link: '<https://api.github.com/x?page=2>; rel="next"' }));
     expect((await callGithubApi({ method: 'GET', path: '/x', headers: {} }, 't', 'op')).next).toBe('https://api.github.com/x?page=2');
   });
+
+  it('follows a next page on plain http as is, as a fake GitHub gives it', async () => {
+    const fetch = answer(200, []);
+    vi.stubGlobal('fetch', fetch);
+
+    await callGithubApi({ method: 'GET', path: 'http://127.0.0.1:4100/x?page=2', headers: {} }, 't', 'op');
+
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('http://127.0.0.1:4100/x?page=2');
+  });
 });
