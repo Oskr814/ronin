@@ -91,6 +91,7 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
   // Assigning and closing comment only when there's something to say.
   const said = action.id === 'assign' ? (typed ? `Comentás en #${action.target} y se lo asignás a @${bot}, como ${me}` : `Se lo asignás a @${bot} como ${me}, sin comentario`)
     : action.id === 'close-issue' ? (typed ? `Comentás en #${action.target} y lo cerrás como no planeado, como ${me}` : `Lo cerrás como no planeado, como ${me}, sin comentario`)
+    : action.id === 'rerun-checks' ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
     : action.direct ? `Se lo pedís a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
     : `Comentás en #${action.target} como ${me}`;
   const disabled = Boolean(action.text?.required && !text.trim());
@@ -105,13 +106,13 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
     const body = { action: action.id, ...(text.trim() ? { text: text.trim() } : {}), ...(action.apps ? { app } : {}) };
     if (action.direct) return askRonin(body);
     const shown = clickTimer('accion');
-    const comments = !['assign', 'close-issue'].includes(action.id) || Boolean(typed);
+    const comments = !['assign', 'close-issue', 'rerun-checks'].includes(action.id) || Boolean(typed);
     const pending = addPending({
       repo: v.item.repo,
       number: action.target,
       author: me,
       body: comments ? preview : '',
-      ...(comments ? {} : { note: action.id === 'assign' ? `Se lo asignás a @${bot}.` : 'Lo cerrás como no planeado.' }),
+      ...(comments ? {} : { note: action.id === 'assign' ? `Se lo asignás a @${bot}.` : action.id === 'rerun-checks' ? 'Relanzás los checks que fallaron.' : 'Lo cerrás como no planeado.' }),
     });
     close();
     // Its comment is where the answer will come: the tab of what it was on (the issue or its PR).
@@ -120,7 +121,7 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
     try {
       // A refusal makes the client's type of the answer {} (Explorar ahora's too): it's written here.
       const { url } = (await ok(client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }))) as { url?: string };
-      shell.toast(action.id === 'assign' ? `Listo: se lo asignaste a ronin. Lo toma en el próximo tick.` : action.id === 'close-issue' ? `Listo: cerraste #${action.target}.` : `Listo: comentaste en #${action.target}.`, url);
+      shell.toast(action.id === 'assign' ? `Listo: se lo asignaste a ronin. Lo toma en el próximo tick.` : action.id === 'close-issue' ? `Listo: cerraste #${action.target}.` : action.id === 'rerun-checks' ? `Listo: GitHub vuelve a correr los checks que fallaron en #${action.target}.` : `Listo: comentaste en #${action.target}.`, url);
       if (comments) {
         sentPending(pending, url);
         shown(reread(asked.item));
@@ -141,7 +142,7 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
         ? 'No llegó la respuesta del servidor. El comentario puede haberse publicado igual: mira la conversación del ítem antes de volver a intentar.'
         : `No se pudo: ${err.message}`;
       if (lost) void reread(asked.item);
-      shell.toast(`No se pudo ${action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : 'comentar'} en #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
+      shell.toast(`No se pudo ${action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} en #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
       reopen({ ...asked, retry: { text, app, error } });
     }
   };
@@ -193,8 +194,8 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
       {action.text && <label className="field"><span>{action.text.label}</span><textarea id="dlg-text" ref={first} rows={4} maxLength={4000} placeholder={action.text.placeholder} value={text} onChange={(e) => setText(e.target.value)} /></label>}
       <div className="prev"><div className="lbl" id="dlg-said">{said}</div><div className="md" id="dlg-prev" hidden={!preview || action.direct} dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }} /></div>
       <p className="bad" id="dlg-err" hidden={!error}>{error ?? ''}</p>
-      <div className="foot-d"><span className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Enter</kbd> para {action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.direct ? 'pedir' : 'comentar'}</span><button className="btn-s" id="dlg-no" onClick={cancel}>Cancelar</button>
-        <button className={`btn-s ${action.id === 'close-issue' ? 'danger-solid' : 'primary'}`} id="dlg-yes" ref={action.text ? undefined : first} disabled={disabled} onClick={() => void send()}>{action.id === 'assign' ? 'Asignar a ronin' : action.id === 'close-issue' ? 'Cerrar el issue' : action.id === 'unblock' ? (action.direct ? 'Destrabar' : 'Comentar y destrabar') : action.direct ? 'Pedir' : 'Comentar'}</button></div></div></div></div>,
+      <div className="foot-d"><span className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Enter</kbd> para {action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar' : action.direct ? 'pedir' : 'comentar'}</span><button className="btn-s" id="dlg-no" onClick={cancel}>Cancelar</button>
+        <button className={`btn-s ${action.id === 'close-issue' ? 'danger-solid' : 'primary'}`} id="dlg-yes" ref={action.text ? undefined : first} disabled={disabled} onClick={() => void send()}>{action.id === 'assign' ? 'Asignar a ronin' : action.id === 'close-issue' ? 'Cerrar el issue' : action.id === 'rerun-checks' ? 'Relanzar' : action.id === 'unblock' ? (action.direct ? 'Destrabar' : 'Comentar y destrabar') : action.direct ? 'Pedir' : 'Comentar'}</button></div></div></div></div>,
     document.body,
   );
 }

@@ -76,6 +76,21 @@ export async function createIssue(token: string, repo: string, issue: { title: s
   return { number: created.number, url: created.html_url };
 }
 
+// The PR's failed Actions jobs run again, as the person: GitHub's "Re-run
+// failed jobs" on each workflow run of its head that didn't pass. How many
+// runs it sent again; 0 when none had failed.
+export async function rerunFailedChecks(token: string, repo: string, prNumber: number): Promise<{ runs: number; url: string }> {
+  const pr = await call<{ head: { sha: string }; html_url: string }>(token, 'GET', `/repos/${repo}/pulls/${prNumber}`);
+  const { workflow_runs: runs } = await call<{ workflow_runs: Array<{ id: number; status: string; conclusion: string | null }> }>(token, 'GET', `/repos/${repo}/actions/runs?head_sha=${pr.head.sha}&per_page=100`);
+  const failed = runs.filter((r) => r.status === 'completed' && ['failure', 'cancelled', 'timed_out', 'startup_failure'].includes(r.conclusion ?? ''));
+  for (const run of failed) {
+    const response = await githubFetch(`/repos/${repo}/actions/runs/${run.id}/rerun-failed-jobs`, { token, method: 'POST' });
+    if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
+    if (!response.ok) throw new GithubUserError(`GitHub respondió ${response.status} al relanzar los checks de #${prNumber}.`);
+  }
+  return { runs: failed.length, url: `${pr.html_url}/checks` };
+}
+
 // Adding assignees to an issue, as the person: GitHub's "Assignees" field.
 export async function assignIssue(token: string, repo: string, number: number, assignees: string[]): Promise<{ url: string }> {
   const issue = await call<{ html_url: string }>(token, 'POST', `/repos/${repo}/issues/${number}/assignees`, { assignees });

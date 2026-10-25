@@ -853,6 +853,7 @@ Desde la ficha se le piden a ronin los comandos que hoy se piden comentando en G
 | Acción | Igual que | Cuándo aparece |
 |---|---|---|
 | Resolver conflictos | `/resolve-conflicts` | PR abierto. Se destaca si tiene conflictos con su base |
+| Relanzar los checks fallidos | *Re-run failed jobs* (`POST …/actions/runs/{id}/rerun-failed-jobs`, como la persona) | PR abierto con un check fallido. Sin comentario |
 | Levantar o actualizar la preview | `/preview [app] <qué preparar>` | PR abierto. Lleva un texto opcional. Con varias apps en el manifiesto, se elige la app: viene marcada la que está arriba o, si no hay ninguna, la única que cambia el PR |
 | Bajar la preview | `/preview stop` | Hay una preview arriba |
 | Activar o desactivar el auto-merge | `/auto-merge`, `/auto-merge off` | Según si el PR tiene `ronin:auto-merge` |

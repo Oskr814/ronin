@@ -6,7 +6,7 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 import type { Session } from '../access/http.js';
 import type { ItemDetail, ItemRef } from './detail.js';
 import type { RepoGithub } from './github.js';
-import { assignIssue, closeIssue, commentOnIssue, type Posted } from '@platform/github/github-as-user.js';
+import { assignIssue, closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand, type Command } from '@platform/commands/store.js';
@@ -34,7 +34,7 @@ import { launchPreviewWorker } from '../previews/index.js';
 // apps, a /spec that turns it into a spec in a draft PR, or an /explore with the issue as its focus (#376). Any open issue can also be closed, as not planned, with
 // its reason as a comment first.
 
-export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'explore' | 'close-issue';
+export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'explore' | 'close-issue' | 'rerun-checks';
 
 export interface ActionView {
   id: ActionId;
@@ -79,6 +79,14 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
       id: 'resolve-conflicts', label: `Resolver conflictos${on}`, command: '/resolve-conflicts', target: prNumber, primary: conflicting,
       help: conflicting ? `Trae ${pr.baseRefName} al PR y resuelve lo que git no pudo.` : `No tiene conflictos con ${pr.baseRefName}: solo lo pone al día.`,
     });
+    // CI that failed for something outside the code (the Actions minutes, a flaky runner): run it again.
+    const failed = pr.checks.filter((c) => c.outcome === 'failed').length;
+    if (failed > 0) {
+      actions.push({
+        id: 'rerun-checks', label: `Relanzar los checks fallidos${on}`, command: 'Re-run failed jobs', target: prNumber,
+        help: `GitHub vuelve a correr ${failed === 1 ? 'el job que falló' : 'los jobs que fallaron'}, sin cambiar el código. Para cuando el CI falló por algo de afuera: los minutos de Actions, un runner caído.`,
+      });
+    }
     const preview = gh?.previews.find((p) => p.prNumber === prNumber);
     // With several apps, which one: the one up now, or the only one the PR changes.
     const touched = apps.length > 1 && prDoc?.files ? appsTouched(Object.fromEntries(apps.map((a) => [a, { path: paths[a] ?? '' }])), prDoc.files) : [];
@@ -152,6 +160,7 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
 // "Nuevo issue" writes them.
 export function actionComment(action: Pick<ActionView, 'id' | 'command'>, text?: string, app?: string): string {
   if (action.id === 'unblock' || action.id === 'assign' || action.id === 'close-issue') return text ?? '';
+  if (action.id === 'rerun-checks') return '';
   // A preview keeps what to prepare below, on its own lines.
   if (app && action.id === 'preview') return `@${config.githubLogin} ${action.command} ${app}${text ? `\n\n${text}` : ''}`;
   if (app) return `@${config.githubLogin} ${action.command} ${app}${text ? ` ${text}` : ''}`;
@@ -179,7 +188,8 @@ export async function runAction(
   assign: (token: string, repo: string, number: number, assignees: string[]) => Promise<{ url: string }> = assignIssue,
   close: (token: string, repo: string, number: number) => Promise<{ url: string }> = closeIssue,
   wake?: Wake,
-): Promise<{ url?: string; command?: Command; existing?: boolean }> {
+  rerun: (token: string, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunFailedChecks,
+): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = listActions(ref, gh, detail, session.login, apps).find((a) => a.id === id);
   if (!action) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   let text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
@@ -196,6 +206,12 @@ export async function runAction(
     const assigned = await assign(session.token, entry.productRepo, action.target, [config.githubLogin]);
     log.info(`tablero: ${session.login} le asignó ${entry.productRepo}#${action.target} a ronin`);
     return assigned;
+  }
+  if (action.id === 'rerun-checks') {
+    const { runs, url } = await rerun(session.token, entry.productRepo, action.target);
+    if (runs === 0) throw new ActionError('GitHub no tiene corridas fallidas de Actions en el último commit: el check que falla no es de Actions.');
+    log.info(`tablero: ${session.login} relanzó ${runs} ${runs === 1 ? 'corrida' : 'corridas'} de ${entry.productRepo}#${action.target}`);
+    return { url, runs };
   }
   if (action.id === 'close-issue') {
     // The reason first, so it's on the issue when it closes.

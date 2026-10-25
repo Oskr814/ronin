@@ -257,8 +257,8 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         const done = await runAction(ctx.entry, ctx.ref, ctx.gh, ctx.detail, c.env.session, action, text, undefined, await repoApps(ctx.entry), app, undefined, undefined, wake);
         // The next read shows the comment and whatever the action changed.
         expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });
-        // Taken, it moves to ronin's issues; closed, it leaves the list.
-        if (action === 'assign' || action === 'close-issue') expireGithub(ctx.entry.productRepo);
+        // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.
+        if (action === 'assign' || action === 'close-issue' || action === 'rerun-checks') expireGithub(ctx.entry.productRepo);
         return c.json(done, 200);
       } catch (error) {
         if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));

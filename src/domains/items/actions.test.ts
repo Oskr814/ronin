@@ -86,6 +86,29 @@ describe('listActions', () => {
   });
 });
 
+describe('rerun-checks (#491)', () => {
+  const failing = () => gh({ prs: [{ ...pr(849), checks: [{ name: 'CI', outcome: 'failed' }] }] });
+  const detail = { fetchedAt: '', pr: discussion(849) };
+
+  it('offers relaunching the failed checks only on a PR with a failed check', () => {
+    expect(ids(listActions(PR_REF, failing(), detail, 'Oskr814'))).toContain('rerun-checks');
+    expect(ids(listActions(PR_REF, gh(), detail, 'Oskr814'))).not.toContain('rerun-checks');
+  });
+
+  it('relaunches them as the person, without a comment, and says when none were from Actions', async () => {
+    const post = vi.fn();
+    const rerun = vi.fn().mockResolvedValueOnce({ runs: 2, url: 'https://github.com/acme/product/pull/849/checks' }).mockResolvedValueOnce({ runs: 0, url: '' });
+    const run = () => runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post, [], undefined, undefined, undefined, undefined, rerun);
+
+    const done = await run();
+
+    expect(done).toEqual({ url: 'https://github.com/acme/product/pull/849/checks', runs: 2 });
+    expect(rerun).toHaveBeenCalledWith('gho_user', 'acme/product', 849);
+    expect(post).not.toHaveBeenCalled();
+    await expect(run()).rejects.toBeInstanceOf(ActionError);
+  });
+});
+
 describe('actionComment', () => {
   it('is the command after the mention, with what to prepare below it, or just the answer', () => {
     expect(actionComment({ id: 'resolve-conflicts', command: '/resolve-conflicts' })).toBe('@ronin-agent /resolve-conflicts');

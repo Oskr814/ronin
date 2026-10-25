@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { addReviewThread, approvePr, closeIssue, closePr, commentOnDiff, pendingReview, submitReview, commentOnFile, commentOnIssue, GithubUserError, replyToReviewComment, setFileViewed, setThreadResolved, viewedFiles } from './github-as-user.js';
+import { addReviewThread, approvePr, closeIssue, closePr, commentOnDiff, pendingReview, submitReview, commentOnFile, commentOnIssue, GithubUserError, replyToReviewComment, rerunFailedChecks, setFileViewed, setThreadResolved, viewedFiles } from './github-as-user.js';
 import { measure } from '../timing.js';
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -15,6 +15,21 @@ describe('github-as-user', () => {
     expect(url).toBe('https://api.github.com/repos/acme/product/issues/849/comments');
     expect(init.headers.Authorization).toBe('Bearer gho_user');
     expect(JSON.parse(init.body)).toEqual({ body: '@ronin-agent /preview' });
+  });
+
+  it('relaunches only the failed workflow runs of the PR’s head (#491)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reply(200, { head: { sha: 'abc123' }, html_url: 'https://github.com/acme/product/pull/840' }))
+      .mockResolvedValueOnce(reply(200, { workflow_runs: [{ id: 1, status: 'completed', conclusion: 'failure' }, { id: 2, status: 'completed', conclusion: 'success' }, { id: 3, status: 'in_progress', conclusion: null }] }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+
+    const done = await rerunFailedChecks('gho_user', 'acme/product', 840);
+
+    expect(done).toEqual({ runs: 1, url: 'https://github.com/acme/product/pull/840/checks' });
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.github.com/repos/acme/product/actions/runs?head_sha=abc123&per_page=100');
+    expect(fetchMock.mock.calls[2][0]).toBe('https://api.github.com/repos/acme/product/actions/runs/1/rerun-failed-jobs');
+    expect(fetchMock.mock.calls[2][1].method).toBe('POST');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('comments on a whole file of the PR, at its current head', async () => {
