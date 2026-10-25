@@ -19,8 +19,8 @@ import { patternProblem } from '../deploys/tag-pattern.js';
 // repos.json stays where every repo lives: what changes here is written
 // there, checked with the same rules that read it (validateRepos) and with
 // a copy of the previous one kept in <SETTINGS_DATA_DIR>/repos-json/. Adding
-// or removing a repo, its checkout, its Claude account and its changelog
-// (a path on the server) are still done in the file.
+// or removing a repo, its checkout and its Claude account (paths on the
+// server) are still done in the file.
 
 const BACKUPS_KEPT = 30;
 const MODELS = ['opus', 'sonnet', 'haiku'];
@@ -70,7 +70,6 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
         productRepoPath: entry.productRepoPath,
         ...(entry.claudeConfigDir ? { claudeConfigDir: entry.claudeConfigDir } : {}),
         ...(entry.worktreeBaseRef ? { baseRef: entry.worktreeBaseRef } : {}),
-        ...(entry.changelogRepo ? { changelogRepo: entry.changelogRepo } : {}),
         portal: entry.portal ? { name: entry.portal.name, notifyTo: entry.portal.notifyTo ?? [] } : null,
         apps: ids.map((id) => ({
           id,

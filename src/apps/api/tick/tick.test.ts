@@ -123,13 +123,11 @@ vi.mock('@platform/state/processed-comments.js', () => ({
 const incrementChecksPendingCount = vi.fn();
 const resetChecksPendingCount = vi.fn();
 const setLastReviewedSha = vi.fn();
-const setLastChangelogRelease = vi.fn();
 const recordFailureSignature = vi.fn();
 vi.mock('@platform/state/local-state.js', () => ({
   incrementChecksPendingCount: (...args: unknown[]) => incrementChecksPendingCount(...args),
   resetChecksPendingCount: (...args: unknown[]) => resetChecksPendingCount(...args),
   setLastReviewedSha: (...args: unknown[]) => setLastReviewedSha(...args),
-  setLastChangelogRelease: (...args: unknown[]) => setLastChangelogRelease(...args),
   recordFailureSignature: (...args: unknown[]) => recordFailureSignature(...args),
   pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
@@ -182,12 +180,8 @@ vi.mock('@domains/commands/spike.js', () => ({
   findIssuesNeedingSpike: (...args: unknown[]) => findIssuesNeedingSpike(...args),
 }));
 
-const findReleasesNeedingChangelog = vi.fn();
-vi.mock('@domains/changelog/changelog.js', () => ({
-  findReleasesNeedingChangelog: (...args: unknown[]) => findReleasesNeedingChangelog(...args),
-}));
 
-const { runScoped, runIssueStep, idleCommandJobs, specRevisionJobs, processSlicePr, processIssue, finishClosedIssues, adoptSpecOrigin, agentTaskFor, needsMoreInfo, discoverAssignedIssues, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews, processSpikeCandidate, processChangelogCandidate, runChangelogUpdates, renderTrackingIssueBody, cycleFirst } = await import('./tick.js');
+const { runScoped, runIssueStep, idleCommandJobs, specRevisionJobs, processSlicePr, processIssue, finishClosedIssues, adoptSpecOrigin, agentTaskFor, needsMoreInfo, discoverAssignedIssues, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews, processSpikeCandidate, renderTrackingIssueBody, cycleFirst } = await import('./tick.js');
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
   return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', labels: [], ...overrides };
@@ -1286,93 +1280,6 @@ describe('runExternalReviews', () => {
     findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [], threadMentionCandidates: [] });
 
     await runExternalReviews();
-
-    expect(runAgentTask).not.toHaveBeenCalled();
-  });
-});
-
-describe('processChangelogCandidate', () => {
-  const release = {
-    tagName: 'v1.13.79-odoo',
-    name: 'v1.13.79',
-    url: 'https://github.com/redmotos/shoppingcart/releases/tag/v1.13.79-odoo',
-    publishedAt: '2026-09-12T17:06:10Z',
-    isDraft: false,
-    isPrerelease: false,
-  };
-
-  it('runs the update-changelog agent task and records the release as processed on success', async () => {
-    runAgentTask.mockResolvedValue('Pushed to main.\nRONIN_STATUS: done');
-
-    await processChangelogCandidate({ release });
-
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'update-changelog', release }));
-    expect(notifyBlocker).not.toHaveBeenCalled();
-    expect(setLastChangelogRelease).toHaveBeenCalledWith('v1.13.79-odoo', '2026-09-12T17:06:10Z');
-  });
-
-  it('notifies a blocker and still records the release as processed when the agent task throws', async () => {
-    runAgentTask.mockRejectedValue(new Error('claude exploded'));
-
-    await processChangelogCandidate({ release });
-
-    expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ issueUrl: release.url }));
-    expect(setLastChangelogRelease).toHaveBeenCalledWith('v1.13.79-odoo', '2026-09-12T17:06:10Z');
-  });
-});
-
-describe('runChangelogUpdates', () => {
-  it('processes every candidate returned by findReleasesNeedingChangelog', async () => {
-    const releaseA = { tagName: 'v1', name: 'v1', url: 'https://x/1', publishedAt: '2026-01-01T00:00:00Z', isDraft: false, isPrerelease: false };
-    const releaseB = { tagName: 'v2', name: 'v2', url: 'https://x/2', publishedAt: '2026-01-02T00:00:00Z', isDraft: false, isPrerelease: false };
-    findReleasesNeedingChangelog.mockResolvedValue([{ release: releaseA }, { release: releaseB }]);
-    runAgentTask.mockResolvedValue('RONIN_STATUS: done');
-
-    await runChangelogUpdates();
-
-    expect(runAgentTask).toHaveBeenNthCalledWith(1, expect.objectContaining({ type: 'update-changelog', release: releaseA }));
-    expect(runAgentTask).toHaveBeenNthCalledWith(2, expect.objectContaining({ type: 'update-changelog', release: releaseB }));
-  });
-
-  it('runs one thread-reply-external agent task per thread-mention candidate, and marks each mention 👀 after', async () => {
-    const mention = { id: 7, kind: 'review' as const, body: '@ronin aplicá esto', reactionsEyes: 0, authorLogin: 'someone' };
-    findPrsNeedingReview.mockResolvedValue({
-      reviewCandidates: [],
-      trustedFixCandidates: [],
-      threadMentionCandidates: [{ prNumber: 600, headRefName: 'feat/z', mentions: [mention] }],
-    });
-
-    await runExternalReviews();
-
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [mention] }));
-    expect(addReaction).toHaveBeenCalledWith(7, 'review', 'eyes');
-  });
-
-  it('leaves a thread mention without 👀 when its run fails, so the next tick retries it', async () => {
-    runAgentTask.mockRejectedValue(new Error('boom'));
-    findPrsNeedingReview.mockResolvedValue({
-      reviewCandidates: [],
-      trustedFixCandidates: [],
-      threadMentionCandidates: [{ prNumber: 600, headRefName: 'feat/z', mentions: [{ id: 7, kind: 'review' as const, body: '@ronin x', reactionsEyes: 0, authorLogin: 'someone' }] }],
-    });
-
-    await expect(runExternalReviews()).resolves.toBeUndefined();
-
-    expect(addReaction).not.toHaveBeenCalled();
-  });
-
-  it('does not throw, and runs nothing, when discovery itself fails', async () => {
-    findReleasesNeedingChangelog.mockRejectedValue(new Error('gh exploded'));
-
-    await expect(runChangelogUpdates()).resolves.toBeUndefined();
-
-    expect(runAgentTask).not.toHaveBeenCalled();
-  });
-
-  it('does nothing when there are no candidates', async () => {
-    findReleasesNeedingChangelog.mockResolvedValue([]);
-
-    await runChangelogUpdates();
 
     expect(runAgentTask).not.toHaveBeenCalled();
   });

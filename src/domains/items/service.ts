@@ -149,7 +149,7 @@ export async function todayWithCycles(access: Access) {
 }
 
 // An issue or PR of a repo in repos.json: what it is, and when one of its
-// runs last started or ended. Null for an item that isn't one (a changelog entry).
+// runs last started or ended. Null for an item that isn't one (a release's entry in Novedades).
 async function itemRef(access: Access, id: string) {
   const match = /^(.+)#(\d+)$/.exec(id);
   if (!match) return null;

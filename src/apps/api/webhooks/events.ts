@@ -55,10 +55,9 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
   check_suite: { completed: ['auto-merge', 'issues'] },
   // GitHub's "released" action fires only for a real, non-draft,
   // non-prerelease publish — unlike "published" (fires for pre-releases too)
-  // or "created" (fires for drafts). Exactly the trigger changelog.ts wants;
-  // see docs on the release event's action types.
-  // Its entry in Novedades is written right away (#462).
-  release: { released: ['changelog', 'updates'] },
+  // or "created" (fires for drafts): its entry in Novedades is written right
+  // away (#462). See docs on the release event's action types.
+  release: { released: ['updates'] },
   // A release's workflow ending: a deploy ronin published is done (#158).
   workflow_run: { completed: ['deploys'] },
 };
@@ -103,7 +102,7 @@ function prResources(pr: PrRef): string[] {
 }
 
 function resourcesOf(eventName: string, payload: EventPayload): string[] {
-  if (eventName === 'release') return ['changelog', 'updates'];
+  if (eventName === 'release') return ['updates'];
   // A deploy runs on a tag push or on a release; a PR's CI is none of ronin's deploys.
   if (eventName === 'workflow_run') return ['push', 'release'].includes(payload.workflow_run?.event ?? '') ? ['deploys'] : [];
   if (eventName === 'check_suite') return (payload.check_suite?.pull_requests ?? []).flatMap(prResources);

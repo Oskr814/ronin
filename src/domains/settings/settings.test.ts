@@ -11,7 +11,7 @@ const config = vi.hoisted(() => ({
   portal: { dailyLimit: 5, sessionDays: 30, url: 'https://portal' },
 }));
 config.settings.dataDir = dir;
-vi.mock('@platform/config/config.js', () => ({ config, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: (t: string) => (t === 'update-changelog' ? 'haiku' : undefined), taskDefaultEffort: (t: string) => (t === 'portal-interview' ? 'low' : undefined) }));
+vi.mock('@platform/config/config.js', () => ({ config, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined), taskDefaultEffort: (t: string) => (t === 'portal-interview' ? 'low' : undefined) }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const teamPeople = vi.fn();
 vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (entry: { linear?: unknown }) => (entry.linear ? 'lin_key' : null), teamPeople: (...a: unknown[]) => teamPeople(...a) }));
@@ -110,14 +110,14 @@ describe('saveNotifications', () => {
 
 describe('setTask', () => {
   it('gives a task type its own model, applies it and records it; null goes back', async () => {
-    const out = await setTask('admin1', { task: 'update-changelog', model: 'sonnet' }) as { tareas: Array<{ task: string; model: string; defaultModel: string | null }> };
-    expect(out.tareas.find((t) => t.task === 'update-changelog')).toMatchObject({ model: 'sonnet', defaultModel: 'haiku' });
-    expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({ 'update-changelog': { model: 'sonnet' } });
-    await setTask('admin1', { task: 'update-changelog', model: null });
+    const out = await setTask('admin1', { task: 'write-update', model: 'sonnet' }) as { tareas: Array<{ task: string; model: string; defaultModel: string | null }> };
+    expect(out.tareas.find((t) => t.task === 'write-update')).toMatchObject({ model: 'sonnet', defaultModel: 'haiku' });
+    expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({ 'write-update': { model: 'sonnet' } });
+    await setTask('admin1', { task: 'write-update', model: null });
     expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({});
     await expect(setTask('admin1', { task: 'otra', model: 'opus' })).rejects.toThrow(/tipo de tarea/);
     await expect(setTask('admin1', { task: 'plan', model: 'gpt' })).rejects.toThrow(/modelo/);
-    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Agentes · update-changelog · modelo: sonnet → sin elegir', 'Agentes · update-changelog · modelo: sin elegir → sonnet']);
+    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Agentes · write-update · modelo: sonnet → sin elegir', 'Agentes · write-update · modelo: sin elegir → sonnet']);
   });
 });
 

@@ -96,7 +96,6 @@ export interface Repo {
   productRepoPath: string;
   claudeConfigDir?: string;
   baseRef?: string;
-  changelogRepo?: string;
   portal: { name: string; notifyTo: string[] } | null;
   apps: RepoApp[];
   linear: { apiKeyEnv: string; connected: boolean; projects: string[] } | null;
@@ -153,7 +152,7 @@ export const SETTINGS: Record<string, [string, string, string]> = {
   'agent.taskTimeoutMinutes': ['Tope de una corrida', 'Pasado este tiempo, una corrida de claude -p se considera colgada y se corta.', 'min'],
   'agent.handlerTimeoutMinutes': ['Tope de un webhook', 'Todo lo que hace un evento de GitHub: esperar su turno, un lugar y cada agente que lance.', 'min'],
   'tick.intervalMinutes': ['Cada cuánto corre el tick', 'La conciliación de todos los repos, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.', 'min'],
-  'tick.concurrency': ['Tareas por repo', 'Las que corren juntas en cada repo, de todos los flujos (issues, reviews, /spike, changelog, exploración). Cada repo tiene su propia cola, y puede tener su número en Repos.', 'a la vez'],
+  'tick.concurrency': ['Tareas por repo', 'Las que corren juntas en cada repo, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repo tiene su propia cola, y puede tener su número en Repos.', 'a la vez'],
   'tick.externalReviewConcurrency': ['De ellas, reviews externas', 'Cada review es un orquestador con sus revisores: tres juntas agotaron el límite de la cuenta.', 'a la vez'],
   'retry.e2e': ['La misma falla de CI', 'Veces que se intenta arreglar una misma falla antes de bloquear.', 'veces'],
   'retry.e2eHard': ['Tope de intentos con CI rojo', 'Aunque cada intento falle distinto.', 'intentos'],

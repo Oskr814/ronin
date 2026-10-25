@@ -104,9 +104,9 @@ describe('withSlots', () => {
   });
 
   it("returns fn's result and frees its slots", async () => {
-    expect(await withSlots('changelog', 2, { changelog: 1 }, async () => 7)).toBe(7);
+    expect(await withSlots('update', 2, { update: 1 }, async () => 7)).toBe(7);
     expect(existsSync(join(base, '.ronin-slots', 'all-0.lock'))).toBe(false);
-    expect(existsSync(join(base, '.ronin-slots', 'kind-changelog-0.lock'))).toBe(false);
+    expect(existsSync(join(base, '.ronin-slots', 'kind-update-0.lock'))).toBe(false);
   });
 
   it('marks a job as waiting while it has no slot, and clears the mark once it has one', async () => {

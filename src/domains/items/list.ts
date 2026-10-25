@@ -10,7 +10,7 @@ import type { PreviewView, RepoGithub } from './github.js';
 // inside its issue, and a run on it counts as the issue's. Listed without
 // searching: ronin's issues, the ones it worked on in the last days and the
 // exploration PR; the rest of the open issues are found by searching. A run
-// on something that's no issue (a PR without one, a changelog entry) is an
+// on something that's no issue (a PR without one, a release's entry in Novedades) is an
 // item too, shown only while it runs and in Hoy.
 
 // 'open': an issue nobody is on.
@@ -221,7 +221,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
   }
 
   // Everything else that ran lately: a human's PR it reviewed, an issue it
-  // answered, a changelog entry, an issue that has since closed.
+  // answered, a release's entry in Novedades, an issue that has since closed.
   for (const [id, itemRuns] of runsByKey) {
     if (seen.has(id)) continue;
     const last = itemRuns[0];
@@ -246,7 +246,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       // work: not once GitHub says it closed (completed or not planned), which
       // shows only while it's the one open, or found by searching. One whose
       // state is unknown (a repo GitHub couldn't be read for) stays listed. A
-      // PR without an issue or a changelog entry only shows while it runs and
+      // PR without an issue or a release's entry in Novedades only shows while it runs and
       // in Hoy.
       listed: last.issueNumber !== undefined && state !== 'completed' && state !== 'not_planned',
     });
@@ -254,7 +254,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
 
   // A fixed order, the newest issue or PR first: one doesn't jump to the top
   // of the sidebar because a run started on it (a preview's data, a
-  // review) — its dot says it's running. What has no number (a changelog
+  // review) — its dot says it's running. What has no number (a release's
   // entry) goes last, the latest first.
   const activity = (item: Item) => item.lastRun?.endedAt ?? item.lastRun?.startedAt ?? '';
   return items.sort((a, b) => (b.number ?? -1) - (a.number ?? -1) || activity(b).localeCompare(activity(a)));

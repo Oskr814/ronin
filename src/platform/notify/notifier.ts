@@ -7,8 +7,8 @@ import { recordBlockEvent } from './block-log.js';
 
 const BLOCK_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
-// The issue or PR a block is about, from its URL. A release (a failed
-// changelog entry) has none: it gets no label, so the dashboard has nothing
+// The issue or PR a block is about, from its URL. A release (an entry in
+// Novedades that couldn't be written) has none: it gets no label, so the dashboard has nothing
 // to show it on.
 export function blockedItemNumber(url: string): number | null {
   const match = url.match(/\/(?:issues|pull)\/(\d+)(?:[/?#]|$)/);

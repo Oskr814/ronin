@@ -197,7 +197,7 @@ function Tree() {
   // on that are still open, the exploration PR) and the one open on the
   // page; searching, or filtering by a Linear cycle or project, every open
   // issue (#100). A closed one shows only while open or searched. A PR
-  // without an issue or a changelog entry shows only while it runs.
+  // without an issue or a release's entry in Novedades shows only while it runs.
   const shown = (item: Item) => {
     if (S.filter === 'running') return item.status === 'running' && (!q || matchQ(item));
     if (item.kind !== 'issue') return false;

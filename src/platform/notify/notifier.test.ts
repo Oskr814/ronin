@@ -72,7 +72,7 @@ describe('notifyBlocker — reason kept for the dashboard', () => {
   });
 
   it('keeps nothing for a release, which has no issue or PR', async () => {
-    await notifyBlocker({ issueUrl: 'https://github.com/a/b/releases/tag/v1.2.3', reason: 'changelog falló' });
+    await notifyBlocker({ issueUrl: 'https://github.com/a/b/releases/tag/v1.2.3', reason: 'la novedad falló' });
     expect(recordBlock).not.toHaveBeenCalled();
     expect(recordBlockEvent).not.toHaveBeenCalled();
     expect(sendMail).toHaveBeenCalled();

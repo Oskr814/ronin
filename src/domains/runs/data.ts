@@ -128,7 +128,7 @@ function listRunFiles(wanted: Set<string>): RunSummary[] {
 }
 
 // What the dashboard calls an item: the issue or PR a run was about, or —
-// for runs about neither (a changelog entry, an exploration) — its task and
+// for runs about neither (a release's entry in Novedades, an exploration) — its task and
 // label.
 export function itemKey(run: Pick<RunSummary, 'repo' | 'issueNumber' | 'prNumber' | 'taskType' | 'label'>): string {
   const number = run.issueNumber ?? run.prNumber;

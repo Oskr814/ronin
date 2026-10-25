@@ -133,11 +133,11 @@ describe('buildItems', () => {
   it("keeps recent runs about anything else, titled from GitHub when it's an open PR", () => {
     const items = buildItems([REPO], [
       run({ taskType: 'external-review', prNumber: 412, runId: 'rev' }),
-      run({ taskType: 'update-changelog', label: 'release v1.2.3', runId: 'chg', startedAt: '2026-10-16T09:00:00Z' }),
+      run({ taskType: 'write-update', label: 'release v1.2.3', runId: 'chg', startedAt: '2026-10-16T09:00:00Z' }),
     ], [github({ prs: [pr({ number: 412, title: 'Agenda: turnos dobles', author: 'mfernandez', headRefName: 'agenda/dobles' })] })]);
     expect(items.map((i) => [i.id, i.kind, i.title])).toEqual([
       ['acme/product#412', 'pr', 'Agenda: turnos dobles'],
-      ['acme/product:update-changelog:release v1.2.3', 'other', 'release v1.2.3'],
+      ['acme/product:write-update:release v1.2.3', 'other', 'release v1.2.3'],
     ]);
   });
 
@@ -195,6 +195,6 @@ describe('itemRunKeys', () => {
     expect(itemRunKeys('acme/product#879', gh)).toEqual(['acme/product#879', 'acme/product#881', 'acme/product#894']);
     expect(itemRunKeys('acme/product#894', gh)).toEqual(['acme/product#894']);
     expect(itemRunKeys('acme/product#879', undefined)).toEqual(['acme/product#879']);
-    expect(itemRunKeys('acme/product:update-changelog:v1', gh)).toEqual(['acme/product:update-changelog:v1']);
+    expect(itemRunKeys('acme/product:write-update:v1', gh)).toEqual(['acme/product:write-update:v1']);
   });
 });

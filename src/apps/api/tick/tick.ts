@@ -47,7 +47,6 @@ import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/slices/index.js';
 import { reviewTask } from '@domains/review/index.js';
 import { commandTask } from '@domains/commands/index.js';
-import { changelogTask } from '@domains/changelog/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
 import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
 import { toStackedPrs, pickBottomPr, prsForIssue, planBranch, spikeBranch, issueFromSliceBranch, issueFromSpecBranch, type StackedPr } from '@domains/slices/index.js';
@@ -72,8 +71,6 @@ import { sweepPortalRequests } from '@domains/portal/launch.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge } from '@domains/commands/index.js';
-import { findReleasesNeedingChangelog, type ChangelogCandidate } from '@domains/changelog/index.js';
-import { setLastChangelogRelease } from '@platform/state/local-state.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES } from '@platform/config/config.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { loadRepos } from '@platform/config/repos.js';
@@ -966,52 +963,6 @@ export async function runSpikes(): Promise<void> {
   await runJobs(await spikeJobs(), concurrencyFor(), JOB_CAPS);
 }
 
-// A release's changelog entry is fully independent of every other flow this
-// tick runs — a failure here must never reach tick()'s outer catch (which
-// would mark an unrelated issue `blocked` and email a human) nor block any
-// other candidate. Same isolation rationale as processExternalReviewCandidate/
-// processSpikeCandidate. Unlike those, this always advances
-// lastChangelogRelease regardless of outcome (success or a thrown error) —
-// there's no meaningful retry here (an already-published entry doesn't need
-// re-publishing), so the alternative is re-processing — and re-emailing —
-// the same release forever.
-export async function processChangelogCandidate(candidate: ChangelogCandidate): Promise<void> {
-  const { release } = candidate;
-  try {
-    await runAgentTask(changelogTask({ type: 'update-changelog', release }));
-  } catch (error) {
-    log.error(`update-changelog falló para release ${release.tagName}`, error);
-    await notifyBlocker({
-      issueUrl: release.url,
-      reason: `Excepción no manejada generando la entrada de changelog: ${(error as Error).message}`,
-    });
-  } finally {
-    await setLastChangelogRelease(release.tagName, release.publishedAt);
-  }
-}
-
-// Deliberately its own exported function, called before (and independently
-// of) the ronin-PR loop — same reasoning as runExternalReviews/runSpikes. A
-// transient findReleasesNeedingChangelog failure must not silently skip
-// every other flow this tick, and must not advance lastChangelogRelease
-// (the next tick just re-lists and retries). No-op for a repo without
-// changelogRepo configured — see findReleasesNeedingChangelog.
-//
-// Sequential on purpose (JOB_CAPS.changelog = 1): every candidate here shares
-// the same changelogRepoPath checkout (see changelog.ts's
-// ensureChangelogRepoUpToDate), so two running at once would race the same
-// working tree and clobber each other's commit.
-export async function changelogJobs(): Promise<TickJob[]> {
-  let candidates: ChangelogCandidate[];
-  try {
-    candidates = await findReleasesNeedingChangelog();
-  } catch (error) {
-    log.info(`tick: findReleasesNeedingChangelog falló, reintentando en el próximo tick: ${(error as Error).message}`);
-    return [];
-  }
-  return candidates.map((c) => ({ kind: 'changelog', label: c.release.tagName, lock: 'changelog', resources: ['changelog'], run: () => processChangelogCandidate(c) }));
-}
-
 // Each release's entry in Novedades (#462), written by the write-update run
 // and announced once its deploy is live. The release webhook runs it right
 // away; the tick, for what it missed.
@@ -1026,19 +977,13 @@ export async function updateJobs(): Promise<TickJob[]> {
   return records.map((record) => ({ kind: 'update', label: record.tag, lock: `update-${record.tag}`, resources: ['updates'], run: () => writeUpdate(record) }));
 }
 
-export async function runChangelogUpdates(): Promise<void> {
-  await runJobs(await changelogJobs(), concurrencyFor(), JOB_CAPS);
-}
-
 // Per-kind limits inside a tick's single job pool (concurrencyFor()
 // overall): external reviews are the heaviest run on the account's quota —
-// three at once once exhausted its session limit — and changelog jobs share
-// one checkout.
+// three at once once exhausted its session limit.
 const JOB_CAPS: Record<string, number> = {
   get 'external-review'() {
     return config.externalReviewConcurrency;
   },
-  changelog: 1,
   // Both write the same week's exploration checkout.
   'exploration-pr': 1,
   'explore-launch': 1,
@@ -1195,13 +1140,12 @@ export type Flow =
   | 'pr-commands'
   | 'review'
   | 'issue-commands'
-  | 'changelog'
   | 'updates'
   | 'exploration'
   | 'nightly';
 
 // What an event handler's run covers: its flows, and of their jobs only the
-// ones touching one of `resources` (issue-N, pr-N, changelog — see locks.ts).
+// ones touching one of `resources` (issue-N, pr-N, updates — see locks.ts).
 export interface Scope {
   flows: Flow[];
   resources: string[];
@@ -1340,7 +1284,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
 
     // Every flow's discovery at once, then all of their work in one pool:
     // a long external review no longer holds back an issue's quick fix, a
-    // /spike or a changelog entry, and nothing waits for a whole other flow
+    // /spike or a release's entry in Novedades, and nothing waits for a whole other flow
     // to finish first. The flows share nothing, and each discovery handles
     // its own failure — one of them failing only leaves its own jobs out.
     const prs = resources ? numbersOf(resources, 'pr') : undefined;
@@ -1353,7 +1297,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       runs('review') ? externalReviewJobs(prs) : [],
       runs('review') ? specRevisionJobs(allPrs, prs) : [],
       runs('issue-commands') ? spikeJobs(issues) : [],
-      runs('changelog') ? changelogJobs() : [],
       runs('updates') ? updateJobs() : [],
       runs('exploration') ? explorationPrJobs() : [],
     ]);

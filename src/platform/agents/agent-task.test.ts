@@ -82,8 +82,8 @@ describe('runAgentTask — checkout', () => {
     await runAgentTask(task({ type: 'prototype', issueNumber: 1 }, { checkout: { kind: 'dir', dir: '/tmp/prototype' } }));
     expect(runClaudeHeadless.mock.calls[0][0]).toBe('/tmp/prototype');
 
-    await runAgentTask(task({ type: 'update-changelog' }, { checkout: { kind: 'dir', dir: async () => '/tmp/changelog' } }));
-    expect(runClaudeHeadless.mock.calls[1][0]).toBe('/tmp/changelog');
+    await runAgentTask(task({ type: 'write-update' }, { checkout: { kind: 'dir', dir: async () => '/tmp/novedades' } }));
+    expect(runClaudeHeadless.mock.calls[1][0]).toBe('/tmp/novedades');
     expect(ensureWorktree).not.toHaveBeenCalled();
   });
 
@@ -240,7 +240,7 @@ describe('runAgentTask — model and effort per task type', () => {
   });
 
   // Every task's behavior is its skill (#257): a run with neither actions
-  // nor a seal (update-changelog) loads the plugin too.
+  // nor a seal loads the plugin too.
   it('loads ronin\'s skills in every run', async () => {
     await runAgentTask(task({ type: 'fix-review', issueNumber: 1, prNumber: 2 }));
     expect(runClaudeHeadless.mock.calls[0][3].pluginDir).toMatch(/\/plugin$/);
