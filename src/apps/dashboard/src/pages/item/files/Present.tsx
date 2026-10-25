@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
-import { making, pct, KIND_NAME, type Presentation, type PresentationRow, type Stop } from './presentation.js';
+import { making, pct, KIND_NAME, type AskedQuestion, type Presentation, type PresentationRow, type Stop } from './presentation.js';
 
 // What Archivos shows while ronin presents its PR (#479): ronin speaking in
 // a balloon next to the lines (or in a column, the Panel mode), the walk on
@@ -36,8 +36,10 @@ export function TourBanner({ row, stale, canAsk, redo }: { row: PresentationRow;
 
 // The walk on the left: the coverage, the files with their parts, and the
 // current file's parts, to jump to any of them.
-export function TourRail({ p, stops, at, go, mode, setMode, source }: { p: Presentation; stops: Stop[]; at: number; go(i: number): void; mode: TourMode; setMode(m: TourMode): void; source: string | null }) {
+export function TourRail({ p, stops, at, go, mode, setMode, source, reviewed }: { p: Presentation; stops: Stop[]; at: number; go(i: number): void; mode: TourMode; setMode(m: TourMode): void; source: string | null; reviewed: Set<string> }) {
   const cur = stops[at];
+  const parts = p.files.reduce((n, f) => n + f.parts.length, 0);
+  const convinced = p.files.reduce((n, f) => n + f.parts.filter((_, k) => reviewed.has(`${f.path}#${k}`)).length, 0);
   const missing = p.lines - p.covered;
   const index = (file: number, part: number) => stops.findIndex((s) => s.file === file && s.part === part);
   return (
@@ -48,7 +50,8 @@ export function TourRail({ p, stops, at, go, mode, setMode, source }: { p: Prese
       </div>
       <p className="m tour-src">{at + 1} de {stops.length} · {source === 'run' ? 'desde las corridas' : 'lectura de ronin'}</p>
       <div className="tour-cov"><span>Explica <b>{p.covered} de {p.lines}</b> líneas de código cambiadas{missing > 0 && <> · <span className="bad">{missing} sin explicar</span></>}</span>
-        <span className="fprog-bar"><i style={{ width: `${pct(p.covered, p.lines)}%` }} /></span></div>
+        <span className="fprog-bar"><i style={{ width: `${pct(p.covered, p.lines)}%` }} /></span>
+        {convinced > 0 && <span className="m">Te convencen {convinced} de {parts} partes</span>}</div>
       <nav className="tour-steps" aria-label="Recorrido">
         <button className={`tour-step${at > 0 ? ' seen' : ''}`} aria-current={cur.file === -1 ? 'step' : undefined} onClick={() => go(0)}><span className="n">·</span><span className="t">De qué se trata</span></button>
         {p.files.map((f, i) => {
@@ -60,7 +63,7 @@ export function TourRail({ p, stops, at, go, mode, setMode, source }: { p: Prese
             </button>
             {here && <div className="tour-parts">
               <button className="tour-part" aria-current={cur.part === -1 ? 'true' : undefined} onClick={() => go(index(i, -1))}>Resumen del archivo</button>
-              {f.parts.map((x, k) => <button key={k} className="tour-part" aria-current={cur.part === k ? 'true' : undefined} onClick={() => go(index(i, k))}>{x.kind && <i className={`kdot k-${x.kind}`} title={KIND_NAME[x.kind]} />}{x.name}</button>)}
+              {f.parts.map((x, k) => <button key={k} className="tour-part" aria-current={cur.part === k ? 'true' : undefined} onClick={() => go(index(i, k))}>{x.kind && <i className={`kdot k-${x.kind}`} title={KIND_NAME[x.kind]} />}{x.name}{reviewed.has(`${f.path}#${k}`) && <span className="tour-ck" title="Te convence">✓</span>}</button>)}
             </div>}
           </div>;
         })}
@@ -70,7 +73,22 @@ export function TourRail({ p, stops, at, go, mode, setMode, source }: { p: Prese
 }
 
 // What ronin says at a stop: in the balloon, or in the Panel's column.
-export function StopTalk({ p, stops, at, repo, balloon, prev, next }: { p: Presentation; stops: Stop[]; at: number; repo: string; balloon: boolean; prev(): void; next(): void }) {
+// What a part's balloon can do (#479): its questions, asking one, taking one
+// to the person's review, and "Me convence".
+export interface PartQa {
+  open: boolean;
+  toggle(): void;
+  asked: AskedQuestion[];
+  reviewed: boolean;
+  setReviewed(on: boolean): void;
+  // Asking needs the actions permission; commenting, a presentation of the PR's head.
+  canAsk: boolean;
+  canComment: string | null;
+  ask(question: string): Promise<boolean>;
+  comment(question: string, answer: string): Promise<void>;
+}
+
+export function StopTalk({ p, stops, at, repo, balloon, prev, next, qa }: { p: Presentation; stops: Stop[]; at: number; repo: string; balloon: boolean; prev(): void; next(): void; qa?: PartQa }) {
   const s = stops[at];
   const file = s.file >= 0 ? p.files[s.file] : null;
   const part = file && s.part >= 0 ? file.parts[s.part] : null;
@@ -88,10 +106,59 @@ export function StopTalk({ p, stops, at, repo, balloon, prev, next }: { p: Prese
     <h3 className={part && !part.kind ? 'small' : ''}>{title}</h3>
     {where && <div className="tour-where mono">{where}</div>}
     <div className="tour-body">{body}</div>
+    {part && qa && <div className="tour-acts">
+      <button className="tour-qt" aria-expanded={qa.open} onClick={qa.toggle}>{qa.open ? 'Ocultar preguntas' : 'Preguntar'}{!qa.open && (part.questions?.length ?? 0) + qa.asked.length > 0 && <span className="rn">{(part.questions?.length ?? 0) + qa.asked.length}</span>}</button>
+      <button className={`tour-ok${qa.reviewed ? ' on' : ''}`} aria-pressed={qa.reviewed} title="Marcar la parte como revisada: solo la ves vos" onClick={() => qa.setReviewed(!qa.reviewed)}>{qa.reviewed ? '✓ Me convence' : 'Me convence'}</button>
+    </div>}
+    {part && qa?.open && <Questions key={at} suggested={part.questions ?? []} qa={qa} repo={repo} />}
     <div className="tour-nav">
       <button className="btn-s" disabled={at === 0} onClick={prev} aria-label="Anterior">←</button>
       <button className="btn-s primary" onClick={next} aria-label={last ? 'Terminar' : 'Siguiente'}>{last ? 'Terminar' : '→'}</button>
       <span className="m tour-keys"><kbd>←</kbd> <kbd>→</kbd> · <kbd>Esc</kbd></span>
     </div>
   </>;
+}
+
+// A part's questions: the ones ronin suggested with their answers, the ones
+// people asked and how ronin answered, and a box to ask one.
+function Questions({ suggested, qa, repo }: { suggested: Array<{ question: string; answer: string }>; qa: PartQa; repo: string }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const comment = async (id: string, question: string, answer: string) => {
+    setBusy(id);
+    try {
+      await qa.comment(question, answer);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const send = async () => {
+    if (!text.trim() || busy) return;
+    setBusy('ask');
+    try {
+      if (await qa.ask(text.trim())) setText('');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const toReview = (id: string, question: string, answer: string) => (
+    <button className="tour-cm" disabled={Boolean(qa.canComment) || busy === id} title={qa.canComment ?? 'Suma la pregunta y la respuesta a tu revisión, en estas líneas'} onClick={() => void comment(id, question, answer)}>{busy === id ? 'Sumando…' : 'Comentar en estas líneas'}</button>
+  );
+  return (
+    <div className="tour-qs">
+      <div className="tour-ql">{suggested.map((x, i) => <details key={`s${i}`} className="tour-q"><summary>{x.question}</summary><Md text={x.answer} repo={repo} />{toReview(`s${i}`, x.question, x.answer)}</details>)}
+      {qa.asked.map((x) => <div key={x.id} className="tour-q asked">
+        <p className="tour-qq"><b>{x.askedBy}:</b> {x.question}</p>
+        {x.status === 'answered' && x.answer ? <><Md text={x.answer} repo={repo} />{toReview(x.id, x.question, x.answer)}</>
+          : x.status === 'pending' ? <p className="m tour-qwait"><span className="dot live" aria-hidden="true" />ronin está respondiendo…</p>
+            : <p className="bad">No se pudo responder{x.error ? `: ${x.error}` : ''}.</p>}
+      </div>)}</div>
+      {qa.canAsk
+        ? <form className="tour-ask" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <input aria-label="Tu pregunta sobre esta parte" placeholder="Preguntale algo a ronin sobre estas líneas…" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          <button className="btn-s" type="submit" disabled={!text.trim() || busy === 'ask'}>{busy === 'ask' ? 'Preguntando…' : 'Preguntar'}</button>
+        </form>
+        : <p className="m tour-noask">Preguntar necesita el permiso de acciones en el repo.</p>}
+    </div>
+  );
 }

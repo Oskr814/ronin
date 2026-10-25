@@ -12,8 +12,8 @@ import { diffRows, DiffTable, FileThread, type Composing, type FilesCtx } from '
 import { filesKey, rereadFiles, takeJump, type FilesRead } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
-import { lineKey, litLines, making, stopsOf, uncoveredLines, useAskPresentation, usePresentation, type Presentation, type Stop } from './presentation.js';
-import { PresentButton, StopTalk, TourBanner, TourRail, type TourMode } from './Present.js';
+import { lineKey, litLines, making, partId, questionComment, stopsOf, uncoveredLines, useAskPresentation, usePartActions, usePresentation, type Presentation, type Stop } from './presentation.js';
+import { PresentButton, StopTalk, TourBanner, TourRail, type PartQa, type TourMode } from './Present.js';
 
 // Comments on their way (#368), numbered for their stand-in ids.
 let sendingCount = 0;
@@ -69,6 +69,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const [asking, setAsking] = useState(false);
   const pq = usePresentation(key, true);
   const askPresentation = useAskPresentation(key);
+  const partActions = usePartActions(key, pq.data?.presentation?.headSha);
+  // The stop whose questions are open, if any.
+  const [qAt, setQAt] = useViewState<number | null>(`files:${key}:tour-q`, null);
   const balloonRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
   const tourAt = useRef<number | null>(null);
@@ -153,6 +156,10 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     if (scroller && scroller.scrollHeight > scroller.clientHeight) scroller.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientHeight * 0.22), behavior: smooth });
     else target.scrollIntoView({ block: 'center', behavior: smooth });
   });
+  // Its questions opened: the whole balloon in view.
+  useEffect(() => {
+    if (qAt !== null && qAt === tour.at) balloonRef.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [qAt]);
   useEffect(() => {
     if (!presenting) return;
     const again = () => redraw();
@@ -463,7 +470,41 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     if (at && at !== shown) setCur(at);
   };
   const canAsk = canDo(v.item.repo, 'acciones');
-  const talk = presenting && <StopTalk p={pres!} stops={stops} at={at} repo={v.item.repo} balloon={tourMode === 'bubble'} prev={() => keys.current?.step(-1)} next={() => keys.current?.step(1)} />;
+  // A part's questions and "Me convence" (#479).
+  const reviewed = new Set(pq.data?.reviewed ?? []);
+  const curPart = stop && stop.part >= 0 ? { path: tourPath!, part: stop.part, lines: pres!.files[stop.file].parts[stop.part] } : null;
+  const qa: PartQa | undefined = curPart ? {
+    open: qAt === at,
+    toggle: () => setQAt(qAt === at ? null : at),
+    asked: (pq.data?.questions ?? []).filter((x) => x.path === curPart.path && x.part === curPart.part),
+    reviewed: reviewed.has(partId(curPart.path, curPart.part)),
+    setReviewed: (on) => void partActions.setReviewed(curPart.path, curPart.part, on).catch((e) => {
+      if (!failed(e)) shell.toast(`No se pudo marcar la parte: ${(e as Error).message}`);
+    }),
+    canAsk,
+    canComment: stale ? 'La presentación es de una versión anterior: sus líneas pueden no coincidir con el PR' : !canAsk ? 'Comentar necesita el permiso de acciones en el repo' : null,
+    async ask(question) {
+      try {
+        await partActions.ask(curPart.path, curPart.part, question);
+        return true;
+      } catch (e) {
+        if (!failed(e)) shell.toast(`No se pudo preguntar: ${(e as Error).message}`);
+        return false;
+      }
+    },
+    // Into the person's review (started if needed), on the part's lines.
+    async comment(question, answer) {
+      const { from, to, old } = curPart.lines;
+      try {
+        await action({ action: 'comment', path: curPart.path, commitId: data.headSha, subject: 'line', side: old ? 'LEFT' : 'RIGHT', line: to, ...(from !== to ? { startLine: from } : {}), text: questionComment(question, answer), review: true });
+        shell.toast(review0 ? 'Sumado a tu revisión.' : `Empezaste una revisión: nadie la ve hasta que la mandes${v.decidable ? ' con Ajustar' : ''}.`);
+        void rereadFiles(qc, shell, key);
+      } catch (e) {
+        if (!failed(e)) shell.toast(`No se pudo comentar: ${(e as Error).message}`);
+      }
+    },
+  } : undefined;
+  const talk = presenting && <StopTalk p={pres!} stops={stops} at={at} repo={v.item.repo} balloon={tourMode === 'bubble'} prev={() => keys.current?.step(-1)} next={() => keys.current?.step(1)} qa={qa} />;
   // The current part's lines lit and the rest of its file dimmed; what no part explains, marked.
   const tourOf = (f: PrFile) => {
     if (!presenting) return undefined;
@@ -473,7 +514,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
   return (
     <div className={`doc files${tree ? ' tree' : ''}${presenting ? ` presenting tour-${tourMode}` : ''}`} id="doc" data-key={`${key}:files`}>
-      {presenting ? <TourRail p={pres!} stops={stops} at={at} go={goStop} mode={tourMode} setMode={setTourMode} source={prow!.source} /> : <div className="ftree"><div className="ftop"><input type="search" id="fq" placeholder="Filtrar archivos" value={filter} aria-label="Filtrar archivos" onChange={(e) => setFilter(e.target.value)} /><button className="btn-s ftreex" onClick={() => setTree(!tree)}>Cerrar</button></div>
+      {presenting ? <TourRail p={pres!} stops={stops} at={at} go={goStop} mode={tourMode} setMode={setTourMode} source={prow!.source} reviewed={reviewed} /> : <div className="ftree"><div className="ftop"><input type="search" id="fq" placeholder="Filtrar archivos" value={filter} aria-label="Filtrar archivos" onChange={(e) => setFilter(e.target.value)} /><button className="btn-s ftreex" onClick={() => setTree(!tree)}>Cerrar</button></div>
         <div className="fseen"><span className="fprog-bar"><i style={{ width: `${(seenCount / files.length) * 100}%` }} /></span>{seenCount} de {files.length} vistos</div>
         <div className="frows" id="ftrows">{rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}</div></div>}
       <div className="fdiffs" id="fdiffs" onScroll={onScroll}>

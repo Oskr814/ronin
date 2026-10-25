@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import type { Part, PresentedFile, Presentation } from '@domains/presentations/parts.js';
 import type { PresentationRow } from '@domains/presentations/store.js';
+import type { AskedQuestion } from '@domains/presentations/questions.js';
 import { itemParam } from '../model.js';
 import { hunksOf, type PrFile } from './diff.js';
 
@@ -9,7 +10,7 @@ import { hunksOf, type PrFile } from './diff.js';
 // PR's summary, then file by file in the walk's order, each file's summary
 // and then every one of its parts.
 
-export type { Part, PresentedFile, Presentation, PresentationRow };
+export type { AskedQuestion, Part, PresentedFile, Presentation, PresentationRow };
 
 export const presentationKey = (key: string) => ['item-presentation', key];
 
@@ -20,6 +21,9 @@ const MAKING_MS = 5_000;
 export interface PresentationRead {
   headSha: string;
   presentation: PresentationRow | null;
+  // What's been asked about its parts, and the parts this person found convincing ("path#part").
+  questions: AskedQuestion[];
+  reviewed: string[];
 }
 
 export function usePresentation(key: string, shown: boolean) {
@@ -28,7 +32,7 @@ export function usePresentation(key: string, shown: boolean) {
     queryFn: () => ok(client.api.items[':id'].files.presentation.$get({ param: itemParam(key) })) as Promise<PresentationRead>,
     enabled: shown,
     staleTime: 30_000,
-    refetchInterval: (q) => (making(q.state.data?.presentation) ? MAKING_MS : false),
+    refetchInterval: (q) => (making(q.state.data?.presentation) || q.state.data?.questions?.some((x) => x.status === 'pending') ? MAKING_MS : false),
   });
 }
 
@@ -42,6 +46,42 @@ export function useAskPresentation(key: string) {
     qc.setQueryData<PresentationRead>(presentationKey(key), (old) => old && { ...old, presentation });
     return presentation;
   };
+}
+
+// A part as the server names it: its file and its place among the file's parts.
+export const partId = (path: string, part: number) => `${path}#${part}`;
+
+// Asking about a part, and "Me convence" on it, for the presentation shown.
+export function usePartActions(key: string, headSha: string | undefined) {
+  const qc = useQueryClient();
+  const param = itemParam(key);
+  const change = (fn: (old: PresentationRead) => PresentationRead) => qc.setQueryData<PresentationRead>(presentationKey(key), (old) => old && fn(old));
+  return {
+    async ask(path: string, part: number, question: string) {
+      const { question: asked } = await ok(client.api.items[':id'].files.presentation.questions.$post({ param, json: { headSha, path, part, question } })) as { question: AskedQuestion };
+      change((old) => ({ ...old, questions: [...(old.questions ?? []), asked] }));
+    },
+    // Shown at once, and back if the server says no.
+    async setReviewed(path: string, part: number, on: boolean) {
+      const id = partId(path, part);
+      const before = qc.getQueryData<PresentationRead>(presentationKey(key))?.reviewed ?? [];
+      change((old) => ({ ...old, reviewed: on ? [...before.filter((x) => x !== id), id] : before.filter((x) => x !== id) }));
+      try {
+        const { reviewed } = await ok(client.api.items[':id'].files.presentation.reviewed.$post({ param, json: { headSha, path, part, on } })) as { reviewed: string[] };
+        change((old) => ({ ...old, reviewed }));
+      } catch (e) {
+        change((old) => ({ ...old, reviewed: before }));
+        throw e;
+      }
+    },
+  };
+}
+
+// A question and ronin's answer as a comment of the person's review: the
+// answer quoted, and nobody pinged again by it.
+export function questionComment(question: string, answer: string): string {
+  const quiet = (s: string) => s.replace(/(^|[^\w`])@([A-Za-z0-9][\w-]*)/g, '$1`@$2`');
+  return `${quiet(question.trim())}\n\n${quiet(answer.trim()).split('\n').map((l) => `> ${l}`).join('\n')}\n> — ronin, en la presentación del PR`;
 }
 
 // A stop of the walk: the PR's summary (file -1), a file's (part -1), or one of its parts.

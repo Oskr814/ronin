@@ -806,7 +806,7 @@ table.fdiff tr.sel td, table.fdiff td.sel { box-shadow: inset 0 0 0 9999px color
 .tour-banner.src-run { border-left: 3px solid var(--ok); }
 .tour-banner.src-reading { border-left: 3px solid var(--run); }
 .tour-banner .btn-s { margin-left: auto; }
-.presenting .fcards { position: relative; }
+.presenting .fcards { position: relative; padding-bottom: 50vh; }
 .presenting .fcard.off { opacity: var(--dim); }
 .presenting .fcard.off:hover { opacity: 1; }
 .presenting .fcard > header .tour-miss { flex: none; font-size: 11.5px; color: var(--crit); }
@@ -840,6 +840,31 @@ table.fdiff tr.uncov td.n:first-child { box-shadow: inset 3px 0 0 var(--crit); }
 .tour-nav { display: flex; align-items: center; gap: 6px; padding-top: 9px; border-top: 1.5px dashed var(--rule); }
 .tour-nav .tour-keys { margin-left: auto; font-size: 11.5px; }
 @media (prefers-reduced-motion: reduce) { .balloon { transition: none; } }
+.tour-acts { display: flex; gap: 4px; margin: -2px 0 0 -6px; }
+.tour-acts .tour-qt, .tour-acts .tour-ok { font-size: 12px; font-weight: 600; color: var(--run); padding: 3px 6px; border-radius: 6px; }
+.tour-acts .tour-qt:hover, .tour-acts .tour-ok:hover { background: var(--hover); }
+.tour-acts .tour-qt .rn { margin-left: 5px; font: 500 10.5px "JetBrains Mono", monospace; color: var(--muted); }
+.tour-acts .tour-ok { color: var(--muted); }
+.tour-acts .tour-ok.on { color: var(--ok); }
+.tour-qs { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--rule); border-radius: 12px; background: var(--panel); }
+.tour-ql { display: grid; gap: 8px; max-height: 210px; overflow: auto; }
+.tour-ql:empty { display: none; }
+.tour-q { font-size: 13px; color: var(--ink-2); }
+.tour-q + .tour-q { padding-top: 8px; border-top: 1px solid var(--rule); }
+.tour-q > summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.tour-q .md { margin: 6px 0 4px; font-size: 13px; line-height: 1.55; }
+.tour-q .md p { margin: 0 0 6px; }
+.tour-qq { margin: 0; color: var(--ink); }
+.tour-qwait { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; }
+.tour-qwait .dot.live { margin-top: 0; }
+.tour-q .bad { margin: 6px 0 0; color: var(--crit); font-size: 12.5px; }
+.tour-cm { font-size: 12px; color: var(--run); }
+.tour-cm:hover:not(:disabled) { text-decoration: underline; }
+.tour-cm:disabled { color: var(--faint); cursor: default; }
+.tour-ask { display: flex; gap: 6px; }
+.tour-ask input { flex: 1; min-width: 0; background: var(--raise); border: 1px solid var(--rule); border-radius: 6px; color: var(--ink); font: inherit; font-size: 12.5px; padding: 5px 8px; }
+.tour-noask { margin: 0; font-size: 12px; }
+.tour-part .tour-ck { margin-left: auto; color: var(--ok); font-size: 11.5px; }
 @media (max-width: 1180px) {
   .shell { grid-template-columns: 260px minmax(0, 1fr); }
   .ctx { display: none; }

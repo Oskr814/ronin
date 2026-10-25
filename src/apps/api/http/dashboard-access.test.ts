@@ -109,6 +109,8 @@ describe('a session that sees only some repos', () => {
     expect((await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/files/content?path=a.ts`)).status).toBe(404);
     expect((await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/files/presentation`)).status).toBe(404);
     expect((await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/files/presentation`, 'POST', {})).status).toBe(404);
+    expect((await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/files/presentation/questions`, 'POST', { headSha: 'abc1234', path: 'a.ts', part: 0, question: '¿Por qué?' })).status).toBe(404);
+    expect((await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/files/presentation/reviewed`, 'POST', { headSha: 'abc1234', path: 'a.ts', part: 0, on: true })).status).toBe(404);
   });
 
   it('still finds what is of its repos', async () => {
@@ -116,7 +118,7 @@ describe('a session that sees only some repos', () => {
     expect((await call('/api/runs/r-sc')).status).toBe(200);
     expect((await call(`/api/items/${encodeURIComponent(`${SC}#2`)}/files`)).body).toMatchObject({ pr: 2, files: [{ path: 'a.ts' }] });
     expect((await call(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/content?path=a.ts`)).body).toEqual({ sha: 'h', text: 'a\n' });
-    expect((await call(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/presentation`)).body).toEqual({ headSha: 'h', presentation: null });
+    expect((await call(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/presentation`)).body).toEqual({ headSha: 'h', presentation: null, questions: [], reviewed: [] });
   });
 
   it("sees the portal's requests of its repos only (#132)", async () => {
@@ -242,6 +244,7 @@ describe('a session that sees only some repos', () => {
     await refused(`/api/repos/${SC}/issues`, { title: 'x', body: 'y', after: 'none' });
     await refused(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/actions`, { action: 'comment', path: 'a.ts', body: 'x' });
     await refused(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/presentation`, {});
+    await refused(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/presentation/questions`, { headSha: 'abc1234', path: 'a.ts', part: 0, question: '¿Por qué?' });
     expect(await refused('/api/meetings', { repo: SC, text: 'notas de la reunión' })).toMatch(/subir notas/);
     const { createRequest } = await import('@domains/portal/requests.js');
     const asked = (await createRequest({ userId: 'u', repo: SC, app: 'web', text: 'x', images: [] })).number;
