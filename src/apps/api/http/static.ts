@@ -52,7 +52,11 @@ export function withVersions(html: string, root: string): string {
 
 // A file under root, or the app's index.html for an app route (a path with
 // no extension: /<owner>/<repo>/issues/<n>, /contrasena); anything else is a 404, and nothing
-// outside root is ever served.
+// outside root is ever served. A release's tag in the path isn't an extension:
+// /novedades/<owner>/<repo>/v1.13.119 ends in ".119" (#462) — a file's
+// extension starts with a letter.
+const fileExtension = (path: string) => /^\.[a-z]/i.test(extname(path));
+
 export function serveStatic(path: string, res: ServerResponse, root: string): void {
   let file: string;
   try {
@@ -66,7 +70,7 @@ export function serveStatic(path: string, res: ServerResponse, root: string): vo
     return;
   }
   if (!existsSync(file) || !statSync(file).isFile()) {
-    if (extname(path)) {
+    if (fileExtension(path)) {
       res.writeHead(404).end();
       return;
     }
