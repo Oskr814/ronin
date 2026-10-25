@@ -18,6 +18,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Destrabar** | Volver a `ronin:in-progress`, con tu respuesta si hace falta | Un issue con `ronin:blocked`, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |
 | **Resolver conflictos** | `/resolve-conflicts` | Un PR abierto. Destacada si tiene conflictos con su base. |
 | **Relanzar los checks fallidos** | *Re-run failed jobs* en GitHub | Un PR abierto con algún check fallido. GitHub vuelve a correr, a tu nombre, solo los jobs de Actions que fallaron en el último commit, sin tocar el código: para cuando el CI falló por algo de afuera, como los minutos de Actions. No comenta nada. |
+| **Pedir la review interna** | No hay | Un PR de ronin cuya review interna no corrió en el último commit. Destacada. ronin la corre en cuanto retoma el issue. |
 | **Levantar o actualizar la preview** | `/preview [app] [qué preparar]` | Un PR abierto. Lleva un texto opcional. *Actualizar* la levanta de cero. Si el repo tiene varias apps, se elige una: viene marcada la que está arriba, o la única que cambia el PR. |
 | **Bajar la preview** | `/preview stop` | Hay una preview arriba. |
 | **Activar o desactivar el auto-merge** | `/auto-merge`, `/auto-merge off` | Según si el PR tiene `ronin:auto-merge`. |

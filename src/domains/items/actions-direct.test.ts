@@ -14,6 +14,8 @@ const launchConflictsWorker = vi.fn();
 const setAutoMerge = vi.fn();
 vi.mock('../commands/index.js', () => ({ launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args), setAutoMerge: (...args: unknown[]) => setAutoMerge(...args) }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
+const clearInternalReviewFailure = vi.fn(async () => {});
+vi.mock('@platform/state/local-state.js', () => ({ clearInternalReviewFailure: (...args: unknown[]) => clearInternalReviewFailure(...(args as [])) }));
 
 const { listActions, runAction } = await import('./actions.js');
 
@@ -71,6 +73,16 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     const on = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn());
     expect(setAutoMerge).toHaveBeenCalledWith(849, 'on');
     expect(on.command).toMatchObject({ kind: 'auto-merge-on', status: 'done', messages: [expect.objectContaining({ text: '🔀 Auto-merge activado.' })] });
+  });
+
+  it('asks for the internal review again: due again on its head, and the issue woken (#491)', async () => {
+    const wake = vi.fn(async () => {});
+
+    const asked = await runAction(ENTRY, { kind: 'pr', number: 849, issue: 844 }, gh(), { ...DETAIL, internalReviewFailed: true }, SESSION, 'internal-review', undefined, vi.fn(), [], undefined, undefined, undefined, wake);
+
+    expect(clearInternalReviewFailure).toHaveBeenCalledWith(849);
+    expect(asked.command).toMatchObject({ kind: 'internal-review', status: 'done' });
+    expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-844', 'pr-849'], ['issues']);
   });
 
   it('unblocks an issue with the answer kept for the agent, and asks for a spike waking the issue commands', async () => {

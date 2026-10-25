@@ -534,12 +534,14 @@ export interface OpenPr {
   reviewDecision: PullRequestStatus['reviewDecision'];
   checks: Array<{ name: string; outcome: 'passed' | 'pending' | 'failed' }>;
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  // Its head commit: what the internal review ran on, or failed on (#491).
+  headRefOid?: string;
 }
 
 // Every open PR — ronin's and everyone else's — with its checks one by one.
 export async function listOpenPrsWithChecks(): Promise<OpenPr[]> {
-  const stdout = await gh(['pr', 'list', '--state', 'open', '--limit', String(PR_LIST_LIMIT), '--json', 'number,title,url,author,isDraft,headRefName,baseRefName,reviewDecision,statusCheckRollup,mergeable']);
-  type Raw = { number: number; title: string; url: string; author: { login: string } | null; isDraft: boolean; headRefName: string; baseRefName: string; reviewDecision: PullRequestStatus['reviewDecision'] | null; statusCheckRollup: Array<RollupEntry & { name?: string }>; mergeable?: OpenPr['mergeable'] };
+  const stdout = await gh(['pr', 'list', '--state', 'open', '--limit', String(PR_LIST_LIMIT), '--json', 'number,title,url,author,isDraft,headRefName,headRefOid,baseRefName,reviewDecision,statusCheckRollup,mergeable']);
+  type Raw = { number: number; title: string; url: string; author: { login: string } | null; isDraft: boolean; headRefName: string; headRefOid?: string; baseRefName: string; reviewDecision: PullRequestStatus['reviewDecision'] | null; statusCheckRollup: Array<RollupEntry & { name?: string }>; mergeable?: OpenPr['mergeable'] };
   return (JSON.parse(stdout) as Raw[]).map((pr) => ({
     number: pr.number,
     title: pr.title,
@@ -551,6 +553,7 @@ export async function listOpenPrsWithChecks(): Promise<OpenPr[]> {
     reviewDecision: pr.reviewDecision ?? '',
     checks: (pr.statusCheckRollup ?? []).map((c) => ({ name: c.name ?? c.context ?? '?', outcome: checkOutcome(c) })),
     ...(pr.mergeable ? { mergeable: pr.mergeable } : {}),
+    ...(pr.headRefOid ? { headRefOid: pr.headRefOid } : {}),
   }));
 }
 

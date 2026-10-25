@@ -184,6 +184,12 @@ describe('an item’s page', () => {
     expect(document.getElementById('dlg-text')).not.toBeNull();
   });
 
+  it('says when ronin\'s internal review did not run on the PR (#491)', () => {
+    const { container } = show({ detail: { ...person, internalReviewFailed: true }, doc: 'pr' });
+
+    expect(container.querySelector('.head .state')?.textContent).toContain('la review interna no corrió');
+  });
+
   it('asks for an action from the menu: M, its number, the text and the app', async () => {
     show({ detail: { ...person, actions }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });

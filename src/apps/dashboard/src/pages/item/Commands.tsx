@@ -29,6 +29,7 @@ const NAME: Record<string, (c: ItemCommand) => string> = {
   spec: (c) => `Spec${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para #${c.number}`,
   explore: (c) => `Exploración${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} con el foco de #${c.number}`,
   answer: (c) => `Respuestas a sus preguntas en #${c.number}`,
+  'internal-review': (c) => `La review interna de #${c.number}`,
 };
 const STATE: Record<string, [string, string]> = {
   queued: ['open', 'en cola'],

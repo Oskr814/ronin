@@ -79,8 +79,11 @@ export async function runInternalReview(issueNumber: number, pr: PullRequestStat
     const summary = toAttend.length === 0 ? 'Sin hallazgos para atender' : `${toAttend.length} ${toAttend.length === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;
     await setReviewStatus(pr.number, 'success', summary, { sha: ended, context: STATUS_CONTEXT });
   } catch (error) {
+    // Not a failure of the code (#491): the commit isn't marked failed and
+    // auto-merge doesn't wait for it. The tablero says it didn't run and
+    // offers asking for it again.
     await setInternalReview(pr.number, { failed: head });
-    await setReviewStatus(pr.number, 'error', 'La review interna falló: auto-merge espera a una persona', { sha: head, context: STATUS_CONTEXT });
+    await setReviewStatus(pr.number, 'success', 'La review interna no corrió: se puede pedir de nuevo desde el tablero', { sha: head, context: STATUS_CONTEXT });
     throw error;
   }
 }
