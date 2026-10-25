@@ -125,6 +125,23 @@ describe('Archivos', () => {
     await waitFor(() => expect(document.getElementById('fcbox')).toBeNull());
   });
 
+  it('asks ronin for a change on a range of lines, straight to it (#491)', async () => {
+    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
+    const shell = show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
+    await screen.findByText('0 de 2 vistos');
+    const added = document.querySelectorAll('.fcard')[0].querySelectorAll('tr.ln.add td.fl');
+
+    fireEvent.click(added[0]);
+    fireEvent.click(added[1], { shiftKey: true });
+    fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Que c sea 5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pedírselo a ronin' }));
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/decision', { decision: 'adjust-line', text: 'Que c sea 5', path: 'web/src/Lista.tsx', subject: 'line', side: 'RIGHT', line: 3, startLine: 2 }]);
+    await waitFor(() => expect(document.getElementById('fcbox')).toBeNull());
+    expect(shell.toast).toHaveBeenCalled();
+  });
+
   it('starts a review on the whole file with Ctrl+Enter', async () => {
     const shell = show(person());
     await screen.findByText('0 de 2 vistos');

@@ -280,7 +280,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       return c.json({ url }, 200);
     })
 
-    // { decision: approve | adjust | close | answer, text?, closeIssue? }
+    // { decision: approve | adjust | adjust-line | close | answer, text?, closeIssue?, path?, subject?, side?, line?, startLine? }
     .post('/:id/decision', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
       const given = c.req.valid('json');
       const id = c.req.param('id');
