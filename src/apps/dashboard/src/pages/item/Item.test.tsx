@@ -277,6 +277,20 @@ describe('an item’s page', () => {
     expect([...container.querySelectorAll('.livecard li')].map((li) => li.textContent)).toEqual(['Leyó total.ts', 'Corrió pnpm test']);
   });
 
+  it("leaves out of the activity line the run of a request that ended and still shows below it (#446)", () => {
+    const done = { runId: 'r1', repo: 'acme/tienda', taskType: 'prepare-preview-data', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', endedAt: '2026-10-21T14:51:00Z', state: 'ok' as const, steps: 3 };
+    const before = { ...done, runId: 'r0', taskType: 'internal-review', startedAt: '2026-10-21T14:00:00Z', endedAt: '2026-10-21T14:05:00Z' };
+    const shown = itemRead({ runs: [done, before] });
+    const command = { id: '7', repo: 'acme/tienda', number: 42, kind: 'preview', args: {}, requestedBy: 'ana-dev', status: 'done', messages: [{ text: '✅ Preview lista', createdAt: new Date().toISOString() }], runId: 'r1', error: null, createdAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: new Date().toISOString() };
+
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [command]]] });
+
+    expect(container.querySelectorAll('.act-line .latest')).toHaveLength(1);
+    expect(container.querySelector('.act-line .latest')?.textContent).not.toMatch(/Preview/i);
+    expect(container.querySelectorAll('.act-line .pill')).toHaveLength(0);
+    expect(container.querySelector('.cmd .cmd-top')?.textContent).toContain('listo');
+  });
+
   it('shows the run of something asked from the tablero only under its request, which opens its transcript (#446)', () => {
     vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
     const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'review-request', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };

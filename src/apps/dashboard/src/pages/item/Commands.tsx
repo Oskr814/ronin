@@ -57,11 +57,16 @@ export function showCommand(id: string, command: ItemCommand | undefined): void 
   void loadRuns(id);
 }
 
+// The rows shown: the ones going on, and the last few that ended in the last day.
+export const shownCommands = (list: ItemCommand[], now = Date.now()) => latestOfEach(list)
+  .filter((c, i) => c.status === 'queued' || c.status === 'running' || (i < SHOWN && now - Date.parse(c.finishedAt ?? c.createdAt) < RECENT_MS))
+  .slice(0, SHOWN);
+
 export function Commands({ v }: { v: ItemView }) {
   const id = v.item.id;
   // Kept with the item's runs (shell/state.ts readRuns); here only to follow them.
   const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
-  const commands = latestOfEach(data ?? []).filter((c, i) => c.status === 'queued' || c.status === 'running' || (i < SHOWN && Date.now() - Date.parse(c.finishedAt ?? c.createdAt) < RECENT_MS)).slice(0, SHOWN);
+  const commands = shownCommands(data ?? []);
   if (!commands.length) return null;
   return <div className="cmds" aria-label="Pedidos a ronin">{commands.map((c, i) => <Row key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />)}</div>;
 }
