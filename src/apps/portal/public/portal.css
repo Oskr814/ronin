@@ -65,35 +65,37 @@ a { color: inherit; }
 .nav-n { margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 99px; background: var(--hanko); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .nav-l:hover { background: var(--hover); }
 .nav-l[aria-current="page"] { background: var(--raise); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
-.up-tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); margin-left: 8px; vertical-align: 2px; letter-spacing: 0; }
-/* Novedades, in the old changelog's format (#462). Its h3 and p rules go
+/* Novedades (#462): one list of changes, by day. Its h4 and p rules go
    under .up-in: .content h3 and .content p would beat them otherwise. */
 .up-in { max-width: 680px; gap: 0; }
-.up-in .up-lead { color: var(--muted); margin: 0 0 8px; }
-.up-in .up-lead.big { font-size: 16px; line-height: 1.6; margin: 12px 0 0; }
-.up-feed { margin-top: 12px; }
-.up-entry { display: block; width: 100%; text-align: left; padding: 24px 0; border-bottom: 1px solid var(--rule); color: inherit; }
-.up-entry:last-child { border-bottom: 0; }
-.up-entry:hover .up-title { text-decoration: underline; text-underline-offset: 3px; }
-.up-date { font-size: 13px; color: var(--muted); }
-.up-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.up-badge { font-size: 11.5px; font-weight: 700; color: #fff; padding: 2px 8px; border-radius: 4px; }
-.up-ver { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; margin-left: 2px; }
-.up-title { margin: 8px 0 0; font-size: 19px; line-height: 1.35; }
-.up-in .up-desc { margin: 8px 0 0; color: var(--muted); line-height: 1.6; }
-.up-back { justify-self: start; text-align: left; color: var(--muted); font-size: 13.5px; padding: 0; margin-bottom: 18px; }
-.up-back:hover { color: var(--ink); }
-.up-h1 { margin: 8px 0 0; font-size: 26px; line-height: 1.3; }
-.up-section { margin-top: 28px; }
-.up-in .up-section h3 { margin: 0 0 14px; font-size: 15px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
-.up-changes { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--rule); display: grid; gap: 26px; }
-.up-changes li { position: relative; }
-.up-changes li::before { content: ""; position: absolute; left: -22.5px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
-.up-changes li.is-mine::before { background: var(--ok); }
-.up-change-t b { font-size: 15px; }
-.up-in .up-changes p { margin: 6px 0 0; color: var(--muted); line-height: 1.6; }
-.up-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.up-shot { position: relative; display: block; padding: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: zoom-in; aspect-ratio: 4 / 3; }
+.up-in .up-lead { color: var(--muted); margin: 0; }
+.up-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 18px 0 4px; }
+.up-chip { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--rule); color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.up-chip:hover { background: var(--hover); }
+.up-chip[aria-pressed="true"] { background: var(--raise); color: var(--ink); border-color: var(--ink-2); }
+.up-sw { width: 8px; height: 8px; border-radius: 2px; }
+.up-mine { margin-left: auto; }
+/* Stays at the top while its day scrolls by (.content pads 24px above). */
+.up-day { position: sticky; top: -24px; z-index: 1; background: var(--bg); padding: 22px 0 10px; display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--rule); }
+.up-day b { font-size: 15px; }
+.up-day span { font-size: 12.5px; color: var(--muted); }
+.up-since { display: flex; align-items: center; gap: 10px; color: var(--hanko); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin: 14px 0 0; }
+.up-since::before, .up-since::after { content: ""; height: 1px; flex: 1; background: var(--hanko); opacity: .45; }
+.up-ch { display: grid; gap: 6px; padding: 18px 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 56px; }
+.up-ch:has(+ .up-day), .up-ch:has(+ .up-end) { border-bottom: 0; }
+/* The release the email's link names. */
+.up-ch.lit { animation: up-lit 2.4s ease-out both; }
+/* Shadows of its color, to the sides, widen it past the text without moving the rules. */
+@keyframes up-lit { from, 40% { background: var(--run-bg); box-shadow: -12px 0 var(--run-bg), 12px 0 var(--run-bg); } to { background: transparent; box-shadow: -12px 0 transparent, 12px 0 transparent; } }
+.up-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.up-badge { font-size: 11.5px; font-weight: 700; color: #fff; padding: 2px 8px; border-radius: 4px; border: 1px solid transparent; line-height: 1.4; }
+.up-fix { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 4px; border: 1px solid currentColor; line-height: 1.4; color: var(--warn); }
+.up-tag { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); line-height: 1.4; border: 1px solid transparent; }
+.up-in .up-ch h4 { margin: 0; font-size: 15.5px; line-height: 1.35; text-wrap: balance; }
+.up-in .up-ch p { margin: 0; color: var(--muted); line-height: 1.6; }
+.up-in .up-end { text-align: center; color: var(--faint); font-size: 13px; padding: 28px 0 0; }
+.up-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; max-width: 520px; }
+.up-shot { position: relative; display: block; padding: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: zoom-in; aspect-ratio: 4 / 3; max-width: 100%; }
 .up-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .up-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 12, 18, .55); color: #fff; font-size: 22px; font-weight: 700; }
 .side h3 { margin: 10px 16px 4px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }

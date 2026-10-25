@@ -5,7 +5,7 @@ import { Login, Password } from './pages/Gate.js';
 import { NewRequest } from './pages/NewRequest.js';
 import { RequestView } from './pages/RequestView.js';
 import { Side } from './components/Side.js';
-import { Updates, UpdateView } from './pages/Updates.js';
+import { Updates } from './pages/Updates.js';
 
 // The page's routes: / (a new request), /p/<n> (one), /contrasena#t=… (the
 // password from an emailed link). The token comes after the #, so it never
@@ -82,9 +82,9 @@ function Shell({ onOut }: { onOut: () => void }) {
 
   if (!me) return null;
   const n = /^\/p\/(\d+)$/.exec(path)?.[1];
-  // Novedades (#462): the list, or one update by its repo and tag.
-  const updates = path === '/novedades';
-  const update = /^\/novedades\/([^/]+\/[^/]+)\/([^/]+)$/.exec(path);
+  // Novedades (#462): the list, or the list on one release (the email's link).
+  const release = /^\/novedades\/([^/]+\/[^/]+)\/([^/]+)$/.exec(path);
+  const updates = path === '/novedades' || Boolean(release);
   const open = (to: string) => {
     setMenu(false);
     setFlash(null);
@@ -94,17 +94,15 @@ function Shell({ onOut }: { onOut: () => void }) {
   return (
     <>
       <div className={`app ${menu ? 'menu' : ''}`}>
-        <Side me={me} requests={requests} current={n ? Number(n) : null} onUpdates={() => open('/novedades')} inUpdates={updates || Boolean(update)} onNew={() => open('/')} onOpen={(r) => open(`/p/${r}`)} onOut={async () => {
+        <Side me={me} requests={requests} current={n ? Number(n) : null} onUpdates={() => open('/novedades')} inUpdates={updates} onNew={() => open('/')} onOpen={(r) => open(`/p/${r}`)} onOut={async () => {
           await ok(client.logout.$post()).catch(() => {});
           onOut();
         }} />
         {menu && <button className="side-scrim" aria-label="Cerrar el menú" onClick={() => setMenu(false)} />}
         <main className="main">
           {stale && <div className="stale" role="status">Hay una versión nueva del portal. <button className="btn" onClick={() => location.reload()}>Recargar</button></div>}
-          {update
-            ? <UpdateView key={path} repo={update[1]} tag={decodeURIComponent(update[2])} onMenu={() => setMenu(!menu)} onBack={() => open('/novedades')} onZoom={setZoom} />
-            : updates
-            ? <Updates onMenu={() => setMenu(!menu)} onOpen={open} />
+          {updates
+            ? <Updates key={path} release={release ? { repo: release[1], tag: decodeURIComponent(release[2]) } : undefined} onMenu={() => setMenu(!menu)} onZoom={setZoom} />
             : n
             ? <RequestView key={n} n={Number(n)} me={me} onMenu={() => setMenu(!menu)} onZoom={setZoom} onMissing={(why) => { setFlash(why); go('/', true); }} />
             : <NewRequest me={me} flash={flash} onMenu={() => setMenu(!menu)} onSent={(r) => go(`/p/${r}`)} />}

@@ -4,7 +4,7 @@ import { config } from '@platform/config/config.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
-const { unreadUpdates, updateFor, updatesFor } = await import('./view.js');
+const { canSeeRelease, changesFor, unreadUpdates } = await import('./view.js');
 const { saveUpdate } = await import('./store.js');
 const { addDeploy } = await import('../deploys/store.js');
 const { createRequest, updateRequest } = await import('../portal/requests.js');
@@ -23,7 +23,7 @@ beforeEach(async () => {
 });
 
 describe('what a person sees in Novedades (#462)', () => {
-  it('the live updates of their apps, whole, newest first: headline, badges, sections, screenshots, and what they asked for marked', async () => {
+  it('one list of the changes that went live, newest first: app, fix or not, screenshots, and what they asked for marked', async () => {
     const small = await createRequest({ userId: 'ana', repo: 'acme/app', app: 'backoffice', text: 'Filtrar por cliente', images: [] });
     await updateRequest(small.number, (r) => { r.pr = 3; });
     const big = await createRequest({ userId: 'ana', repo: 'acme/app', app: 'backoffice', text: 'Un tablero de ventas', images: [] });
@@ -36,35 +36,46 @@ describe('what a person sees in Novedades (#462)', () => {
       repo: 'acme/app', tag: 'v1.0.2', state: 'ready', attempts: 1, createdAt: '',
       title: 'Filtrar por cliente y un tablero de ventas', description: 'En Pedidos y en Inicio.',
       items: [
-        { title: 'Filtrar por cliente', text: 'En Pedidos.', app: 'backoffice', pr: 3, section: 'nuevo', images: ['1-1.png'] },
         { title: 'Corregir el total', text: 'Ya no suma dos veces.', app: 'tienda', pr: 6, section: 'correcciones' },
-        { title: 'El tablero de ventas', text: 'En Inicio.', app: 'backoffice', pr: 5, section: 'nuevo' },
+        { title: 'Filtrar por cliente', text: 'En Pedidos.', app: 'backoffice', pr: 3, section: 'nuevo', images: ['1-1.png'] },
+        { title: 'El tablero de ventas', text: 'En Inicio.', app: 'backoffice', pr: 5, section: 'otros' },
       ],
       prIssues: { 5: [40] },
     });
     for (const tag of ['v1.0.1', 'v1.0.3', 'v1.0.4']) await saveUpdate({ repo: 'acme/app', tag, state: 'ready', attempts: 1, createdAt: '', title: tag, items: [{ title: tag, text: 'x', app: 'backoffice', pr: null }], prIssues: {} });
-    const seen = await updatesFor(ana, [backoffice], [backoffice, tienda]);
-    expect(seen.map((u) => u.tag)).toEqual(['v1.0.2', 'v1.0.1']);
-    expect(seen[0]).toEqual({
-      repo: 'acme/app', tag: 'v1.0.2', at: '2026-10-22T10:00:00Z', written: true, mine: 2,
-      title: 'Filtrar por cliente y un tablero de ventas', description: 'En Pedidos y en Inicio.',
-      apps: [{ app: 'backoffice', name: 'Backoffice', color: '#7c3aed' }, { app: 'tienda', name: 'Shopping Cart', color: '#2563eb' }],
-      sections: [
-        { section: 'nuevo', items: [
-          { title: 'Filtrar por cliente', text: 'En Pedidos.', app: 'backoffice', mine: true, images: ['/api/portal/updates/acme/app/v1.0.2/images/1-1.png'] },
-          { title: 'El tablero de ventas', text: 'En Inicio.', app: 'backoffice', mine: true, images: [] },
-        ] },
-        // Whole: an app they can't see is there too, with its badge.
-        { section: 'correcciones', items: [{ title: 'Corregir el total', text: 'Ya no suma dos veces.', app: 'tienda', mine: false, images: [] }] },
-      ],
-    });
-    // An entry from before the old changelog's format: its first item and its summaries.
-    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'ready', attempts: 1, createdAt: '', summaries: { backoffice: 'Algo nuevo.' }, items: [{ title: 'Un cambio', text: 'x', app: 'backoffice', pr: null }], prIssues: {} });
-    expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.1')).toMatchObject({ title: 'Un cambio', description: 'Algo nuevo.', sections: [{ section: 'nuevo' }] });
-    expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.3')).toBeNull();
-    expect(await updateFor(ana, [], 'acme/app', 'v1.0.2')).toBeNull();
-    // Only another app's: not theirs to see.
-    expect(await updateFor(ana, [{ ...backoffice, app: 'otra' }], 'acme/app', 'v1.0.2')).toBeNull();
+    const now = new Date('2026-10-25T00:00:00Z');
+    const seen = await changesFor(ana, [backoffice], [backoffice, tienda], now);
+    const at = '2026-10-22T10:00:00Z';
+    const bo = { app: 'backoffice', name: 'Backoffice', color: '#7c3aed' };
+    expect(seen).toEqual([
+      // By section, the fixes after what's new.
+      { repo: 'acme/app', tag: 'v1.0.2', at, app: bo, title: 'Filtrar por cliente', text: 'En Pedidos.', fix: false, mine: true, images: ['/api/portal/updates/acme/app/v1.0.2/images/1-1.png'] },
+      // Whole: an app they can't see is there too, with its badge.
+      { repo: 'acme/app', tag: 'v1.0.2', at, app: { app: 'tienda', name: 'Shopping Cart', color: '#2563eb' }, title: 'Corregir el total', text: 'Ya no suma dos veces.', fix: true, mine: false, images: [] },
+      { repo: 'acme/app', tag: 'v1.0.2', at, app: bo, title: 'El tablero de ventas', text: 'En Inicio.', fix: false, mine: true, images: [] },
+      { repo: 'acme/app', tag: 'v1.0.1', at: '2026-10-20T10:10:00Z', app: bo, title: 'v1.0.1', text: 'x', fix: false, mine: false, images: [] },
+    ]);
+    expect(await changesFor(ana, [], [backoffice], now)).toEqual([]);
+    // Only another app's: not theirs to see, nor its screenshots.
+    expect(await changesFor(ana, [{ ...backoffice, app: 'otra' }], [backoffice], now)).toEqual([]);
+    expect(await canSeeRelease(ana, [backoffice], 'acme/app', 'v1.0.2')).toBe(true);
+    expect(await canSeeRelease(ana, [{ ...backoffice, app: 'otra' }], 'acme/app', 'v1.0.2')).toBe(false);
+    expect(await canSeeRelease(ana, [backoffice], 'acme/app', 'v1.0.3')).toBe(false);
+  });
+
+  it('the last two weeks, or the last few changes if fewer came out in them', async () => {
+    await addDeploy(record('v1', { endedAt: '2026-09-01T10:00:00Z' }));
+    await saveUpdate({ repo: 'acme/app', tag: 'v1', state: 'ready', attempts: 1, createdAt: '', items: Array.from({ length: 20 }, (_, i) => ({ title: `viejo ${i}`, text: 'x', app: 'backoffice', pr: null })), prIssues: {} });
+    await addDeploy(record('v2', { endedAt: '2026-10-20T10:00:00Z' }));
+    await saveUpdate({ repo: 'acme/app', tag: 'v2', state: 'ready', attempts: 1, createdAt: '', items: [{ title: 'reciente', text: 'x', app: 'backoffice', pr: null }], prIssues: {} });
+    const shown = await changesFor(ana, [backoffice], [backoffice], new Date('2026-10-25T00:00:00Z'));
+    expect(shown).toHaveLength(15);
+    expect(shown[0].title).toBe('reciente');
+    expect((await changesFor(ana, [backoffice], [backoffice], new Date('2026-12-25T00:00:00Z'))).length).toBe(15);
+    await addDeploy(record('v3', { endedAt: '2026-10-21T10:00:00Z' }));
+    await saveUpdate({ repo: 'acme/app', tag: 'v3', state: 'ready', attempts: 1, createdAt: '', items: Array.from({ length: 16 }, (_, i) => ({ title: `nuevo ${i}`, text: 'x', app: 'backoffice', pr: null })), prIssues: {} });
+    // 17 in the two weeks: all of them, and nothing older.
+    expect((await changesFor(ana, [backoffice], [backoffice], new Date('2026-10-25T00:00:00Z'))).map((c) => c.tag)).toEqual([...Array(16).fill('v3'), 'v2']);
   });
 
   it('counts what came out since they last opened Novedades, or since their account was made', async () => {
@@ -82,8 +93,7 @@ describe('what a person sees in Novedades (#462)', () => {
     await updateRequest(r.number, (x) => { x.deployed = { tag: 'v1.0.1', at: '' }; });
     await addDeploy(record('v1.0.1'));
     await addDeploy(record('v1.0.2'));
-    expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.1')).toMatchObject({ written: false, mine: 0, title: 'Actualización v1.0.1', sections: [{ section: 'nuevo', items: [{ title: r.title, mine: false }] }] });
-    expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.2')).toBeNull();
+    expect(await changesFor(ana, [backoffice])).toMatchObject([{ tag: 'v1.0.1', title: r.title, fix: false, mine: false }]);
   });
 
   // Migration 0015 left an empty entry for each release from before Novedades.
@@ -92,7 +102,7 @@ describe('what a person sees in Novedades (#462)', () => {
     await updateRequest(r.number, (x) => { x.deployed = { tag: 'v1.0.0', at: '' }; });
     await addDeploy(record('v1.0.0'));
     await saveUpdate({ repo: 'acme/app', tag: 'v1.0.0', state: 'ready', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: '' });
-    expect(await updatesFor(ana, [backoffice])).toEqual([]);
+    expect(await changesFor(ana, [backoffice])).toEqual([]);
     expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z' }, [backoffice])).toBe(0);
   });
 });
