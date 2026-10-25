@@ -233,6 +233,18 @@ export async function recordFailureSignature(prNumber: number, hash: string): Pr
   });
 }
 
+// One sighting back, for an attempt that didn't get to run.
+export async function forgetFailureSignature(prNumber: number, hash: string): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    const seen = state.failureSignatures[prNumber];
+    if (!seen?.[hash]) return;
+    if (seen[hash] > 1) seen[hash] -= 1;
+    else delete seen[hash];
+    await writeLocalState(state);
+  });
+}
+
 // Called with every open ronin PR, so a merged or closed one drops out.
 export async function pruneFailureSignatures(openPrNumbers: number[]): Promise<void> {
   return withLocalStateLock(async () => {

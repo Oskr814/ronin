@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { githubFetch } from '@platform/github/rest.js';
+import { OUT_OF_MINUTES } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { getCiHosting, setCiHosting, type CiHostingState } from '@platform/state/local-state.js';
 import { ciTurnsDir } from './turns.js';
@@ -18,7 +19,6 @@ import { ciTurnsDir } from './turns.js';
 // for (runners.json, which the runner writes).
 
 export const CI_VARIABLE = 'CI_RUNNER';
-const OUT_OF_MINUTES = /spending limit|account payments|billing/i;
 const LOOK_BACK_MS = 6 * 3_600_000;
 const MAX_SEEN = 200;
 
