@@ -174,6 +174,16 @@ describe('an item’s page', () => {
     expect(shown()).toEqual(['close-issue']);
   });
 
+  it('offers Destrabar on every tab of a blocked issue, in a bar under its head (#491)', () => {
+    const unblock = { id: 'unblock' as const, label: 'Destrabar', command: 'ronin:in-progress', help: '', target: 41, primary: true, text: { required: false, label: 'Tu respuesta', placeholder: '' }, preview: '…' };
+
+    const { container } = show({ detail: { ...person, actions: [...actions, unblock] }, doc: 'pr' });
+    fireEvent.click(screen.getByRole('button', { name: 'Destrabar' }));
+
+    expect(container.querySelector('.blockbar')?.textContent).toContain('Bloqueado.');
+    expect(document.getElementById('dlg-text')).not.toBeNull();
+  });
+
   it('asks for an action from the menu: M, its number, the text and the app', async () => {
     show({ detail: { ...person, actions }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });

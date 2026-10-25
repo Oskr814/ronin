@@ -131,6 +131,14 @@ describe('scopeForEvent', () => {
     expect(scopeForEvent('check_suite', { action: 'requested', check_suite: { pull_requests: [slicePr] }, repository }, tracked, 'ronin-agent')).toBeNull();
   });
 
+  it('takes an issue up again when a person puts ronin:in-progress back, not when ronin does (#491)', () => {
+    const labeled = (login: string, name = 'ronin:in-progress') => scopeForEvent('issues', { action: 'labeled', label: { name }, sender: { login }, issue: { number: 7 }, repository }, tracked, 'ronin-agent');
+
+    expect(labeled('ana-dev')?.scope).toMatchObject({ flows: ['issues'] });
+    expect(labeled('Ronin-Agent')).toBeNull();
+    expect(labeled('ana-dev', 'ronin:blocked')).toBeNull();
+  });
+
   it('ignores a repo not in repos.json, a payload with no repository, the ping event and irrelevant events', () => {
     expect(scopeForEvent('issues', { action: 'assigned', issue: { number: 7 }, repository: { full_name: 'someone-else/other' } }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('issues', { action: 'assigned', issue: { number: 7 } }, tracked, 'ronin-agent')).toBeNull();

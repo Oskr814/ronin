@@ -293,10 +293,14 @@ export function Item({ id }: { id: string }) {
   // An issue with its PR: the PR's tabs offer what's asked on the PR, the
   // Issue tab what's asked on the issue. Both at once were too many.
   const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
-  const actions = v.detail?.data?.actions?.filter((a) => hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
-  const menuEl = actions?.length && session.can(v.item.repo, 'acciones') ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
+  // Destrabar goes with every tab: a blocked issue opens on its PR's.
+  const actions = v.detail?.data?.actions?.filter((a) => a.id === 'unblock' || hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
+  const can = session.can(v.item.repo, 'acciones');
+  const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
+  const unblock = can ? actions?.find((a) => a.id === 'unblock') : undefined;
   return <>
     <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} />
+    {unblock && <div className="blockbar" role="status"><span className="why"><b>Bloqueado.</b> {v.item.block?.reason ?? 'ronin espera a una persona.'}</span><button className="btn-s primary" onClick={() => pick(unblock)}>Destrabar</button></div>}
     <Activity v={v} />
     <Commands v={v} />
     <Questions key={id} v={v} />

@@ -125,9 +125,9 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
   }
   if (issue?.status === 'blocked') {
     actions.unshift({
-      id: 'unblock', label: 'Responder y destrabar', command: 'ronin:in-progress', target: ref.number, primary: true,
-      help: 'Comentás tu respuesta en el issue y ronin lo vuelve a pasar a ronin:in-progress.',
-      text: { required: true, label: 'Tu respuesta', placeholder: 'Lo que hacía falta decidir o resolver' },
+      id: 'unblock', label: 'Destrabar', command: 'ronin:in-progress', target: ref.number, primary: true,
+      help: 'ronin lo vuelve a pasar a ronin:in-progress y lo retoma enseguida, con tu respuesta si hacía falta una.',
+      text: { required: false, label: 'Tu respuesta (opcional: no hace falta si ya se resolvió, por ejemplo si volvió la cuota)', placeholder: 'Lo que hacía falta decidir o resolver' },
     });
   }
   // Last: the one that ends it.
@@ -204,6 +204,11 @@ export async function runAction(
     log.info(`tablero: ${session.login} cerró ${entry.productRepo}#${action.target}`);
     return closed;
   }
+  if (action.id === 'unblock' && !text) {
+    await withActiveRepo(entry, () => setIssueState(action.target, 'in-progress'));
+    log.info(`tablero: ${session.login} destrabó ${entry.productRepo}#${action.target}, sin respuesta`);
+    return {};
+  }
   const posted = await post(session.token, entry.productRepo, action.target, actionComment(action, text || undefined, app || undefined));
   log.info(`tablero: ${session.login} pidió ${action.id} en ${entry.productRepo}#${action.target} (${posted.url})`);
   // The answer is all the person writes; putting the issue back in the
@@ -224,9 +229,9 @@ async function askRonin(entry: RepoEntry, action: ActionView, login: string, tex
   // again (agent-task.ts gives it what was asked from the tablero), and the
   // issue back in the pipeline, as when someone moves the label by hand.
   if (action.id === 'unblock') {
-    const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: 'unblock', args: { text }, requestedBy: login });
+    const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: 'unblock', args: text ? { text } : {}, requestedBy: login });
     await withActiveRepo(entry, () => setIssueState(action.target, 'in-progress'));
-    await noteCommand(db, command.id, 'Destrabado: retomo el issue con tu respuesta.');
+    await noteCommand(db, command.id, text ? 'Destrabado: retomo el issue con tu respuesta.' : 'Destrabado: retomo el issue.');
     const done = (await finishCommand(db, command.id))!;
     await woken(['issues']);
     log.info(`tablero: ${login} destrabó ${entry.productRepo}#${action.target} (comando ${command.id})`);
