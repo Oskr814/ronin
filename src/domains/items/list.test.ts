@@ -62,6 +62,14 @@ describe('buildItems — issues only (#100)', () => {
     });
   });
 
+  it("keeps a closed issue's title, from GitHub's closed ones", () => {
+    const runs = [run({ runId: 'a', taskType: 'fix-issue', issueNumber: 555 })];
+
+    const items = buildItems([REPO], runs, [github({ closed: { 555: 'completed' }, closedTitles: { 555: 'Ordenar ubicaciones' } })]);
+
+    expect(items.find((i) => i.id === 'acme/product#555')).toMatchObject({ title: 'Ordenar ubicaciones', github: 'completed' });
+  });
+
   it("stops listing an issue ronin worked on once it's closed, also when how it closed couldn't be read", () => {
     const runs = [
       run({ runId: 'a', taskType: 'implement-slice', issueNumber: 300 }),

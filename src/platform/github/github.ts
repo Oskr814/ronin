@@ -570,8 +570,14 @@ export type GithubState = 'open' | 'draft' | 'completed' | 'not_planned' | 'merg
 const RECENTLY_CLOSED_QUERY = `
 query($owner: String!, $repo: String!) {
   repository(owner: $owner, name: $repo) {
-    issues(states: CLOSED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number stateReason } }
-    pullRequests(states: [CLOSED, MERGED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number state } }
+    issues(states: CLOSED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes {
+        number title stateReason
+        timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { ... on PullRequest { number } } } } }
+        closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number state } }
+      }
+    }
+    pullRequests(states: [CLOSED, MERGED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title state } }
   }
 }`;
 
@@ -583,15 +589,40 @@ export function closedState(kind: 'issue' | 'pr', state: string, stateReason?: s
 // The last 100 issues and PRs closed (by latest update), each with how it
 // closed: what the dashboard lists that isn't open anymore is what ronin
 // worked on lately. GraphQL: the runner's gh (2.45) has no stateReason.
-export async function listRecentlyClosed(): Promise<Record<number, GithubState>> {
+// With their titles, and the PR that closed each issue (the one whose merge
+// closed it, or else a merged PR that said it closes it), so a closed
+// issue's page keeps its title and its PR.
+export interface RecentlyClosed {
+  states: Record<number, GithubState>;
+  titles: Record<number, string>;
+  closedBy: Record<number, number>;
+}
+
+export async function listRecentlyClosed(): Promise<RecentlyClosed> {
   const { owner, name: repo } = parseRepo(activeRepo().productRepo);
-  type Raw = { data: { repository: { issues: { nodes: Array<{ number: number; stateReason: string | null }> }; pullRequests: { nodes: Array<{ number: number; state: string }> } } } };
+  type RawIssue = {
+    number: number;
+    title: string;
+    stateReason: string | null;
+    timelineItems?: { nodes: Array<{ closer?: { number?: number } | null }> };
+    closedByPullRequestsReferences?: { nodes: Array<{ number: number; state: string }> };
+  };
+  type Raw = { data: { repository: { issues: { nodes: RawIssue[] }; pullRequests: { nodes: Array<{ number: number; title: string; state: string }> } } } };
   const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${RECENTLY_CLOSED_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`])) as Raw;
   const { issues, pullRequests } = raw.data.repository;
-  return Object.fromEntries([
-    ...issues.nodes.map((i) => [i.number, closedState('issue', 'CLOSED', i.stateReason)] as const),
-    ...pullRequests.nodes.map((p) => [p.number, closedState('pr', p.state)] as const),
-  ]);
+  const closer = (i: RawIssue) => i.timelineItems?.nodes.at(-1)?.closer?.number
+    ?? i.closedByPullRequestsReferences?.nodes.filter((pr) => pr.state === 'MERGED').at(-1)?.number;
+  return {
+    states: Object.fromEntries([
+      ...issues.nodes.map((i) => [i.number, closedState('issue', 'CLOSED', i.stateReason)] as const),
+      ...pullRequests.nodes.map((p) => [p.number, closedState('pr', p.state)] as const),
+    ]),
+    titles: Object.fromEntries([...issues.nodes, ...pullRequests.nodes].map((x) => [x.number, x.title])),
+    closedBy: Object.fromEntries(issues.nodes.flatMap((i) => {
+      const pr = closer(i);
+      return pr !== undefined ? [[i.number, pr]] : [];
+    })),
+  };
 }
 
 // Whether #number is an issue or a PR, open or closed; null if the repo has

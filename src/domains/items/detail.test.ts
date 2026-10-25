@@ -56,6 +56,13 @@ describe('resolveItem', () => {
     expect(resolveItem(920, gh)).toEqual({ kind: 'pr', number: 920, issue: 405 });
   });
 
+  it('brings a closed issue with the PR that closed it', () => {
+    const gh = { ...GH, closedBy: { 555: 560 } };
+
+    expect(resolveItem(555, gh, 'issue')).toEqual({ kind: 'issue', number: 555, pr: 560 });
+    expect(resolveItem(555, gh)).toEqual({ kind: 'issue', number: 555, pr: 560 });
+  });
+
   it("falls back to what the item's runs say it is, and to nothing without them", () => {
     expect(resolveItem(12, GH, 'pr')).toEqual({ kind: 'pr', number: 12 });
     expect(resolveItem(12, GH)).toBeNull();

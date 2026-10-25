@@ -59,6 +59,9 @@ export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?
   // A merged (or closed) slice's PR, still its issue's.
   const sliced = gh?.issues.find((i) => i.slices.some((s) => s.prNumber === number));
   if (sliced) return { kind: 'pr', number, issue: sliced.number };
+  // A closed issue, with the PR that closed it: its page keeps the PR's tabs.
+  const closer = gh?.closedBy?.[number];
+  if (closer !== undefined && runKind !== 'pr') return { kind: 'issue', number, pr: closer };
   return runKind ? { kind: runKind, number } : null;
 }
 
