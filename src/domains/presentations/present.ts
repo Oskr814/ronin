@@ -14,9 +14,10 @@ import { transcriptOf } from './transcript.js';
 // One PR presented (#479), inside its worker (worker.ts): the diff GitHub
 // shows at the asked head, numbered for the agent; the transcript of the
 // runs that wrote it, if ronin did; one run of the present-pr skill, checked
-// against that diff (parts.ts); and, when its parts leave changed code
-// unexplained, a second run told what's missing. The better of the two is
-// kept, whatever its coverage: the tablero marks what's still unexplained.
+// against that diff (parts.ts); and, when its parts leave enough changed
+// code unexplained (secondPass), a second run told what's missing. The
+// better of the two is kept, whatever its coverage: the tablero marks what's
+// still unexplained.
 
 export interface PresentRequest {
   repo: string;
@@ -25,6 +26,14 @@ export interface PresentRequest {
   // The runs that wrote its code (transcript.ts's codeRuns): none for someone else's PR.
   runIds: string[];
   issueNumber?: number;
+}
+
+// A second run rewrites the whole presentation: worth it for more than a
+// few loose lines, not for one or two, which stay marked in the diff.
+export const SECOND_PASS = { lines: 3, share: 0.05 };
+export function secondPass(p: Pick<Presentation, 'lines' | 'covered'>): boolean {
+  const missing = p.lines - p.covered;
+  return missing > SECOND_PASS.lines || (p.lines > 0 && missing / p.lines > SECOND_PASS.share);
 }
 
 const better = (a: Presentation, b: Presentation) => (b.covered / Math.max(1, b.lines) > a.covered / Math.max(1, a.lines) ? b : a);
@@ -64,7 +73,7 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
     };
     let presentation = await run();
     if (presentation.dropped.length) log.info(`presentación PR #${req.pr}: quedaron fuera ${presentation.dropped.join('; ')}`);
-    if (presentation.covered < presentation.lines) {
+    if (secondPass(presentation)) {
       const previousPath = join(outDir, 'previous.json');
       await host().fs.rename(outputPath, previousPath);
       const second = await run({ path: previousPath, missing: missingLines(presentation) })

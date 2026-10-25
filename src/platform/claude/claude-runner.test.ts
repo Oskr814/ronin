@@ -219,6 +219,31 @@ describe('runClaudeHeadless run record and usage', () => {
   });
 });
 
+describe('runClaudeHeadless when claude fails', () => {
+  it('says why with what claude said last when stderr has nothing', async () => {
+    fakeChild = new FakeChildProcess();
+    const promise = runInRepo('/tmp/wt', 'prompt', 'label');
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+
+    emitStdout(fakeChild, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'API Error: the safeguards flagged this message.' }] } }));
+    fakeChild.emit('close', 1);
+
+    await expect(promise).rejects.toThrow('claude exited with code 1: API Error: the safeguards flagged this message.');
+  });
+
+  it('keeps stderr when there is one', async () => {
+    fakeChild = new FakeChildProcess();
+    const promise = runInRepo('/tmp/wt', 'prompt', 'label');
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+
+    emitStdout(fakeChild, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Leo el diff.' }] } }));
+    fakeChild.stderr.emit('data', Buffer.from('Error: no such file\n'));
+    fakeChild.emit('close', 2);
+
+    await expect(promise).rejects.toThrow('claude exited with code 2: Error: no such file');
+  });
+});
+
 describe('runClaudeHeadless on an API key (#421)', () => {
   const spawnedEnv = () => (spawn.mock.calls.at(-1)![2] as { env: NodeJS.ProcessEnv }).env;
 

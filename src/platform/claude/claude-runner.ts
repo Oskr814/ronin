@@ -255,6 +255,9 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
 
     if (child.pid !== undefined) opts.onSpawn?.(child.pid);
     let finalResult = '';
+    // The last thing it said: when claude exits without a word on stderr (an
+    // API error, a message the model's safeguards flagged), that's why.
+    let lastSaid = '';
     let stderr = '';
     let timedOut = false;
     let usageLimitHit = false;
@@ -290,6 +293,7 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
         if (typeof event.session_id === 'string') sink?.result({ sessionId: event.session_id });
       } else {
         for (const step of streamSteps(event)) {
+          if (step.kind === 'text') lastSaid = step.text;
           logStep(label, step);
           sink?.step(step);
         }
@@ -315,7 +319,7 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
         reject(new ClaudeUsageLimitError(`${config.claudeCommand} hit its usage/spend limit`));
       }
       else if (noSession) reject(new ClaudeNoSessionError(`${config.claudeCommand} no tiene la sesión ${opts.resume}`));
-      else reject(new Error(`${config.claudeCommand} exited with code ${code}: ${stderr.slice(-2000)}`));
+      else reject(new Error(`${config.claudeCommand} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}`));
     });
   });
 }
