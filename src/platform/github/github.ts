@@ -204,6 +204,18 @@ export async function incrementAttemptCount(prNumber: number): Promise<number> {
   return next;
 }
 
+// One back: an attempt that didn't get to run (claude out of quota) doesn't count.
+export async function decrementAttemptCount(prNumber: number): Promise<void> {
+  const current = await getAttemptCount(prNumber);
+  if (current === 0) return;
+  const args = ['issue', 'edit', String(prNumber), '--remove-label', `ronin:attempts-${current}`];
+  if (current > 1) {
+    await ensureLabel(`ronin:attempts-${current - 1}`);
+    args.push('--add-label', `ronin:attempts-${current - 1}`);
+  }
+  await gh(args);
+}
+
 export interface TrackingIssue {
   number: number;
   title: string;
@@ -405,9 +417,22 @@ export async function getFailedChecks(prNumber: number): Promise<FailedCheck[]> 
       return { name, log: jobLog };
     } catch (error) {
       log.info(`getFailedChecks: no se pudo leer el log del job ${jobId} (PR #${prNumber}): ${(error as Error).message}`);
-      return { name, log: '' };
+      return { name, log: '', ...((await ranOutOfMinutes(jobId)) ? { outOfMinutes: true } : {}) };
     }
   }));
+}
+
+// GitHub's note on a job it didn't start because the repo's Actions
+// minutes ran out (#474); such a job has no log.
+export const OUT_OF_MINUTES = /spending limit|account payments|billing/i;
+
+async function ranOutOfMinutes(jobId: string): Promise<boolean> {
+  try {
+    const notes = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/check-runs/${jobId}/annotations`])) as Array<{ message?: string }>;
+    return notes.some((n) => OUT_OF_MINUTES.test(n.message ?? ''));
+  } catch {
+    return false;
+  }
 }
 
 export async function getPullRequestStatus(prNumber: number): Promise<PullRequestStatus> {

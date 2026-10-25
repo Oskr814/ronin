@@ -14,6 +14,9 @@ export interface FailedCheck {
   // there's none to read (a status from outside GitHub Actions, or the
   // fetch failed).
   log: string;
+  // A job GitHub failed without running it, its note on the repo's
+  // Actions minutes (#474): nothing in the code to fix.
+  outOfMinutes?: boolean;
 }
 
 export interface FailureSignature {

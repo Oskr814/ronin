@@ -10,7 +10,7 @@ Los límites se cuentan por PR (con el label `ronin:attempts-N`, salvo el de CI 
   - **La misma falla se repite**: la misma firma aparece más de `E2E_RETRY_LIMIT` (2) veces en el PR. Se cuenta aunque el CI haya pasado en el medio, y el email dice qué falla.
   - **No converge**: cada intento falla distinto, pero el PR llega a `E2E_ATTEMPT_HARD_LIMIT` (5) intentos.
 
-  Si no puede leer los checks, cuenta solo los intentos contra `E2E_RETRY_LIMIT`, como antes. Las firmas viven en `.ronin-state.json`: si se pierden, ronin solo tiene más paciencia, porque el tope duro sigue en el label.
+  Solo cuenta un intento que llegó a correr: si `fix-e2e` se queda sin cuota de Claude antes de probar, el intento y la firma se descuentan. Si no puede leer los checks, cuenta solo los intentos contra `E2E_RETRY_LIMIT`, como antes. Las firmas viven en `.ronin-state.json`: si se pierden, ronin solo tiene más paciencia, porque el tope duro sigue en el label.
 - **Feedback de review que no converge**: el PR sigue con *changes requested* sobre su último commit después de `SLICE_ATTEMPT_LIMIT` (3) corridas de `fix-review`. Un pedido que contradice el spec no bloquea por sí solo: si trae una razón concreta, el agente lo aplica; si es ambiguo o de opinión, deja el código como está y responde por qué.
 - **CI que nunca termina**: el PR sigue con checks pendientes (sin reportar, o todavía corriendo) durante `CHECKS_PENDING_RETRY_LIMIT` (60) ticks, unas 5 h con el cron cada 5 minutos. Es la red de seguridad contra un workflow que nunca dispara; un CI que solo tarda no llega a esto.
 - **Stack sin retarget**: el PR del fondo del stack sigue apuntando a una rama que no es la raíz después de `RETARGET_RETRY_LIMIT` (3) ticks.
@@ -26,6 +26,7 @@ Los límites se cuentan por PR (con el label `ronin:attempts-N`, salvo el de CI 
 - CI corriendo o en cola.
 - Comentarios de review mecánicos/accionables (el agente los resuelve y sigue).
 - Límite de uso de Claude agotado (`ClaudeUsageLimitError`) — la tarea queda como está y se retoma en un tick posterior, cuando vuelve la cuota. Es un estado transitorio, no una decisión pendiente.
+- CI que falló solo porque el repo se quedó sin minutos de Actions (los jobs que GitHub no llegó a correr): no cuenta como falla ni dispara `fix-e2e`. ronin vuelve a correr esos jobs (#474) y espera.
 
 ## Contenido de la notificación
 

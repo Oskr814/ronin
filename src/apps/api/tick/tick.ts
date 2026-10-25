@@ -33,6 +33,7 @@ import {
   listIssueComments,
   changesRequestedOnHead,
   getFailedChecks,
+  decrementAttemptCount,
   type TrackingIssue,
   type PullRequestStatus,
   type Comment,
@@ -50,7 +51,7 @@ import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
 import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
 import { toStackedPrs, pickBottomPr, prsForIssue, planBranch, spikeBranch, issueFromSliceBranch, issueFromSpecBranch, type StackedPr } from '@domains/slices/index.js';
-import { incrementChecksPendingCount, resetChecksPendingCount, setLastReviewedSha, recordFailureSignature, pruneFailureSignatures, pruneInternalReviewedSha } from '@platform/state/local-state.js';
+import { incrementChecksPendingCount, resetChecksPendingCount, setLastReviewedSha, recordFailureSignature, forgetFailureSignature, pruneFailureSignatures, pruneInternalReviewedSha } from '@platform/state/local-state.js';
 import { failureSignature, type FailureSignature } from '@platform/agents/failure-signature.js';
 import { tryClaim, releaseIfNoLongerInProgress } from '@platform/state/claim.js';
 import { removeWorktree, sweepOrphanedWorktrees } from '@platform/git/worktree.js';
@@ -325,15 +326,24 @@ async function blockOnAttemptLimit(
 // different way (progress, but not converging). Telling those apart takes
 // the failure's signature; when the checks can't be read it falls back to
 // counting attempts against E2E_RETRY_LIMIT, as before signatures existed.
-async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus): Promise<boolean> {
+//
+// CI that failed only because the repo ran out of Actions minutes (#474)
+// isn't a failure of the code: nothing is counted and fix-e2e doesn't run
+// (followCiQuota runs those jobs again). `counted`: the signature this
+// attempt was counted under, to take it back if fix-e2e doesn't get to run.
+type FailingChecks = { blocked: true } | { blocked: false; outOfMinutes: true } | { blocked: false; outOfMinutes?: false; counted?: string };
+
+async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus): Promise<FailingChecks> {
   let signature: FailureSignature | undefined;
   try {
-    signature = failureSignature(await getFailedChecks(pr.number));
+    const failed = await getFailedChecks(pr.number);
+    if (failed.length > 0 && failed.every((c) => c.outOfMinutes)) return { blocked: false, outOfMinutes: true };
+    signature = failureSignature(failed);
   } catch (error) {
     log.info(`PR #${pr.number}: no se pudo leer la falla de los checks, se cuentan solo los intentos: ${(error as Error).message}`);
   }
   if (!signature) {
-    return blockOnAttemptLimit(issue, pr, config.e2eRetryLimit, 'E2E fallando persistentemente tras el límite de reintentos');
+    return (await blockOnAttemptLimit(issue, pr, config.e2eRetryLimit, 'E2E fallando persistentemente tras el límite de reintentos')) ? { blocked: true } : { blocked: false };
   }
 
   const attempts = await incrementAttemptCount(pr.number);
@@ -348,11 +358,11 @@ async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus)
     reason = 'E2E sin converger: cada intento falla distinto, pero se agotó el tope de intentos';
     excerpt = `PR #${pr.number}, ${attempts} intentos (tope ${config.e2eAttemptHardLimit}). Última falla: ${signature.sample}`;
   }
-  if (!reason) return false;
+  if (!reason) return { blocked: false, counted: signature.hash };
 
   await notifyBlocker({ issueUrl: issue.url, prUrl: prUrl(pr.number), reason, excerpt });
   await setIssueState(issue.number, 'blocked');
-  return true;
+  return { blocked: true };
 }
 
 // Bare branch name a bottom-of-stack PR's base should point at, e.g.
@@ -586,9 +596,24 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
   await resetChecksPendingCount(pr.number);
 
   if (!pr.checksPassing) {
-    if (await blockOnFailingChecks(issue, pr)) return false;
+    const failing = await blockOnFailingChecks(issue, pr);
+    if (failing.blocked) return false;
+    if (failing.outOfMinutes) {
+      logSliceOutcome(issue, pr, isBottom, 'checks fallando por los minutos de Actions, esperando a que vuelvan a correr');
+      return true;
+    }
     logSliceOutcome(issue, pr, isBottom, 'checks fallando, disparando fix-e2e');
-    await runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: pr.number }));
+    try {
+      await runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: pr.number }));
+    } catch (error) {
+      // Out of quota, fix-e2e didn't get to try: this attempt doesn't count
+      // towards blocking on the same failure.
+      if (error instanceof ClaudeUsageLimitError) {
+        await decrementAttemptCount(pr.number).catch((e) => log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`));
+        if (failing.counted) await forgetFailureSignature(pr.number, failing.counted);
+      }
+      throw error;
+    }
     return true;
   }
 

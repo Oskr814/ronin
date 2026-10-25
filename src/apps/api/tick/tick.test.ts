@@ -93,6 +93,7 @@ const listIssueComments = vi.fn();
 const resetAttemptCount = vi.fn();
 const isTransientGhError = vi.fn();
 const getFailedChecks = vi.fn();
+const decrementAttemptCount = vi.fn();
 const listTrackingIssues = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
@@ -116,6 +117,7 @@ vi.mock('@platform/github/github.js', () => ({
   listIssueComments: (...args: unknown[]) => listIssueComments(...args),
   changesRequestedOnHead: (...args: unknown[]) => changesRequestedOnHead(...args),
   getFailedChecks: (...args: unknown[]) => getFailedChecks(...args),
+  decrementAttemptCount: (...args: unknown[]) => decrementAttemptCount(...args),
 }));
 
 // Done-ness lives in the local state now (processed-comments.ts, tested on
@@ -128,11 +130,13 @@ const incrementChecksPendingCount = vi.fn();
 const resetChecksPendingCount = vi.fn();
 const setLastReviewedSha = vi.fn();
 const recordFailureSignature = vi.fn();
+const forgetFailureSignature = vi.fn();
 vi.mock('@platform/state/local-state.js', () => ({
   incrementChecksPendingCount: (...args: unknown[]) => incrementChecksPendingCount(...args),
   resetChecksPendingCount: (...args: unknown[]) => resetChecksPendingCount(...args),
   setLastReviewedSha: (...args: unknown[]) => setLastReviewedSha(...args),
   recordFailureSignature: (...args: unknown[]) => recordFailureSignature(...args),
+  forgetFailureSignature: (...args: unknown[]) => forgetFailureSignature(...args),
   pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
 }));
@@ -186,6 +190,7 @@ vi.mock('@domains/commands/spike.js', () => ({
 
 
 const { runScoped, runIssueStep, idleCommandJobs, specRevisionJobs, processSlicePr, processIssue, finishClosedIssues, adoptSpecOrigin, agentTaskFor, needsMoreInfo, discoverAssignedIssues, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews, processSpikeCandidate, renderTrackingIssueBody, cycleFirst } = await import('./tick.js');
+const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
   return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', labels: [], ...overrides };
@@ -614,6 +619,28 @@ describe('processSlicePr — failing checks, by failure signature', () => {
     expect(stillInProgress).toBe(false);
     expect(notifyBlocker.mock.calls[0][0].reason).toMatch(/sin converger/);
     expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
+  });
+
+  it('neither counts nor runs fix-e2e when the checks failed only for the Actions minutes (#491)', async () => {
+    getFailedChecks.mockResolvedValue([{ name: 'CI', log: '', outOfMinutes: true }]);
+
+    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
+
+    expect(stillInProgress).toBe(true);
+    expect(incrementAttemptCount).not.toHaveBeenCalled();
+    expect(recordFailureSignature).not.toHaveBeenCalled();
+    expect(runAgentTask).not.toHaveBeenCalled();
+  });
+
+  it('takes the attempt back when fix-e2e runs out of Claude quota before trying (#491)', async () => {
+    recordFailureSignature.mockResolvedValue(1);
+    runAgentTask.mockRejectedValueOnce(new ClaudeUsageLimitError('limit'));
+    decrementAttemptCount.mockResolvedValue(undefined);
+
+    await expect(processSlicePr(issue(), failingBottom(), true)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+
+    expect(decrementAttemptCount).toHaveBeenCalledWith(229);
+    expect(forgetFailureSignature).toHaveBeenCalledWith(229, recordFailureSignature.mock.calls[0][1]);
   });
 
   it('falls back to counting attempts against E2E_RETRY_LIMIT when the checks cannot be read', async () => {
