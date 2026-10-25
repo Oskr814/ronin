@@ -22,7 +22,7 @@ vi.mock('./store.js', () => ({
 const transcriptOf = vi.fn();
 vi.mock('./transcript.js', () => ({ transcriptOf: (ids: string[]) => transcriptOf(ids) }));
 
-const { presentPr } = await import('./present.js');
+const { presentPr, secondPass } = await import('./present.js');
 
 const FILE: PrFile = { path: 'src/a.ts', status: 'added', additions: 2, deletions: 0, patch: '@@ -0,0 +1,2 @@\n+export const a = 1;\n+export const b = 2;' };
 const ENTRY = { productRepo: 'acme/web', productRepoPath: '/tmp/acme' } as RepoEntry;
@@ -102,5 +102,13 @@ describe('presenting a PR', () => {
 
     expect(runAgentTask).not.toHaveBeenCalled();
     expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { error: 'llegó un commit nuevo mientras se armaba: presentalo otra vez' });
+  });
+
+  it('asks a second pass only when more than a few loose lines are missing', () => {
+    const cases = [{ lines: 68, covered: 67 }, { lines: 100, covered: 97 }, { lines: 100, covered: 96 }, { lines: 20, covered: 18 }, { lines: 0, covered: 0 }];
+
+    const asked = cases.map(secondPass);
+
+    expect(asked).toEqual([false, false, true, true, false]);
   });
 });
