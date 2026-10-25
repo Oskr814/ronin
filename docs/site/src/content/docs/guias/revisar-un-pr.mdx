@@ -12,6 +12,21 @@ La pestaña **Archivos** de la ficha de un PR es el *Files changed* de GitHub de
 - **A la izquierda**, los archivos por carpeta, con filtro, sus `+`/`−`, las conversaciones sin resolver, lo que tenés pendiente (✎) y cuántos marcaste como vistos.
 - **A la derecha**, el diff, unificado o lado a lado, con cada conversación bajo su línea. *Mostrar más líneas* abre el código de alrededor. Los diffs muy grandes y los archivos vistos empiezan plegados.
 - `j`/`k` pasa de archivo, `v` lo marca como visto y salta al siguiente, `r` abre la revisión.
+- **Presentar** hace que ronin te recorra el cambio parte por parte: ver abajo.
+
+## Que ronin presente el PR
+
+**Presentar**, en la barra de Archivos, hace que ronin recorra el cambio de punta a punta, como cuando alguien presenta su PR a sus compañeros: qué cambió, qué se decidió y por qué, qué se descartó y qué sentido tiene cada parámetro. Revisar después de eso es más fácil que leer el diff de corrido.
+
+![ronin presenta un PR: el recorrido a la izquierda y un globo junto a las líneas que explica](../../../assets/capturas/presentar.png)
+
+- **La primera vez se pide:** ronin tarda unos minutos en armarla y la barra dice *ronin arma la presentación…*. Pedirla necesita el permiso de *acciones* en el repo; verla, no. Queda guardada para quien entre después.
+- **El recorrido:** primero un resumen del PR, después archivo por archivo, en el orden en que conviene contarlo. Cada archivo empieza con lo que contiene y sigue con **todas** sus partes, en orden. Las comunes se explican en una línea; las importantes, a fondo y con su etiqueta: *Decisión*, *Alternativa descartada*, *Riesgo o caso borde*, *Parámetro*, *Cómo se prueba* o *Falta probar*.
+- **El globo** está junto a las líneas que explica (debajo, en pantallas angostas). Esas líneas quedan resaltadas sin perder su verde o su rojo, y el resto del archivo, atenuado. Solo está abierto el archivo que se recorre; los demás se abren con un clic en su cabecera. **Panel** muestra la explicación en una columna a la derecha en vez del globo.
+- **A la izquierda**, cuánto del código cambiado explica la presentación, los archivos con sus partes y las del archivo actual, con un punto de color en las importantes, para saltar a cualquiera. Lo que ninguna parte explica se marca en rojo en el diff.
+- `←` y `→` pasan de parte (al terminar un archivo, al siguiente) y `Esc` sale.
+- **De dónde sale:** en un PR de ronin, de lo que dijo e hizo en las corridas que escribieron el código, así que las decisiones y lo que descartó son los reales. En el PR de una persona es una lectura de ronin, y la presentación lo dice arriba: «Una lectura de ronin, no la del autor».
+- **Si llega un commit nuevo,** la presentación queda como de una versión anterior: se puede seguir viendo (algunas líneas pueden no coincidir) o **Rehacer la presentación**.
 
 ## Comentar
 
