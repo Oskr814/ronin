@@ -66,6 +66,8 @@ import { sweepPreviews } from '@domains/previews/index.js';
 import { followPortalIssues } from '@domains/portal/follow.js';
 import { followDeploys } from '@domains/deploys/follow.js';
 import { autoDeploy } from '@domains/deploys/auto.js';
+import type { DeployRecord } from '@domains/deploys/store.js';
+import { updatesToWrite, writeUpdate } from '@domains/updates/write.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
@@ -1010,6 +1012,20 @@ export async function changelogJobs(): Promise<TickJob[]> {
   return candidates.map((c) => ({ kind: 'changelog', label: c.release.tagName, lock: 'changelog', resources: ['changelog'], run: () => processChangelogCandidate(c) }));
 }
 
+// Each release's entry in Novedades (#462), written by the write-update run
+// and announced once its deploy is live. The release webhook runs it right
+// away; the tick, for what it missed.
+export async function updateJobs(): Promise<TickJob[]> {
+  let records: DeployRecord[];
+  try {
+    records = await updatesToWrite();
+  } catch (error) {
+    log.info(`tick: no se pudieron buscar las novedades por escribir, reintentando en el próximo tick: ${(error as Error).message}`);
+    return [];
+  }
+  return records.map((record) => ({ kind: 'update', label: record.tag, lock: `update-${record.tag}`, resources: ['updates'], run: () => writeUpdate(record) }));
+}
+
 export async function runChangelogUpdates(): Promise<void> {
   await runJobs(await changelogJobs(), concurrencyFor(), JOB_CAPS);
 }
@@ -1180,6 +1196,7 @@ export type Flow =
   | 'review'
   | 'issue-commands'
   | 'changelog'
+  | 'updates'
   | 'exploration'
   | 'nightly';
 
@@ -1337,6 +1354,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       runs('review') ? specRevisionJobs(allPrs, prs) : [],
       runs('issue-commands') ? spikeJobs(issues) : [],
       runs('changelog') ? changelogJobs() : [],
+      runs('updates') ? updateJobs() : [],
       runs('exploration') ? explorationPrJobs() : [],
     ]);
     const jobs = discovered.flat().filter((job) => !resources || job.resources.some((r) => resources.includes(r)));

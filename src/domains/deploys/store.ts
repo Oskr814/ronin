@@ -140,6 +140,22 @@ export function updateDeploy(repo: string, tag: string, fn: (record: DeployRecor
   });
 }
 
+export async function getDeploy(repo: string, tag: string): Promise<DeployRecord | undefined> {
+  return (await listDeploys(repo)).find((d) => d.tag === tag);
+}
+
+// Whoever sets notifiedAt sends the emails (#462): the follower, the tick
+// and the update's writer may all see it ready at once.
+export async function claimNotice(record: Pick<DeployRecord, 'repo' | 'tag'>): Promise<boolean> {
+  let claimed = false;
+  await updateDeploy(record.repo, record.tag, (r) => {
+    if (r.notifiedAt) return;
+    r.notifiedAt = new Date().toISOString();
+    claimed = true;
+  });
+  return claimed;
+}
+
 // For the import (scripts/db-import-deploys.ts): every one in the file.
 export async function fileDeploys(dataDir = config.deploys.dataDir): Promise<DeployRecord[]> {
   return (await readJson(join(dataDir, 'deploys.json'), empty)).deploys;

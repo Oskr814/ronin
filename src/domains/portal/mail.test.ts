@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bigRequestMail, closedMail, deployedMail, doneMail, interviewMail, linkMail, understoodMail, prototypeMail, replyMail, teamPrMail, teamRequestMail } from './mail.js';
+import { bigRequestMail, closedMail, doneMail, interviewMail, linkMail, understoodMail, prototypeMail, replyMail, teamPrMail, teamRequestMail, updateMail, updateUrl } from './mail.js';
 import type { PortalUser } from './accounts.js';
 import type { PortalRequest } from './requests.js';
 
@@ -106,17 +106,23 @@ describe('portal mails', () => {
   });
 });
 
-describe('deployedMail', () => {
-  it('tells one request as before, and several in one mail with a link to each', () => {
-    const one = deployedMail([request({ status: 'done' })], user, 'https://portal.example.com');
-    expect(one.subject).toBe('Ya está en la aplicación: Abrir la ficha del cliente');
-    expect(one.text).toContain('El cambio de tu pedido P-31 ("Abrir la ficha del cliente") ya está en la aplicación.');
-    const two = deployedMail([request({ status: 'done' }), request({ number: 32, title: 'El <total> visible', bug: { steps: 'Abrir el total', reproductions: [] } })], user, 'https://portal.example.com');
-    expect(two).toMatchObject({ to: 'mf@x.com', subject: 'Ya están en la aplicación: 2 de tus pedidos' });
-    expect(two.text).toContain('Hola María,');
-    expect(two.text).toContain('- P-31: "Abrir la ficha del cliente"\n  https://portal.example.com/p/31');
-    expect(two.text).toContain('- P-32: el arreglo del error "El <total> visible"\n  https://portal.example.com/p/32');
-    expect(two.html).toContain('">P-32</a>: el arreglo del error &quot;El &lt;total&gt; visible&quot;');
-    expect(two.html).toContain('Ver mis pedidos');
+describe('updateMail (#462)', () => {
+  const url = updateUrl('https://portal.example.com', 'redmotos/shoppingcart', 'v1.2.3');
+
+  it('says what the update brought to their apps, the same for everyone, with the link to Novedades', () => {
+    expect(url).toBe('https://portal.example.com/novedades/redmotos/shoppingcart/v1.2.3');
+    const one = updateMail(user, [{ name: 'Backoffice', summary: 'Ahora puedes filtrar los pedidos por cliente.' }], url, 'https://portal.example.com');
+    expect(one).toMatchObject({ to: 'mf@x.com', topic: 'deployed', subject: 'Nueva actualización: Backoffice' });
+    expect(one.text).toBe(`Hola María,\n\nYa está en la aplicación una actualización de Backoffice.\n\nAhora puedes filtrar los pedidos por cliente.\n\nLo que trae, en Novedades: ${url}\n\nSi no ves los cambios, recarga la página.`);
+    expect(one.html).toContain('Ver la actualización');
+    const two = updateMail(user, [{ name: 'Backoffice', summary: 'Filtros nuevos.' }, { name: 'Tienda', summary: 'El <total> se ve mejor.' }], url, 'https://portal.example.com');
+    expect(two.subject).toBe('Nueva actualización: Backoffice, Tienda');
+    expect(two.text).toContain('Backoffice: Filtros nuevos.\n\nTienda: El <total> se ve mejor.');
+    expect(two.html).toContain('<b>Tienda:</b> El &lt;total&gt; se ve mejor.');
+  });
+
+  it('without the written update, says which requests it carried', () => {
+    const mail = updateMail(user, [{ name: 'Backoffice', requests: ['Abrir la ficha del cliente', 'El total visible'] }], url, 'https://portal.example.com');
+    expect(mail.text).toContain('Trae: "Abrir la ficha del cliente", "El total visible".');
   });
 });

@@ -124,10 +124,20 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
   |---|---|---|
   | **Cuando te preguntamos algo o te escribimos** | Una pregunta de ronin, la propuesta, las preguntas de la entrevista y su resumen, el prototipo, el recordatorio de que el pedido espera y lo que le escriba el equipo. | Apagado |
   | **Novedades de tus pedidos** | Una respuesta de ronin sin pregunta, el paso al equipo, el merge («sale en la próxima actualización»), el cierre y la cancelación. | Apagado |
-  | **Cuando sale una actualización** | *Ya está en la aplicación*, cuando el despliegue que lo lleva termina bien. | Prendido |
+  | **Cuando sale una actualización** | *Nueva actualización*, cuando termina bien el despliegue de una actualización que trae algo a una de sus aplicaciones, aunque no haya pedido nada: el resumen y el enlace a [Novedades](#novedades). | Prendido |
 
   Con el primer grupo apagado, quien no entra al portal no se entera de que ronin le preguntó algo, y el pedido se cancela solo si nadie responde. Un correo apagado no sale: en la actividad del pedido figura como *Sin correo: lo tiene apagado*.
 - **Al equipo del repo:** el pedido que espera su decisión (marcado si es [prioritario](#pedidos-prioritarios)), el issue de un pedido que es suyo, el PR que espera aprobación y las respuestas de la persona al equipo. Le llega a quien eligió esos avisos en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta).
+
+## Novedades
+
+**Novedades**, en la barra lateral del portal, muestra lo que trae cada actualización de las aplicaciones de la persona, desde que ya está en la aplicación.
+
+- **Cada actualización** tiene una parte por aplicación: un resumen y un ítem por cambio que se nota al usarla. Solo se ven las aplicaciones a las que la persona tiene acceso. Lo que pidió ella lleva la etiqueta **Tu pedido**, sea un pedido chico o uno grande que hizo el equipo.
+- **Quién la escribe:** al publicarse un release, ronin lee sus PRs y escribe la novedad para las personas, sin tecnicismos. Lo que no se nota al usar la app (refactors, tests, dependencias) queda afuera. Si una actualización no trae nada que se note, no aparece.
+- **El correo:** cuando el despliegue termina bien, a todas las personas con acceso a una aplicación que la actualización toca, si tienen prendido *Cuando sale una actualización*. Es el mismo correo para todos: el resumen de sus aplicaciones y el enlace a la actualización.
+- **Si la novedad no está escrita:** el correo espera hasta 15 minutos. Pasado ese tiempo, o si no se pudo escribir, sale igual, con los pedidos que trae la actualización, y la página muestra esos pedidos. Si no se pudo escribir, le llega un aviso al equipo.
+- **Releases de antes:** Novedades empieza con el primer release después de prenderse. Un pre-release (QA) no aparece.
 
 ## Los pedidos en el tablero
 

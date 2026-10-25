@@ -197,37 +197,27 @@ export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: st
   };
 }
 
-// To the person, once the release that carried their changes deployed
-// (#158): one mail for all of theirs it carried, each with its link.
-export function deployedMail(requests: PortalRequest[], user: PortalUser, portalUrl: string): PersonMail {
+export const updateUrl = (portalUrl: string, repo: string, tag: string) => `${portalUrl}/novedades/${repo}/${encodeURIComponent(tag)}`;
+
+// An update that's live (#462), to everyone with access to an app it
+// touches: the same email for all, with what it brought to each of their
+// apps — its summary, or, while it has none, the requests it carried — and
+// the link to the update in Novedades, which marks what each one asked for.
+export function updateMail(user: PortalUser, apps: Array<{ name: string; summary?: string; requests?: string[] }>, url: string, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
-  if (requests.length > 1) {
-    const what = (r: PortalRequest) => `P-${r.number}: ${r.bug ? 'el arreglo del error ' : ''}"${r.title}"`;
-    const intro = [`Hola ${first},`, `Estos ${requests.length} pedidos tuyos ya están en la aplicación:`];
-    const outro = 'Si no los ves, recarga la página. Gracias por pedirlos.';
-    return {
-    topic: 'deployed',
-      to: user.email,
-      subject: `Ya están en la aplicación: ${requests.length} de tus pedidos`,
-      text: `${intro.join('\n\n')}\n\n${requests.map((r) => `- ${what(r)}\n  ${requestUrl(portalUrl, r.number)}`).join('\n')}\n\n${outro}`,
-      html: html([...intro.map(esc), requests.map((r) => `<a href="${esc(requestUrl(portalUrl, r.number))}" style="color:#1C2236;font-weight:600">P-${r.number}</a>: ${esc(what(r).replace(/^P-\d+: /, ''))}`).join('<br>'), esc(outro)], { label: 'Ver mis pedidos', url: portalUrl }, portalUrl),
-    };
-  }
-  const [request] = requests;
-  const lines = [
-    `Hola ${first},`,
-    request.bug
-      ? `El arreglo del error que reportaste en P-${request.number} ("${request.title}") ya está en la aplicación.`
-      : `El cambio de tu pedido P-${request.number} ("${request.title}") ya está en la aplicación.`,
-    'Si no lo ves, recarga la página. Gracias por pedirlo.',
-  ];
-  const url = requestUrl(portalUrl, request.number);
+  const names = apps.map((a) => a.name).join(', ');
+  const intro = [`Hola ${first},`, `Ya está en la aplicación una actualización de ${names}.`];
+  const parts = apps.map((a) => {
+    const body = a.summary ?? (a.requests?.length ? `Trae: ${a.requests.map((t) => `"${t}"`).join(', ')}.` : '');
+    return { title: apps.length > 1 ? a.name : '', body };
+  }).filter((p) => p.body);
+  const outro = 'Si no ves los cambios, recarga la página.';
   return {
     topic: 'deployed',
     to: user.email,
-    subject: `Ya está en la aplicación: ${request.title}`,
-    text: `${lines.join('\n\n')}\n\n${url}`,
-    html: html(lines.map(esc), { label: 'Ver el pedido', url }, portalUrl),
+    subject: `Nueva actualización: ${names}`,
+    text: `${intro.join('\n\n')}\n\n${parts.map((p) => `${p.title ? `${p.title}: ` : ''}${p.body}`).join('\n\n')}${parts.length ? '\n\n' : ''}Lo que trae, en Novedades: ${url}\n\n${outro}`,
+    html: html([...intro.map(esc), ...parts.map((p) => `${p.title ? `<b>${esc(p.title)}:</b> ` : ''}${esc(p.body)}`), esc(outro)], { label: 'Ver la actualización', url }, portalUrl),
   };
 }
 

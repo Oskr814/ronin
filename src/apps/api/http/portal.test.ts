@@ -106,6 +106,16 @@ describe('request portal', () => {
     expect(me).toEqual({ name: 'María Fernández', email: 'mfernandez@redmotoshn.com', apps: [{ repo: 'redmotos/shoppingcart', org: 'Red Motos', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }], today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true } });
   });
 
+  it('shows Novedades only behind a session (#462)', async () => {
+    await maria();
+    expect((await fetch(`${base}/api/portal/updates`)).status).toBe(401);
+    const cookie = cookieOf(await post('/api/portal/login', { email: 'mfernandez@redmotoshn.com', password: 'clave-de-maria' }));
+    const list = await fetch(`${base}/api/portal/updates`, { headers: { Cookie: cookie } });
+    expect(list.status).toBe(200);
+    expect(await list.json()).toEqual([]);
+    expect((await fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v9.9.9`, { headers: { Cookie: cookie } })).status).toBe(404);
+  });
+
   it('keeps the emails the person chose, one switch at a time, and only theirs (#461)', async () => {
     await maria();
     const cookie = cookieOf(await post('/api/portal/login', { email: 'mfernandez@redmotoshn.com', password: 'clave-de-maria' }));
