@@ -46,10 +46,13 @@ function Filters({ requests, on, onPick }: {
   );
 }
 
-export function Side({ me, requests, current, onNew, onOpen, onOut }: {
+export function Side({ me, requests, current, onNew, onOpen, onOut, onUpdates, inUpdates = false }: {
   me: Me;
   requests: Summary[];
   current: number | null;
+  // Novedades (#462).
+  onUpdates?: () => void;
+  inUpdates?: boolean;
   onNew: () => void;
   onOpen: (n: number) => void;
   onOut: () => void;
@@ -65,6 +68,7 @@ export function Side({ me, requests, current, onNew, onOpen, onOut }: {
     <aside className="side">
       <div className="brand"><div className="seal" aria-hidden="true">浪人</div><b>Pedidos</b></div>
       <button className="btn primary new" onClick={onNew}>+ Nuevo pedido</button>
+      {onUpdates && <button className="nav-l" aria-current={inUpdates ? 'page' : undefined} onClick={onUpdates}>Novedades</button>}
       {requests.length ? <Filters requests={requests} on={filter} onPick={pick} /> : null}
       <h3>{shown ? shown.label : 'Mis pedidos'}</h3>
       <div className="reqs">

@@ -15,17 +15,20 @@ vi.mock('../portal/requests.js', async (importOriginal) => ({
   updateRequest: async (n: number, fn: (r: Record<string, unknown>) => unknown) => fn(requests.get(n)!),
   listRequests: async () => [...requests.values()],
 }));
-const getUser = vi.fn();
-vi.mock('../portal/accounts.js', () => ({ getUser: (...args: unknown[]) => getUser(...args) }));
-const sendRequestsMail = vi.fn();
-vi.mock('../portal/notify.js', () => ({ sendRequestsMail: (...args: unknown[]) => sendRequestsMail(...args) }));
+// The announcement (updates/announce.ts, #462), with its claim: what's
+// checked here is that each deploy is announced once.
+const announced: string[] = [];
+const announceUpdate = vi.fn(async (r: DeployRecord) => {
+  if (r.state === 'deployed' && !r.prerelease && (await claimNotice(r))) announced.push(r.tag);
+});
+vi.mock('../updates/announce.js', () => ({ announceUpdate: (r: DeployRecord) => announceUpdate(r) }));
 
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import type { WorkflowRun } from '@platform/github/github.js';
 import { checkDeploy, deployState, followDeploys, followSoon, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from './follow.js';
-import { addDeploy, listDeploys, type DeployRecord } from './store.js';
+import { addDeploy, claimNotice, listDeploys, type DeployRecord } from './store.js';
 
 const run = (status: string, conclusion = '', sha = 'abc'): WorkflowRun => ({ databaseId: 1, workflowName: 'Deploy', status, conclusion, event: 'push', url: 'https://github.com/acme/app/actions/runs/1', headSha: sha });
 const AT = '2026-10-18T12:00:00Z';
@@ -38,7 +41,7 @@ beforeEach(async () => {
   await rm(config.deploys.dataDir, { recursive: true, force: true });
   requests.clear();
   requests.set(7, { number: 7, userId: 'u1', repo: 'acme/app', status: 'done', title: 'El total más visible', events: [] });
-  getUser.mockResolvedValue({ id: 'u1', name: 'Persona Ejemplo', email: 'persona@example.com' });
+  announced.length = 0;
 });
 
 describe('deployState', () => {
@@ -61,19 +64,16 @@ describe('followDeploys', () => {
     const request = requests.get(7)!;
     expect(request.events).toEqual([expect.objectContaining({ kind: 'deploy', tag: 'v1.0.1', state: 'deployed', prerelease: false })]);
     expect(request.deployed).toMatchObject({ tag: 'v1.0.1' });
-    expect(sendRequestsMail).toHaveBeenCalledWith([request], expect.objectContaining({ to: 'persona@example.com', subject: 'Ya está en la aplicación: El total más visible' }));
+    expect(announced).toEqual(['v1.0.1']);
   });
 
-  it('mails each person once, with all of theirs the release carried', async () => {
+  it('notes every request it carried, and announces the update once', async () => {
     requests.set(8, { number: 8, userId: 'u1', title: 'Otro botón', events: [] });
     requests.set(9, { number: 9, userId: 'u2', title: 'Un reporte nuevo', events: [] });
-    getUser.mockImplementation(async (id: string) => ({ id, name: `Persona ${id}`, email: `${id}@example.com` }));
     await addDeploy(record({ pedidos: [7, 8, 9] }));
     listTagRuns.mockResolvedValue([run('completed', 'success')]);
     await follow();
-    expect(sendRequestsMail).toHaveBeenCalledTimes(2);
-    expect(sendRequestsMail).toHaveBeenCalledWith([requests.get(7), requests.get(8)], expect.objectContaining({ to: 'u1@example.com', subject: 'Ya están en la aplicación: 2 de tus pedidos' }));
-    expect(sendRequestsMail).toHaveBeenCalledWith([requests.get(9)], expect.objectContaining({ to: 'u2@example.com', subject: 'Ya está en la aplicación: Un reporte nuevo' }));
+    expect(announced).toEqual(['v1.0.1']);
     for (const n of [7, 8, 9]) expect(requests.get(n)!.events).toEqual([expect.objectContaining({ kind: 'deploy', state: 'deployed' })]);
   });
 
@@ -83,7 +83,7 @@ describe('followDeploys', () => {
     await follow();
     expect(requests.get(7)!.events).toEqual([expect.objectContaining({ state: 'deployed', prerelease: true })]);
     expect(requests.get(7)!.deployed).toBeUndefined();
-    expect(sendRequestsMail).not.toHaveBeenCalled();
+    expect(announced).toEqual([]);
   });
 
   it('notes a failed one, and mails nobody', async () => {
@@ -92,7 +92,7 @@ describe('followDeploys', () => {
     await follow();
     expect((await listDeploys())[0].state).toBe('failed');
     expect(requests.get(7)!.events).toEqual([expect.objectContaining({ state: 'failed' })]);
-    expect(sendRequestsMail).not.toHaveBeenCalled();
+    expect(announced).toEqual([]);
   });
 
   it('leaves a running one, and drops one no run showed up for', async () => {
@@ -119,7 +119,7 @@ describe('followDeploys', () => {
     await follow();
     expect((await listDeploys())[0]).toMatchObject({ state: 'deployed', runs: [{ conclusion: 'success' }] });
     expect(requests.get(7)!.events).toEqual([expect.objectContaining({ state: 'deployed' })]);
-    expect(sendRequestsMail).toHaveBeenCalledTimes(1);
+    expect(announced).toEqual(['v1.0.1']);
   });
 
   it('stops looking at a failed one once GitHub no longer re-runs it', async () => {
@@ -146,9 +146,8 @@ describe('following a deploy to the end (#462)', () => {
     listTagRuns.mockResolvedValue([run('completed', 'success')]);
     const [first] = await listDeploys();
     await inRepo(() => Promise.all([checkDeploy(first), checkDeploy(first), followDeploys(Date.parse(AT) + 10 * 60_000)]));
-    expect(sendRequestsMail).toHaveBeenCalledTimes(1);
+    expect(announced).toEqual(['v1.0.1']);
     expect(requests.get(7)!.events).toHaveLength(1);
-    expect((await listDeploys())[0].notifiedAt).toBeDefined();
   });
 
   it('is followed right away after publishing, until its workflow ends', async () => {
@@ -159,7 +158,7 @@ describe('following a deploy to the end (#462)', () => {
     expect(listTagRuns).toHaveBeenCalledTimes(3);
     expect(waits).toEqual([5, 5, 5]);
     expect((await listDeploys())[0].state).toBe('deployed');
-    expect(sendRequestsMail).toHaveBeenCalledTimes(1);
+    expect(announced).toEqual(['v1.0.1']);
   });
 
   it('gives up after a while and leaves it to the tick', async () => {
@@ -184,7 +183,7 @@ describe('following a deploy to the end (#462)', () => {
     for (const n of [20, 21]) expect(requests.get(n)!.deployed, `P-${n}`).toMatchObject({ tag: 'v1.0.1' });
     for (const n of [22, 24]) expect(requests.get(n)!.events, `P-${n}`).toEqual([]);
     expect(requests.get(23)!.deployed).toEqual({ tag: 'v0.9', at: AT });
-    expect(sendRequestsMail).toHaveBeenCalledWith([requests.get(20), requests.get(21)], expect.objectContaining({ subject: 'Ya están en la aplicación: 2 de tus pedidos' }));
+    expect(announced).toEqual(['v1.0.1']);
   });
 
   it('reads no PR when no big request is waiting', async () => {
@@ -192,5 +191,18 @@ describe('following a deploy to the end (#462)', () => {
     listTagRuns.mockResolvedValue([run('completed', 'success')]);
     await follow();
     expect(getPullRequestStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('announcing an update that waits for its entry (#462)', () => {
+  it('tries again at each pass while it is live and not announced, for a day', async () => {
+    await addDeploy(record({ state: 'deployed', endedAt: AT }));
+    await addDeploy(record({ tag: 'v0.9.0', state: 'deployed', endedAt: '2026-10-16T12:00:00Z' }));
+    await addDeploy(record({ tag: 'v0.9.1', state: 'deployed', endedAt: AT, prerelease: true }));
+    await follow();
+    expect(announceUpdate).toHaveBeenCalledTimes(1);
+    expect(announced).toEqual(['v1.0.1']);
+    await follow();
+    expect(announceUpdate).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,6 +8,7 @@ import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from
 import { RateLimit } from './rate-limit.js';
 import { prioritizedToday, startedToday } from './requests.js';
 import { requestRoutes } from './routes-requests.js';
+import { updateRoutes } from './routes-updates.js';
 import { sendPasswordLink } from './send-link.js';
 import { portalCookie, sealPortalSession } from './session.js';
 import { clientIp, portalUser, type PortalConfig, type PortalDeps } from './http.js';
@@ -21,6 +22,7 @@ import { clientIp, portalUser, type PortalConfig, type PortalDeps } from './http
 //   POST /link      { token }: whose password a link sets, while it's good
 //   POST /password  { token, password }: sets it with the link, and logs in
 //   /requests…      the person's requests and their conversation (routes-requests.ts)
+//   /updates…       Novedades: the updates that are live, of their apps (routes-updates.ts, #462)
 //
 // It answers the same to an unknown email and a wrong password, and takes as
 // long, so the login doesn't tell which emails have an account; the same for
@@ -154,7 +156,8 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       return c.json(await me(user, config, deps), 200);
     })
 
-    .route('/requests', requestRoutes(config, deps));
+    .route('/requests', requestRoutes(config, deps))
+    .route('/updates', updateRoutes(config, deps));
   // Outside the chain above, which is the type the client sees: it only
   // calls these with POST.
   routes.on(['GET', 'PUT', 'PATCH', 'DELETE'], POSTS, (c) => c.json({ error: 'método no permitido' }, 405));

@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { createUser, getUser, MAIL_DEFAULTS, mailPrefs, setMailPrefs } from './accounts.js';
-import { closedMail, deployedMail, reminderMail } from './mail.js';
+import { closedMail, reminderMail } from './mail.js';
 import { createRequest, getRequest } from './requests.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 
-const { sendPortalMails, sendRequestsMail } = await import('./notify.js');
+const { sendPortalMails } = await import('./notify.js');
 
 const sent = () => sendMail.mock.calls.map((c) => (c[0] as { subject: string }).subject);
 const mails = async (n: number) => ((await getRequest(n))!.events ?? []).filter((e) => e.kind === 'mail');
@@ -26,7 +26,7 @@ beforeEach(async () => {
 });
 
 describe('the emails a person chose (#461)', () => {
-  it('by default only says when it is live: the rest is noted as turned off, not as failed', async () => {
+  it('by default sends none of these: they are noted as turned off, not as failed', async () => {
     const { user, r } = await request();
     const team = { to: 'equipo@example.com', subject: 'Pedido para el equipo', text: '', team: true };
     await sendPortalMails(r, [reminderMail(r, user, config.portal.url, new Date(), 'UTC'), closedMail(r, user, config.portal.url), team]);
@@ -36,15 +36,12 @@ describe('the emails a person chose (#461)', () => {
       { subject: `Revisamos tu pedido: ${r.title}`, muted: true },
       { subject: 'Pedido para el equipo', muted: false },
     ]);
-    await sendRequestsMail([r], deployedMail([r], user, config.portal.url));
-    expect(sent()).toEqual(['Pedido para el equipo', `Ya está en la aplicación: ${r.title}`]);
   });
 
   it('sends what they turned on, and stops what they turned off', async () => {
     const { user, r } = await request();
     await setMailPrefs(user.id, { answer: true, deployed: false });
     await sendPortalMails(r, [reminderMail(r, user, config.portal.url, new Date(), 'UTC')]);
-    await sendRequestsMail([r], deployedMail([r], user, config.portal.url));
     expect(sent()).toEqual([`Tu pedido espera tu respuesta: ${r.title}`]);
   });
 

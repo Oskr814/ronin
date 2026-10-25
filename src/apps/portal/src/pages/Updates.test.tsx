@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Update } from '../api.js';
+import { Updates, UpdateView } from './Updates.js';
+
+const UPDATE: Update = {
+  repo: 'acme/app', tag: 'v1.0.2', at: '2026-10-22T10:00:00Z', written: true, mine: 1,
+  apps: [{ app: 'backoffice', name: 'Backoffice', summary: 'Ahora filtras los pedidos por cliente.', items: [
+    { title: 'Filtrar por cliente', text: 'En Pedidos, arriba.', mine: true },
+    { title: 'Exportar a Excel', text: 'Desde la lista.', mine: false },
+  ] }],
+};
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
+    const path = String(url);
+    const body = path.endsWith('/updates') ? [UPDATE] : path.includes('/updates/acme/app/') ? UPDATE : { error: 'no existe' };
+    return new Response(JSON.stringify(body), { status: 'error' in body ? 404 : 200, headers: { 'Content-Type': 'application/json' } });
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+
+describe('Novedades (#462)', () => {
+  it('lists the updates with their summary, and says which bring something of theirs', async () => {
+    const onOpen = vi.fn();
+    wrap(<Updates onMenu={() => {}} onOpen={onOpen} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Backoffice/ }));
+    expect(screen.getByText('Ahora filtras los pedidos por cliente.')).toBeTruthy();
+    expect(screen.getByText('Tu pedido')).toBeTruthy();
+    expect(onOpen).toHaveBeenCalledWith('/novedades/acme/app/v1.0.2');
+  });
+
+  it('shows one app by app, marking what they asked for', async () => {
+    wrap(<UpdateView repo="acme/app" tag="v1.0.2" onMenu={() => {}} onBack={() => {}} />);
+    const mine = (await screen.findByText('Filtrar por cliente')).closest('li')!;
+    expect(mine.className).toBe('is-mine');
+    expect(mine.textContent).toContain('Tu pedido');
+    expect(screen.getByText('Exportar a Excel').closest('li')!.textContent).not.toContain('Tu pedido');
+    expect(screen.getByRole('heading', { name: 'Backoffice' })).toBeTruthy();
+  });
+
+  it('says so when it is not theirs or not there', async () => {
+    wrap(<UpdateView repo="otro/repo" tag="v1" onMenu={() => {}} onBack={() => {}} />);
+    expect(await screen.findByText('Esta actualización no existe o no es de tus aplicaciones.')).toBeTruthy();
+  });
+});

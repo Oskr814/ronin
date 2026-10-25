@@ -36,20 +36,6 @@ export async function sendPortalMails(request: PortalRequest, mails: Array<Mail 
   }
 }
 
-// One mail about several requests (a release that carried them all): sent
-// once, and noted on each.
-export async function sendRequestsMail(requests: PortalRequest[], mail: Mail): Promise<void> {
-  if (requests.length && !(await wanted(requests[0].userId, mail))) {
-    for (const request of requests) await noteEvent(request.number, { kind: 'mail', to: 'person', subject: mail.subject, ok: true, muted: true });
-    return;
-  }
-  const ok = await sendMail(mail, PORTAL_FROM_NAME).then(() => true, (error) => {
-    log.error(`portal: no se pudo enviar un correo de los pedidos ${requests.map((r) => `P-${r.number}`).join(', ')}`, error);
-    return false;
-  });
-  for (const request of requests) await noteEvent(request.number, { kind: 'mail', to: 'person', subject: mail.subject, ok });
-}
-
 // Inside withActiveRepo: who of the request's repo's team chose that email in
 // Ajustes → Notificaciones (#174), never another repo's; until they choose,
 // its portal.notifyTo in repos.json; NOTIFY_TO when nobody (platform/notify/notifications.ts).

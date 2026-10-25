@@ -1,13 +1,10 @@
-import { config } from '@platform/config/config.js';
 import { getPullRequestStatus, listTagRuns, type WorkflowRun } from '@platform/github/github.js';
 import { closingRefs } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
-import { getUser } from '../portal/accounts.js';
-import { deployedMail } from '../portal/mail.js';
-import { sendRequestsMail } from '../portal/notify.js';
 import { addEvent, listRequests, updateRequest, type PortalRequest } from '../portal/requests.js';
 import { recordFoundReleases } from './deploy.js';
+import { announceUpdate } from '../updates/announce.js';
 import { listDeploys, updateDeploy, type DeployRecord } from './store.js';
 
 // The tick and the workflow_run webhook (#158), inside withActiveRepo:
@@ -52,18 +49,6 @@ async function finishedBigRequests(record: DeployRecord): Promise<PortalRequest[
   return waiting.filter((r) => issues.has(r.issue!.number));
 }
 
-// Whoever sets notifiedAt sends the emails: the follower and the tick may
-// both see the same deploy end.
-async function claimNotice(record: DeployRecord): Promise<boolean> {
-  let claimed = false;
-  await updateDeploy(record.repo, record.tag, (r) => {
-    if (r.notifiedAt) return;
-    r.notifiedAt = new Date().toISOString();
-    claimed = true;
-  });
-  return claimed;
-}
-
 async function tellRequests(record: DeployRecord, state: 'deployed' | 'failed'): Promise<void> {
   const big = state === 'deployed' && !record.prerelease
     ? await finishedBigRequests(record).catch((error) => (log.error(`deploy: no se pudieron buscar los pedidos grandes de ${record.tag}`, error), []))
@@ -81,18 +66,9 @@ async function tellRequests(record: DeployRecord, state: 'deployed' | 'failed'):
     }
   }
   if (state !== 'deployed' || record.prerelease) return;
-  if (!(await claimNotice(record))) return;
-  // One mail per person, with every request of theirs the release carried.
-  const byPerson = new Map<string, PortalRequest[]>();
-  for (const request of told) byPerson.set(request.userId, [...(byPerson.get(request.userId) ?? []), request]);
-  for (const [userId, requests] of byPerson) {
-    try {
-      const user = await getUser(userId);
-      if (user) await sendRequestsMail(requests, deployedMail(requests, user, config.portal.url));
-    } catch (error) {
-      log.error(`deploy: no se pudo avisar ${record.tag} a los pedidos ${requests.map((r) => `P-${r.number}`).join(', ')}`, error);
-    }
-  }
+  // The people of its apps hear it's live (#462), now or once its entry in
+  // Novedades is written.
+  await announceUpdate(record).catch((error) => log.error(`deploy: no se pudo anunciar ${record.tag}`, error));
 }
 
 // One deploy, to the state its runs say. Changed under the record's lock:
@@ -122,14 +98,24 @@ export async function followDeploys(now = Date.now()): Promise<void> {
   const repo = activeRepo().productRepo;
   await recordFoundReleases(now).catch((error) => log.error(`deploy: no se pudieron buscar los releases hechos fuera de ronin en ${repo}`, error));
   const followed = (d: DeployRecord) => d.state === 'running' || (d.state === 'failed' && now - Date.parse(d.endedAt ?? d.at) < RERUN_WINDOW_MS);
-  for (const record of (await listDeploys(repo)).filter(followed)) {
+  const records = await listDeploys(repo);
+  for (const record of records.filter(followed)) {
     try {
       await checkDeploy(record, now);
     } catch (error) {
       log.error(`deploy: no se pudo seguir el workflow de ${record.tag}`, error);
     }
   }
+  // Live but not announced yet: waiting for its entry in Novedades (#462).
+  // Past the wait, it goes without it.
+  for (const record of records.filter((d) => d.state === 'deployed' && !d.prerelease && !d.notifiedAt && now - Date.parse(d.endedAt ?? d.at) < ANNOUNCE_WITHIN_MS)) {
+    await announceUpdate(record, now).catch((error) => log.error(`deploy: no se pudo anunciar ${record.tag}`, error));
+  }
 }
+
+// How long after its deploy an update is still announced: one that waited
+// longer (ronin was down) isn't news anymore.
+export const ANNOUNCE_WITHIN_MS = 24 * 60 * 60_000;
 
 // How often and for how long a deploy just published is looked at, in the
 // process that published it. Past that, or if the process restarts, the

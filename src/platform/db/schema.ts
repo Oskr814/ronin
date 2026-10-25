@@ -82,6 +82,14 @@ export interface PortalUsersTable {
   updated_at: Stamp;
 }
 
+// Novedades (domains/updates/store.ts, #462): each release's entry for the portal, as a document.
+export interface PortalUpdatesTable {
+  repo: string;
+  tag: string;
+  data: Json<unknown>;
+  updated_at: Stamp;
+}
+
 // The portal's requests (domains/portal/requests.ts), each its record as a document.
 export interface PortalRequestsTable {
   number: number;
@@ -238,6 +246,7 @@ export interface Database {
   deploys: DeploysTable;
   meetings: MeetingsTable;
   portal_users: PortalUsersTable;
+  portal_updates: PortalUpdatesTable;
   portal_requests: PortalRequestsTable;
   jobs: JobsTable;
   locks: LocksTable;
