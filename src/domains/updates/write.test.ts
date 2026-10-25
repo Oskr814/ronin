@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 
@@ -40,7 +41,10 @@ describe('a release’s entry in Novedades (#462)', () => {
   });
 
   it('writes it with the run, notes the issues its PRs name, and announces it', async () => {
-    runAgentTask.mockImplementation(async (task: { outputPath: string; apps: Array<{ id: string }>; changes: unknown[] }) => {
+    runAgentTask.mockImplementation(async (task: { outputPath: string; dir: string; apps: Array<{ id: string }>; changes: unknown[] }) => {
+      // Never in ronin's data dir, which the agent's user can't enter.
+      expect(task.dir).toBe(join(process.env.WORKTREE_BASE_PATH!, 'update-out', 'v1.0.1'));
+      expect(task.outputPath.startsWith(config.portal.dataDir)).toBe(false);
       expect(task.apps.map((a) => a.id)).toEqual(['backoffice', 'tienda']);
       expect(task.changes).toHaveLength(2);
       await writeFile(task.outputPath, JSON.stringify(OUTPUT));

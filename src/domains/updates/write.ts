@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { config } from '@platform/config/config.js';
 import { getPullRequestStatus } from '@platform/github/github.js';
 import { closingRefs } from '@platform/github/pr-body.js';
 import { host } from '@platform/host/host.js';
@@ -82,7 +81,10 @@ async function prIssuesOf(prs: number[]): Promise<Record<string, number[]>> {
 export async function writeUpdate(record: DeployRecord): Promise<void> {
   const entry = await claimWriting(record.repo, record.tag);
   if (!entry) return;
-  const dir = join(config.portal.dataDir, 'updates', slug(record.repo), slug(record.tag));
+  // Where the repo's checkouts are, as for the portal's sealed runs: the
+  // agent's user can't even enter ronin's data dir, so a folder there left
+  // the run with no working directory and nowhere to write.
+  const dir = join(activeRepo().worktreeBasePath, 'update-out', slug(record.tag));
   const outputPath = join(dir, 'update.json');
   const prs = record.changes.flatMap((c) => (c.pr ? [c.pr] : []));
   try {
