@@ -18,6 +18,7 @@ Con Docker Compose, ronin se instala y se recupera en pocos pasos: clonar, `scri
 | `procs` | Un contenedor mínimo que no se redespliega. `ronin` y `runner` comparten sus procesos, para que cada uno vea vivos los agentes y los locks del otro. |
 | `postgres` | [La base](/ronin/operar/base-de-datos/). Solo se alcanza desde adentro del compose. |
 | `tailscale` | El nodo de ronin en la tailnet. Publica el tablero y las previews con `tailscale serve`. |
+| `ci-runner` y `ci-docker` | Solo con `--profile ci`: el CI de un repo mientras le faltan minutos de GitHub Actions. Ver [CI sin minutos de Actions](/ronin/operar/runner-ci/). |
 | `docker` | Un Docker propio (Docker-in-Docker) donde corren las previews, los prototipos y las reproducciones. ronin le habla por TCP con TLS; **el socket del host nunca se monta**. |
 
 `ronin`, `runner` y `docker` comparten la red del servicio `tailscale`: para los cuatro, `127.0.0.1` es el mismo. Por eso el tablero, que escucha solo en `127.0.0.1`, y los puertos de las previews se publican igual que en una instalación a mano.

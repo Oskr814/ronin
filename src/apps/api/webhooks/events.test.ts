@@ -124,7 +124,7 @@ describe('scopeForEvent', () => {
 
   it('scopes CI finishing to every PR of the suite, and ignores a branch without one', () => {
     expect(scopeForEvent('check_suite', { action: 'completed', check_suite: { pull_requests: [slicePr, externalPr] }, repository }, tracked, 'ronin-agent')?.scope).toEqual({
-      flows: ['auto-merge', 'issues'],
+      flows: ['auto-merge', 'issues', 'ci-quota'],
       resources: ['pr-40', 'issue-12', 'pr-41'],
     });
     expect(scopeForEvent('check_suite', { action: 'completed', check_suite: { pull_requests: [] }, repository }, tracked, 'ronin-agent')).toBeNull();
