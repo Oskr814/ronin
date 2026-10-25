@@ -230,12 +230,17 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
     const open = number !== undefined && repoIndex >= 0 ? github[repoIndex]?.prs.find((pr) => pr.number === number) : undefined;
     const preview = number !== undefined && repoIndex >= 0 ? github[repoIndex]?.previews.find((p) => p.prNumber === number) : undefined;
     const state: GithubState | undefined = open ? (open.isDraft ? 'draft' : 'open') : number !== undefined && repoIndex >= 0 ? github[repoIndex]?.closed?.[number] : undefined;
+    // An issue GitHub's read doesn't have among the open ones has closed,
+    // even when how it closed couldn't be read (its closed list failed).
+    const gh = repoIndex >= 0 ? github[repoIndex] : undefined;
+    const openIssue = last.issueNumber !== undefined ? gh?.openIssues.find((i) => i.number === number) ?? gh?.issues.find((i) => i.number === number) : undefined;
+    const closedNow = last.issueNumber !== undefined && Boolean(gh?.fetchedAt) && !openIssue;
     items.push({
       id,
       repo: last.repo,
       ...(number !== undefined ? { number } : {}),
       kind: last.issueNumber !== undefined ? 'issue' : last.prNumber !== undefined ? 'pr' : 'other',
-      title: open?.title ?? last.sliceTitle ?? (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
+      title: open?.title ?? openIssue?.title ?? last.sliceTitle ?? (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
       ...(open ? { url: open.url, pr: prView(open) } : {}),
       ...(state ? { github: state } : {}),
       status: runStatus(itemRuns),
@@ -243,12 +248,13 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       runs: itemRuns.length,
       ...(preview ? { preview } : {}),
       // An issue ronin worked on lately is listed while it's still pending
-      // work: not once GitHub says it closed (completed or not planned), which
-      // shows only while it's the one open, or found by searching. One whose
-      // state is unknown (a repo GitHub couldn't be read for) stays listed. A
+      // work: not once GitHub says it closed (completed or not planned, or
+      // just no longer among the open ones), which shows only while it's the
+      // one open, or found by searching. One whose state is unknown (a repo
+      // GitHub couldn't be read for yet) stays listed. A
       // PR without an issue or a release's entry in Novedades only shows while it runs and
       // in Hoy.
-      listed: last.issueNumber !== undefined && state !== 'completed' && state !== 'not_planned',
+      listed: last.issueNumber !== undefined && state !== 'completed' && state !== 'not_planned' && !closedNow,
     });
   }
 
