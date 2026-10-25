@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import type { PrFile } from '@platform/github/github.js';
@@ -31,10 +31,13 @@ const KEY = { repo: 'acme/web', pr: 7, headSha: 'h1' };
 const part = (from: number, to: number) => ({ from, to, name: `líneas ${from}–${to}`, text: 'Una constante.' });
 // What each run was given to read: whose story, the diff, the transcript.
 let given: string[] = [];
+// The folder each run's output went in (#479).
+let outDirs: string[] = [];
 const answer = (...bodies: unknown[]) => {
   for (const body of bodies) {
     runAgentTask.mockImplementationOnce(async (task: { outputPath: string; diffPath: string; transcriptPath?: string; source: string; onRun(id: string): Promise<void> }) => {
       await task.onRun(`run-${runAgentTask.mock.calls.length}`);
+      outDirs.push(dirname(dirname(task.outputPath)));
       given.push(`${task.source}|${await readFile(task.diffPath, 'utf8')}|${task.transcriptPath ? await readFile(task.transcriptPath, 'utf8') : ''}`);
       if (body !== null) writeFileSync(task.outputPath, JSON.stringify(body));
       return '';
@@ -46,6 +49,7 @@ const present = (runIds: string[] = []) => withActiveRepo(ENTRY, () => presentPr
 beforeEach(() => {
   vi.clearAllMocks();
   given = [];
+  outDirs = [];
   process.env.WORKTREE_BASE_PATH = mkdtempSync(join(tmpdir(), 'ronin-present-'));
   getPrFiles.mockResolvedValue({ headSha: 'h1', files: [FILE] });
   transcriptOf.mockReturnValue('=== implement-slice\nDecidí exportar las dos.');
@@ -63,6 +67,8 @@ describe('presenting a PR', () => {
     expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { data: expect.objectContaining({ summary: ['Dos constantes.'], lines: 2, covered: 2 }) });
     expect(store.addPresentationRun).toHaveBeenCalledWith(DB, KEY, 'run-1');
     expect(given[0]).toContain('run|### src/a.ts — added, +2 −0');
+    // Its own folder right under the worktrees: no parent of root's only for the agent to get through.
+    expect(outDirs).toEqual([process.env.WORKTREE_BASE_PATH]);
     expect(given[0]).toContain('|=== implement-slice\nDecidí exportar las dos.');
   });
 

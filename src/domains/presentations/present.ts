@@ -32,7 +32,7 @@ const better = (a: Presentation, b: Presentation) => (b.covered / Math.max(1, b.
 // Never throws: a failure leaves it 'failed', for someone to present again.
 export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
   const key = { repo: req.repo, pr: req.pr, headSha: req.headSha };
-  const outDir = join(activeRepo().worktreeBasePath, 'present-pr-out', `pr-${req.pr}`);
+  const outDir = join(activeRepo().worktreeBasePath, `present-pr-${req.pr}-out`);
   try {
     const transcript = req.runIds.length ? transcriptOf(req.runIds) : '';
     const source: PresentationSource = transcript ? 'run' : 'reading';
@@ -40,7 +40,11 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
     const [files, head] = await Promise.all([getPrFiles(req.pr), getPrHead(req.pr)]);
     if (files.headSha !== req.headSha) throw new Error('llegó un commit nuevo mientras se armaba: presentalo otra vez');
     await host().fs.rm(outDir, { recursive: true, force: true });
-    await host().fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    // Right under the worktrees, not in a folder of its own: the agent's
+    // user gets this one (agent-task.ts's handOutput), and couldn't get
+    // through a parent only root can open.
+    await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
+    await host().fs.mkdir(outDir, { mode: 0o700 });
     const diffPath = join(outDir, 'diff.txt');
     await host().fs.writeFile(diffPath, numberedDiff(files.files), { mode: 0o600 });
     const transcriptPath = join(outDir, 'transcript.txt');

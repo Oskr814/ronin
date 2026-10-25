@@ -35,7 +35,7 @@ export function parseAnswer(raw: string): string {
 
 // Never throws: a failure leaves the question 'failed', with why.
 export async function answerQuestion(db: Db, req: AnswerRequest): Promise<void> {
-  const outDir = join(activeRepo().worktreeBasePath, 'present-answer-out', `q-${req.questionId}`);
+  const outDir = join(activeRepo().worktreeBasePath, `present-answer-${req.questionId}-out`);
   try {
     const q = await getQuestion(db, req.questionId);
     if (!q || q.status !== 'pending') return;
@@ -43,7 +43,11 @@ export async function answerQuestion(db: Db, req: AnswerRequest): Promise<void> 
     const part = presentation?.data?.files.find((f) => f.path === q.path)?.parts[q.part];
     if (!presentation || !part) throw new Error('esa parte ya no está en la presentación');
     await host().fs.rm(outDir, { recursive: true, force: true });
-    await host().fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    // Right under the worktrees, not in a folder of its own: the agent's
+    // user gets this one (agent-task.ts's handOutput), and couldn't get
+    // through a parent only root can open.
+    await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
+    await host().fs.mkdir(outDir, { mode: 0o700 });
     // The file's diff as the presentation saw it, while the PR is still at that head.
     const files = await getPrFiles(q.pr);
     const file = files.headSha === q.headSha ? files.files.find((f) => f.path === q.path) : undefined;
