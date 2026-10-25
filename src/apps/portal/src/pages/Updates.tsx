@@ -9,7 +9,8 @@ import { MenuButton } from '../components/MenuButton.js';
 const day = (iso: string) => new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
 export const updatePath = (u: Pick<Update, 'repo' | 'tag'>) => `/novedades/${u.repo}/${encodeURIComponent(u.tag)}`;
 
-const Mine = () => <span className="mine">Tu pedido</span>;
+// Its own class: the conversation's messages already use .mine.
+const Mine = () => <span className="up-tag">Tu pedido</span>;
 
 export function Updates({ onMenu, onOpen }: { onMenu: () => void; onOpen: (path: string) => void }) {
   const updates = useQuery({ queryKey: ['updates'], queryFn: () => ok(client.updates.$get()) });

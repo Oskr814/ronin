@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Update } from '../api.js';
 import { Updates, UpdateView } from './Updates.js';
@@ -43,6 +44,14 @@ describe('Novedades (#462)', () => {
     expect(mine.textContent).toContain('Tu pedido');
     expect(screen.getByText('Exportar a Excel').closest('li')!.textContent).not.toContain('Tu pedido');
     expect(screen.getByRole('heading', { name: 'Backoffice' })).toBeTruthy();
+  });
+
+  // The conversation's own messages are .msg.mine: a bare .mine rule turned
+  // their bubble into a green pill.
+  it('labels what is theirs with a class of its own', async () => {
+    wrap(<UpdateView repo="acme/app" tag="v1.0.2" onMenu={() => {}} onBack={() => {}} />);
+    expect((await screen.findByText('Tu pedido')).className).toBe('up-tag');
+    expect(readFileSync('src/apps/portal/public/portal.css', 'utf8')).not.toMatch(/(^|[\s,}])\.mine\b/m);
   });
 
   it('says so when it is not theirs or not there', async () => {
