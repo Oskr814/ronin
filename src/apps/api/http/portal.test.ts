@@ -114,8 +114,7 @@ describe('request portal', () => {
     const cookie = cookieOf(await post('/api/portal/login', { email: 'mfernandez@redmotoshn.com', password: 'clave-de-maria' }));
     const list = await fetch(`${base}/api/portal/updates`, { headers: { Cookie: cookie } });
     expect(list.status).toBe(200);
-    expect(await list.json()).toEqual([]);
-    expect((await fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v9.9.9`, { headers: { Cookie: cookie } })).status).toBe(404);
+    expect(await list.json()).toMatchObject({ changes: [] });
     expect((await post('/api/portal/updates/seen', {})).status).toBe(401);
     expect(await (await post('/api/portal/updates/seen', {}, { Cookie: cookie })).json()).toEqual({ updates: 0 });
   });
@@ -137,8 +136,8 @@ describe('request portal', () => {
     expect(await ok.text()).toBe('png');
     expect((await image('otro.png', cookie)).status).toBe(404);
     expect((await image('..%2F..%2Fupdates.json', cookie)).status).toBe(404);
-    const update = await (await fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v1.2.3`, { headers: { Cookie: cookie } })).json();
-    expect(update.sections[0].items[0].images).toEqual(['/api/portal/updates/redmotos/shoppingcart/v1.2.3/images/1-1.png']);
+    const { changes } = await (await fetch(`${base}/api/portal/updates`, { headers: { Cookie: cookie } })).json();
+    expect(changes[0].images).toEqual(['/api/portal/updates/redmotos/shoppingcart/v1.2.3/images/1-1.png']);
   });
 
   it('keeps the emails the person chose, one switch at a time, and only theirs (#461)', async () => {

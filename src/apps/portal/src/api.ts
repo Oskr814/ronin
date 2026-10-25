@@ -60,7 +60,7 @@ const checkedFetch: typeof fetch = async (input, init) => {
 export const client = hc<PortalApi>('/api/portal', { fetch: checkedFetch });
 
 export type Me = InferResponseType<typeof client.me.$get, 200>;
-export type Update = InferResponseType<typeof client.updates.$get, 200>[number];
+export type Change = InferResponseType<typeof client.updates.$get, 200>['changes'][number];
 export type Summary = InferResponseType<typeof client.requests.$get, 200>[number];
 export type Detail = InferResponseType<(typeof client.requests)[':n']['$get'], 200>;
 export type Message = Detail['messages'][number];

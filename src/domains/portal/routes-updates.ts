@@ -4,16 +4,15 @@ import { Hono } from 'hono';
 import type { NodeEnv } from '@platform/http/middleware.js';
 import { IMAGE_TYPES } from '../updates/media.js';
 import { getUpdate, updateMediaDir } from '../updates/store.js';
-import { updateFor, updatesFor } from '../updates/view.js';
+import { canSeeRelease, changesFor } from '../updates/view.js';
 import { markUpdatesSeen } from './accounts.js';
 import { grantedApps, portalApps } from './apps.js';
 import { portalUser, type PortalConfig, type PortalDeps } from './http.js';
 
 // Novedades (#462), behind the person's session — routes.ts mounts them
 // under /api/portal/updates:
-//   GET  /                                  the updates that are live, of the apps they can see, newest first
-//   GET  /<owner>/<repo>/<tag>              one, whole
-//   GET  /<owner>/<repo>/<tag>/images/<f>   one of its screenshots
+//   GET  /                                  the changes that went live lately, newest first, and when they last looked
+//   GET  /<owner>/<repo>/<tag>/images/<f>   a change's screenshot
 //   POST /seen                              they opened Novedades: none is new anymore
 export function updateRoutes(config: PortalConfig, deps: PortalDeps) {
   const seen = async (c: { env: NodeEnv['Bindings'] }) => {
@@ -26,21 +25,15 @@ export function updateRoutes(config: PortalConfig, deps: PortalDeps) {
     .get('/', async (c) => {
       const who = await seen(c);
       if (!who) return c.json({ error: 'sin sesión' }, 401);
-      return c.json(await updatesFor(who.user, who.apps, who.all), 200);
+      // When they last opened it, from before this visit: where what's new to them ends.
+      const seenAt = who.user.updatesSeenAt ?? who.user.createdAt;
+      return c.json({ changes: await changesFor(who.user, who.apps, who.all), seenAt }, 200);
     })
     .post('/seen', async (c) => {
       const who = await seen(c);
       if (!who) return c.json({ error: 'sin sesión' }, 401);
       await markUpdatesSeen(who.user.id);
       return c.json({ updates: 0 }, 200);
-    })
-    .get('/:owner/:repo/:tag', async (c) => {
-      const who = await seen(c);
-      if (!who) return c.json({ error: 'sin sesión' }, 401);
-      const update = await updateFor(who.user, who.apps, `${c.req.param('owner')}/${c.req.param('repo')}`, c.req.param('tag'), who.all);
-      // Of none of their apps, or not live: as good as missing.
-      if (!update) return c.json({ error: 'no existe' }, 404);
-      return c.json(update, 200);
     })
     .get('/:owner/:repo/:tag/images/:file', async (c) => {
       const who = await seen(c);
@@ -52,7 +45,7 @@ export function updateRoutes(config: PortalConfig, deps: PortalDeps) {
       const entry = await getUpdate(repo, tag);
       const known = entry?.items.some((i) => (i.images ?? []).includes(file));
       const type = IMAGE_TYPES[extname(file).slice(1)];
-      if (!known || !type || !(await updateFor(who.user, who.apps, repo, tag, who.all))) return c.json({ error: 'no existe' }, 404);
+      if (!known || !type || !(await canSeeRelease(who.user, who.apps, repo, tag))) return c.json({ error: 'no existe' }, 404);
       const body = await readFile(join(updateMediaDir(repo, tag), file)).catch(() => null);
       if (!body) return c.json({ error: 'no existe' }, 404);
       return c.body(body, 200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });

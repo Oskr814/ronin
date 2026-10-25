@@ -9,7 +9,7 @@ import { readJson, withJson } from '@platform/fs/atomic-json.js';
 // once its deploy is live. In Postgres with DATABASE_URL (table
 // portal_updates), else in <PORTAL_DATA_DIR>/updates.json.
 
-// Where an item goes on its page, as the old changelog had them.
+// What kind of change an item is: Novedades marks the fixes.
 export type UpdateSection = 'nuevo' | 'correcciones' | 'otros';
 export const SECTIONS: UpdateSection[] = ['nuevo', 'correcciones', 'otros'];
 
@@ -35,8 +35,8 @@ export interface UpdateEntry {
   state: 'writing' | 'ready' | 'failed';
   // How many times it was tried: a failed one is tried once more.
   attempts: number;
-  // The update's headline and a paragraph about it, as the old changelog
-  // had them: its card in the list, the top of its page and the email.
+  // The update's headline and a paragraph about it: the email's (Novedades
+  // shows its items).
   // Absent in an entry written before that format (v1.13.119).
   title?: string;
   description?: string;
