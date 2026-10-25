@@ -133,9 +133,11 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
 
 **Novedades**, en la barra lateral del portal, muestra lo que trae cada actualización de las aplicaciones de la persona, desde que ya está en la aplicación. A su lado, un número dice cuántas salieron desde la última vez que la abrió. Se cuenta por cuenta, en cualquier dispositivo, y se borra al abrirla.
 
-- **Cada actualización** tiene una parte por aplicación: un resumen y un ítem por cambio que se nota al usarla. Solo se ven las aplicaciones a las que la persona tiene acceso. Lo que pidió ella lleva la etiqueta **Tu pedido**, sea un pedido chico o uno grande que hizo el equipo.
-- **Quién la escribe:** al publicarse un release, ronin lee sus PRs y escribe la novedad para las personas, sin tecnicismos. Lo que no se nota al usar la app (refactors, tests, dependencias) queda afuera. Si una actualización no trae nada que se note, no aparece.
-- **El correo:** cuando el despliegue termina bien, a todas las personas con acceso a una aplicación que la actualización toca, si tienen prendido *Cuando sale una actualización*. Es el mismo correo para todos: el resumen de sus aplicaciones y el enlace a la actualización.
+- **Como el changelog de antes:** la lista muestra cada actualización con su fecha, una etiqueta de color por aplicación, su versión, un título y una descripción. Su página trae los cambios por sección (**Nuevo**, **Correcciones**, **Otros**), cada uno con su título, una o dos oraciones y sus capturas, que se amplían con un clic.
+- **Quién la ve:** la actualización entera, con todas sus aplicaciones, la ve quien tiene acceso a al menos una de ellas. Lo que pidió esa persona lleva la etiqueta **Tu pedido**, sea un pedido chico o uno grande que hizo el equipo.
+- **Quién la escribe:** al publicarse un release, ronin lee sus PRs y escribe la novedad para las personas, en el tono del changelog: en infinitivo o impersonal y sin tecnicismos. Lo que no se nota al usar la app (refactors, tests, dependencias) queda afuera. Si una actualización no trae nada que se note, no aparece.
+- **Las capturas** son las que muestra cada PR, sin el «antes» de un hallazgo. ronin las baja de GitHub y el portal las muestra a quien inició sesión.
+- **El correo:** cuando el despliegue termina bien, a todas las personas con acceso a una aplicación que la actualización toca, si tienen prendido *Cuando sale una actualización*. Es el mismo correo para todos: el título y la descripción de la actualización, y el enlace a ella.
 - **Si la novedad no está escrita:** el correo la espera hasta 15 minutos. Si falló, espera el segundo intento, hasta 2 horas, y al equipo le llega un aviso. Si tampoco sale, el correo se manda igual, con los pedidos que trae la actualización, y la página muestra esos pedidos.
 - **Releases de antes:** Novedades empieza con el primer release después de prenderse. Un pre-release (QA) no aparece.
 

@@ -102,7 +102,7 @@ function Shell({ onOut }: { onOut: () => void }) {
         <main className="main">
           {stale && <div className="stale" role="status">Hay una versión nueva del portal. <button className="btn" onClick={() => location.reload()}>Recargar</button></div>}
           {update
-            ? <UpdateView key={path} repo={update[1]} tag={decodeURIComponent(update[2])} onMenu={() => setMenu(!menu)} onBack={() => open('/novedades')} />
+            ? <UpdateView key={path} repo={update[1]} tag={decodeURIComponent(update[2])} onMenu={() => setMenu(!menu)} onBack={() => open('/novedades')} onZoom={setZoom} />
             : updates
             ? <Updates onMenu={() => setMenu(!menu)} onOpen={open} />
             : n

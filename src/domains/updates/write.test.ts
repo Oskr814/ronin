@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
@@ -17,14 +18,22 @@ const recordFoundReleases = vi.fn(async (..._args: unknown[]) => 0);
 vi.mock('../deploys/deploy.js', () => ({ recordFoundReleases: (...args: unknown[]) => recordFoundReleases(...args) }));
 
 const { parseUpdate, updatesToWrite, writeUpdate } = await import('./write.js');
-const { getUpdate, saveUpdate } = await import('./store.js');
+const { getUpdate, saveUpdate, updateMediaDir } = await import('./store.js');
 const { addDeploy } = await import('../deploys/store.js');
 import type { DeployRecord } from '../deploys/store.js';
 
 const entry: RepoEntry = { productRepo: 'acme/app', productRepoPath: '/nope', deploy: {}, portal: { name: 'Acme', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda', description: 'La tienda' } } } };
 const record = (over: Partial<DeployRecord> = {}): DeployRecord => ({ repo: 'acme/app', tag: 'v1.0.1', prerelease: false, mode: 'all', base: 'v1.0.0', sha: 'abc', url: '', changes: [{ pr: 3, subject: 'feat: filtros (#3)' }, { pr: 4, subject: 'chore: deps (#4)' }], pedidos: [], by: 'persona', at: new Date().toISOString(), state: 'running', ...over });
 const inRepo = <T>(fn: () => Promise<T>) => withActiveRepo(entry, fn);
-const OUTPUT = { resumenes: { backoffice: 'Ahora filtras los pedidos por cliente.', tienda: 'Un cambio en la tienda.', vacia: 'una app sin ítems', otra: 'no es una app' }, items: [{ app: 'backoffice', pr: 3, titulo: 'Filtrar por cliente', texto: 'En Pedidos, arriba.' }, { app: 'otra', pr: 3, titulo: 'x', texto: 'y' }, { app: 'tienda', pr: 99, titulo: 'Un PR que no está', texto: 'Sin PR.' }, { app: 'tienda', titulo: 'sin texto' }] };
+const OUTPUT = {
+  titulo: 'Filtrar los pedidos por cliente', descripcion: 'En Pedidos, un filtro nuevo por cliente.',
+  items: [
+    { app: 'backoffice', pr: 3, seccion: 'nuevo', titulo: 'Filtrar por cliente', texto: 'En Pedidos, arriba.', imagenes: ['https://github.com/user-attachments/assets/abc-1', 'https://evil.example/x.png'] },
+    { app: 'otra', pr: 3, seccion: 'nuevo', titulo: 'x', texto: 'y' },
+    { app: 'tienda', pr: 99, seccion: 'raro', titulo: 'Un PR que no está', texto: 'Sin PR.' },
+    { app: 'tienda', titulo: 'sin texto' },
+  ],
+};
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -33,11 +42,17 @@ beforeEach(async () => {
 });
 
 describe('a release’s entry in Novedades (#462)', () => {
-  it('keeps only what has a usable shape: apps of the portal, PRs of the release, a summary only with items', () => {
-    expect(parseUpdate(JSON.stringify(OUTPUT), ['backoffice', 'tienda', 'vacia'], [3, 4])).toEqual({
-      summaries: { backoffice: 'Ahora filtras los pedidos por cliente.', tienda: 'Un cambio en la tienda.' },
-      items: [{ title: 'Filtrar por cliente', text: 'En Pedidos, arriba.', app: 'backoffice', pr: 3 }, { title: 'Un PR que no está', text: 'Sin PR.', app: 'tienda', pr: null }],
+  it('keeps only what has a usable shape: apps of the portal, PRs of the release, the old changelog’s sections', () => {
+    expect(parseUpdate(JSON.stringify(OUTPUT), ['backoffice', 'tienda'], [3, 4])).toEqual({
+      title: 'Filtrar los pedidos por cliente', description: 'En Pedidos, un filtro nuevo por cliente.',
+      items: [
+        { title: 'Filtrar por cliente', text: 'En Pedidos, arriba.', app: 'backoffice', pr: 3, section: 'nuevo', imageUrls: ['https://github.com/user-attachments/assets/abc-1', 'https://evil.example/x.png'] },
+        { title: 'Un PR que no está', text: 'Sin PR.', app: 'tienda', pr: null, section: 'nuevo', imageUrls: [] },
+      ],
     });
+    // Without a headline, its first item's; with nothing that's noticed, none.
+    expect(parseUpdate(JSON.stringify({ items: [OUTPUT.items[0]] }), ['backoffice'], [3]).title).toBe('Filtrar por cliente');
+    expect(parseUpdate(JSON.stringify({ titulo: 'x', items: [] }), ['backoffice'], [3])).toEqual({ items: [] });
   });
 
   it('writes it with the run, notes the issues its PRs name, and announces it', async () => {
@@ -50,9 +65,17 @@ describe('a release’s entry in Novedades (#462)', () => {
       await writeFile(task.outputPath, JSON.stringify(OUTPUT));
       return '';
     });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(Buffer.from('png'), { status: 200, headers: { 'content-type': 'image/png' } })));
     await addDeploy(record());
     await inRepo(() => writeUpdate(record()));
-    expect(await getUpdate('acme/app', 'v1.0.1')).toMatchObject({ state: 'ready', attempts: 1, prIssues: { 3: [40] }, items: [expect.objectContaining({ pr: 3 }), expect.objectContaining({ pr: null })] });
+    vi.unstubAllGlobals();
+    expect(await getUpdate('acme/app', 'v1.0.1')).toMatchObject({
+      state: 'ready', attempts: 1, title: 'Filtrar los pedidos por cliente', description: 'En Pedidos, un filtro nuevo por cliente.', prIssues: { 3: [40] },
+      // Only the image from GitHub, saved by its item and place.
+      items: [expect.objectContaining({ pr: 3, images: ['1-1.png'] }), expect.objectContaining({ pr: null })],
+    });
+    expect((await getUpdate('acme/app', 'v1.0.1'))!.items[1].images).toBeUndefined();
+    expect(readFileSync(join(updateMediaDir('acme/app', 'v1.0.1'), '1-1.png'), 'utf8')).toBe('png');
     expect(announceUpdate).toHaveBeenCalledWith(expect.objectContaining({ tag: 'v1.0.1' }));
     // Written: never again.
     await inRepo(() => writeUpdate(record()));
@@ -73,7 +96,7 @@ describe('a release’s entry in Novedades (#462)', () => {
     await addDeploy(record({ tag: 'v1.0.2' }));
     await addDeploy(record({ tag: 'v1.0.3', prerelease: true }));
     await addDeploy(record({ tag: 'v0.9.0', at: '2026-10-01T00:00:00Z' }));
-    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.2', state: 'ready', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: '' });
+    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.2', state: 'ready', attempts: 1, items: [], prIssues: {}, createdAt: '' });
     expect((await inRepo(() => updatesToWrite())).map((r) => r.tag)).toEqual(['v1.0.1']);
     expect(recordFoundReleases).toHaveBeenCalled();
     expect(await withActiveRepo({ ...entry, portal: undefined }, () => updatesToWrite())).toEqual([]);
