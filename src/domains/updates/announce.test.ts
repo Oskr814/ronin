@@ -7,7 +7,7 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 
-const { announceUpdate, WAIT_FOR_ENTRY_MS } = await import('./announce.js');
+const { announceUpdate, WAIT_FOR_ENTRY_MS, WAIT_FOR_RETRY_MS } = await import('./announce.js');
 const { saveUpdate } = await import('./store.js');
 const { addDeploy, listDeploys } = await import('../deploys/store.js');
 const { createUser, issueLink, redeemLink, setMailPrefs, updateUser } = await import('../portal/accounts.js');
@@ -67,6 +67,22 @@ describe('announcing an update that is live (#462)', () => {
     expect(sentTo()).toEqual(['ana@example.com']);
     expect(subjectOf('ana@example.com').text).toContain(`Trae: "${r.title}".`);
     expect((await getRequest(r.number))!.events?.filter((e) => e.kind === 'mail')).toEqual([expect.objectContaining({ to: 'person', subject: 'Nueva actualización: Tienda', ok: true })]);
+  });
+
+  it('waits for the second try of an entry that failed, then goes without it', async () => {
+    await person('back@example.com', [{ repo: 'acme/app', app: 'backoffice' }]);
+    await addDeploy(record());
+    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: ENDED, error: 'sin JSON' });
+    await announce(LATER);
+    expect((await listDeploys())[0].notifiedAt).toBeUndefined();
+    await ready([{ app: 'backoffice', pr: 3 }]);
+    await announce(LATER);
+    expect(sentTo()).toEqual(['back@example.com']);
+    await rm(config.deploys.dataDir, { recursive: true, force: true });
+    await addDeploy(record());
+    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: ENDED });
+    await announce(Date.parse(ENDED) + WAIT_FOR_RETRY_MS + 1);
+    expect((await listDeploys())[0].notifiedAt).toBeDefined();
   });
 
   it('tells nobody when it brought nothing anyone will notice, nor for a pre-release or one not live', async () => {

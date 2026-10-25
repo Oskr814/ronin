@@ -15,13 +15,15 @@ import { getUpdate, MAX_ATTEMPTS, type UpdateEntry } from './store.js';
 // carried. Once per deploy (claimNotice). Inside withActiveRepo.
 
 // How long a deployed update waits for its entry before it's announced
-// without it.
+// without it: while it's being written (or not started), and while one that
+// failed waits for its second try, which comes with a later tick.
 export const WAIT_FOR_ENTRY_MS = 15 * 60_000;
+export const WAIT_FOR_RETRY_MS = 2 * 60 * 60_000;
 
-// Still being written, or failed with a try left, and not waited long enough.
 function waitsForEntry(entry: UpdateEntry | undefined, record: DeployRecord, now: number): boolean {
-  const pending = !entry || entry.state === 'writing' || (entry.state === 'failed' && entry.attempts < MAX_ATTEMPTS);
-  return pending && now - Date.parse(record.endedAt ?? record.at) < WAIT_FOR_ENTRY_MS;
+  const waited = now - Date.parse(record.endedAt ?? record.at);
+  if (!entry || entry.state === 'writing') return waited < WAIT_FOR_ENTRY_MS;
+  return entry.state === 'failed' && entry.attempts < MAX_ATTEMPTS && waited < WAIT_FOR_RETRY_MS;
 }
 
 // Who can see an app of the repo: their account works, and it's granted.
