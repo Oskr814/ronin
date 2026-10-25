@@ -832,7 +832,7 @@ table.fdiff tr.uncov td.n:first-child { box-shadow: inset 3px 0 0 var(--crit); }
 .tour-count { color: var(--muted); font: 500 11.5px "JetBrains Mono", monospace; }
 .balloon h3, .tour-narr h3 { margin: 0; font: 800 19px/1.3 "Ronin Mincho", "Schibsted Grotesk", serif; text-wrap: balance; overflow-wrap: anywhere; }
 .balloon h3.small, .tour-narr h3.small { font: 600 15px/1.3 "JetBrains Mono", monospace; }
-.tour-where { font-size: 11.5px; color: var(--muted); }
+.tour-where { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
 .tour-body .md { color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
 .tour-body .md p { margin: 0 0 8px; }
 .tour-body .md p:last-child { margin-bottom: 0; }
