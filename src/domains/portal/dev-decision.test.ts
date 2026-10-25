@@ -8,7 +8,7 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 
-const { deciderToken, devDecide, parseDevDecision } = await import('./dev-decision.js');
+const { deciderToken, devDecide, dropDeciderToken, needsDeciderToken, parseDevDecision, resealDeciderTokens } = await import('./dev-decision.js');
 
 async function waiting(over: Partial<PortalRequest> = {}): Promise<number> {
   const user = await createUser({ email: `persona${Math.random()}@gmail.com`, name: 'Ana Pérez', grants: [], createdBy: 'oskr814' });
@@ -87,5 +87,26 @@ describe("a dev's decision on a request (#353)", () => {
     const n = await waiting();
     await expect(devDecide(n, { decision: 'deploy', by: 'ana-dev' }, vi.fn(async () => {}))).rejects.toThrow(/sesión de GitHub/);
     expect((await getRequest(n))?.status).toBe('awaiting-dev');
+  });
+
+  // GitHub revokes the oldest of ten tokens, and ronin the browser's previous
+  // one at login: the decision would be left with a dead token.
+  it('logging in again, their decisions still waiting take the new token; nobody else\'s, and none used', async () => {
+    const launch = vi.fn(async () => {});
+    const mine = await waiting();
+    await devDecide(mine, { decision: 'deploy', by: 'ana-dev', token: 'gho_viejo' }, launch);
+    const used = await waiting();
+    await devDecide(used, { decision: 'deploy', by: 'ana-dev', token: 'gho_viejo' }, launch);
+    await dropDeciderToken(used);
+    const other = await waiting();
+    await devDecide(other, { decision: 'deploy', by: 'beto-dev', token: 'gho_de_beto' }, launch);
+    expect(await needsDeciderToken('Ana-Dev', 'gho_viejo')).toBe(true);
+
+    expect(await resealDeciderTokens('Ana-Dev', 'gho_nuevo')).toBe(1);
+    expect(deciderToken((await getRequest(mine))!)).toBe('gho_nuevo');
+    expect((await getRequest(used))!.devDecision?.token).toBeUndefined();
+    expect(deciderToken((await getRequest(other))!)).toBe('gho_de_beto');
+    expect(await needsDeciderToken('ana-dev', 'gho_viejo')).toBe(false);
+    expect(await needsDeciderToken('ana-dev', 'gho_nuevo')).toBe(true);
   });
 });

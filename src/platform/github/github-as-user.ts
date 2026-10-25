@@ -14,6 +14,11 @@ export interface Posted {
 // What GitHub said no to, in words for the page. `relogin`: the token is no
 // longer good (revoked, or the scope taken away), so the page asks to log in.
 // What the dashboard answers: log in again, or GitHub didn't take it.
+// GitHub turned down the person's token: it was revoked, by them, by
+// ronin, or by GitHub past ten tokens (apps/api/http/tokens.ts). Their
+// dashboard session itself may still be valid.
+export const SESSION_REVOKED = 'GitHub ya no acepta tu sesión: se revocó su token. Volvé a entrar.';
+
 export class GithubUserError extends DomainError {
   constructor(message: string, readonly relogin = false) {
     super(message, { status: relogin ? 401 : 502 });
@@ -25,7 +30,7 @@ async function call<T>(token: string, method: string, path: string, body?: unkno
   if (response.ok) return (await response.json()) as T;
   // A 422 says what was wrong in `errors` (a line outside the diff), not in `message`.
   const said = await response.json().then((b: { message?: string; errors?: Array<string | { message?: string }> }) => [b?.message, ...(b?.errors ?? []).map((e) => (typeof e === 'string' ? e : e?.message))].filter(Boolean).join(': ') || undefined).catch(() => undefined);
-  if (response.status === 401) throw new GithubUserError('Tu sesión de GitHub venció o se revocó. Volvé a entrar.', true);
+  if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
   const repo = path.split('/').slice(2, 4).join('/');
   // An org that restricts OAuth apps answers 403, or 404 for a private repo.
   if (response.status === 403 || response.status === 404) throw new GithubUserError(`GitHub no te deja escribir en ${repo}${said ? ` (${said})` : ''}. Si la organización restringe las apps, hay que aprobar el tablero en su configuración.`);
@@ -81,7 +86,7 @@ export async function assignIssue(token: string, repo: string, number: number, a
 // marking a file as viewed). GitHub answers 200 with `errors` when it says no.
 async function graphql<T>(token: string, query: string, variables: Record<string, unknown>, repo: string): Promise<T> {
   const response = await githubFetch('/graphql', { token, method: 'POST', body: { query, variables } });
-  if (response.status === 401) throw new GithubUserError('Tu sesión de GitHub venció o se revocó. Volvé a entrar.', true);
+  if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
   const body = (await response.json().catch(() => ({}))) as { data?: T; errors?: Array<{ message: string; type?: string }> };
   if (body.errors?.length) {
     const forbidden = body.errors.some((e) => e.type === 'FORBIDDEN' || e.type === 'NOT_FOUND');

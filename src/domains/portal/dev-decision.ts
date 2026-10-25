@@ -6,7 +6,7 @@ import { closedReply } from './follow.js';
 import { launchPortalWorker } from './launch.js';
 import { closedMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
-import { addEvent, addRoninMessage, RequestError, updateRequest, type DevAnswer, type DevDecisionKind, type PortalRequest } from './requests.js';
+import { addEvent, addRoninMessage, listRequests, RequestError, updateRequest, type DevAnswer, type DevDecisionKind, type PortalRequest } from './requests.js';
 
 // A dev decides a request before ronin makes it (#353): a prototype the
 // person approved, or a reported error's small fix (#137), waits in
@@ -105,3 +105,26 @@ export async function dropDeciderToken(n: number): Promise<void> {
   });
 }
 
+
+// Theirs and still waiting to approve a PR with a token.
+const waitingOn = (r: PortalRequest, login: string) => Boolean(r.devDecision?.token) && r.devDecision!.by.toLowerCase() === login.toLowerCase();
+
+// The dev logged in again (apps/api/http/tokens.ts): their decisions still
+// waiting take the new token, so revoking the old one, or GitHub revoking it
+// past ten, doesn't leave them unable to approve. How many.
+export async function resealDeciderTokens(login: string, token: string): Promise<number> {
+  let resealed = 0;
+  for (const request of (await listRequests()).filter((r) => waitingOn(r, login))) {
+    await updateRequest(request.number, (r) => {
+      if (!waitingOn(r, login)) return;
+      r.devDecision!.token = seal(token, config.dashboard.sessionSecret, PURPOSE);
+      resealed++;
+    });
+  }
+  return resealed;
+}
+
+// Whether a decision of theirs still needs this token to approve its PR.
+export async function needsDeciderToken(login: string, token: string): Promise<boolean> {
+  return (await listRequests()).some((r) => waitingOn(r, login) && deciderToken(r) === token);
+}

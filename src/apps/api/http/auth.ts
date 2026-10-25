@@ -5,6 +5,7 @@ import { timedGithub } from '@platform/timing.js';
 import { parseCookies } from '@platform/http/cookies.js';
 import type { Session } from '@domains/access/http.js';
 import { githubFetch } from '@platform/github/rest.js';
+import { authLog } from './auth-log.js';
 
 // Login with GitHub for the dashboard (#65). The OAuth App asks for the
 // `repo` scope (#93): what the dashboard does on GitHub — a comment, a
@@ -158,13 +159,26 @@ export const githubOAuth: GithubOAuth = {
   },
 };
 
+// Where the tokens handed out are kept (tokens.ts), apart so tests can do
+// without the database. The default keeps none.
+export interface TokenLedger {
+  // A login got in with it: kept, and the ones no session can use anymore revoked.
+  issued(login: string, token: string): Promise<void>;
+  // ronin revoked it on GitHub: no longer kept.
+  revoked(token: string): Promise<void>;
+  // A deploy decision still needs it to approve its PR as them.
+  needed(login: string, token: string): Promise<boolean>;
+}
+
+const NO_LEDGER: TokenLedger = { issued: async () => {}, revoked: async () => {}, needed: async () => false };
+
 // /api/auth/*. Returns false for a path it doesn't own.
 // Whether a login with this token gets in, past the lists: an admin always,
 // anyone else only with some repo to see (access/access.ts). The default is the
 // lists alone.
 export type CanEnter = (login: string, token: string) => Promise<boolean>;
 
-export async function handleAuth(req: IncomingMessage, res: ServerResponse, path: string, config: AuthConfig, github: GithubOAuth = githubOAuth, canEnter: CanEnter = async (login) => config.admins.includes(login)): Promise<boolean> {
+export async function handleAuth(req: IncomingMessage, res: ServerResponse, path: string, config: AuthConfig, github: GithubOAuth = githubOAuth, canEnter: CanEnter = async (login) => config.admins.includes(login), ledger: TokenLedger = NO_LEDGER): Promise<boolean> {
   if (path === '/api/auth/login' && req.method === 'GET') {
     const state = randomBytes(16).toString('base64url');
     const params = new URLSearchParams({ client_id: config.githubClientId, redirect_uri: callbackUrl(config), scope: OAUTH_SCOPE, state, allow_signup: 'false' });
@@ -207,7 +221,7 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
       log.error(`tablero: no se pudo ver a qué repos tiene acceso ${login}`, error);
     }
     if (!enters) {
-      log.info(`tablero: login rechazado para ${login}: no es admin ni puede ver ningún repo`);
+      authLog(`login rechazado para ${login}: no es admin ni puede ver ningún repo`);
       await drop();
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`${login} no tiene acceso a este tablero: hace falta poder gestionar issues (triage) en alguno de sus repos de GitHub.`);
       return true;
@@ -220,15 +234,18 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Volvé a entrar y aceptalo.`);
       return true;
     }
-    log.info(`tablero: ${login} entró`);
+    authLog(`${login} entró${cookies[SESSION_COOKIE] ? '' : ' (sin la sesión anterior de este navegador)'}`);
     // The session this browser had (expired or not, its token still lives
     // on GitHub) goes: GitHub keeps ten per person and revokes the oldest,
-    // which could be one another device is still using (#445).
+    // which could be one another device is still using (#445). After the
+    // ledger moved the deploy decisions waiting on it to the new token.
     const before = cookies[SESSION_COOKIE] ? openSession(cookies[SESSION_COOKIE], config.sessionSecret) : null;
-    if (typeof before?.token === 'string' && before.token && before.token !== granted.token) {
-      const old = before.token;
-      void github.revokeToken(old, config).catch((error) => log.error(`tablero: no se pudo revocar el token anterior de ${login}`, error));
-    }
+    const old = typeof before?.token === 'string' && before.token && before.token !== granted.token ? before.token : null;
+    void (async () => {
+      await ledger.issued(login, granted.token).catch((error) => log.error(`tablero: no se pudo guardar el token de ${login}`, error));
+      if (!old) return;
+      await github.revokeToken(old, config).then(() => ledger.revoked(old)).catch((error) => log.error(`tablero: no se pudo revocar el token anterior de ${login}`, error));
+    })();
     redirect(res, safeNext(cookies[NEXT_COOKIE]), [clearState, clearNext, cookie(SESSION_COOKIE, sealSession({ login, token: granted.token }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60)]);
     return true;
   }
@@ -236,8 +253,19 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
   if (path === '/api/auth/logout' && req.method === 'POST') {
     // The cookie goes either way; a token GitHub couldn't revoke still dies
     // with the cookie on this browser, and is logged.
+    // Unless a deploy decision of theirs still has to approve its PR with
+    // it: then it stays on GitHub until used, and the next login moves the
+    // decision to its token and revokes this one once it's old.
     const session = readSession(req, config);
-    if (session) await github.revokeToken(session.token, config).catch((error) => log.error(`tablero: no se pudo revocar el token de ${session.login} al salir`, error));
+    if (session && (await ledger.needed(session.login, session.token).catch(() => false))) authLog(`${session.login} salió; su token queda para una decisión de despliegue pendiente`);
+    else if (session) {
+      await github.revokeToken(session.token, config)
+        .then(async () => {
+          await ledger.revoked(session.token);
+          authLog(`${session.login} salió`);
+        })
+        .catch((error) => log.error(`tablero: no se pudo revocar el token de ${session.login} al salir`, error));
+    }
     res.writeHead(204, { 'Set-Cookie': [cookie(SESSION_COOKIE, '', 0)] }).end();
     return true;
   }
