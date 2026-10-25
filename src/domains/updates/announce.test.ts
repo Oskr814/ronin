@@ -28,7 +28,7 @@ async function person(email: string, grants: PortalGrant[]) {
   await redeemLink((await issueLink(user.id, 'invite')).token, 'hash');
   return user;
 }
-const ready = (items: Array<{ app: string; pr: number | null }>) => saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'ready', attempts: 1, summaries: { backoffice: 'Filtros nuevos.', tienda: 'Un total más claro.' }, items: items.map((i) => ({ ...i, title: 't', text: 'x' })), prIssues: {}, createdAt: ENDED });
+const ready = (items: Array<{ app: string; pr: number | null }>) => saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'ready', attempts: 1, title: 'Filtrar los pedidos por cliente', description: 'Filtros nuevos.', items: items.map((i) => ({ ...i, title: 't', text: 'x' })), prIssues: {}, createdAt: ENDED });
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -49,7 +49,7 @@ describe('announcing an update that is live (#462)', () => {
     await ready([{ app: 'backoffice', pr: 3 }]);
     await announce(Date.parse(ENDED));
     expect(sentTo()).toEqual(['ambas@example.com', 'back@example.com']);
-    expect(subjectOf('ambas@example.com')).toMatchObject({ subject: 'Nueva actualización: Backoffice', text: expect.stringContaining('Filtros nuevos.') });
+    expect(subjectOf('ambas@example.com')).toMatchObject({ subject: 'Nueva actualización: Filtrar los pedidos por cliente', text: expect.stringContaining('Filtros nuevos.') });
     expect(subjectOf('back@example.com').text).toContain('/novedades/acme/app/v1.0.1');
     expect((await listDeploys())[0].notifiedAt).toBeDefined();
     await announce(Date.parse(ENDED));
@@ -66,13 +66,13 @@ describe('announcing an update that is live (#462)', () => {
     await announce(LATER);
     expect(sentTo()).toEqual(['ana@example.com']);
     expect(subjectOf('ana@example.com').text).toContain(`Trae: "${r.title}".`);
-    expect((await getRequest(r.number))!.events?.filter((e) => e.kind === 'mail')).toEqual([expect.objectContaining({ to: 'person', subject: 'Nueva actualización: Tienda', ok: true })]);
+    expect((await getRequest(r.number))!.events?.filter((e) => e.kind === 'mail')).toEqual([expect.objectContaining({ to: 'person', subject: 'Nueva actualización de Tienda', ok: true })]);
   });
 
   it('waits for the second try of an entry that failed, then goes without it', async () => {
     await person('back@example.com', [{ repo: 'acme/app', app: 'backoffice' }]);
     await addDeploy(record());
-    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: ENDED, error: 'sin JSON' });
+    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, items: [], prIssues: {}, createdAt: ENDED, error: 'sin JSON' });
     await announce(LATER);
     expect((await listDeploys())[0].notifiedAt).toBeUndefined();
     await ready([{ app: 'backoffice', pr: 3 }]);
@@ -80,7 +80,7 @@ describe('announcing an update that is live (#462)', () => {
     expect(sentTo()).toEqual(['back@example.com']);
     await rm(config.deploys.dataDir, { recursive: true, force: true });
     await addDeploy(record());
-    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: ENDED });
+    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, items: [], prIssues: {}, createdAt: ENDED });
     await announce(Date.parse(ENDED) + WAIT_FOR_RETRY_MS + 1);
     expect((await listDeploys())[0].notifiedAt).toBeDefined();
   });

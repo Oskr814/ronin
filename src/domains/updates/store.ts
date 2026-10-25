@@ -9,13 +9,22 @@ import { readJson, withJson } from '@platform/fs/atomic-json.js';
 // once its deploy is live. In Postgres with DATABASE_URL (table
 // portal_updates), else in <PORTAL_DATA_DIR>/updates.json.
 
+// Where an item goes on its page, as the old changelog had them.
+export type UpdateSection = 'nuevo' | 'correcciones' | 'otros';
+export const SECTIONS: UpdateSection[] = ['nuevo', 'correcciones', 'otros'];
+
 export interface UpdateItem {
   title: string;
   text: string;
-  // The portal app it's in: who sees it, and who hears of it.
+  // The portal app it's in: its badge, and who hears of it.
   app: string;
   // The PR it came from, if one: what marks a person's request as theirs.
   pr: number | null;
+  // Absent in an entry written before the old changelog's format: 'nuevo'.
+  section?: UpdateSection;
+  // Its screenshots, downloaded from the PR into ronin's data dir: the
+  // files' names (updateMediaDir). Absent: none.
+  images?: string[];
 }
 
 export interface UpdateEntry {
@@ -26,8 +35,13 @@ export interface UpdateEntry {
   state: 'writing' | 'ready' | 'failed';
   // How many times it was tried: a failed one is tried once more.
   attempts: number;
-  // A few lines per app, for the email and the top of its page.
-  summaries: Record<string, string>;
+  // The update's headline and a paragraph about it, as the old changelog
+  // had them: its card in the list, the top of its page and the email.
+  // Absent in an entry written before that format (v1.13.119).
+  title?: string;
+  description?: string;
+  // Before the old changelog's format: a few lines per app.
+  summaries?: Record<string, string>;
   items: UpdateItem[];
   // The issues each PR names ("Closes #N", "Parte de #N"): a big request's
   // item is theirs through its issue.
@@ -36,6 +50,11 @@ export interface UpdateEntry {
   writtenAt?: string;
   error?: string;
 }
+
+// Where an update's screenshots are kept: ronin's data dir, served by the
+// portal behind its session (routes-updates.ts).
+export const updateMediaDir = (repo: string, tag: string) =>
+  join(config.portal.dataDir, 'updates-media', repo.toLowerCase().replace(/[^a-z0-9]+/g, '-'), tag.replace(/[^A-Za-z0-9._-]+/g, '-'));
 
 // A failed entry is written again once.
 export const MAX_ATTEMPTS = 2;
@@ -74,7 +93,7 @@ export function listUpdates(repos?: string[]): Promise<UpdateEntry[]> {
 export function claimWriting(repo: string, tag: string, now = new Date()): Promise<UpdateEntry | null> {
   const take = (current: UpdateEntry | undefined): UpdateEntry | null => {
     if (current && (current.state !== 'failed' || current.attempts >= MAX_ATTEMPTS)) return null;
-    return { repo, tag, state: 'writing', attempts: (current?.attempts ?? 0) + 1, summaries: {}, items: [], prIssues: {}, createdAt: current?.createdAt ?? now.toISOString() };
+    return { repo, tag, state: 'writing', attempts: (current?.attempts ?? 0) + 1, items: [], prIssues: {}, createdAt: current?.createdAt ?? now.toISOString() };
   };
   return onStore({
     db: (db) => db.transaction().execute(async (trx) => {

@@ -13,7 +13,8 @@ import { recordFoundReleases } from '../deploys/deploy.js';
 import { getDeploy, listDeploys, type DeployRecord } from '../deploys/store.js';
 import { announceUpdate } from './announce.js';
 import { updateTask, type UpdateApp } from './prompts.js';
-import { claimWriting, getUpdate, MAX_ATTEMPTS, saveUpdate, type UpdateEntry, type UpdateItem } from './store.js';
+import { downloadImage, MAX_IMAGES_PER_ITEM } from './media.js';
+import { claimWriting, getUpdate, MAX_ATTEMPTS, saveUpdate, SECTIONS, updateMediaDir, type UpdateItem, type UpdateSection } from './store.js';
 
 // Writes a release's entry in Novedades (#462): the write-update run reads
 // its PRs and leaves a summary per app and an item per change people will
@@ -41,28 +42,48 @@ async function portalApps(sha: string): Promise<UpdateApp[]> {
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
 
 // The run's JSON, only what has a usable shape: apps of the portal, PRs of
-// the release.
-export function parseUpdate(raw: string, apps: string[], prs: number[]): Pick<UpdateEntry, 'summaries' | 'items'> {
-  const v = JSON.parse(raw) as { resumenes?: unknown; items?: unknown };
-  const summaries: Record<string, string> = {};
-  if (v.resumenes && typeof v.resumenes === 'object') {
-    for (const [app, text] of Object.entries(v.resumenes as Record<string, unknown>)) {
-      const s = str(text, 800);
-      if (apps.includes(app) && s) summaries[app] = s;
-    }
-  }
-  const items: UpdateItem[] = [];
+// the release, the old changelog's sections. Each item's image links are
+// kept apart: ronin downloads them (media.ts).
+export interface ParsedUpdate {
+  title?: string;
+  description?: string;
+  items: Array<UpdateItem & { imageUrls: string[] }>;
+}
+
+export function parseUpdate(raw: string, apps: string[], prs: number[]): ParsedUpdate {
+  const v = JSON.parse(raw) as { titulo?: unknown; descripcion?: unknown; items?: unknown };
+  const items: ParsedUpdate['items'] = [];
   for (const item of Array.isArray(v.items) ? v.items.slice(0, 40) : []) {
     const i = (item ?? {}) as Record<string, unknown>;
     const title = str(i.titulo, 200);
     const text = str(i.texto, 800);
     const app = typeof i.app === 'string' && apps.includes(i.app) ? i.app : undefined;
     if (!title || !text || !app) continue;
-    items.push({ title, text, app, pr: typeof i.pr === 'number' && prs.includes(i.pr) ? i.pr : null });
+    const section = SECTIONS.includes(i.seccion as UpdateSection) ? (i.seccion as UpdateSection) : 'nuevo';
+    const imageUrls = (Array.isArray(i.imagenes) ? i.imagenes : []).filter((u): u is string => typeof u === 'string').slice(0, MAX_IMAGES_PER_ITEM);
+    items.push({ title, text, app, pr: typeof i.pr === 'number' && prs.includes(i.pr) ? i.pr : null, section, imageUrls });
   }
-  // A summary only for an app with items.
-  for (const app of Object.keys(summaries)) if (!items.some((i) => i.app === app)) delete summaries[app];
-  return { summaries, items };
+  // Without items there's nothing to announce, so no headline either.
+  if (!items.length) return { items };
+  const title = str(v.titulo, 200) ?? items[0].title;
+  const description = str(v.descripcion, 800);
+  return { title, ...(description ? { description } : {}), items };
+}
+
+// Each item's screenshots, into ronin's data dir: the ones that could be
+// downloaded, by file name.
+async function withImages(repo: string, tag: string, items: ParsedUpdate['items']): Promise<UpdateItem[]> {
+  const dir = updateMediaDir(repo, tag);
+  const out: UpdateItem[] = [];
+  for (const [n, { imageUrls, ...item }] of items.entries()) {
+    const images: string[] = [];
+    for (const [k, url] of imageUrls.entries()) {
+      const file = await downloadImage(url, repo, dir, `${n + 1}-${k + 1}`);
+      if (file) images.push(file);
+    }
+    out.push({ ...item, ...(images.length ? { images } : {}) });
+  }
+  return out;
 }
 
 // The issues each PR names: what makes a big request's item theirs.
@@ -94,7 +115,8 @@ export async function writeUpdate(record: DeployRecord): Promise<void> {
     const requests = (await listRequests()).filter((r) => record.pedidos.includes(r.number)).map((r) => ({ number: r.number, title: r.title }));
     await runAgentTask(updateTask({ type: 'write-update', tag: record.tag, changes: record.changes, apps, requests, dir, outputPath }));
     const written = parseUpdate(await readFile(outputPath, 'utf8'), apps.map((a) => a.id), prs);
-    await saveUpdate({ ...entry, ...written, prIssues: await prIssuesOf([...new Set(written.items.flatMap((i) => (i.pr ? [i.pr] : [])))]), state: 'ready', writtenAt: new Date().toISOString() });
+    const items = await withImages(record.repo, record.tag, written.items);
+    await saveUpdate({ ...entry, ...(written.title ? { title: written.title } : {}), ...(written.description ? { description: written.description } : {}), items, prIssues: await prIssuesOf([...new Set(items.flatMap((i) => (i.pr ? [i.pr] : [])))]), state: 'ready', writtenAt: new Date().toISOString() });
     log.info(`novedades: ${record.tag} de ${record.repo} quedó escrita (${written.items.length} ítems)`);
   } catch (error) {
     const message = (error as Error).message?.split('\n')[0]?.slice(0, 300) ?? String(error);

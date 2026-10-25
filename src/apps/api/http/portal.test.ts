@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,8 @@ import { hashPassword } from '@domains/portal/password.js';
 import { hc } from 'hono/client';
 import { resetPortalLimits, type PortalApi } from '@domains/portal/routes.js';
 import { createPortalHandler, portalVersion } from './portal.js';
+import { addDeploy } from '@domains/deploys/store.js';
+import { saveUpdate, updateMediaDir } from '@domains/updates/store.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
@@ -116,6 +118,27 @@ describe('request portal', () => {
     expect((await fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v9.9.9`, { headers: { Cookie: cookie } })).status).toBe(404);
     expect((await post('/api/portal/updates/seen', {})).status).toBe(401);
     expect(await (await post('/api/portal/updates/seen', {}, { Cookie: cookie })).json()).toEqual({ updates: 0 });
+  });
+
+  it('serves an update’s screenshots only to who can see it, and only the ones it has (#462)', async () => {
+    await maria();
+    await rm(config.deploys.dataDir, { recursive: true, force: true });
+    await addDeploy({ repo: 'redmotos/shoppingcart', tag: 'v1.2.3', prerelease: false, mode: 'all', base: null, sha: 'abc', url: '', changes: [], pedidos: [], by: 'persona', at: '2026-10-24T10:00:00Z', endedAt: '2026-10-24T10:10:00Z', state: 'deployed' });
+    await saveUpdate({ repo: 'redmotos/shoppingcart', tag: 'v1.2.3', state: 'ready', attempts: 1, createdAt: '', title: 'Algo nuevo', items: [{ title: 'Algo', text: 'x', app: 'backoffice', pr: null, images: ['1-1.png'] }], prIssues: {} });
+    mkdirSync(updateMediaDir('redmotos/shoppingcart', 'v1.2.3'), { recursive: true });
+    writeFileSync(join(updateMediaDir('redmotos/shoppingcart', 'v1.2.3'), '1-1.png'), 'png');
+    writeFileSync(join(updateMediaDir('redmotos/shoppingcart', 'v1.2.3'), 'otro.png'), 'png');
+    const image = (file: string, cookie?: string) => fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v1.2.3/images/${file}`, cookie ? { headers: { Cookie: cookie } } : {});
+    expect((await image('1-1.png')).status).toBe(401);
+    const cookie = cookieOf(await post('/api/portal/login', { email: 'mfernandez@redmotoshn.com', password: 'clave-de-maria' }));
+    const ok = await image('1-1.png', cookie);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toBe('image/png');
+    expect(await ok.text()).toBe('png');
+    expect((await image('otro.png', cookie)).status).toBe(404);
+    expect((await image('..%2F..%2Fupdates.json', cookie)).status).toBe(404);
+    const update = await (await fetch(`${base}/api/portal/updates/redmotos/shoppingcart/v1.2.3`, { headers: { Cookie: cookie } })).json();
+    expect(update.sections[0].items[0].images).toEqual(['/api/portal/updates/redmotos/shoppingcart/v1.2.3/images/1-1.png']);
   });
 
   it('keeps the emails the person chose, one switch at a time, and only theirs (#461)', async () => {

@@ -46,13 +46,15 @@ export async function announceUpdate(record: DeployRecord, now = Date.now()): Pr
   }
   const url = updateUrl(config.portal.url, record.repo, record.tag);
   const told = new Map<string, { ok: boolean; muted: boolean; subject: string }>();
+  // The whole update, as on its page: every app it touches.
+  const update = {
+    apps: apps.map((app) => portal.apps[app].name),
+    title: ready ? ready.title ?? ready.items[0].title : `Actualización ${record.tag}`,
+    ...(ready ? (ready.description ? { description: ready.description } : {}) : { requests: carried.map((r) => r.title) }),
+  };
   for (const user of await listUsers()) {
-    const theirs = apps.filter((app) => canSee(user, record.repo, app));
-    if (!theirs.length) continue;
-    const mail = updateMail(user, theirs.map((app) => ({
-      name: portal.apps[app].name,
-      ...(ready ? { summary: ready.summaries[app] } : { requests: carried.filter((r) => r.app === app).map((r) => r.title) }),
-    })), url, config.portal.url);
+    if (!apps.some((app) => canSee(user, record.repo, app))) continue;
+    const mail = updateMail(user, update, url, config.portal.url);
     if (!mailPrefs(user).deployed) {
       told.set(user.id, { ok: true, muted: true, subject: mail.subject });
       continue;
