@@ -109,7 +109,7 @@ describe('runJobs', () => {
 
   it('keeps a kind capped at 1 in list order', async () => {
     const log: string[] = [];
-    await runJobs([job('changelog', 'v1', log, 10), job('changelog', 'v2', log)], 4, { changelog: 1 });
+    await runJobs([job('update', 'v1', log, 10), job('update', 'v2', log)], 4, { update: 1 });
     expect(log).toEqual(['start v1', 'end v1', 'start v2', 'end v2']);
   });
 

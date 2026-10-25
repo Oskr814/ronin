@@ -202,8 +202,7 @@ function fixIssueBody(request: PortalRequest, user: PortalUser | undefined, shot
 // only, #409) and the person's own, on the evidence branch
 // (the product repo is private: only the team sees them). Named like an
 // exploration finding's, so the 'fix-issue' run shows the afters in the PR
-// (and the changelog) and leaves the befores out: the person's images are
-// befores too.
+// and leaves the befores out: the person's images are befores too.
 async function publishShots(request: PortalRequest): Promise<IssueShots> {
   const last = shownPrototype(request);
   const shown = last ? request.messages.find((m) => m.id === last.messageId) : undefined;

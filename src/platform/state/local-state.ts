@@ -43,13 +43,6 @@ export interface LocalState {
   // not converging. Losing it only means more patience, never less — the
   // attempts label keeps the hard limit (docs/BLOCKING.md).
   failureSignatures: Record<string, Record<string, number>>;
-  // Most recent release changelog.ts has already handled (successfully, or
-  // failed-and-notified — see processChangelogCandidate) for this repo.
-  // Compared by publishedAt, not by tag, since tags aren't
-  // reliably sortable. Undefined means "never seeded" — findReleasesNeeding
-  // Changelog treats that as "mark the current latest as the baseline,
-  // generate nothing" rather than backfilling every release ever published.
-  lastChangelogRelease?: { tag: string; publishedAt: string };
   // App → the night (local date) its nightly exploration was last started.
   // One start per app per night, success or not: a run that fails must not
   // be relaunched every tick until morning — see domains/explorations/schedule.ts.
@@ -173,7 +166,6 @@ export async function readStateFile(path: string): Promise<LocalState> {
       internalReviewFailed: raw.internalReviewFailed ?? {},
       ...(raw.internalReviewSeeded ? { internalReviewSeeded: true } : {}),
       failureSignatures: raw.failureSignatures ?? {},
-      lastChangelogRelease: raw.lastChangelogRelease,
       nightlyExploration: raw.nightlyExploration ?? {},
       processedComments: raw.processedComments ?? {},
       blocks: raw.blocks ?? {},
@@ -309,19 +301,6 @@ export async function pruneInternalReviewedSha(openPrNumbers: number[]): Promise
     for (const record of [state.internalReviewedSha, state.internalReviewFailed]) {
       for (const key of Object.keys(record)) if (!keep.has(key)) delete record[key];
     }
-    await writeLocalState(state);
-  });
-}
-
-export async function getLastChangelogRelease(): Promise<{ tag: string; publishedAt: string } | undefined> {
-  const state = await readLocalState();
-  return state.lastChangelogRelease;
-}
-
-export async function setLastChangelogRelease(tag: string, publishedAt: string): Promise<void> {
-  return withLocalStateLock(async () => {
-    const state = await readLocalState();
-    state.lastChangelogRelease = { tag, publishedAt };
     await writeLocalState(state);
   });
 }

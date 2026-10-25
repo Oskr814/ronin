@@ -92,7 +92,7 @@ export const config = {
   // How many jobs tick() runs at once *within one active repo* — see
   // repo-context.ts and tick.ts's outer loop for why this stays per-repo, not
   // global-across-repos. Every flow shares one job pool (tick.ts's runJobs),
-  // so this bounds issues, external reviews, /spikes and changelog entries
+  // so this bounds issues, external reviews, /spikes and entries in Novedades
   // together.
   // How often the scheduler queues the tick (apps/api/jobs/scheduler.ts), counted
   // from the hour. Only with DATABASE_URL: without it, cron decides.
@@ -266,11 +266,8 @@ export const config = {
 applySettings(config as unknown as Record<string, unknown>, await readSettings(config.settings.dataDir));
 
 // Per task type, the model a run uses when its env var isn't set — anything
-// not listed falls back to config.agentModel. Haiku only where the output is
-// bounded and checked by something else (update-changelog: the changelog
-// repo's own `pnpm build` and AGENTS.md format).
+// not listed falls back to config.agentModel.
 const TASK_MODEL_DEFAULTS: Record<string, string> = {
-  'update-changelog': 'haiku',
   // Reading routes and pages into a list: checked by parseDiscoveredFunctions
   // and merged by code, so a mid-size model is enough.
   'explore-inventory': 'sonnet',
@@ -306,7 +303,7 @@ function taskEnv(prefix: string, taskType: string): string | undefined {
 // Most specific first: the active repo's own per-task value (its `agent`
 // block in repos.json, for an account with tighter limits), then the one
 // chosen in Ajustes → Agentes (#174), then AGENT_MODEL_<TASK_TYPE> /
-// AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_UPDATE_CHANGELOG=sonnet), then
+// AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_WRITE_UPDATE=haiku), then
 // TASK_MODEL_DEFAULTS, then the repo's default, then the global one. Empty
 // means "whatever the Claude config says" at every level.
 // How many agent tasks run at once in the active repo: its own

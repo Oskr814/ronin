@@ -1856,9 +1856,8 @@ interface RawRelease {
   isPrerelease: boolean;
 }
 
-// Used by changelog.ts's findReleasesNeedingChangelog — deliberately not
-// filtered here (draft/prerelease exclusion, and the "already handled"
-// comparison against lastChangelogRelease) so this stays a thin, testable
+// Used by the deploys (pendingChanges, recordFoundReleases) — deliberately
+// not filtered here (drafts, pre-releases) so this stays a thin, testable
 // wrapper around the raw listing, same split as every other list* function
 // in this file. `gh release list --json` has no `url` field (unlike `gh pr
 // list`), so it's built by hand — GitHub's release URLs always follow this

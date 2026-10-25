@@ -26,7 +26,7 @@ setup_git() {
   fi
 }
 
-# Every repo of repos.json (and its changelog repo) cloned where its entry
+# Every repo of repos.json cloned where its entry
 # says, if it isn't there yet: the repos volume isn't backed up, so a
 # recovered installation clones them again on its first start.
 clone_missing() {
@@ -35,7 +35,6 @@ clone_missing() {
   node -e '
     for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) {
       if (e.productRepo && e.productRepoPath) console.log(`${e.productRepo}\t${e.productRepoPath}`);
-      if (e.changelogRepo && e.changelogRepoPath) console.log(`${e.changelogRepo}\t${e.changelogRepoPath}`);
     }' "$repos" | while IFS=$'\t' read -r repo path; do
     [ -e "$path/.git" ] && continue
     echo "ronin: clonando $repo en $path"

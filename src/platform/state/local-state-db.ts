@@ -25,7 +25,6 @@ const RECORDS = {
 } as const;
 const CLAIMED = 'claimed-issue';
 const LINEAR = 'linear-pending';
-const CHANGELOG = 'last-changelog-release';
 const AUTO_MERGE = 'auto-merge-defaulted';
 const INTERNAL_REVIEW_SEEDED = 'internal-review-seeded';
 const AUTO_DEPLOY = 'auto-deploy';
@@ -37,7 +36,6 @@ export function toEntries(state: LocalState): Entry[] {
   }
   for (const n of new Set(state.claimedIssues)) entries.push({ kind: CLAIMED, key: String(n), value: true });
   for (const p of state.linearPending) entries.push({ kind: LINEAR, key: String(p.number), value: p });
-  if (state.lastChangelogRelease) entries.push({ kind: CHANGELOG, key: '', value: state.lastChangelogRelease });
   if (state.autoMergeDefaulted) entries.push({ kind: AUTO_MERGE, key: '', value: state.autoMergeDefaulted });
   if (state.internalReviewSeeded) entries.push({ kind: INTERNAL_REVIEW_SEEDED, key: '', value: true });
   if (state.autoDeploy) entries.push({ kind: AUTO_DEPLOY, key: '', value: state.autoDeploy });
@@ -52,7 +50,6 @@ export function fromEntries(entries: Entry[]): LocalState {
     if (field) (state[field] as Record<string, unknown>)[key] = value;
     else if (kind === CLAIMED) state.claimedIssues.push(Number(key));
     else if (kind === LINEAR) state.linearPending.push(value as LocalState['linearPending'][number]);
-    else if (kind === CHANGELOG) state.lastChangelogRelease = value as LocalState['lastChangelogRelease'];
     else if (kind === AUTO_MERGE) state.autoMergeDefaulted = value as number[];
     else if (kind === INTERNAL_REVIEW_SEEDED) state.internalReviewSeeded = true;
     else if (kind === AUTO_DEPLOY) state.autoDeploy = value as LocalState['autoDeploy'];

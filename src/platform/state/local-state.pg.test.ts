@@ -60,7 +60,6 @@ describe('toEntries / fromEntries', () => {
       internalReviewFailed: { 33: 'fed' },
       internalReviewSeeded: true,
       failureSignatures: { 30: { h1: 2 } },
-      lastChangelogRelease: { tag: 'v1', publishedAt: '2026-01-01T00:00:00Z' },
       nightlyExploration: { web: '2026-10-20' },
       processedComments: { 'issue-1': '2026-10-20T00:00:00Z' },
       blocks: { 4: { reason: 'r', url: 'u', at: '2026-10-20T00:00:00Z' } },
@@ -68,7 +67,7 @@ describe('toEntries / fromEntries', () => {
       autoMergeDefaulted: [],
     };
     expect(fromEntries(toEntries(state))).toEqual(state);
-    const { autoMergeDefaulted: _, lastChangelogRelease: __, ...unseeded } = state;
+    const { autoMergeDefaulted: _, ...unseeded } = state;
     expect(fromEntries(toEntries(unseeded))).toEqual(unseeded);
   });
 });

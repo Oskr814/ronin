@@ -75,7 +75,7 @@ describe('slots, queue and tick', () => {
     mkdirSync(join(root, '.ronin-slots'));
     writeFileSync(join(root, '.ronin-slots', 'all-0.lock'), String(process.pid));
     writeFileSync(join(root, '.ronin-slots', 'all-1.lock'), String(DEAD_PID));
-    writeFileSync(join(root, '.ronin-slots', 'kind-changelog-0.lock'), String(process.pid));
+    writeFileSync(join(root, '.ronin-slots', 'kind-update-0.lock'), String(process.pid));
     expect(slotsInUse(root)).toEqual({ '': 1 });
   });
 

@@ -104,8 +104,8 @@ describe('scopeForEvent', () => {
     expect(scopeForEvent('issue_comment', { action: 'edited', issue: { number: 9 }, repository }, tracked, 'ronin-agent')).toBeNull();
   });
 
-  it('writes the changelog and the entry in Novedades for a published (non-prerelease) release only', () => {
-    expect(scopeForEvent('release', { action: 'released', repository }, tracked, 'ronin-agent')?.scope).toEqual({ flows: ['changelog', 'updates'], resources: ['changelog', 'updates'] });
+  it('writes the entry in Novedades for a published (non-prerelease) release only', () => {
+    expect(scopeForEvent('release', { action: 'released', repository }, tracked, 'ronin-agent')?.scope).toEqual({ flows: ['updates'], resources: ['updates'] });
     expect(scopeForEvent('release', { action: 'published', repository }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('release', { action: 'created', repository }, tracked, 'ronin-agent')).toBeNull();
   });

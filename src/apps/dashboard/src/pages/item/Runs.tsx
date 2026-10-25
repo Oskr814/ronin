@@ -9,7 +9,7 @@ import { type Entry, entryRun, FAILED, runEntries, runsOf, runNames } from './mo
 
 // An item's runs (#85): the activity line under its head, with the run going
 // on, and the transcript of one of them, which is the page of what has no
-// page (a changelog entry). An item with many runs shows its last few, and
+// page (a release's entry in Novedades). An item with many runs shows its last few, and
 // the rest in its history (#363).
 
 const VERB: Record<string, string> = { Bash: 'Corrió', Read: 'Leyó', Edit: 'Editó', MultiEdit: 'Editó', Write: 'Escribió', NotebookEdit: 'Editó', Grep: 'Buscó', Glob: 'Buscó', WebFetch: 'Abrió', WebSearch: 'Buscó en la web', Task: 'Lanzó un agente', Agent: 'Lanzó un agente', TodoWrite: 'Anotó tareas' };

@@ -172,7 +172,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    cp <checkout-del-compose>/.env env
    ```
 
-7. **Corregí las rutas de `datos/repos.json`:** `productRepoPath` (y `changelogRepoPath`) a `/repos/<owner>/<nombre>/repo`, y cada `claudeConfigDir` a `/claude/<cuenta>`. Los clones no se copian: ronin los hace al arrancar. Después, empaquetá los datos:
+7. **Corregí las rutas de `datos/repos.json`:** `productRepoPath` a `/repos/<owner>/<nombre>/repo`, y cada `claudeConfigDir` a `/claude/<cuenta>`. Los clones no se copian: ronin los hace al arrancar. Después, empaquetá los datos:
 
    ```bash
    tar -czf files.tar.gz -C datos .

@@ -66,7 +66,6 @@ export function Repo({ data, repo }: { data: Data; repo: string }) {
       <Row label="Rama base" desc="De donde sale cada rama de ronin. Vacío: la de .env." ctl={<input className="aj-in mono" data-ajr="baseRef" defaultValue={r.baseRef ?? ''} placeholder={d.defaults.baseRef} aria-label="Rama base" ref={field('baseRef')} />} />
       {fixed('Checkout', r.productRepoPath, 'productRepoPath')}
       {r.claudeConfigDir ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
-      {r.changelogRepo ? fixed('Changelog', r.changelogRepo, 'changelogRepo') : null}
     </Sec>
     <section className="aj-sec"><h2>Apps</h2><p className="aj-d">Las de <code>ronin.app.json</code> del repo, una por tarjeta.</p>
       {r.apps.length ? r.apps.map((a) => {

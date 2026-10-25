@@ -218,7 +218,7 @@ const runsRead = (id: string) => queryClient.getQueryData<ItemRun[]>(runsKey(id)
 export const itemCommands = (id: string): ItemCommand[] => queryClient.getQueryData<ItemCommand[]>(commandsKey(id)) ?? [];
 // The item's runs: the ones read, or its last one until they are.
 export const itemRuns = (item: Item): ItemRun[] => runsRead(item.id) ?? (item.lastRun ? [item.lastRun as ItemRun] : []);
-// The item's page by default; the transcript for what has no page (a changelog entry).
+// The item's page by default; the transcript for what has no page (a release's entry in Novedades).
 export const viewOf = (item: Item) => S.view[item.id] ?? (item.kind === 'other' ? 'tx' : 'ficha');
 // The tab its page shows, once its detail is read.
 export function docOf(item: Item): string | null {
