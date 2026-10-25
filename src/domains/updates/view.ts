@@ -9,7 +9,8 @@ import { listUpdates, SECTIONS, type UpdateEntry, type UpdateSection } from './s
 // description, and its changes by section with their screenshots — for
 // anyone with access to at least one of its apps. An update whose entry
 // isn't written (or couldn't be) shows the requests it carried. What they
-// asked for is marked as theirs.
+// asked for is marked as theirs. A release from before Novedades has an
+// empty entry (migration 0015) and isn't shown: Novedades starts after it.
 
 export interface UpdateView {
   repo: string;
@@ -50,6 +51,7 @@ function viewOf(record: DeployRecord, entry: UpdateEntry | undefined, granted: P
     const i = repoApps.findIndex((a) => a.app === app);
     return { app, name: repoApps[i]?.name ?? app, color: COLORS[Math.max(i, 0) % COLORS.length] };
   };
+  if (entry?.state === 'ready' && !entry.items.length) return null;
   const mine = requests.filter((r) => r.userId === user.id && r.repo === record.repo);
   const written = entry?.state === 'ready' && entry.items.length > 0;
   let items: Array<UpdateView['sections'][number]['items'][number] & { section: UpdateSection }>;

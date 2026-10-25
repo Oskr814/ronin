@@ -75,6 +75,10 @@ export function UpdateView({ repo, tag, onMenu, onBack, onZoom }: { repo: string
   const [owner, name] = repo.split('/');
   const update = useQuery({ queryKey: ['update', repo, tag], queryFn: () => ok(client.updates[':owner'][':repo'][':tag'].$get({ param: { owner, repo: name, tag } })) });
   const u = update.data;
+  // A single change: its headline, its text (the one with the detail) and its
+  // screenshots, without a section and a timeline that only repeat them.
+  const items = u?.sections.flatMap((s) => s.items) ?? [];
+  const only = items.length === 1 ? items[0] : null;
   return (
     <>
       <div className="top"><MenuButton onClick={onMenu} /><h2>Novedades</h2></div>
@@ -84,9 +88,12 @@ export function UpdateView({ repo, tag, onMenu, onBack, onZoom }: { repo: string
         {u && (
           <article>
             <Meta u={u} />
-            <h1 className="up-h1">{u.title}</h1>
-            {u.description && <p className="up-lead big">{u.description}</p>}
-            {u.sections.map((s) => (
+            <h1 className="up-h1">{u.title}{only?.mine && <Mine />}</h1>
+            {only ? <>
+              {(only.text ?? u.description) && <p className="up-lead big">{only.text ?? u.description}</p>}
+              <Gallery images={only.images} alt={only.title} onZoom={onZoom} />
+            </> : u.description && <p className="up-lead big">{u.description}</p>}
+            {!only && u.sections.map((s) => (
               <section key={s.section} className="up-section">
                 <h3>{SECTION[s.section] ?? s.section}</h3>
                 <ul className="up-changes">{s.items.map((i, k) => (

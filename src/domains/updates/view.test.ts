@@ -85,4 +85,14 @@ describe('what a person sees in Novedades (#462)', () => {
     expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.1')).toMatchObject({ written: false, mine: 0, title: 'Actualización v1.0.1', sections: [{ section: 'nuevo', items: [{ title: r.title, mine: false }] }] });
     expect(await updateFor(ana, [backoffice], 'acme/app', 'v1.0.2')).toBeNull();
   });
+
+  // Migration 0015 left an empty entry for each release from before Novedades.
+  it('not the releases from before Novedades, even with requests they carried', async () => {
+    const r = await createRequest({ userId: 'ana', repo: 'acme/app', app: 'backoffice', text: 'El total visible', images: [] });
+    await updateRequest(r.number, (x) => { x.deployed = { tag: 'v1.0.0', at: '' }; });
+    await addDeploy(record('v1.0.0'));
+    await saveUpdate({ repo: 'acme/app', tag: 'v1.0.0', state: 'ready', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: '' });
+    expect(await updatesFor(ana, [backoffice])).toEqual([]);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z' }, [backoffice])).toBe(0);
+  });
 });

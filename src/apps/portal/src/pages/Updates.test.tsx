@@ -19,10 +19,14 @@ const UPDATE: Update = {
     { section: 'correcciones', items: [{ title: 'Corregir el total', text: 'Ya no suma dos veces.', app: 'backoffice', mine: false, images: [] }] },
   ],
 };
+const SINGLE: Update = {
+  ...UPDATE, tag: 'v1.0.3', mine: 0, title: 'Buscar por varias palabras', description: 'El buscador ahora acepta varias palabras.',
+  sections: [{ section: 'otros', items: [{ title: 'Buscar por palabras', text: 'Trae lo que tiene todas las palabras, en cualquier orden.', app: 'backoffice', mine: false, images: ['/i/1.png'] }] }],
+};
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
     const path = String(url);
-    const body = path.endsWith('/updates') ? [UPDATE] : path.includes('/updates/acme/app/') ? UPDATE : { error: 'no existe' };
+    const body = path.endsWith('/updates') ? [UPDATE] : path.includes('/updates/acme/app/v1.0.3') ? SINGLE : path.includes('/updates/acme/app/') ? UPDATE : { error: 'no existe' };
     return new Response(JSON.stringify(body), { status: 'error' in body ? 404 : 200, headers: { 'Content-Type': 'application/json' } });
   }));
 });
@@ -68,6 +72,17 @@ describe('Novedades (#462)', () => {
     wrap(<UpdateView repo="acme/app" tag="v1.0.2" onMenu={() => {}} onBack={() => {}} onZoom={() => {}} />);
     expect((await screen.findByText('Tu pedido')).className).toBe('up-tag');
     expect(readFileSync('src/apps/portal/public/portal.css', 'utf8')).not.toMatch(/(^|[\s,}])\.mine\b/m);
+  });
+
+  // Its headline and summary would only repeat the change.
+  it('with a single change, shows its text and screenshots, without a section', async () => {
+    wrap(<UpdateView repo="acme/app" tag="v1.0.3" onMenu={() => {}} onBack={() => {}} onZoom={() => {}} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Buscar por varias palabras' })).toBeTruthy();
+    expect(screen.getByText('Trae lo que tiene todas las palabras, en cualquier orden.')).toBeTruthy();
+    expect(screen.queryByText('El buscador ahora acepta varias palabras.')).toBeNull();
+    expect(screen.queryByText('Buscar por palabras')).toBeNull();
+    expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
+    expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 
   it('says so when it is not theirs or not there', async () => {
