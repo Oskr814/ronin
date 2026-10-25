@@ -69,6 +69,24 @@ describe('a repo out of Actions minutes (#474)', () => {
     expect(calls.filter((c) => c.path.includes('/jobs'))).toEqual([]);
   });
 
+  // A run from before the workflow read CI_RUNNER, sent again from GitHub's
+  // page, lands on GitHub's runners and fails the same way every time.
+  it('sends a run again only once, even if its next attempt fails for the minutes too', async () => {
+    await inRepo(() => followCiQuota(new Date('2026-10-25T12:00:00Z')));
+    github = (call) => {
+      if (call.path.startsWith(`/repos/${REPO}/actions/runs?`)) return { status: 200, body: { workflow_runs: [{ id: 7, run_attempt: 2, name: 'CI' }] } };
+      if (call.path === `/repos/${REPO}/actions/runs/7/attempts/2/jobs`) return { status: 200, body: { jobs: [{ id: 71, conclusion: 'failure', steps: [] }] } };
+      if (call.path === `/repos/${REPO}/check-runs/71/annotations`) return { status: 200, body: [{ message: OUT }] };
+      return actions(call);
+    };
+    calls.length = 0;
+
+    await inRepo(() => followCiQuota(new Date('2026-10-25T12:20:00Z')));
+
+    expect(writes()).toEqual([]);
+    expect(await inRepo(() => getCiHosting())).toMatchObject({ rerun: [7], seen: ['7:1', '8:1', '7:2'] });
+  });
+
   it('gives the CI back to GitHub when the month changes', async () => {
     await inRepo(() => followCiQuota(new Date('2026-10-25T12:00:00Z')));
     calls.length = 0;

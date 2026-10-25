@@ -111,10 +111,20 @@ export async function followCiQuota(now = new Date()): Promise<void> {
     log.info(`ci: ${repo} se quedó sin minutos de Actions; su CI corre en ronin (${CI_VARIABLE}=${runner.label}) hasta fin de mes`);
     state = { ...state, since: now.toISOString(), label: runner.label };
   }
+  // Once per run: a run made with a workflow that doesn't read the variable
+  // (one from before the change, sent again from GitHub's page) fails the
+  // same way every time, and each new attempt would be sent again.
+  const rerun = state.rerun ?? [];
   for (const run of runs) {
+    if (rerun.includes(run.id)) {
+      log.info(`ci: ${run.name} (${run.id}) volvió a fallar por los minutos; ya lo corrí de nuevo una vez y no lo repito: su workflow no pide el runner con ${CI_VARIABLE}`);
+      continue;
+    }
     const response = await api(`/repos/${repo}/actions/runs/${run.id}/rerun-failed-jobs`, { method: 'POST' });
-    if (response.ok) log.info(`ci: vuelve a correr ${run.name} (${run.id}), que falló por los minutos`);
-    else log.error(`ci: GitHub respondió ${response.status} al volver a correr ${run.name} (${run.id})`);
+    if (response.ok) {
+      rerun.push(run.id);
+      log.info(`ci: vuelve a correr ${run.name} (${run.id}), que falló por los minutos`);
+    } else log.error(`ci: GitHub respondió ${response.status} al volver a correr ${run.name} (${run.id})`);
   }
-  if (looked.length || runs.length) await setCiHosting({ ...state, seen: [...state.seen, ...looked].slice(-MAX_SEEN) });
+  if (looked.length || runs.length) await setCiHosting({ ...state, seen: [...state.seen, ...looked].slice(-MAX_SEEN), rerun: rerun.slice(-MAX_SEEN) });
 }

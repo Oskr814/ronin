@@ -17,6 +17,10 @@ export interface CiHostingState {
   since?: string;
   label?: string;
   seen: string[];
+  // Runs already sent again once: one whose workflow doesn't ask for the
+  // runner by the variable fails the same way again, and isn't sent a
+  // second time.
+  rerun?: number[];
 }
 
 export interface LocalState {
