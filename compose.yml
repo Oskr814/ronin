@@ -193,6 +193,10 @@ services:
     # network too: a workflow's `services:` publish their ports on this
     # localhost.
     command: ["dockerd", "--host=unix:///var/run/ci-docker/docker.sock", "--group=123"]
+    # The CI comes last on the machine too: at most CI_RUNNER_CPUS cores, and
+    # a low weight, so anything else that needs the CPU gets it first.
+    cpus: ${CI_RUNNER_CPUS:-3}
+    cpu_shares: 256
     networks: [ci]
     volumes:
       - ci-docker-sock:/var/run/ci-docker
@@ -206,6 +210,10 @@ services:
     profiles: [ci]
     restart: unless-stopped
     network_mode: service:ci-docker
+    # As ci-docker: a job's own processes (turbo runs lint, types and tests
+    # on every core it sees) run here, its services there.
+    cpus: ${CI_RUNNER_CPUS:-3}
+    cpu_shares: 256
     environment:
       DOCKER_HOST: unix:///var/run/ci-docker/docker.sock
       CI_TURNS_DIR: /ci-turns

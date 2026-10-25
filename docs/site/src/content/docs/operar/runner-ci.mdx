@@ -17,8 +17,9 @@ Cuando a una organización se le acaban los minutos de GitHub Actions, GitHub fa
 
    Sin la variable, corren en GitHub como siempre.
 2. Cuando ronin ve un job fallado sin empezar, con la nota de GitHub sobre el límite de gasto o los pagos, pone `CI_RUNNER` con la etiqueta de su runner y vuelve a correr esos jobs. Lo mira en cada pasada y cuando termina un CI.
-3. El día 1 de cada mes borra la variable y el CI vuelve a GitHub. Si los minutos todavía no volvieron (el ciclo de facturación no siempre empieza el 1), el siguiente fallo la pone otra vez. Un job que GitHub no empieza no gasta minutos.
-4. **Cada job de CI cuenta como una tarea del repo:** antes de empezar, pide turno entre los agentes, las previews y lo demás que ronin hace en ese repo, dentro de su `concurrency`. Tiene la prioridad más baja, porque si falla solo hay que volver a lanzarlo. El que lleva más de 20 horas esperando pasa delante de todo, aunque eso no debería pasar: un job espera su turno como mucho 5 horas (las de un job de GitHub son 6) y después sigue sin turno, para no vencer. Mientras espera, su log dice `ronin: esperando turno…`.
+3. Vuelve a correr cada ejecución una sola vez. Una ejecución creada antes de que el workflow leyera `CI_RUNNER` (por ejemplo, con *Re-run* desde GitHub) cae otra vez en los runners de GitHub y falla igual; ronin no la repite. Para probar el runner, hace falta una ejecución nueva: un commit, o cerrar y reabrir el PR.
+4. El día 1 de cada mes borra la variable y el CI vuelve a GitHub. Si los minutos todavía no volvieron (el ciclo de facturación no siempre empieza el 1), el siguiente fallo la pone otra vez. Un job que GitHub no empieza no gasta minutos.
+5. **Cada job de CI cuenta como una tarea del repo:** antes de empezar, pide turno entre los agentes, las previews y lo demás que ronin hace en ese repo, dentro de su `concurrency`. Tiene la prioridad más baja, porque si falla solo hay que volver a lanzarlo. El que lleva más de 20 horas esperando pasa delante de todo, aunque eso no debería pasar: un job espera su turno como mucho 5 horas (las de un job de GitHub son 6) y después sigue sin turno, para no vencer. Mientras espera, su log dice `ronin: esperando turno…`.
 
 Se hace por repo: si dos repos de la misma organización se quedan sin minutos, cada uno pasa a ronin con su primer job fallado.
 
@@ -30,6 +31,8 @@ Dos servicios de `compose.yml`, con el perfil `ci`:
 |---|---|
 | `ci-runner` | El runner de GitHub Actions, con su imagen oficial, las herramientas de compilación y los hooks de ronin que piden el turno. Los jobs corren como el usuario `runner`, como en los de GitHub. |
 | `ci-docker` | Su propio Docker, para los `services:` de los workflows (un Postgres, por ejemplo). Sus puertos se publican en el `localhost` del runner, como en GitHub. |
+
+Cada uno usa como máximo 3 núcleos (`CI_RUNNER_CPUS` en el `.env` lo cambia) y tiene poco peso en el reparto de CPU: si ronin u otra cosa de la máquina necesita el procesador, el CI cede primero. Sin el límite, un CI de un monorepo puede ocupar todos los núcleos.
 
 Los jobs corren el código del repo, así que los dos servicios no ven nada de ronin: ni la base, ni los tokens, ni el `.env`. Tienen su propia red, y lo único que comparten con ronin es la carpeta de los turnos. Solo necesitan salida a internet por HTTPS: no se abre ningún puerto.
 
