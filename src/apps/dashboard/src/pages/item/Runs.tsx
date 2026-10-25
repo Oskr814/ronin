@@ -6,6 +6,7 @@ import { duration, Ending, money, RUN_STATE, RunDot, Since, Skeleton, Steps, typ
 import { short } from '@ui/time.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { type Entry, entryRun, FAILED, runEntries, runsOf, runNames } from './model.js';
+import { shownCommands } from './Commands.js';
 
 // An item's runs (#85): the activity line under its head, with the run going
 // on, and the transcript of one of them, which is the page of what has no
@@ -21,24 +22,23 @@ const SHOWN = 3;
 export function Activity({ v }: { v: ItemView }) {
   const { item } = v;
   const runs = runsOf(v);
-  // The runs that answer what was asked from the tablero (#446): their
-  // command shows them, with «Ver transcripción», instead of a card here.
+  // The runs that answer what was asked from the tablero (#446): while their
+  // request shows under the activity, it shows them, with «Ver transcripción»,
+  // going on or ended — not here too.
   const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
-  const asked = new Set((commands ?? []).flatMap((c) => (c.runId ? [c.runId] : [])));
+  const asked = new Set(shownCommands(commands ?? []).flatMap((c) => (c.runId ? [c.runId] : [])));
   const open = (i: number) => showRun(item.id, i, 'tx');
   if (runs.length === 0) return <div className="activity"><div className="act-line"><span className="lbl">Actividad</span><span className="m">{v.runs === null ? 'Cargando…' : 'Sin corridas de agentes en los últimos 14 días.'}</span></div></div>;
   const entries = runEntries(runs);
   // The latest run (a group of steps as one) is the line itself, or the card
-  // below it; the next ones, pills that open their transcript. One going on
-  // for something asked from the tablero is shown by its request (#446):
-  // the line starts at the one before.
-  const answering = entryRun(runs, entries[0]).state === 'running' && entries[0].idx.some((i) => asked.has(runs[i].runId));
-  const from = answering ? 1 : 0;
-  const first = entries[from] as Entry | undefined;
+  // below it; the next ones, pills that open their transcript. The ones its
+  // requests show are left out (#446).
+  const own = entries.filter((entry) => !entry.idx.some((i) => asked.has(runs[i].runId)));
+  const first = own[0] as Entry | undefined;
   const latest = entryRun(runs, first ?? entries[0]);
   // Each kind of run once, its latest: a preview asked three times is one pill.
   const named = new Set(first ? [runNames.entryName(item, runs, first)] : []);
-  const distinct = entries.slice(from + 1).filter((entry) => {
+  const distinct = own.slice(1).filter((entry) => {
     const name = runNames.entryName(item, runs, entry);
     if (named.has(name)) return false;
     named.add(name);
