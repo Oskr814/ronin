@@ -26,7 +26,10 @@ let asked: string[] = [];
 // A write held until it's let go, and one GitHub says no to (#368).
 let gate: Promise<void> | null = null;
 let failNext: string | null = null;
+// What ronin presented of the PR (#479), if anything.
+let presentation: unknown = null;
 beforeEach(() => {
+  presentation = null;
   gate = null;
   failNext = null;
   posted = [];
@@ -40,6 +43,11 @@ beforeEach(() => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
     const url = String(input);
     if (url.endsWith('/files/mine')) return json(mine);
+    if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET')) return json({ headSha: 'def5678', presentation });
+    if (url.endsWith('/files/presentation')) {
+      posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
+      return json({ presentation: { ...PRESENTED, status: 'pending', data: null } });
+    }
     if (url.endsWith('/files')) return json(files);
     if (!init?.method || init.method === 'GET') {
       asked.push(url);
@@ -75,6 +83,19 @@ function show(read: ReturnType<typeof person>) {
   return showPage(<Item id={read.id} />, { snap: read.snap, data: read.data }).shell;
 }
 const FILES = '/api/items/acme%2Ftienda%2350/files/actions';
+
+// Told in its own order: the new file first, then the one it changes.
+const PRESENTED = {
+  repo: 'acme/tienda', pr: 50, headSha: 'def5678', status: 'ready', source: 'reading', error: null, runIds: [], requestedBy: 'carla-dev', requestedAt: at, finishedAt: at,
+  data: {
+    summary: ['Ordena la lista por fecha.'],
+    files: [
+      { path: 'web/src/orden.ts', summary: 'El orden, nuevo.', parts: [{ from: 1, to: 1, name: 'orden', text: 'El criterio.', kind: 'decision' }], uncovered: [], lines: 1, covered: 1 },
+      { path: 'web/src/Lista.tsx', summary: 'La lista lo usa.', parts: [{ from: 2, to: 2, name: 'b', text: 'Ahora vale 3.' }], uncovered: [{ from: 3, to: 3 }], lines: 3, covered: 2 },
+    ],
+    lines: 4, covered: 3, dropped: [],
+  },
+};
 
 describe('Archivos', () => {
   it('comments a range of lines at once, with a suggestion', async () => {
@@ -209,5 +230,56 @@ describe('Archivos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mandar revisión' }));
     await waitFor(() => expect(posted).toHaveLength(3));
     expect(posted[2]).toEqual([FILES, { action: 'submit', event: 'REQUEST_CHANGES', text: '', commitId: 'def5678', fixComments: false, autoMerge: false }]);
+  });
+  it('presents the PR stop by stop, its lines lit, with ← → and Esc (#479)', async () => {
+    presentation = PRESENTED;
+    show(person());
+    fireEvent.click(await screen.findByRole('button', { name: /^Presentar/ }));
+
+    const balloon = await waitFor(() => document.querySelector('.balloon')!);
+    const first = balloon.textContent;
+    const rail = document.querySelector('.tour-rail')!.textContent;
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    await waitFor(() => expect(document.querySelector('.balloon h3')!.textContent).toBe('orden.ts'));
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    await waitFor(() => expect(document.querySelector('.balloon h3')!.textContent).toBe('b'));
+    const lista = document.querySelector('[data-file="web/src/Lista.tsx"]')!;
+    const lit = [...lista.querySelectorAll('tr.lit')].map((r) => r.getAttribute('data-k'));
+    const uncovered = [...lista.querySelectorAll('tr.uncov')].map((r) => r.getAttribute('data-k'));
+    const order = [...document.querySelectorAll('.fcard')].map((c) => c.getAttribute('data-file'));
+    const banner = document.querySelector('.tour-banners')!.textContent;
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(first).toContain('Ordena la lista por fecha.');
+    expect(rail).toContain('Explica 3 de 4 líneas de código cambiadas · 1 sin explicar');
+    expect(order).toEqual(['web/src/orden.ts', 'web/src/Lista.tsx']);
+    // The removed line goes lit with the one that replaced it.
+    expect(lit).toEqual(['o2', 'n2']);
+    expect(uncovered).toEqual(['n3']);
+    expect(banner).toContain('Una lectura de ronin, no la del autor');
+    await waitFor(() => expect(document.querySelector('.balloon')).toBeNull());
+  });
+
+  it('asks ronin to present it, and says it is being made (#479)', async () => {
+    show(person());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Presentar' }));
+
+    await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: false }]]));
+    expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
+  });
+
+  it('says a presentation is of an earlier version, and offers to make it again (#479)', async () => {
+    presentation = { ...PRESENTED, headSha: 'abc1234' };
+    show(person());
+
+    fireEvent.click(await screen.findByRole('button', { name: /versión anterior/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Rehacer la presentación' }));
+
+    await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: true }]]));
+    await waitFor(() => expect(document.querySelector('.tour-banners')).toBeNull());
+    expect(screen.getByText('Presentación pedida…')).toBeTruthy();
   });
 });

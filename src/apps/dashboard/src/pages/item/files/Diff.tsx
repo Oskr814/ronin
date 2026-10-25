@@ -6,7 +6,7 @@ import { useSession } from '@apps/dashboard/src/shell/hooks.js';
 import { canDo, openNewIssue } from '@apps/dashboard/src/shell/state.js';
 import { useExpanded } from '../Doc.js';
 import { Avatar } from '../model.js';
-import type { Content } from './Files.js';
+import type { CardTour, Content } from './Files.js';
 import { hunksOf, isSending, MORE_LINES, SENDING, type Line, type PendingReview, type PrFile, type SeenThread, type Side } from './diff.js';
 import type { PrFiles } from './model.js';
 
@@ -132,7 +132,7 @@ export function diffRows(ctx: FilesCtx, file: PrFile, threads: SeenThread[]): { 
 
 const MARK = { add: '+', del: '−', eq: ' ' };
 
-export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: PrFile; rows: Row[]; Composer: ComposerT }) {
+export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; file: PrFile; rows: Row[]; Composer: ComposerT; tour?: CardTour }) {
   const cols = ctx.split ? 4 : 3;
   const c = ctx.comp;
   const content = ctx.contents.get(`${ctx.item.id}|${file.path}`);
@@ -165,7 +165,11 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
       case 'hunk': return <tr key={i} className="fhunk"><td colSpan={cols}>{r.text}</td></tr>;
       case 'line': {
         const side = r.l.t === 'del' ? 'LEFT' : 'RIGHT';
-        return <Fragment key={i}><tr className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : ''}`}>{num('', 'LEFT', r.l.o, r.hunk)}{num('', 'RIGHT', r.l.n, r.hunk)}<td className="c"><span className="m">{MARK[r.l.t]}</span>{r.l.text}</td></tr>{threads(r.under)}</Fragment>;
+        // Presenting (#479): named by its side and number, for the balloon to point at.
+        const k = r.l.t === 'del' ? `o${r.l.o}` : `n${r.l.n}`;
+        const lit = tour?.lit ? (tour.lit.has(k) || (r.l.t === 'eq' && tour.lit.has(`o${r.l.o}`)) ? ' lit' : ' dimln') : '';
+        const uncov = tour?.uncovered.has(k) ? ' uncov' : '';
+        return <Fragment key={i}><tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : ''}${lit}${uncov}`}>{num('', 'LEFT', r.l.o, r.hunk)}{num('', 'RIGHT', r.l.n, r.hunk)}<td className="c"><span className="m">{MARK[r.l.t]}</span>{r.l.text}</td></tr>{threads(r.under)}</Fragment>;
       }
       case 'pair': return <Fragment key={i}><tr className="ln">{cell(r.left, 'LEFT', r.left?.o, r.hunk)}{cell(r.right, 'RIGHT', r.right?.n, r.hunk)}</tr>{threads(r.under)}</Fragment>;
     }

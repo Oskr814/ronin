@@ -1,5 +1,5 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { Fragment, useLayoutEffect, useReducer, useRef, type MutableRefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useMarkdown, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
@@ -11,6 +11,9 @@ import { BIG_DIFF_LINES, FILE_STATUS, fileAnchor, linesForSuggestion, pendingOf,
 import { diffRows, DiffTable, FileThread, type Composing, type FilesCtx } from './Diff.js';
 import { filesKey, rereadFiles, takeJump, type FilesRead } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
+import { canDo } from '@apps/dashboard/src/shell/state.js';
+import { lineKey, litLines, making, stopsOf, uncoveredLines, useAskPresentation, usePresentation, type Presentation, type Stop } from './presentation.js';
+import { PresentButton, StopTalk, TourBanner, TourRail, type TourMode } from './Present.js';
 
 // Comments on their way (#368), numbered for their stand-in ids.
 let sendingCount = 0;
@@ -27,7 +30,15 @@ export interface FilesKeys {
   viewed(): void;
   composing(): boolean;
   closeComposer(): void;
+  // While ronin presents the PR (#479): ← and → go through it, Esc leaves it.
+  presenting(): boolean;
+  step(by: 1 | -1): void;
+  stopPresenting(): void;
 }
+
+// Balloons or the Panel's column, in this browser.
+let tourMode: TourMode = 'bubble';
+try { tourMode = localStorage.getItem('ronin-tour-mode') === 'panel' ? 'panel' : 'bubble'; } catch { /* sin storage */ }
 
 // Unified or side by side, in this browser; a phone shows unified.
 let mode: 'unified' | 'split' = 'unified';
@@ -52,6 +63,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const [tree, setTree] = useViewState('files:tree', false);
   const [comp, setComp] = useViewState<Composing | null>(`files:${key}:comp`, null);
   const [busy, setBusy] = useViewState<string[]>(`files:${key}:busy`, []);
+  // The presentation (#479): whether it's being walked, where, and the files opened by hand meanwhile.
+  const [tour, setTour] = useViewState(`files:${key}:tour`, { on: false, at: 0 });
+  const [tourOpen, setTourOpen] = useViewState<Record<string, boolean>>(`files:${key}:tour-open`, {});
+  const [asking, setAsking] = useState(false);
+  const pq = usePresentation(key, true);
+  const askPresentation = useAskPresentation(key);
+  const balloonRef = useRef<HTMLDivElement>(null);
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const tourAt = useRef<number | null>(null);
   const scrollTo = useRef<{ path: string; comment?: string } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const focusBox = useRef(false);
@@ -62,7 +82,17 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   // A new head: the files read before are another version.
   for (const [k, c] of contents) if (k.startsWith(`${key}|`) && c.sha && data && c.sha !== data.headSha) contents.delete(k);
 
-  const isFolded = (file: PrFile) => fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES);
+  const prow = pq.data?.presentation ?? null;
+  const pres: Presentation | null = prow?.status === 'ready' ? prow.data : null;
+  const presenting = Boolean(tour.on && pres);
+  const stops: Stop[] = pres ? stopsOf(pres) : [];
+  const at = Math.min(tour.at, Math.max(0, stops.length - 1));
+  const stop = presenting ? stops[at] : null;
+  const tourPath = stop && stop.file >= 0 ? pres!.files[stop.file].path : null;
+  const stale = Boolean(prow && data && prow.headSha !== data.headSha);
+  const isFolded = (file: PrFile) => (presenting
+    ? file.path !== tourPath && !tourOpen[file.path]
+    : fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES));
   const go = (path: string, comment?: string) => {
     setCur(path);
     setTree(false);
@@ -93,6 +123,51 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
     el.scrollTop = top;
+  });
+  // The balloon next to the stop's lines (below them on a narrow diff), and
+  // the lines brought into view when the stop changes.
+  useLayoutEffect(() => {
+    const cards = cardsRef.current;
+    if (!presenting || !stop || !cards) {
+      tourAt.current = null;
+      return;
+    }
+    const card = tourPath ? document.getElementById(fileAnchor(tourPath)) : null;
+    const part = stop.part >= 0 ? pres!.files[stop.file].parts[stop.part] : null;
+    const row = (n: number) => card?.querySelector<HTMLElement>(`tr[data-k="${lineKey(Boolean(part?.old), n)}"]`) ?? null;
+    const anchor = part ? row(part.from) : card?.querySelector<HTMLElement>(':scope > header') ?? null;
+    const b = balloonRef.current;
+    const top = cards.getBoundingClientRect().top;
+    if (b) {
+      const below = cards.clientWidth < 860;
+      b.classList.toggle('below', below);
+      b.classList.toggle('free', !anchor);
+      const end = part && below ? row(part.to) ?? anchor : anchor;
+      b.style.top = `${anchor ? Math.max(8, (below ? end!.getBoundingClientRect().bottom + 22 : anchor.getBoundingClientRect().top - 14) - top) : 8}px`;
+    }
+    if (tourAt.current === at) return;
+    tourAt.current = at;
+    const target = anchor ?? cards;
+    const scroller = document.getElementById('fdiffs');
+    const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (scroller && scroller.scrollHeight > scroller.clientHeight) scroller.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientHeight * 0.22), behavior: smooth });
+    else target.scrollIntoView({ block: 'center', behavior: smooth });
+  });
+  useEffect(() => {
+    if (!presenting) return;
+    const again = () => redraw();
+    addEventListener('resize', again);
+    return () => removeEventListener('resize', again);
+  }, [presenting]);
+  // Asked here and done: said once, for the person to start it.
+  const wasMaking = useRef(making(prow));
+  useEffect(() => {
+    const now = making(prow);
+    if (wasMaking.current && !now && asking) {
+      setAsking(false);
+      shell.toast(prow?.status === 'ready' ? 'Lista la presentación: tocá Presentar.' : `No se pudo presentar: ${prow?.error ?? 'la corrida falló'}`);
+    }
+    wasMaking.current = now;
   });
 
   const action = (body: Record<string, unknown>) => ok(client.api.items[':id'].files.actions.$post({ param: itemParam(key), json: body })) as Promise<{ url?: string }>;
@@ -250,7 +325,38 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     redraw();
   };
 
-  const files = data?.files ?? [];
+  // The walk: each stop's file in view, the others folded unless opened by hand.
+  const goStop = (i: number) => {
+    setTour({ on: true, at: i });
+    const st = stops[i];
+    if (st && st.file >= 0) setCur(pres!.files[st.file].path);
+  };
+  const startTour = () => {
+    setTourOpen({});
+    tourAt.current = null;
+    goStop(tour.on ? at : 0);
+  };
+  const stopTour = () => setTour({ on: false, at });
+  const ask = async (again = false) => {
+    setAsking(true);
+    try {
+      const got = await askPresentation(again);
+      if (!making(got)) setAsking(false);
+      if (again) setTour({ on: false, at: 0 });
+    } catch (e) {
+      setAsking(false);
+      if (!failed(e)) shell.toast(`No se pudo pedir la presentación: ${(e as Error).message}`);
+    }
+  };
+  const setTourMode = (m: TourMode) => {
+    tourMode = m;
+    try { localStorage.setItem('ronin-tour-mode', m); } catch { /* sin storage */ }
+    redraw();
+  };
+
+  const listed = data?.files ?? [];
+  // Presenting, in the walk's order.
+  const files = presenting ? [...pres!.files.flatMap((f) => listed.filter((x) => x.path === f.path)), ...listed.filter((x) => !pres!.files.some((f) => f.path === x.path))] : listed;
   const shown = cur ?? files[0]?.path;
   keys.current = {
     // j/k: the next file or the one before.
@@ -272,6 +378,14 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     closeComposer() {
       if (comp && !comp.sending) setComp(null);
     },
+    presenting: () => presenting,
+    step(by) {
+      if (!presenting) return;
+      const next = at + by;
+      if (next >= stops.length) return stopTour();
+      goStop(Math.max(0, next));
+    },
+    stopPresenting: () => stopTour(),
   };
 
   if (!data) return <div className="doc" id="doc"><div className="empty">{q.error ? `No se pudieron leer los archivos: ${q.error.message}` : 'Leyendo los archivos de GitHub…'}</div></div>;
@@ -321,7 +435,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     comp,
     box,
     busy: new Set(busy),
-    split: (isMobile() ? 'unified' : mode) === 'split',
+    // Presenting, unified: the balloon points at one line, not at a pair.
+    split: !presenting && (isMobile() ? 'unified' : mode) === 'split',
     contents,
     exp,
     setComp,
@@ -347,42 +462,59 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     for (const card of diffs.querySelectorAll<HTMLElement>('.fcard')) if (card.getBoundingClientRect().top <= top) at = card.dataset.file ?? null;
     if (at && at !== shown) setCur(at);
   };
+  const canAsk = canDo(v.item.repo, 'acciones');
+  const talk = presenting && <StopTalk p={pres!} stops={stops} at={at} repo={v.item.repo} balloon={tourMode === 'bubble'} prev={() => keys.current?.step(-1)} next={() => keys.current?.step(1)} />;
+  // The current part's lines lit and the rest of its file dimmed; what no part explains, marked.
+  const tourOf = (f: PrFile) => {
+    if (!presenting) return undefined;
+    const pf = pres!.files.find((x) => x.path === f.path);
+    const part = stop && stop.part >= 0 && f.path === tourPath ? pres!.files[stop.file].parts[stop.part] : null;
+    return { here: f.path === tourPath, lit: part ? litLines(f, part) : null, uncovered: pf ? uncoveredLines(pf) : new Set<string>() };
+  };
   return (
-    <div className={`doc files${tree ? ' tree' : ''}`} id="doc" data-key={`${key}:files`}>
-      <div className="ftree"><div className="ftop"><input type="search" id="fq" placeholder="Filtrar archivos" value={filter} aria-label="Filtrar archivos" onChange={(e) => setFilter(e.target.value)} /><button className="btn-s ftreex" onClick={() => setTree(!tree)}>Cerrar</button></div>
+    <div className={`doc files${tree ? ' tree' : ''}${presenting ? ` presenting tour-${tourMode}` : ''}`} id="doc" data-key={`${key}:files`}>
+      {presenting ? <TourRail p={pres!} stops={stops} at={at} go={goStop} mode={tourMode} setMode={setTourMode} source={prow!.source} /> : <div className="ftree"><div className="ftop"><input type="search" id="fq" placeholder="Filtrar archivos" value={filter} aria-label="Filtrar archivos" onChange={(e) => setFilter(e.target.value)} /><button className="btn-s ftreex" onClick={() => setTree(!tree)}>Cerrar</button></div>
         <div className="fseen"><span className="fprog-bar"><i style={{ width: `${(seenCount / files.length) * 100}%` }} /></span>{seenCount} de {files.length} vistos</div>
-        <div className="frows" id="ftrows">{rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}</div></div>
+        <div className="frows" id="ftrows">{rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}</div></div>}
       <div className="fdiffs" id="fdiffs" onScroll={onScroll}>
         <div className="ftool"><button className="btn-s ftreebtn" onClick={() => setTree(!tree)}>Archivos ▾</button><span className="seg"><button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>Unificado</button><button aria-pressed={mode === 'split'} onClick={() => setMode('split')}>Lado a lado</button></span>
+          <PresentButton row={prow} stale={stale} presenting={presenting} canAsk={canAsk} asking={asking} start={startTour} ask={() => void ask(prow?.status === 'ready')} stop={stopTour} />
           <span>{files.length} {files.length === 1 ? 'archivo' : 'archivos'} · <span className="addel"><span className="a">+{add}</span> <span className="d">−{del}</span></span></span>{data.error && <span className="bad">GitHub no respondió: {data.error}</span>}
           <span className="m hint-c">Clic en un número de línea para comentarla</span>{carry}{url && <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">En GitHub ↗</a>}</div>
-        <div className="fcards">{files.map((f) => <FileCard key={f.path} ctx={ctx} file={f} folded={isFolded(f)} seen={viewed.has(f.path)} explicit={fold[f.path] !== undefined}
-          toggle={() => setFold({ ...fold, [f.path]: !isFolded(f) })} setViewed={(on) => void setViewed(f.path, on)} />)}</div></div>
+        {presenting && <TourBanner row={prow!} stale={stale} canAsk={canAsk} redo={() => void ask(true)} />}
+        <div className="fcards" ref={cardsRef}>{files.map((f) => <FileCard key={f.path} ctx={ctx} file={f} folded={isFolded(f)} seen={viewed.has(f.path)} explicit={fold[f.path] !== undefined} tour={tourOf(f)}
+          toggle={() => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) }))} setViewed={(on) => void setViewed(f.path, on)} />)}
+          {talk && tourMode === 'bubble' && <div className="balloon" ref={balloonRef} aria-live="polite">{talk}</div>}</div></div>
+      {talk && tourMode === 'panel' && <aside className="tour-narr" aria-live="polite">{talk}</aside>}
     </div>
   );
 }
 
-function FileCard({ ctx, file, folded, seen, explicit, toggle, setViewed }: { ctx: FilesCtx; file: PrFile; folded: boolean; seen: boolean; explicit: boolean; toggle: () => void; setViewed: (on: boolean) => void }) {
+// Presenting (#479): whether it's the file of the stop, its lines lit, and what no part explains.
+export interface CardTour { here: boolean; lit: Set<string> | null; uncovered: Set<string> }
+
+function FileCard({ ctx, file, folded, seen, explicit, tour, toggle, setViewed }: { ctx: FilesCtx; file: PrFile; folded: boolean; seen: boolean; explicit: boolean; tour?: CardTour; toggle: () => void; setViewed: (on: boolean) => void }) {
   const parts = file.path.split('/');
   const name = parts.pop();
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
   const c = ctx.comp;
   const header = <header><button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}><span className="chev">▸</span></button>
     <span className="p" title={file.path}>{file.previousPath && <span>{file.previousPath} → </span>}<span>{parts.length ? `${parts.join('/')}/` : ''}</span><b>{name}</b></span>
+    {tour && tour.uncovered.size > 0 && <span className="tour-miss" title="Líneas de código cambiadas que ninguna parte explica">{tour.uncovered.size} sin explicar</span>}
     <span className="addel"><span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span></span>
     <button className="btn-s fcfile" title="Comentar el archivo entero" onClick={() => ctx.openComposer({ path: file.path, subject: 'file' })}>Comentar archivo</button>
     <label className={`fviewed${seen ? ' on' : ''}`}><input type="checkbox" checked={seen} onChange={(e) => setViewed(e.target.checked)} /> Visto</label></header>;
   const comp = c && c.path === file.path && c.subject === 'file' ? <Composer ctx={ctx} file={file} /> : null;
   if (folded) {
     const big = !seen && file.additions + file.deletions > BIG_DIFF_LINES && !explicit;
-    return <section className="fcard folded" id={fileAnchor(file.path)} data-file={file.path}>{header}{comp && <div className="ftop-threads">{comp}</div>}{big && <button className="fbig" onClick={toggle}>Diff grande ({file.additions + file.deletions} líneas): abrirlo</button>}</section>;
+    return <section className={`fcard folded${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>{header}{comp && <div className="ftop-threads">{comp}</div>}{big && <button className="fbig" onClick={toggle}>Diff grande ({file.additions + file.deletions} líneas): abrirlo</button>}</section>;
   }
   const body = file.patch ? diffRows(ctx, file, own) : null;
   // On top: what's about the whole file, and what's on lines no longer in the diff.
   const top = own.filter((t) => !body?.placed.has(t));
   const above = top.length > 0 || comp;
-  return <section className="fcard" id={fileAnchor(file.path)} data-file={file.path}>{header}{above && <div className="ftop-threads">{top.map((t) => <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />)}{comp}</div>}{body
-    ? <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} />
+  return <section className={`fcard${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>{header}{above && <div className="ftop-threads">{top.map((t) => <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />)}{comp}</div>}{body
+    ? <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
     : <p className="nodiff">GitHub no muestra el diff de este archivo{file.status === 'renamed' && !file.additions && !file.deletions ? ': solo se renombró' : ' (binario o demasiado grande)'}.</p>}</section>;
 }
 

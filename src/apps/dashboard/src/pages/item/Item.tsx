@@ -200,6 +200,14 @@ export function Item({ id }: { id: string }) {
         review.open('files');
         return taken();
       }
+      // Presenting the PR (#479): ← and → go through it, Escape leaves it.
+      const fk = filesKeys.current;
+      if (!typing && !asked && !decide.p && !review.p && !menu && inFiles && fk?.presenting() && !fk.composing() && ['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === 'Escape') fk.stopPresenting();
+        else fk.step(event.key === 'ArrowRight' ? 1 : -1);
+        return taken();
+      }
       if (!typing && !asked && !decide.p && !menu && inFiles && ['j', 'k', 'v'].includes(event.key)) {
         event.preventDefault();
         if (event.key === 'v') filesKeys.current?.viewed();

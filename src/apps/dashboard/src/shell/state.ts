@@ -917,6 +917,10 @@ function listenLive() {
     const ficha = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; number?: number };
     if (S.sel && ficha.repo && S.sel === `${ficha.repo}#${ficha.number}`) void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
   });
+  // A PR's presentation asked, being made or done (#479): Archivos reads it again.
+  stream.addEventListener('presentation', () => {
+    void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });
+  });
   stream.addEventListener('reconnected', again);
   stream.addEventListener('ready', () => {
     if (lost) again();
