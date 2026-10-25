@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
-import { client, ok, type Update } from '../api.js';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { client, ok, type Me, type Update } from '../api.js';
 import { MenuButton } from '../components/MenuButton.js';
 
 // Novedades (#462): the updates that are live, of the apps the person can
@@ -14,6 +15,12 @@ const Mine = () => <span className="up-tag">Tu pedido</span>;
 
 export function Updates({ onMenu, onOpen }: { onMenu: () => void; onOpen: (path: string) => void }) {
   const updates = useQuery({ queryKey: ['updates'], queryFn: () => ok(client.updates.$get()) });
+  // Opened: none is new anymore (the count beside Novedades goes).
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    queryClient.setQueryData<Me>(['me'], (m) => (m ? { ...m, updates: 0 } : m));
+    void ok(client.updates.seen.$post()).catch(() => {});
+  }, [queryClient]);
   return (
     <>
       <div className="top"><MenuButton onClick={onMenu} /><h2>Novedades</h2></div>

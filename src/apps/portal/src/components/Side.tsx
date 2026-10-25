@@ -68,7 +68,13 @@ export function Side({ me, requests, current, onNew, onOpen, onOut, onUpdates, i
     <aside className="side">
       <div className="brand"><div className="seal" aria-hidden="true">浪人</div><b>Pedidos</b></div>
       <button className="btn primary new" onClick={onNew}>+ Nuevo pedido</button>
-      {onUpdates && <button className="nav-l" aria-current={inUpdates ? 'page' : undefined} onClick={onUpdates}>Novedades</button>}
+      {onUpdates && (
+        <button className="nav-l" aria-current={inUpdates ? 'page' : undefined} onClick={onUpdates}>
+          <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5 11.6 8l4.4 1.6-4.4 1.6L10 15.7l-1.6-4.5L4 9.6 8.4 8z" /><path d="M18 13.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" /></svg>
+          Novedades
+          {me.updates > 0 && <span className="nav-n" aria-label={`${me.updates} ${me.updates === 1 ? 'nueva' : 'nuevas'}`}>{me.updates}</span>}
+        </button>
+      )}
       {requests.length ? <Filters requests={requests} on={filter} onPick={pick} /> : null}
       <h3>{shown ? shown.label : 'Mis pedidos'}</h3>
       <div className="reqs">
@@ -86,7 +92,7 @@ export function Side({ me, requests, current, onNew, onOpen, onOut, onUpdates, i
         <div className="av" aria-hidden="true">{initials(me.name)}</div>
         <div className="who">{me.name}<small>{me.email}</small></div>
         <div className="acts">
-          <button className="btn" title="Correos" aria-label="Correos" aria-expanded={mails} onClick={() => setMails(!mails)}>✉</button>
+          <button className="btn" title="Correos" aria-label="Correos" aria-expanded={mails} onClick={() => setMails(!mails)}><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg></button>
           <button className="btn" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>{dark ? '☀' : '☾'}</button>
           <button className="btn" onClick={onOut}>Salir</button>
         </div>

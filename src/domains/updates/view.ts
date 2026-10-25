@@ -78,6 +78,13 @@ export async function updatesFor(user: PortalUser, apps: PortalApp[]): Promise<U
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
+// How many came out since they last opened Novedades (or, never opened,
+// since the account was made): the count beside it in the portal.
+export async function unreadUpdates(user: PortalUser, apps: PortalApp[]): Promise<number> {
+  const since = user.updatesSeenAt ?? user.createdAt;
+  return (await updatesFor(user, apps)).filter((u) => u.at > since).length;
+}
+
 export async function updateFor(user: PortalUser, apps: PortalApp[], repo: string, tag: string): Promise<UpdateView | null> {
   return (await updatesFor(user, apps.filter((a) => a.repo === repo))).find((v) => v.tag === tag) ?? null;
 }
