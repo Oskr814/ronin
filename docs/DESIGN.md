@@ -856,7 +856,7 @@ Desde la ficha se le piden a ronin los comandos que hoy se piden comentando en G
 | Levantar o actualizar la preview | `/preview [app] <qué preparar>` | PR abierto. Lleva un texto opcional. Con varias apps en el manifiesto, se elige la app: viene marcada la que está arriba o, si no hay ninguna, la única que cambia el PR |
 | Bajar la preview | `/preview stop` | Hay una preview arriba |
 | Activar o desactivar el auto-merge | `/auto-merge`, `/auto-merge off` | Según si el PR tiene `ronin:auto-merge` |
-| Responder y destrabar | Comentar y volver a `ronin:in-progress` | Issue con `ronin:blocked`. Lleva un texto obligatorio, la respuesta |
+| Destrabar | Volver a `ronin:in-progress`, con la respuesta si hay | Issue con `ronin:blocked`, en cualquier pestaña. El texto, la respuesta, es opcional |
 | Asignar a ronin | Asignarle el issue a `@ronin-agent` | Issue abierto que ronin no gestiona (sin el label `ronin`). Se destaca. Lleva un contexto opcional |
 | Investigar (spike) | `/spike <app> <qué investigar>` | Igual que *Asignar*, en un repo con `ronin.app.json`. Se elige la app y lleva un texto opcional |
 | Cerrar el issue | *Close as not planned* | Cualquier issue abierto, al final de la lista. Lleva un motivo opcional |
@@ -865,7 +865,7 @@ En un issue, las acciones de PR van al PR de su slice que avanza ("Resolver conf
 
 **Con el teclado.** `M` abre y cierra el menú, con el foco en la primera acción. Con el menú abierto, `1`–`9` piden esa acción, `j`/`k` (o `↓`/`↑`) se mueven y `↵` pide la que tiene el foco; `Esc` lo cierra. Cada acción muestra su número, y `?` las lista.
 
-**Cómo corre.** El tablero escribe el comando como la persona, con su token (`platform/github/github-as-user.ts`): `@ronin-agent /resolve-conflicts`, o `@ronin-agent /preview` con lo que hay que preparar en las líneas de abajo, que el parser de `/preview` también lee. Desde ahí es un comentario como cualquiera: llega su webhook, ronin le pone 👀 y lanza el worker, que lo responde. GitHub muestra quién lo pidió. Responder y destrabar comenta la respuesta como la persona, y ronin le pone `ronin:in-progress` al issue; si GitHub rechazó el comentario, el label no se toca.
+**Cómo corre.** El tablero escribe el comando como la persona, con su token (`platform/github/github-as-user.ts`): `@ronin-agent /resolve-conflicts`, o `@ronin-agent /preview` con lo que hay que preparar en las líneas de abajo, que el parser de `/preview` también lee. Desde ahí es un comentario como cualquiera: llega su webhook, ronin le pone 👀 y lanza el worker, que lo responde. GitHub muestra quién lo pidió. Destrabar comenta la respuesta como la persona, si hay una, y ronin le pone `ronin:in-progress` al issue; si GitHub rechazó el comentario, el label no se toca.
 
 *Asignar a ronin* deja el contexto, si lo hay, como un comentario común de la persona, sin mencionar a ronin (una mención se leería como un pedido aparte). Después le asigna el issue a `@ronin-agent` con el token de la persona. Desde ahí es lo de siempre (`discoverAssignedIssues`): ronin lo toma en el próximo tick y `fix-issue` lee el issue con sus comentarios. Si no queda claro qué hacer, pregunta en el issue y lo bloquea sin tocar código. *Investigar* y *Prototipar* comentan el comando con la app y el texto en una sola línea, como *Nuevo issue* (15.11.1). La preview, con la app en la línea del comando y el texto abajo.
 

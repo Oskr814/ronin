@@ -15,7 +15,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Investigar (spike)** | `/spike <app> [qué]` | Igual que *Asignar*, en un repo con `ronin.app.json`. Se elige la app. |
 | **Pedir un spec** | `/spec <app> [qué]` | Igual que *Investigar*. Lo convierte en un spec y abre un PR con él. Al aprobarlo, lo implementa en el mismo issue. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin). |
 | **Explorar** | `/explore <app> [en qué fijarse]` | Igual que *Investigar*. Usa la app con lo que pide el issue como foco y deja fichas en el PR de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
-| **Responder y destrabar** | Comentar y volver a `ronin:in-progress` | Un issue con `ronin:blocked`. Lleva tu respuesta, obligatoria. Destacada. |
+| **Destrabar** | Volver a `ronin:in-progress`, con tu respuesta si hace falta | Un issue con `ronin:blocked`, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |
 | **Resolver conflictos** | `/resolve-conflicts` | Un PR abierto. Destacada si tiene conflictos con su base. |
 | **Levantar o actualizar la preview** | `/preview [app] [qué preparar]` | Un PR abierto. Lleva un texto opcional. *Actualizar* la levanta de cero. Si el repo tiene varias apps, se elige una: viene marcada la que está arriba, o la única que cambia el PR. |
 | **Bajar la preview** | `/preview stop` | Hay una preview arriba. |
@@ -29,7 +29,7 @@ En un issue, las acciones de PR van al PR de su slice que avanza («Resolver con
 Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el diálogo se cierra y el pedido aparece bajo la actividad, *en cola*, sin esperar a nadie. Si mientras tanto la acción dejó de aplicar (el PR se cerró), el diálogo vuelve con tu texto y te dice por qué. En **Asignar** y **Cerrar el issue**, el diálogo muestra el comentario que va a quedar en GitHub a tu nombre.
 
 - **Asignar a ronin** deja tu contexto, si escribiste uno, como un comentario común en el issue, sin mencionar a ronin (una mención se leería como un pedido aparte). Después le asigna el issue. Si a ronin no le queda claro qué hacer, pregunta en el issue antes de tocar código.
-- **Responder y destrabar** guarda tu respuesta en ronin y le vuelve a poner `ronin:in-progress` al issue, que retoma en ese momento. El agente que lo retoma recibe tu respuesta junto con lo demás que se le pidió desde el tablero.
+- **Destrabar** guarda tu respuesta en ronin, si escribiste una, y le vuelve a poner `ronin:in-progress` al issue, que retoma en ese momento. El agente que lo retoma recibe tu respuesta junto con lo demás que se le pidió desde el tablero.
 - **Cerrar el issue** deja el motivo, si escribiste uno, como un comentario común, y después lo cierra como no planeado. Si es el issue de un pedido del portal, el motivo también le llega a quien lo pidió, en la conversación y por correo. Si el issue tiene un PR abierto, el PR queda abierto: para cerrar los dos, usá **Cerrar** en el PR con *Cerrar también el issue* (ver [Decidir un PR](/ronin/guias/decidir-un-pr/)). Si ronin lo estaba trabajando, lo pasa a `ronin:done` en el próximo tick, salvo que siga abierto el PR de una de sus slices.
 
 ## Comentar

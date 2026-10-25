@@ -19,6 +19,7 @@ import type { Flow, Scope } from '../tick/tick.js';
 // config.ts's LABEL_AUTO_MERGE — not imported: this module stays free of
 // config.ts, which requires the runner's env vars just to load.
 const LABEL_AUTO_MERGE = 'ronin:auto-merge';
+const LABEL_IN_PROGRESS = 'ronin:in-progress';
 
 // The flows each event/action can move — tick.ts runs only those, and only
 // for the event's issue or PR (see Scope). Everything else (push, label,
@@ -26,7 +27,8 @@ const LABEL_AUTO_MERGE = 'ronin:auto-merge';
 const PR_ACTIVITY: Flow[] = ['issues', 'idle-commands', 'review', 'exploration'];
 const FLOWS: Record<string, Record<string, Flow[]>> = {
   // A portal request's issue closing tells the person (#114).
-  issues: { assigned: ['assign', 'issues'], closed: ['portal'] },
+  // ronin:in-progress put back by hand: the issue is taken up again right then.
+  issues: { assigned: ['assign', 'issues'], closed: ['portal'], labeled: ['issues'] },
   pull_request: {
     // A spec PR handed to ronin, a slice PR out of draft, an external PR
     // ready for review.
@@ -166,6 +168,8 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   // other labels on its own PRs as it works, and each of those would start
   // another run.
   if (eventName === 'pull_request' && payload.action === 'labeled' && payload.label?.name !== LABEL_AUTO_MERGE) return null;
+  // Only ronin:in-progress on an issue, put back by a person: ronin moves it itself as it works.
+  if (eventName === 'issues' && payload.action === 'labeled' && (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || payload.sender?.login?.toLowerCase() === botLogin.toLowerCase())) return null;
 
   let flows = payload.action === undefined ? undefined : FLOWS[eventName]?.[payload.action];
   if (!flows) return null;

@@ -79,7 +79,7 @@ export function ItemCtx({ item }: { item: Item }) {
         <section><h3>Por qué está bloqueado</h3><div className="why">{item.block
           ? <><b>Hace {short(Date.now() - Date.parse(item.block.at))}.</b> {item.block.reason}{item.block.excerpt ? <span className="ask">{item.block.excerpt}</span> : null}</>
           : 'ronin no guardó el motivo en este runner (puede ser de antes del tablero): está en el email del bloqueo.'}
-          {' '}<span className="ask">Cuando esté resuelto, volvé a ponerle <code>ronin:in-progress</code> al issue.</span></div></section>
+          {' '}<span className="ask">Cuando esté resuelto, <b>Destrabar</b>, arriba en la página.</span></div></section>
       ) : null}
       {item.slices?.length ? (
         <section className="orch"><h3>Slices</h3><div className="parent"><RunDot state={item.status} /><span>#{item.number}</span><small>{merged} de {item.slices.length} {item.slices.length === 1 ? 'mergeada' : 'mergeadas'}</small></div>

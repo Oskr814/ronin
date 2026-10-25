@@ -60,7 +60,7 @@ describe('listActions', () => {
   it("gives a blocked issue the way to unblock it, and its PR's commands aimed at the PR", () => {
     const actions = listActions({ kind: 'issue', number: 844, pr: 849 }, gh(), undefined, 'Oskr814');
     expect(ids(actions)).toEqual(['unblock', 'resolve-conflicts', 'preview', 'auto-merge-on', 'close-issue']);
-    expect(actions[0]).toMatchObject({ target: 844, text: { required: true }, preview: '…' });
+    expect(actions[0]).toMatchObject({ target: 844, text: { required: false }, preview: '…' });
     expect(actions[1]).toMatchObject({ target: 849, label: 'Resolver conflictos en #849' });
     expect(actions[4]).toMatchObject({ target: 844, text: { required: false }, preview: '…' });
     expect(actions[4].help).toContain('#849 queda abierto');
@@ -120,9 +120,15 @@ describe('runAction', () => {
     expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
   });
 
+  it('unblocks an issue without an answer, with no comment (#491)', async () => {
+    await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', '   ', post);
+
+    expect(post).not.toHaveBeenCalled();
+    expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
+  });
+
   it("refuses what isn't available or is missing its text, before commenting", async () => {
     await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'unblock', 'x', post)).rejects.toBeInstanceOf(ActionError);
-    await expect(runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', '   ', post)).rejects.toThrow('Falta el texto.');
     await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'auto-merge-on', 'algo', post)).rejects.toThrow('no lleva texto');
     expect(post).not.toHaveBeenCalled();
   });

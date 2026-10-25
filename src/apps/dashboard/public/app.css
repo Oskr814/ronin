@@ -242,6 +242,9 @@ button, a, input, textarea, select, .chip { transition: background-color .12s, b
 .act-line .latest .dot { margin-top: 0; }
 .act-line .latest b { font-weight: 500; color: var(--ink); }
 .act-line .latest .m { overflow: hidden; text-overflow: ellipsis; }
+.blockbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 20px; border-bottom: 1px solid var(--rule); background: var(--crit-bg); font-size: 13px; color: var(--ink-2); }
+.blockbar .why { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.blockbar .btn-s { flex: none; }
 .last-err { padding: 0 20px 10px; color: var(--crit); font: 12px/1.5 "JetBrains Mono", monospace; overflow-wrap: anywhere; }
 .livecard { margin: 0 20px 12px; border: 1px solid color-mix(in srgb, var(--run) 40%, var(--rule)); background: var(--run-bg); border-radius: 8px; padding: 10px 12px; }
 .livecard .top { display: flex; align-items: center; gap: 10px; font-size: 13px; }
