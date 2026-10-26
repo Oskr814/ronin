@@ -1,0 +1,203 @@
+# El modelo propio de ronin y sus integraciones
+
+Este documento es el diseño de [#501](https://github.com/Oskr814/ronin/issues/501), hecho en el hito S1 ([#512](https://github.com/Oskr814/ronin/issues/512)). Cuenta qué guarda ronin como suyo, cómo habla con Linear, JIRA, GitHub y los agentes, y cómo se pasa de los labels de hoy a ese modelo sin cortar el servicio.
+
+Es diseño, no código: la implementación empieza después del lanzamiento, en diciembre, con el par Linear + GitHub. Cuando una parte se construya, se pasa a [`DESIGN.md`](DESIGN.md) y acá se marca como hecha. Lo que este diseño tiene que respetar de seguridad se revisa contra el modelo de amenazas de S1 ([#513](https://github.com/Oskr814/ronin/issues/513)).
+
+## 1. La decisión que cambia
+
+Hasta acá, [`ARCHITECTURE.md`](ARCHITECTURE.md) y [`DESIGN.md`](DESIGN.md) partían de que **GitHub es la máquina de estados del trabajo**: el progreso vive en issues, PRs, labels y checks, y si la base de ronin se pierde, el trabajo se retoma desde GitHub.
+
+Desde este diseño, **ronin es la máquina de estados, y las integraciones la reflejan.** Eso es lo que permite tener los issues en Linear o JIRA y los PRs en GitHub, y correr en local ([#500](https://github.com/Oskr814/ronin/issues/500), [#503](https://github.com/Oskr814/ronin/issues/503)).
+
+Lo que cuesta:
+
+- **La base pasa a ser irremplazable.** Los respaldos dejan de ser una precaución: van programados, se prueban restaurándolos y, con servidor, se guardan fuera de la máquina.
+- **Algunas cosas dejan de verse en GitHub:** el estado de un trabajo, sus tareas o lo que se pidió. Se ven en ronin y en el reflejo que cada integración muestre (el estado en Linear, los labels si se dejan prendidos).
+
+## 2. Dónde vive el estado hoy
+
+Lo que el paso 1 de la migración (§8) tiene que leer:
+
+| Qué | Dónde |
+|---|---|
+| Que ronin gestiona un issue y en qué estado está | labels `ronin`, `ronin:ready`, `ronin:in-progress`, `ronin:blocked`, `ronin:done` |
+| Cómo llegó y qué tipo es | labels `ronin:issue-fix`, `ronin:portal`, `ronin:propuesta`, `ronin:idea`, `ronin:opciones` |
+| Opciones del flujo | labels `ronin:stack-prs` (issue), `ronin:auto-merge` (PR) |
+| Intentos y quién lo tomó | labels `ronin:attempts-N`, `ronin:runner-<id>` |
+| El plan y sus slices | la sección `## Slices` (checklist) en el cuerpo del issue |
+| Lo que se pidió | comentarios con `@ronin-agent /…` o con una mención, procesados con 👀; y la tabla `commands` (#446) |
+| Resultados de ronin sobre un PR | statuses `ronin/review`, `ronin/review-interna`, `ronin/fix-comments`, `ronin/thread-reply`, `ronin/spec`, `ronin/evidence` |
+| Lo que ronin ya hizo | `repo_state`: claims, SHA revisados, review interna hecha o fallida, firmas de fallas, esperas de checks, bloqueos con su motivo, comentarios procesados, exploración nocturna, despliegue automático, CI alojado, asignaciones pendientes de Linear |
+| Relación issue ↔ PR | `Closes #N` en el PR y la rama `ronin/<issue>/slice-N` |
+| Relación issue ↔ Linear | el comentario del bot de Linear (`<!-- linear-linkback -->`), y `Part of` / `Fixes RED-n` en los PRs de slice |
+| Pedidos, corridas, despliegues, reuniones, ajustes, presentaciones | tablas propias: ya son de ronin y no cambian |
+
+## 3. El modelo propio
+
+Las entidades, en términos de ronin y no de ninguna integración. Las tablas nuevas van en inglés; `commands` y `runs` se quedan con su nombre.
+
+| Entidad | Qué es | Hoy | Tabla |
+|---|---|---|---|
+| **Proyecto** | Un repo de código con sus apps, su configuración y las integraciones que usa | una entrada de `repos.json` | `projects` |
+| **Trabajo** | Algo que hay que hacer, con su referencia externa (`linear:ENG-12`, `github:owner/repo#552`) | un issue con label `ronin` | `works` |
+| **Tarea** | Una parte de un trabajo, con su orden y su cambio | una slice del checklist | `tasks` |
+| **Cambio** | Un PR, con su referencia en la integración de código; su estado, checks y revisiones se leen de ahí | un PR | `changes` |
+| **Pedido** | Lo que alguien pidió por el portal o la API ([#509](https://github.com/Oskr814/ronin/issues/509)). Puede volverse un trabajo | igual | `portal_requests` |
+| **Orden** | Lo que una persona le pide a ronin sobre un trabajo o un cambio: asignar, ajustar, destrabar, preview, review, review interna | `commands` y los comentarios | `commands` |
+| **Corrida** | Una ejecución de un agente, con su transcripción y su costo | igual | `runs` |
+| **Bloqueo** | Por qué un trabajo o un cambio espera a una persona, y qué lo destraba | label + `repo_state` | `blocks` |
+| **Identidad** | Una persona y sus cuentas en cada integración | el login de GitHub | `identities`, `identity_accounts` |
+| **Evento** | Lo que pasó, de dónde vino, quién lo pidió y qué cambió | logs sueltos | `events` |
+
+Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, integración, id externo, URL), así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
+
+### Estados de un trabajo
+
+```
+nuevo ──► listo ──► en curso ──► en revisión ──► hecho
+                       │  ▲            │
+                       ▼  │            │
+                    bloqueado ◄────────┘
+            (de cualquiera) ──► descartado
+```
+
+| Estado | Cuándo | Label de hoy |
+|---|---|---|
+| `new` (nuevo) | Se asignó a ronin y todavía no tiene un plan aprobado | `ronin` |
+| `ready` (listo) | Tiene spec o plan y espera un runner | `ronin:ready` |
+| `in_progress` (en curso) | Un agente lo está trabajando, o tiene una tarea sin PR | `ronin:in-progress` |
+| `blocked` (bloqueado) | Espera una decisión de una persona; el bloqueo dice cuál | `ronin:blocked` |
+| `in_review` (en revisión) | Todas las tareas que tocan tienen su PR abierto y esperan a personas | se deduce de los PRs |
+| `done` (hecho) | Todas sus tareas se mergearon | `ronin:done` |
+| `discarded` (descartado) | Una persona lo descartó, o se cerró en la integración de issues | issue cerrado sin `ronin:done` |
+
+Una tarea va `pending → in_progress → in_review → merged | discarded`. Cada cambio de estado de un trabajo o una tarea es un evento, y solo el núcleo lo escribe: las integraciones proponen (llegó un merge, cerraron el issue) y el núcleo decide.
+
+## 4. Los roles y el contrato
+
+Cada integración declara qué roles cumple. Una puede cumplir varios: GitHub es código y, en un repo sin Linear, también issues.
+
+| Rol | Qué aporta | Ejemplos |
+|---|---|---|
+| **Issues** | Los trabajos: leerlos, reflejar su estado, comentar, asignar | Linear, JIRA, GitHub Issues |
+| **Código** | Repos, ramas, PRs, checks, revisiones, merge | GitHub; después, GitLab |
+| **Agente** | Correr una tarea en un worktree y devolver el resultado | Claude, Codex |
+| **Avisos** | Avisar a personas, con acciones rápidas | Correo; después, Slack |
+| **Pedidos (hacia afuera)** | Una API para que otros sistemas creen y sigan pedidos | #509 |
+| **Acceso** | Cómo se llega al tablero y a las previews | Tailscale |
+
+El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
+
+- **Capacidades:** qué sabe hacer, por ejemplo si un tracker tiene subtareas o si el código tiene auto-merge propio. El núcleo pregunta antes de usar algo opcional, y nunca por el nombre de la integración.
+- **Lecturas:** listar y traer, con un cursor para pedir solo lo que cambió.
+- **Escrituras:** idempotentes, con una clave propia, para que reintentar no duplique un comentario o un PR. La integración guarda la clave donde pueda (un marcador oculto en el comentario, la rama del PR) y antes de escribir busca si ya está.
+- **Eventos:** webhooks si los hay, o polling con el cursor. El núcleo no distingue de dónde vino un evento.
+- **Credenciales:** qué tipo pide (token, OAuth, app) y con qué alcance mínimo. El agente nunca las recibe en crudo (§9).
+- **Cuotas:** cuánto queda y cuándo se reinicia, si lo sabe ([#508](https://github.com/Oskr814/ronin/issues/508)).
+
+Borradores de los tres primeros, para que se vea la forma. Los nombres y los tipos se cierran al implementar:
+
+```ts
+type ExternalRef = { integration: string; id: string; url?: string };
+type Cursor = string;
+type IdempotencyKey = string;
+
+interface IssuesIntegration {
+  capabilities: { subtasks: boolean; customStates: boolean; webhooks: boolean };
+  changedSince(cursor: Cursor | null): Promise<{ items: ExternalWork[]; next: Cursor }>;
+  get(ref: ExternalRef): Promise<ExternalWork>;
+  reflectState(ref: ExternalRef, state: WorkState): Promise<void>;
+  reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
+  comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
+  assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
+}
+
+interface CodeIntegration {
+  capabilities: { nativeAutoMerge: boolean; requiredChecks: boolean; webhooks: boolean };
+  changedSince(project: ProjectRef, cursor: Cursor | null): Promise<{ items: ExternalChange[]; next: Cursor }>;
+  getChange(ref: ExternalRef): Promise<ExternalChange>; // state, head, checks, reviews, mergeable
+  openChange(input: OpenChange, key: IdempotencyKey): Promise<ExternalRef>;
+  updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void>;
+  comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef>;
+  setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void>;
+  merge(ref: ExternalRef, as: IdentityRef): Promise<void>; // only as a person: the approval gate
+}
+
+interface AgentIntegration {
+  capabilities: { sealed: boolean; actions: boolean; plugins: boolean };
+  run(task: AgentTask, workspace: Workspace): Promise<AgentResult>; // transcript, cost, output
+  quota(): Promise<QuotaView | null>;
+}
+```
+
+El rol de código no tiene `merge` como ronin: el gate de aprobación sigue siendo de una persona (`merge` lleva su identidad), salvo el auto-merge que esa persona pidió.
+
+## 5. La identidad en cada integración
+
+- **GitHub, con servidor: una GitHub App.** ronin escribe como `ronin[bot]` (PRs, commits, comentarios) con un token de instalación: sin cuenta de usuario, sin asiento y con permisos por repo. La misma App hace el login del tablero y actúa a nombre de cada persona (aprobar, revisar) con sus tokens de usuario. Reemplaza a la OAuth App y a la cuenta `ronin-agent`, y trae los webhooks sin túnel ([#401](https://github.com/Oskr814/ronin/issues/401)).
+- **GitHub, sin servidor:** el token del dev (#503). Lo que escribe el agente lleva una marca de que lo hizo ronin.
+- **Linear:** una app de Linear con OAuth para leer y mover estados. El trabajo se asigna desde ronin, no desde Linear.
+- **Las identidades se enlazan** (persona ↔ usuario de GitHub ↔ usuario de Linear) en ronin, al conectar cada integración, para saber que «asignado en Linear» y «autor del PR» son la misma persona. Un enlace lo confirma la persona al entrar con esa cuenta; ronin no los adivina por el correo o el nombre.
+
+## 6. Quién manda en cada dato
+
+| Dato | Fuente | El resto |
+|---|---|---|
+| Título, descripción, asignación a personas, prioridad | Integración de issues | ronin lo lee; si lo cambia, lo escribe ahí |
+| Que un trabajo es de ronin | **ronin** | Se asigna desde ronin; la integración de issues lo refleja (en Linear, con el estado) |
+| Estado del trabajo | **ronin** | La integración de issues lo refleja moviendo el suyo, con un mapeo configurable por equipo (en curso → *In Progress*, en revisión → *In Review*, hecho → *Done*) |
+| Tareas | **ronin** | Si el tracker tiene subtareas, se reflejan |
+| Estado, checks y revisiones de un cambio | Integración de código | ronin lo lee. Una review que pide cambios en un PR de ronin se atiende sola: es estado del PR, no una orden |
+| Aprobar | Integración de código (una review) | El tablero aprueba a nombre de la persona, como hoy |
+| Órdenes, corridas, bloqueos, pedidos | **ronin** | — |
+
+**Ante un conflicto, gana la fuente.** Un trabajo cerrado en Linear con su PR abierto pasa a descartado, y el PR queda abierto con un aviso en el tablero: ronin no cierra un PR por su cuenta. Un estado movido a mano en Linear (por ejemplo, de *In Progress* a *Todo*) no mueve el de ronin: en la siguiente salida se vuelve a reflejar el de ronin, y el tablero muestra que alguien lo cambió.
+
+## 7. Sincronizar
+
+- **Entrada:** eventos (webhooks o polling) más una conciliación periódica con el cursor (`sync_cursors`, uno por integración y proyecto), porque los webhooks se pierden: pasó en octubre. Cada evento de entrada se anota en `events` antes de aplicarse, y aplicarlo dos veces no cambia nada.
+- **Salida:** una tabla de pendientes (`outbox`). El núcleo anota la escritura en la misma transacción en que cambia el estado; un proceso la manda, la marca hecha y, si falla, la reintenta con la misma clave y espera creciente. Una que no sale en un día se vuelve un bloqueo con su motivo.
+- **Polling sin servidor:** el mismo cursor, cada pocos minutos (#503).
+- **El planificador** decide con el modelo, no leyendo labels: la conciliación de hoy (el tick) pasa a ser «traer lo que cambió, aplicarlo y decidir».
+
+## 8. Pasar de labels al modelo, sin cortar
+
+Por proyecto, con una marca en su configuración. Cada paso se puede apagar y volver al anterior:
+
+1. **Importar:** un script idempotente lee los labels, los checklists, `repo_state` y `commands`, y arma el modelo. Se compara contra GitHub en cada tick, y las diferencias se anotan, hasta que coinciden una semana seguida.
+2. **Doble escritura:** ronin decide con su modelo y sigue escribiendo los labels y el checklist como hoy. Quien mira GitHub no nota nada, y se vuelve atrás apagando la marca.
+3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable. Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
+4. **Sin órdenes por comentario:** el tablero ya tiene todas las acciones. Se deja de leer `@ronin-agent` en comentarios y menciones, con un aviso en el repo antes. Las reviews de personas se siguen atendiendo.
+5. **De `ronin-agent` a la GitHub App:** se instala la App, los PRs nuevos salen como `ronin[bot]`, el login del tablero pasa a la App, y al final se retiran la OAuth App y la cuenta `ronin-agent` con su token. Los PRs abiertos por `ronin-agent` se terminan con la cuenta vieja o se reabren con la App, según cuántos queden.
+
+## 9. Lo que el diseño tiene que respetar de seguridad
+
+Se revisa contra el modelo de amenazas (#513), y lo que cambie se anota en #512:
+
+- Las credenciales de cada integración se guardan cifradas y con el alcance mínimo de su rol.
+- El agente pide acciones (`ronin-act`) y ronin las ejecuta con la credencial: nunca le da el token.
+- Todo texto que viene de una integración (issues, comentarios, pedidos, notas) se marca como externo antes de llegar a un prompt.
+- Sin órdenes por comentario (§8, paso 4), un texto de GitHub ya no puede pedirle nada a ronin: solo puede ser contenido de un trabajo.
+- Cada escritura queda en `events`, con quién la pidió.
+
+## 10. Pruebas de contrato
+
+Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tests del núcleo corren contra las falsas: asignar, planear, abrir PRs, recibir una review, mergear, cerrar en el tracker. Cada integración real pasa una batería de tests del contrato con respuestas grabadas de su API, y la misma batería corre contra la falsa, así las dos no se separan. Esto reemplaza el entorno de prueba de punta a punta que se descartó en #507.
+
+## 11. Decisiones tomadas (26 oct)
+
+- **El principio cambia:** ronin es la máquina de estados; la base es irremplazable y los respaldos, obligatorios (programados, probados y, con servidor, fuera de la máquina).
+- **Órdenes solo desde ronin** (la app, el tablero, la API). Ni comandos ni menciones en comentarios de GitHub: simplifica y achica la superficie de prompt injection. Las reviews de personas en GitHub sí se atienden, como estado del PR.
+- **Identidad en GitHub: una GitHub App** con servidor, el token del dev sin servidor. Se retiran `ronin-agent` y la OAuth App.
+- **El trabajo se asigna desde ronin.**
+- **Linear refleja el estado** moviendo el suyo, con un mapeo configurable.
+- **Un trabajo cerrado en la integración de issues con su PR abierto** se descarta y se avisa; ronin nunca cierra un PR por su cuenta.
+- **Postgres en todos lados.** El modo sin servidor usa PGlite o Postgres en Docker; se elige en S3.
+- **El primer par:** Linear (issues) + GitHub (código), en diciembre.
+
+## 12. Lo que queda para después
+
+- **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
+- **El orden de la implementación** en diciembre. La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub detrás del contrato con doble escritura; Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario.
+- **JIRA, GitLab, Codex y Slack:** cada uno cuando haya quien lo use, sobre el mismo contrato.
