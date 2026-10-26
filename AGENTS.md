@@ -28,6 +28,22 @@ Lo nuevo se prueba en el entorno de prueba (#507), con su propia base, sus volú
 
 Se despliega solo si quien mantiene el repo lo pide explícitamente en la conversación, y antes se respalda y se etiqueta la versión que corre, para poder volver atrás (ver [Volver a una versión](https://oskr814.github.io/ronin/operar/docker/#volver-a-una-versión)). Mergear un PR no es pedir un despliegue.
 
+## La rama del roadmap
+
+Mientras dura el roadmap (#506) hay dos ramas largas:
+
+- **`main`** es lo que corre en producción, más las correcciones críticas. Solo recibe esas correcciones.
+- **`roadmap`** es donde se integra el trabajo del roadmap. Todo PR del roadmap va contra `roadmap` (`gh pr create --base roadmap`), y cada rama de trabajo sale de ella.
+
+**Una corrección crítica:**
+1. Una rama desde `main` y un PR contra `main`.
+2. Se despliega solo si quien mantiene el repo lo pide (ver *No se despliega*).
+3. Después se mergea `main` en `roadmap`, con un merge commit y sin rebase, para que la corrección no se pierda.
+
+**Al lanzar,** `roadmap` se mergea en `main` con un merge commit.
+
+El sitio de documentación se publica desde `main`, así que lo que cambia en `roadmap` se documenta en su PR y se publica al lanzar.
+
 ## El código en inglés
 
 El código va en inglés: los nombres de archivos y carpetas, las rutas de la API, las funciones, las variables, los tipos y las clases. Los comentarios pueden ir en español, y en español siguen también lo que lee la gente (la UI, los correos, lo que ronin escribe en GitHub), la documentación y los prompts.
