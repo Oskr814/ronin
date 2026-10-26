@@ -37,7 +37,14 @@ elif [ -f "$src/env" ] && ! cmp -s "$src/env" .env; then
   echo "restaurar: .env es distinto del respaldo y se queda como está (--env para tomar el del respaldo)"
 fi
 
-docker compose build ronin
+# A pinned image (RONIN_IMAGE_TAG=live-…) is the version to go back to:
+# restored as it is, not built over with this checkout's code.
+tag="${RONIN_IMAGE_TAG:-$(grep -s '^RONIN_IMAGE_TAG=' .env | cut -d= -f2- || true)}"
+if [[ "$tag" == live-* ]] && docker image inspect "ronin:$tag" >/dev/null 2>&1; then
+  echo "restaurar: con la imagen fijada ronin:$tag, sin construir"
+else
+  docker compose build ronin
+fi
 docker compose stop ronin 2>/dev/null || true
 docker compose up -d --wait postgres
 

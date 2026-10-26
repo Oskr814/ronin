@@ -128,6 +128,41 @@ Si el cambio es solo de la API (el tablero, el portal, los webhooks), alcanza co
 El runner espera hasta 45 minutos (`stop_grace_period` en `compose.yml`). Lo que siga corriendo después se corta: su trabajo queda perdido y el tick siguiente lo retoma.
 </Aside>
 
+## Volver a una versión
+
+Antes de desplegar, dejá a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen y en su commit.
+
+```bash
+scripts/backup.sh
+docker tag ronin:local ronin:live-AAAA-MM-DD
+git tag -a live-AAAA-MM-DD -m "La versión en vivo" && git push origin live-AAAA-MM-DD
+```
+
+Para que la instalación siga en esa versión, fijala en `.env` con `RONIN_IMAGE_TAG=live-AAAA-MM-DD`. Con una imagen fijada, `scripts/deploy.sh` no construye encima (sería perder la versión de volver atrás) y `scripts/restore.sh` restaura con esa imagen. Para desplegar otra versión, poné un tag nuevo en `RONIN_IMAGE_TAG`, por ejemplo el commit, y `scripts/deploy.sh`.
+
+**Para volver**, sin construir nada:
+
+<Steps>
+
+1. En `.env`, `RONIN_IMAGE_TAG=live-AAAA-MM-DD`.
+
+2. Si la versión nueva cambió la base (una migración), restaurá el respaldo del mismo día: una imagen vieja no entiende una base migrada.
+
+   ```bash
+   scripts/restore.sh backups/AAAA-MM-DD
+   ```
+
+3. Recreá la API y después el runner, por separado:
+
+   ```bash
+   docker compose up -d --no-deps ronin
+   docker compose up -d --no-deps runner
+   ```
+
+</Steps>
+
+El checkout puede quedar en el tag (`git checkout live-AAAA-MM-DD`), para que los scripts y el `compose.yml` sean los de esa versión.
+
 ## Previews y prototipos
 
 Corren en el Docker propio (`docker`), nunca en el del host. Lo que cambia y lo que no:

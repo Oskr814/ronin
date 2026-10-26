@@ -16,6 +16,15 @@ case "$what" in
   *) echo "uso: scripts/deploy.sh [api|runner]" >&2; exit 2 ;;
 esac
 
+# A pinned image (RONIN_IMAGE_TAG=live-…; Operar → Docker, «Volver a una versión») is
+# the one to go back to: building would put this checkout's code over it.
+tag="${RONIN_IMAGE_TAG:-$(grep -s '^RONIN_IMAGE_TAG=' .env | cut -d= -f2- || true)}"
+if [[ "$tag" == live-* ]]; then
+  echo "deploy: la imagen está fijada en ronin:$tag, la de volver atrás; no se construye encima." >&2
+  echo "deploy: para desplegar otra versión, poné en .env un RONIN_IMAGE_TAG nuevo (por ejemplo, el commit) y volvé a correrlo." >&2
+  exit 1
+fi
+
 docker compose build ronin
 if [ "$what" != runner ]; then
   docker compose up -d --no-deps ronin

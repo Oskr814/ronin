@@ -16,6 +16,18 @@ Los nombres de los repos de producto, el dominio público del portal y las cuent
 
 Si algo de eso hace falta para trabajar, va en el directorio de datos de ronin, en `.env` o en los repos privados, nunca en este. Antes de publicar un issue, un comentario o un PR, revisa el texto con esta lista.
 
+## No se despliega
+
+La instalación en vivo de ronin está congelada mientras se trabaja en el roadmap (#506): sigue en la versión que tenía, aunque se mergeen PRs. Ningún agente la actualiza ni la toca:
+
+- No corras `scripts/deploy.sh`, ni `docker compose build`, `up`, `restart` o `down` sobre la instalación en vivo.
+- No cambies su `.env`, su base ni sus volúmenes, ni corras migraciones contra ella.
+- No dejes en otra rama el checkout desde el que corre el compose en vivo: queda en `main`. Para trabajar, usá un worktree aparte.
+
+Lo nuevo se prueba en el entorno de prueba (#507), con su propia base, sus volúmenes y su repo de juguete, nunca contra los repos de producto.
+
+Se despliega solo si quien mantiene el repo lo pide explícitamente en la conversación, y antes se respalda y se etiqueta la versión que corre, para poder volver atrás (ver [Volver a una versión](https://oskr814.github.io/ronin/operar/docker/#volver-a-una-versión)). Mergear un PR no es pedir un despliegue.
+
 ## El código en inglés
 
 El código va en inglés: los nombres de archivos y carpetas, las rutas de la API, las funciones, las variables, los tipos y las clases. Los comentarios pueden ir en español, y en español siguen también lo que lee la gente (la UI, los correos, lo que ronin escribe en GitHub), la documentación y los prompts.
