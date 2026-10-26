@@ -37,7 +37,7 @@ vi.mock('../linear/linear-assign.js', () => ({ queueLinearAssignment: (...args: 
 const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
 
-const { executeAction, rootCheckout, bodyKeepsWhatItMust } = await import('./executors.js');
+const { executeAction, rootCheckout, bodyKeepsWhatItMust, pushRefusal } = await import('./executors.js');
 const { ActionRefused } = await import('./catalog.js');
 
 const run = promisify(execFile);
@@ -127,6 +127,18 @@ describe('executeAction', () => {
 
     await expect(executeAction(scope, checkout, { name: 'git.push', input: {} })).rejects.toThrow('alguien subió otro commit');
     expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(theirs);
+  });
+
+  it("passes on GitHub's own reason when the remote refuses the push", async () => {
+    const { origin, clone, scope, startSha, checkout } = await setup();
+    await writeFile(join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    await writeFile(join(clone, 'a.txt'), 'base\nfeat arreglado\n');
+    await git(clone, 'commit', '-q', '-a', '--amend', '--no-edit');
+
+    const push = executeAction(scope, checkout, { name: 'git.push', input: {} });
+
+    await expect(push).rejects.toThrow('GitHub rechazó la subida: pre-receive hook declined');
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(startSha);
   });
 });
 
@@ -298,5 +310,26 @@ describe('issue.create (#458)', () => {
     await run(s);
     await run(s);
     await expect(run(s)).rejects.toThrow('el máximo');
+  });
+});
+
+describe('pushRefusal', () => {
+  it('reads only a lease failure as someone else pushing', () => {
+    expect(pushRefusal(' ! [rejected]        abc -> feat/x (stale info)')).toContain('alguien subió otro commit');
+    expect(pushRefusal(' ! [rejected]        abc -> feat/x (fetch first)')).toContain('alguien subió otro commit');
+  });
+
+  it("tells the agent a workflow change needs a permission ronin's token lacks", () => {
+    const stderr = " ! [remote rejected] abc -> ronin/12/slice-1 (refusing to allow an OAuth App to create or update workflow `.github/workflows/deploy.yml` without `workflow` scope)\nerror: failed to push some refs";
+
+    const refusal = pushRefusal(stderr);
+
+    expect(refusal).toContain('.github/workflows/');
+    expect(refusal).toContain('needs-info');
+    expect(refusal).not.toContain('alguien subió otro commit');
+  });
+
+  it('leaves any other failure alone', () => {
+    expect(pushRefusal('fatal: unable to access: Could not resolve host')).toBeNull();
   });
 });

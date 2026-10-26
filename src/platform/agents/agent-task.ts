@@ -16,7 +16,8 @@ import { host } from '../host/host.js';
 import type { RunScope } from '../actions/catalog.js';
 import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunApp, type RunCheckout, type RunKnowledge, type RunServices, type RunTools } from '../actions/executors.js';
 import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from './agent-user.js';
-import { startActionsServer, type ActionsServer } from '../actions/server.js';
+import { startActionsServer, type ActionCall, type ActionsServer } from '../actions/server.js';
+import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
 
 // ronin's skills (`claude --plugin-dir`) and the agent's client for its
@@ -315,6 +316,11 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
     // ask for one already read it: the run's last line (RONIN_STATUS).
     const status = server?.report()?.status;
     if (server) logActions(server, `${task.type} for ${label}`, actions?.allowed ?? []);
+    const unasked = server && issueNumber !== undefined ? needsInfoWithoutQuestions(server.calls, server.report()) : null;
+    if (unasked) {
+      await postIssueComment(issueNumber!, unasked)
+        .catch((error) => log.error(`${task.type} for ${label}: no se pudo dejar en el issue lo que reportó`, error));
+    }
     const durationMs = Date.now() - start;
     recordAgentRun(durationMs);
     log.metric('agent_run', { taskType: task.type, issueNumber, prNumber, durationMs, success: true });
@@ -386,6 +392,17 @@ async function startRunActions(scope: NonNullable<PreparedTask['actions']>, chec
 // A run that ends without result.report did its work anyway — the actions
 // it took are already on GitHub — so it isn't failed for it: it's left in
 // the log, with what was refused.
+// A run that stops to ask (needs-info) blocks its issue, and the person is
+// told the questions are there. One that never wrote on the issue left
+// nothing to answer — Bmedical/bmedical#578 stopped on a refused push — so
+// what it reported goes there instead, as the comment to read.
+export function needsInfoWithoutQuestions(calls: readonly ActionCall[], report: { status?: string; summary: string } | null): string | null {
+  if (report?.status !== 'needs-info') return null;
+  if (calls.some((c) => c.name === 'issue.comment' && c.outcome === 'ok')) return null;
+  const quoted = report.summary.trim().split('\n').map((line) => `> ${line}`).join('\n');
+  return `ronin se detuvo sin dejar preguntas en este issue. Lo que reportó:\n\n${quoted}\n\nCuando esté resuelto, **Destrabar** en el tablero de ronin.`;
+}
+
 function logActions(server: ActionsServer, label: string, allowed: readonly string[]): void {
   const refused = server.calls.filter((c) => c.outcome !== 'ok');
   const report = server.report();

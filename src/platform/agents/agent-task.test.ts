@@ -45,7 +45,7 @@ vi.mock('node:fs/promises', () => ({
   writeFile: (...args: unknown[]) => writeFile(...args),
 }));
 
-const { runAgentTask } = await import('./agent-task.js');
+const { runAgentTask, needsInfoWithoutQuestions } = await import('./agent-task.js');
 const { resetTickMetrics, getTickAgentMetrics } = await import('./metrics.js');
 
 // A task as a feature's prompts.ts hands it over, with what it prepares
@@ -386,5 +386,23 @@ describe('runAgentTask — the API fallback (#421)', () => {
     await expect(runAgentTask(slice())).rejects.toBe(boom);
     expect(runClaudeHeadless).toHaveBeenCalledTimes(2);
     expect(addApiSpend).not.toHaveBeenCalled();
+  });
+});
+
+describe('needsInfoWithoutQuestions', () => {
+  const call = (name: string, outcome: 'ok' | 'refused' = 'ok') => ({ at: '2026-10-26T15:32:00Z', name, outcome });
+
+  it('leaves what the run reported on the issue when it stopped without asking there', () => {
+    const report = { status: 'needs-info', summary: 'No pude subir el cambio.\nGitHub rechazó la subida.' };
+
+    const comment = needsInfoWithoutQuestions([call('git.push', 'refused')], report);
+
+    expect(comment).toContain('> No pude subir el cambio.\n> GitHub rechazó la subida.');
+  });
+
+  it('adds nothing when the run asked on the issue, or did not stop to ask', () => {
+    expect(needsInfoWithoutQuestions([call('issue.comment')], { status: 'needs-info', summary: 'Pregunté.' })).toBeNull();
+    expect(needsInfoWithoutQuestions([], { status: 'done', summary: 'Abrí el PR.' })).toBeNull();
+    expect(needsInfoWithoutQuestions([], null)).toBeNull();
   });
 });

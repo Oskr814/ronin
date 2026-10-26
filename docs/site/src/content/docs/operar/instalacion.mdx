@@ -28,6 +28,7 @@ Un runner es una máquina que corre ronin para unos repos. Corre por cron, sin s
    - solo para esos repos;
    - *Contents*, *Issues* y *Pull requests* en lectura y escritura;
    - opcional, *Commit statuses* en escritura, para el check `ronin/review` mientras revisa;
+   - opcional, *Workflows* en escritura, para que ronin pueda cambiar `.github/workflows/` (en un token clásico, el scope `workflow`). Sin ese permiso, GitHub rechaza la subida y el issue queda bloqueado con el motivo;
    - con vencimiento. No se renueva solo: hay que rotarlo antes de que venza.
 
    Completá `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` en `.env`.
