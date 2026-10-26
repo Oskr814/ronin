@@ -1080,8 +1080,9 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
         // every single tick — see the discoverAssignedIssues design note.
         if (task.type === 'fix-issue' && needsMoreInfo(result)) {
           await setIssueState(next.issue.number, 'blocked');
-          // The questions are on the issue; the email says there are some.
-          await notifyBlocker({ issueUrl: next.issue.url, reason: 'ronin necesita información para seguir con este issue', excerpt: 'Las preguntas están en el issue: respóndelas ahí.' });
+          // What it needs is on the issue: its questions, or what it reported when it
+          // stopped without asking (agent-task.ts's needsInfoWithoutQuestions).
+          await notifyBlocker({ issueUrl: next.issue.url, reason: 'ronin necesita información para seguir con este issue', excerpt: 'Lo que falta está en el issue: respóndelo ahí.' });
         }
       });
     },

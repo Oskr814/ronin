@@ -51,6 +51,23 @@ export async function checkoutState(checkout: RunCheckout, scope: RunScope): Pro
   };
 }
 
+// Why a push was refused, in words for the agent. Only git's own `[rejected]`
+// is the lease (someone pushed meanwhile); a `[remote rejected]` is GitHub
+// saying no for its own reason, which goes to the agent as it came: on
+// Bmedical/bmedical#578 a change to .github/workflows/, refused for a token
+// without the `workflow` scope, read as "someone pushed" and blocked the issue
+// with nothing to answer.
+export function pushRefusal(stderr: string): string | null {
+  if (/\[rejected\]|stale info/i.test(stderr)) return 'alguien subió otro commit a la rama mientras trabajabas: no se subió nada';
+  const remote = /\[remote rejected\][^\n]*/i.exec(stderr);
+  if (!remote) return null;
+  const reason = /\((.+)\)\s*$/.exec(remote[0])?.[1]?.trim() ?? 'sin motivo';
+  if (/workflows?`? (scope|permission)/i.test(reason)) {
+    return `GitHub no deja subir cambios a .github/workflows/ con el token de ronin, que no tiene permiso \`workflow\` (${reason}): no se subió nada. No es algo que puedas resolver: repórtalo con needs-info y deja el cambio en tu respuesta.`;
+  }
+  return `GitHub rechazó la subida: ${reason}. No se subió nada.`;
+}
+
 // What the agent gets back, besides "ok".
 export type ActionResult = Record<string, unknown>;
 
@@ -232,8 +249,8 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
       try {
         await rootGit(checkout.repo, ['push', leaseOf(scope), 'origin', `${sha}:refs/heads/${scope.headRef}`]);
       } catch (error) {
-        const message = String((error as { stderr?: string }).stderr ?? error);
-        if (/stale info|rejected/i.test(message)) throw new ActionRefused('alguien subió otro commit a la rama mientras trabajabas: no se subió nada');
+        const refusal = pushRefusal(String((error as { stderr?: string }).stderr ?? error));
+        if (refusal) throw new ActionRefused(refusal);
         throw error;
       }
       return { sha };

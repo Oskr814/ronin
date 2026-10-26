@@ -54,7 +54,7 @@ export async function processSpecCandidate(candidate: SpecCandidate): Promise<vo
     }));
     const issueUrl = `https://github.com/${activeRepo().productRepo}/issues/${candidate.issueNumber}`;
     if (specNeedsInfo(result)) {
-      await notifyBlocker({ issueUrl, reason: 'ronin necesita información para escribir el spec', excerpt: 'Las preguntas están en el issue: respóndelas ahí y vuelve a pedir el /spec.' });
+      await notifyBlocker({ issueUrl, reason: 'ronin necesita información para escribir el spec', excerpt: 'Lo que falta está en el issue: respóndelo ahí y vuelve a pedir el /spec.' });
       return;
     }
     const mockup = join(outDir, 'mockup.html');
