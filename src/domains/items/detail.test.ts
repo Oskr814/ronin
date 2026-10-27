@@ -10,7 +10,7 @@ vi.mock('@platform/github/github.js', () => ({
 }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
-const { addDetailComment, expireDetails, itemDetail, resetDetailCache, resolveItem } = await import('./detail.js');
+const { addDetailComment, expireDetails, itemDetail, previewPrOf, resetDetailCache, resolveItem } = await import('./detail.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 
@@ -67,6 +67,26 @@ describe('resolveItem', () => {
     expect(resolveItem(12, GH, 'pr')).toEqual({ kind: 'pr', number: 12 });
     expect(resolveItem(12, GH)).toBeNull();
     expect(resolveItem(12, undefined, 'issue')).toEqual({ kind: 'issue', number: 12 });
+  });
+});
+
+describe('previewPrOf', () => {
+  const up = (prNumber: number) => ({ prNumber, appName: 'webapp', url: 'https://h:20001', sha: 'abc' });
+
+  it("finds a PR's own preview, and none when it has none up", () => {
+    const gh = { ...GH, previews: [up(870)] };
+
+    expect(previewPrOf({ kind: 'pr', number: 870 }, gh)).toBe(870);
+    expect(previewPrOf({ kind: 'pr', number: 849 }, gh)).toBeUndefined();
+    expect(previewPrOf({ kind: 'pr', number: 870 }, undefined)).toBeUndefined();
+  });
+
+  it("finds an issue's on its moving PR, one of its slices or a PR that closes it", () => {
+    const moving = previewPrOf({ kind: 'issue', number: 844, pr: 849 }, { ...GH, previews: [up(849)] });
+    const slice = previewPrOf({ kind: 'issue', number: 844 }, { ...GH, previews: [up(801)] });
+    const closing = previewPrOf({ kind: 'issue', number: 405 }, { ...GH, prIssue: { 920: 405 }, previews: [up(920)] });
+
+    expect([moving, slice, closing]).toEqual([849, 801, 920]);
   });
 });
 

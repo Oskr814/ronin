@@ -182,7 +182,10 @@ describe('updatePreview — data', () => {
     expect(runAgentTask.mock.calls[1][0]).not.toHaveProperty('catalog');
     expect(update).toMatchObject({ kind: 'in-place', data: { preparado: ['3 catálogos vencidos'], noPreparado: ['un cliente sin email'] } });
     expect(JSON.parse(await readFile(dataPath(), 'utf8'))).toEqual({ preparado: ['Cliente demo con 30 catálogos', '3 catálogos vencidos'], noPreparado: ['un cliente sin email'] });
-    expect(JSON.parse(await readFile(statePath(), 'utf8')).preparing).toBeUndefined();
+    const state = JSON.parse(await readFile(statePath(), 'utf8'));
+    expect(state.preparing).toBeUndefined();
+    // What the tablero's Preview tab shows (#518): all of what's ready.
+    expect(state.data).toEqual({ preparado: ['Cliente demo con 30 catálogos', '3 catálogos vencidos'], noPreparado: ['un cliente sin email'] });
   });
 
   it('asks nothing when the earlier preparation left no data to build on', async () => {
