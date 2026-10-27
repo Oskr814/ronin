@@ -99,4 +99,15 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-901'], ['issue-commands']);
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('asks for a prototype straight to ronin, read by the issue commands as a /prototype', async () => {
+    const wake = vi.fn(async () => {});
+    const post = vi.fn();
+
+    const asked = await runAction(ENTRY, { kind: 'issue', number: 901 }, UNMANAGED, undefined, SESSION, 'prototype', 'el modal más ancho', post, ['webapp', 'backoffice'], 'backoffice', undefined, undefined, wake);
+
+    expect(asked.command).toMatchObject({ kind: 'prototype', status: 'queued', args: { app: 'backoffice', text: 'el modal más ancho' } });
+    expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-901'], ['issue-commands']);
+    expect(post).not.toHaveBeenCalled();
+  });
 });

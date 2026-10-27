@@ -35,7 +35,7 @@ import { launchPreviewWorker } from '../previews/index.js';
 // apps, a /spec that turns it into a spec in a draft PR, or an /explore with the issue as its focus (#376). Any open issue can also be closed, as not planned, with
 // its reason as a comment first.
 
-export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'explore' | 'close-issue' | 'rerun-checks' | 'internal-review';
+export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'prototype' | 'explore' | 'close-issue' | 'rerun-checks' | 'internal-review';
 
 export interface ActionView {
   id: ActionId;
@@ -62,7 +62,7 @@ export interface ActionView {
 }
 
 // The actions that go straight to ronin, with a database to keep them.
-const DIRECT: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'resolve-conflicts', 'auto-merge-on', 'auto-merge-off', 'unblock', 'spike', 'spec', 'explore', 'internal-review']);
+const DIRECT: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'resolve-conflicts', 'auto-merge-on', 'auto-merge-off', 'unblock', 'spike', 'spec', 'prototype', 'explore', 'internal-review']);
 const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
 
 const MAX_TEXT = 4000;
@@ -129,6 +129,11 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
         id: 'spec', label: 'Pedir un spec', command: '/spec', target: ref.number, apps,
         help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un PR draft con el spec. Lo implementa cuando marcás el PR ready for review.',
         text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
+      });
+      before.push({
+        id: 'prototype', label: 'Prototipar', command: '/prototype', target: ref.number, apps,
+        help: 'Levanta la app, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No lo toma ni abre rama ni PR.',
+        text: { required: false, label: 'Qué mostrar, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: el botón arriba a la derecha, en el teléfono' },
       });
       before.push({
         id: 'explore', label: 'Explorar', command: '/explore', target: ref.number, apps,
@@ -272,8 +277,8 @@ async function askRonin(entry: RepoEntry, action: ActionView, login: string, tex
     log.info(`tablero: ${login} destrabó ${entry.productRepo}#${action.target} (comando ${command.id})`);
     return { command: done, existing: false };
   }
-  // A /spike, /spec or /explore, read by the issue commands' flow as if it were written on the issue.
-  if (action.id === 'spike' || action.id === 'spec' || action.id === 'explore') {
+  // A /spike, /spec, /prototype or /explore, read by the issue commands' flow as if it were written on the issue.
+  if (action.id === 'spike' || action.id === 'spec' || action.id === 'prototype' || action.id === 'explore') {
     const { command, existing } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, args: { ...(app ? { app } : {}), ...(text ? { text } : {}) }, requestedBy: login, dedupeKey: `${action.id}:${entry.productRepo}#${action.target}` });
     if (!existing) await woken(['issue-commands']);
     log.info(`tablero: ${login} pidió ${action.id} en ${entry.productRepo}#${action.target} (comando ${command.id})`);

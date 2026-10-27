@@ -65,6 +65,21 @@ export function parseExploreCommand(body: string): { appName: string; maxFunctio
   return { appName: match[1], ...(max && max > 0 ? { maxFunctions: Math.min(max, 10) } : {}) };
 }
 
+// Before/after images of a draft change on the running app, posted on the
+// issue — see prototype.ts. Same arguments as /spec, issues only.
+export function isPrototypeCommand(body: string): boolean {
+  return /\/prototype\b/i.test(body);
+}
+
+const PROTOTYPE_COMMAND_RE = /\/prototype\s+(\S+)(?:\s+([\s\S]+))?/i;
+
+export function parsePrototypeCommand(body: string): { appName: string; instruction?: string } | null {
+  const match = body.match(PROTOTYPE_COMMAND_RE);
+  if (!match) return null;
+  const instruction = match[2]?.trim();
+  return { appName: match[1], instruction: instruction ? instruction : undefined };
+}
+
 // Brings the PR's app up on the tailnet, or takes it down — see preview.ts.
 // PRs only: handled right here, in findUnprocessedMentions, so it never
 // reaches a review or fix-comments flow. Only right after the mention, like
@@ -165,6 +180,7 @@ export interface IssueCommands {
   spike: Comment[];
   explore: Comment[];
   spec: Comment[];
+  prototype: Comment[];
 }
 
 // Every issue command from one read of the issue's comments — the tick
@@ -177,11 +193,12 @@ export async function findTrustedIssueCommands(issueNumber: number): Promise<Iss
   const unprocessed = (await findUnprocessedIssueMentions(issueNumber)).filter((c) => c.authorLogin !== '');
   // And what was asked from the tablero (#446), written as the command it'd be here.
   unprocessed.push(...(await tableroIssueCommands(activeRepo().productRepo, issueNumber, config.githubLogin)));
-  const commands: IssueCommands = { spike: [], explore: [], spec: [] };
+  const commands: IssueCommands = { spike: [], explore: [], spec: [], prototype: [] };
   for (const c of unprocessed) {
     if (isSpikeCommand(c.body)) commands.spike.push(c);
     else if (isExploreCommand(c.body)) commands.explore.push(c);
     else if (isSpecCommand(c.body)) commands.spec.push(c);
+    else if (isPrototypeCommand(c.body)) commands.prototype.push(c);
     else await answerFreeText(issueNumber, c);
   }
   return commands;
