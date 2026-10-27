@@ -161,7 +161,7 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
       queryClient.setQueryData<ItemCommand[]>(key, (list) => (command ? [command, ...without(list).filter((c) => c.id !== command.id)] : without(list)));
       shell.toast(command && done.existing
         ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: ronin está en eso.`
-        : `Listo: le pediste a ronin ${command ? commandName(command).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda acá.`);
+        : `Listo: le pediste a ronin ${command ? commandName(command).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en el Historial.`);
       shown(loadRuns(asked.item));
     } catch (e) {
       queryClient.setQueryData<ItemCommand[]>(key, without);

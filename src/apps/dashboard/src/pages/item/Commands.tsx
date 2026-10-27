@@ -69,12 +69,13 @@ export function Commands({ v }: { v: ItemView }) {
   const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
   const commands = shownCommands(data ?? []);
   if (!commands.length) return null;
-  return <div className="cmds" aria-label="Pedidos a ronin">{commands.map((c, i) => <Row key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />)}</div>;
+  return <div className="cmds" aria-label="Pedidos a ronin">{commands.map((c, i) => <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />)}</div>;
 }
 
 // `run`: where its run is among the item's, -1 when it has none (or it's
 // older than what the item lists).
-function Row({ c, first, repo, run, item }: { c: ItemCommand; first: boolean; repo: string; run: number; item: string }) {
+// `still`: under its run, which is the one that spins (#519).
+export function CommandRow({ c, first, repo, run, item, still = false }: { c: ItemCommand; first: boolean; repo: string; run: number; item: string; still?: boolean }) {
   const going = c.status === 'queued' || c.status === 'running';
   const [open, setOpen] = useState(false);
   // Whether the answer shown closed is cut: a preview's runs long, and
@@ -94,7 +95,7 @@ function Row({ c, first, repo, run, item }: { c: ItemCommand; first: boolean; re
     <div className={`cmd ${c.status}`} data-command={c.id}>
       <div className="cmd-head">
         <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!more}>
-          <RunDot state={state} /><b>{commandName(c)}</b><span className="m">{label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}</span>
+          <RunDot state={state} still={still} /><b>{commandName(c)}</b><span className="m">{label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}</span>
           {more && <span className="n">{more}</span>}
         </button>
         {run >= 0 && <button className="link cmd-tx" onClick={() => showRun(item, run, 'tx')}>Ver transcripción →</button>}

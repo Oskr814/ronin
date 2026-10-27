@@ -51,7 +51,9 @@ export function clock(ms: number): string {
 }
 
 export const Dot = ({ cls }: { cls: string }) => <span className={`dot ${cls}`} aria-hidden="true" />;
-export const RunDot = ({ state }: { state: string }) => <Dot cls={(RUN_STATE[state] ?? RUN_STATE.error)[0]} />;
+// `still`: going on, but told as such somewhere else on the screen, which
+// is the one that spins (#519). One loader per thing going on.
+export const RunDot = ({ state, still = false }: { state: string; still?: boolean }) => <Dot cls={still && state === 'running' ? 'run' : (RUN_STATE[state] ?? RUN_STATE.error)[0]} />;
 
 // How long it's been going: the shell's clock (tickClocks) moves every
 // [data-since] each second; this only writes the first.
@@ -77,11 +79,12 @@ export interface RunLike {
   lastStep?: string;
 }
 
+// Still while it runs: the page's «Ahora» card is the one that spins (#519).
 export function RunCard({ run, onOpen }: { run: RunLike; onOpen: (runId: string) => void }) {
   const live = run.state === 'running';
   const facts = [run.billing === 'api' ? 'por API' : null, run.durationMs !== undefined ? duration(run.durationMs) : null, run.costUsd !== undefined ? money(run.costUsd) : null, RUN_STATE[run.state]?.[2]].filter(Boolean).join(' · ');
   return (
-    <div className="pd-run"><RunDot state={run.state} /><span className="nm">{typeName(run.taskType)}{run.issueNumber ? ` · #${run.issueNumber}` : run.prNumber ? ` · PR #${run.prNumber}` : ''}</span>
+    <div className="pd-run"><RunDot state={run.state} still /><span className="nm">{typeName(run.taskType)}{run.issueNumber ? ` · #${run.issueNumber}` : run.prNumber ? ` · PR #${run.prNumber}` : ''}</span>
       <span className="st">{live ? <Since at={run.startedAt} /> : facts}</span>
       <button className="go" onClick={() => onOpen(run.runId)}>{live ? 'Ver en vivo' : 'Ver corrida'} →</button>
       {run.lastStep && <span className="last">{live ? '▸' : 'último:'} {run.lastStep}</span>}</div>

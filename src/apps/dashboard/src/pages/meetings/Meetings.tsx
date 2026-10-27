@@ -18,7 +18,7 @@ export const EVERY_MS = 10_000;
 
 export function StatusChip({ m }: { m: Pick<MeetingRow, 'status'> }) {
   const [cls, label] = STATUS[m.status] ?? ['idle', m.status];
-  return <span className={`chip ${cls}`}>{m.status === 'reading' && <Dot cls="live" />}{label}</span>;
+  return <span className={`chip ${cls}`}>{m.status === 'reading' && <Dot cls="run" />}{label}</span>;
 }
 
 function Counts({ c }: { c: MeetingRow['counts'] }) {

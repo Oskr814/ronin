@@ -5,6 +5,7 @@ import { linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import type { RepoGithub } from './github.js';
+import type { PreviewData, PreviewUser } from '../previews/index.js';
 
 // An item's page in the dashboard (#85): the issue's and the PR's bodies,
 // each with its conversation (comments; a PR's reviews and review threads too), so the center has something to show whether or
@@ -36,10 +37,35 @@ export interface ItemDetail {
   // ronin's internal review didn't run on the PR's head (#491): the page
   // says so and offers asking for it again. Read apart (service.ts), not cached.
   internalReviewFailed?: boolean;
+  // The preview of its PR (#518): who to log in as and what was prepared to
+  // try it. Read apart (service.ts), with the item, to whoever can see it:
+  // never in the snapshot everyone gets.
+  preview?: PreviewDetail;
   error?: string;
 }
 
+export interface PreviewDetail {
+  prNumber: number;
+  users: PreviewUser[];
+  data?: PreviewData;
+  // What followed /preview: what was asked to be prepared.
+  args?: string;
+}
+
 const SLICE_BRANCH = /^ronin\/(\d+)\//;
+
+// The PR whose preview is the item's (#518), if one is up: a PR's own; an
+// issue's, on its moving PR, one of its slices or a PR that closes it —
+// the one the snapshot shows on its row (list.ts).
+export function previewPrOf(ref: ItemRef, gh: RepoGithub | undefined): number | undefined {
+  if (!gh) return undefined;
+  const prs = ref.kind === 'pr' ? [ref.number] : [
+    ...(ref.pr !== undefined ? [ref.pr] : []),
+    ...(gh.issues.find((i) => i.number === ref.number)?.slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])) ?? []),
+    ...Object.entries(gh.prIssue).flatMap(([pr, issue]) => (issue === ref.number ? [Number(pr)] : [])),
+  ];
+  return gh.previews.find((p) => prs.includes(p.prNumber))?.prNumber;
+}
 
 // What `number` is in this repo, from the cached repo read: an open issue
 // brings its moving PR (a ronin issue's lowest open slice, anyone else's
