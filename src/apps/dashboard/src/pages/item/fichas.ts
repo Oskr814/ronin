@@ -23,7 +23,7 @@ export type FichaStatus = 'decidir' | 'esperando' | 'respondida' | 'lista' | 'ap
 const RONIN_MENTION = /@ronin-agent\b/i;
 export const fichaKey = (f: FindingCard) => `${f.app}/${f.id}`;
 export const FICHA_GROUPS: Array<[FichaStatus, string]> = [['decidir', 'Por decidir'], ['esperando', 'Esperando a ronin'], ['respondida', 'Respondidas por ronin'], ['lista', 'Listas para aprobar'], ['aprobada', 'Aprobadas'], ['rechazada', 'Rechazadas']];
-export const FICHA_DOT: Record<FichaStatus, string> = { decidir: 'pending', esperando: 'live', respondida: 'run', lista: 'ok', aprobada: 'ok', rechazada: 'crit' };
+export const FICHA_DOT: Record<FichaStatus, string> = { decidir: 'pending', esperando: 'run', respondida: 'run', lista: 'ok', aprobada: 'ok', rechazada: 'crit' };
 
 // How often the findings are read again while the page is open: more often
 // while one waits on ronin, to show its answer.

@@ -118,8 +118,9 @@ export function Transcript({ v }: { v: ItemView }) {
     return <>{back && <div className="runs">{back}</div>}<div className="tx">{v.runs === null ? <Skeleton kind="tx" /> : <div className="empty"><b>Sin corridas de agentes en los últimos 14 días</b></div>}</div></>;
   }
   const index = Math.min(v.runIdx, runs.length - 1);
-  const pill = (i: number, label: string, pressed: boolean, run = runs[i]) => (
-    <button key={i} className="pill" aria-pressed={pressed} onClick={() => showRun(item.id, i, 'tx')}><RunDot state={run.state} />{label}<span className="m">{run.state === 'running' ? 'en curso' : `${hhmm(run.startedAt)}${run.durationMs !== undefined ? `, ${duration(run.durationMs)}` : ''}`}</span></button>
+  // A group open with its steps below: the step spins, not the group too (#519).
+  const pill = (i: number, label: string, pressed: boolean, run = runs[i], still = false) => (
+    <button key={i} className="pill" aria-pressed={pressed} onClick={() => showRun(item.id, i, 'tx')}><RunDot state={run.state} still={still} />{label}<span className="m">{run.state === 'running' ? 'en curso' : `${hhmm(run.startedAt)}${run.durationMs !== undefined ? `, ${duration(run.durationMs)}` : ''}`}</span></button>
   );
   const entries = runEntries(runs);
   const open = entries.find((entry) => entry.idx.includes(index))!;
@@ -128,7 +129,7 @@ export function Transcript({ v }: { v: ItemView }) {
   if (!shown.includes(open)) shown.push(open);
   return <>
     <div className="runs">{back}{entries.length > SHOWN && <button className="pill" onClick={() => showRun(item.id, index, 'history')}>Historial<span className="m">{entries.length}</span></button>}
-      <span className="lbl">Corridas</span>{shown.map((entry) => pill(entry.idx[0], runNames.entryName(item, runs, entry), entry === open, entryRun(runs, entry)))}</div>
+      <span className="lbl">Corridas</span>{shown.map((entry) => pill(entry.idx[0], runNames.entryName(item, runs, entry), entry === open, entryRun(runs, entry), entry === open && open.idx.length > 1))}</div>
     {open.idx.length > 1 && <div className="runs steps"><span className="lbl">Pasos</span>{[...open.idx].reverse().map((i) => pill(i, typeName(runs[i].taskType), i === index))}</div>}
     {!loaded ? <div className="tx"><Skeleton kind="tx" label="Cargando la corrida…" /></div> : <>
       <div className="tx" id="tx" ref={tx} onScroll={(e) => {
@@ -184,8 +185,9 @@ export function History({ v }: { v: ItemView }) {
     if (days.at(-1)?.[0] === day) days.at(-1)![1].push(r);
     else days.push([day, [r]]);
   }
-  const row = (i: number, label: string, run: (typeof runs)[number], current: boolean) => (
-    <button className="hrow" aria-current={current || undefined} onClick={() => showRun(item.id, i, 'tx')}><RunDot state={run.state} /><b>{label}</b>
+  // A group's steps, unfolded: its row is the one that spins (#519).
+  const row = (i: number, label: string, run: (typeof runs)[number], current: boolean, step = false) => (
+    <button className="hrow" aria-current={current || undefined} onClick={() => showRun(item.id, i, 'tx')}><RunDot state={run.state} still={step} /><b>{label}</b>
       <span className="m">{run.state === 'running' ? 'en curso' : [hhmm(run.startedAt), run.durationMs !== undefined ? duration(run.durationMs) : null, run.costUsd !== undefined ? money(run.costUsd) : null, run.model].filter(Boolean).join(' · ')}</span></button>
   );
   return <>
@@ -199,8 +201,8 @@ export function History({ v }: { v: ItemView }) {
         const open = unfolded.includes(first);
         return <li key={first}><div className="hline">{row(first, runNames.entryName(item, runs, entry), entryRun(runs, entry), entry.idx.length === 1 && first === index)}
           {entry.idx.length > 1 && <button className="fold" aria-expanded={open} onClick={() => setUnfolded(open ? unfolded.filter((i) => i !== first) : [...unfolded, first])}>{entry.idx.length} pasos <span className="chev">▸</span></button>}</div>
-          {asked(entry).map((c) => <div key={c.id} className="hcmd"><CommandRow c={c} first repo={item.repo} run={-1} item={item.id} /></div>)}
-          {open && <ol>{[...entry.idx].reverse().map((i) => <li key={i}>{row(i, typeName(runs[i].taskType), runs[i], i === index)}</li>)}</ol>}</li>;
+          {asked(entry).map((c) => <div key={c.id} className="hcmd"><CommandRow c={c} first repo={item.repo} run={-1} item={item.id} still /></div>)}
+          {open && <ol>{[...entry.idx].reverse().map((i) => <li key={i}>{row(i, typeName(runs[i].taskType), runs[i], i === index, true)}</li>)}</ol>}</li>;
       })}</ol></section>)}
       <p className="hnote">Se guardan las corridas de los últimos 14 días.</p>
     </div>

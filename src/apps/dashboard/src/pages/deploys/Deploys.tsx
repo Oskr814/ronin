@@ -15,7 +15,7 @@ import { subject, type Release, type Repo, type Repos } from './model.js';
 const EVERY_MS = 30_000;
 // While a deploy's workflow goes.
 const GOING_EVERY_MS = 10_000;
-const STATE: Record<string, [string, string]> = { running: ['live', 'en curso'], deployed: ['ok', 'desplegado'], failed: ['crit', 'falló'], unknown: ['idle', 'sin workflow'] };
+const STATE: Record<string, [string, string]> = { running: ['run', 'en curso'], deployed: ['ok', 'desplegado'], failed: ['crit', 'falló'], unknown: ['idle', 'sin workflow'] };
 
 const going = (repos: Repos | undefined) => (repos ?? []).some((r) => 'releases' in r && r.releases.some((x) => x.deploy?.state === 'running'));
 export function Deploys() {

@@ -85,7 +85,8 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
   return (
     <>
       <button className={`item ${item.pinned ? 'pinned' : ''}${flash ? ' flash' : ''}`} data-id={item.id} aria-current={S.sel === item.id} title={item.pinned ? 'PR de exploración: sus fichas se revisan acá' : undefined} onClick={() => void select(item.id)}>
-        {item.pinned ? EXPLORE_ICON : <RunDot state={item.status} />}<span className="t">{item.title}</span><Live className="age" since={item.status === 'running' && item.lastRun ? item.lastRun.startedAt : undefined} text={itemAge(item)} />
+        {/* The open one's page says it's going on: its row doesn't spin too (#519). */}
+        {item.pinned ? EXPLORE_ICON : <RunDot state={item.status} still={S.sel === item.id} />}<span className="t">{item.title}</span><Live className="age" since={item.status === 'running' && item.lastRun ? item.lastRun.startedAt : undefined} text={itemAge(item)} />
         <span className="sub"><PreviewTag preview={item.preview} />{pedido ? <span className="pd-pn" title={`Del pedido P-${pedido.number} del portal`}>P-{pedido.number}</span> : null}<GhIcon kind={item.kind} state={item.github} />{itemSub(item)}{item.linear && <>, <span className="red">{item.linear.id}</span></>}{item.linear?.project && !S.project && <>, <span className="ptag"><i style={{ background: projectColor(item.linear.project.id) }} />{item.linear.project.name}</span></>}</span>
         {last ? <span className="last">{last}</span> : null}
       </button>
@@ -97,10 +98,12 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
 // An app a repo explores (#155): exploring it now, findings to decide on, or nothing pending.
 function XplRow({ r }: { r: ExplorationRow }) {
   const c = xplCounts(r);
-  const tone = r.running ? 'live' : c?.decidir ? 'warn' : c?.esperando ? 'run' : 'idle';
+  const current = S.page === 'exploracion' && S.xpl.repo === r.repo && S.xpl.app === r.app;
+  // Open, its page says it's exploring: the row doesn't spin too (#519).
+  const tone = r.running ? (current ? 'run' : 'live') : c?.decidir ? 'warn' : c?.esperando ? 'run' : 'idle';
   const sub = r.running ? `explorando${r.running.fn ? ` ${r.running.fn}` : ''}` : !r.pr ? 'sin PR de exploración' : c ? (c.decidir ? `${c.decidir} ${c.decidir === 1 ? 'ficha' : 'fichas'} por decidir` : c.esperando ? 'esperando a ronin' : 'nada por decidir') : `PR #${r.pr.number}`;
   return (
-    <button className="item" data-xpl={`${r.repo}|${r.app}`} aria-current={S.page === 'exploracion' && S.xpl.repo === r.repo && S.xpl.app === r.app} onClick={() => openExploration(r.repo, r.app)}><Dot cls={tone} /><span className="t">{r.app}</span><span className="age">{r.pr ? `#${r.pr.number}` : ''}</span>
+    <button className="item" data-xpl={`${r.repo}|${r.app}`} aria-current={current} onClick={() => openExploration(r.repo, r.app)}><Dot cls={tone} /><span className="t">{r.app}</span><span className="age">{r.pr ? `#${r.pr.number}` : ''}</span>
       <span className="sub">{repoShort(r.repo)}, {sub}</span></button>
   );
 }

@@ -31,7 +31,7 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
       {a.previews.map((p) => {
         const left = p.expiresAt ? Date.parse(p.expiresAt) - now : null;
         const item = snap.items.find((i) => i.repo === p.repo && (i.number === p.prNumber || i.slices?.some((sl) => sl.prNumber === p.prNumber)));
-        return row(`${p.repo}#${p.prNumber}`, p.preparing || p.updating ? 'live' : 'ok', `Preview de #${p.prNumber} ${p.updating ? 'actualizando' : p.preparing ? 'preparando datos' : 'arriba'}`, `${p.appName} · ${repoShort(p.repo)}${left !== null ? ` · se baja en ${short(left)}` : ''}`, p.startedAt ? short(now - Date.parse(p.startedAt)) : '', item?.id);
+        return row(`${p.repo}#${p.prNumber}`, p.preparing || p.updating ? 'run' : 'ok', `Preview de #${p.prNumber} ${p.updating ? 'actualizando' : p.preparing ? 'preparando datos' : 'arriba'}`, `${p.appName} · ${repoShort(p.repo)}${left !== null ? ` · se baja en ${short(left)}` : ''}`, p.startedAt ? short(now - Date.parse(p.startedAt)) : '', item?.id);
       })}
     </div></div>
   );

@@ -326,6 +326,21 @@ describe('an item’s page', () => {
     expect(rows[1].querySelector('.cmd .cmd-top')?.textContent).toContain('Auto-merge en #42');
   });
 
+  it('spins once for a run going on, on the page and in the history (#519)', () => {
+    vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
+    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-comments', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
+    const shown = itemRead({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [] } });
+    const adjust = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'running', messages: [], runId: 'r1', error: null, createdAt: '2026-10-21T14:49:00Z', startedAt: '2026-10-21T14:49:30Z', finishedAt: null };
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [adjust]]] });
+
+    expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
+
+    // The run's row spins; the request under it says so without spinning.
+    expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
+    expect(container.querySelector('.hist .cmd .dot')?.className).toBe('dot run');
+  });
+
   describe('the Preview tab (#518)', () => {
     const up = { prNumber: 42, appName: 'tienda', url: 'https://runner.ejemplo.ts.net:20031', sha: 'a41c9e2f0', startedAt: '2026-10-21T14:35:00Z', expiresAt: '2026-10-21T18:35:00Z' };
     const preview = { prNumber: 42, users: [{ role: 'Administrador', username: 'admin@ejemplo.test', password: 'clave-de-prueba' }], data: { preparado: ['Un pedido de cada estado'], noPreparado: ['Pedidos en otra zona horaria'] }, args: 'con un pedido vencido' };

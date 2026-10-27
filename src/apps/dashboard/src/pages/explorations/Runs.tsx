@@ -52,7 +52,7 @@ function RunItem({ c, open, onOpen }: { c: ExplorationRun; open: string | null; 
       {facts.length > 0 && <div className="xr-f">{facts.map((f) => <span key={f}>{f}</span>)}</div>}
       {c.agents.length > 0 && <div className="xr-ags">{c.agents.map((a) => (
         <button key={a.runId} className={`xr-ag ${open === a.runId ? 'cur' : ''}`} onClick={() => onOpen(a.runId)}>
-          <RunDot state={a.state} />{typeName(a.taskType)}{a.fn ? ` ${a.fn}` : ''}<span className="m">{a.state === 'running' ? 'en curso' : a.durationMs !== undefined ? duration(a.durationMs) : ''}</span>
+          <RunDot state={a.state} still />{typeName(a.taskType)}{a.fn ? ` ${a.fn}` : ''}<span className="m">{a.state === 'running' ? 'en curso' : a.durationMs !== undefined ? duration(a.durationMs) : ''}</span>
         </button>
       ))}</div>}
     </div>
