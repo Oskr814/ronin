@@ -154,17 +154,19 @@ Un **workspace** de ronin, como uno de Linear, junta lo que trabaja un equipo:
 
 Mientras dura la migración (§8), un workspace con Linear sigue reflejando en los issues de GitHub, pero eso es un reflejo, no una segunda fuente. Una persona puede ser miembro de varios workspaces; sus cuentas enlazadas (§5) son suyas, no de un workspace. La instalación individual es un workspace con un solo miembro.
 
-**Los agentes son de una persona o del workspace:**
+**Agentes del workspace y agentes personales:**
 
-- **Personal:** lo conecta una persona con su cuenta (su suscripción de Claude, su Codex) y solo corre lo que ella pide o lo que ella decide, en cualquiera de sus workspaces. Nadie más lo puede elegir, ni un admin.
-- **Compartido:** lo conecta un admin en el workspace (una API key, una cuenta del equipo) y lo pueden usar los miembros que su acceso diga: todos, un rol o una lista de personas (`agent_grants`).
+- **Del workspace:** los configura un admin en el servidor (una API key, una cuenta del equipo) y los pueden usar los miembros que su acceso diga: todos, un rol o una lista de personas (`agent_grants`).
+- **Personales:** una persona los configura en su instalación local (su suscripción de Claude, su Codex) y viven solo ahí: la credencial no sale de su máquina y las corridas se hacen en ella. Solo corren lo que esa persona pide o decide, en cualquiera de sus workspaces. Nadie más los puede elegir, ni un admin, y no se prestan.
+
+Que un agente personal corra en la máquina de la persona significa que su instalación local se conecta al workspace del servidor: el servidor sigue siendo la máquina de estados, y la instalación local toma las tareas que le tocan a su dueño y devuelve el resultado. Si la máquina está apagada, esas tareas esperan, y el tablero lo dice.
 
 **Qué agente corre:**
 
-- Quien da una orden elige entre los agentes a los que tiene acceso: los suyos y los compartidos que le tocan. Si no elige, se usa su agente por defecto y, si no tiene, el del workspace.
-- Un trabajo recuerda el agente con que se delegó, y lo que sigue sin que nadie lo pida (atender una review, reintentar) corre con ese mismo agente.
-- Lo que corre sin trabajo ni persona (la exploración nocturna) usa el agente compartido por defecto del workspace. Si no hay uno, no corre.
-- No hay respaldo automático: el núcleo no le manda una tarea a un agente sin las capacidades que pide, y si la cuota de un agente se acabó (#508) el trabajo queda bloqueado con su motivo, para que una persona elija otro.
+- Quien da una orden elige entre los agentes a los que tiene acceso: los suyos y los del workspace que le tocan. Si no elige, se usa su agente por defecto y, si no tiene, el del workspace.
+- Un trabajo se termina con el agente con que empezó: todo lo que corre sobre él, lo pida una persona o no (atender una review, reintentar), usa ese agente. Solo cambia si su responsable lo pasa a un agente del workspace, y de ahí en adelante sigue con ese.
+- Lo que corre sin trabajo ni persona (la exploración nocturna) usa el agente por defecto del workspace. Si no hay uno, no corre.
+- No hay respaldo automático: el núcleo no le manda una tarea a un agente sin las capacidades que pide, y si la cuota de un agente se acabó (#508) el trabajo queda bloqueado con su motivo, para que su responsable decida.
 
 ## 5. Usuarios, responsables y actores
 
@@ -237,6 +239,7 @@ Se revisa contra el modelo de amenazas (#513), y lo que cambie se anota en #512:
 - Todo texto que viene de una integración (issues, comentarios, pedidos, notas) se marca como externo antes de llegar a un prompt.
 - Sin órdenes por comentario (§8, paso 4), un texto de GitHub ya no puede pedirle nada a ronin: solo puede ser contenido de un trabajo.
 - Cada escritura queda en `events`, con quién la pidió y con qué credencial salió.
+- Las credenciales de un agente personal no salen de la máquina de su dueño, y la instalación local no recibe las del workspace: pide las escrituras al servidor, como el agente las pide a ronin.
 - ronin decide qué es suyo por sus tablas, no por el autor ni por la firma visible: un texto que imita la firma no se vuelve de ronin.
 
 ## 10. Pruebas de contrato
@@ -267,13 +270,14 @@ Del 27 oct, revisando el diseño con JIRA en mente:
 - **ronin ve el tracker aunque no lo trabaje:** una bandeja de elementos del tracker de solo lectura, desde donde se delega.
 - **Integración y conexión se separan:** una integración puede tener N conexiones, y las referencias externas llevan la conexión.
 - **Workspaces, como en Linear:** una fuente de issues, una de código y N agentes. Ver issues de otra fuente es otro workspace.
-- **Agentes personales y compartidos:** el de una persona solo corre lo que ella decide; el compartido lo conecta un admin y lo usan los miembros que su acceso diga. Sin respaldo automático entre agentes.
+- **Agentes del workspace y personales:** los del workspace los configura un admin en el servidor y los usan los miembros que su acceso diga; los personales viven en la instalación local de su dueño, solo corren lo que esa persona decide y no se prestan.
+- **Un trabajo se termina con el agente con que empezó**, salvo que su responsable lo pase a un agente del workspace. Sin respaldo automático entre agentes.
 
 ## 12. Lo que queda para después
 
 - **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
 - **El orden de la implementación.** La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub y Claude detrás de su contrato (GitHub con doble escritura; Claude con lo que hoy hace el runner: `claude -p`, el plugin y las cuotas de #508); Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario; JIRA enseguida, como prueba del contrato (§10).
-- **Agentes:** si «compartido» es el nombre que se ve en la UI; si una persona puede prestar su agente personal a un trabajo de otro sin volverlo compartido; y si una suscripción personal se puede usar para lo que ronin hace solo sobre un trabajo que esa persona delegó (hoy la regla dice que sí, porque ella decidió delegarlo).
+- **La instalación local en un workspace del servidor:** cómo se enlaza (la persona entra con su usuario y la autoriza), cómo toma sus tareas sin abrir puertos (sale ella hacia el servidor, como el polling de §7), qué recibe para trabajar (el repo, la tarea y acciones por `ronin-act`, nunca las credenciales del workspace) y cuánto espera una tarea con la máquina apagada antes de volverse un bloqueo. Se diseña con el modo personal (#503).
 - **Delegar desde el tracker.** Las órdenes salen de ronin (§11), pero en un equipo que vive en JIRA salir del tracker para delegar es fricción. Un campo estructurado (asignar a la app, un label, un estado) no es texto libre, así que podría entrar como *propuesta* que el núcleo acepta según la configuración del proyecto, sin abrir la puerta a órdenes por comentario. Falta decidir si se hace y con qué campo.
 - **Un estado movido a mano en el tracker:** si lo que hace por defecto (§6) se puede cambiar por proyecto para que pause el trabajo en vez de revertirse.
 - **JIRA:** Cloud (OAuth 2.0 3LO) y Data Center (token personal) son credenciales distintas para el mismo rol; los comentarios van en ADF, así que el adaptador convierte de markdown; la clave del issue va en la rama y en el título del PR para que JIRA muestre el PR en su panel de desarrollo.
