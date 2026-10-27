@@ -47,7 +47,7 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 | **Tarea** | Una parte de un trabajo, con su orden y su cambio | una slice del checklist | `tasks` |
 | **Cambio** | Un PR, con su referencia en la integración de código; su estado, checks y revisiones se leen de ahí | un PR | `changes` |
 | **Pedido** | Lo que alguien pidió por el portal o la API ([#509](https://github.com/Oskr814/ronin/issues/509)). Puede volverse un trabajo | igual | `portal_requests` |
-| **Orden** | Lo que una persona le pide a ronin sobre un trabajo o un cambio: asignar, ajustar, destrabar, preview, review, review interna | `commands` y los comentarios | `commands` |
+| **Orden** | Lo que una persona le pide a ronin sobre un trabajo o un cambio: delegar, ajustar, destrabar, preview, review, review interna | `commands` y los comentarios | `commands` |
 | **Corrida** | Una ejecución de un agente, con su transcripción y su costo | igual | `runs` |
 | **Bloqueo** | Por qué un trabajo o un cambio espera a una persona, y qué lo destraba | label + `repo_state` | `blocks` |
 | **Usuario** | Una persona en ronin y sus cuentas en cada integración (§5). ronin no es un usuario | el login de GitHub | `users`, `identity_accounts` |
@@ -244,7 +244,7 @@ Se revisa contra el modelo de amenazas (#513), y lo que cambie se anota en #512:
 
 ## 10. Pruebas de contrato
 
-Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tests del núcleo corren contra las falsas: asignar, planear, abrir PRs, recibir una review, mergear, cerrar en el tracker. Cada integración real pasa una batería de tests del contrato con respuestas grabadas de su API, y la misma batería corre contra la falsa, así las dos no se separan. Esto reemplaza el entorno de prueba de punta a punta que se descartó en #507.
+Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tests del núcleo corren contra las falsas: delegar, planear, abrir PRs, recibir una review, mergear, cerrar en el tracker. Cada integración real pasa una batería de tests del contrato con respuestas grabadas de su API, y la misma batería corre contra la falsa, así las dos no se separan. Esto reemplaza el entorno de prueba de punta a punta que se descartó en #507.
 
 La prueba de que el contrato sirve es la segunda integración de un rol: sumar JIRA después de Linear tiene que ser escribir su adaptador y pasar la batería, sin tocar el núcleo. Lo que JIRA pide de distinto (transiciones, ADF, `accountId`) ya está en el contrato como capacidades; si al hacerlo hace falta cambiar el núcleo, es un defecto del contrato y se corrige ahí.
 
