@@ -1,0 +1,284 @@
+# El modelo propio de ronin y sus integraciones
+
+Este documento es el diseño de [#501](https://github.com/Oskr814/ronin/issues/501), hecho en el hito S1 ([#512](https://github.com/Oskr814/ronin/issues/512)). Cuenta qué guarda ronin como suyo, cómo habla con Linear, JIRA, GitHub y los agentes, y cómo se pasa de los labels de hoy a ese modelo sin cortar el servicio.
+
+Es diseño, no código. Se implementa por fases, en el orden de §12, empezando por Linear (issues), GitHub (código) y Claude (agente); las fechas están en el roadmap ([#506](https://github.com/Oskr814/ronin/issues/506)). Cuando una parte se construya, se pasa a [`DESIGN.md`](DESIGN.md) y acá se marca como hecha. Lo que este diseño tiene que respetar de seguridad se revisa contra el modelo de amenazas de S1 ([#513](https://github.com/Oskr814/ronin/issues/513)).
+
+## 1. La decisión que cambia
+
+Hasta acá, [`ARCHITECTURE.md`](ARCHITECTURE.md) y [`DESIGN.md`](DESIGN.md) partían de que **GitHub es la máquina de estados del trabajo**: el progreso vive en issues, PRs, labels y checks, y si la base de ronin se pierde, el trabajo se retoma desde GitHub.
+
+Desde este diseño, **ronin es la máquina de estados, y las integraciones la reflejan.** Eso es lo que permite tener los issues en Linear o JIRA y los PRs en GitHub, y correr en local ([#500](https://github.com/Oskr814/ronin/issues/500), [#503](https://github.com/Oskr814/ronin/issues/503)).
+
+Lo que cuesta:
+
+- **La base pasa a ser irremplazable.** Los respaldos dejan de ser una precaución: van programados, se prueban restaurándolos y, con servidor, se guardan fuera de la máquina.
+- **Algunas cosas dejan de verse en GitHub:** el estado de un trabajo, sus tareas o lo que se pidió. Se ven en ronin y en el reflejo que cada integración muestre (el estado en Linear, los labels si se dejan prendidos).
+
+## 2. Dónde vive el estado hoy
+
+Lo que el paso 1 de la migración (§8) tiene que leer:
+
+| Qué | Dónde |
+|---|---|
+| Que ronin gestiona un issue y en qué estado está | labels `ronin`, `ronin:ready`, `ronin:in-progress`, `ronin:blocked`, `ronin:done` |
+| Cómo llegó y qué tipo es | labels `ronin:issue-fix`, `ronin:portal`, `ronin:propuesta`, `ronin:idea`, `ronin:opciones` |
+| Opciones del flujo | labels `ronin:stack-prs` (issue), `ronin:auto-merge` (PR) |
+| Intentos y quién lo tomó | labels `ronin:attempts-N`, `ronin:runner-<id>` |
+| El plan y sus slices | la sección `## Slices` (checklist) en el cuerpo del issue |
+| Lo que se pidió | comentarios con `@ronin-agent /…` o con una mención, procesados con 👀; y la tabla `commands` (#446) |
+| Resultados de ronin sobre un PR | statuses `ronin/review`, `ronin/review-interna`, `ronin/fix-comments`, `ronin/thread-reply`, `ronin/spec`, `ronin/evidence` |
+| Lo que ronin ya hizo | `repo_state`: claims, SHA revisados, review interna hecha o fallida, firmas de fallas, esperas de checks, bloqueos con su motivo, comentarios procesados, exploración nocturna, despliegue automático, CI alojado, asignaciones pendientes de Linear |
+| Relación issue ↔ PR | `Closes #N` en el PR y la rama `ronin/<issue>/slice-N` |
+| Relación issue ↔ Linear | el comentario del bot de Linear (`<!-- linear-linkback -->`), y `Part of` / `Fixes RED-n` en los PRs de slice |
+| Pedidos, corridas, despliegues, reuniones, ajustes, presentaciones | tablas propias: ya son de ronin y no cambian |
+
+## 3. El modelo propio
+
+Las entidades, en términos de ronin y no de ninguna integración. Las tablas nuevas van en inglés; `commands` y `runs` se quedan con su nombre.
+
+| Entidad | Qué es | Hoy | Tabla |
+|---|---|---|---|
+| **Workspace** | El espacio de un equipo: una fuente de issues, una de código, N agentes y sus miembros (§4) | la instalación entera | `workspaces`, `workspace_members` |
+| **Conexión** | Una integración con su credencial: «Linear · workspace Acme», «Claude · suscripción de Ana» (§4) | `.env` y los logins de `claude` | `connections` |
+| **Proyecto** | Un repo de código dentro de un workspace, con sus apps y su configuración | una entrada de `repos.json` | `projects` |
+| **Elemento del tracker** | Un issue de la integración de issues que ronin ve pero no trabaja: la bandeja desde donde se delega | no existe: ronin solo ve lo que tiene label | `tracker_items` |
+| **Trabajo** | Algo que se delegó a ronin, con su responsable y su referencia externa (`jira:APP-482`, `linear:ENG-12`, `github:owner/repo#552`) | un issue con label `ronin` | `works` |
+| **Tarea** | Una parte de un trabajo, con su orden y su cambio | una slice del checklist | `tasks` |
+| **Cambio** | Un PR, con su referencia en la integración de código; su estado, checks y revisiones se leen de ahí | un PR | `changes` |
+| **Pedido** | Lo que alguien pidió por el portal o la API ([#509](https://github.com/Oskr814/ronin/issues/509)). Puede volverse un trabajo | igual | `portal_requests` |
+| **Orden** | Lo que una persona le pide a ronin sobre un trabajo o un cambio: delegar, ajustar, destrabar, preview, review, review interna | `commands` y los comentarios | `commands` |
+| **Corrida** | Una ejecución de un agente, con su transcripción y su costo | igual | `runs` |
+| **Bloqueo** | Por qué un trabajo o un cambio espera a una persona, y qué lo destraba | label + `repo_state` | `blocks` |
+| **Usuario** | Una persona en ronin y sus cuentas en cada integración (§5). ronin no es un usuario | el login de GitHub | `users`, `identity_accounts` |
+| **Evento** | Lo que pasó, de dónde vino, quién lo pidió y qué cambió | logs sueltos | `events` |
+
+Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, conexión, id externo, URL). Lleva la conexión y no solo la integración porque dos sitios de JIRA pueden tener los dos un `APP-482`. Así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
+
+Los elementos del tracker son una caché de solo lectura: se llenan con `changedSince` y el filtro del proyecto (en JIRA, una JQL), y no tienen estado de ronin. Delegar uno crea su trabajo. Así se ve el trabajo de un equipo que crea todo en su tracker, aunque ronin no lo esté haciendo.
+
+### Estados de un trabajo
+
+```
+nuevo ──► listo ──► en curso ──► en revisión ──► hecho
+                       │  ▲            │
+                       ▼  │            │
+                    bloqueado ◄────────┘
+            (de cualquiera) ──► descartado
+```
+
+| Estado | Cuándo | Label de hoy |
+|---|---|---|
+| `new` (nuevo) | Se delegó a ronin y todavía no tiene un plan aprobado | `ronin` |
+| `ready` (listo) | Tiene spec o plan y espera un runner | `ronin:ready` |
+| `in_progress` (en curso) | Un agente lo está trabajando, o tiene una tarea sin PR | `ronin:in-progress` |
+| `blocked` (bloqueado) | Espera una decisión de una persona; el bloqueo dice cuál | `ronin:blocked` |
+| `in_review` (en revisión) | Todas las tareas que tocan tienen su PR abierto y esperan a personas | se deduce de los PRs |
+| `done` (hecho) | Todas sus tareas se mergearon | `ronin:done` |
+| `discarded` (descartado) | Una persona lo descartó, o se cerró en la integración de issues | issue cerrado sin `ronin:done` |
+
+Una tarea va `pending → in_progress → in_review → merged | discarded`. Cada cambio de estado de un trabajo o una tarea es un evento, y solo el núcleo lo escribe: las integraciones proponen (llegó un merge, cerraron el issue) y el núcleo decide.
+
+## 4. Los roles y el contrato
+
+Cada integración declara qué roles cumple. Una puede cumplir varios: GitHub es código y, en un repo sin Linear, también issues.
+
+| Rol | Qué aporta | Ejemplos |
+|---|---|---|
+| **Issues** | Los trabajos: leerlos, reflejar su estado, comentar, asignar | Linear, JIRA, GitHub Issues |
+| **Código** | Repos, ramas, PRs, checks, revisiones, merge | GitHub; después, GitLab |
+| **Agente** | Correr una tarea en un worktree y devolver el resultado | Claude, Codex |
+| **Avisos** | Avisar a personas, con acciones rápidas | Correo; después, Slack |
+| **Pedidos (hacia afuera)** | Una API para que otros sistemas creen y sigan pedidos | #509 |
+| **Acceso** | Cómo se llega al tablero y a las previews | Tailscale |
+
+El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
+
+- **Capacidades:** qué sabe hacer, por ejemplo si un tracker tiene subtareas o si el código tiene auto-merge propio. El núcleo pregunta antes de usar algo opcional, y nunca por el nombre de la integración.
+- **Lecturas:** listar y traer, con un cursor para pedir solo lo que cambió.
+- **Escrituras:** idempotentes, con una clave propia, para que reintentar no duplique un comentario o un PR. La integración guarda la clave donde pueda (un marcador oculto en el comentario, la rama del PR) y antes de escribir busca si ya está.
+- **Eventos:** webhooks si los hay, o polling con el cursor. El núcleo no distingue de dónde vino un evento.
+- **Credenciales:** qué tipo pide (token, OAuth, app) y con qué alcance mínimo. El agente nunca las recibe en crudo (§9).
+- **Actor:** con qué perfil de credencial escribe (§5) y si esa cuenta distingue a ronin de una persona (`distinctActor`). Si no la distingue, toda escritura lleva la firma visible.
+- **Cuotas:** cuánto queda y cuándo se reinicia, si lo sabe ([#508](https://github.com/Oskr814/ronin/issues/508)).
+
+Borradores de los tres primeros, para que se vea la forma. Los nombres y los tipos se cierran al implementar:
+
+```ts
+type ExternalRef = { integration: string; id: string; url?: string };
+type Cursor = string;
+type IdempotencyKey = string;
+
+interface IssuesIntegration {
+  capabilities: { subtasks: boolean; customStates: boolean; transitions: boolean; webhooks: boolean; distinctActor: boolean };
+  changedSince(cursor: Cursor | null): Promise<{ items: ExternalWork[]; next: Cursor }>;
+  get(ref: ExternalRef): Promise<ExternalWork>;
+  reflectState(ref: ExternalRef, state: WorkState): Promise<void>; // JIRA: runs the mapped transition
+  proposals?(cursor: Cursor | null): Promise<{ items: Proposal[]; next: Cursor }>; // §12: delegate from the tracker
+  reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
+  comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
+  assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
+}
+
+interface CodeIntegration {
+  capabilities: { nativeAutoMerge: boolean; requiredChecks: boolean; webhooks: boolean; distinctActor: boolean };
+  changedSince(project: ProjectRef, cursor: Cursor | null): Promise<{ items: ExternalChange[]; next: Cursor }>;
+  getChange(ref: ExternalRef): Promise<ExternalChange>; // state, head, checks, reviews, mergeable
+  openChange(input: OpenChange, key: IdempotencyKey): Promise<ExternalRef>;
+  updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void>;
+  comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef>;
+  setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void>;
+  merge(ref: ExternalRef, as: IdentityRef): Promise<void>; // only as a person: the approval gate
+}
+
+interface AgentIntegration {
+  capabilities: { sealed: boolean; actions: boolean; plugins: boolean };
+  run(task: AgentTask, workspace: Workspace): Promise<AgentResult>; // transcript, cost, output
+  quota(): Promise<QuotaView | null>;
+}
+```
+
+El rol de código no tiene `merge` como ronin: el gate de aprobación sigue siendo de una persona (`merge` lleva su identidad), salvo el auto-merge que esa persona pidió.
+
+### Workspaces y conexiones
+
+Una **integración** es el adaptador: el código que sabe hablar con Linear, JIRA, GitHub o Claude, y se escribe una vez. Una **conexión** es una instancia de esa integración con su credencial y su perfil (§5): «Linear · workspace Acme», «JIRA · un sitio de Atlassian», «Claude · suscripción de Ana», «Claude · API key del equipo», «Codex · cuenta de Beto». Una integración puede tener N conexiones.
+
+Un **workspace** de ronin, como uno de Linear, junta lo que trabaja un equipo:
+
+| Rol | En un workspace | Por qué |
+|---|---|---|
+| **Issues** | Una conexión, con su alcance (un equipo de Linear, una JQL de JIRA) | Dice *dónde vive* el trabajo. Ver issues de otra fuente es otro workspace |
+| **Código** | Una conexión; los proyectos son repos de ella | El código vive en un lugar |
+| **Agente** | N conexiones disponibles | Dice *quién hace* el trabajo, y se elige en cada orden |
+
+Mientras dura la migración (§8), un workspace con Linear sigue reflejando en los issues de GitHub, pero eso es un reflejo, no una segunda fuente. Una persona puede ser miembro de varios workspaces; sus cuentas enlazadas (§5) son suyas, no de un workspace. La instalación individual es un workspace con un solo miembro.
+
+**Agentes del workspace y agentes personales:**
+
+- **Del workspace:** los configura un admin en el servidor (una API key, una cuenta del equipo) y los pueden usar los miembros que su acceso diga: todos, un rol o una lista de personas (`agent_grants`).
+- **Personales:** una persona los configura en su instalación local (su suscripción de Claude, su Codex) y viven solo ahí: la credencial no sale de su máquina y las corridas se hacen en ella. Solo corren lo que esa persona pide o decide, en cualquiera de sus workspaces. Nadie más los puede elegir, ni un admin, y no se prestan.
+
+Que un agente personal corra en la máquina de la persona significa que su instalación local se conecta al workspace del servidor: el servidor sigue siendo la máquina de estados, y la instalación local toma las tareas que le tocan a su dueño y devuelve el resultado. Si la máquina está apagada, esas tareas esperan, y el tablero lo dice.
+
+**Qué agente corre:**
+
+- Quien da una orden elige entre los agentes a los que tiene acceso: los suyos y los del workspace que le tocan. Si no elige, se usa su agente por defecto y, si no tiene, el del workspace.
+- Un trabajo se termina con el agente con que empezó: todo lo que corre sobre él, lo pida una persona o no (atender una review, reintentar), usa ese agente. Solo cambia si su responsable lo pasa a un agente del workspace, y de ahí en adelante sigue con ese.
+- Lo que corre sin trabajo ni persona (la exploración nocturna) usa el agente por defecto del workspace. Si no hay uno, no corre.
+- No hay respaldo automático: el núcleo no le manda una tarea a un agente sin las capacidades que pide, y si la cuota de un agente se acabó (#508) el trabajo queda bloqueado con su motivo, para que su responsable decida.
+
+## 5. Usuarios, responsables y actores
+
+Hoy la cuenta `ronin-agent` junta tres cosas, y ronin se reconoce a sí mismo por ese login: ignora los comentarios que manda, trata como suyos los PRs que abre y los hilos que empieza. Eso deja de servir cuando no hay una cuenta que sea ronin: en una organización que no quiere un usuario bot, o en una instalación individual que escribe con el token del dev. El diseño las separa:
+
+| Concepto | Qué es | Dónde vive |
+|---|---|---|
+| **Responsable** | La persona a cargo de un trabajo: aprueba, destraba, responde | Un usuario de ronin |
+| **Ejecutor** | El agente que hace el trabajo | Una corrida (`runs`), no una identidad |
+| **Actor** | Con qué cuenta aparece cada escritura en una integración | El perfil de credencial de esa integración |
+
+**Delegar, no asignar a ronin.** Un trabajo se delega a ronin con un responsable. En la integración de issues el asignado sigue siendo esa persona, así que no hace falta un usuario «ronin» en JIRA o Linear, ni un asiento. El tablero lo muestra como «responsable Ana · lo trabaja ronin».
+
+**Los usuarios son de ronin.** `users` guarda a las personas y `identity_accounts` sus cuentas en cada integración (GitHub, Linear, JIRA). Con servidor, se entra al tablero con una integración que sepa autenticar (la GitHub App, Atlassian, Linear): si nadie tiene esa cuenta enlazada, se crea el usuario. Las demás cuentas se enlazan entrando con cada una; ronin no adivina un enlace por el correo o el nombre (en JIRA el correo suele estar oculto: la cuenta es el `accountId`). Una instalación individual tiene un solo usuario, el dev.
+
+**El actor depende de la instalación, no del núcleo.** Cada integración se configura con un perfil de credencial:
+
+| Perfil | Ejemplo | Cómo aparece lo que escribe ronin | `distinctActor` |
+|---|---|---|---|
+| `app` | GitHub App con servidor; una app de Linear o de Atlassian | `ronin[bot]`, la app | sí |
+| `service_account` | Una cuenta bot, como `ronin-agent` hoy | esa cuenta | sí |
+| `personal` | El token del dev, sin servidor (#503) | el dev | no |
+
+- **GitHub, con servidor: una GitHub App.** Escribe con un token de instalación: sin asiento y con permisos por repo. La misma App hace el login del tablero y actúa a nombre de cada persona (aprobar, revisar) con sus tokens de usuario. Reemplaza a la OAuth App y a la cuenta `ronin-agent`, y trae los webhooks sin túnel ([#401](https://github.com/Oskr814/ronin/issues/401)).
+- **Linear y JIRA:** una app con OAuth para leer, comentar y mover estados.
+
+**Toda escritura sabe a nombre de quién va.** Cada pendiente del `outbox` lleva `on_behalf_of` (el usuario que lo pidió, o el responsable si lo decidió el núcleo) y `acting_as` (el perfil con que sale), y los dos quedan en `events`.
+
+**ronin reconoce lo suyo por sus tablas, nunca por el autor.** Un PR es de ronin si está en `changes`; un comentario, si está en `external_refs` o lleva el marcador oculto de su clave de idempotencia (§4). Con un actor que no lo distingue, todo lo que escribe lleva además una firma visible: un pie «🤖 ronin, a pedido de @ana» en comentarios y PRs, y un trailer `Ronin-Run: <id>` en los commits. Así los comentarios y los PRs hechos a mano por el dev siguen siendo suyos, aunque salgan de la misma cuenta.
+
+**El gate de aprobación con `personal`:** GitHub no deja aprobar un PR propio. Si la rama exige una review, la aprueba otra persona; sin esa protección, el gate es que el dev mergee.
+
+## 6. Quién manda en cada dato
+
+| Dato | Fuente | El resto |
+|---|---|---|
+| Título, descripción, asignación a personas, prioridad | Integración de issues | ronin lo lee; si lo cambia, lo escribe ahí |
+| Que un trabajo se delega a ronin, y su responsable | **ronin** | Se delega desde ronin (o se propone desde la integración, §12); la integración de issues lo refleja con el estado y pone al responsable como asignado |
+| Estado del trabajo | **ronin** | La integración de issues lo refleja moviendo el suyo, con un mapeo configurable por equipo (en curso → *In Progress*, en revisión → *In Review*, hecho → *Done*). En JIRA el mapeo es a transiciones, que dependen del estado actual y del tipo de issue y pueden pedir campos (la resolución): si no hay camino, se vuelve un bloqueo con su motivo |
+| Tareas | **ronin** | Si el tracker tiene subtareas, se reflejan |
+| Estado, checks y revisiones de un cambio | Integración de código | ronin lo lee. Una review que pide cambios en un PR de ronin se atiende sola: es estado del PR, no una orden |
+| Aprobar | Integración de código (una review) | El tablero aprueba a nombre de la persona, como hoy |
+| Órdenes, corridas, bloqueos, pedidos | **ronin** | — |
+
+**Ante un conflicto, gana la fuente.** Un trabajo cerrado en Linear con su PR abierto pasa a descartado, y el PR queda abierto con un aviso en el tablero: ronin no cierra un PR por su cuenta. Un estado movido a mano en el tracker (por ejemplo, de *In Progress* a *Todo*) no mueve el de ronin: en la siguiente salida se vuelve a reflejar el de ronin, y el tablero muestra que alguien lo cambió. Eso es lo que hace por defecto; un equipo que trabaja desde su tracker puede querer que ese movimiento pause el trabajo, y queda abierto (§12).
+
+## 7. Sincronizar
+
+- **Entrada:** eventos (webhooks o polling) más una conciliación periódica con el cursor (`sync_cursors`, uno por integración y proyecto), porque los webhooks se pierden: pasó en octubre. Cada evento de entrada se anota en `events` antes de aplicarse, y aplicarlo dos veces no cambia nada.
+- **Salida:** una tabla de pendientes (`outbox`). El núcleo anota la escritura en la misma transacción en que cambia el estado; un proceso la manda, la marca hecha y, si falla, la reintenta con la misma clave y espera creciente. Una que no sale en un día se vuelve un bloqueo con su motivo.
+- **Polling sin servidor:** el mismo cursor, cada pocos minutos (#503).
+- **El planificador** decide con el modelo, no leyendo labels: la conciliación de hoy (el tick) pasa a ser «traer lo que cambió, aplicarlo y decidir».
+
+## 8. Pasar de labels al modelo, sin cortar
+
+Por proyecto, con una marca en su configuración. Cada paso se puede apagar y volver al anterior:
+
+1. **Importar:** un script idempotente lee los labels, los checklists, `repo_state` y `commands`, y arma el modelo. Se compara contra GitHub en cada tick, y las diferencias se anotan, hasta que coinciden una semana seguida.
+2. **Doble escritura:** ronin decide con su modelo y sigue escribiendo los labels y el checklist como hoy. Quien mira GitHub no nota nada, y se vuelve atrás apagando la marca.
+3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable. Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
+4. **Sin órdenes por comentario:** el tablero ya tiene todas las acciones. Se deja de leer `@ronin-agent` en comentarios y menciones, con un aviso en el repo antes. Las reviews de personas se siguen atendiendo.
+5. **De `ronin-agent` a la GitHub App:** con ronin reconociéndose por sus tablas y no por el login (§5), es cambiar el perfil de credencial de `service_account` a `app`. Se instala la App, los PRs nuevos salen como `ronin[bot]`, el login del tablero pasa a la App, y al final se retiran la OAuth App y la cuenta `ronin-agent` con su token. Los PRs abiertos por `ronin-agent` se terminan con la cuenta vieja o se reabren con la App, según cuántos queden.
+
+## 9. Lo que el diseño tiene que respetar de seguridad
+
+Se revisa contra el modelo de amenazas (#513), y lo que cambie se anota en #512:
+
+- Las credenciales de cada integración se guardan cifradas y con el alcance mínimo de su rol.
+- El agente pide acciones (`ronin-act`) y ronin las ejecuta con la credencial: nunca le da el token.
+- Todo texto que viene de una integración (issues, comentarios, pedidos, notas) se marca como externo antes de llegar a un prompt.
+- Sin órdenes por comentario (§8, paso 4), un texto de GitHub ya no puede pedirle nada a ronin: solo puede ser contenido de un trabajo.
+- Cada escritura queda en `events`, con quién la pidió y con qué credencial salió.
+- Las credenciales de un agente personal no salen de la máquina de su dueño, y la instalación local no recibe las del workspace: pide las escrituras al servidor, como el agente las pide a ronin.
+- ronin decide qué es suyo por sus tablas, no por el autor ni por la firma visible: un texto que imita la firma no se vuelve de ronin.
+
+## 10. Pruebas de contrato
+
+Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tests del núcleo corren contra las falsas: delegar, planear, abrir PRs, recibir una review, mergear, cerrar en el tracker. Cada integración real pasa una batería de tests del contrato con respuestas grabadas de su API, y la misma batería corre contra la falsa, así las dos no se separan. Esto reemplaza el entorno de prueba de punta a punta que se descartó en #507.
+
+La prueba de que el contrato sirve es la segunda integración de un rol: sumar JIRA después de Linear tiene que ser escribir su adaptador y pasar la batería, sin tocar el núcleo. Lo que JIRA pide de distinto (transiciones, ADF, `accountId`) ya está en el contrato como capacidades; si al hacerlo hace falta cambiar el núcleo, es un defecto del contrato y se corrige ahí.
+
+## 11. Decisiones tomadas (26 oct)
+
+- **El principio cambia:** ronin es la máquina de estados; la base es irremplazable y los respaldos, obligatorios (programados, probados y, con servidor, fuera de la máquina).
+- **Órdenes solo desde ronin** (la app, el tablero, la API). Ni comandos ni menciones en comentarios de GitHub: simplifica y achica la superficie de prompt injection. Las reviews de personas en GitHub sí se atienden, como estado del PR.
+- **Identidad en GitHub: una GitHub App** con servidor, el token del dev sin servidor. Se retiran `ronin-agent` y la OAuth App.
+- **El trabajo se delega desde ronin.**
+- **Linear refleja el estado** moviendo el suyo, con un mapeo configurable.
+- **Un trabajo cerrado en la integración de issues con su PR abierto** se descarta y se avisa; ronin nunca cierra un PR por su cuenta.
+- **Postgres en todos lados.** El modo sin servidor usa PGlite o Postgres en Docker; se elige en S3.
+- **El primer conjunto:** Linear (issues) + GitHub (código) + Claude (agente).
+
+Del 27 oct, revisando el diseño con JIRA en mente:
+
+- **Claude es una integración** (rol agente), del primer conjunto con Linear y GitHub.
+- **JIRA va justo después de Linear**, y sumarlo no puede tocar el núcleo (§10).
+- **ronin no es un usuario.** Un trabajo se delega a ronin con un responsable, que es una persona; en el tracker el asignado es esa persona.
+- **Los usuarios son de ronin**, con sus cuentas enlazadas en cada integración (`users`, `identity_accounts`).
+- **El actor es un perfil de credencial** (`app`, `service_account`, `personal`) de cada integración, y el núcleo no depende de cuál es.
+- **ronin reconoce lo suyo por sus tablas y marcadores**, nunca por el autor; con un actor que no lo distingue, firma lo que escribe.
+- **ronin ve el tracker aunque no lo trabaje:** una bandeja de elementos del tracker de solo lectura, desde donde se delega.
+- **Integración y conexión se separan:** una integración puede tener N conexiones, y las referencias externas llevan la conexión.
+- **Workspaces, como en Linear:** una fuente de issues, una de código y N agentes. Ver issues de otra fuente es otro workspace.
+- **Agentes del workspace y personales:** los del workspace los configura un admin en el servidor y los usan los miembros que su acceso diga; los personales viven en la instalación local de su dueño, solo corren lo que esa persona decide y no se prestan.
+- **Un trabajo se termina con el agente con que empezó**, salvo que su responsable lo pase a un agente del workspace. Sin respaldo automático entre agentes.
+
+## 12. Lo que queda para después
+
+- **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
+- **El orden de la implementación.** La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub y Claude detrás de su contrato (GitHub con doble escritura; Claude con lo que hoy hace el runner: `claude -p`, el plugin y las cuotas de #508); Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario; JIRA enseguida, como prueba del contrato (§10).
+- **La instalación local en un workspace del servidor:** cómo se enlaza (la persona entra con su usuario y la autoriza), cómo toma sus tareas sin abrir puertos (sale ella hacia el servidor, como el polling de §7), qué recibe para trabajar (el repo, la tarea y acciones por `ronin-act`, nunca las credenciales del workspace) y cuánto espera una tarea con la máquina apagada antes de volverse un bloqueo. Para que una corrida no se corte, la instalación local puede tener un ajuste opcional, «No suspender mientras corre algo», que pide al sistema no suspender por inactividad solo mientras haya una corrida en curso (`caffeinate -i` en macOS, `systemd-inhibit --what=idle:sleep` en Linux, `SetThreadExecutionState` en Windows). No evita la suspensión que pide la persona, como cerrar la tapa. Se diseña con el modo personal (#503).
+- **Delegar desde el tracker.** Las órdenes salen de ronin (§11), pero en un equipo que vive en JIRA salir del tracker para delegar es fricción. Un campo estructurado (asignar a la app, un label, un estado) no es texto libre, así que podría entrar como *propuesta* que el núcleo acepta según la configuración del proyecto, sin abrir la puerta a órdenes por comentario. Falta decidir si se hace y con qué campo.
+- **Un estado movido a mano en el tracker:** si lo que hace por defecto (§6) se puede cambiar por proyecto para que pause el trabajo en vez de revertirse.
+- **JIRA:** Cloud (OAuth 2.0 3LO) y Data Center (token personal) son credenciales distintas para el mismo rol; los comentarios van en ADF, así que el adaptador convierte de markdown; la clave del issue va en la rama y en el título del PR para que JIRA muestre el PR en su panel de desarrollo.
+- **GitLab, Codex y Slack:** cada uno cuando haya quien lo use, sobre el mismo contrato.
