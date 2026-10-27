@@ -40,17 +40,20 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 | Entidad | Qué es | Hoy | Tabla |
 |---|---|---|---|
 | **Proyecto** | Un repo de código con sus apps, su configuración y las integraciones que usa | una entrada de `repos.json` | `projects` |
-| **Trabajo** | Algo que hay que hacer, con su referencia externa (`linear:ENG-12`, `github:owner/repo#552`) | un issue con label `ronin` | `works` |
+| **Elemento del tracker** | Un issue de la integración de issues que ronin ve pero no trabaja: la bandeja desde donde se delega | no existe: ronin solo ve lo que tiene label | `tracker_items` |
+| **Trabajo** | Algo que se delegó a ronin, con su responsable y su referencia externa (`jira:APP-482`, `linear:ENG-12`, `github:owner/repo#552`) | un issue con label `ronin` | `works` |
 | **Tarea** | Una parte de un trabajo, con su orden y su cambio | una slice del checklist | `tasks` |
 | **Cambio** | Un PR, con su referencia en la integración de código; su estado, checks y revisiones se leen de ahí | un PR | `changes` |
 | **Pedido** | Lo que alguien pidió por el portal o la API ([#509](https://github.com/Oskr814/ronin/issues/509)). Puede volverse un trabajo | igual | `portal_requests` |
 | **Orden** | Lo que una persona le pide a ronin sobre un trabajo o un cambio: asignar, ajustar, destrabar, preview, review, review interna | `commands` y los comentarios | `commands` |
 | **Corrida** | Una ejecución de un agente, con su transcripción y su costo | igual | `runs` |
 | **Bloqueo** | Por qué un trabajo o un cambio espera a una persona, y qué lo destraba | label + `repo_state` | `blocks` |
-| **Identidad** | Una persona y sus cuentas en cada integración | el login de GitHub | `identities`, `identity_accounts` |
+| **Usuario** | Una persona en ronin y sus cuentas en cada integración (§5). ronin no es un usuario | el login de GitHub | `users`, `identity_accounts` |
 | **Evento** | Lo que pasó, de dónde vino, quién lo pidió y qué cambió | logs sueltos | `events` |
 
 Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, integración, id externo, URL), así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
+
+Los elementos del tracker son una caché de solo lectura: se llenan con `changedSince` y el filtro del proyecto (en JIRA, una JQL), y no tienen estado de ronin. Delegar uno crea su trabajo. Así se ve el trabajo de un equipo que crea todo en su tracker, aunque ronin no lo esté haciendo.
 
 ### Estados de un trabajo
 
@@ -64,7 +67,7 @@ nuevo ──► listo ──► en curso ──► en revisión ──► hecho
 
 | Estado | Cuándo | Label de hoy |
 |---|---|---|
-| `new` (nuevo) | Se asignó a ronin y todavía no tiene un plan aprobado | `ronin` |
+| `new` (nuevo) | Se delegó a ronin y todavía no tiene un plan aprobado | `ronin` |
 | `ready` (listo) | Tiene spec o plan y espera un runner | `ronin:ready` |
 | `in_progress` (en curso) | Un agente lo está trabajando, o tiene una tarea sin PR | `ronin:in-progress` |
 | `blocked` (bloqueado) | Espera una decisión de una persona; el bloqueo dice cuál | `ronin:blocked` |
@@ -94,6 +97,7 @@ El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
 - **Escrituras:** idempotentes, con una clave propia, para que reintentar no duplique un comentario o un PR. La integración guarda la clave donde pueda (un marcador oculto en el comentario, la rama del PR) y antes de escribir busca si ya está.
 - **Eventos:** webhooks si los hay, o polling con el cursor. El núcleo no distingue de dónde vino un evento.
 - **Credenciales:** qué tipo pide (token, OAuth, app) y con qué alcance mínimo. El agente nunca las recibe en crudo (§9).
+- **Actor:** con qué perfil de credencial escribe (§5) y si esa cuenta distingue a ronin de una persona (`distinctActor`). Si no la distingue, toda escritura lleva la firma visible.
 - **Cuotas:** cuánto queda y cuándo se reinicia, si lo sabe ([#508](https://github.com/Oskr814/ronin/issues/508)).
 
 Borradores de los tres primeros, para que se vea la forma. Los nombres y los tipos se cierran al implementar:
@@ -104,17 +108,18 @@ type Cursor = string;
 type IdempotencyKey = string;
 
 interface IssuesIntegration {
-  capabilities: { subtasks: boolean; customStates: boolean; webhooks: boolean };
+  capabilities: { subtasks: boolean; customStates: boolean; transitions: boolean; webhooks: boolean; distinctActor: boolean };
   changedSince(cursor: Cursor | null): Promise<{ items: ExternalWork[]; next: Cursor }>;
   get(ref: ExternalRef): Promise<ExternalWork>;
-  reflectState(ref: ExternalRef, state: WorkState): Promise<void>;
+  reflectState(ref: ExternalRef, state: WorkState): Promise<void>; // JIRA: runs the mapped transition
+  proposals?(cursor: Cursor | null): Promise<{ items: Proposal[]; next: Cursor }>; // §12: delegate from the tracker
   reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
   comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
   assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
 }
 
 interface CodeIntegration {
-  capabilities: { nativeAutoMerge: boolean; requiredChecks: boolean; webhooks: boolean };
+  capabilities: { nativeAutoMerge: boolean; requiredChecks: boolean; webhooks: boolean; distinctActor: boolean };
   changedSince(project: ProjectRef, cursor: Cursor | null): Promise<{ items: ExternalChange[]; next: Cursor }>;
   getChange(ref: ExternalRef): Promise<ExternalChange>; // state, head, checks, reviews, mergeable
   openChange(input: OpenChange, key: IdempotencyKey): Promise<ExternalRef>;
@@ -133,26 +138,50 @@ interface AgentIntegration {
 
 El rol de código no tiene `merge` como ronin: el gate de aprobación sigue siendo de una persona (`merge` lleva su identidad), salvo el auto-merge que esa persona pidió.
 
-## 5. La identidad en cada integración
+## 5. Usuarios, responsables y actores
 
-- **GitHub, con servidor: una GitHub App.** ronin escribe como `ronin[bot]` (PRs, commits, comentarios) con un token de instalación: sin cuenta de usuario, sin asiento y con permisos por repo. La misma App hace el login del tablero y actúa a nombre de cada persona (aprobar, revisar) con sus tokens de usuario. Reemplaza a la OAuth App y a la cuenta `ronin-agent`, y trae los webhooks sin túnel ([#401](https://github.com/Oskr814/ronin/issues/401)).
-- **GitHub, sin servidor:** el token del dev (#503). Lo que escribe el agente lleva una marca de que lo hizo ronin.
-- **Linear:** una app de Linear con OAuth para leer y mover estados. El trabajo se asigna desde ronin, no desde Linear.
-- **Las identidades se enlazan** (persona ↔ usuario de GitHub ↔ usuario de Linear) en ronin, al conectar cada integración, para saber que «asignado en Linear» y «autor del PR» son la misma persona. Un enlace lo confirma la persona al entrar con esa cuenta; ronin no los adivina por el correo o el nombre.
+Hoy la cuenta `ronin-agent` junta tres cosas, y ronin se reconoce a sí mismo por ese login: ignora los comentarios que manda, trata como suyos los PRs que abre y los hilos que empieza. Eso deja de servir cuando no hay una cuenta que sea ronin: en una organización que no quiere un usuario bot, o en una instalación individual que escribe con el token del dev. El diseño las separa:
+
+| Concepto | Qué es | Dónde vive |
+|---|---|---|
+| **Responsable** | La persona a cargo de un trabajo: aprueba, destraba, responde | Un usuario de ronin |
+| **Ejecutor** | El agente que hace el trabajo | Una corrida (`runs`), no una identidad |
+| **Actor** | Con qué cuenta aparece cada escritura en una integración | El perfil de credencial de esa integración |
+
+**Delegar, no asignar a ronin.** Un trabajo se delega a ronin con un responsable. En la integración de issues el asignado sigue siendo esa persona, así que no hace falta un usuario «ronin» en JIRA o Linear, ni un asiento. El tablero lo muestra como «responsable Ana · lo trabaja ronin».
+
+**Los usuarios son de ronin.** `users` guarda a las personas y `identity_accounts` sus cuentas en cada integración (GitHub, Linear, JIRA). Con servidor, se entra al tablero con una integración que sepa autenticar (la GitHub App, Atlassian, Linear): si nadie tiene esa cuenta enlazada, se crea el usuario. Las demás cuentas se enlazan entrando con cada una; ronin no adivina un enlace por el correo o el nombre (en JIRA el correo suele estar oculto: la cuenta es el `accountId`). Una instalación individual tiene un solo usuario, el dev.
+
+**El actor depende de la instalación, no del núcleo.** Cada integración se configura con un perfil de credencial:
+
+| Perfil | Ejemplo | Cómo aparece lo que escribe ronin | `distinctActor` |
+|---|---|---|---|
+| `app` | GitHub App con servidor; una app de Linear o de Atlassian | `ronin[bot]`, la app | sí |
+| `service_account` | Una cuenta bot, como `ronin-agent` hoy | esa cuenta | sí |
+| `personal` | El token del dev, sin servidor (#503) | el dev | no |
+
+- **GitHub, con servidor: una GitHub App.** Escribe con un token de instalación: sin asiento y con permisos por repo. La misma App hace el login del tablero y actúa a nombre de cada persona (aprobar, revisar) con sus tokens de usuario. Reemplaza a la OAuth App y a la cuenta `ronin-agent`, y trae los webhooks sin túnel ([#401](https://github.com/Oskr814/ronin/issues/401)).
+- **Linear y JIRA:** una app con OAuth para leer, comentar y mover estados.
+
+**Toda escritura sabe a nombre de quién va.** Cada pendiente del `outbox` lleva `on_behalf_of` (el usuario que lo pidió, o el responsable si lo decidió el núcleo) y `acting_as` (el perfil con que sale), y los dos quedan en `events`.
+
+**ronin reconoce lo suyo por sus tablas, nunca por el autor.** Un PR es de ronin si está en `changes`; un comentario, si está en `external_refs` o lleva el marcador oculto de su clave de idempotencia (§4). Con un actor que no lo distingue, todo lo que escribe lleva además una firma visible: un pie «🤖 ronin, a pedido de @ana» en comentarios y PRs, y un trailer `Ronin-Run: <id>` en los commits. Así los comentarios y los PRs hechos a mano por el dev siguen siendo suyos, aunque salgan de la misma cuenta.
+
+**El gate de aprobación con `personal`:** GitHub no deja aprobar un PR propio. Si la rama exige una review, la aprueba otra persona; sin esa protección, el gate es que el dev mergee.
 
 ## 6. Quién manda en cada dato
 
 | Dato | Fuente | El resto |
 |---|---|---|
 | Título, descripción, asignación a personas, prioridad | Integración de issues | ronin lo lee; si lo cambia, lo escribe ahí |
-| Que un trabajo es de ronin | **ronin** | Se asigna desde ronin; la integración de issues lo refleja (en Linear, con el estado) |
-| Estado del trabajo | **ronin** | La integración de issues lo refleja moviendo el suyo, con un mapeo configurable por equipo (en curso → *In Progress*, en revisión → *In Review*, hecho → *Done*) |
+| Que un trabajo se delega a ronin, y su responsable | **ronin** | Se delega desde ronin (o se propone desde la integración, §12); la integración de issues lo refleja con el estado y pone al responsable como asignado |
+| Estado del trabajo | **ronin** | La integración de issues lo refleja moviendo el suyo, con un mapeo configurable por equipo (en curso → *In Progress*, en revisión → *In Review*, hecho → *Done*). En JIRA el mapeo es a transiciones, que dependen del estado actual y del tipo de issue y pueden pedir campos (la resolución): si no hay camino, se vuelve un bloqueo con su motivo |
 | Tareas | **ronin** | Si el tracker tiene subtareas, se reflejan |
 | Estado, checks y revisiones de un cambio | Integración de código | ronin lo lee. Una review que pide cambios en un PR de ronin se atiende sola: es estado del PR, no una orden |
 | Aprobar | Integración de código (una review) | El tablero aprueba a nombre de la persona, como hoy |
 | Órdenes, corridas, bloqueos, pedidos | **ronin** | — |
 
-**Ante un conflicto, gana la fuente.** Un trabajo cerrado en Linear con su PR abierto pasa a descartado, y el PR queda abierto con un aviso en el tablero: ronin no cierra un PR por su cuenta. Un estado movido a mano en Linear (por ejemplo, de *In Progress* a *Todo*) no mueve el de ronin: en la siguiente salida se vuelve a reflejar el de ronin, y el tablero muestra que alguien lo cambió.
+**Ante un conflicto, gana la fuente.** Un trabajo cerrado en Linear con su PR abierto pasa a descartado, y el PR queda abierto con un aviso en el tablero: ronin no cierra un PR por su cuenta. Un estado movido a mano en el tracker (por ejemplo, de *In Progress* a *Todo*) no mueve el de ronin: en la siguiente salida se vuelve a reflejar el de ronin, y el tablero muestra que alguien lo cambió. Eso es lo que hace por defecto; un equipo que trabaja desde su tracker puede querer que ese movimiento pause el trabajo, y queda abierto (§12).
 
 ## 7. Sincronizar
 
@@ -169,7 +198,7 @@ Por proyecto, con una marca en su configuración. Cada paso se puede apagar y vo
 2. **Doble escritura:** ronin decide con su modelo y sigue escribiendo los labels y el checklist como hoy. Quien mira GitHub no nota nada, y se vuelve atrás apagando la marca.
 3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable. Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
 4. **Sin órdenes por comentario:** el tablero ya tiene todas las acciones. Se deja de leer `@ronin-agent` en comentarios y menciones, con un aviso en el repo antes. Las reviews de personas se siguen atendiendo.
-5. **De `ronin-agent` a la GitHub App:** se instala la App, los PRs nuevos salen como `ronin[bot]`, el login del tablero pasa a la App, y al final se retiran la OAuth App y la cuenta `ronin-agent` con su token. Los PRs abiertos por `ronin-agent` se terminan con la cuenta vieja o se reabren con la App, según cuántos queden.
+5. **De `ronin-agent` a la GitHub App:** con ronin reconociéndose por sus tablas y no por el login (§5), es cambiar el perfil de credencial de `service_account` a `app`. Se instala la App, los PRs nuevos salen como `ronin[bot]`, el login del tablero pasa a la App, y al final se retiran la OAuth App y la cuenta `ronin-agent` con su token. Los PRs abiertos por `ronin-agent` se terminan con la cuenta vieja o se reabren con la App, según cuántos queden.
 
 ## 9. Lo que el diseño tiene que respetar de seguridad
 
@@ -179,7 +208,8 @@ Se revisa contra el modelo de amenazas (#513), y lo que cambie se anota en #512:
 - El agente pide acciones (`ronin-act`) y ronin las ejecuta con la credencial: nunca le da el token.
 - Todo texto que viene de una integración (issues, comentarios, pedidos, notas) se marca como externo antes de llegar a un prompt.
 - Sin órdenes por comentario (§8, paso 4), un texto de GitHub ya no puede pedirle nada a ronin: solo puede ser contenido de un trabajo.
-- Cada escritura queda en `events`, con quién la pidió.
+- Cada escritura queda en `events`, con quién la pidió y con qué credencial salió.
+- ronin decide qué es suyo por sus tablas, no por el autor ni por la firma visible: un texto que imita la firma no se vuelve de ronin.
 
 ## 10. Pruebas de contrato
 
@@ -190,14 +220,25 @@ Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tes
 - **El principio cambia:** ronin es la máquina de estados; la base es irremplazable y los respaldos, obligatorios (programados, probados y, con servidor, fuera de la máquina).
 - **Órdenes solo desde ronin** (la app, el tablero, la API). Ni comandos ni menciones en comentarios de GitHub: simplifica y achica la superficie de prompt injection. Las reviews de personas en GitHub sí se atienden, como estado del PR.
 - **Identidad en GitHub: una GitHub App** con servidor, el token del dev sin servidor. Se retiran `ronin-agent` y la OAuth App.
-- **El trabajo se asigna desde ronin.**
+- **El trabajo se delega desde ronin.**
 - **Linear refleja el estado** moviendo el suyo, con un mapeo configurable.
 - **Un trabajo cerrado en la integración de issues con su PR abierto** se descarta y se avisa; ronin nunca cierra un PR por su cuenta.
 - **Postgres en todos lados.** El modo sin servidor usa PGlite o Postgres en Docker; se elige en S3.
 - **El primer par:** Linear (issues) + GitHub (código), en diciembre.
 
+Del 27 oct, revisando el diseño con JIRA en mente:
+
+- **ronin no es un usuario.** Un trabajo se delega a ronin con un responsable, que es una persona; en el tracker el asignado es esa persona.
+- **Los usuarios son de ronin**, con sus cuentas enlazadas en cada integración (`users`, `identity_accounts`).
+- **El actor es un perfil de credencial** (`app`, `service_account`, `personal`) de cada integración, y el núcleo no depende de cuál es.
+- **ronin reconoce lo suyo por sus tablas y marcadores**, nunca por el autor; con un actor que no lo distingue, firma lo que escribe.
+- **ronin ve el tracker aunque no lo trabaje:** una bandeja de elementos del tracker de solo lectura, desde donde se delega.
+
 ## 12. Lo que queda para después
 
 - **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
 - **El orden de la implementación** en diciembre. La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub detrás del contrato con doble escritura; Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario.
+- **Delegar desde el tracker.** Las órdenes salen de ronin (§11), pero en un equipo que vive en JIRA salir del tracker para delegar es fricción. Un campo estructurado (asignar a la app, un label, un estado) no es texto libre, así que podría entrar como *propuesta* que el núcleo acepta según la configuración del proyecto, sin abrir la puerta a órdenes por comentario. Falta decidir si se hace y con qué campo.
+- **Un estado movido a mano en el tracker:** si lo que hace por defecto (§6) se puede cambiar por proyecto para que pause el trabajo en vez de revertirse.
+- **JIRA:** Cloud (OAuth 2.0 3LO) y Data Center (token personal) son credenciales distintas para el mismo rol; los comentarios van en ADF, así que el adaptador convierte de markdown; la clave del issue va en la rama y en el título del PR para que JIRA muestre el PR en su panel de desarrollo.
 - **JIRA, GitLab, Codex y Slack:** cada uno cuando haya quien lo use, sobre el mismo contrato.
