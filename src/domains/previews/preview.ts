@@ -136,7 +136,14 @@ export interface PreviewState {
   updatedAt?: string;
   // Asked from the tablero (#446): its updates are told there, not on the PR.
   origin?: 'tablero';
+  // Who to log in as and what was prepared to try the PR with (#518): the
+  // tablero shows them in the item's Preview tab. `data` is what the latest
+  // preparation left: an update's added to the first's.
+  users?: PreviewUser[];
+  data?: PreviewData;
 }
+
+export type PreviewUser = Pick<AppUser, 'role' | 'username' | 'password'>;
 
 const reservations = (): PreviewReservations => new PreviewReservations(config.previewReservationsDir);
 
@@ -155,6 +162,11 @@ async function previewStatePath(dir: string): Promise<string> {
 // Where the PR's preview was asked from, for its updates (worker.ts).
 export async function previewOrigin(prNumber: number): Promise<PreviewState['origin']> {
   return (await readPreviewState(previewDirFor(prNumber)))?.origin;
+}
+
+// The PR's preview, if it's up: what the tablero shows in its Preview tab (#518).
+export function readPreviewOf(prNumber: number): Promise<PreviewState | null> {
+  return readPreviewState(previewDirFor(prNumber));
 }
 
 async function readPreviewState(dir: string): Promise<PreviewState | null> {
@@ -596,6 +608,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
       ...(instruction ? { instruction } : {}),
       ...(config.previewPrepareData ? { preparing: true } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
+      users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
     };
     await writePreviewState(dir, state);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
@@ -610,7 +623,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
   if (!config.previewPrepareData) return result;
   // Its agents are one run on the dashboard: the preview (run-group.ts).
   const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr, session, ...(instruction ? { instruction } : {}) }));
-  await markPrepared(dir);
+  await markPrepared(dir, data);
   return { ...result, data };
 }
 
@@ -658,18 +671,23 @@ async function completeData(opts: {
   const data = await prepareData({ prNumber, pr, session, since: { from, previous }, ...(instruction ? { instruction } : {}) });
   // What the next update builds on: everything left ready so far, and what
   // is still missing as of now.
-  if (!('error' in data)) {
-    await host().fs.writeFile(dataPath, JSON.stringify({ preparado: [...previous.preparado, ...data.preparado], noPreparado: data.noPreparado }, null, 2))
+  const merged = 'error' in data ? null : { preparado: [...previous.preparado, ...data.preparado], noPreparado: data.noPreparado };
+  if (merged) {
+    await host().fs.writeFile(dataPath, JSON.stringify(merged, null, 2))
       .catch((error) => log.error(`preview PR #${prNumber}: no se pudieron guardar los datos completados`, error));
   }
-  await markPrepared(session.dir);
+  // The tab shows all of what's ready; a failed completion keeps the earlier.
+  await markPrepared(session.dir, merged ?? undefined);
   return { data };
 }
 
-async function markPrepared(dir: string): Promise<void> {
+// The data is ready (or couldn't be): the preview is, and its state keeps
+// what was prepared, for the tablero.
+async function markPrepared(dir: string, data?: PreviewData): Promise<void> {
   const state = await readPreviewState(dir);
-  if (!state?.preparing) return;
+  if (!state || (!state.preparing && !data)) return;
   delete state.preparing;
+  if (data) state.data = data;
   await host().fs.writeFile(await previewStatePath(dir), JSON.stringify(state, null, 2)).catch((error) => log.error('preview: no se pudo marcar los datos como listos', error));
 }
 

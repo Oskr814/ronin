@@ -60,7 +60,7 @@ export function Questions({ v }: { v: ItemPage }) {
       setOther({});
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (r.command) showCommand(id, r.command);
-      shell.toast(r.command ? 'Le mandaste las respuestas a ronin. Su respuesta queda bajo la actividad.' : 'Le mandaste las respuestas a ronin.', r.url);
+      shell.toast(r.command ? 'Le mandaste las respuestas a ronin. Su respuesta queda en el Historial.' : 'Le mandaste las respuestas a ronin.', r.url);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
       setError(`No se pudo: ${(e as Error).message}`);

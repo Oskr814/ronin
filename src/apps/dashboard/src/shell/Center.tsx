@@ -94,7 +94,7 @@ function Tabs() {
           if (e.button !== 1) return;
           e.preventDefault();
           closeTab(id);
-        }}><button className="open" data-tab={id} onClick={() => void select(id)} onDoubleClick={() => togglePin(id)}>{item ? <RunDot state={item.status} /> : null}<span className="l">{item ? item.title : id}</span></button>
+        }}><button className="open" data-tab={id} onClick={() => void select(id)} onDoubleClick={() => togglePin(id)}>{item ? <RunDot state={item.status} still={S.sel === id} /> : null}<span className="l">{item ? item.title : id}</span></button>
           <button className="pin" aria-pressed={pinned} aria-label={pinned ? 'Soltar la pestaña' : 'Fijar la pestaña'} title={pinned ? 'Fijada: lo que abras no la reemplaza' : 'Fijar: lo que abras no la reemplaza'} onClick={() => togglePin(id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5" /></svg></button>
           <button className="x" data-close={id} aria-label="Cerrar" onClick={() => closeTab(id)}>×</button></div>
       );

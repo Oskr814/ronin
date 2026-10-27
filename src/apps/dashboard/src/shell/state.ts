@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import type { ItemCommand, ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
 import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/board.js';
 import { isMobile } from '../lib/format.js';
-import { docOf as docShown, docTabsOf, sameLogin } from '../lib/item.js';
+import { docOf as docShown, docTabsOf, hasPreviewTab, sameLogin } from '../lib/item.js';
 import { md as markdown } from '../lib/md.js';
 
 // The dashboard's shell (#65): what it has open, the routes, and what reads
@@ -223,7 +223,7 @@ export const viewOf = (item: Item) => S.view[item.id] ?? (item.kind === 'other' 
 // The tab its page shows, once its detail is read.
 export function docOf(item: Item): string | null {
   const d = detailOf(item.id);
-  return d ? docShown(docTabsOf(item, d, Boolean(xplOfItem(item.id))), S.doc[item.id]) : null;
+  return d ? docShown(docTabsOf(item, d, Boolean(xplOfItem(item.id)), hasPreviewTab(item, itemRuns(item), itemCommands(item.id))), S.doc[item.id]) : null;
 }
 
 // ---------- deciding, reviewing (#195, #111)

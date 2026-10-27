@@ -19,7 +19,8 @@ import { listRequests } from '../portal/requests.js';
 import { sees, type Access } from '../access/access.js';
 import { listActions } from './actions.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
-import { itemDetail, resolveItem } from './detail.js';
+import { itemDetail, previewPrOf, resolveItem, type ItemRef, type PreviewDetail } from './detail.js';
+import { readPreviewOf } from '../previews/index.js';
 import { explorationReview, isExplorationPr, type ExplorationReview } from '../explorations/review.js';
 import { explorationRows, liveRuns, prsOf } from '../explorations/board.js';
 import { prFiles } from './files.js';
@@ -172,8 +173,23 @@ async function itemRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internalReviewFailed] = await Promise.all([itemDetail(ctx.entry, ctx.ref, ctx.changedSince), internalReviewFailedOn(ctx)]);
-  return { ...ctx, detail: { ...read, ...(internalReviewFailed ? { internalReviewFailed } : {}) } };
+  const [read, internalReviewFailed, preview] = await Promise.all([itemDetail(ctx.entry, ctx.ref, ctx.changedSince), internalReviewFailedOn(ctx), previewOn(ctx)]);
+  return { ...ctx, detail: { ...read, ...(internalReviewFailed ? { internalReviewFailed } : {}), ...(preview ? { preview } : {}) } };
+}
+
+// The preview of the item's PR (#518), with who to log in as and what was
+// prepared.
+async function previewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<PreviewDetail | null> {
+  const prNumber = previewPrOf(ctx.ref, ctx.gh);
+  if (prNumber === undefined) return null;
+  try {
+    const state = await withActiveRepo(ctx.entry, () => readPreviewOf(prNumber));
+    if (!state) return null;
+    return { prNumber, users: state.users ?? [], ...(state.data ? { data: state.data } : {}), ...(state.args ? { args: state.args } : {}) };
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la preview de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return null;
+  }
 }
 
 // The files of the item's PR: a PR's own, an issue's moving PR's. Null for

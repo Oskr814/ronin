@@ -139,7 +139,7 @@ describe('an item’s page', () => {
     expect(screen.getByText(/Le pediste un ajuste a ronin/)).toBeTruthy();
   });
 
-  it('asks ronin for an adjustment straight, without GitHub (#446): under the activity, started now', async () => {
+  it('asks ronin for an adjustment straight, without GitHub (#446): on the tabs\' row, its answer in the history (#518)', async () => {
     const command = { id: '31', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Mové el teléfono' }, requestedBy: 'ana-dev', status: 'queued', messages: [], runId: null, error: null, createdAt: new Date(NOW).toISOString(), startedAt: null, finishedAt: null };
     const fetch = vi.mocked(globalThis.fetch);
     const answer = fetch.getMockImplementation()!;
@@ -156,10 +156,14 @@ describe('an item’s page', () => {
     fireEvent.keyDown(document, { key: 'p' });
     fireEvent.change(document.getElementById('dtext')!, { target: { value: 'Mové el teléfono' } });
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
-    await waitFor(() => expect(container.querySelector('.cmd .cmd-top')?.textContent).toContain('Ajuste en #42'));
-    expect(container.querySelector('.cmd .cmd-ask')?.textContent).toBe('«Mové el teléfono»');
-    expect(screen.getByText(/ya empezó, y su respuesta queda bajo la actividad/)).toBeTruthy();
-    expect(shell.toast).toHaveBeenCalledWith('Se lo pediste a ronin: empieza ahora y responde bajo la actividad.', undefined);
+    await waitFor(() => expect(container.querySelector('.doctabs .run-l')?.textContent).toBe('Ajuste en #42en cola'));
+    expect(screen.getByText(/ya empezó, y su respuesta queda en el Historial/)).toBeTruthy();
+    expect(shell.toast).toHaveBeenCalledWith('Se lo pediste a ronin: empieza ahora y responde en el Historial.', undefined);
+
+    fireEvent.click(container.querySelector('.doctabs .run-l')!);
+
+    expect(container.querySelector('.hist .cmd .cmd-top')?.textContent).toContain('Ajuste en #42');
+    expect(container.querySelector('.hist .cmd .cmd-ask')?.textContent).toBe('«Mové el teléfono»');
   });
 
   it("offers, on an issue with its PR, the PR's actions on the PR's tabs and the issue's on its tab", () => {
@@ -205,7 +209,7 @@ describe('an item’s page', () => {
     expect(document.getElementById('layer')).toBeNull();
   });
 
-  it('asks a preview straight to ronin (#446): under the activity at once, nothing in the conversation', async () => {
+  it('asks a preview straight to ronin (#446): its tab at once, nothing in the conversation', async () => {
     const direct = [{ ...actions[0], direct: true }];
     const command = { id: '7', repo: 'acme/tienda', number: 42, kind: 'preview', args: { app: 'tienda' }, requestedBy: 'ana-dev', status: 'queued', messages: [], runId: null, error: null, createdAt: new Date(NOW).toISOString(), startedAt: null, finishedAt: null };
     const fetch = vi.mocked(globalThis.fetch);
@@ -223,12 +227,17 @@ describe('an item’s page', () => {
     expect(document.getElementById('dlg-yes')!.textContent).toBe('Pedir');
     fireEvent.click(document.getElementById('dlg-yes')!);
     expect(document.getElementById('layer')).toBeNull();
-    await waitFor(() => expect(container.querySelector('.cmd .cmd-top')?.textContent).toContain('Preview de tienda en #42'));
-    await waitFor(() => expect(container.querySelector('.cmd')?.getAttribute('data-command')).toBe('7'));
-    expect(container.querySelector('.cmd .cmd-top')!.textContent).toContain('en cola · pedido por ana-dev');
+    await waitFor(() => expect(container.querySelector('.doctabs .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.cm.pending')).toBeNull();
-    expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda acá.');
+    expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en el Historial.');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+
+    // Its card says it's on its way: the tabs' row doesn't too (#519).
+    expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
+    expect(container.querySelector('.doctabs .run-l')).toBeNull();
+    expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
   });
 
   it('comments under the conversation, as on GitHub: c goes to the box, Ctrl+Enter sends it', async () => {
@@ -279,48 +288,99 @@ describe('an item’s page', () => {
     await waitFor(() => expect(container.querySelector('.state')?.textContent).toContain('aprobado'));
   });
 
-  it('shows each kind of run once in the activity line, its latest', () => {
-    const run = (runId: string, taskType: string, min: number) => ({ runId, repo: 'acme/tienda', taskType, label: '', account: 'a', worktree: '/w', startedAt: new Date(NOW - min * 60_000).toISOString(), endedAt: new Date(NOW - min * 60_000 + 1000).toISOString(), state: 'ok' as const, steps: 3 });
-    const { container } = show({ runs: [run('r3', 'fix-issue', 5), run('r2', 'internal-review', 10), run('r1', 'internal-review', 20), run('r0', 'fix-issue', 30)] });
-    expect([...container.querySelectorAll('.act-line .pill')].map((p) => p.textContent)).toHaveLength(1);
-  });
-
-  it('shows the run going on: what the agent last said and its last steps', () => {
+  it('says the run going on on the tabs\' row, which opens it live, and the last one if it failed (#518)', () => {
     vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
-    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-issue', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
-    const { container } = show({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }, { type: 'tool', name: 'Read', summary: 'total.ts' }, { type: 'tool', name: 'Bash', summary: '$ pnpm test' }] } });
-    expect(container.querySelector('.livecard .say')?.textContent).toBe('Busco el total.');
-    expect([...container.querySelectorAll('.livecard li')].map((li) => li.textContent)).toEqual(['Leyó total.ts', 'Corrió pnpm test']);
-  });
-
-  it("leaves out of the activity line the run of a request that ended and still shows below it (#446)", () => {
-    const done = { runId: 'r1', repo: 'acme/tienda', taskType: 'prepare-preview-data', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', endedAt: '2026-10-21T14:51:00Z', state: 'ok' as const, steps: 3 };
-    const before = { ...done, runId: 'r0', taskType: 'internal-review', startedAt: '2026-10-21T14:00:00Z', endedAt: '2026-10-21T14:05:00Z' };
-    const shown = itemRead({ runs: [done, before] });
-    const command = { id: '7', repo: 'acme/tienda', number: 42, kind: 'preview', args: {}, requestedBy: 'ana-dev', status: 'done', messages: [{ text: '✅ Preview lista', createdAt: new Date().toISOString() }], runId: 'r1', error: null, createdAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: new Date().toISOString() };
-
-    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [command]]] });
-
-    expect(container.querySelectorAll('.act-line .latest')).toHaveLength(1);
-    expect(container.querySelector('.act-line .latest')?.textContent).not.toMatch(/Preview/i);
-    expect(container.querySelectorAll('.act-line .pill')).toHaveLength(0);
-    expect(container.querySelector('.cmd .cmd-top')?.textContent).toContain('listo');
-  });
-
-  it('shows the run of something asked from the tablero only under its request, which opens its transcript (#446)', () => {
-    vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
-    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'review-request', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
-    const before = { ...live, runId: 'r0', taskType: 'internal-review', startedAt: '2026-10-21T14:00:00Z', endedAt: '2026-10-21T14:05:00Z', state: 'ok' as const };
-    const shown = itemRead({ item: { status: 'running' }, runs: [live, before], run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }] } });
-    const command = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'running', messages: [], runId: 'r1', error: null, createdAt: '2026-10-21T14:49:50Z', startedAt: '2026-10-21T14:49:55Z', finishedAt: null };
-    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [command]]] });
-    expect(container.querySelector('.livecard')).toBeNull();
-    // Nor in the activity line, which starts at the run before: the loader is the request's.
-    expect(container.querySelector('.act-line .latest')?.textContent).toContain('terminó bien');
-    expect(container.querySelectorAll('.act-line .pill')).toHaveLength(0);
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ver transcripción →' }));
-    expect(container.querySelector('#tx, .tx')).not.toBeNull();
+    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-issue', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
+    const failed = { ...live, runId: 'r0', taskType: 'internal-review', state: 'error' as const, endedAt: '2026-10-21T14:55:00Z', error: 'el modelo no respondió' };
+    const { container } = show({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }] } });
+
+    expect(container.querySelector('.activity')).toBeNull();
+    expect(container.querySelector('.doctabs .run-l')?.textContent).toMatch(/^Resolver issue/);
+    fireEvent.click(container.querySelector('.doctabs .run-l')!);
+    expect(container.querySelector('.tx')?.textContent).toContain('Busco el total.');
+    cleanup();
+    resetShell();
+
+    const { container: after } = show({ runs: [failed] });
+
+    expect(after.querySelector('.doctabs .run-l.crit')?.textContent).toBe('Review internafalló');
+    expect(after.querySelector('.doctabs .run-l.crit')?.getAttribute('title')).toBe('el modelo no respondió');
+  });
+
+  it('puts what was asked of ronin in the history, under its run with what ronin answered, or on a row of its own (#518)', () => {
+    const done = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-comments', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', endedAt: '2026-10-21T14:51:00Z', state: 'ok' as const, steps: 3 };
+    const shown = itemRead({ runs: [done] });
+    const at = '2026-10-21T14:49:00Z';
+    const adjust = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'done', messages: [{ text: '✅ Agregué el test', createdAt: at }], runId: 'r1', error: null, createdAt: at, startedAt: at, finishedAt: at };
+    const autoMerge = { ...adjust, id: '8', kind: 'auto-merge-on', args: {}, messages: [{ text: 'Le puse el auto-merge.', createdAt: at }], runId: null, createdAt: '2026-10-21T14:30:00Z' };
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [adjust, autoMerge]]] });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
+
+    const rows = [...container.querySelectorAll('.hist > section > ol > li')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelector('.hrow')?.textContent).toContain('Aplicar comentarios');
+    expect(rows[0].querySelector('.cmd .cmd-top')?.textContent).toContain('Ajuste en #42');
+    expect(rows[0].querySelector('.cmd .cmd-say')?.textContent).toContain('Agregué el test');
+    expect(rows[1].querySelector('.cmd .cmd-top')?.textContent).toContain('Auto-merge en #42');
+  });
+
+  it('spins once for a run going on, on the page and in the history (#519)', () => {
+    vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
+    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-comments', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
+    const shown = itemRead({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [] } });
+    const adjust = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'running', messages: [], runId: 'r1', error: null, createdAt: '2026-10-21T14:49:00Z', startedAt: '2026-10-21T14:49:30Z', finishedAt: null };
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [adjust]]] });
+
+    expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
+
+    // The run's row spins; the request under it says so without spinning.
+    expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
+    expect(container.querySelector('.hist .cmd .dot')?.className).toBe('dot run');
+  });
+
+  describe('the Preview tab (#518)', () => {
+    const up = { prNumber: 42, appName: 'tienda', url: 'https://runner.ejemplo.ts.net:20031', sha: 'a41c9e2f0', startedAt: '2026-10-21T14:35:00Z', expiresAt: '2026-10-21T18:35:00Z' };
+    const preview = { prNumber: 42, users: [{ role: 'Administrador', username: 'admin@ejemplo.test', password: 'clave-de-prueba' }], data: { preparado: ['Un pedido de cada estado'], noPreparado: ['Pedidos en otra zona horaria'] }, args: 'con un pedido vencido' };
+
+    it('is the last tab while the PR has a preview, and none without one', () => {
+      const { container } = show({ item: { preview: up }, detail: detail({ preview }) });
+
+      expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual(['PR #42', 'Issue', 'Archivos', 'Preview']);
+      cleanup();
+      resetShell();
+
+      const { container: none } = show();
+
+      expect(none.querySelector('[role="tab"]:last-of-type')?.textContent).toBe('Archivos');
+    });
+
+    it('shows its URL, who to log in as with the password hidden, and what was prepared', () => {
+      const { container } = show({ item: { preview: up }, detail: detail({ preview }), doc: 'preview' });
+
+      expect(container.querySelector('.pvt .chip')?.textContent).toBe('lista');
+      expect(container.querySelector('.pvt a.url')?.getAttribute('href')).toBe(up.url);
+      expect(container.querySelector('.pvt-users td .masked')?.textContent).toBe('••••••••');
+      fireEvent.click(screen.getByRole('button', { name: 'mostrar' }));
+      expect(container.querySelector('.pvt-users tbody tr')?.textContent).toContain('clave-de-prueba');
+      expect(container.querySelector('.pvt-data')?.textContent).toContain('«con un pedido vencido»');
+      expect([...container.querySelectorAll('.pvt-data li')].map((li) => li.textContent)).toEqual(['Un pedido de cada estado', 'Pedidos en otra zona horaria']);
+    });
+
+    it('says what ronin answered when it could not bring it up, and offers it again', () => {
+      const at = new Date(NOW - 10 * 60e3).toISOString();
+      const failed = { id: '9', repo: 'acme/tienda', number: 42, kind: 'preview', args: {}, requestedBy: 'ana-dev', status: 'failed', messages: [{ text: '❌ No pude levantar la app: falló la migración', createdAt: at }], runId: null, error: null, createdAt: at, startedAt: at, finishedAt: at };
+      vi.setSystemTime(NOW);
+      const shown = itemRead({ detail: detail({ actions }), doc: 'preview' });
+      const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [failed]]] });
+
+      expect(container.querySelector('.pvt .chip')?.textContent).toBe('no se pudo');
+      expect(container.querySelector('.pvt-err')?.textContent).toContain('falló la migración');
+      expect(screen.getByRole('button', { name: 'Levantar la preview…' })).toBeTruthy();
+      vi.useRealTimers();
+    });
   });
 
   it("says which slice a slice's PR is, and goes back to its issue", () => {
@@ -336,18 +396,17 @@ describe('an item’s page', () => {
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
 
-  // Many runs (#363): the last three on the activity line and the
-  // transcript's row, the rest in the history.
+  // Many runs (#363): the last three on the transcript's row, all of them in
+  // the history.
   const many = () => {
     const at = (min: number) => new Date(NOW - min * 60e3).toISOString();
     const run = (i: number, over: Partial<ItemRun> = {}) => ({ runId: `r${i}`, repo: 'acme/tienda', taskType: 'review-pr', label: '', account: 'a', worktree: '/w', startedAt: at(i * 60), endedAt: at(i * 60 - 5), state: 'ok', steps: 4, durationMs: 300_000, costUsd: 0.5, ...over }) as ItemRun;
     return [run(0), run(1, { taskType: 'fix-comments', state: 'error', error: 'falló' }), run(2), run(3), run(4), run(5, { group: 'preview:41', taskType: 'preview' }), run(6, { group: 'preview:41', taskType: 'preview-data' })];
   };
 
-  it('shows the last three runs and opens the rest in the history', () => {
+  it('shows all the runs in the history, and the last three on the transcript\'s row', () => {
     vi.setSystemTime(NOW);
     const { container } = show({ runs: many() });
-    expect(container.querySelectorAll('.act-line .pills .pill')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Historial (6) →' }));
     const rows = [...container.querySelectorAll('.hist > section > ol > li')];
     expect(rows).toHaveLength(6);

@@ -18,8 +18,8 @@ import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';
 import { Questions } from './Questions.js';
 import { useReview, type Review } from './Review.js';
-import { Activity, History, Transcript } from './Runs.js';
-import { Commands } from './Commands.js';
+import { Activity, History, RunsLink, Transcript } from './Runs.js';
+import { Preview } from './Preview.js';
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
 // and its tabs (the issue, the PR, Archivos; an exploration PR's Fichas,
@@ -50,17 +50,18 @@ function DocBar({ v }: { v: ItemPage }) {
       : <><kbd>j</kbd> <kbd>k</kbd> sección o comentario{session.can(v.item.repo, 'acciones') && <> · <kbd>c</kbd> comentar</>}</>;
   return (
     <div className="doctabs" role="tablist">{v.tabs.map(([k, label]) => <button key={k} className="doctab" role="tab" aria-selected={k === cur} onClick={() => showDoc(v.item.id, k)}>{label}{counter(k)}</button>)}
-      <span className="keys"><kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint} <button className="kh" title="Atajos (?)" aria-label="Atajos" onClick={() => shell.keysHelp()}>?</button></span><span className="src">{d.error && <><span className="bad">GitHub no respondió: {d.error}</span>, </>}{d.fetchedAt ? `leído hace ${short(Date.now() - Date.parse(d.fetchedAt))}` : ''}</span></div>
+      <span className="keys"><kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint} <button className="kh" title="Atajos (?)" aria-label="Atajos" onClick={() => shell.keysHelp()}>?</button></span><span className="src">{d.error && <><span className="bad">GitHub no respondió: {d.error}</span>, </>}{d.fetchedAt ? `leído hace ${short(Date.now() - Date.parse(d.fetchedAt))}` : ''}</span><RunsLink v={v} /></div>
   );
 }
 
-function Tab({ v, files, review, keys, ask, fichaKeys }: { v: ItemPage; files: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null>; ask: (asked: FichaAsked) => void; fichaKeys: FichaKeys }) {
+function Tab({ v, files, review, keys, ask, fichaKeys, pick }: { v: ItemPage; files: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null>; ask: (asked: FichaAsked) => void; fichaKeys: FichaKeys; pick: (action: Action) => void }) {
   const d = v.detail?.data;
   if (!d) return <div className="doc" id="doc">{v.detail?.error ? <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div> : <Skeleton kind="ficha" label="Cargando de GitHub…" />}</div>;
   const cur = v.doc!;
   let body;
   if (cur === 'files') body = <Files key={cur} v={v} q={files} review={review} keys={keys} />;
   else if (cur === 'fichas') body = <Fichas key={cur} v={v} ask={ask} keys={fichaKeys} />;
+  else if (cur === 'preview') body = <div className="doc" id="doc" key={cur}><Preview v={v} pick={pick} /></div>;
   else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {
     const { repo, app } = v.exploration;
     body = <div className="doc" id="doc" key={cur}><div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div></div>;
@@ -301,10 +302,11 @@ export function Item({ id }: { id: string }) {
   return <>
     <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} />
     {unblock && <div className="blockbar" role="status"><span className="why"><b>Bloqueado.</b> {v.item.block?.reason ?? 'ronin espera a una persona.'}</span><button className="btn-s primary" onClick={() => pick(unblock)}>Destrabar</button></div>}
-    <Activity v={v} />
-    <Commands v={v} />
+    {/* What has no tabs (a release's entry) keeps its activity line; the
+        rest say it on the tabs' row, with the history (#518). */}
+    {v.item.kind === 'other' && <Activity v={v} />}
     <Questions key={id} v={v} />
-    {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} />}
+    {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} pick={pick} />}
     {asked && <ActionDialog key={asked.retry ? `retry:${asked.retry.error}` : 'ask'} v={v} asked={asked} busy={dialogBusy} close={() => setAsked(null)} reopen={(again) => {
       // Only on the item it was about: elsewhere, the toast says it.
       if (live.current.v?.item.id === again.item) setAsked(again);
