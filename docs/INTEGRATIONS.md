@@ -39,7 +39,9 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 
 | Entidad | Qué es | Hoy | Tabla |
 |---|---|---|---|
-| **Proyecto** | Un repo de código con sus apps, su configuración y las integraciones que usa | una entrada de `repos.json` | `projects` |
+| **Workspace** | El espacio de un equipo: una fuente de issues, una de código, N agentes y sus miembros (§4) | la instalación entera | `workspaces`, `workspace_members` |
+| **Conexión** | Una integración con su credencial: «Linear · workspace Acme», «Claude · suscripción de Ana» (§4) | `.env` y los logins de `claude` | `connections` |
+| **Proyecto** | Un repo de código dentro de un workspace, con sus apps y su configuración | una entrada de `repos.json` | `projects` |
 | **Elemento del tracker** | Un issue de la integración de issues que ronin ve pero no trabaja: la bandeja desde donde se delega | no existe: ronin solo ve lo que tiene label | `tracker_items` |
 | **Trabajo** | Algo que se delegó a ronin, con su responsable y su referencia externa (`jira:APP-482`, `linear:ENG-12`, `github:owner/repo#552`) | un issue con label `ronin` | `works` |
 | **Tarea** | Una parte de un trabajo, con su orden y su cambio | una slice del checklist | `tasks` |
@@ -51,7 +53,7 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 | **Usuario** | Una persona en ronin y sus cuentas en cada integración (§5). ronin no es un usuario | el login de GitHub | `users`, `identity_accounts` |
 | **Evento** | Lo que pasó, de dónde vino, quién lo pidió y qué cambió | logs sueltos | `events` |
 
-Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, integración, id externo, URL), así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
+Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, conexión, id externo, URL). Lleva la conexión y no solo la integración porque dos sitios de JIRA pueden tener los dos un `APP-482`. Así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
 
 Los elementos del tracker son una caché de solo lectura: se llenan con `changedSince` y el filtro del proyecto (en JIRA, una JQL), y no tienen estado de ronin. Delegar uno crea su trabajo. Así se ve el trabajo de un equipo que crea todo en su tracker, aunque ronin no lo esté haciendo.
 
@@ -137,6 +139,32 @@ interface AgentIntegration {
 ```
 
 El rol de código no tiene `merge` como ronin: el gate de aprobación sigue siendo de una persona (`merge` lleva su identidad), salvo el auto-merge que esa persona pidió.
+
+### Workspaces y conexiones
+
+Una **integración** es el adaptador: el código que sabe hablar con Linear, JIRA, GitHub o Claude, y se escribe una vez. Una **conexión** es una instancia de esa integración con su credencial y su perfil (§5): «Linear · workspace Acme», «JIRA · un sitio de Atlassian», «Claude · suscripción de Ana», «Claude · API key del equipo», «Codex · cuenta de Beto». Una integración puede tener N conexiones.
+
+Un **workspace** de ronin, como uno de Linear, junta lo que trabaja un equipo:
+
+| Rol | En un workspace | Por qué |
+|---|---|---|
+| **Issues** | Una conexión, con su alcance (un equipo de Linear, una JQL de JIRA) | Dice *dónde vive* el trabajo. Ver issues de otra fuente es otro workspace |
+| **Código** | Una conexión; los proyectos son repos de ella | El código vive en un lugar |
+| **Agente** | N conexiones disponibles | Dice *quién hace* el trabajo, y se elige en cada orden |
+
+Mientras dura la migración (§8), un workspace con Linear sigue reflejando en los issues de GitHub, pero eso es un reflejo, no una segunda fuente. Una persona puede ser miembro de varios workspaces; sus cuentas enlazadas (§5) son suyas, no de un workspace. La instalación individual es un workspace con un solo miembro.
+
+**Los agentes son de una persona o del workspace:**
+
+- **Personal:** lo conecta una persona con su cuenta (su suscripción de Claude, su Codex) y solo corre lo que ella pide o lo que ella decide, en cualquiera de sus workspaces. Nadie más lo puede elegir, ni un admin.
+- **Compartido:** lo conecta un admin en el workspace (una API key, una cuenta del equipo) y lo pueden usar los miembros que su acceso diga: todos, un rol o una lista de personas (`agent_grants`).
+
+**Qué agente corre:**
+
+- Quien da una orden elige entre los agentes a los que tiene acceso: los suyos y los compartidos que le tocan. Si no elige, se usa su agente por defecto y, si no tiene, el del workspace.
+- Un trabajo recuerda el agente con que se delegó, y lo que sigue sin que nadie lo pida (atender una review, reintentar) corre con ese mismo agente.
+- Lo que corre sin trabajo ni persona (la exploración nocturna) usa el agente compartido por defecto del workspace. Si no hay uno, no corre.
+- No hay respaldo automático: el núcleo no le manda una tarea a un agente sin las capacidades que pide, y si la cuota de un agente se acabó (#508) el trabajo queda bloqueado con su motivo, para que una persona elija otro.
 
 ## 5. Usuarios, responsables y actores
 
@@ -237,11 +265,15 @@ Del 27 oct, revisando el diseño con JIRA en mente:
 - **El actor es un perfil de credencial** (`app`, `service_account`, `personal`) de cada integración, y el núcleo no depende de cuál es.
 - **ronin reconoce lo suyo por sus tablas y marcadores**, nunca por el autor; con un actor que no lo distingue, firma lo que escribe.
 - **ronin ve el tracker aunque no lo trabaje:** una bandeja de elementos del tracker de solo lectura, desde donde se delega.
+- **Integración y conexión se separan:** una integración puede tener N conexiones, y las referencias externas llevan la conexión.
+- **Workspaces, como en Linear:** una fuente de issues, una de código y N agentes. Ver issues de otra fuente es otro workspace.
+- **Agentes personales y compartidos:** el de una persona solo corre lo que ella decide; el compartido lo conecta un admin y lo usan los miembros que su acceso diga. Sin respaldo automático entre agentes.
 
 ## 12. Lo que queda para después
 
 - **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
 - **El orden de la implementación.** La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub y Claude detrás de su contrato (GitHub con doble escritura; Claude con lo que hoy hace el runner: `claude -p`, el plugin y las cuotas de #508); Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario; JIRA enseguida, como prueba del contrato (§10).
+- **Agentes:** si «compartido» es el nombre que se ve en la UI; si una persona puede prestar su agente personal a un trabajo de otro sin volverlo compartido; y si una suscripción personal se puede usar para lo que ronin hace solo sobre un trabajo que esa persona delegó (hoy la regla dice que sí, porque ella decidió delegarlo).
 - **Delegar desde el tracker.** Las órdenes salen de ronin (§11), pero en un equipo que vive en JIRA salir del tracker para delegar es fricción. Un campo estructurado (asignar a la app, un label, un estado) no es texto libre, así que podría entrar como *propuesta* que el núcleo acepta según la configuración del proyecto, sin abrir la puerta a órdenes por comentario. Falta decidir si se hace y con qué campo.
 - **Un estado movido a mano en el tracker:** si lo que hace por defecto (§6) se puede cambiar por proyecto para que pause el trabajo en vez de revertirse.
 - **JIRA:** Cloud (OAuth 2.0 3LO) y Data Center (token personal) son credenciales distintas para el mismo rol; los comentarios van en ADF, así que el adaptador convierte de markdown; la clave del issue va en la rama y en el título del PR para que JIRA muestre el PR en su panel de desarrollo.
