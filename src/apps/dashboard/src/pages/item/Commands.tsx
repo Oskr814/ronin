@@ -74,7 +74,8 @@ export function Commands({ v }: { v: ItemView }) {
 
 // `run`: where its run is among the item's, -1 when it has none (or it's
 // older than what the item lists).
-export function CommandRow({ c, first, repo, run, item }: { c: ItemCommand; first: boolean; repo: string; run: number; item: string }) {
+// `still`: under its run, which is the one that spins (#519).
+export function CommandRow({ c, first, repo, run, item, still = false }: { c: ItemCommand; first: boolean; repo: string; run: number; item: string; still?: boolean }) {
   const going = c.status === 'queued' || c.status === 'running';
   const [open, setOpen] = useState(false);
   // Whether the answer shown closed is cut: a preview's runs long, and
@@ -94,7 +95,7 @@ export function CommandRow({ c, first, repo, run, item }: { c: ItemCommand; firs
     <div className={`cmd ${c.status}`} data-command={c.id}>
       <div className="cmd-head">
         <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!more}>
-          <RunDot state={state} /><b>{commandName(c)}</b><span className="m">{label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}</span>
+          <RunDot state={state} still={still} /><b>{commandName(c)}</b><span className="m">{label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}</span>
           {more && <span className="n">{more}</span>}
         </button>
         {run >= 0 && <button className="link cmd-tx" onClick={() => showRun(item, run, 'tx')}>Ver transcripción →</button>}
