@@ -26,6 +26,7 @@ const NAME: Record<string, (c: ItemCommand) => string> = {
   'auto-merge-off': (c) => `Sacar el auto-merge de #${c.number}`,
   unblock: (c) => `Respuesta para destrabar #${c.number}`,
   spike: (c) => `Spike${typeof c.args.app === 'string' ? ` en ${c.args.app}` : ''} de #${c.number}`,
+  prototype: (c) => `Prototipo${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para #${c.number}`,
   spec: (c) => `Spec${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para #${c.number}`,
   explore: (c) => `Exploración${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} con el foco de #${c.number}`,
   answer: (c) => `Respuestas a sus preguntas en #${c.number}`,
