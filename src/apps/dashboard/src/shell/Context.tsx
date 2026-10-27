@@ -5,7 +5,7 @@ import { clock, Dot, duration, money, RunDot, runTitle } from '../lib/runs.js';
 import { short } from '@ui/time.js';
 import { Live } from './Live.js';
 import { cycleName, SliceMark } from './Sidebar.js';
-import { currentCycleOf, detailOf, type Item, itemById, itemRuns, linearRepos, MINUTE, openSlice, repoColor, repoShort, S, safeRepo } from './state.js';
+import { currentCycleOf, detailOf, type Item, itemById, itemRuns, linearRepos, MINUTE, openSlice, repoColor, repoShort, S, safeRepo, showDoc, showRun } from './state.js';
 
 // The context column: what's around the item open (GitHub, Linear, why it's
 // blocked, its slices, checks, preview and runs), or, with none, the
@@ -50,7 +50,7 @@ function LinearCtx({ item }: { item: Item }) {
 // While its test data is being prepared, the preview is up but not ready to
 // try: the URL is shown as such, not as a link to open yet. While it moves
 // to a new commit of the PR it still answers, on the commit it had.
-function Preview({ preview }: { preview: NonNullable<Item['preview']> }) {
+function Preview({ item, preview }: { item: Item; preview: NonNullable<Item['preview']> }) {
   const left = preview.expiresAt ? Date.parse(preview.expiresAt) - Date.now() : null;
   const safe = /^https?:\/\//.test(preview.url);
   const host = preview.url.replace(/^https?:\/\//, '');
@@ -61,7 +61,11 @@ function Preview({ preview }: { preview: NonNullable<Item['preview']> }) {
         ? <><div className="pv-prep"><Dot cls="live" /><span>Preparando los datos para probar el PR. La URL queda lista cuando termine.</span></div>{safe ? <span className="url off">{host}</span> : null}</>
         : safe ? <a className="url" href={preview.url} target="_blank" rel="noopener">{host}</a> : null}
       {left !== null ? <><dl className="kv" style={{ marginTop: '8px' }}><dt>Se baja en</dt><Live as="dd" until={preview.expiresAt!} text={clock(left)} /></dl><div className="ttl"><span style={{ width: `${Math.max(0, Math.min(100, (left / (60 * MINUTE)) * 100))}%` }} /></div></> : null}
-      <p className="note">Los usuarios de prueba están en el comentario de la preview, en el PR.</p></section>
+      <p className="note"><button className="link" onClick={() => {
+        // Its Preview tab (#518), on the item's page.
+        showRun(item.id, S.runIdx[item.id] ?? 0, 'ficha');
+        showDoc(item.id, 'preview');
+      }}>Ver usuarios y datos →</button></p></section>
   );
 }
 
@@ -91,7 +95,7 @@ export function ItemCtx({ item }: { item: Item }) {
           })}</div></section>
       ) : null}
       {item.pr?.checks?.length ? <section><h3>Checks de #{item.pr.number}</h3><ul className="checks">{item.pr.checks.map((check, i) => <li key={i}><Dot cls={CHECK_STATE[check.outcome][0]} /><span>{check.name}</span><span className="m">{CHECK_STATE[check.outcome][1]}</span></li>)}</ul></section> : null}
-      {item.preview ? <Preview preview={item.preview} /> : null}
+      {item.preview ? <Preview item={item} preview={item.preview} /> : null}
       {shown ? (
         <>
           <section><h3>Esta corrida</h3><dl className="kv">

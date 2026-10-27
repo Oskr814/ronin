@@ -3,11 +3,11 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } f
 import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/board.js';
 import type { LinearPlanning } from '@platform/linear/linear-api.js';
 import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
-import { decidable, docOf, docTabsOf, reviewable } from '../lib/item.js';
+import { decidable, docOf, docTabsOf, hasPreviewTab, reviewable } from '../lib/item.js';
 import { md } from '../lib/md.js';
 import {
-  canDo, changed, detailQuery, DETAIL_EVERY_MS, EXPLORATIONS_KEY, follow, getVersion, itemOf, projectColor, repoColor, knowItem, readExplorations, runQuery, runsQuery, S,
-  saveScope, SNAPSHOT_KEY, readSnapshot, subscribe, viewOf, xplOfItem, xplRows,
+  canDo, changed, commandsKey, detailQuery, DETAIL_EVERY_MS, EXPLORATIONS_KEY, follow, getVersion, itemOf, projectColor, repoColor, knowItem, readExplorations, runQuery, runsQuery, S,
+  itemCommands, saveScope, SNAPSHOT_KEY, readSnapshot, subscribe, viewOf, xplOfItem, xplRows,
 } from './state.js';
 import type { ItemViewMode } from './state.js';
 
@@ -184,6 +184,8 @@ export function useItem(key: string): ItemView | null {
   const item = itemOf(snap, key);
   const detail = useQuery({ ...detailQuery(key), enabled: Boolean(item) && item!.kind !== 'other', refetchInterval: DETAIL_EVERY_MS });
   const runs = useQuery({ ...runsQuery(key), enabled: Boolean(item) });
+  // What was asked of ronin on it, read with its runs: whether it has the Preview tab (#518).
+  const commands = useQuery({ queryKey: commandsKey(key), queryFn: async () => itemCommands(key), enabled: false });
   const listed = runs.data ?? (item?.lastRun ? [item.lastRun as ItemRun] : []);
   const shown = listed.length ? listed[Math.min(S.runIdx[key] ?? 0, listed.length - 1)] : null;
   const run = useQuery({ ...runQuery(shown?.runId ?? ''), enabled: Boolean(shown) });
@@ -194,7 +196,7 @@ export function useItem(key: string): ItemView | null {
     if (!item) return null;
     const d = detail.data;
     const exploration = xplOfItem(key, xplRows(snap));
-    const tabs = d ? docTabsOf(item, d, Boolean(exploration)) : [];
+    const tabs = d ? docTabsOf(item, d, Boolean(exploration), hasPreviewTab(item, listed, commands.data ?? [])) : [];
     return {
       item,
       detail: detailOf(detail),
@@ -208,7 +210,7 @@ export function useItem(key: string): ItemView | null {
       reviewable: Boolean(d) && reviewable(item, d!),
       exploration,
     };
-  }, [version, snap, item, detail.data, detail.error, runs.data, read]);
+  }, [version, snap, item, detail.data, detail.error, runs.data, commands.data, read]);
 }
 
 // An item shown outside of its page (a request's issue or PR, #158): what

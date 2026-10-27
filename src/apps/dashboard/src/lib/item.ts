@@ -1,4 +1,5 @@
-import type { ItemDetail, Snapshot } from '../api.js';
+import type { ItemCommand, ItemDetail, ItemRun, Snapshot } from '../api.js';
+import { DAY_MS } from './format.js';
 
 // What an item's page shows, worked out from what was read of it: the
 // shell (the center's width, the context column) and the page (pages/item)
@@ -9,14 +10,31 @@ type Item = Snapshot['items'][number];
 export const sameLogin = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b) && a!.toLowerCase() === b!.toLowerCase();
 
 // The page's tabs ([key, label]). `app`: an exploration PR that's its app's
-// page (#155), with the app's runs and inventory.
-export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean): Array<[string, string]> {
+// page (#155), with the app's runs and inventory. `preview`: its PR's
+// preview has a tab of its own, the last one (#518), so the keys of the
+// others don't move.
+export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, preview = false): Array<[string, string]> {
+  const last: Array<[string, string]> = preview ? [['preview', 'Preview']] : [];
   // Archivos: the PR's "Files changed" (#111), an issue's moving PR's.
   // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
-  if (item.kind === 'issue') return d?.pr ? [['pr', `PR #${d.pr.number}`], ['issue', 'Issue'], ['files', 'Archivos']] : [['issue', 'Issue']];
+  if (item.kind === 'issue') return d?.pr ? [['pr', `PR #${d.pr.number}`], ['issue', 'Issue'], ['files', 'Archivos'], ...last] : [['issue', 'Issue'], ...last];
   // An exploration PR opens on its findings, to review them (#93).
   const xpl: Array<[string, string]> = d?.exploration && app ? [['corridas', 'Corridas'], ['inventario', 'Inventario']] : [];
-  return [...(d?.exploration ? [['fichas', 'Fichas'] as [string, string]] : []), ...xpl, ['pr', 'Descripción'], ...(d?.issue ? [['issue', `Issue #${d.issue.number}`] as [string, string]] : []), ['files', 'Archivos']];
+  return [...(d?.exploration ? [['fichas', 'Fichas'] as [string, string]] : []), ...xpl, ['pr', 'Descripción'], ...(d?.issue ? [['issue', `Issue #${d.issue.number}`] as [string, string]] : []), ['files', 'Archivos'], ...last];
+}
+
+// The commands that are a preview's: asked, moved to a new commit, taken down.
+export const PREVIEW_COMMANDS = ['preview', 'preview-update', 'preview-stop'];
+export const isPreviewRun = (run: { group?: string }) => run.group?.startsWith('preview:') ?? false;
+
+// Whether the item's page has the Preview tab (#518): while its PR has a
+// preview up or on its way, or had one in the last day (to see why it
+// failed, or that it went).
+export function hasPreviewTab(item: Item, runs: ItemRun[], commands: ItemCommand[], now = Date.now()): boolean {
+  if (item.preview) return true;
+  const recent = (at: string | null | undefined) => Boolean(at) && now - Date.parse(at!) < DAY_MS;
+  return commands.some((c) => PREVIEW_COMMANDS.includes(c.kind) && (c.status === 'queued' || c.status === 'running' || recent(c.finishedAt ?? c.createdAt)))
+    || runs.some((run) => isPreviewRun(run) && (run.state === 'running' || recent(run.endedAt ?? run.startedAt)));
 }
 
 // The tab shown: the one chosen, while the page has it, or the first.
