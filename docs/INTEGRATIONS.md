@@ -2,7 +2,7 @@
 
 Este documento es el diseño de [#501](https://github.com/Oskr814/ronin/issues/501), hecho en el hito S1 ([#512](https://github.com/Oskr814/ronin/issues/512)). Cuenta qué guarda ronin como suyo, cómo habla con Linear, JIRA, GitHub y los agentes, y cómo se pasa de los labels de hoy a ese modelo sin cortar el servicio.
 
-Es diseño, no código: la implementación empieza después del lanzamiento, en diciembre, con el par Linear + GitHub. Cuando una parte se construya, se pasa a [`DESIGN.md`](DESIGN.md) y acá se marca como hecha. Lo que este diseño tiene que respetar de seguridad se revisa contra el modelo de amenazas de S1 ([#513](https://github.com/Oskr814/ronin/issues/513)).
+Es diseño, no código. Se implementa por fases, en el orden de §12, empezando por el par Linear + GitHub; las fechas están en el roadmap ([#506](https://github.com/Oskr814/ronin/issues/506)). Cuando una parte se construya, se pasa a [`DESIGN.md`](DESIGN.md) y acá se marca como hecha. Lo que este diseño tiene que respetar de seguridad se revisa contra el modelo de amenazas de S1 ([#513](https://github.com/Oskr814/ronin/issues/513)).
 
 ## 1. La decisión que cambia
 
@@ -224,7 +224,7 @@ Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tes
 - **Linear refleja el estado** moviendo el suyo, con un mapeo configurable.
 - **Un trabajo cerrado en la integración de issues con su PR abierto** se descarta y se avisa; ronin nunca cierra un PR por su cuenta.
 - **Postgres en todos lados.** El modo sin servidor usa PGlite o Postgres en Docker; se elige en S3.
-- **El primer par:** Linear (issues) + GitHub (código), en diciembre.
+- **El primer par:** Linear (issues) + GitHub (código).
 
 Del 27 oct, revisando el diseño con JIRA en mente:
 
@@ -237,7 +237,7 @@ Del 27 oct, revisando el diseño con JIRA en mente:
 ## 12. Lo que queda para después
 
 - **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
-- **El orden de la implementación** en diciembre. La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub detrás del contrato con doble escritura; Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario.
+- **El orden de la implementación.** La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub detrás del contrato con doble escritura; Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario.
 - **Delegar desde el tracker.** Las órdenes salen de ronin (§11), pero en un equipo que vive en JIRA salir del tracker para delegar es fricción. Un campo estructurado (asignar a la app, un label, un estado) no es texto libre, así que podría entrar como *propuesta* que el núcleo acepta según la configuración del proyecto, sin abrir la puerta a órdenes por comentario. Falta decidir si se hace y con qué campo.
 - **Un estado movido a mano en el tracker:** si lo que hace por defecto (§6) se puede cambiar por proyecto para que pause el trabajo en vez de revertirse.
 - **JIRA:** Cloud (OAuth 2.0 3LO) y Data Center (token personal) son credenciales distintas para el mismo rol; los comentarios van en ADF, así que el adaptador convierte de markdown; la clave del issue va en la rama y en el título del PR para que JIRA muestre el PR en su panel de desarrollo.

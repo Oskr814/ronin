@@ -6,7 +6,7 @@ Cuando una etapa de #235 se mergea, lo que cambió se pasa a `DESIGN.md` y la se
 
 ## Principios que se mantienen
 
-- **ronin es la máquina de estados del trabajo, y las integraciones la reflejan** ([`INTEGRATIONS.md`](INTEGRATIONS.md), #501). Reemplaza a «GitHub es la máquina de estados»: el estado de un trabajo, sus tareas, las órdenes y los bloqueos son de ronin, y Linear, JIRA o GitHub muestran un reflejo. La base pasa a ser irremplazable, así que los respaldos son obligatorios: programados, probados y, con servidor, fuera de la máquina. **Hasta que se implemente** (después del lanzamiento), el sistema sigue funcionando como cuenta [`DESIGN.md`](DESIGN.md) §1–§3: el progreso vive en los labels, los PRs y los checks de GitHub.
+- **ronin es la máquina de estados del trabajo, y las integraciones la reflejan** ([`INTEGRATIONS.md`](INTEGRATIONS.md), #501). Reemplaza a «GitHub es la máquina de estados»: el estado de un trabajo, sus tareas, las órdenes y los bloqueos son de ronin, y Linear, JIRA o GitHub muestran un reflejo. La base pasa a ser irremplazable, así que los respaldos son obligatorios: programados, probados y, con servidor, fuera de la máquina. **Hasta que se implemente** (por fases, ver #506), el sistema sigue funcionando como cuenta [`DESIGN.md`](DESIGN.md) §1–§3: el progreso vive en los labels, los PRs y los checks de GitHub.
 - **Una sesión de Claude nueva por unidad de trabajo,** en su propio worktree, que termina. Nada cambia en cómo corre un agente.
 - **Autonomía en el cómo, no en el merge.** El gate de aprobación sigue en `mergePullRequest`.
 - **Cambios chicos.** Cada etapa se mergea en PRs que se revisan en minutos, y cada una deja ronin funcionando.
