@@ -554,6 +554,17 @@ describe('parseSpecCommand', () => {
 });
 
 
+describe('parsePrototypeCommand', () => {
+  it('reads the app and what to show, and is told apart from other commands', async () => {
+    const { parsePrototypeCommand, isPrototypeCommand } = await import('./mentions.js');
+
+    expect(parsePrototypeCommand('@ronin /prototype backoffice')).toEqual({ appName: 'backoffice', instruction: undefined });
+    expect(parsePrototypeCommand('@ronin /prototype backoffice el botón arriba\ny en el teléfono')).toEqual({ appName: 'backoffice', instruction: 'el botón arriba\ny en el teléfono' });
+    expect(parsePrototypeCommand('@ronin /prototype')).toBeNull();
+    expect(isPrototypeCommand('@ronin /prototypes')).toBe(false);
+  });
+});
+
 describe('findTrustedIssueCommands', () => {
   const c = (id: number, body: string, authorLogin = 'someone') => ({ id, kind: 'issue' as const, body, reactionsEyes: 0, authorLogin });
 
@@ -563,6 +574,7 @@ describe('findTrustedIssueCommands', () => {
       c(1, '@ronin /spike backoffice'),
       c(2, '@ronin /explore backoffice'),
       c(3, '@ronin /spec backoffice'),
+      c(4, '@ronin /prototype backoffice el modal más ancho'),
       c(5, '@ronin esto aplica sobre otras vistas, propongo definir este estándar'),
       c(6, 'sin mención, no cuenta'),
     ]);
@@ -572,6 +584,7 @@ describe('findTrustedIssueCommands', () => {
     expect(commands.spike.map((m) => m.id)).toEqual([1]);
     expect(commands.explore.map((m) => m.id)).toEqual([2]);
     expect(commands.spec.map((m) => m.id)).toEqual([3]);
+    expect(commands.prototype.map((m) => m.id)).toEqual([4]);
     expect(replyToComment).toHaveBeenCalledTimes(1);
     expect(replyToComment).toHaveBeenCalledWith(500, expect.objectContaining({ id: 5 }), expect.stringContaining('asigname el issue'));
     expect(addReaction).toHaveBeenCalledWith(5, 'issue', 'eyes');

@@ -78,7 +78,7 @@ export async function tableroConversation(repo: string, numbers: number[], excep
 
 // The issue commands that can be asked from the tablero (#446), each as the
 // command it would be on GitHub, so the flows that read those parse it.
-export const TABLERO_ISSUE_KINDS = ['spike', 'spec', 'explore'];
+export const TABLERO_ISSUE_KINDS = ['spike', 'spec', 'explore', 'prototype'];
 
 const asIssueCommand = (c: Command, login: string): Comment => ({
   ...asMention(c),

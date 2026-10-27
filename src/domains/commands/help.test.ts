@@ -48,8 +48,15 @@ describe('classifyMetaCommand', () => {
     expect(classifyMetaCommand('@ronin /fix-comments', 'ronin', 'issue')).toEqual({ kind: 'wrong-context', command: 'fix-comments' });
   });
 
-  it('no longer knows /prototype', () => {
-    expect(classifyMetaCommand('@ronin /prototype backoffice el modal', 'ronin', 'issue')).toMatchObject({ kind: 'unknown', token: 'prototype' });
+  it('knows /prototype on an issue, with its app, and nowhere else', () => {
+    const onIssue = classifyMetaCommand('@ronin /prototype backoffice el modal', 'ronin', 'issue');
+    const withoutApp = classifyMetaCommand('@ronin /prototype', 'ronin', 'issue');
+    const onPr = classifyMetaCommand('@ronin /prototype backoffice', 'ronin', 'pr');
+
+    expect(onIssue).toBeNull();
+    expect(withoutApp).toMatchObject({ kind: 'bad-usage', command: 'prototype' });
+    expect(onPr).toMatchObject({ kind: 'wrong-context', command: 'prototype' });
+    expect(renderCommandTable('ronin', 'issue')).toContain('`@ronin /prototype <app> [qué mostrar]`');
   });
 
   it('lists the plain-words request on a PR only', () => {

@@ -14,6 +14,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Asignar a ronin** | Asignar el issue a `ronin-agent` | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
 | **Investigar (spike)** | `/spike <app> [qué]` | Igual que *Asignar*, en un repo con `ronin.app.json`. Se elige la app. |
 | **Pedir un spec** | `/spec <app> [qué]` | Igual que *Investigar*. Lo convierte en un spec y abre un PR con él. Al aprobarlo, lo implementa en el mismo issue. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin). |
+| **Prototipar** | `/prototype <app> [qué mostrar]` | Igual que *Investigar*. Levanta la app, aplica un cambio borrador y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni PR. |
 | **Explorar** | `/explore <app> [en qué fijarse]` | Igual que *Investigar*. Usa la app con lo que pide el issue como foco y deja fichas en el PR de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
 | **Destrabar** | Volver a `ronin:in-progress`, con tu respuesta si hace falta | Un issue con `ronin:blocked`, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |
 | **Resolver conflictos** | `/resolve-conflicts` | Un PR abierto. Destacada si tiene conflictos con su base. |
@@ -46,7 +47,7 @@ El botón **+** de cada repo, en la barra lateral, crea un issue en GitHub a tu 
 
 - solo crearlo;
 - asignárselo a ronin, que lo toma como cualquier issue asignado;
-- pedirle `/spike <app>` o `/spec <app>`, con una instrucción opcional.
+- pedirle `/spike <app>`, `/spec <app>` o `/prototype <app>`, con una instrucción opcional.
 
 Con [Linear](/ronin/operar/linear/) elegís, si querés, el proyecto y el ciclo: el issue se crea en GitHub y ronin se los pone apenas la sincronización lo lleva a Linear.
 
