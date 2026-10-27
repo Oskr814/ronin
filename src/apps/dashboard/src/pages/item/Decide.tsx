@@ -79,7 +79,7 @@ export function useDecide(v: ItemPage | null) {
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (sent.command) showCommand(id, sent.command);
       changed();
-      shell.toast(given.kind === 'approve' ? (spec ? 'Aprobaste el spec: ronin lo mergea y arranca las slices.' : 'Aprobaste el PR.') : given.kind === 'adjust' ? (sent.command ? 'Se lo pediste a ronin: empieza ahora y responde bajo la actividad.' : 'Se lo mandaste a ronin.') : 'Cerraste el PR.', sent.url);
+      shell.toast(given.kind === 'approve' ? (spec ? 'Aprobaste el spec: ronin lo mergea y arranca las slices.' : 'Aprobaste el PR.') : given.kind === 'adjust' ? (sent.command ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.' : 'Se lo mandaste a ronin.') : 'Cerraste el PR.', sent.url);
       shown(v.files.reread());
     } catch (e) {
       decided.delete(id);
@@ -111,7 +111,7 @@ export function DecidedNote({ id }: { id: string }) {
   const what = done.kind === 'approve'
     ? done.spec ? 'Aprobaste el spec. ronin lo mergea y arranca las slices en este issue: en unos minutos aparecen.' : `Aprobaste el PR${done.autoMerge ? ' y le pediste el auto-merge a ronin' : ''}.`
     : done.kind === 'adjust'
-      ? done.direct ? 'Le pediste un ajuste a ronin: ya empezó, y su respuesta queda bajo la actividad.' : `Le pediste un ajuste a ronin${done.count ? ` con ${oneOr(done.count, 'un comentario', `${done.count} comentarios`)} de Archivos` : ''}. Lo toma en el próximo tick.`
+      ? done.direct ? 'Le pediste un ajuste a ronin: ya empezó, y su respuesta queda en el Historial.' : `Le pediste un ajuste a ronin${done.count ? ` con ${oneOr(done.count, 'un comentario', `${done.count} comentarios`)} de Archivos` : ''}. Lo toma en el próximo tick.`
       : `Cerraste el PR${done.issue ? ' y su issue' : ''}.`;
   return <div className="decided">{what}{done.url && <> <a href={done.url} target="_blank" rel="noopener">Ver ↗</a></>}</div>;
 }

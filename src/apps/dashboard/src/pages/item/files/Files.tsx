@@ -240,7 +240,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       const sent = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(key), json: { decision: 'adjust-line', text: c.text.trim(), path: c.path, subject: c.subject, ...spot } }))) as { url?: string; command?: ItemCommand };
       setComp(null);
       if (sent.command) showCommand(key, sent.command);
-      shell.toast(sent.command ? 'Se lo pediste a ronin: empieza ahora y responde bajo la actividad.' : 'Listo: se lo pediste a ronin en el PR.', sent.url);
+      shell.toast(sent.command ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.' : 'Listo: se lo pediste a ronin en el PR.', sent.url);
     } catch (e) {
       if (!failed(e)) setComp({ ...c, sending: false, error: `No se pudo: ${(e as Error).message}` });
     }
@@ -591,7 +591,7 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
   const send = (m: 'now' | 'review' | 'edit', label: string, primary: boolean) => <button className={`btn-s${primary ? ' primary' : ''}`} disabled={Boolean(c.sending)} onClick={() => void ctx.send(m)}>{c.sending === m ? 'Enviando…' : label}</button>;
   // As in GitHub: once a review is started, what's written goes into it.
   // A new comment can also be a change asked of ronin right there (#491).
-  const ask = !c.reply && !c.edit && ctx.askRonin && <button className="btn-s" title="ronin lo cambia en estas líneas y responde bajo la actividad. No se comenta nada en GitHub." disabled={Boolean(c.sending)} onClick={() => void ctx.askRonin!()}>{c.sending === 'ronin' ? 'Pidiendo…' : 'Pedírselo a ronin'}</button>;
+  const ask = !c.reply && !c.edit && ctx.askRonin && <button className="btn-s" title="ronin lo cambia en estas líneas y responde en el Historial. No se comenta nada en GitHub." disabled={Boolean(c.sending)} onClick={() => void ctx.askRonin!()}>{c.sending === 'ronin' ? 'Pidiendo…' : 'Pedírselo a ronin'}</button>;
   const buttons = c.edit
     ? send('edit', 'Guardar', true)
     : ctx.review
