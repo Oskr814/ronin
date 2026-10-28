@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
 # Backs up a Docker Compose installation of ronin (#235, stage 5) into
-# <dest>/<YYYY-MM-DD>/:
-#   ronin.dump      the database (pg_dump, custom format)
-#   files.tar.gz    the data volume (ronin-files): repos.json, the portal's
-#                   images, the meetings' notes, the runs' transcripts, logs…
-#   env             the .env: its secrets too, so the backup is as sensitive
-#                   as the .env itself
-#   manifest        when, and which version of ronin
+# <dest>/<YYYY-MM-DD>/, each file but the manifest encrypted with age for
+# BACKUP_AGE_RECIPIENTS (public keys, in .env): whoever gets hold of the
+# backups can't open them without a private key kept off this machine.
+# Nothing of it is written unencrypted, not even for a moment.
+#   ronin.dump.age      the database (pg_dump, custom format)
+#   files.tar.gz.age    the data volume (ronin-files): repos.json, the
+#                       portal's images, the meetings' notes, the runs'
+#                       transcripts, logs…
+#   env.age             the .env, with its secrets
+#   manifest            when, and which version of ronin
 # Not backed up: the repos volume and Docker's (they rebuild themselves), nor
 # the Claude accounts (each installation does its own `claude login`).
 #
 #   scripts/backup.sh [dest]        dest: BACKUP_DIR in .env, or ./backups
 #   scripts/backup.sh --prune dir   only the retention
+# Needs `age` on this machine. Without BACKUP_AGE_RECIPIENTS it refuses:
+# an unencrypted copy of the database and the .env opens every token
+# ronin keeps.
 # Keeps the last 7 daily backups and, before them, the newest of each of 4
 # weeks. One per day: a second run the same day replaces it. Daily, from the
 # host's cron:
 #   15 3 * * * cd /ruta/a/ronin && scripts/backup.sh >> backups/backup.log 2>&1
 set -euo pipefail
+umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 KEEP_DAILY=7
@@ -46,6 +53,19 @@ if [ "${1:-}" = "--prune" ]; then
   exit 0
 fi
 
+recipients="${BACKUP_AGE_RECIPIENTS:-$(grep -s '^BACKUP_AGE_RECIPIENTS=' .env | cut -d= -f2- || true)}"
+if [ -z "$recipients" ]; then
+  echo "respaldo: falta BACKUP_AGE_RECIPIENTS en .env, la clave pública de age con la que se cifra (age-keygen; la privada, fuera de esta máquina)" >&2
+  exit 1
+fi
+if ! command -v age >/dev/null; then
+  echo "respaldo: falta age en esta máquina (apt install age)" >&2
+  exit 1
+fi
+age_args=()
+for recipient in $recipients; do age_args+=(-r "$recipient"); done
+encrypt() { age "${age_args[@]}" -o "$1"; }
+
 dest="${1:-${BACKUP_DIR:-$(grep -s '^BACKUP_DIR=' .env | cut -d= -f2- || true)}}"
 dest="${dest:-backups}"
 mkdir -p "$dest"
@@ -60,11 +80,10 @@ if [ -z "$(docker compose ps -q postgres)" ]; then
   exit 1
 fi
 
-docker compose exec -T postgres pg_dump -U ronin -Fc ronin > "$partial/ronin.dump"
-docker compose run --rm --no-deps -T -v "$partial:/backup" --entrypoint tar init -czf /backup/files.tar.gz -C /data .
+docker compose exec -T postgres pg_dump -U ronin -Fc ronin | encrypt "$partial/ronin.dump.age"
+docker compose run --rm --no-deps -T --entrypoint tar init -czf - -C /data . | encrypt "$partial/files.tar.gz.age"
 if [ -f .env ]; then
-  cp .env "$partial/env"
-  chmod 600 "$partial/env"
+  encrypt "$partial/env.age" < .env
 fi
 {
   echo "fecha: $(date -Iseconds)"
