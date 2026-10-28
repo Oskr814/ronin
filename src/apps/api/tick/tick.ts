@@ -1157,7 +1157,7 @@ function commandJob(prNumber: number): TickJob {
 // This finishes those off. One closed by hand with slices still unmerged is
 // done too, once none of them has a PR open: nothing will move it anymore,
 // and left in-progress it was read again every tick — 12 of them cost
-// redmotos/shoppingcart 15 s a tick. One with a slice PR still open waits
+// northwind/shoppingcart 15 s a tick. One with a slice PR still open waits
 // for that PR.
 export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<void> {
   const open = new Set(openPrs.map((pr) => pr.number));

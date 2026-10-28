@@ -2,9 +2,9 @@
 // a detached worktree of the repo's base branch — the same way exploration
 // runs it. See docs/DESIGN.md §11.2.
 //
-//   pnpm app up    --repo redmotos/shoppingcart --app backoffice [--ref origin/odoo-main]
-//   pnpm app smoke --repo redmotos/shoppingcart --app backoffice [--ref …] [--keep]
-//   pnpm app down  --repo redmotos/shoppingcart --app backoffice
+//   pnpm app up    --repo northwind/shoppingcart --app backoffice [--ref origin/odoo-main]
+//   pnpm app smoke --repo northwind/shoppingcart --app backoffice [--ref …] [--keep]
+//   pnpm app down  --repo northwind/shoppingcart --app backoffice
 //
 // `up` leaves the app running and prints where; `down` stops it. `smoke`
 // logs every manifest user in and takes a screenshot of each role's home at

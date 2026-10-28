@@ -11,8 +11,8 @@ vi.mock('../logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { defaultEvents, recipientsFor } = await import('./notifications.js');
 
-const SC = 'redmotos/shoppingcart';
-const entry = { portal: { name: 'Red Motos', apps: {}, notifyTo: ['ana@x.com', 'externo@x.com'] } };
+const SC = 'northwind/shoppingcart';
+const entry = { portal: { name: 'Northwind', apps: {}, notifyTo: ['ana@x.com', 'externo@x.com'] } };
 const people = (p: unknown) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'people.json'), JSON.stringify({ people: p }));

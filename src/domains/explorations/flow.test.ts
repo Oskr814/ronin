@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let base = '';
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', worktreeBasePath: base }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' } }));
 vi.mock('@platform/github/github.js', () => ({}));
 vi.mock('@platform/agents/agent-task.js', () => ({}));
@@ -30,7 +30,7 @@ describe('explore lock', () => {
   });
 
   it('takes over a lock left by a process that died', async () => {
-    await writeFile(join(base, '.explore-redmotos-shoppingcart.lock'), '999999999');
+    await writeFile(join(base, '.explore-northwind-shoppingcart.lock'), '999999999');
     expect(await exploreWorkerBusy()).toBe(false);
     expect(await acquireExploreLock()).toBe(true);
     await releaseExploreLock();

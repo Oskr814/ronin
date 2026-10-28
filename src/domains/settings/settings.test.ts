@@ -18,7 +18,7 @@ vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (entry: { linear?:
 
 const { SettingsError, settingsPageView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue } = await import('./settings.js');
 
-const SC = { productRepo: 'redmotos/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
+const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
 const BM = { productRepo: 'Bmedical/bmedical', productRepoPath: '/tmp/bm' };
 
 beforeEach(() => {
@@ -96,7 +96,7 @@ describe('settingsPageView', () => {
 
 describe('saveNotifications', () => {
   it('saves the person\'s choice in a repo they see, starting from their defaults, and records it', async () => {
-    const sc = { ...SC, portal: { name: 'Red Motos', apps: {}, notifyTo: ['persona@gmail.com'] } };
+    const sc = { ...SC, portal: { name: 'Northwind', apps: {}, notifyTo: ['persona@gmail.com'] } };
     await saveProfile('ana-dev', { email: 'persona@gmail.com' }, []);
     let view = await settingsPageView('ana-dev', false, [sc]) as { notificaciones: Array<{ events: string[]; chosen: boolean }> };
     expect(view.notificaciones[0]).toMatchObject({ events: ['pedido-equipo', 'pedido-revisar', 'pedido-prioritario', 'reunion'], chosen: false });

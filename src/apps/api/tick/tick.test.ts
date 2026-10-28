@@ -1169,7 +1169,7 @@ describe('renderTrackingIssueBody', () => {
 
   it("links spec files against the active repo's own worktreeBaseRef override, not the global default", async () => {
     activeRepo.mockReturnValue({
-      productRepo: 'redmotos/shoppingcart',
+      productRepo: 'northwind/shoppingcart',
       productRepoPath: '/tmp/repo',
       worktreeBasePath: '/tmp/worktrees',
       worktreeBaseRef: 'origin/odoo-main',
@@ -1177,7 +1177,7 @@ describe('renderTrackingIssueBody', () => {
 
     const body = await renderTrackingIssueBody(['docs/ronin/specs/foo.md']);
 
-    expect(body).toContain('https://github.com/redmotos/shoppingcart/blob/odoo-main/docs/ronin/specs/foo.md');
+    expect(body).toContain('https://github.com/northwind/shoppingcart/blob/odoo-main/docs/ronin/specs/foo.md');
   });
 });
 

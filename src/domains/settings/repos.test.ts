@@ -16,29 +16,29 @@ const { readSettingsLog } = await import('./settings.js');
 const { editRepo, reposView } = await import('./repos.js');
 const { loadRepos } = await import('@platform/config/repos.js');
 
-const SC = 'redmotos/shoppingcart';
+const SC = 'northwind/shoppingcart';
 const file = () => JSON.parse(readFileSync(config.reposConfigPath, 'utf8'));
 const edit = async (body: Record<string, unknown>) => editRepo('jefa', SC, body, await loadRepos());
 
 beforeEach(() => {
   rmSync(config.settings.dataDir, { recursive: true, force: true });
   writeFileSync(config.reposConfigPath, JSON.stringify([
-    { productRepo: SC, productRepoPath: '/sc', claudeConfigDir: '/c', extra: 'se queda', portal: { name: 'Red Motos', apps: { backoffice: { name: 'Backoffice' } }, notifyTo: ['ana@x.com', 'luis@x.com'] } },
+    { productRepo: SC, productRepoPath: '/sc', claudeConfigDir: '/c', extra: 'se queda', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' } }, notifyTo: ['ana@x.com', 'luis@x.com'] } },
     { productRepo: 'Bmedical/bmedical', productRepoPath: '/bm' },
   ]));
-  process.env.LINEAR_API_KEY_REDMOTOS = 'lin_x';
-  process.env.ANTHROPIC_API_KEY_REDMOTOS = 'sk-ant-x';
+  process.env.LINEAR_API_KEY_NORTHWIND = 'lin_x';
+  process.env.ANTHROPIC_API_KEY_NORTHWIND = 'sk-ant-x';
 });
 
 describe('editRepo', () => {
   it('writes the change into repos.json, keeps what it doesn\'t touch, a copy of the previous one, and the Registro', async () => {
     await edit({ baseRef: 'origin/odoo-main' });
-    await edit({ portalName: 'Red Motos HN' });
+    await edit({ portalName: 'Northwind HN' });
     const sc = file()[0];
-    expect(sc).toMatchObject({ worktreeBaseRef: 'origin/odoo-main', extra: 'se queda', claudeConfigDir: '/c', portal: { name: 'Red Motos HN' } });
+    expect(sc).toMatchObject({ worktreeBaseRef: 'origin/odoo-main', extra: 'se queda', claudeConfigDir: '/c', portal: { name: 'Northwind HN' } });
     expect(readdirSync(join(config.settings.dataDir, 'repos-json'))).toHaveLength(2);
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
-      `Repos · ${SC} · nombre en el portal: Red Motos → Red Motos HN`,
+      `Repos · ${SC} · nombre en el portal: Northwind → Northwind HN`,
       `Repos · ${SC} · rama base: la de .env (origin/main) → origin/odoo-main`,
     ]);
   });
@@ -56,10 +56,10 @@ describe('editRepo', () => {
   it('turns nightly exploration, deploys, Linear and the agents on and off', async () => {
     await edit({ app: { id: 'backoffice', explore: true } });
     await edit({ deploy: { on: true, selective: true } });
-    await edit({ linear: 'LINEAR_API_KEY_REDMOTOS' });
+    await edit({ linear: 'LINEAR_API_KEY_NORTHWIND' });
     await edit({ app: { id: 'backoffice', project: 'Mejoras de backoffice' } });
     await edit({ agent: { model: 'sonnet' } });
-    expect(file()[0]).toMatchObject({ explore: ['backoffice'], deploy: { selective: true }, linear: { apiKeyEnv: 'LINEAR_API_KEY_REDMOTOS', explorationProject: { backoffice: 'Mejoras de backoffice' } }, agent: { model: 'sonnet' } });
+    expect(file()[0]).toMatchObject({ explore: ['backoffice'], deploy: { selective: true }, linear: { apiKeyEnv: 'LINEAR_API_KEY_NORTHWIND', explorationProject: { backoffice: 'Mejoras de backoffice' } }, agent: { model: 'sonnet' } });
     await edit({ app: { id: 'backoffice', explore: false } });
     await edit({ deploy: { on: false } });
     await edit({ linear: null });
@@ -152,19 +152,19 @@ describe('editRepo', () => {
 
 describe('editRepo — the API fallback (#421)', () => {
   it('turns it on with a key of .env and the default cap, changes its model and cap, and turns it off', async () => {
-    await edit({ apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_REDMOTOS' } });
-    expect(file()[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_REDMOTOS', maxUsd: 20 });
+    await edit({ apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_NORTHWIND' } });
+    expect(file()[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_NORTHWIND', maxUsd: 20 });
     await edit({ apiFallback: { model: 'haiku' } });
     await edit({ apiFallback: { maxUsd: 35 } });
-    expect(file()[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_REDMOTOS', model: 'haiku', maxUsd: 35 });
-    expect((await loadRepos())[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_REDMOTOS', model: 'haiku', maxUsd: 35 });
+    expect(file()[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_NORTHWIND', model: 'haiku', maxUsd: 35 });
+    expect((await loadRepos())[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_NORTHWIND', model: 'haiku', maxUsd: 35 });
     await edit({ apiFallback: null });
     expect(file()[0].apiFallback).toBeUndefined();
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
-      `Repos · ${SC} · respaldo por API: ANTHROPIC_API_KEY_REDMOTOS, haiku, tope $35 → sin respaldo`,
-      `Repos · ${SC} · respaldo por API: ANTHROPIC_API_KEY_REDMOTOS, haiku, tope $20 → ANTHROPIC_API_KEY_REDMOTOS, haiku, tope $35`,
-      `Repos · ${SC} · respaldo por API: ANTHROPIC_API_KEY_REDMOTOS, sonnet, tope $20 → ANTHROPIC_API_KEY_REDMOTOS, haiku, tope $20`,
-      `Repos · ${SC} · respaldo por API: sin respaldo → ANTHROPIC_API_KEY_REDMOTOS, sonnet, tope $20`,
+      `Repos · ${SC} · respaldo por API: ANTHROPIC_API_KEY_NORTHWIND, haiku, tope $35 → sin respaldo`,
+      `Repos · ${SC} · respaldo por API: ANTHROPIC_API_KEY_NORTHWIND, haiku, tope $20 → ANTHROPIC_API_KEY_NORTHWIND, haiku, tope $35`,
+      `Repos · ${SC} · respaldo por API: ANTHROPIC_API_KEY_NORTHWIND, sonnet, tope $20 → ANTHROPIC_API_KEY_NORTHWIND, haiku, tope $20`,
+      `Repos · ${SC} · respaldo por API: sin respaldo → ANTHROPIC_API_KEY_NORTHWIND, sonnet, tope $20`,
     ]);
   });
 
@@ -172,19 +172,19 @@ describe('editRepo — the API fallback (#421)', () => {
     await expect(edit({ apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_NO_EXISTE' } })).rejects.toThrow(/no está en .env/);
     await expect(edit({ apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY' } })).rejects.toThrow(/no está en .env/);
     await expect(edit({ apiFallback: { maxUsd: 10 } })).rejects.toThrow(/primero elige la variable/);
-    await edit({ apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_REDMOTOS' } });
+    await edit({ apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_NORTHWIND' } });
     await expect(edit({ apiFallback: { model: 'gpt' } })).rejects.toThrow(/modelo no existe/);
     await expect(edit({ apiFallback: { maxUsd: 0 } })).rejects.toThrow(/mayor que 0/);
-    expect(file()[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_REDMOTOS', maxUsd: 20 });
+    expect(file()[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_NORTHWIND', maxUsd: 20 });
   });
 });
 
 describe('reposView', () => {
   it('lists each repo with its apps, and the Linear keys of .env by name only', async () => {
     const view = await reposView(await loadRepos()) as { linearKeys: string[]; repos: Array<{ repo: string; apps: Array<{ id: string; portal: boolean; inManifest: boolean }> }> };
-    expect(view.linearKeys).toContain('LINEAR_API_KEY_REDMOTOS');
+    expect(view.linearKeys).toContain('LINEAR_API_KEY_NORTHWIND');
     expect(JSON.stringify(view)).not.toContain('lin_x');
-    expect((view as unknown as { anthropicKeys: string[] }).anthropicKeys).toEqual(['ANTHROPIC_API_KEY_REDMOTOS']);
+    expect((view as unknown as { anthropicKeys: string[] }).anthropicKeys).toEqual(['ANTHROPIC_API_KEY_NORTHWIND']);
     expect(JSON.stringify(view)).not.toContain('sk-ant-x');
     expect(view.repos[0].apps.map((a) => [a.id, a.portal])).toEqual([['backoffice', true], ['tienda', false]]);
   });

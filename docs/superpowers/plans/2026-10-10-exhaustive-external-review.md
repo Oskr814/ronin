@@ -339,7 +339,7 @@ export async function postReview(
 
 - [ ] **Step 1: Implement**
 
-Usage: `pnpm review:dry-run --repo redmotos/shoppingcart --pr 746 --sha 62b66af [--out logs/dry-run/746-62b66af.md]`.
+Usage: `pnpm review:dry-run --repo northwind/shoppingcart --pr 746 --sha 62b66af [--out logs/dry-run/746-62b66af.md]`.
 
 - loads `repos.json` (`loadRepos`) and runs inside `withActiveRepo(entry, …)`, like `scripts/smoke-test.ts`;
 - resolves the full SHA with `git rev-parse` in `productRepoPath`; fetches `pull/<n>/head` if the object is missing (old force-pushed SHAs are usually still local — they were for every SHA in the spec's evidence);

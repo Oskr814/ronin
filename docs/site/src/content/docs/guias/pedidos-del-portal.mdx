@@ -5,7 +5,7 @@ description: "Cómo la gente que usa las apps le pide ajustes a ronin sin GitHub
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-El portal, `https://ronin-agent.redmotoshn.com`, es para que la gente que usa las aplicaciones le pida a ronin ajustes chicos sin cuenta de GitHub. El equipo sigue cada pedido desde el tablero. Para activarlo y dar cuentas, ver [Operar → El portal](/ronin/operar/portal/).
+El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la gente que usa las aplicaciones le pida a ronin ajustes chicos sin cuenta de GitHub. El equipo sigue cada pedido desde el tablero. Para activarlo y dar cuentas, ver [Operar → El portal](/ronin/operar/portal/).
 
 ## Cómo avanza un pedido
 
@@ -114,7 +114,7 @@ docker compose exec runner rm /data/knowledge/<repo>/<app>/bitacora.json
 docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del repo
 ```
 
-`<repo>` es el nombre del repo en minúsculas, con guiones en lugar de `/` (`redmotos-shoppingcart`, por ejemplo).
+`<repo>` es el nombre del repo en minúsculas, con guiones en lugar de `/` (`northwind-shoppingcart`, por ejemplo).
 
 ## Los correos
 

@@ -15,7 +15,7 @@ const stored = async () => {
   const db = getDb();
   return db ? JSON.stringify(await db.selectFrom('portal_users').selectAll().execute()) : readFile(file(), 'utf8');
 };
-const maria = { email: ' MFernandez@RedMotosHN.com ', name: 'María Fernández', grants: [{ repo: 'redmotos/shoppingcart', app: 'backoffice' }], createdBy: 'oskr814' };
+const maria = { email: ' MFernandez@Example.com ', name: 'María Fernández', grants: [{ repo: 'northwind/shoppingcart', app: 'backoffice' }], createdBy: 'oskr814' };
 
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
@@ -24,15 +24,15 @@ beforeEach(async () => {
 describe('portal accounts', () => {
   it('creates an account by its normalized email, without a password, readable only by the runner', async () => {
     const user = await createUser(maria);
-    expect(user).toMatchObject({ email: 'mfernandez@redmotoshn.com', name: 'María Fernández', disabled: false, sessionVersion: 1, createdBy: 'oskr814' });
+    expect(user).toMatchObject({ email: 'mfernandez@example.com', name: 'María Fernández', disabled: false, sessionVersion: 1, createdBy: 'oskr814' });
     expect(user.passwordHash).toBeUndefined();
-    expect((await findUserByEmail('MFERNANDEZ@redmotoshn.com'))?.id).toBe(user.id);
+    expect((await findUserByEmail('MFERNANDEZ@example.com'))?.id).toBe(user.id);
     if (onFiles) expect((await stat(file())).mode & 0o777).toBe(0o600);
   });
 
   it('refuses a second account with the same email, and an invalid one', async () => {
     await createUser(maria);
-    await expect(createUser({ ...maria, email: 'mfernandez@redmotoshn.com' })).rejects.toThrow(/Ya hay una cuenta/);
+    await expect(createUser({ ...maria, email: 'mfernandez@example.com' })).rejects.toThrow(/Ya hay una cuenta/);
     await expect(createUser({ ...maria, email: 'no-es-correo' })).rejects.toThrow(/no es válido/);
     await expect(createUser({ ...maria, email: 'otra@x.com', name: '  ' })).rejects.toThrow(/nombre/);
     expect(await listUsers()).toHaveLength(1);

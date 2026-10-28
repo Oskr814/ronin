@@ -7,11 +7,11 @@ import { join } from 'node:path';
 // Two repos; the session below sees only shoppingcart (#106). Every
 // endpoint must keep bmedical out: in lists, it isn't there; asked by
 // name, it doesn't exist.
-const SC = 'redmotos/shoppingcart';
+const SC = 'northwind/shoppingcart';
 const BM = 'Bmedical/bmedical';
 vi.mock('@platform/config/repos.js', () => ({
   loadRepos: async () => [
-    { productRepo: SC, productRepoPath: '/tmp/sc', claudeConfigDir: '/home/x/.claude-redmotos' },
+    { productRepo: SC, productRepoPath: '/tmp/sc', claudeConfigDir: '/home/x/.claude-northwind' },
     { productRepo: BM, productRepoPath: '/tmp/bm', claudeConfigDir: '/home/x/.claude-bmedical' },
   ],
 }));
@@ -41,7 +41,7 @@ vi.mock('@domains/runs/data.js', async (importOriginal) => ({
   runPath: (runId: string) => join(dir, `${runId}.jsonl`),
 }));
 
-vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()), listUsage: async () => [{ account: 'redmotos' }, { account: 'bmedical' }] }));
+vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()), listUsage: async () => [{ account: 'northwind' }, { account: 'bmedical' }] }));
 
 const launchMeetingWorker = vi.fn(async (_n: number) => {});
 vi.mock('@domains/meetings/launch.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@domains/meetings/launch.js')>()), launchMeetingWorker: (n: number) => launchMeetingWorker(n) }));
@@ -77,7 +77,7 @@ describe('a session that sees only some repos', () => {
     expect(body.repos).toEqual([SC]);
     expect(new Set(body.items.map((i: { repo: string }) => i.repo))).toEqual(new Set([SC]));
     expect(body.runner.queue.map((j: { repo: string }) => j.repo)).toEqual([SC]);
-    expect(body.usage.map((u: { account: string }) => u.account)).toEqual(['redmotos']);
+    expect(body.usage.map((u: { account: string }) => u.account)).toEqual(['northwind']);
     expect(body.access).toEqual(ACCESS);
   });
 

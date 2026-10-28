@@ -39,7 +39,7 @@ export interface AccountUsage {
   limitHitAt?: string;
 }
 
-// ".claude-redmotos" → "redmotos": the config dirs are named after the
+// ".claude-northwind" → "northwind": the config dirs are named after the
 // account they log into (repos.json). An empty dir is Claude Code's default.
 export function accountName(claudeConfigDir: string): string {
   if (!claudeConfigDir) return 'default';

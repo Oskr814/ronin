@@ -17,7 +17,7 @@ const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
 
 const PORTAL = { url: 'https://ronin-agent.example.com', sessionSecret: 'p'.repeat(40), sessionDays: 30, dailyLimit: 2, priorityDailyLimit: 1 };
-const entries = [{ productRepo: 'redmotos/shoppingcart', productRepoPath: '/x', portal: { name: 'Red Motos', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda' } } } }];
+const entries = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/x', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda' } } } }];
 const launch = vi.fn(async () => {});
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const png = `data:image/png;base64,${PNG.toString('base64')}`;
@@ -42,7 +42,7 @@ beforeEach(async () => {
   launch.mockClear();
 });
 
-async function person(email: string, grants = [{ repo: 'redmotos/shoppingcart', app: 'backoffice' }]) {
+async function person(email: string, grants = [{ repo: 'northwind/shoppingcart', app: 'backoffice' }]) {
   const user = await createUser({ email, name: 'María Fernández', grants, createdBy: 'oskr814' });
   const { token } = await issueLink(user.id, 'invite');
   await redeemLink(token, await hashPassword('clave-de-prueba'));
@@ -55,10 +55,10 @@ const get = (cookie: string, path: string) => fetch(`${base}${path}`, { headers:
 describe('portal requests API', () => {
   it('opens a request in an app the person has, with images, and starts ronin reading it', async () => {
     const { cookie } = await person('mf@x.com');
-    const res = await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Que el nombre del cliente sea un enlace', images: [png] });
+    const res = await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Que el nombre del cliente sea un enlace', images: [png] });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ number: 1, title: 'Que el nombre del cliente sea un enlace', appName: 'Red Motos · Backoffice', status: 'thinking', messages: [{ from: 'person', images: ['/api/portal/requests/1/images/1-1.png'] }] });
+    expect(body).toMatchObject({ number: 1, title: 'Que el nombre del cliente sea un enlace', appName: 'Northwind · Backoffice', status: 'thinking', messages: [{ from: 'person', images: ['/api/portal/requests/1/images/1-1.png'] }] });
     expect(body).not.toHaveProperty('userId');
     expect(launch).toHaveBeenCalledWith(1);
 
@@ -70,21 +70,21 @@ describe('portal requests API', () => {
 
   it('refuses an app the person does not have, and an empty message', async () => {
     const { cookie } = await person('mf@x.com');
-    expect((await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'tienda', text: 'x' })).status).toBe(400);
-    expect((await (await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: '  ' })).json()).error).toMatch(/Escribe qué necesitas/);
+    expect((await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'tienda', text: 'x' })).status).toBe(400);
+    expect((await (await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: '  ' })).json()).error).toMatch(/Escribe qué necesitas/);
     expect(launch).not.toHaveBeenCalled();
   });
 
   it('refuses a body larger than its images allow, with what the page shows', async () => {
-    const { cookie } = await person('mfernandez@redmotoshn.com');
-    const res = await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'x'.repeat(30 * 1024 * 1024) });
+    const { cookie } = await person('mfernandez@example.com');
+    const res = await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'x'.repeat(30 * 1024 * 1024) });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/no llegó bien/);
   });
 
   it('stops at the daily limit, the account’s own when it has one', async () => {
     const { user, cookie } = await person('mf@x.com');
-    const open = () => post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'otro' });
+    const open = () => post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'otro' });
     expect((await open()).status).toBe(200);
     expect((await open()).status).toBe(200);
     const third = await open();
@@ -97,7 +97,7 @@ describe('portal requests API', () => {
 
   it('takes an answer only while ronin waits on the person, and starts reading again', async () => {
     const { cookie } = await person('mf@x.com');
-    await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Hola' });
+    await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola' });
     launch.mockClear();
     expect((await post(cookie, '/api/portal/requests/1/messages', { text: 'apuro' })).status).toBe(400);
     await updateRequest(1, (r) => { r.status = 'asking'; });
@@ -110,7 +110,7 @@ describe('portal requests API', () => {
 
   it('never shows someone else’s request, nor the team’s summary', async () => {
     const a = await person('mf@x.com');
-    await post(a.cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Hola', images: [png] });
+    await post(a.cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola', images: [png] });
     await updateRequest(1, (r) => { r.status = 'minor'; r.verdict = { kind: 'minor', summary: 'ClientInfoPanel.tsx', instruction: 'secreto', at: '' }; });
     expect(JSON.stringify(await (await get(a.cookie, '/api/portal/requests/1')).json())).not.toMatch(/ClientInfoPanel|secreto/);
     const b = await person('otro@x.com');
@@ -121,7 +121,7 @@ describe('portal requests API', () => {
 
   it('shows the prototype with its captions and the adjustments left, and takes the decision on it', async () => {
     const { cookie } = await person('mf@x.com');
-    await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Hola' });
+    await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola' });
     expect((await post(cookie, '/api/portal/requests/1/decision', { decision: 'aprobar' })).status).toBe(400);
     await updateRequest(1, (r) => {
       r.status = 'proposed';
@@ -144,7 +144,7 @@ describe('portal requests API', () => {
 
   it('approves as prioritario with why, up to the day’s limit, and lists it first while open (#430)', async () => {
     const { cookie } = await person('mf@x.com');
-    for (const text of ['Uno', 'Dos']) await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text });
+    for (const text of ['Uno', 'Dos']) await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text });
     for (const n of [1, 2]) {
       await updateRequest(n, (r) => {
         r.status = 'proposed';
@@ -178,7 +178,7 @@ describe('portal requests API', () => {
 
   it('shows the interview’s questions, takes the answers, the summary’s confirmation or correction, and skipping it (#225)', async () => {
     const { cookie } = await person('mf@x.com');
-    await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Precios para mayoristas' });
+    await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Precios para mayoristas' });
     expect((await post(cookie, '/api/portal/requests/1/interview', { answers: [] })).status).toBe(400);
     const questions = [{ id: 'quien', kind: 'one', text: '¿Quién decide?', options: ['Ventas', 'Administración'] }];
     await updateRequest(1, (r) => {
@@ -210,7 +210,7 @@ describe('portal requests API', () => {
     expect(await confirmed.json()).toMatchObject({ status: 'big', messages: [{}, {}, {}, { understood: { decisions: [{ topic: 'Quién decide' }] } }, {}, { confirmed: true }, { from: 'ronin' }] });
     expect((await post(cookie, '/api/portal/requests/1/skip', {})).status).toBe(400);
 
-    await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Otro' });
+    await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Otro' });
     await updateRequest(2, (r) => {
       r.status = 'interviewing';
       r.messages.push({ id: 2, from: 'ronin', text: 'Respóndeme esto', images: [], questions: questions as never, at: '' });
@@ -223,7 +223,7 @@ describe('portal requests API', () => {
 
   it('cancels a request while nobody took it, only its owner', async () => {
     const { cookie } = await person('mf@x.com');
-    await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Hola' });
+    await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola' });
     expect(await (await get(cookie, '/api/portal/requests/1')).json()).toMatchObject({ cancellable: true });
     const other = await person('otro@x.com');
     expect((await post(other.cookie, '/api/portal/requests/1/cancel', {})).status).toBe(404);

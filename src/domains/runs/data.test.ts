@@ -13,7 +13,7 @@ beforeEach(() => {
 const DEAD_PID = 999_999_999;
 
 function start(runId: string, extra: Record<string, unknown> = {}): RunLine {
-  return { type: 'run_start', runId, repo: 'acme/product', taskType: 'implement-slice', label: 'issue #879', issueNumber: 879, account: 'redmotos', worktree: '/w', pid: process.pid, startedAt: '2026-10-16T10:00:00.000Z', ...extra };
+  return { type: 'run_start', runId, repo: 'acme/product', taskType: 'implement-slice', label: 'issue #879', issueNumber: 879, account: 'northwind', worktree: '/w', pid: process.pid, startedAt: '2026-10-16T10:00:00.000Z', ...extra };
 }
 
 function writeRun(day: string, lines: RunLine[]): void {

@@ -13,7 +13,7 @@ vi.mock('./access.js', () => ({ sessionAccess: (...a: unknown[]) => sessionAcces
 
 const { applyTeam, can, entryModeOf, permsFor, teamAccess } = await import('./team.js');
 
-const SC = 'redmotos/shoppingcart';
+const SC = 'northwind/shoppingcart';
 const BM = 'Bmedical/bmedical';
 const write = (team: unknown) => {
   mkdirSync(dir, { recursive: true });

@@ -3,7 +3,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { createMeeting, type Meeting } from './index.js';
 import { meetingOriginal, parseUpload } from './board.js';
 
-const SC = 'redmotos/shoppingcart';
+const SC = 'northwind/shoppingcart';
 const ENTRIES = [{ productRepo: SC }] as RepoEntry[];
 const NOTES = 'Búsqueda de clientes: buscar "pena" sin tilde no encuentra a nadie; se acordó darle prioridad.';
 const dataUrl = (text: string, type = 'text/markdown') => `data:${type};base64,${Buffer.from(text).toString('base64')}`;

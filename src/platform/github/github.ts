@@ -351,7 +351,7 @@ function checkOutcome(c: RollupEntry): CheckOutcome {
 // left out: they report ronin's work on the PR, not the code. Read as CI, a
 // StatusContext (no `conclusion`) used to keep checksPending true forever
 // once ronin had reviewed a slice PR (Bmedical/bmedical#401,
-// redmotos/shoppingcart#849), and a ronin/* "error" would have sent
+// northwind/shoppingcart#849), and a ronin/* "error" would have sent
 // fix-e2e after a CI failure that doesn't exist.
 export function checksStatus(rollup: RollupEntry[]): { checksPassing: boolean; checksPending: boolean } {
   const outcomes = rollup
@@ -1354,7 +1354,7 @@ interface RawReviewWithCommit {
 // mention flow answering that same review's inline comments) and GitHub keeps
 // the decision until the reviewer re-reviews — firing fix-review again only
 // finds nothing to change and burns attempts. Discovered live on
-// redmotos/shoppingcart#802.
+// northwind/shoppingcart#802.
 export function changesRequestedOn(reviews: RawReviewWithCommit[], headSha: string): boolean {
   const standing = new Map<string, RawReviewWithCommit>();
   for (const review of reviews) {

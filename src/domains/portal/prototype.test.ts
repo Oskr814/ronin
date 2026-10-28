@@ -36,7 +36,7 @@ async function minorRequest() {
   const user = await createUser({ email: 'mf@x.com', name: 'María Fernández', grants: [], createdBy: 'oskr814' });
   // Every group on (#461): what these tests check is what each email says.
   await setMailPrefs(user.id, { answer: true, updates: true });
-  const r = await createRequest({ userId: user.id, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'El nombre del cliente como enlace', images: [] });
+  const r = await createRequest({ userId: user.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'El nombre del cliente como enlace', images: [] });
   await updateRequest(r.number, (x) => {
     x.status = 'minor';
     x.verdict = { kind: 'minor', proposal: 'Un enlace', instruction: 'Pedido N° 2, Admin', summary: 'ClientInfoPanel.tsx', at: '' };
@@ -177,7 +177,7 @@ describe('portal prototype', () => {
     expect((await getRequest(approve))?.events?.at(-1)).toMatchObject({ kind: 'mail', to: 'team' });
 
     sendMail.mockClear();
-    const reject = (await createRequest({ userId: approved.userId, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Otra', images: [] })).number;
+    const reject = (await createRequest({ userId: approved.userId, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Otra', images: [] })).number;
     await updateRequest(reject, (x) => {
       x.status = 'proposed';
       x.verdict = { kind: 'minor', proposal: 'p', instruction: 'i', summary: 's', at: '' };

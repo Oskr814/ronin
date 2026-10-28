@@ -123,7 +123,7 @@ function validatePortal(portal: unknown, where: string): PortalRepoConfig {
   const { name, apps, notifyTo, ...rest } = portal as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: name, apps, notifyTo)`);
-  if (typeof name !== 'string' || !name.trim()) throw new Error(`${where}.name debe ser el nombre con el que el portal muestra el repo (p. ej. "Red Motos")`);
+  if (typeof name !== 'string' || !name.trim()) throw new Error(`${where}.name debe ser el nombre con el que el portal muestra el repo (p. ej. "Northwind")`);
   if (typeof apps !== 'object' || apps === null || Array.isArray(apps) || Object.keys(apps).length === 0) {
     throw new Error(`${where}.apps debe ser un objeto app de ronin.app.json → { name, description? }`);
   }
@@ -145,7 +145,7 @@ function validateLinear(linear: unknown, where: string): NonNullable<RepoEntry['
   const { apiKeyEnv, explorationProject, ...rest } = linear as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: apiKeyEnv, explorationProject)`);
-  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)) throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. LINEAR_API_KEY_REDMOTOS)`);
+  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)) throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. LINEAR_API_KEY_NORTHWIND)`);
   if (explorationProject !== undefined && (!isStringMap(explorationProject) || Object.values(explorationProject).some((v) => !v.trim()))) {
     throw new Error(`${where}.explorationProject debe ser un objeto app → proyecto de Linear (nombre o id)`);
   }
@@ -161,7 +161,7 @@ function validateApiFallback(fallback: unknown, where: string): ApiFallbackConfi
   const { apiKeyEnv, model, maxUsd, ...rest } = fallback as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: apiKeyEnv, model, maxUsd)`);
-  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)) throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. ANTHROPIC_API_KEY_REDMOTOS)`);
+  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)) throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. ANTHROPIC_API_KEY_NORTHWIND)`);
   if (apiKeyEnv === 'ANTHROPIC_API_KEY') throw new Error(`${where}.apiKeyEnv no puede ser ANTHROPIC_API_KEY: en el entorno de ronin, todas las corridas cobrarían a la API`);
   if (model !== undefined && (typeof model !== 'string' || !MODELS.includes(model))) throw new Error(`${where}.model debe ser uno de: ${MODELS.join(', ')}`);
   if (typeof maxUsd !== 'number' || !Number.isFinite(maxUsd) || maxUsd <= 0 || maxUsd > API_FALLBACK_MAX_USD) throw new Error(`${where}.maxUsd debe ser el tope de gasto en USD, un número mayor que 0 y hasta ${API_FALLBACK_MAX_USD}`);

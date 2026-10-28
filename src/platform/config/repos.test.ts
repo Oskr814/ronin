@@ -172,7 +172,7 @@ describe('loadRepos', () => {
   });
 
   it('keeps a valid portal block (#114) and rejects a malformed one', async () => {
-    const portal = { name: 'Red Motos', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos y clientes' } }, notifyTo: ['ana@x.com', 'luis@x.com'] };
+    const portal = { name: 'Northwind', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos y clientes' } }, notifyTo: ['ana@x.com', 'luis@x.com'] };
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', portal }]));
     expect((await loadRepos())[0].portal).toEqual(portal);
 

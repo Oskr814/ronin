@@ -21,7 +21,7 @@ const INFO = {
 
 describe('accountName', () => {
   it('names the account after its config dir', () => {
-    expect(accountName('/home/link/.claude-redmotos')).toBe('redmotos');
+    expect(accountName('/home/link/.claude-northwind')).toBe('northwind');
     expect(accountName('/home/link/.claude-bmedical/')).toBe('bmedical');
   });
 
@@ -33,10 +33,10 @@ describe('accountName', () => {
 
 describe('recordRateLimit', () => {
   it("keeps the account's 5-hour and weekly windows, with when they were measured", () => {
-    recordRateLimit('/home/link/.claude-redmotos', INFO, new Date('2026-10-16T01:40:00Z'));
-    expect(readAccountUsage('redmotos')).toEqual({
-      account: 'redmotos',
-      claudeConfigDir: '/home/link/.claude-redmotos',
+    recordRateLimit('/home/link/.claude-northwind', INFO, new Date('2026-10-16T01:40:00Z'));
+    expect(readAccountUsage('northwind')).toEqual({
+      account: 'northwind',
+      claudeConfigDir: '/home/link/.claude-northwind',
       measuredAt: '2026-10-16T01:40:00.000Z',
       status: 'allowed',
       fiveHour: { utilization: 0.4, resetsAt: new Date(1792116600 * 1000).toISOString() },

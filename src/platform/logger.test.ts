@@ -48,7 +48,7 @@ describe('redact', () => {
   it('does not touch ordinary log lines that merely mention tokens', () => {
     const lines = [
       'public | invite_tokens | table | root',
-      '{"event":"tick_complete","durationMs":39263,"agentRuns":0,"repo":"redmotos/shoppingcart"}',
+      '{"event":"tick_complete","durationMs":39263,"agentRuns":0,"repo":"northwind/shoppingcart"}',
       'issue #879 slice 1 PR #881 (bottom): checks pendientes, esperando',
       '{"usage":{"input_tokens":1234,"output_tokens":56}}',
     ];

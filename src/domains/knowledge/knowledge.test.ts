@@ -35,7 +35,7 @@ function repo(): { path: string; first: string } {
   git('commit', '-qam', 'dos');
   return { path, first };
 }
-const inRepo = <T>(path: string, fn: () => Promise<T>) => withActiveRepo({ productRepo: 'redmotos/shoppingcart', productRepoPath: path, worktreeBaseRef: 'main' }, fn);
+const inRepo = <T>(path: string, fn: () => Promise<T>) => withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: path, worktreeBaseRef: 'main' }, fn);
 
 describe('what an agent learned (#412)', () => {
   it('takes screens with their route and name, and traps with their text; nothing else', () => {
@@ -128,8 +128,8 @@ describe('what an agent learned (#412)', () => {
   });
 
   it('keeps each app of each repo apart, in ronin’s data dir, and the repo’s own next to them (#442)', () => {
-    expect(knowledgePath('Back Office', 'RedMotos/shoppingcart')).toMatch(/knowledge-data\/redmotos-shoppingcart\/back-office\/bitacora\.json$/);
-    expect(knowledgePath(null, 'RedMotos/shoppingcart')).toMatch(/knowledge-data\/redmotos-shoppingcart\/bitacora\.json$/);
+    expect(knowledgePath('Back Office', 'Northwind/shoppingcart')).toMatch(/knowledge-data\/northwind-shoppingcart\/back-office\/bitacora\.json$/);
+    expect(knowledgePath(null, 'Northwind/shoppingcart')).toMatch(/knowledge-data\/northwind-shoppingcart\/bitacora\.json$/);
   });
 
   it('keeps the index within a few KB', () => {
@@ -159,7 +159,7 @@ describe('zones of the code (#442)', () => {
 
   it('reads a bitácora from before the zones, and writes into it', async () => {
     const { path } = repo();
-    await withActiveRepo({ productRepo: 'redmotos/old', productRepoPath: path, worktreeBaseRef: 'main', knowledge: { code: true } }, async () => {
+    await withActiveRepo({ productRepo: 'northwind/old', productRepoPath: path, worktreeBaseRef: 'main', knowledge: { code: true } }, async () => {
       execFileSync('mkdir', ['-p', join(knowledgePath('backoffice'), '..')]);
       writeFileSync(knowledgePath('backoffice'), JSON.stringify({ screens: [screen()], traps: [], resolved: [] }));
       expect((await readKnowledge('backoffice')).zones).toEqual([]);
@@ -174,12 +174,12 @@ describe('zones of the code (#442)', () => {
   it('the runs that change code use it once the repo turns it on, the repo’s own included', async () => {
     const { path } = repo();
     const learned = { used: [], screens: [], zones: [], traps: [{ text: 'El hook de pre-commit necesita las dependencias de todas las apps.', files: ['.husky/pre-commit'] }], removed: [] };
-    await withActiveRepo({ productRepo: 'redmotos/code', productRepoPath: path, worktreeBaseRef: 'main' }, async () => {
+    await withActiveRepo({ productRepo: 'northwind/code', productRepoPath: path, worktreeBaseRef: 'main' }, async () => {
       expect(knowledgeOn(null, 'code')).toBe(false);
       await saveLearned(null, learned, { use: 'code' });
       expect((await readKnowledge(null)).traps).toEqual([]);
     });
-    await withActiveRepo({ productRepo: 'redmotos/code', productRepoPath: path, worktreeBaseRef: 'main', knowledge: { code: true } }, async () => {
+    await withActiveRepo({ productRepo: 'northwind/code', productRepoPath: path, worktreeBaseRef: 'main', knowledge: { code: true } }, async () => {
       expect(knowledgeOn(null, 'code')).toBe(true);
       expect(knowledgeOn(null, 'portal')).toBe(false);
       await saveLearned(null, learned, { use: 'code' });
@@ -191,7 +191,7 @@ describe('zones of the code (#442)', () => {
 describe('who uses the bitácora (#437)', () => {
   const learned = { used: [], screens: [{ route: '/orders', name: 'Pedidos', components: [], endpoints: [], entities: [], files: ['web/src/orders/List.tsx'] }], zones: [], traps: [], removed: [] };
   const at = <T>(path: string, knowledge: { portalOff?: string[]; previews?: string[] } | undefined, fn: () => Promise<T>) =>
-    withActiveRepo({ productRepo: 'redmotos/previews', productRepoPath: path, worktreeBaseRef: 'main', ...(knowledge ? { knowledge } : {}) }, fn);
+    withActiveRepo({ productRepo: 'northwind/previews', productRepoPath: path, worktreeBaseRef: 'main', ...(knowledge ? { knowledge } : {}) }, fn);
 
   it('the portal unless turned off; a preview only once turned on', async () => {
     const { path } = repo();

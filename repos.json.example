@@ -4,19 +4,19 @@
     "productRepoPath": "/home/link/RM/repo-a",
     "claudeConfigDir": "/home/link/.claude-repo-a",
     "worktreeBaseRef": "origin/odoo-main",
-    "changelogRepo": "redmotos/changelog",
+    "changelogRepo": "northwind/changelog",
     "changelogRepoPath": "/home/link/RM/changelog",
     "explore": [
       "backoffice"
     ],
     "linear": {
-      "apiKeyEnv": "LINEAR_API_KEY_REDMOTOS",
+      "apiKeyEnv": "LINEAR_API_KEY_NORTHWIND",
       "explorationProject": {
         "backoffice": "Mejoras de backoffice"
       }
     },
     "portal": {
-      "name": "Red Motos",
+      "name": "Northwind",
       "apps": {
         "backoffice": { "name": "Backoffice", "description": "Pedidos, clientes y catálogos" }
       },

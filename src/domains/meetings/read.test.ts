@@ -27,8 +27,8 @@ const { createMeeting, getMeeting, readNotes } = await import('./meetings.js');
 const { extractPasted } = await import('./extract.js');
 const { readMeeting } = await import('./read.js');
 
-const SC = 'redmotos/shoppingcart';
-const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' }, portal: { name: 'Red Motos', apps: {}, notifyTo: ['equipo@example.com'] } } as unknown as RepoEntry;
+const SC = 'northwind/shoppingcart';
+const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' }, portal: { name: 'Northwind', apps: {}, notifyTo: ['equipo@example.com'] } } as unknown as RepoEntry;
 const NOTES = [
   'Resumen',
   'Devoluciones: registrar las devoluciones de mayoristas desde el backoffice, con nota de crédito en Odoo.',

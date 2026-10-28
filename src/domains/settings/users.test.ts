@@ -12,7 +12,7 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const { readSettingsLog } = await import('./settings.js');
 const { addUser, removeUser, updateTeamDefaults, updateUser, userView, usersView } = await import('./users.js');
 
-const SC = 'redmotos/shoppingcart';
+const SC = 'northwind/shoppingcart';
 const BM = 'Bmedical/bmedical';
 const ENTRIES = [{ productRepo: SC, productRepoPath: '/sc' }, { productRepo: BM, productRepoPath: '/bm' }];
 // GitHub: ana can push to shoppingcart only; ghost doesn't exist.

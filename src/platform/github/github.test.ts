@@ -35,7 +35,7 @@ describe('changesRequestedOn', () => {
     expect(changesRequestedOn([review('ana', 'CHANGES_REQUESTED', 'head')], 'head')).toBe(true);
   });
 
-  it('is false when the changes were requested on an older commit (redmotos/shoppingcart#802)', () => {
+  it('is false when the changes were requested on an older commit (northwind/shoppingcart#802)', () => {
     const reviews = [review('ana', 'CHANGES_REQUESTED', 'old'), review('ronin', 'COMMENTED', 'head')];
     expect(changesRequestedOn(reviews, 'head')).toBe(false);
   });
