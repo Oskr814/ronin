@@ -232,7 +232,7 @@ Por proyecto, con una marca en su configuración. Cada paso se puede apagar y vo
 
 ## 9. Lo que el diseño tiene que respetar de seguridad
 
-Se revisa contra el modelo de amenazas (#513), y lo que cambie se anota en #512:
+Se revisó contra el modelo de amenazas ([`SECURITY-MODEL.md`](SECURITY-MODEL.md), #513). Los requisitos que salieron de esa revisión y que tocan huecos abiertos se guardan aparte hasta que se construyan, como cuenta ese documento; los demás van acá:
 
 - Las credenciales de cada integración se guardan cifradas y con el alcance mínimo de su rol.
 - El agente pide acciones (`ronin-act`) y ronin las ejecuta con la credencial: nunca le da el token.
