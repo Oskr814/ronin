@@ -7,7 +7,7 @@ vi.mock('../state/local-state.js', () => ({
   writeLocalState: async (next: typeof state) => { state = structuredClone(next); },
   withLocalStateLock: <T>(fn: () => Promise<T>) => fn(),
 }));
-const entry = { productRepo: 'redmotos/shoppingcart', productRepoPath: '/x', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: 'Mejoras de backoffice' } } };
+const entry = { productRepo: 'northwind/shoppingcart', productRepoPath: '/x', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: 'Mejoras de backoffice' } } };
 vi.mock('../agents/repo-context.js', () => ({ activeRepo: () => entry }));
 vi.mock('../logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const linearKey = vi.fn(() => 'lin_key');

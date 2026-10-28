@@ -30,7 +30,7 @@ const { createMeeting, getMeeting, updateMeeting, extractPasted } = await import
 const { GithubUserError } = await import('@platform/github/github-as-user.js');
 const { approveMeeting, discardMeeting, origin } = await import('./approve.js');
 
-const SC = 'redmotos/shoppingcart';
+const SC = 'northwind/shoppingcart';
 const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' } } as unknown as RepoEntry;
 const SESSION = { login: 'valeria', token: 'gho_v' };
 const CTX = {

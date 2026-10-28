@@ -299,7 +299,7 @@ const findingIdOf = (path: string): string[] => {
 // on the base yet. A finding from an earlier, merged PR also shows up in the
 // branch's diff — the next batch marks it approved and writes its issue
 // number (reconcileApproved) — but it isn't this PR's to review: listing it
-// made redmotos/shoppingcart#810 offer F-0001…F-0005 again, issues and all.
+// made northwind/shoppingcart#810 offer F-0001…F-0005 again, issues and all.
 // By id, not path, so an old finding whose file was renamed still counts as old.
 export function findingsAddedOverBase(changedFiles: string[], baseFiles: string[]): Set<string> {
   const onBase = new Set(baseFiles.flatMap(findingIdOf));

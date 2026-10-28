@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let base = '';
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', productRepoPath: '/repo', worktreeBasePath: base }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo', worktreeBasePath: base }) }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...a: unknown[]) => runAgentTask(...a) }));
 const addReaction = vi.fn();
@@ -62,14 +62,14 @@ describe('processSpecCandidate', () => {
     expect(repoDir).toBe('/repo');
     expect(files[0].path).toMatch(/^specs\/900\/mockup-\d+\.png$/);
     expect(commentOnIssue.mock.calls[0][0]).toBe(901);
-    expect(commentOnIssue.mock.calls[0][1]).toContain(`<img src="https://github.com/redmotos/shoppingcart/blob/abc123/${files[0].path}?raw=true"`);
+    expect(commentOnIssue.mock.calls[0][1]).toContain(`<img src="https://github.com/northwind/shoppingcart/blob/abc123/${files[0].path}?raw=true"`);
     expect(addReaction).toHaveBeenCalledWith(5, 'issue', 'eyes');
   });
 
   it('emails the team when the agent needs info, and stops there', async () => {
     runAgentTask.mockResolvedValue('Pregunté en el issue.\nRONIN_STATUS: needs-info');
     await processSpecCandidate({ ...candidate, instruction: 'para bodega' });
-    expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ issueUrl: 'https://github.com/redmotos/shoppingcart/issues/900', reason: 'ronin necesita información para escribir el spec' }));
+    expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ issueUrl: 'https://github.com/northwind/shoppingcart/issues/900', reason: 'ronin necesita información para escribir el spec' }));
     expect(findOpenPrByHead).not.toHaveBeenCalled();
   });
 

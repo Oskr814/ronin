@@ -34,7 +34,7 @@ export interface RepoEntry {
   linear?: { apiKeyEnv: string; explorationProject?: Record<string, string> };
   // The request portal (#114): the apps of ronin.app.json people can ask
   // small changes in, with the name and description they see there, and the
-  // name of the repo's owner as the portal shows it ("Red Motos"). Absent:
+  // name of the repo's owner as the portal shows it ("Northwind"). Absent:
   // the repo isn't offered in the portal.
   portal?: PortalRepoConfig;
   // Deploys from the dashboard (#158, deploy/): a deploy is a GitHub

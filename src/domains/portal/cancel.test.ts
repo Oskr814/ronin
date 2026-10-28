@@ -13,10 +13,10 @@ vi.mock('@platform/github/github.js', () => ({
 
 const { cancelRequest, CANCELLED_REPLY, TAKEN } = await import('./cancel.js');
 
-const entries = async () => [{ productRepo: 'redmotos/shoppingcart', productRepoPath: '/repo' }];
+const entries = async () => [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo' }];
 
 async function request(over: Partial<PortalRequest> = {}): Promise<number> {
-  const r = await createRequest({ userId: 'u1', repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Hola', images: [] });
+  const r = await createRequest({ userId: 'u1', repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola', images: [] });
   await updateRequest(r.number, (x) => { Object.assign(x, over); });
   return r.number;
 }

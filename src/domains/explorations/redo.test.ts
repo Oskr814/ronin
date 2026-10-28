@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 let base = '';
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', worktreeBasePath: base }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
 vi.mock('@platform/config/config.js', () => ({ config: {} }));
 const app = { path: 'apps/backoffice', homePath: '/pedidos', viewports: { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844, isMobile: true } } };
 vi.mock('../product-app/manifest.js', () => ({ loadAppDefinition: async () => app }));
@@ -63,14 +63,14 @@ describe('redoAfterImages', () => {
     const finding = (await loadMemory(memoryDir())).findings[0];
     expect(finding.id).toBe('F-0002');
     const body = await readFile(join(memoryDir(), 'findings', 'F-0002-busqueda.md'), 'utf8');
-    expect(body).toContain(`**Después**: Agregar alineado\n\n<img src="https://github.com/redmotos/shoppingcart/blob/abc123/${files[0].path}?raw=true"`);
+    expect(body).toContain(`**Después**: Agregar alineado\n\n<img src="https://github.com/northwind/shoppingcart/blob/abc123/${files[0].path}?raw=true"`);
     expect(body).not.toContain('src="old"');
     expect(appDown).toHaveBeenCalledWith('/code');
   });
 });
 
 describe('redoAfterImages — replacing the previous after', () => {
-  const oldUrl = 'https://github.com/redmotos/shoppingcart/blob/d97e66e/backoffice/2026-10-12-223801/F-0002/despues.png?raw=true';
+  const oldUrl = 'https://github.com/northwind/shoppingcart/blob/d97e66e/backoffice/2026-10-12-223801/F-0002/despues.png?raw=true';
 
   it('overwrites the after file the finding already links to, and swaps in the new draft patch', async () => {
     await writeFinding(memoryDir(), {

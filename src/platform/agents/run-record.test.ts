@@ -11,14 +11,14 @@ beforeEach(() => {
 });
 
 const CONTEXT = {
-  repo: 'redmotos/shoppingcart',
+  repo: 'northwind/shoppingcart',
   taskType: 'implement-slice',
   label: 'issue #879',
   issueNumber: 879,
   sliceIndex: 1,
   sliceTitle: 'Validar stock',
   model: 'opus',
-  account: 'redmotos',
+  account: 'northwind',
   worktree: '/w/ronin/879/slice-2',
 };
 
@@ -34,7 +34,7 @@ describe('RunRecord', () => {
   });
 
   it("names a portal request's run after it (#132)", () => {
-    const record = RunRecord.start({ repo: 'redmotos/shoppingcart', taskType: 'portal-request', label: 'pedido P-2', portalRequest: 2, account: 'redmotos', worktree: '/w' }, new Date(2026, 9, 17, 11, 24, 9));
+    const record = RunRecord.start({ repo: 'northwind/shoppingcart', taskType: 'portal-request', label: 'pedido P-2', portalRequest: 2, account: 'northwind', worktree: '/w' }, new Date(2026, 9, 17, 11, 24, 9));
     expect(record.runId).toMatch(/^20261017T112409-portal-request-p2-[0-9a-f]{4}$/);
     expect(lines(record)[0]).toMatchObject({ portalRequest: 2 });
   });

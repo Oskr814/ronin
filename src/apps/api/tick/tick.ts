@@ -118,7 +118,7 @@ function specLinks(specPaths: string[]): string {
 }
 
 // Prefers a file under a `specs/` subdirectory as the "primary" doc (title,
-// issue naming) when a spec PR includes several .md files (e.g. bmedical's
+// issue naming) when a spec PR includes several .md files (e.g. contoso's
 // own convention pairs a specs/<name>-design.md with plans/<name>.md) —
 // falls back to the first file if nothing matches that shape.
 function primarySpecPath(specPaths: string[]): string {
@@ -553,7 +553,7 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     return true;
   }
 
-  // bmedical's CI pipeline only runs against PRs targeting `main`; a
+  // contoso's CI pipeline only runs against PRs targeting `main`; a
   // non-bottom stacked PR's base is always another slice's branch, so it
   // never gets a statusCheckRollup at all. Evaluating checksPending for it
   // would escalate forever on a state that's actually just "waiting its
@@ -1119,7 +1119,7 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
 
 // A slice PR is only processed while its issue is in progress, and that's
 // where its mentions are read. Once the issue is blocked (or done with a PR
-// left open), nothing read them: a /preview on Bmedical/bmedical#367, whose
+// left open), nothing read them: a /preview on Contoso/contoso#367, whose
 // issue a transient gh error had blocked, went unanswered. Commands don't
 // depend on the issue — findUnprocessedMentions answers /help and typos,
 // launches /preview and applies /auto-merge on its own — so they're handled
@@ -1157,7 +1157,7 @@ function commandJob(prNumber: number): TickJob {
 // This finishes those off. One closed by hand with slices still unmerged is
 // done too, once none of them has a PR open: nothing will move it anymore,
 // and left in-progress it was read again every tick — 12 of them cost
-// redmotos/shoppingcart 15 s a tick. One with a slice PR still open waits
+// northwind/shoppingcart 15 s a tick. One with a slice PR still open waits
 // for that PR.
 export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<void> {
   const open = new Set(openPrs.map((pr) => pr.number));

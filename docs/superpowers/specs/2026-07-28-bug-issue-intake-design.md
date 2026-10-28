@@ -7,13 +7,13 @@ Hoy la única puerta de entrada de trabajo para ValerIA es un spec PR (`docs/DES
 review, y recién ahí el supervisor crea un issue de tracking con checklist de slices y
 arranca a implementar.
 
-Un bug reportado como issue de GitHub (label `bugfix`, ya existente en `bmedical`) no
+Un bug reportado como issue de GitHub (label `bugfix`, ya existente en `contoso`) no
 tiene ningún camino hacia ese flujo — hoy requeriría que un humano lo reescriba como spec
 PR, que es desproporcionado para algo típicamente acotado a un solo fix.
 
 ## Objetivo
 
-Que un issue en `bmedical` etiquetado `bugfix` + `valeria:runner-<id>` dispare
+Que un issue en `contoso` etiquetado `bugfix` + `valeria:runner-<id>` dispare
 automáticamente: lectura del issue, exploración del repo, fix, tests/e2e, PR con
 evidencia cuando corresponda — reusando el máximo posible del motor que ya existe para
 specs (merge gate con approval humano, ciclos `fix-review`/`fix-e2e`, límites de
@@ -150,5 +150,5 @@ existente sin sobreescribir el resto, y su idempotencia si se llama dos veces.
   usuario).
 - Issues de bug que abarquen más de una slice — si un bug termina necesitando trabajo
   grande, la vía es reportarlo como spec, no forzar el flujo de bug a soportar slicing.
-- Cualquier cambio a labels de `bmedical` (`bugfix` ya existe y se reusa tal cual, sin
+- Cualquier cambio a labels de `contoso` (`bugfix` ya existe y se reusa tal cual, sin
   crear una label nueva — decisión explícita del usuario).

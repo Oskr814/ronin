@@ -36,7 +36,7 @@ describe('serveStatic', () => {
   };
 
   it('answers an app route with the app, also one ending in a release tag (#462)', () => {
-    for (const path of ['/contrasena', '/p/12', '/novedades/redmotos/shoppingcart/v1.13.119', '/novedades/acme/app/v2026.10.23-3']) {
+    for (const path of ['/contrasena', '/p/12', '/novedades/northwind/shoppingcart/v1.13.119', '/novedades/acme/app/v2026.10.23-3']) {
       expect(serve(path), path).toEqual({ status: 200, body: '<p>la app</p>' });
     }
   });

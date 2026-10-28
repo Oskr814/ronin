@@ -69,7 +69,7 @@ export const RESULT_JSON_CONTRACT = `{
 
 // The prompt asks for titles under 120 chars, but the agent often writes a
 // few more; cutting there left issues and fichas titled "…vuelve a activarse"
-// as "…vuelve…" (redmotos/shoppingcart#840). The title goes whole up to
+// as "…vuelve…" (northwind/shoppingcart#840). The title goes whole up to
 // 200, which still fits a GitHub issue title (256).
 export const LIMITS = { titulo: 200, texto: 1200, paso: 300, pasos: 8, evidencia: 6, propuesta: 800 };
 

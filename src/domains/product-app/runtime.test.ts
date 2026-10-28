@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main' } }));
 vi.mock('@platform/agents/repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', productRepoPath: '/repo', worktreeBasePath: '/wt' }),
+  activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo', worktreeBasePath: '/wt' }),
 }));
 
 import { appEnv, appProjectName, rewriteComposeConfig } from './runtime.js';
@@ -50,8 +50,8 @@ describe('rewriteComposeConfig', () => {
 
 describe('appProjectName', () => {
   it('is stable per repo and app, and a valid compose project name', () => {
-    expect(appProjectName('backoffice')).toBe('ronin-app-redmotos-shoppingcart-backoffice');
-    expect(appProjectName('Back Office!')).toBe('ronin-app-redmotos-shoppingcart-back-office-');
+    expect(appProjectName('backoffice')).toBe('ronin-app-northwind-shoppingcart-backoffice');
+    expect(appProjectName('Back Office!')).toBe('ronin-app-northwind-shoppingcart-back-office-');
   });
 });
 

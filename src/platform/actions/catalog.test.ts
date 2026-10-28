@@ -78,7 +78,7 @@ describe('validateAction — implementing', () => {
   });
 
   // A slice PR of an issue with several slices: "Closes" would close the
-  // issue when the first one merges (#515 of bmedical).
+  // issue when the first one merges (#515 of contoso).
   it('opens a PR that closes no other issue than its own', async () => {
     const slice: RunScope = { ...scope, prNumber: undefined, pr: { base: 'main', draft: false }, allowed: ['pr.create'] };
     expect(await refusal(validateAction(slice, 'pr.create', { title: 'Slice 1', body: 'Parte de #9\n\n## Qué cambió' }))).toBe('aceptada');

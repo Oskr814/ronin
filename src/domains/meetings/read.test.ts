@@ -27,8 +27,8 @@ const { createMeeting, getMeeting, readNotes } = await import('./meetings.js');
 const { extractPasted } = await import('./extract.js');
 const { readMeeting } = await import('./read.js');
 
-const SC = 'redmotos/shoppingcart';
-const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' }, portal: { name: 'Red Motos', apps: {}, notifyTo: ['equipo@example.com'] } } as unknown as RepoEntry;
+const SC = 'northwind/shoppingcart';
+const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' }, portal: { name: 'Northwind', apps: {}, notifyTo: ['equipo@example.com'] } } as unknown as RepoEntry;
 const NOTES = [
   'Resumen',
   'Devoluciones: registrar las devoluciones de mayoristas desde el backoffice, con nota de crédito en Odoo.',
@@ -122,7 +122,7 @@ describe('readMeeting', () => {
     const one = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) });
     answer(ANSWER);
     await read(one.number);
-    await createMeeting({ repo: 'Bmedical/bmedical', by: 'a', notes: extractPasted(NOTES) });
+    await createMeeting({ repo: 'Contoso/contoso', by: 'a', notes: extractPasted(NOTES) });
     const two = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(`${NOTES}\n\nOtra cosa.`) });
     let pending: unknown;
     runAgentTask.mockImplementation(async (task: { contextPath: string; outputPath: string }) => {

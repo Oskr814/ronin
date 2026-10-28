@@ -2,7 +2,7 @@
 
 ## Contexto
 
-El pipeline de CI en `bmedical` corre únicamente para PRs cuyo `base` es `main`: su
+El pipeline de CI en `contoso` corre únicamente para PRs cuyo `base` es `main`: su
 workflow (`ci.yml`) usa trigger `on: pull_request` con filtro explícito `branches:
 [main]` — sin ese filtro, `pull_request` correría contra cualquier `base`. Con
 stacked PRs (`docs/superpowers/specs/2026-07-28-stacked-prs-design.md`), solo el PR del
@@ -49,7 +49,7 @@ En `processSlicePr` (`src/tick.ts`), reordenar el cuerpo de la función así:
 
 No cambia el comportamiento para el PR del fondo del stack en ningún caso. No cambia
 `ensureBottomUpToDate`, `blockOnAttemptLimit`, `stack.ts`, `github.ts`, ni el pipeline de
-`bmedical`.
+`contoso`.
 
 ## Testing
 
@@ -71,7 +71,7 @@ dependencias. Casos mínimos para `processSlicePr`:
 
 ## Fuera de alcance
 
-- Cambios al pipeline de CI de `bmedical` (descartado explícitamente por el usuario:
+- Cambios al pipeline de CI de `contoso` (descartado explícitamente por el usuario:
   este fix se resuelve enteramente del lado del supervisor).
 - Cualquier mecanismo para que un PR intermedio "herede" o simule el resultado de checks
   de un PR anterior en el stack — no es necesario, el chequeo de checks se difiere

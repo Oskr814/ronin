@@ -34,7 +34,7 @@ function repo(): { path: string; main: string; pr: string } {
   return { path, main, pr };
 }
 const on = <T>(path: string, fn: () => Promise<T>, knowledge: { code?: boolean } = { code: true }) =>
-  withActiveRepo({ productRepo: `redmotos/code-${path.slice(-6)}`, productRepoPath: path, worktreeBaseRef: 'main', knowledge }, fn);
+  withActiveRepo({ productRepo: `northwind/code-${path.slice(-6)}`, productRepoPath: path, worktreeBaseRef: 'main', knowledge }, fn);
 
 const zone = { name: 'Catálogos (API)', summary: 'CatalogueService arma los catálogos.', files: ['api/Services/CatalogueService.cs'], connects: ['GET /api/catalogue'] };
 

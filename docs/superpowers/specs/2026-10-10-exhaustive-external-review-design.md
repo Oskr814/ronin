@@ -9,7 +9,7 @@ la primera pasada postea un puñado de hallazgos, el autor corrige, el nuevo
 haber salido antes. Además, los comentarios son caros de evaluar: aceptar o
 descartar un hallazgo requiere leer prosa larga e investigar.
 
-### Evidencia (PRs #746, #751, #753, #760 de `redmotos/shoppingcart`)
+### Evidencia (PRs #746, #751, #753, #760 de `northwind/shoppingcart`)
 
 Rondas del bot con hallazgos: 7, 1, 5 y 6. De 35 hallazgos, 28 llegaron en la
 ronda 2 o posterior. Clasificados por la línea anclada (±3) contra el delta

@@ -15,7 +15,7 @@ const replyToComment = vi.fn();
 vi.mock('@platform/github/github.js', () => ({ postReview, resolveReviewThread, replyToComment }));
 
 vi.mock('@platform/agents/repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/wt' }),
+  activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/wt' }),
 }));
 
 const loadReviewCriteria = vi.fn();

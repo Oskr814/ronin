@@ -4,7 +4,7 @@
 // (see docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md,
 // "Validación antes de activar").
 //
-//   pnpm review:dry-run --repo redmotos/shoppingcart --pr 746 --sha 62b66af [--prev <sha>] [--threads] [--out logs/dry-run/746-62b66af.md]
+//   pnpm review:dry-run --repo northwind/shoppingcart --pr 746 --sha 62b66af [--prev <sha>] [--threads] [--out logs/dry-run/746-62b66af.md]
 //
 // --prev runs it in incremental mode against that earlier reviewed SHA.
 // Without --threads the review sees no thread history: on a past round, the

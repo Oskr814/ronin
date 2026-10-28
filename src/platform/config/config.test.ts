@@ -10,8 +10,8 @@ const { agentModelFor, agentEffortFor, defaultAgentModel, reviewWorkerModel } = 
 const { withActiveRepo } = await import('../agents/repo-context.js');
 
 const limitedAccount = {
-  productRepo: 'Bmedical/bmedical',
-  productRepoPath: '/tmp/bmedical',
+  productRepo: 'Contoso/contoso',
+  productRepoPath: '/tmp/contoso',
   agent: { model: 'sonnet', effort: 'medium', models: { 'external-review': 'opus' }, efforts: { 'fix-review': 'high' }, reviewWorkerModel: 'haiku' },
 };
 

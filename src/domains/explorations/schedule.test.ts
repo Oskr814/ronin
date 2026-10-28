@@ -5,7 +5,7 @@ let explore: string[] | undefined = ['backoffice', 'tienda'];
 let exploreNightlyOff: string[] | undefined;
 const busy = vi.fn();
 const launch = vi.fn();
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', explore, exploreNightlyOff }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', explore, exploreNightlyOff }) }));
 vi.mock('@platform/config/config.js', () => ({ config: { exploreNightWindow: '23:00-05:00', exploreFunctionsPerNight: 4, exploreTimezone: 'America/Tegucigalpa' } }));
 vi.mock('@platform/state/local-state.js', () => ({
   getNightlyExploration: async () => ({ ...state }),
@@ -97,7 +97,7 @@ describe('maybeLaunchNightlyExploration', () => {
     await maybeLaunchNightlyExploration(night);
     await maybeLaunchNightlyExploration(night);
     expect(launch.mock.calls.map(([r]) => r.appName)).toEqual(['backoffice', 'tienda']);
-    expect(launch.mock.calls[0][0]).toEqual({ repo: 'redmotos/shoppingcart', appName: 'backoffice', maxFunctions: 4, until: teg(13, 5, 0).toISOString() });
+    expect(launch.mock.calls[0][0]).toEqual({ repo: 'northwind/shoppingcart', appName: 'backoffice', maxFunctions: 4, until: teg(13, 5, 0).toISOString() });
   });
 
   it('skips the apps with the nightly exploration off', async () => {

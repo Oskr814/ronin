@@ -292,11 +292,11 @@ describe('issue.create (#458)', () => {
   const scope = (over: Partial<RunScope> = {}): RunScope => ({ prNumber: 42, threads: [], triggers: [{ id: 300, kind: 'review' }], newIssues: { max: 2, fromIssue: 40 }, allowed: ['issue.create'], ...over });
   const input = { title: 'Backoffice: roles', body: 'Contexto', assignRonin: false };
   const run = (s: RunScope, over: Partial<typeof input & { fromCommentId: number }> = {}) =>
-    withActiveRepo({ productRepo: 'redmotos/shoppingcart', productRepoPath: '/tmp' }, () => executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }));
+    withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () => executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }));
 
   it('opens it as ronin, saying which PR and comment it came from, into the Linear project of the PR’s issue', async () => {
     expect(await run(scope())).toEqual({ number: 77, url: 'https://github.com/o/r/issues/77' });
-    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/redmotos/shoppingcart/pull/42#discussion_r300).', [], []);
+    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).', [], []);
     expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 77, fromIssue: 40 });
   });
 

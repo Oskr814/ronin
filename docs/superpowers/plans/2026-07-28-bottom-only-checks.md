@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Stop `processSlicePr` (`src/tick.ts`) from evaluating CI checks (`checksPending`/`checksPassing`, `fix-e2e` escalation) on stacked PRs that aren't the bottom of the stack, since bmedical's pipeline only runs against PRs whose `base` is `main` and non-bottom PRs never have that base.
+**Goal:** Stop `processSlicePr` (`src/tick.ts`) from evaluating CI checks (`checksPending`/`checksPassing`, `fix-e2e` escalation) on stacked PRs that aren't the bottom of the stack, since contoso's pipeline only runs against PRs whose `base` is `main` and non-bottom PRs never have that base.
 
 **Architecture:** Single-function reorder inside `src/tick.ts`. No new modules, no changes to `stack.ts`, `github.ts`, or `config.ts`. `processSlicePr` becomes exported so a new `src/tick.test.ts` can unit-test it directly with mocked dependencies (the existing pattern in `mentions.test.ts`/`stack.test.ts`).
 
@@ -55,7 +55,7 @@ vi.mock('./config.js', () => ({
     sliceAttemptLimit: 3,
     rebaseRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
-    productRepo: 'bmedical/bmedical',
+    productRepo: 'contoso/contoso',
   },
 }));
 
@@ -205,7 +205,7 @@ Replace `src/tick.ts:224-278` (from the "Solo el fondo del stack..." comment thr
     return true;
   }
 
-  // bmedical's CI pipeline only runs against PRs targeting `main`; a
+  // contoso's CI pipeline only runs against PRs targeting `main`; a
   // non-bottom stacked PR's base is always another slice's branch, so it
   // never gets a statusCheckRollup at all. Evaluating checksPending for it
   // would escalate forever on a state that's actually just "waiting its
@@ -327,7 +327,7 @@ Expected: PASS, no type errors
 git add src/tick.ts src/tick.test.ts
 git commit -m "fix: only evaluate CI checks for the bottom-of-stack PR
 
-Non-bottom stacked PRs never target main, so bmedical's pipeline never
+Non-bottom stacked PRs never target main, so contoso's pipeline never
 runs on them and checksPending stayed true forever, falsely escalating
 via blockOnAttemptLimit after e2eRetryLimit ticks."
 ```

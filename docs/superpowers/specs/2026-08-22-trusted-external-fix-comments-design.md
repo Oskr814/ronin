@@ -66,7 +66,7 @@ genérica — y termina disparando el task `external-review`
 prompt nunca instruye a hacer commit ni push, porque ese pipeline existe para
 revisar código de origen no confiable (forks, contribuidores externos).
 
-Caso real: PR #599 en `redmotos/shoppingcart`, abierto por un colaborador del
+Caso real: PR #599 en `northwind/shoppingcart`, abierto por un colaborador del
 equipo (no un fork), recibió `/fix-comments` y el bot solo repitió los
 hallazgos en un comentario — nunca los aplicó, porque el flujo que sí aplica
 cambios (`fix-comments` en `agent-task.ts:174`) nunca corrió para ese PR.

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main', githubLogin: 'ronin-agent' } }));
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', worktreeBaseRef: 'origin/odoo-main' }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBaseRef: 'origin/odoo-main' }) }));
 const listOpenPrsByHeadPrefix = vi.hoisted(() => vi.fn());
 const listIssuesWithLabel = vi.hoisted(() => vi.fn());
 const createIssue = vi.hoisted(() => vi.fn());
@@ -128,7 +128,7 @@ describe('renderDigest', () => {
 
 describe('findingsAddedOverBase', () => {
   const dir = 'docs/exploration/backoffice';
-  it('leaves out findings an earlier, merged PR already brought, even when this branch updates them (redmotos/shoppingcart#810)', () => {
+  it('leaves out findings an earlier, merged PR already brought, even when this branch updates them (northwind/shoppingcart#810)', () => {
     const changed = [
       `${dir}/findings/F-0001-agregar-un-producto.md`,
       `${dir}/findings/F-0005-reconteo.md`,

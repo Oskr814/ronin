@@ -7,7 +7,7 @@ import type { PortalGrant } from './accounts.js';
 
 export interface PortalApp {
   repo: string;
-  // The repo's owner as the portal shows it ("Red Motos").
+  // The repo's owner as the portal shows it ("Northwind").
   org: string;
   app: string;
   name: string;

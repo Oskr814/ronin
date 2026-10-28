@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let base = '';
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', worktreeBasePath: base }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' } }));
 const gh = vi.hoisted(() => ({
   listFileReviewComments: vi.fn(),
@@ -216,7 +216,7 @@ describe('processExplorationPr — decisions from the tablero (#446)', () => {
     expect(await readFile(join(memoryDir(), 'knowledge.md'), 'utf8')).toContain('Lo resolvemos con otra ficha (F-0003, rechazada en #794)');
     expect(prMod.commitAndPush).toHaveBeenCalledTimes(1);
     expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002 y rechazar F-0003 del PR #794');
-    expect(decisions.markApplied).toHaveBeenCalledWith({}, 'redmotos/shoppingcart', 794, ['backoffice/F-0003', 'backoffice/F-0002']);
+    expect(decisions.markApplied).toHaveBeenCalledWith({}, 'northwind/shoppingcart', 794, ['backoffice/F-0003', 'backoffice/F-0002']);
     expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(801, expect.stringContaining('Lo resolvemos con otra ficha'));
     expect(gh.mergePullRequest).toHaveBeenCalledWith(794);
   });

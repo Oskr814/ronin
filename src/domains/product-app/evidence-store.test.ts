@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart' }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 
 import { EVIDENCE_BRANCH, evidenceUrl, publishEvidence } from './evidence-store.js';
 
@@ -49,7 +49,7 @@ describe('publishEvidence', () => {
 describe('evidenceUrl', () => {
   it('points at the commit, so the link never moves', () => {
     expect(evidenceUrl('abc123', 'backoffice/2026-10-12-7/F-0003/antes 1.png')).toBe(
-      'https://github.com/redmotos/shoppingcart/blob/abc123/backoffice/2026-10-12-7/F-0003/antes%201.png?raw=true',
+      'https://github.com/northwind/shoppingcart/blob/abc123/backoffice/2026-10-12-7/F-0003/antes%201.png?raw=true',
     );
   });
 });

@@ -11,7 +11,7 @@ vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) 
 const gh = {
   addIssueLabel: vi.fn(async () => {}),
   closeIssueNotPlanned: vi.fn(async (_n?: unknown, _c?: unknown) => true),
-  createIssue: vi.fn(async () => ({ number: 901, url: 'https://github.com/redmotos/shoppingcart/issues/901' })),
+  createIssue: vi.fn(async () => ({ number: 901, url: 'https://github.com/northwind/shoppingcart/issues/901' })),
   getIssueState: vi.fn(async (_n?: unknown) => ({ state: 'OPEN', stateReason: '' })),
   getPullRequestStatus: vi.fn(async () => ({ state: 'OPEN' })),
   listIssuesWithLabel: vi.fn(async () => [] as Array<{ number: number; body: string; state: string }>),
@@ -23,10 +23,10 @@ vi.mock('@platform/github/github-as-user.js', () => ({ approvePr: (...args: unkn
 const publishEvidence = vi.fn(async () => 'abc123');
 vi.mock('../product-app/index.js', () => ({
   publishEvidence: (...args: unknown[]) => publishEvidence(...(args as [])),
-  evidenceUrl: (sha: string, path: string) => `https://github.com/redmotos/shoppingcart/blob/${sha}/${path}?raw=true`,
+  evidenceUrl: (sha: string, path: string) => `https://github.com/northwind/shoppingcart/blob/${sha}/${path}?raw=true`,
 }));
 const team: { notifyTo?: string[] } = {};
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'redmotos/shoppingcart', productRepoPath: '/repo', portal: { name: 'Red Motos', apps: { backoffice: { name: 'Backoffice' } }, ...team } }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' } }, ...team } }) }));
 
 const { portalIssueBody, issueMarker, openPortalIssue } = await import('./issue.js');
 const { closedReply, DECLINED_REPLY, DEPLOY_READY_REPLY, DONE_REPLY, dropCloseNote, FIX_READY_REPLY, FIXED_REPLY, followPortalIssues, noteClosing, PR_READY_REPLY, RESOLVED_REPLY } = await import('./follow.js');
@@ -36,7 +36,7 @@ async function approvedRequest(over: Partial<PortalRequest> = {}): Promise<numbe
   const user = await createUser({ email: `mf${Math.random()}@x.com`, name: 'María Fernández', grants: [], createdBy: 'oskr814' });
   // Every group on (#461): what these tests check is what each email says.
   await setMailPrefs(user.id, { answer: true, updates: true });
-  const r = await createRequest({ userId: user.id, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'El total en negrita, @alguien', images: [{ ext: 'png', data: Buffer.from('x') }] });
+  const r = await createRequest({ userId: user.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'El total en negrita, @alguien', images: [{ ext: 'png', data: Buffer.from('x') }] });
   for (const file of ['p1-antes-1.png', 'p1-despues-1.png']) {
     await mkdir(dirname(requestImagePath(r.number, file)), { recursive: true });
     await writeFile(requestImagePath(r.number, file), file);
@@ -76,7 +76,7 @@ describe('portal issues', () => {
     // Befores (the prototype's and the person's) are named so the PR leaves them out.
     const published = (publishEvidence.mock.calls[0] as unknown as [string, Array<{ path: string }>])[1].map((f) => f.path.split('/').pop());
     expect(published).toEqual(['antes-1.png', 'despues-1.png', 'antes-2.png']);
-    expect((await getRequest(n))?.issue).toEqual({ number: 901, url: 'https://github.com/redmotos/shoppingcart/issues/901' });
+    expect((await getRequest(n))?.issue).toEqual({ number: 901, url: 'https://github.com/northwind/shoppingcart/issues/901' });
   });
 
   it('cancelled while its issue was being opened, closes the issue too', async () => {
@@ -241,7 +241,7 @@ describe('portal issues', () => {
     gh.listPrClosingIssues.mockResolvedValue({ 950: [901] });
     await followPortalIssues();
     expect(gh.addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
-    expect(approvePr).toHaveBeenCalledWith('gho_inventado', 'redmotos/shoppingcart', 950, expect.stringContaining(`P-${n}`));
+    expect(approvePr).toHaveBeenCalledWith('gho_inventado', 'northwind/shoppingcart', 950, expect.stringContaining(`P-${n}`));
     const r = (await getRequest(n))!;
     expect(r.devDecision).toEqual({ kind: 'deploy', by: 'ana-dev', at: '' });
     expect(r.events?.slice(0, 2)).toEqual([{ kind: 'pr', number: 950, at: expect.any(String) }, { kind: 'pr-approved', number: 950, by: 'ana-dev', ok: true, at: expect.any(String) }]);
@@ -293,7 +293,7 @@ describe('portal issues', () => {
     for (const part of ['Es para el equipo de desarrollo: La persona vio el prototipo y no lo aprobó', 'Lo que ronin le propuso: El total se ve en negrita.', 'Diff del último prototipo', 'ronin le avisa a la persona por correo']) expect(body).toContain(part);
     expect(body).not.toContain('Para implementarlo');
     expect(sendMail).toHaveBeenCalledOnce();
-    expect(sendMail.mock.calls[0]).toMatchObject([{ to: config.notifyTo, text: expect.stringContaining('Issue: https://github.com/redmotos/shoppingcart/issues/901') }, expect.any(String)]);
+    expect(sendMail.mock.calls[0]).toMatchObject([{ to: config.notifyTo, text: expect.stringContaining('Issue: https://github.com/northwind/shoppingcart/issues/901') }, expect.any(String)]);
     expect((await getRequest(n))?.issue?.number).toBe(901);
     expect((await getRequest(n))?.events?.map((e) => e.kind)).toEqual(['issue', 'mail']);
     expect((await getRequest(n))?.events?.[0]).toMatchObject({ number: 901, team: true });
@@ -331,8 +331,8 @@ describe('portal issues', () => {
   it('closed from the tablero with a reason, the person gets those same words, in the portal and by mail', async () => {
     const n = await approvedRequest({ pr: 950, issue: { number: 901, url: 'u' } });
     const other = await approvedRequest({ issue: { number: 902, url: 'u' } });
-    expect(await noteClosing('redmotos/shoppingcart', { issue: 901, pr: 950 }, 'Ya lo cubre el reporte de ventas.\n\nLo vemos en el próximo ciclo.', 'oskr814')).toBe(n);
-    expect(await noteClosing('redmotos/shoppingcart', { pr: 999 }, 'x', 'oskr814')).toBeNull();
+    expect(await noteClosing('northwind/shoppingcart', { issue: 901, pr: 950 }, 'Ya lo cubre el reporte de ventas.\n\nLo vemos en el próximo ciclo.', 'oskr814')).toBe(n);
+    expect(await noteClosing('northwind/shoppingcart', { pr: 999 }, 'x', 'oskr814')).toBeNull();
     expect(await noteClosing('acme/otro', { issue: 901 }, 'x', 'oskr814')).toBeNull();
     // Its PR closed, then its issue as not planned.
     gh.getPullRequestStatus.mockResolvedValue({ state: 'CLOSED' });
@@ -347,7 +347,7 @@ describe('portal issues', () => {
     expect(mail.text).toContain('Ya lo cubre el reporte de ventas.\n\nLo vemos en el próximo ciclo.');
     expect(mail.html).toContain('Lo vemos en el próximo ciclo.');
     // Without one, the usual words; a note taken back leaves nothing.
-    await noteClosing('redmotos/shoppingcart', { issue: 902 }, 'x', 'oskr814');
+    await noteClosing('northwind/shoppingcart', { issue: 902 }, 'x', 'oskr814');
     await dropCloseNote(other);
     expect((await getRequest(other))?.closeNote).toBeUndefined();
   });
@@ -387,7 +387,7 @@ describe('portal issues', () => {
   });
 
   it('leaves other repos and requests without an issue alone', async () => {
-    await approvedRequest({ repo: 'Bmedical/bmedical', issue: { number: 5, url: 'u' } });
+    await approvedRequest({ repo: 'Contoso/contoso', issue: { number: 5, url: 'u' } });
     await approvedRequest();
     await followPortalIssues();
     expect(gh.listPrClosingIssues).not.toHaveBeenCalled();

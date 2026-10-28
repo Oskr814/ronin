@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProject, currentCycle, linearIssuesFor, linearKey, resolveProject, teamPlanning, updateIssue } from './linear-api.js';
 
-const ENTRY = { productRepo: 'redmotos/shoppingcart', productRepoPath: '/tmp/x', linear: { apiKeyEnv: 'LINEAR_API_KEY_TEST' } };
-const PREFIX = 'https://github.com/redmotos/shoppingcart/issues/';
+const ENTRY = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/x', linear: { apiKeyEnv: 'LINEAR_API_KEY_TEST' } };
+const PREFIX = 'https://github.com/northwind/shoppingcart/issues/';
 
 const raw = (id: string, github: string | null, extra: Record<string, unknown> = {}) => ({
   identifier: id, title: `Issue ${id}`, url: `https://linear.app/red-motos/issue/${id}/slug`,

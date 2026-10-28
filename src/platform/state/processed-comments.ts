@@ -18,7 +18,7 @@ const MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 // server's 👀 lands seconds before any handler reads the state, so a start
 // taken from that first read came after the 👀 of the very comment it was
 // reading — which then counted as done and went unanswered (a /help on
-// redmotos/shoppingcart#849, 2026-10-16).
+// northwind/shoppingcart#849, 2026-10-16).
 export const ACK_EYES_SINCE = '2026-10-16T01:03:19.475Z';
 
 export interface TrackedComment {
