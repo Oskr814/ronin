@@ -107,7 +107,7 @@ describe('claudeHeadlessArgs', () => {
   });
 
   // A pending wakeup keeps `claude -p` alive after the agent is done
-  // (bmedical#517).
+  // (contoso#517).
   it('never lets an agent schedule work for later', () => {
     const args = claudeHeadlessArgs('do it', { pluginDir: '/plugin' });
     const at = args.indexOf('--disallowedTools');

@@ -23,8 +23,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the usage of the accounts', () => {
   it('keeps the last measurement of each account, and every one in its history', async () => {
     await recordRateLimit('/home/x/.claude-northwind', info(0.2), new Date('2026-10-16T01:00:00Z'));
     await recordRateLimit('/home/x/.claude-northwind', info(0.4), new Date('2026-10-16T02:00:00Z'));
-    await recordRateLimit('/home/x/.claude-bmedical', info(0.1), new Date('2026-10-16T02:00:00Z'));
-    expect((await listUsage()).map((u) => [u.account, u.fiveHour?.utilization])).toEqual([['bmedical', 0.1], ['northwind', 0.4]]);
+    await recordRateLimit('/home/x/.claude-contoso', info(0.1), new Date('2026-10-16T02:00:00Z'));
+    expect((await listUsage()).map((u) => [u.account, u.fiveHour?.utilization])).toEqual([['contoso', 0.1], ['northwind', 0.4]]);
     expect((await usageHistory('northwind')).map((m) => m.fiveHour?.utilization)).toEqual([0.2, 0.4]);
   });
 

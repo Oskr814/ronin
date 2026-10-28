@@ -23,7 +23,7 @@ idea, adaptada a dos diferencias reales con Ralph:
   feature. Ronin trocea en **PRs apilados** sobre múltiples issues, a veces
   en paralelo (`docs/superpowers/specs/2026-07-28-stacked-prs-design.md`),
   así que no hay un punto natural de reset por feature.
-- Claude Code ya carga `CLAUDE.md` automáticamente en cada sesión — bmedical
+- Claude Code ya carga `CLAUDE.md` automáticamente en cada sesión — contoso
   ya tiene uno. No hace falta un `AGENTS.md` paralelo; alcanza con una
   sección nueva ahí.
 
@@ -48,9 +48,9 @@ termine en un solo archivo gigante que degrade el contexto de cada sesión
   entero en cada sesión) crezca sin límite; el agente solo abre el archivo
   de tema puntual cuando algo en `INDEX.md` es relevante para su tarea
   actual, no todo el conocimiento acumulado de una.
-- **Puntero en el `CLAUDE.md` existente de bmedical, no un `AGENTS.md`
+- **Puntero en el `CLAUDE.md` existente de contoso, no un `AGENTS.md`
   nuevo** — evita dos archivos con propósito solapado cargándose en
-  paralelo; bmedical ya estandarizó en `CLAUDE.md`.
+  paralelo; contoso ya estandarizó en `CLAUDE.md`.
 - **Disciplina de escritura, no enforcement de código**: vara alta (solo
   algo no-obvio, mismo criterio que ya usa `CLAUDE.md` para comentarios de
   código), y upsert (actualizar el archivo de tema existente en vez de
@@ -75,7 +75,7 @@ termine en un solo archivo gigante que degrade el contexto de cada sesión
   `fix-e2e`/`fix-rebase`/`review-request`) que la tarea ya está haciendo —
   pasa por el mismo review humano que el resto del diff, sin gate nuevo.
 - **Bootstrap manual, fuera de este spec**: crear `docs/agent-notes/
-  INDEX.md` vacío y agregar la sección al `CLAUDE.md` de bmedical es un
+  INDEX.md` vacío y agregar la sección al `CLAUDE.md` de contoso es un
   paso manual único (misma categoría que el registro del GitHub App,
   `docs/DESIGN.md` §7) — no hay código de ronin que lo automatice, y por
   diseño la feature queda inerte (el agente simplemente no encuentra la
@@ -111,7 +111,7 @@ prompt: [
   `You are ValerIA, an autonomous agent working on tracking issue #${task.issueNumber} in ${repoUrl()}.`,
   `Implement this single slice: "${task.sliceTitle}".`,
   "Follow this repo's CLAUDE.md conventions, including its testing requirements.",
-  'If this slice touches user-facing behavior in apps/webapp, add or update a Playwright e2e spec under apps/webapp/e2e/ covering it, and run it (`pnpm --filter @bmedical/webapp exec playwright test`) until it passes — do not leave that for CI to catch. Leave the resulting output under apps/webapp/test-results/ as-is; do not move, copy, or commit it — the supervisor collects it separately.',
+  'If this slice touches user-facing behavior in apps/webapp, add or update a Playwright e2e spec under apps/webapp/e2e/ covering it, and run it (`pnpm --filter @contoso/webapp exec playwright test`) until it passes — do not leave that for CI to catch. Leave the resulting output under apps/webapp/test-results/ as-is; do not move, copy, or commit it — the supervisor collects it separately.',
   `When done: run the relevant tests, and make exactly one commit for this slice (squash any work-in-progress commits into one before pushing). Push this branch and open a PR (\`${prCommand}\`) describing the slice.`,
   'Scope: only touch files needed for this slice. Do not edit the tracking issue (body, labels, assignees, or anything else) — that is owned entirely by the supervisor, not by you.',
   AGENT_NOTES_REMINDER,
@@ -127,7 +127,7 @@ Documentado como paso de setup, análogo a `docs/DESIGN.md` §7:
 
 1. Crear `docs/agent-notes/INDEX.md` con un encabezado corto explicando el
    propósito del directorio y el formato de entrada (`- [Título](topic-slug.md) — gancho de una línea`).
-2. Agregar una sección al `CLAUDE.md` del repo destino (ej. bmedical)
+2. Agregar una sección al `CLAUDE.md` del repo destino (ej. contoso)
    apuntando a `docs/agent-notes/INDEX.md`, con las reglas de cuándo
    consultarlo, cuándo agregar una entrada (vara alta) y la disciplina de
    upsert.
@@ -187,6 +187,6 @@ propio worktree) ya está cubierto por comportamiento existente.
   curación) — se descartó a favor de vara alta + upsert + review humano.
 - Frontmatter o metadata estructurada en los archivos de tema — texto plano,
   misma convención que `docs/superpowers/specs/`.
-- Aplicar este mecanismo a repos productos que no sean bmedical — el
+- Aplicar este mecanismo a repos productos que no sean contoso — el
   bootstrap es por repo, pero el cambio de código en `agent-task.ts` no
   asume ningún repo en particular.

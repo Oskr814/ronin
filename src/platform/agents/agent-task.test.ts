@@ -56,7 +56,7 @@ function task(fields: Omit<AgentTask, 'prepare'>, prepared: Partial<PreparedTask
 
 beforeEach(() => {
   vi.clearAllMocks();
-  activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
+  activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   ensureWorktree.mockResolvedValue('/tmp/worktree');
   ensureExternalReviewWorktree.mockResolvedValue('/tmp/worktree');
   removeExternalReviewWorktree.mockResolvedValue(undefined);
@@ -271,7 +271,7 @@ describe('runAgentTask — run record', () => {
 
     const lines = await lastRecord();
     expect(lines[0]).toMatchObject({
-      type: 'run_start', repo: 'bmedical/bmedical', taskType: 'implement-slice', label: 'issue #228', issueNumber: 228,
+      type: 'run_start', repo: 'contoso/contoso', taskType: 'implement-slice', label: 'issue #228', issueNumber: 228,
       sliceIndex: 0, sliceTitle: 'Add foo', model: 'model-for-implement-slice', worktree: '/tmp/worktree',
     });
     expect(lines.at(-1)).toMatchObject({ type: 'run_end', outcome: 'ok' });
@@ -335,7 +335,7 @@ describe('runAgentTask — the API fallback (#421)', () => {
     const api = await readRecord(1);
     expect(api[0]).toMatchObject({ type: 'run_start', billing: 'api', model: 'sonnet', prNumber: 50 });
     expect(api.at(-1)).toMatchObject({ type: 'run_end', outcome: 'ok' });
-    expect(addApiSpend).toHaveBeenCalledWith('bmedical/bmedical', 1.75);
+    expect(addApiSpend).toHaveBeenCalledWith('contoso/contoso', 1.75);
   });
 
   it('starts over on the key when the session is gone', async () => {
@@ -359,7 +359,7 @@ describe('runAgentTask — the API fallback (#421)', () => {
     });
 
     await expect(runAgentTask(slice())).rejects.toBe(spent);
-    expect(addApiSpend).toHaveBeenCalledWith('bmedical/bmedical', 1.1);
+    expect(addApiSpend).toHaveBeenCalledWith('contoso/contoso', 1.1);
     expect((await readRecord(1)).at(-1)).toMatchObject({ type: 'run_end', outcome: 'usage_limit' });
   });
 

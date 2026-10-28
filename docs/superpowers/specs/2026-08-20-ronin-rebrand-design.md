@@ -13,7 +13,7 @@ Dentro:
 - Nombres de branch: `valeria/<issue>/slice-N`, `valeria/<issue>/plan` → `ronin/<issue>/...`.
 - Nombres de directorio de worktree: `valeria-<issue>-<rest>` → `ronin-<issue>-<rest>`.
 - `LOCAL_STATE_PATH` default: `.valeria-state.json` → `.ronin-state.json`.
-- `VALERIA_REPO` (env var) y `config.valeriaRepo` → `RONIN_REPO`/`config.roninRepo`, default `Oskr814/ronin` (confirmado — antes apuntaba a `Bmedical/ValerIA`, que no existe para este fork).
+- `VALERIA_REPO` (env var) y `config.valeriaRepo` → `RONIN_REPO`/`config.roninRepo`, default `Oskr814/ronin` (confirmado — antes apuntaba a `Contoso/ValerIA`, que no existe para este fork).
 - Checkout de evidencia: `valeria-evidence-checkout` → `ronin-evidence-checkout`.
 - Marker de comentario de evidencia: `<!-- valeria:e2e-evidence -->` → `<!-- ronin:e2e-evidence -->`.
 - `listAllOpenValeriaPrs` → `listAllOpenRoninPrs`.
@@ -52,7 +52,7 @@ Encaja con el tema del proyecto: un agente autónomo que no necesita que un huma
 | `src/config.ts` | `LABEL_MANAGED` | `'valeria'` | `'ronin'` |
 | `src/config.ts` | `LABEL_STATES` (valores) | `valeria:ready` etc. | `ronin:ready` etc. |
 | `src/config.ts` | `localStatePath` default | `.valeria-state.json` | `.ronin-state.json` |
-| `src/config.ts` | `valeriaRepo` → `roninRepo` | env `VALERIA_REPO`, default `Bmedical/ValerIA` | env `RONIN_REPO`, default `Oskr814/ronin` |
+| `src/config.ts` | `valeriaRepo` → `roninRepo` | env `VALERIA_REPO`, default `Contoso/ValerIA` | env `RONIN_REPO`, default `Oskr814/ronin` |
 | `src/claim.ts` | `RUNNER_PREFIX` | `'valeria:runner-'` | `'ronin:runner-'` |
 | `src/stack.ts` | `sliceBranch`/`planBranch` | `valeria/<issue>/...` | `ronin/<issue>/...` |
 | `src/stack.ts` | `SLICE_BRANCH_RE` | `/^valeria\/\d+\/slice-(\d+)$/` | `/^ronin\/\d+\/slice-(\d+)$/` |

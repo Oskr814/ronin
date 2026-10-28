@@ -54,7 +54,7 @@ export async function checkoutState(checkout: RunCheckout, scope: RunScope): Pro
 // Why a push was refused, in words for the agent. Only git's own `[rejected]`
 // is the lease (someone pushed meanwhile); a `[remote rejected]` is GitHub
 // saying no for its own reason, which goes to the agent as it came: on
-// Bmedical/bmedical#578 a change to .github/workflows/, refused for a token
+// Contoso/contoso#578 a change to .github/workflows/, refused for a token
 // without the `workflow` scope, read as "someone pushed" and blocked the issue
 // with nothing to answer.
 export function pushRefusal(stderr: string): string | null {

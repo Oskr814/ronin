@@ -24,7 +24,7 @@ beforeEach(() => {
   rmSync(config.settings.dataDir, { recursive: true, force: true });
   writeFileSync(config.reposConfigPath, JSON.stringify([
     { productRepo: SC, productRepoPath: '/sc', claudeConfigDir: '/c', extra: 'se queda', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' } }, notifyTo: ['ana@x.com', 'luis@x.com'] } },
-    { productRepo: 'Bmedical/bmedical', productRepoPath: '/bm' },
+    { productRepo: 'Contoso/contoso', productRepoPath: '/bm' },
   ]));
   process.env.LINEAR_API_KEY_NORTHWIND = 'lin_x';
   process.env.ANTHROPIC_API_KEY_NORTHWIND = 'sk-ant-x';

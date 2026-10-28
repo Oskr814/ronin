@@ -177,7 +177,7 @@ export async function resetAttemptCount(number: number, current: number): Promis
 
 // A failure of `gh` that a later retry fixes on its own: GitHub answering
 // 5xx, 429 or 499, or the network between here and GitHub. Never a reason
-// to block on a human — Bmedical/bmedical#350 was blocked by one
+// to block on a human — Contoso/contoso#350 was blocked by one
 // `HTTP 500: 500 Internal Server Error (https://api.github.com/graphql)`.
 const TRANSIENT_GH_RE = /HTTP (5\d\d|429|499)\b|secondary rate limit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|i\/o timeout|TLS handshake timeout|connection reset|unexpected EOF|could not resolve host|Bad Gateway|Service Unavailable|Gateway Timeout/i;
 
@@ -350,7 +350,7 @@ function checkOutcome(c: RollupEntry): CheckOutcome {
 // ronin/fix-comments, ronin/thread-reply — tick.ts's setReviewStatus) are
 // left out: they report ronin's work on the PR, not the code. Read as CI, a
 // StatusContext (no `conclusion`) used to keep checksPending true forever
-// once ronin had reviewed a slice PR (Bmedical/bmedical#401,
+// once ronin had reviewed a slice PR (Contoso/contoso#401,
 // northwind/shoppingcart#849), and a ronin/* "error" would have sent
 // fix-e2e after a CI failure that doesn't exist.
 export function checksStatus(rollup: RollupEntry[]): { checksPassing: boolean; checksPending: boolean } {
@@ -1102,7 +1102,7 @@ export async function mergePullRequest(prNumber: number): Promise<void> {
   if (status.reviewDecision !== 'APPROVED') {
     throw new Error(`Refusing to merge PR #${prNumber}: reviewDecision is "${status.reviewDecision}", not APPROVED`);
   }
-  // --squash fails outright on bmedical — squash merges are disabled at the
+  // --squash fails outright on contoso — squash merges are disabled at the
   // repo settings level (found live: `gh pr merge --squash` errors with
   // "Squash merges are not allowed on this repository"). --merge is what's
   // actually enabled there (along with --rebase); hardcoded rather than
@@ -1244,7 +1244,7 @@ export async function setPrState(prNumber: number, next: SpecStatus): Promise<vo
 }
 
 // A spec PR can include more than one .md file under config.specDir — e.g.
-// bmedical's own convention pairs a specs/<name>-design.md with one or more
+// contoso's own convention pairs a specs/<name>-design.md with one or more
 // plans/<name>.md. All of them are relevant context for slicing, not just
 // whichever happens to sort first — found live against a real PR that had
 // exactly this shape (a design doc + two plan docs).

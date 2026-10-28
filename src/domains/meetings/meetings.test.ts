@@ -8,7 +8,7 @@ import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 
 const SC = 'northwind/shoppingcart';
-const BM = 'Bmedical/bmedical';
+const BM = 'Contoso/contoso';
 const NOTES = 'Exportar pedidos: el equipo de bodega pidió bajar a Excel la lista de pedidos con los filtros puestos.';
 const NOW = new Date('2026-10-17T20:00:00Z');
 

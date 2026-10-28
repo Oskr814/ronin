@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Two repos; the session below sees only shoppingcart (#106). Every
-// endpoint must keep bmedical out: in lists, it isn't there; asked by
+// endpoint must keep contoso out: in lists, it isn't there; asked by
 // name, it doesn't exist.
 const SC = 'northwind/shoppingcart';
-const BM = 'Bmedical/bmedical';
+const BM = 'Contoso/contoso';
 vi.mock('@platform/config/repos.js', () => ({
   loadRepos: async () => [
     { productRepo: SC, productRepoPath: '/tmp/sc', claudeConfigDir: '/home/x/.claude-northwind' },
-    { productRepo: BM, productRepoPath: '/tmp/bm', claudeConfigDir: '/home/x/.claude-bmedical' },
+    { productRepo: BM, productRepoPath: '/tmp/bm', claudeConfigDir: '/home/x/.claude-contoso' },
   ],
 }));
 vi.mock('@domains/items/github.js', () => ({
@@ -41,7 +41,7 @@ vi.mock('@domains/runs/data.js', async (importOriginal) => ({
   runPath: (runId: string) => join(dir, `${runId}.jsonl`),
 }));
 
-vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()), listUsage: async () => [{ account: 'northwind' }, { account: 'bmedical' }] }));
+vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()), listUsage: async () => [{ account: 'northwind' }, { account: 'contoso' }] }));
 
 const launchMeetingWorker = vi.fn(async (_n: number) => {});
 vi.mock('@domains/meetings/launch.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@domains/meetings/launch.js')>()), launchMeetingWorker: (n: number) => launchMeetingWorker(n) }));
@@ -160,7 +160,7 @@ describe('a session that sees only some repos', () => {
     // The same notes again: which meeting has them.
     expect(await call('/api/meetings', 'POST', { repo: SC, text: `  ${notes}\n` })).toEqual({ status: 409, body: { error: `Esas notas ya se subieron: R-${up.body.number}.`, number: up.body.number } });
     const { createMeeting, extractPasted } = await import('@domains/meetings/index.js');
-    const bm = await createMeeting({ repo: BM, by: 'otra', notes: extractPasted(`De Bmedical. ${notes}`) });
+    const bm = await createMeeting({ repo: BM, by: 'otra', notes: extractPasted(`De Contoso. ${notes}`) });
     expect((await call('/api/meetings')).body.meetings.map((m: { number: number }) => m.number)).toEqual([up.body.number]);
     expect((await call('/api/snapshot')).body.reunionesPorRevisar).toBe(0);
     expect((await call(`/api/meetings/${up.body.number}`)).body).toMatchObject({ text: notes, original: false, events: [{ kind: 'uploaded', by: 'valeria' }] });

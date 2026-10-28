@@ -22,7 +22,7 @@ const INFO = {
 describe('accountName', () => {
   it('names the account after its config dir', () => {
     expect(accountName('/home/link/.claude-northwind')).toBe('northwind');
-    expect(accountName('/home/link/.claude-bmedical/')).toBe('bmedical');
+    expect(accountName('/home/link/.claude-contoso/')).toBe('contoso');
   });
 
   it("is 'default' for Claude Code's own config", () => {

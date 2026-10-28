@@ -22,7 +22,7 @@ vi.mock('../config/config.js', () => ({
 }));
 
 vi.mock('../agents/repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
+  activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
 }));
 
 const { attemptCountFromLabels, isTransientGhError, isExternalReviewable, lastMarkedReviewSha, threadOf, changesRequestedOn, checksStatus, reviewerDecisions, reviewBodyComments, rawReviewOf, specPrsToStart } = await import('./github.js');
@@ -139,7 +139,7 @@ describe('threadOf', () => {
 
 describe('isTransientGhError', () => {
   it('recognizes GitHub or the network failing for a moment', () => {
-    expect(isTransientGhError(new Error('Command failed: gh issue view 350 --json body --repo Bmedical/bmedical\nHTTP 500: 500 Internal Server Error (https://api.github.com/graphql)'))).toBe(true);
+    expect(isTransientGhError(new Error('Command failed: gh issue view 350 --json body --repo Contoso/contoso\nHTTP 500: 500 Internal Server Error (https://api.github.com/graphql)'))).toBe(true);
     expect(isTransientGhError(new Error('Command failed: gh pr list\nHTTP 502: Bad Gateway'))).toBe(true);
     expect(isTransientGhError(new Error('Command failed: gh api repos/x\nPost "https://api.github.com/graphql": read tcp: connection reset by peer'))).toBe(true);
   });
@@ -185,7 +185,7 @@ describe('checksStatus', () => {
     expect(checksStatus([run('SUCCESS'), status('vercel', 'ERROR')])).toEqual({ checksPassing: false, checksPending: false });
   });
 
-  it("ignores ronin's own statuses: a slice PR it reviewed is still green (Bmedical/bmedical#401)", () => {
+  it("ignores ronin's own statuses: a slice PR it reviewed is still green (Contoso/contoso#401)", () => {
     expect(checksStatus([run('SUCCESS'), run('SUCCESS'), status('ronin/review', 'SUCCESS')]))
       .toEqual({ checksPassing: true, checksPending: false });
     expect(checksStatus([run('SUCCESS'), status('ronin/fix-comments', 'ERROR')]))

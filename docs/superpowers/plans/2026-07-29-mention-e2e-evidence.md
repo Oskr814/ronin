@@ -40,7 +40,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('./config.js', () => ({
   config: {
-    valeriaRepo: 'Bmedical/ValerIA',
+    valeriaRepo: 'Contoso/ValerIA',
     githubAppSlug: 'valeria',
     githubAppId: '12345',
     playwrightTestResultsDir: 'apps/webapp/test-results',
@@ -162,7 +162,7 @@ vi.mock('./config.js', () => ({
   config: {
     playwrightTestResultsDir: 'apps/webapp/test-results',
     worktreeBaseRef: 'origin/main',
-    productRepo: 'bmedical/bmedical',
+    productRepo: 'contoso/contoso',
   },
 }));
 
@@ -219,7 +219,7 @@ describe('runAgentTask — review-request', () => {
     await runAgentTask(task);
 
     const prompt = runClaudeHeadless.mock.calls[0][1] as string;
-    expect(prompt).toContain('pnpm --filter @bmedical/webapp exec playwright test');
+    expect(prompt).toContain('pnpm --filter @contoso/webapp exec playwright test');
     expect(prompt).toContain('do not run the e2e suite');
   });
 });
@@ -251,7 +251,7 @@ import { ensureWorktree, remoteBranchExists } from './worktree.js';
 En el prompt de `review-request` (dentro del array `.join('\n')`, después de la línea que empieza con `'If the request is concrete and actionable...'` y antes de la línea `` `Reply directly to each mention above...` ``), agregar:
 
 ```ts
-'If (and only if) the request explicitly asks you to run the e2e suite or leave e2e evidence, run it now (`pnpm --filter @bmedical/webapp exec playwright test`) and report pass/fail in your reply — do not move, copy, commit, or delete anything under apps/webapp/test-results/, the supervisor collects it separately right after this task finishes. For any other kind of request, do not run the e2e suite.',
+'If (and only if) the request explicitly asks you to run the e2e suite or leave e2e evidence, run it now (`pnpm --filter @contoso/webapp exec playwright test`) and report pass/fail in your reply — do not move, copy, commit, or delete anything under apps/webapp/test-results/, the supervisor collects it separately right after this task finishes. For any other kind of request, do not run the e2e suite.',
 ```
 
 En `runAgentTask` (línea 152-166), limpiar `test-results/` antes de invocar `runClaudeHeadless`, solo para `review-request`:

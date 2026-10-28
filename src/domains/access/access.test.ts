@@ -4,7 +4,7 @@ import { GithubUserError } from '@platform/github/github-as-user.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
-const ENTRIES = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/a' }, { productRepo: 'Bmedical/bmedical', productRepoPath: '/b' }];
+const ENTRIES = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/a' }, { productRepo: 'Contoso/contoso', productRepoPath: '/b' }];
 const VALERIA = { login: 'valeria', token: 'gho_v' };
 
 beforeEach(() => resetAccessCache());
@@ -25,7 +25,7 @@ describe('sessionAccess', () => {
     const lookup = vi.fn();
     const access = await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], Date.now(), lookup);
     expect(access.admin).toBe(true);
-    expect(access.repos.map((r) => r.repo)).toEqual(['northwind/shoppingcart', 'Bmedical/bmedical']);
+    expect(access.repos.map((r) => r.repo)).toEqual(['northwind/shoppingcart', 'Contoso/contoso']);
     expect(lookup).not.toHaveBeenCalled();
   });
 
@@ -33,9 +33,9 @@ describe('sessionAccess', () => {
     const lookup = vi.fn(async (_t: string, repo: string): Promise<Permission | null> => (repo === 'northwind/shoppingcart' ? 'triage' : 'pull'));
     const access = await sessionAccess(VALERIA, ENTRIES, ['oskr814'], Date.now(), lookup);
     expect(access).toEqual({ admin: false, repos: [{ repo: 'northwind/shoppingcart', permission: 'triage' }] });
-    expect(lookup).toHaveBeenCalledWith('gho_v', 'Bmedical/bmedical');
+    expect(lookup).toHaveBeenCalledWith('gho_v', 'Contoso/contoso');
     expect(sees(access, 'northwind/shoppingcart')).toBe(true);
-    expect(sees(access, 'Bmedical/bmedical')).toBe(false);
+    expect(sees(access, 'Contoso/contoso')).toBe(false);
   });
 
   it('asks again once the cache is old, and serves the last answer meanwhile', async () => {

@@ -394,7 +394,7 @@ async function startRunActions(scope: NonNullable<PreparedTask['actions']>, chec
 // the log, with what was refused.
 // A run that stops to ask (needs-info) blocks its issue, and the person is
 // told the questions are there. One that never wrote on the issue left
-// nothing to answer — Bmedical/bmedical#578 stopped on a refused push — so
+// nothing to answer — Contoso/contoso#578 stopped on a refused push — so
 // what it reported goes there instead, as the comment to read.
 export function needsInfoWithoutQuestions(calls: readonly ActionCall[], report: { status?: string; summary: string } | null): string | null {
   if (report?.status !== 'needs-info') return null;

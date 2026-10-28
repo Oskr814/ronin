@@ -17,7 +17,7 @@
 - The `plan` case does **not** get the reminder — it never touches code, so there's nothing non-obvious to record yet.
 - Do not touch `src/worktree.ts` — it has an unrelated, pre-existing uncommitted change from other in-progress work. Do not stage, commit, or revert it.
 - No new files, no new modules, no changes to `tick.ts`/`github.ts`/`claim.ts`/`stack.ts`. This plan touches exactly two files: `src/agent-task.ts` and `src/agent-task.test.ts`.
-- Bootstrapping `docs/agent-notes/INDEX.md` and the `CLAUDE.md` section in `bmedical` is explicitly out of scope (manual step, per the spec's "Fuera de alcance").
+- Bootstrapping `docs/agent-notes/INDEX.md` and the `CLAUDE.md` section in `contoso` is explicitly out of scope (manual step, per the spec's "Fuera de alcance").
 
 ---
 
@@ -100,9 +100,9 @@ describe('runAgentTask — agent-notes reminder', () => {
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `cd /home/link/Bmedical/ValerIA && pnpm test -- src/agent-task.test.ts`
+Run: `cd /home/link/Contoso/ValerIA && pnpm test -- src/agent-task.test.ts`
 
-(Ronin's `test` script is plain `vitest run` at the repo root — no workspace filter needed here, unlike bmedical.)
+(Ronin's `test` script is plain `vitest run` at the repo root — no workspace filter needed here, unlike contoso.)
 
 Expected: FAIL — `AGENT_NOTES_REMINDER` imports as `undefined` (it doesn't exist yet in `agent-task.ts`), so every `toContain(undefined)` assertion throws/fails, including the seven new tests.
 
@@ -199,7 +199,7 @@ new (only the array gains one line before `.join`):
         branch: pr.headRefName,
         prompt: [
           `You are ValerIA. CI/e2e checks (Playwright) are failing on PR #${task.prNumber} (tracking issue #${task.issueNumber}).`,
-          'Investigate the cause, fix it, and confirm the affected e2e spec(s) pass by re-running them (`pnpm --filter @bmedical/webapp exec playwright test`), then amend the existing commit (`git commit --amend`) — never create a new commit — and force-push (`git push --force-with-lease`) to this same branch.',
+          'Investigate the cause, fix it, and confirm the affected e2e spec(s) pass by re-running them (`pnpm --filter @contoso/webapp exec playwright test`), then amend the existing commit (`git commit --amend`) — never create a new commit — and force-push (`git push --force-with-lease`) to this same branch.',
           'Leave the resulting output under apps/webapp/test-results/ as-is; do not move, copy, or commit it — the supervisor collects it separately.',
           'Do not edit the tracking issue or change any labels, on either the issue or this PR — that is owned entirely by the supervisor, not by you.',
         ].join('\n'),
@@ -214,7 +214,7 @@ new:
         branch: pr.headRefName,
         prompt: [
           `You are ValerIA. CI/e2e checks (Playwright) are failing on PR #${task.prNumber} (tracking issue #${task.issueNumber}).`,
-          'Investigate the cause, fix it, and confirm the affected e2e spec(s) pass by re-running them (`pnpm --filter @bmedical/webapp exec playwright test`), then amend the existing commit (`git commit --amend`) — never create a new commit — and force-push (`git push --force-with-lease`) to this same branch.',
+          'Investigate the cause, fix it, and confirm the affected e2e spec(s) pass by re-running them (`pnpm --filter @contoso/webapp exec playwright test`), then amend the existing commit (`git commit --amend`) — never create a new commit — and force-push (`git push --force-with-lease`) to this same branch.',
           'Leave the resulting output under apps/webapp/test-results/ as-is; do not move, copy, or commit it — the supervisor collects it separately.',
           'Do not edit the tracking issue or change any labels, on either the issue or this PR — that is owned entirely by the supervisor, not by you.',
           AGENT_NOTES_REMINDER,
@@ -281,18 +281,18 @@ new:
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `cd /home/link/Bmedical/ValerIA && pnpm test -- src/agent-task.test.ts`
+Run: `cd /home/link/Contoso/ValerIA && pnpm test -- src/agent-task.test.ts`
 Expected: PASS — all pre-existing tests plus the seven new ones in `runAgentTask — agent-notes reminder`.
 
 - [ ] **Step 5: Type-check**
 
-Run: `cd /home/link/Bmedical/ValerIA && pnpm typecheck`
+Run: `cd /home/link/Contoso/ValerIA && pnpm typecheck`
 Expected: no errors. (`AGENT_NOTES_REMINDER` is a plain exported `string`, no type surface beyond that.)
 
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /home/link/Bmedical/ValerIA
+cd /home/link/Contoso/ValerIA
 git add src/agent-task.ts src/agent-task.test.ts
 git commit -m "$(cat <<'EOF'
 feat: remind the agent to record non-obvious learnings in agent-notes
@@ -311,6 +311,6 @@ This is the only task — do not push or open a PR as part of this plan; that's 
 
 ## Self-Review Notes
 
-- **Spec coverage:** The spec's only code-level requirement (§"Diseño" → `src/agent-task.ts`) is fully covered by Task 1. The bootstrap step (`docs/agent-notes/INDEX.md` + bmedical `CLAUDE.md` section) is explicitly out of scope per the spec's own "Fuera de alcance" section — no task needed for it here.
+- **Spec coverage:** The spec's only code-level requirement (§"Diseño" → `src/agent-task.ts`) is fully covered by Task 1. The bootstrap step (`docs/agent-notes/INDEX.md` + contoso `CLAUDE.md` section) is explicitly out of scope per the spec's own "Fuera de alcance" section — no task needed for it here.
 - **Placeholder scan:** No TBDs; every step has literal code, not a description of code.
 - **Type consistency:** `AGENT_NOTES_REMINDER` is referenced with the exact same name in the test import, the six wiring edits, and the export declaration.

@@ -16,7 +16,7 @@ const ctx: PortalAdminContext = {
   send,
   entries: [
     { productRepo: 'northwind/shoppingcart', productRepoPath: '/x', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' } } } },
-    { productRepo: 'Bmedical/bmedical', productRepoPath: '/y', portal: { name: 'Bmedical', apps: { webapp: { name: 'Webapp' } } } },
+    { productRepo: 'Contoso/contoso', productRepoPath: '/y', portal: { name: 'Contoso', apps: { webapp: { name: 'Webapp' } } } },
   ],
 };
 const grant = { repo: 'northwind/shoppingcart', app: 'backoffice' };
@@ -53,8 +53,8 @@ describe('portal admin', () => {
 
   it('edits and disables an account, and sends a new link: an invitation until it has a password', async () => {
     const { user } = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [] });
-    const edited = await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { name: 'María F.', grants: [grant, { repo: 'Bmedical/bmedical', app: 'webapp' }], dailyLimit: null });
-    expect(edited.user).toMatchObject({ name: 'María F.', grants: [grant, { repo: 'Bmedical/bmedical', app: 'webapp' }] });
+    const edited = await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { name: 'María F.', grants: [grant, { repo: 'Contoso/contoso', app: 'webapp' }], dailyLimit: null });
+    expect(edited.user).toMatchObject({ name: 'María F.', grants: [grant, { repo: 'Contoso/contoso', app: 'webapp' }] });
 
     send.mockClear();
     await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}/link`, {});
@@ -69,7 +69,7 @@ describe('portal admin', () => {
   it('lists the apps that can be granted and the accounts, never a hash', async () => {
     await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [grant] });
     const view = await portalAdminView(ctx);
-    expect(view.apps.map((a) => `${a.org} · ${a.name}`)).toEqual(['Northwind · Backoffice', 'Bmedical · Webapp']);
+    expect(view.apps.map((a) => `${a.org} · ${a.name}`)).toEqual(['Northwind · Backoffice', 'Contoso · Webapp']);
     expect(JSON.stringify(view)).not.toMatch(/tokenHash|passwordHash/);
   });
 

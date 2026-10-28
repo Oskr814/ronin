@@ -122,7 +122,7 @@ describe('readMeeting', () => {
     const one = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) });
     answer(ANSWER);
     await read(one.number);
-    await createMeeting({ repo: 'Bmedical/bmedical', by: 'a', notes: extractPasted(NOTES) });
+    await createMeeting({ repo: 'Contoso/contoso', by: 'a', notes: extractPasted(NOTES) });
     const two = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(`${NOTES}\n\nOtra cosa.`) });
     let pending: unknown;
     runAgentTask.mockImplementation(async (task: { contextPath: string; outputPath: string }) => {

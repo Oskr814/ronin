@@ -19,7 +19,7 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const PORTAL = { url: 'https://ronin-agent.example.com', sessionSecret: 'p'.repeat(40), sessionDays: 30, dailyLimit: 2, priorityDailyLimit: 1 };
 const entries = [
   { productRepo: 'northwind/shoppingcart', productRepoPath: '/x', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos' }, tienda: { name: 'Tienda' } } } },
-  { productRepo: 'Bmedical/bmedical', productRepoPath: '/y' },
+  { productRepo: 'Contoso/contoso', productRepoPath: '/y' },
 ];
 const send = vi.fn(async () => {});
 

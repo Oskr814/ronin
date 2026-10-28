@@ -21,12 +21,12 @@ function behaves(name: string, setup: () => Promise<void>) {
         file.values['explore.timezone'] = 'America/Tegucigalpa';
         file.values['preview.prepareData'] = false;
         file.tasks = { 'fix-issue': { model: 'sonnet' }, 'spike': { effort: 'low' } };
-        file.accounts = { bmedical: { plan: 'pro' } };
+        file.accounts = { contoso: { plan: 'pro' } };
       });
       expect(await readSettings(dir)).toEqual({
         values: { 'portal.dailyLimit': 7, 'explore.timezone': 'America/Tegucigalpa', 'preview.prepareData': false },
         tasks: { 'fix-issue': { model: 'sonnet' }, 'spike': { effort: 'low' } },
-        accounts: { bmedical: { plan: 'pro' } },
+        accounts: { contoso: { plan: 'pro' } },
       });
       await updateSettings(dir, 'persona', (file) => {
         delete file.values['portal.dailyLimit'];

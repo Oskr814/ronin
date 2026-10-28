@@ -39,7 +39,7 @@ describe('recipientsFor', () => {
     people({ ana: { email: 'ana@x.com', notify: { [SC]: ['bloqueo'] } }, luis: { email: 'luis@x.com', notify: { [SC]: ['pedido-equipo', 'bloqueo'] } } });
     expect(await recipientsFor(SC, entry, 'pedido-equipo')).toBe('luis@x.com, externo@x.com');
     expect(await recipientsFor(SC, entry, 'bloqueo')).toBe('ana@x.com, luis@x.com, jefa@x.com');
-    expect(await recipientsFor('Bmedical/bmedical', undefined, 'pedido-equipo')).toBe('jefa@x.com');
+    expect(await recipientsFor('Contoso/contoso', undefined, 'pedido-equipo')).toBe('jefa@x.com');
   });
 
   it('falls back to NOTIFY_TO when nobody gets it', async () => {

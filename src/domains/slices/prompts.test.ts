@@ -64,7 +64,7 @@ const buildTask = (task: Parameters<typeof sliceTask>[0]) => sliceTask(task).pre
 beforeEach(() => {
   loadReviewCriteria.mockResolvedValue({ text: '# Criterio\n## No marcar\n- sin constantes en migraciones', blobHash: 'h' });
   vi.clearAllMocks();
-  activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
+  activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   ensureWorktree.mockResolvedValue('/tmp/worktree');
   ensureExternalReviewWorktree.mockResolvedValue('/tmp/worktree');
   removeExternalReviewWorktree.mockResolvedValue(undefined);
@@ -78,7 +78,7 @@ beforeEach(() => {
 
 describe('sliceTask — implementing with the skill (#257)', () => {
   it("builds slice 0 on the active repo's own worktreeBaseRef, and opens its PR there", async () => {
-    activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/odoo-main' });
+    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/odoo-main' });
     const task = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
 
     expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/odoo-main' });
@@ -103,7 +103,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
   });
 
   it('lets fix-issue ask on its issue, closes it from the PR and asks for a status', async () => {
-    activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/odoo-main' });
+    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/odoo-main' });
     const task = await buildTask({ type: 'fix-issue', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Fix foo' });
 
     expect(task.actions).toMatchObject({

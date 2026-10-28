@@ -18,7 +18,7 @@ const { addApiSpend } = await import('@platform/claude/api-fallback.js');
 const ENTRIES = [
   { productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' },
   { productRepo: 'northwind/backoffice', productRepoPath: '/bo', claudeConfigDir: '/home/x/.claude-northwind' },
-  { productRepo: 'Bmedical/bmedical', productRepoPath: '/bm', claudeConfigDir: '/home/x/.claude-bmedical' },
+  { productRepo: 'Contoso/contoso', productRepoPath: '/bm', claudeConfigDir: '/home/x/.claude-contoso' },
 ];
 const set = (account: string, body: Record<string, unknown>) => setAccountPlan('jefa', account, body, ENTRIES);
 const plan = async (account: string) => (await accountsView(ENTRIES)).cuentas.find((c) => c.account === account)!.plan;
@@ -36,7 +36,7 @@ describe('accountsView', () => {
       { account: 'vieja', claudeConfigDir: '/home/x/.claude-vieja', measuredAt: '2026-10-01T10:00:00Z' },
     ];
     const { cuentas, plans } = await accountsView(ENTRIES);
-    expect(cuentas.map((c) => [c.account, c.repos])).toEqual([['bmedical', ['Bmedical/bmedical']], ['northwind', ['northwind/shoppingcart', 'northwind/backoffice']], ['vieja', []]]);
+    expect(cuentas.map((c) => [c.account, c.repos])).toEqual([['contoso', ['Contoso/contoso']], ['northwind', ['northwind/shoppingcart', 'northwind/backoffice']], ['vieja', []]]);
     expect(cuentas[1]).toMatchObject({ claudeConfigDir: '/home/x/.claude-northwind', plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' }, usage: { sevenDay: { utilization: 0.4 } } });
     expect(cuentas[0].usage).toBeNull();
     expect(plans.map((p) => p.name)).toEqual(['Pro', 'Max 5×', 'Max 20×', 'Team', 'Enterprise', 'Otro']);
@@ -49,12 +49,12 @@ describe('accountsView', () => {
 
 describe('setAccountPlan', () => {
   it('saves a plan with its list price, and records the change', async () => {
-    await set('bmedical', { plan: 'pro' });
-    expect(await plan('bmedical')).toEqual({ plan: 'pro', name: 'Pro', priceUsd: 20, source: 'tablero' });
-    expect(saved().accounts).toEqual({ bmedical: { plan: 'pro' } });
+    await set('contoso', { plan: 'pro' });
+    expect(await plan('contoso')).toEqual({ plan: 'pro', name: 'Pro', priceUsd: 20, source: 'tablero' });
+    expect(saved().accounts).toEqual({ contoso: { plan: 'pro' } });
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
-      'Cuentas de Claude · bmedical · precio al mes: $100 → $20',
-      'Cuentas de Claude · bmedical · plan: Max 5× (por defecto) → Pro',
+      'Cuentas de Claude · contoso · precio al mes: $100 → $20',
+      'Cuentas de Claude · contoso · plan: Max 5× (por defecto) → Pro',
     ]);
   });
 
@@ -78,22 +78,22 @@ describe('setAccountPlan', () => {
   it('doesn\'t touch the other settings in the file', async () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } } }));
-    await set('bmedical', { plan: 'pro' });
-    expect(saved()).toEqual({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } }, accounts: { bmedical: { plan: 'pro' } } });
+    await set('contoso', { plan: 'pro' });
+    expect(saved()).toEqual({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } }, accounts: { contoso: { plan: 'pro' } } });
   });
 
   it('refuses an unknown account, plan or price, and saves nothing', async () => {
     await expect(set('otra', { plan: 'pro' })).rejects.toMatchObject({ status: 404 });
-    await expect(set('bmedical', { plan: 'gratis' })).rejects.toThrow(/Pro, Max 5×/);
-    await expect(set('bmedical', { priceUsd: -1 })).rejects.toThrow(/entre 0/);
-    await expect(set('bmedical', { priceUsd: '20' })).rejects.toThrow(/entre 0/);
-    await expect(set('bmedical', {})).rejects.toThrow(/Falta/);
+    await expect(set('contoso', { plan: 'gratis' })).rejects.toThrow(/Pro, Max 5×/);
+    await expect(set('contoso', { priceUsd: -1 })).rejects.toThrow(/entre 0/);
+    await expect(set('contoso', { priceUsd: '20' })).rejects.toThrow(/entre 0/);
+    await expect(set('contoso', {})).rejects.toThrow(/Falta/);
     expect(await readSettingsLog()).toEqual([]);
   });
 
   it('records nothing when nothing changed', async () => {
-    await set('bmedical', { plan: 'pro' });
-    await set('bmedical', { plan: 'pro' });
+    await set('contoso', { plan: 'pro' });
+    await set('contoso', { plan: 'pro' });
     expect(await readSettingsLog()).toHaveLength(2);
   });
 });

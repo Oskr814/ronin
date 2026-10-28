@@ -19,7 +19,7 @@ vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (entry: { linear?:
 const { SettingsError, settingsPageView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue } = await import('./settings.js');
 
 const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
-const BM = { productRepo: 'Bmedical/bmedical', productRepoPath: '/tmp/bm' };
+const BM = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/bm' };
 
 beforeEach(() => {
   rmSync(dir, { recursive: true, force: true });

@@ -387,7 +387,7 @@ describe('portal issues', () => {
   });
 
   it('leaves other repos and requests without an issue alone', async () => {
-    await approvedRequest({ repo: 'Bmedical/bmedical', issue: { number: 5, url: 'u' } });
+    await approvedRequest({ repo: 'Contoso/contoso', issue: { number: 5, url: 'u' } });
     await approvedRequest();
     await followPortalIssues();
     expect(gh.listPrClosingIssues).not.toHaveBeenCalled();
