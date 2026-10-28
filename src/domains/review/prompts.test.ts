@@ -92,7 +92,7 @@ const buildTask = (task: Parameters<typeof reviewTask>[0]) => reviewTask(task).p
 beforeEach(() => {
   loadReviewCriteria.mockResolvedValue({ text: '# Criterio\n## No marcar\n- sin constantes en migraciones', blobHash: 'h' });
   vi.clearAllMocks();
-  activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
+  activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   ensureWorktree.mockResolvedValue('/tmp/worktree');
   ensureExternalReviewWorktree.mockResolvedValue('/tmp/worktree');
   removeExternalReviewWorktree.mockResolvedValue(undefined);
@@ -648,7 +648,7 @@ describe('runAgentTask — fix-comments-external', () => {
   it("reads GitHub with the App's read-only token when there is one, and with ronin's otherwise", async () => {
     mintReadToken.mockResolvedValueOnce('ghs_lectura');
     await runAgentTask(task);
-    expect(mintReadToken).toHaveBeenCalledWith('bmedical/bmedical');
+    expect(mintReadToken).toHaveBeenCalledWith('contoso/contoso');
     expect(runClaudeHeadless.mock.calls[0][3].sealedEnv.GH_TOKEN).toBe('ghs_lectura');
 
     runClaudeHeadless.mockClear();

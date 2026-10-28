@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- Reuse the existing `bugfix` label already present in `bmedical` — do not create a new label for "this is a bug" (design decision, see spec's "Fuera de alcance").
+- Reuse the existing `bugfix` label already present in `contoso` — do not create a new label for "this is a bug" (design decision, see spec's "Fuera de alcance").
 - No new tracking issue is created for a bug — the reported issue itself carries the `valeria:*` state labels (see spec, "El issue de bug ES el issue de tracking").
 - A bug issue is always exactly one slice — no slicing logic changes in `stack.ts`.
 - Every new/changed function must match this codebase's existing style: no comments explaining *what* the code does, only non-obvious *why* (see the surrounding code in every file touched below for the bar to match).
@@ -136,7 +136,7 @@ export const LABEL_STATES = {
   done: 'valeria:done',
 } as const;
 
-// bmedical's own pre-existing label ("Something isn't working") — reused as
+// contoso's own pre-existing label ("Something isn't working") — reused as
 // the bug-intake trigger instead of a new valeria:-prefixed label, see
 // docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md.
 export const LABEL_BUG = 'bugfix';
@@ -200,7 +200,7 @@ export interface BugIssue {
 }
 
 // Discovery source of truth for the bug-intake path: an issue is ready for
-// this runner once a human has applied both bmedical's own `bugfix` label
+// this runner once a human has applied both contoso's own `bugfix` label
 // and this runner's assignment label (see claim.ts's runnerLabel) — no
 // draft/ready step like a spec PR has, since a GitHub issue has no draft
 // state. Already-managed issues (label `valeria` present) are excluded so
@@ -291,7 +291,7 @@ Add a new `case 'fix-bug':` in the `switch (task.type)` inside `buildTask`, righ
           `Read the full issue, including comments: "gh issue view ${task.issueNumber} --comments".`,
           'Explore the repository to find the root cause — do not guess or fabricate a fix without evidence. If the issue lacks enough information to reproduce the problem, or is ambiguous, comment on the issue asking for what you need ("gh issue comment") and stop without touching any code — that needs a human answer.',
           "Once you've found the root cause, fix it following this repo's CLAUDE.md conventions, including its testing requirements.",
-          'If this bug touches user-facing behavior in apps/webapp, add or update a Playwright e2e spec under apps/webapp/e2e/ covering it, and run it (`pnpm --filter @bmedical/webapp exec playwright test`) until it passes — do not leave that for CI to catch. Leave the resulting output under apps/webapp/test-results/ as-is; do not move, copy, or commit it — the supervisor collects it separately.',
+          'If this bug touches user-facing behavior in apps/webapp, add or update a Playwright e2e spec under apps/webapp/e2e/ covering it, and run it (`pnpm --filter @contoso/webapp exec playwright test`) until it passes — do not leave that for CI to catch. Leave the resulting output under apps/webapp/test-results/ as-is; do not move, copy, or commit it — the supervisor collects it separately.',
           `When done: run the relevant tests, and make exactly one commit for this fix. Push this branch and open a PR ("gh pr create") with "Closes #${task.issueNumber}" in the body, describing the root cause and the fix.`,
           'Scope: only touch files needed for this fix. Do not edit the tracking issue (body, labels, assignees, or anything else) — that is owned entirely by the supervisor, not by you.',
         ].join('\n'),
@@ -364,7 +364,7 @@ vi.mock('./config.js', () => ({
     sliceAttemptLimit: 3,
     rebaseRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
-    productRepo: 'bmedical/bmedical',
+    productRepo: 'contoso/contoso',
   },
   LABEL_BUG: 'bugfix',
 }));
@@ -527,7 +527,7 @@ function issueUrl(issueNumber: number): string {
 }
 
 // Discovery source: a human labels an existing bug-report issue (already
-// carrying bmedical's own `bugfix` label) with this runner's assignment
+// carrying contoso's own `bugfix` label) with this runner's assignment
 // label — same "andá" signal as a spec PR's runner label, but without a
 // draft/ready step, since a GitHub issue has no draft state. Unlike specs,
 // no mirror tracking issue is created: the bug issue itself becomes the
@@ -735,11 +735,11 @@ Expected: all test files pass, including the new/updated `checklist.test.ts` and
 
 - [ ] **Step 3: Manual label check (no code — verification only)**
 
-Confirm the `bugfix` label already exists in `bmedical` (it does — already used elsewhere in the repo) and that this runner's assignment label exists too:
+Confirm the `bugfix` label already exists in `contoso` (it does — already used elsewhere in the repo) and that this runner's assignment label exists too:
 
 ```bash
-gh label list --repo Bmedical/bmedical --search bugfix
-gh label list --repo Bmedical/bmedical --search valeria:runner
+gh label list --repo Contoso/contoso --search bugfix
+gh label list --repo Contoso/contoso --search valeria:runner
 ```
 
 Expected: both present. No new label needs to be created by this feature — `ensureLabel` inside `addIssueLabel`/`setIssueState` (Task 5) only ever needs to create `valeria` and `valeria:in-progress` if they don't already exist, which they do (used since the spec-PR flow already runs).

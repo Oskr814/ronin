@@ -5,7 +5,7 @@ import type { PortalRequest } from './requests.js';
 
 const user: PortalUser = { id: 'u1', email: 'mf@x.com', name: 'María Fernández', grants: [], disabled: false, sessionVersion: 1, createdAt: '', createdBy: 'oskr814' };
 const request = (over: Partial<PortalRequest> = {}): PortalRequest => ({
-  number: 31, userId: 'u1', repo: 'redmotos/shoppingcart', app: 'backoffice', title: 'Abrir la ficha del cliente', status: 'asking', questions: 1,
+  number: 31, userId: 'u1', repo: 'northwind/shoppingcart', app: 'backoffice', title: 'Abrir la ficha del cliente', status: 'asking', questions: 1,
   messages: [
     { id: 1, from: 'person', text: 'Quiero <b>abrir</b> la ficha', images: ['1-1.png'], at: '2026-10-17T10:00:00Z' },
     { id: 2, from: 'ronin', text: '¿En las tres pantallas?', images: [], at: '2026-10-17T10:02:00Z' },
@@ -107,10 +107,10 @@ describe('portal mails', () => {
 });
 
 describe('updateMail (#462)', () => {
-  const url = updateUrl('https://portal.example.com', 'redmotos/shoppingcart', 'v1.2.3');
+  const url = updateUrl('https://portal.example.com', 'northwind/shoppingcart', 'v1.2.3');
 
   it('carries the update’s headline and description, the same for everyone, with the link to Novedades', () => {
-    expect(url).toBe('https://portal.example.com/novedades/redmotos/shoppingcart/v1.2.3');
+    expect(url).toBe('https://portal.example.com/novedades/northwind/shoppingcart/v1.2.3');
     const mail = updateMail(user, { apps: ['Backoffice', 'Shopping Cart'], title: 'Filtrar los pedidos por cliente', description: 'En Pedidos, un filtro <nuevo> por cliente.' }, url, 'https://portal.example.com');
     expect(mail).toMatchObject({ to: 'mf@x.com', topic: 'deployed', subject: 'Nueva actualización: Filtrar los pedidos por cliente' });
     expect(mail.text).toBe(`Hola María,\n\nYa está en la aplicación una actualización de Backoffice, Shopping Cart:\n\nFiltrar los pedidos por cliente\nEn Pedidos, un filtro <nuevo> por cliente.\n\nLo que trae, en Novedades: ${url}\n\nSi no ves los cambios, recarga la página.`);

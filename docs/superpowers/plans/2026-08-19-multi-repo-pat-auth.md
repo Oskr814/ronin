@@ -106,7 +106,7 @@ export const config = {
   // ValerIA's own repo — e2e screenshot evidence is committed here (main),
   // shared across every repo.json entry, not split per product repo. See
   // docs/DESIGN.md §4.
-  valeriaRepo: process.env.VALERIA_REPO ?? 'Bmedical/ValerIA',
+  valeriaRepo: process.env.VALERIA_REPO ?? 'Contoso/ValerIA',
   // Playwright's screenshot output dir, relative to each active repo's root.
   playwrightTestResultsDir: process.env.PLAYWRIGHT_TEST_RESULTS_DIR ?? 'apps/webapp/test-results',
 } as const;
@@ -119,7 +119,7 @@ export const LABEL_STATES = {
   done: 'valeria:done',
 } as const;
 
-// bmedical's own pre-existing label ("Something isn't working") — reused as
+// contoso's own pre-existing label ("Something isn't working") — reused as
 // the bug-intake trigger instead of a new valeria:-prefixed label, see
 // docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md.
 export const LABEL_BUG = 'bugfix';
@@ -193,10 +193,10 @@ LOCAL_STATE_PATH=.valeria-state.json
 
 # Repo de ValerIA — la evidencia de e2e (screenshots) se commitea acá (main),
 # compartido entre todos los repos de repos.json (ver docs/DESIGN.md §4)
-VALERIA_REPO=Bmedical/ValerIA
+VALERIA_REPO=Contoso/ValerIA
 
 # Carpeta de screenshots de Playwright, relativa a la raíz de cada repo activo
-# (ver apps/webapp/playwright.config.ts en bmedical)
+# (ver apps/webapp/playwright.config.ts en contoso)
 PLAYWRIGHT_TEST_RESULTS_DIR=apps/webapp/test-results
 ```
 
@@ -1187,7 +1187,7 @@ vi.mock('./config.js', () => ({
 }));
 
 vi.mock('./repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
+  activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
 }));
 ```
 
@@ -1390,14 +1390,14 @@ Change the config mock and add a `repo-context.js` mock:
 ```ts
 vi.mock('./config.js', () => ({
   config: {
-    valeriaRepo: 'Bmedical/ValerIA',
+    valeriaRepo: 'Contoso/ValerIA',
     githubLogin: 'ronin',
     playwrightTestResultsDir: 'apps/webapp/test-results',
   },
 }));
 
 vi.mock('./repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
+  activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
 }));
 ```
 
@@ -1522,7 +1522,7 @@ export async function tick(): Promise<void> {
 
 - [ ] **Step 3: Update `src/tick.test.ts`'s mocks**
 
-Remove `productRepo: 'bmedical/bmedical'` from the `./config.js` mock (keep every other field: `e2eRetryLimit`, `checksPendingRetryLimit`, `sliceAttemptLimit`, `rebaseRetryLimit`, `worktreeBaseRef`, `LABEL_BUG`, `LABEL_MANAGED`) and add a `./repo-context.js` mock next to it:
+Remove `productRepo: 'contoso/contoso'` from the `./config.js` mock (keep every other field: `e2eRetryLimit`, `checksPendingRetryLimit`, `sliceAttemptLimit`, `rebaseRetryLimit`, `worktreeBaseRef`, `LABEL_BUG`, `LABEL_MANAGED`) and add a `./repo-context.js` mock next to it:
 
 ```ts
 vi.mock('./config.js', () => ({
@@ -1538,7 +1538,7 @@ vi.mock('./config.js', () => ({
 }));
 
 vi.mock('./repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
+  activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
 }));
 ```
 

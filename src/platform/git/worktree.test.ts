@@ -362,7 +362,7 @@ describe('ensureExternalReviewWorktree — checkout by SHA', () => {
     expect(existsSync(join(dir, 'stale.txt'))).toBe(false);
   });
 
-  // Bmedical#564: GitHub had its merge ref and its branch, never refs/pull/564/head.
+  // Contoso#564: GitHub had its merge ref and its branch, never refs/pull/564/head.
   it('fetches the head by SHA when GitHub never made refs/pull/<n>/head', async () => {
     // GitHub serves a reachable commit by SHA; a bare repo has to be told.
     await git(originDir, ['config', 'uploadpack.allowReachableSHA1InWant', 'true']);

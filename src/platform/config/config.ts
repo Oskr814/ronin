@@ -193,7 +193,7 @@ export const config = {
   // URL and session secret are set: without them the public listener serves
   // only the webhooks, as before.
   portal: {
-    // Where people open it, e.g. https://ronin-agent.redmotoshn.com — the
+    // Where people open it, e.g. https://pedidos.example.com — the
     // links in its emails are built from it, and a POST from any other
     // origin is refused.
     url: (process.env.PORTAL_URL ?? '').replace(/\/+$/, ''),

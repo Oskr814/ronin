@@ -5,7 +5,7 @@
 El flujo automático de evidencia (`docs/DESIGN.md` §4, `src/evidence.ts`)
 solo corre una vez por PR: cuando el agente termina de implementar una
 slice y abre el PR, el siguiente tick del supervisor busca `.png` en
-`test-results/`, los publica en `Bmedical/ValerIA` bajo
+`test-results/`, los publica en `Contoso/ValerIA` bajo
 `evidence/<issue>/<pr>/` y postea un comentario con los links raw —
 gateado por `hasEvidenceComment` para que no se repita en cada tick.
 
@@ -72,7 +72,7 @@ línea que dice "If the request is concrete and actionable..."):
 
 ```
 'If (and only if) the request explicitly asks you to run the e2e suite or
-leave e2e evidence, run it now (`pnpm --filter @bmedical/webapp exec
+leave e2e evidence, run it now (`pnpm --filter @contoso/webapp exec
 playwright test`) and report pass/fail in your reply — do not move, copy,
 commit, or delete anything under apps/webapp/test-results/, the supervisor
 collects it separately right after this task finishes. For any other kind

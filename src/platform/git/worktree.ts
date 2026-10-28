@@ -73,7 +73,7 @@ export async function ensureWorktree(branch: string, baseRef = activeRepo().work
       : ['worktree', 'add', '-b', branch, dir, baseRef];
   await host().exec('git', args, { cwd: activeRepo().productRepoPath });
 
-  // A repo-root .env, auto-loaded by `docker compose` (see bmedical's own
+  // A repo-root .env, auto-loaded by `docker compose` (see contoso's own
   // docker-compose.yml, which reads DB_PORT from here) — gives this
   // worktree's Postgres stack its own host port instead of the fixed 5432
   // default, so it never collides with another worktree's stack (or a
@@ -86,7 +86,7 @@ export async function ensureWorktree(branch: string, baseRef = activeRepo().work
   return dir;
 }
 
-// bmedical's own docker-compose.yml (a per-slice Postgres used by
+// contoso's own docker-compose.yml (a per-slice Postgres used by
 // integration tests) has no project `name:` set, so Compose defaults the
 // project name to the cwd's basename — which for a worktree is exactly this
 // dir's own name (see worktreeDirFor), giving every slice's worktree its own
@@ -259,7 +259,7 @@ export async function fetchCommit(sha: string): Promise<void> {
 
 // A PR's head, through refs/pull/<n>/head (see ensureExternalReviewWorktree).
 // GitHub sometimes never creates that ref for a PR, though its merge ref and
-// its branch are there (Bmedical#564): then its head commit, by SHA, which
+// its branch are there (Contoso#564): then its head commit, by SHA, which
 // GitHub serves while it's reachable.
 export async function fetchPrHead(prNumber: number, sha: string): Promise<void> {
   try {

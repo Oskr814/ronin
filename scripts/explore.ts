@@ -4,8 +4,8 @@
 // (default logs/exploration/<repo>-<app>/), seeded from the base branch's
 // docs/exploration/<app>/ the first time.
 //
-//   pnpm explore plan --repo redmotos/shoppingcart --app backoffice [--seed 123] [--max 3] [--memory <dir>] [--ref <ref>]
-//   pnpm explore run  --repo redmotos/shoppingcart --app backoffice [--seed 123] [--max 3] [--memory <dir>] [--ref <ref>] [--no-evidence]
+//   pnpm explore plan --repo northwind/shoppingcart --app backoffice [--seed 123] [--max 3] [--memory <dir>] [--ref <ref>]
+//   pnpm explore run  --repo northwind/shoppingcart --app backoffice [--seed 123] [--max 3] [--memory <dir>] [--ref <ref>] [--no-evidence]
 //
 // `plan` refreshes the inventory (an agent run, only when the app's code
 // changed) and prints the functions, charters and roles one run would test.

@@ -4,7 +4,7 @@
 // already went wrong (see docs/superpowers/plans/2026-10-10-exhaustive-external-review.md,
 // Stage 3).
 //
-//   pnpm fix:replay --repo redmotos/shoppingcart --pr 753 --sha c8ad91b --trigger 4170981750 --thread 4169591567
+//   pnpm fix:replay --repo northwind/shoppingcart --pr 753 --sha c8ad91b --trigger 4170981750 --thread 4169591567
 //
 // Sealed on purpose — the agent runs with bypassPermissions:
 // - it works in a throwaway clone whose origin has no push URL;

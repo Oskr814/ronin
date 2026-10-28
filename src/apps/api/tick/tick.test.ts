@@ -235,7 +235,7 @@ beforeEach(() => {
   listAssignedIssues.mockResolvedValue([]);
   setLastReviewedSha.mockResolvedValue(undefined);
   removeWorktree.mockResolvedValue(undefined);
-  activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
+  activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   readFile.mockResolvedValue('body\n{{spec_links}}\n');
 });
 
@@ -495,7 +495,7 @@ describe('processSlicePr — bottom-of-stack PR (unchanged behavior)', () => {
 
   it("uses the active repo's own worktreeBaseRef override, not config's, as the bottom PR's expected base", async () => {
     activeRepo.mockReturnValue({
-      productRepo: 'bmedical/bmedical',
+      productRepo: 'contoso/contoso',
       productRepoPath: '/tmp/repo',
       worktreeBasePath: '/tmp/worktrees',
       worktreeBaseRef: 'origin/odoo-main',
@@ -1164,12 +1164,12 @@ describe('renderTrackingIssueBody', () => {
   it('links spec files against the global default branch when the active repo has no override', async () => {
     const body = await renderTrackingIssueBody(['docs/ronin/specs/foo.md']);
 
-    expect(body).toContain('https://github.com/bmedical/bmedical/blob/main/docs/ronin/specs/foo.md');
+    expect(body).toContain('https://github.com/contoso/contoso/blob/main/docs/ronin/specs/foo.md');
   });
 
   it("links spec files against the active repo's own worktreeBaseRef override, not the global default", async () => {
     activeRepo.mockReturnValue({
-      productRepo: 'redmotos/shoppingcart',
+      productRepo: 'northwind/shoppingcart',
       productRepoPath: '/tmp/repo',
       worktreeBasePath: '/tmp/worktrees',
       worktreeBaseRef: 'origin/odoo-main',
@@ -1177,7 +1177,7 @@ describe('renderTrackingIssueBody', () => {
 
     const body = await renderTrackingIssueBody(['docs/ronin/specs/foo.md']);
 
-    expect(body).toContain('https://github.com/redmotos/shoppingcart/blob/odoo-main/docs/ronin/specs/foo.md');
+    expect(body).toContain('https://github.com/northwind/shoppingcart/blob/odoo-main/docs/ronin/specs/foo.md');
   });
 });
 
@@ -1418,8 +1418,8 @@ describe('adoptSpecOrigin — the issue a /spec came from', () => {
   it("keeps the person's description and adds the spec's links at the end, managed by ronin", async () => {
     getIssueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
     const issue = await adoptSpecOrigin(300, ['docs/ronin/specs/2026-10-23-direcciones-design.md']);
-    expect(issue).toEqual({ number: 300, url: 'https://github.com/bmedical/bmedical/issues/300' });
-    expect(setIssueBody).toHaveBeenCalledWith(300, 'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/bmedical/bmedical/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n');
+    expect(issue).toEqual({ number: 300, url: 'https://github.com/contoso/contoso/issues/300' });
+    expect(setIssueBody).toHaveBeenCalledWith(300, 'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n');
     expect(addIssueLabel).toHaveBeenCalledWith(300, 'ronin');
   });
 });

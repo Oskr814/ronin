@@ -12,7 +12,7 @@ import {
   type RenderContext,
 } from './render.js';
 
-const ctx: RenderContext = { repo: 'redmotos/shoppingcart', headSha: 'abcdef1234567890', criteriaHash: 'a6bbe981a8748cb8', mode: 'full' };
+const ctx: RenderContext = { repo: 'northwind/shoppingcart', headSha: 'abcdef1234567890', criteriaHash: 'a6bbe981a8748cb8', mode: 'full' };
 
 function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
   return {
@@ -79,7 +79,7 @@ describe('renderFindingComment', () => {
     const detail = body.split('<summary>Detalle</summary>')[1];
     expect(detail).toContain('**Cómo pasa:**\n\n1. A confirma el pedido.\n2. B agrega 50×100\n\n→ B inserta 5000 sin validar. Se esperaba: que B falle.');
     expect(detail).toContain(
-      '**Dónde:** [`apps/api/Services/OrderService.cs:1299`](https://github.com/redmotos/shoppingcart/blob/abcdef1234567890/apps/api/Services/OrderService.cs#L1299)',
+      '**Dónde:** [`apps/api/Services/OrderService.cs:1299`](https://github.com/northwind/shoppingcart/blob/abcdef1234567890/apps/api/Services/OrderService.cs#L1299)',
     );
     expect(detail).toContain('**Corrección:** Reintentar.\n```suggestion');
     expect(detail).toContain('**Verificación:** razonado, no ejecutado.');

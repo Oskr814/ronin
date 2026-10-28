@@ -3,7 +3,7 @@ import { accountPlan } from './claude-plans.js';
 
 describe('accountPlan', () => {
   it('counts an account nobody set as Max 5× at $100', () => {
-    expect(accountPlan({ values: {} }, 'redmotos')).toEqual({ plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' });
+    expect(accountPlan({ values: {} }, 'northwind')).toEqual({ plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' });
   });
 
   it('takes the plan\'s list price unless one was typed', () => {

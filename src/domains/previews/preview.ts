@@ -209,7 +209,7 @@ export function previewPorts(session: Pick<AppSession, 'app' | 'ctx' | 'baseUrl'
 
 // Which ronin.app.json brings the preview up: the PR's own when the PR
 // changes it, and otherwise its base's. A PR branched before a fix to the
-// manifest (Bmedical/bmedical#367, from before ALLOWED_DEV_ORIGINS) would
+// manifest (Contoso/contoso#367, from before ALLOWED_DEV_ORIGINS) would
 // otherwise bring the app up broken, and ronin never brings its own PRs up
 // to date with their base.
 export function chooseManifest(changedByPr: boolean, base: string | null, head: string | null): { raw: string; from: 'pr' | 'base' } | null {

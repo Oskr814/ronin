@@ -11,8 +11,8 @@ vi.mock('../logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { defaultEvents, recipientsFor } = await import('./notifications.js');
 
-const SC = 'redmotos/shoppingcart';
-const entry = { portal: { name: 'Red Motos', apps: {}, notifyTo: ['ana@x.com', 'externo@x.com'] } };
+const SC = 'northwind/shoppingcart';
+const entry = { portal: { name: 'Northwind', apps: {}, notifyTo: ['ana@x.com', 'externo@x.com'] } };
 const people = (p: unknown) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'people.json'), JSON.stringify({ people: p }));
@@ -39,7 +39,7 @@ describe('recipientsFor', () => {
     people({ ana: { email: 'ana@x.com', notify: { [SC]: ['bloqueo'] } }, luis: { email: 'luis@x.com', notify: { [SC]: ['pedido-equipo', 'bloqueo'] } } });
     expect(await recipientsFor(SC, entry, 'pedido-equipo')).toBe('luis@x.com, externo@x.com');
     expect(await recipientsFor(SC, entry, 'bloqueo')).toBe('ana@x.com, luis@x.com, jefa@x.com');
-    expect(await recipientsFor('Bmedical/bmedical', undefined, 'pedido-equipo')).toBe('jefa@x.com');
+    expect(await recipientsFor('Contoso/contoso', undefined, 'pedido-equipo')).toBe('jefa@x.com');
   });
 
   it('falls back to NOTIFY_TO when nobody gets it', async () => {

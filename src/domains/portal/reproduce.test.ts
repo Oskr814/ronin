@@ -56,7 +56,7 @@ async function errorRequest(over: { questions?: number; tries?: number } = {}) {
   const user = await createUser({ email: 'km@x.com', name: 'Karla Mejía', grants: [], createdBy: 'oskr814' });
   // Every group on (#461): what these tests check is what each email says.
   await setMailPrefs(user.id, { answer: true, updates: true });
-  const r = await createRequest({ userId: user.id, repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'Filtro hasta hoy y no me salen los de hoy', images: [] });
+  const r = await createRequest({ userId: user.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Filtro hasta hoy y no me salen los de hoy', images: [] });
   await updateRequest(r.number, (x) => {
     x.status = 'reproducing';
     x.questions = over.questions ?? 0;

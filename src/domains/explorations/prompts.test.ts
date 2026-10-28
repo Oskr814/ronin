@@ -59,7 +59,7 @@ const buildTask = (task: Parameters<typeof explorationTask>[0]) => explorationTa
 beforeEach(() => {
   loadReviewCriteria.mockResolvedValue({ text: '# Criterio\n## No marcar\n- sin constantes en migraciones', blobHash: 'h' });
   vi.clearAllMocks();
-  activeRepo.mockReturnValue({ productRepo: 'bmedical/bmedical', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
+  activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   ensureWorktree.mockResolvedValue('/tmp/worktree');
   ensureExternalReviewWorktree.mockResolvedValue('/tmp/worktree');
   removeExternalReviewWorktree.mockResolvedValue(undefined);

@@ -9,7 +9,7 @@ tiene más de un PR en vuelo por issue — la slice N+1 espera a que la N esté 
 (lo cual requiere approval humano explícito, gate no negociable en `mergePullRequest`).
 
 Esto se detectó investigando el issue #228 (`docs/superpowers/plans/2026-07-25-appointments-*`
-en `bmedical`, 19 slices): el PR #229 (slice 1) quedó con CI verde y mergeable desde las
+en `contoso`, 19 slices): el PR #229 (slice 1) quedó con CI verde y mergeable desde las
 05:50 del 2026-07-28, pero sin approval humano. Como un PR abierto esperando review es
 estado normal (no bloqueo, `docs/BLOCKING.md`), el supervisor no notificó nada y quedó
 haciendo tick cada 5 minutos sin avanzar por más de 8 horas — comportamiento correcto
@@ -186,7 +186,7 @@ trabajo, debe squashearlos a uno solo antes de abrir el PR.
 ### 7. Testing
 
 - Se agrega Vitest (`devDependency` + script `"test": "vitest run"` en `package.json`),
-  consistente con lo que ya usa `bmedical`.
+  consistente con lo que ya usa `contoso`.
 - Cobertura con mocks, sin red/filesystem real:
   - `checklist.ts`: parseo/render de líneas, `nextSlice`, `nextUnstartedSlice`,
     `hasRemainingSlices`, `recordSlicePr`, `markSliceMerged` (mockeando

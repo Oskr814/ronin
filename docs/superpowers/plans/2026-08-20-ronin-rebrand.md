@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Casing convention: lowercase `ronin` everywhere — labels (`ronin:ready`), branches (`ronin/<issue>/...`), email subject (`[ronin]`), README title (`# ronin`). Never `Ronin` or `RONIN` outside actual env var names (`RONIN_REPO`, which follows the existing `RONIN_GITHUB_*` convention).
-- `RONIN_REPO`'s default changes from `Bmedical/ValerIA` to `Oskr814/ronin` (confirmed).
+- `RONIN_REPO`'s default changes from `Contoso/ValerIA` to `Oskr814/ronin` (confirmed).
 - `docs/superpowers/specs/*.md` and `docs/superpowers/plans/*.md` (all of them, including the ones already about ronin) are OUT OF SCOPE — never edited by this plan. They're dated historical record.
 - Within `docs/DESIGN.md`, section "### 10. Primer dry run (2026-07-28)" is also OUT OF SCOPE — it's a dated historical log entry documenting a specific past test run (what it actually said and did at the time), not living documentation. Every other section of `docs/DESIGN.md` IS in scope.
 - No behavior changes. Every rename is a 1:1 string/regex substitution — if a diff does anything other than substitute `valeria`→`ronin`/`ValerIA`→`ronin` (case-sensitively, per the table below) plus directly adjacent comment wording, that's scope creep.
@@ -60,7 +60,7 @@ export const LABEL_STATES = {
 
 Line 85 — comment (unrelated `bugfix` label rationale, just the passing mention):
 ```ts
-// bmedical's own pre-existing label ("Something isn't working") — reused as
+// contoso's own pre-existing label ("Something isn't working") — reused as
 // the bug-intake trigger instead of a new ronin:-prefixed label, see
 // docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md.
 ```
@@ -358,7 +358,7 @@ Line 25:
 
 Lines 41-44:
 ```ts
-// Copies whatever Playwright screenshots exist in the given bmedical
+// Copies whatever Playwright screenshots exist in the given contoso
 // worktree into ronin's own repo (evidence/<issue>/<pr>/...) and pushes
 // to main. Returns the committed paths (relative to the ronin repo root,
 // for building raw URLs) — [] if there was nothing to publish, which is
@@ -932,12 +932,12 @@ Line 115:
 
 Line 116:
 ```markdown
-3. Postea un comentario en el PR de bmedical (`postEvidenceComment` — no edita, evita la complejidad de resolver el id REST de un comentario desde el `--json` de `gh`) con un link a cada imagen (`github.com/<RONIN_REPO>/blob/main/...`, la vista blob normal de GitHub, no `raw.githubusercontent.com` — ese dominio no comparte la sesión del browser con github.com y no puede autenticar contra un repo privado).
+3. Postea un comentario en el PR de contoso (`postEvidenceComment` — no edita, evita la complejidad de resolver el id REST de un comentario desde el `--json` de `gh`) con un link a cada imagen (`github.com/<RONIN_REPO>/blob/main/...`, la vista blob normal de GitHub, no `raw.githubusercontent.com` — ese dominio no comparte la sesión del browser con github.com y no puede autenticar contra un repo privado).
 ```
 
 Line 120:
 ```markdown
-Por qué en ronin y no en bmedical: el historial del producto no debería acumular binarios de cada PR. El costo es un checkout extra (`ronin-evidence-checkout/`, sibling del repo) que el supervisor mantiene sincronizado a `main` en cada publicación — y como `main` de ronin también tiene código revisado del propio supervisor, esto mezcla commits automáticos de datos con historial de código (decisión consciente, más simple que una branch separada, pero vale reconsiderar si el volumen crece mucho).
+Por qué en ronin y no en contoso: el historial del producto no debería acumular binarios de cada PR. El costo es un checkout extra (`ronin-evidence-checkout/`, sibling del repo) que el supervisor mantiene sincronizado a `main` en cada publicación — y como `main` de ronin también tiene código revisado del propio supervisor, esto mezcla commits automáticos de datos con historial de código (decisión consciente, más simple que una branch separada, pero vale reconsiderar si el volumen crece mucho).
 ```
 
 Line 162:

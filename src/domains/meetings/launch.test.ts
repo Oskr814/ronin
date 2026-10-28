@@ -14,7 +14,7 @@ beforeEach(async () => {
 });
 
 const meeting = async (text: string, change: (m: Parameters<Parameters<typeof updateMeeting>[1]>[0]) => void) => {
-  const m = await createMeeting({ repo: 'redmotos/shoppingcart', by: 'a', notes: extractPasted(`${text} ${NOTES}`) }, new Date(NOW - 60 * 60_000));
+  const m = await createMeeting({ repo: 'northwind/shoppingcart', by: 'a', notes: extractPasted(`${text} ${NOTES}`) }, new Date(NOW - 60 * 60_000));
   await updateMeeting(m.number, change);
   return m.number;
 };
@@ -33,7 +33,7 @@ describe('sweepMeetings', () => {
   });
 
   it('gives a worker that never wrote its pid a grace period after the upload', async () => {
-    const n = (await createMeeting({ repo: 'redmotos/shoppingcart', by: 'a', notes: extractPasted(NOTES) })).number;
+    const n = (await createMeeting({ repo: 'northwind/shoppingcart', by: 'a', notes: extractPasted(NOTES) })).number;
     const launch = vi.fn(async () => {});
     await sweepMeetings(Date.now(), launch);
     expect(launch).not.toHaveBeenCalled();

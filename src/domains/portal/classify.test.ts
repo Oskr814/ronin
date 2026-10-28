@@ -6,7 +6,7 @@ import { MAX_PROTOTYPES, MAX_REPRODUCTIONS, type PortalRequest } from './request
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const request = (): PortalRequest => ({
-  number: 7, userId: 'u1', repo: 'redmotos/shoppingcart', app: 'backoffice', title: 'Quiero abrir la ficha del cliente desde el pedido…', status: 'thinking',
+  number: 7, userId: 'u1', repo: 'northwind/shoppingcart', app: 'backoffice', title: 'Quiero abrir la ficha del cliente desde el pedido…', status: 'thinking',
   messages: [{ id: 1, from: 'person', text: 'Quiero abrir la ficha del cliente desde el pedido', images: [], at: '2026-10-17T10:00:00Z' }],
   questions: 0, worker: { pid: 1, since: '2026-10-17T10:00:00Z' }, createdAt: '2026-10-17T10:00:00Z', updatedAt: '2026-10-17T10:00:00Z',
 });
