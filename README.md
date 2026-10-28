@@ -95,4 +95,4 @@ La arquitectura y las decisiones de diseño están en [`docs/DESIGN.md`](docs/DE
 
 ## Licencia
 
-[Apache-2.0](LICENSE).
+[GPL-3.0](LICENSE): se puede usar, cambiar y redistribuir, y quien redistribuya ronin o una versión cambiada tiene que hacerlo con la misma licencia y su código.
