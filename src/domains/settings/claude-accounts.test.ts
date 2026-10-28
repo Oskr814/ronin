@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'ronin-cuentas-'));
-const config = vi.hoisted(() => ({ settings: { dataDir: '' } }));
+const config = vi.hoisted(() => ({ settings: { dataDir: '' }, dashboard: { sessionSecret: 'secreto-de-prueba' } }));
 config.settings.dataDir = dir;
 vi.mock('@platform/config/config.js', () => ({ config, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: () => undefined, taskDefaultEffort: () => undefined }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -12,7 +12,8 @@ const usage = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()), listUsage: async () => usage.list }));
 
 const { readSettingsLog } = await import('./settings.js');
-const { accountsView, resetApiBudget, setAccountPlan } = await import('./claude-accounts.js');
+const { accountsView, removeAccountToken, resetApiBudget, setAccountPlan, setAccountToken } = await import('./claude-accounts.js');
+const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
 const { addApiSpend } = await import('@platform/claude/api-fallback.js');
 
 const ENTRIES = [
@@ -116,5 +117,53 @@ describe('the API fallback of a repo (#421)', () => {
     expect(fallback).toMatchObject({ spentUsd: 0, resetBy: 'jefa' });
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Cuentas de Claude · acme/app · gastado por API: $18.00 → $0.00']);
     await expect(resetApiBudget('jefa', 'acme/web', entries)).rejects.toThrow(/no tiene respaldo por API/);
+  });
+});
+
+describe("an account's token", () => {
+  const TOKEN = 'sk-ant-oat01-inventado_123-abc';
+  const view = async (account: string) => (await accountsView(ENTRIES)).cuentas.find((c) => c.account === account)!;
+
+  it('keeps it sealed, and shows only that there is one', async () => {
+    const { cuenta } = await setAccountToken('jefa', 'contoso', { token: `  ${TOKEN}\n` }, ENTRIES);
+
+    expect(cuenta.tokenSet).toBe(true);
+    expect(JSON.stringify(await accountsView(ENTRIES))).not.toContain(TOKEN);
+    expect(readFileSync(join(dir, 'claude-tokens.json'), 'utf8')).not.toContain(TOKEN);
+    expect(await claudeAccountToken('contoso')).toBe(TOKEN);
+    expect((await view('northwind')).tokenSet).toBe(false);
+    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Cuentas de Claude · contoso · token: sin token → conectada']);
+  });
+
+  it('takes it out, and records it', async () => {
+    await setAccountToken('jefa', 'contoso', { token: TOKEN }, ENTRIES);
+
+    const { cuenta } = await removeAccountToken('jefa', 'contoso', ENTRIES);
+
+    expect(cuenta.tokenSet).toBe(false);
+    expect(await claudeAccountToken('contoso')).toBeNull();
+    expect((await readSettingsLog())[0]).toMatchObject({ what: 'Cuentas de Claude · contoso · token', from: 'conectada', to: 'sin token' });
+  });
+
+  it("doesn't open one sealed with another secret", async () => {
+    await setAccountToken('jefa', 'contoso', { token: TOKEN }, ENTRIES);
+    config.dashboard.sessionSecret = 'otro-secreto';
+
+    try {
+      expect((await view('contoso')).tokenSet).toBe(false);
+      expect(await claudeAccountToken('contoso')).toBeNull();
+    } finally {
+      config.dashboard.sessionSecret = 'secreto-de-prueba';
+    }
+  });
+
+  it("refuses what isn't a token of claude setup-token, or an unknown account, and saves nothing", async () => {
+    for (const token of ['sk-ant-api03-una-api-key', 'sk-ant-oat01 con espacios', '', 42, undefined]) {
+      await expect(setAccountToken('jefa', 'contoso', { token }, ENTRIES)).rejects.toThrow(/claude setup-token/);
+    }
+    await expect(setAccountToken('jefa', 'otra', { token: TOKEN }, ENTRIES)).rejects.toMatchObject({ status: 404 });
+
+    expect((await view('contoso')).tokenSet).toBe(false);
+    expect(await readSettingsLog()).toEqual([]);
   });
 });

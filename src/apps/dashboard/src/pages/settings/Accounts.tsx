@@ -8,8 +8,9 @@ import type { Account, Accounts as AccountsData, ApiFallback, UsageWindow } from
 import type { Data } from './Settings.js';
 
 // Cuentas de Claude (#234): the plan each account pays, for Métricas →
-// Suscripción. And each repo's API fallback (#421): what it spent of its
-// cap, and the reset for when the credits are topped up.
+// Suscripción; the token its runs go on, pasted here and never shown again
+// (only whether there is one). And each repo's API fallback (#421): what it
+// spent of its cap, and the reset for when the credits are topped up.
 
 const usd = (n: number | null) => (n === null ? '—' : `$${n}`);
 
@@ -18,7 +19,7 @@ export function Accounts({ data }: { data: Data }) {
   if (!d) return <><h1>Cuentas de Claude</h1><div className="empty">Cargando…</div></>;
   const def = d.plans.find((p) => p.id === 'max5')!;
   return <>
-    <h1>Cuentas de Claude</h1><p className="lead">Las cuentas con las que corre ronin, una por <code>claudeConfigDir</code> de <code>repos.json</code>. El plan sirve para calcular en Métricas cuánto rinde cada una. Una cuenta sin elegir cuenta como {def.name} ({usd(def.priceUsd)}).</p>
+    <h1>Cuentas de Claude</h1><p className="lead">Las cuentas con las que corre ronin, una por <code>claudeConfigDir</code> de <code>repos.json</code>. Cada una necesita su token para que corran sus agentes. El plan sirve para calcular en Métricas cuánto rinde cada una. Una cuenta sin elegir cuenta como {def.name} ({usd(def.priceUsd)}).</p>
     {d.cuentas.length ? d.cuentas.map((c) => <Card key={c.account} c={c} d={d} />) : <div className="aj-card"><div className="aj-row"><span className="m">Ningún repo tiene cuenta todavía.</span></div></div>}
   </>;
 }
@@ -42,6 +43,24 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
     : <span>Por defecto: {def.name}</span>;
   const priceSrc = list === null ? <span>{p.name} no tiene precio de lista: pon lo que pagan al mes.</span>
     : p.priceUsd === list ? <span>El de lista de {p.name}</span> : <><span>El de lista de {p.name} es {usd(list)}</span><button data-ajprice={a} data-v="" onClick={() => save({ priceUsd: null })}>Usar {usd(list)}</button></>;
+  const update = (cuenta: Account) => queryClient.setQueryData<AccountsData>(['settings', 'accounts'], (x) => x && { ...x, cuentas: x.cuentas.map((y) => (y.account === a ? cuenta : y)) });
+  const setToken = (el: HTMLInputElement) => change(async () => {
+    const token = el.value.trim();
+    if (!token) return;
+    const { cuenta } = (await ok(client.api.settings.accounts[':account'].token.$post({ param: { account: a }, json: { token } }))) as { cuenta: Account };
+    el.value = '';
+    update(cuenta);
+    shell.toast(`Guardado: ${a} queda conectada con su token.`);
+  });
+  const removeToken = () => change(async () => {
+    if (!confirm(`¿Quitar el token de ${a}? Sus agentes no corren hasta que tenga otro.`)) return;
+    const { cuenta } = (await ok(client.api.settings.accounts[':account'].token.remove.$post({ param: { account: a } }))) as { cuenta: Account };
+    update(cuenta);
+    shell.toast(`Quitado: ${a} queda sin token.`);
+  });
+  const tokenSrc = c.tokenSet
+    ? <><span className="ok-t">● Conectada</span><button data-ajtokenremove={a} onClick={removeToken}>Quitar el token</button></>
+    : <span className="bad">○ Sin token</span>;
   const u = c.usage;
   const fresh = (w: UsageWindow | undefined): w is UsageWindow => Boolean(w && Date.parse(w.resetsAt) > Date.now());
   const now = !u ? <span className="m">Sin uso registrado</span>
@@ -57,6 +76,9 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
         const value = Number(el.value);
         save({ priceUsd: el.value.trim() === '' ? null : Number.isFinite(value) ? value : NaN });
       })} /><span className="aj-unit">al mes</span></>} src={priceSrc} />
+      <Row label="Token" desc={<>Con el que corren sus agentes; dura un año. Sácalo con <code>docker compose exec ronin claude setup-token</code> y pégalo aquí. No se vuelve a mostrar.</>} ctl={
+        <input className="aj-in mono" type="password" autoComplete="off" spellCheck={false} data-ajtoken={a} placeholder={c.tokenSet ? 'Pegar otro token' : 'sk-ant-oat…'} aria-label={`Token de ${a}`} ref={onCommit(setToken)} />
+      } src={tokenSrc} />
       <Row label="Uso ahora" desc={u ? `Lo que dijo la última corrida de ronin, ${ago(u.measuredAt)}. Cuenta todo lo que usa la cuenta, no solo ronin.` : 'Aparece con la primera corrida de ronin en esta cuenta.'} ctl={<span>{now}</span>} />
       <Row label="Configuración" ctl={<span className="aj-ro">{c.claudeConfigDir || '~/.claude (la de Claude Code por defecto)'}</span>} src={<><span className="aj-env">repos.json</span><code>claudeConfigDir</code><span>· se cambia en el archivo</span></>} />
       {c.apiFallbacks.map((f) => <Fallback key={f.repo} f={f} account={a} />)}

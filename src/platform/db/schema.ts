@@ -33,6 +33,14 @@ export interface ClaudeAccountPlansTable {
   updated_at: Stamp;
 }
 
+// The token each Claude account runs with, sealed (platform/claude/claude-tokens.ts).
+export interface ClaudeAccountTokensTable {
+  account: string;
+  token: string;
+  updated_by: string;
+  updated_at: Stamp;
+}
+
 // Every change made in Ajustes, never rewritten (Ajustes → Registro).
 export interface SettingsLogTable {
   id: Generated<string>;
@@ -297,6 +305,7 @@ export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
   claude_account_plans: ClaudeAccountPlansTable;
+  claude_account_tokens: ClaudeAccountTokensTable;
   settings_log: SettingsLogTable;
   deploys: DeploysTable;
   meetings: MeetingsTable;

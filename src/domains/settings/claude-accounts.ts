@@ -5,16 +5,21 @@ import { accountName, listUsage, type AccountUsage } from '@platform/claude/clau
 import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan } from '@platform/claude/claude-plans.js';
 import { readSettings, updateSettings } from '@platform/config/settings-store.js';
 import { apiFallbackView, resetApiSpend, type ApiFallbackView } from '@platform/claude/api-fallback.js';
+import { claudeAccountToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { SettingsError, record } from './settings.js';
 
 // Ajustes → Cuentas de Claude (#234, stage 1), admins only:
 //   GET  /api/settings/accounts            each account, with its repos, its plan and its usage now
 //   POST /api/settings/accounts/<cuenta>   { plan?, priceUsd? }: plan null goes back to the default (Max 5×)
+//   POST /api/settings/accounts/<cuenta>/token          { token }: the one `claude setup-token` gives
+//   POST /api/settings/accounts/<cuenta>/token/remove   takes it out
 //   POST /api/settings/api-budget/<owner>/<repo>/reset   sets what the repo spent by API back to zero (#421)
 //
 // The accounts are the claudeConfigDir of each repo in repos.json, plus any
 // with usage on record (an account a repo stopped using still has its
-// history). The plan is saved with the rest of Ajustes (platform/config/settings-store.ts).
+// history). The plan is saved with the rest of Ajustes (platform/config/settings-store.ts);
+// the token, sealed, apart (platform/claude/claude-tokens.ts), and only
+// whether there is one goes back to the browser.
 
 export interface AccountView {
   account: string;
@@ -23,6 +28,8 @@ export interface AccountView {
   repos: string[];
   plan: AccountPlan;
   usage: Pick<AccountUsage, 'measuredAt' | 'fiveHour' | 'sevenDay' | 'limitHitAt'> | null;
+  // Whether it has a token the runs as an agent's user can go on.
+  tokenSet: boolean;
   // The repos of the account with an API fallback (#421): what each spent
   // of its cap since it was last reset, and whether its key is in .env.
   apiFallbacks: ApiFallbackView[];
@@ -38,7 +45,7 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
     const account = accountName(claudeConfigDir);
     let view = byAccount.get(account);
     if (!view) {
-      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, apiFallbacks: [] };
+      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, tokenSet: false, apiFallbacks: [] };
       byAccount.set(account, view);
     }
     return view;
@@ -53,6 +60,7 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
     const { measuredAt, fiveHour, sevenDay, limitHitAt } = u;
     add(u.claudeConfigDir).usage = { measuredAt, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), ...(limitHitAt ? { limitHitAt } : {}) };
   }
+  for (const view of byAccount.values()) view.tokenSet = (await claudeAccountToken(view.account)) !== null;
   // The ones repos use first, then the rest; each by name.
   const accounts = [...byAccount.values()].sort((a, b) => Number(!a.repos.length) - Number(!b.repos.length) || a.account.localeCompare(b.account));
   return { plans: PLANS, cuentas: accounts };
@@ -88,6 +96,32 @@ export async function setAccountPlan(login: string, account: string, body: Recor
   if (before.plan.priceUsd !== after.plan.priceUsd) await record({ login, what: `Cuentas de Claude · ${account} · precio al mes`, from: money(before.plan.priceUsd), to: money(after.plan.priceUsd) });
   if (before.plan.plan !== after.plan.plan || before.plan.priceUsd !== after.plan.priceUsd) log.info(`ajustes: ${login} puso la cuenta ${account} en ${after.plan.name} (${money(after.plan.priceUsd)})`);
   return { cuenta: after };
+}
+
+// POST /api/settings/accounts/<cuenta>/token. The value is never
+// written anywhere but its store, sealed: not in the record, nor in the log.
+export async function setAccountToken(login: string, account: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<{ cuenta: AccountView }> {
+  const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
+  if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
+  const token = typeof body.token === 'string' ? body.token.trim() : body.token;
+  if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
+  await setClaudeAccountToken(account, token, login);
+  await record({ login, what: `Cuentas de Claude · ${account} · token`, from: before.tokenSet ? 'conectada' : 'sin token', to: before.tokenSet ? 'otro token' : 'conectada' });
+  log.info(`ajustes: ${login} ${before.tokenSet ? 'cambió el token de' : 'conectó'} la cuenta ${account}`);
+  return { cuenta: (await accountsView(entries)).cuentas.find((c) => c.account === account)! };
+}
+
+// POST /api/settings/accounts/<cuenta>/token/remove: its runs as an agent's
+// user stop until it has one again.
+export async function removeAccountToken(login: string, account: string, entries: RepoEntry[]): Promise<{ cuenta: AccountView }> {
+  const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
+  if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
+  await removeClaudeAccountToken(account);
+  if (before.tokenSet) {
+    await record({ login, what: `Cuentas de Claude · ${account} · token`, from: 'conectada', to: 'sin token' });
+    log.info(`ajustes: ${login} quitó el token de la cuenta ${account}`);
+  }
+  return { cuenta: (await accountsView(entries)).cuentas.find((c) => c.account === account)! };
 }
 
 // POST /api/settings/api-budget/<owner>/<repo>/reset: after topping up the

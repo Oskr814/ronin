@@ -18,7 +18,7 @@ Lo único de ronin que no se reconstruye solo es **la base y la carpeta de datos
 | `env` | El `.env`, con sus secretos. |
 | `manifest` | Cuándo se hizo y con qué versión de ronin. |
 
-**No guarda** los clones (`ronin-repos`), el Docker propio (`docker-data`), el estado de Tailscale ni las cuentas de Claude (`ronin-claude`): cada instalación hace su `claude login`.
+**No guarda** los clones (`ronin-repos`), el Docker propio (`docker-data`), el estado de Tailscale ni las cuentas de Claude (`ronin-claude`): cada instalación hace su `claude login`. Los tokens de las cuentas sí viajan, cifrados, en la base o en `ronin-files`; se abren con el `DASHBOARD_SESSION_SECRET` del `env` respaldado.
 
 <Aside type="caution" title="Un respaldo es tan sensible como el .env">
 Lleva el token de GitHub de ronin, los secretos de las sesiones y la contraseña del correo, además de los datos del portal y las reuniones. La carpeta queda solo para tu usuario (`700`); si la copiás a otro lado, que sea un lugar igual de cerrado.
@@ -81,6 +81,8 @@ En la misma máquina o en otra, con Docker y la carpeta del respaldo a mano:
    ```bash
    docker compose exec ronin claude
    ```
+
+   Mirá en Ajustes → Cuentas de Claude que cada cuenta siga **Conectada**. Si no (otro `DASHBOARD_SESSION_SECRET`, o el token venció), pegá uno nuevo de `docker compose exec ronin claude setup-token`.
 
 </Steps>
 

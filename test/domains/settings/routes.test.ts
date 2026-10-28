@@ -37,6 +37,11 @@ describe('Ajustes from the dashboard, in Hono', () => {
     }
     expect((await post('/api/settings/values', { key: 'portal.dailyLimit', value: 50 }, MEMBER)).status).toBe(403);
     expect((await post('/api/settings/users/alguien/remove', {}, MEMBER)).status).toBe(403);
+    for (const path of ['/api/settings/accounts/default/token', '/api/settings/accounts/default/token/remove']) {
+      const res = await post(path, { token: 'sk-ant-oat01-inventado' }, MEMBER);
+      expect(res.status, path).toBe(403);
+      expect((await res.json()).error, path).toBe('solo los administradores ven las cuentas de Claude');
+    }
   });
 
   it('takes changes only as JSON, and a body that is one', async () => {

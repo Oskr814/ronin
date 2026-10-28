@@ -21,6 +21,10 @@ const USER = {
   login: 'beto-qa', name: 'Beto QA', email: 'otra@gmail.com', role: 'member', envAdmin: false, lastSeenAt: '2026-10-20T10:00:00Z', porDefecto: 'todo', entrada: 'github', notificaciones,
   repos: [{ repo: 'acme/tienda', github: 'write', githubLets: true, set: 'custom', hidden: false, perms: { notas: true, aprobar: false, acciones: true, desplegar: false } }],
 };
+const ACCOUNTS = {
+  plans: [{ id: 'max5', name: 'Max 5×', priceUsd: 100 }],
+  cuentas: [{ account: 'acme', claudeConfigDir: '/claude/acme', repos: ['acme/tienda'], plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' }, usage: null, tokenSet: false, apiFallbacks: [] }],
+};
 
 let who: 'admin' | 'member' = 'admin';
 const calls: Array<{ path: string; body: unknown }> = [];
@@ -35,6 +39,9 @@ beforeEach(() => {
     if (path === '/api/settings') return json(PAGE[who]);
     if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
     if (path === '/api/settings/users/beto-qa') return json(USER);
+    if (path === '/api/settings/accounts') return json(ACCOUNTS);
+    if (path === '/api/settings/accounts/acme/token') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: true } });
+    if (path === '/api/settings/accounts/acme/token/remove') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: false } });
     return json({ ok: true });
   }));
 });
@@ -85,5 +92,21 @@ describe('Ajustes, in React', () => {
     fireEvent.click(screen.getByText('Quitar de la lista'));
     await waitFor(() => expect(shell.openSettings).toHaveBeenCalledWith('usuarios'));
     expect(calls[1].path).toBe('/api/settings/users/beto-qa/remove');
+  });
+
+  it("takes an account's token without ever showing it, and takes it out", async () => {
+    who = 'admin';
+    const shell = show({ section: 'cuentas' });
+    expect(await screen.findByText('○ Sin token')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Token de acme'), { target: { value: ' sk-ant-oat01-inventado ' } });
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: acme queda conectada con su token.'));
+    expect(calls).toEqual([{ path: '/api/settings/accounts/acme/token', body: { token: 'sk-ant-oat01-inventado' } }]);
+    expect((screen.getByLabelText('Token de acme') as HTMLInputElement).value).toBe('');
+    expect(await screen.findByText('● Conectada')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Quitar el token'));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1].path).toBe('/api/settings/accounts/acme/token/remove');
   });
 });

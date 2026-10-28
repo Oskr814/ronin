@@ -60,6 +60,8 @@ export interface Account {
   repos: string[];
   plan: { plan: string; name: string; priceUsd: number | null; source: string };
   usage: { measuredAt: string; fiveHour?: UsageWindow; sevenDay?: UsageWindow } | null;
+  // Whether it has the token of `claude setup-token`; its value never comes here.
+  tokenSet: boolean;
   apiFallbacks: ApiFallback[];
 }
 // A repo's API fallback (#421): what it spent of its cap since the last reset.
