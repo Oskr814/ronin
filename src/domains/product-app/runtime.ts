@@ -44,11 +44,13 @@ export interface AppSession {
   stateDir: string;
 }
 
-// The env the app's own commands run with: ronin's, minus its secrets — a dev
-// server has no business seeing the GitHub token or the mail password.
-// NODE_ENV goes too: it's ronin's own (the image sets it to production), and
-// under it `pnpm install` skips the devDependencies a dev server needs.
-const RONIN_ONLY_ENV = ['RONIN_GITHUB_TOKEN', 'GH_TOKEN', 'GMAIL_APP_PASSWORD', 'WEBHOOK_SECRET', 'NODE_ENV'];
+// The env the app's own commands run with, docker's CLI included — which
+// fills a compose file's ${…} from it: built from scratch, not ronin's minus
+// a list, so neither a dev server nor a compose file of a PR's head can name
+// one of ronin's settings and get it. NODE_ENV stays out too: it's ronin's
+// own (the image sets it to production), and under it `pnpm install` skips
+// the devDependencies a dev server needs.
+const APP_ENV_KEYS = [...AGENT_ENV_KEYS, 'DOCKER_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'DOCKER_CONFIG', 'DOCKER_BUILDKIT', 'BUILDKIT_PROGRESS'];
 
 // CI=true, as nobody is there to answer: when a worktree's node_modules was
 // installed another way (without its devDependencies, before NODE_ENV went),
@@ -57,9 +59,9 @@ const RONIN_ONLY_ENV = ['RONIN_GITHUB_TOKEN', 'GH_TOKEN', 'GMAIL_APP_PASSWORD', 
 // found. Under CI it reinstalls without asking. APP_PROCESS_ENV marks them as
 // the app's, so the runner's drain doesn't wait on a dev server.
 export function appEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, CI: 'true', [APP_PROCESS_ENV]: '1' };
-  for (const key of RONIN_ONLY_ENV) delete env[key];
-  Object.assign(env, extra);
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of APP_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key];
+  Object.assign(env, { CI: 'true', [APP_PROCESS_ENV]: '1' }, extra);
   return env;
 }
 
@@ -329,7 +331,9 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
 
   try {
     if (app.compose) {
-      const args = ['compose', ...app.compose.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'];
+      // Env files stay as paths (--no-env-resolution), for confineCompose to
+      // see where they point; `up` reads them.
+      const args = ['compose', ...app.compose.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution'];
       const { stdout } = await host().exec('docker', args, { cwd: dir, env: appEnv(), maxBuffer: 16 * 1024 * 1024 });
       const resolved = JSON.parse(stdout);
       if (options.as) confineCompose(resolved, dir);
