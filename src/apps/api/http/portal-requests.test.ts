@@ -76,7 +76,7 @@ describe('portal requests API', () => {
   });
 
   it('refuses a body larger than its images allow, with what the page shows', async () => {
-    const { cookie } = await person('mfernandez@redmotoshn.com');
+    const { cookie } = await person('mfernandez@example.com');
     const res = await post(cookie, '/api/portal/requests', { repo: 'redmotos/shoppingcart', app: 'backoffice', text: 'x'.repeat(30 * 1024 * 1024) });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/no llegó bien/);

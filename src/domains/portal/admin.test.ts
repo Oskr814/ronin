@@ -29,11 +29,11 @@ beforeEach(async () => {
 
 describe('portal admin', () => {
   it('creates an account and emails the invitation with the link and the apps it can ask in', async () => {
-    const out = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'MF@redmotoshn.com', name: 'María', grants: [grant], dailyLimit: 3 });
-    expect(out).toMatchObject({ sent: true, user: { email: 'mf@redmotoshn.com', name: 'María', grants: [grant], dailyLimit: 3, hasPassword: false, link: { kind: 'invite' }, createdBy: 'oskr814' } });
+    const out = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'MF@example.com', name: 'María', grants: [grant], dailyLimit: 3 });
+    expect(out).toMatchObject({ sent: true, user: { email: 'mf@example.com', name: 'María', grants: [grant], dailyLimit: 3, hasPassword: false, link: { kind: 'invite' }, createdBy: 'oskr814' } });
     expect(out).not.toHaveProperty('url');
     const [mail, from] = send.mock.calls[0] as unknown as [{ to: string; subject: string; text: string; html: string }, string];
-    expect(mail).toMatchObject({ to: 'mf@redmotoshn.com', subject: 'Te dieron acceso al portal de pedidos de ajustes' });
+    expect(mail).toMatchObject({ to: 'mf@example.com', subject: 'Te dieron acceso al portal de pedidos de ajustes' });
     expect(mail.text).toContain('Red Motos · Backoffice');
     expect(mail.text).toMatch(/https:\/\/ronin-agent\.example\.com\/contrasena#t=[\w-]{40,}/);
     expect(from).toBe('ronin · Pedidos de ajustes');
@@ -41,7 +41,7 @@ describe('portal admin', () => {
 
   it('hands the link to the admin when the email fails', async () => {
     send.mockRejectedValue(new Error('SMTP caído'));
-    const out = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@redmotoshn.com', name: 'María', grants: [] });
+    const out = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@example.com', name: 'María', grants: [] });
     expect(out).toMatchObject({ sent: false, url: expect.stringMatching(/\/contrasena#t=/) });
     expect((await portalAdminView(ctx)).users).toHaveLength(1);
   });
