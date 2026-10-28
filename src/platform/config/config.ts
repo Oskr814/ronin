@@ -25,11 +25,14 @@ export const config = {
   // ronin's GitHub App, only for the agents' read-only token (#257,
   // github/read-token.ts): its id and the path of its private key. Both
   // empty means no App, and agents read with githubToken.
-  // Where the users agents with actions run as go (#257,
-  // agents/agent-user.ts): one per Claude account, made as needed with a uid
-  // above this one. Set in the image; unset, agents run as ronin's own user.
+  // Where the users agents run as go (#257, agents/agent-user.ts): one per
+  // run, or per checkout that outlives one, leased with a uid above this
+  // one. Set in the image; unset, agents run as ronin's own user.
   agentUidBase: process.env.RONIN_AGENT_UID_BASE ? Number(process.env.RONIN_AGENT_UID_BASE) : null,
   agentHomeBase: process.env.RONIN_AGENT_HOME_BASE || '/home',
+  // Their leases: in ronin's data, which the API and the runner share and
+  // agents can't read.
+  agentLeasesDir: resolve(process.env.RONIN_DATA_DIR || '.', 'agent-leases'),
   // The Claude config of each run as an agent's user (claude/run-config.ts):
   // made empty for the run, its user's while it lasts, gone when it ends.
   // Next to the agents' homes, in a directory of root's that only root

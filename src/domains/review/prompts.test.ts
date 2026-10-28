@@ -69,10 +69,12 @@ vi.mock('@platform/actions/executors.js', () => ({
   executeAction: vi.fn(),
 }));
 const agentUser = vi.fn();
-const prepareAgentUser = vi.fn(async (..._args: unknown[]) => {});
+const leaseAgentUser = vi.fn(async (..._args: unknown[]) => agentUser() ?? null);
+const releaseAgentUser = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/agents/agent-user.js', () => ({
-  repoAgentUser: () => agentUser(),
-  prepareAgentUser: (...args: unknown[]) => prepareAgentUser(...args),
+  leaseAgentUser: (...args: unknown[]) => leaseAgentUser(...args),
+  releaseAgentUser: (...args: unknown[]) => releaseAgentUser(...args),
+  checkoutLease: async () => null,
   asAgent: (_user: unknown, opts: object) => opts,
 }));
 
@@ -663,19 +665,22 @@ describe('runAgentTask — fix-comments-external', () => {
   });
 
   it("runs as the agent's user, in a clone of its own, when the image has that user", async () => {
-    const user = { name: 'agent-cuenta', uid: 1500, gid: 1500, home: '/home/agent' };
+    const user = { name: 'agent-7', uid: 6507, gid: 11500, home: '/home/agent-7', id: 'l7', slot: 7, purpose: 'fix-review' };
     agentUser.mockReturnValue(user);
     await runAgentTask(task);
 
-    expect(prepareAgentUser).toHaveBeenCalledWith(user);
+    expect(leaseAgentUser).toHaveBeenCalledTimes(1);
     expect(ensureAgentClone).toHaveBeenCalledWith('feat/cambio-cliente-pedido-creado', user);
     expect(ensureTrustedFixWorktree).not.toHaveBeenCalled();
     expect(runClaudeHeadless.mock.calls[0][0]).toBe('/tmp/agent-clone');
     const opts = runClaudeHeadless.mock.calls[0][3];
     expect(opts.runAs).toEqual(user);
-    expect(opts.sealedEnv.HOME).toBe('/home/agent');
+    expect(opts.sealedEnv.HOME).toBe('/home/agent-7');
     expect(removeAgentClone).toHaveBeenCalledWith('feat/cambio-cliente-pedido-creado');
     expect(removeTrustedFixWorktree).not.toHaveBeenCalled();
+    // Its user goes once the clone is gone.
+    expect(releaseAgentUser).toHaveBeenCalledWith(user);
+    expect(releaseAgentUser.mock.invocationCallOrder[0]).toBeGreaterThan(removeAgentClone.mock.invocationCallOrder[0]);
   });
 
   it('passes on the status a run reports, where its caller reads it', async () => {

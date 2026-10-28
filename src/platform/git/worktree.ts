@@ -5,7 +5,7 @@ import { log } from '../logger.js';
 import { issueResource, withResourceLock } from '../locks/locks.js';
 import type { PullRequestStatus } from '../github/github.js';
 import { host } from '../host/host.js';
-import { asAgent, type AgentUser } from '../agents/agent-user.js';
+import { asAgent, leaseAgentUser, releaseAgentUser, type AgentLease, type AgentUser } from '../agents/agent-user.js';
 
 
 // Asks the OS for a free ephemeral port (bind to 0, read back what it
@@ -383,6 +383,10 @@ export async function agentCloneAt(dir: string, ref: string, user: AgentUser): P
   await host().fs.rm(dir, { recursive: true, force: true });
   await host().fs.mkdir(dir, { recursive: true });
   await host().exec('chown', [`${user.uid}:${user.gid}`, dir]);
+  // Nothing for its group, which every run of the repo has (agent-user.ts):
+  // another run can't open it. The rest can read it, as root's worktrees:
+  // the app's containers, which mount it with users of their own.
+  await host().exec('chmod', ['705', dir]);
 
   // The shared repo is root's: the agent's user marks it safe in its own
   // global config (agent-user.ts). --shared reads every object of it, so a
@@ -398,6 +402,21 @@ export async function agentCloneAt(dir: string, ref: string, user: AgentUser): P
   }
   await git(['checkout', '--quiet', '--detach', ref]);
   return dir;
+}
+
+// A clone at `ref`, in `dir`, of a user of its own for as long as the
+// checkout lives (a preview's, an app's, a conflict's): its lease, released
+// with the checkout (releaseCheckout), or here if the clone fails.
+export async function leasedCloneAt(dir: string, ref: string, purpose: string): Promise<AgentLease> {
+  const lease = (await leaseAgentUser(purpose, { checkout: dir }))!;
+  try {
+    await agentCloneAt(dir, ref, lease);
+    return lease;
+  } catch (error) {
+    await host().fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    await releaseAgentUser(lease).catch(() => {});
+    throw error;
+  }
 }
 
 export async function removeAgentClone(branch: string): Promise<void> {

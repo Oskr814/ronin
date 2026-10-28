@@ -8,10 +8,10 @@ import { launchWorker } from '@platform/workers/worker-launch.js';
 import { log } from '@platform/logger.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
-import { prepareAgentUser, repoAgentUser, type AgentUser } from '@platform/agents/agent-user.js';
+import { agentUsersOn, releaseCheckout } from '@platform/agents/agent-user.js';
 import { agentCheckout, executeAction, rootCheckout, type RunCheckout } from '@platform/actions/executors.js';
 import { ActionRefused } from '@platform/actions/catalog.js';
-import { agentCloneAt } from '@platform/git/worktree.js';
+import { leasedCloneAt } from '@platform/git/worktree.js';
 
 
 // `/resolve-conflicts` on a PR: ronin merges the PR's base into its branch —
@@ -116,12 +116,13 @@ export async function mergeNotReady(co: RunCheckout, files: string[]): Promise<s
   return null;
 }
 
-async function prepareCheckout(dir: string, head: string, base: string, user: AgentUser | null): Promise<RunCheckout> {
+// In the image, a clone of a user of its own for as long as the checkout
+// lives: the agent that resolves the conflicts runs in it as that user.
+async function prepareCheckout(dir: string, head: string, base: string, prNumber: number): Promise<RunCheckout> {
   const repoPath = activeRepo().productRepoPath;
   await host().exec('git', ['fetch', 'origin', head, base], { cwd: repoPath });
-  if (user) {
-    await prepareAgentUser(user);
-    await agentCloneAt(dir, `origin/${head}`, user);
+  if (agentUsersOn()) {
+    const user = await leasedCloneAt(dir, `origin/${head}`, `conflictos PR #${prNumber}`);
     return agentCheckout(dir, repoPath, user);
   }
   if (await host().fs.exists(dir)) await removeWorktreeDir(dir, 'resolveConflicts');
@@ -150,8 +151,8 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
   const base = pr.baseRefName;
   const head = pr.headRefName;
   const dir = conflictsDirFor(prNumber);
-  const user = repoAgentUser();
-  const co = await prepareCheckout(dir, head, base, user);
+  const agents = agentUsersOn();
+  const co = await prepareCheckout(dir, head, base, prNumber);
   try {
     const startSha = await co.git(['rev-parse', 'HEAD']);
     if (await gitOk(co, ['merge-base', '--is-ancestor', `origin/${base}`, 'HEAD'])) return { kind: 'up-to-date', base };
@@ -191,7 +192,7 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
     if (!(await push(co, head, startSha))) return { kind: 'branch-moved', base };
     return { kind: 'resolved', base, sha: await co.git(['rev-parse', 'HEAD']), files, resolution };
   } finally {
-    await (user ? host().fs.rm(dir, { recursive: true, force: true }) : removeWorktreeDir(dir, 'resolveConflicts'))
+    await (agents ? host().fs.rm(dir, { recursive: true, force: true }).then(() => releaseCheckout(dir)) : removeWorktreeDir(dir, 'resolveConflicts'))
       .catch((error) => log.error(`conflictos PR #${prNumber}: no se pudo borrar el checkout`, error));
   }
 }

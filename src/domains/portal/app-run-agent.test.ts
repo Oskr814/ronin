@@ -8,14 +8,13 @@ vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }
 
 let base: string;
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: base }) }));
-const agent = { name: 'agent-acme', uid: 1600, gid: 1600, home: '/home/agent-acme' };
+const agent = { name: 'agent-4', uid: 6504, gid: 11600, home: '/home/agent-4', id: 'l4', slot: 4, purpose: 'prototipo portal-p-3' };
 vi.mock('@platform/agents/agent-user.js', () => ({
-  repoAgentUser: () => agent,
-  prepareAgentUser: async () => {},
+  agentUsersOn: () => true,
   asAgent: (user: typeof agent, opts: object) => ({ ...opts, uid: user.uid, gid: user.gid }),
 }));
-const agentCloneAt = vi.fn();
-vi.mock('@platform/git/worktree.js', () => ({ agentCloneAt: (...args: unknown[]) => agentCloneAt(...args) }));
+const leasedCloneAt = vi.fn();
+vi.mock('@platform/git/worktree.js', () => ({ leasedCloneAt: (...args: unknown[]) => leasedCloneAt(...args) }));
 const exec = vi.fn();
 vi.mock('@platform/host/host.js', async () => {
   const fs = await import('node:fs/promises');
@@ -56,7 +55,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   base = await mkdtemp(join(tmpdir(), 'ronin-app-run-'));
   const dir = join(base, 'prototype-portal-p-3');
-  agentCloneAt.mockImplementation(async () => { await mkdir(dir, { recursive: true }); return dir; });
+  leasedCloneAt.mockImplementation(async () => { await mkdir(dir, { recursive: true }); return agent; });
   exec.mockResolvedValue({ stdout: '', stderr: '' });
   const state = join(base, '.ronin-app', 'prototype-portal-p-3', 'auth');
   await mkdir(state, { recursive: true });
@@ -84,7 +83,7 @@ describe("runOnApp on the agent's clone", () => {
     }, async (run) => run.diff());
 
     const dir = join(base, 'prototype-portal-p-3');
-    expect(agentCloneAt).toHaveBeenCalledWith(dir, 'origin/main', agent);
+    expect(leasedCloneAt).toHaveBeenCalledWith(dir, 'origin/main', 'prototipo portal-p-3');
     expect(appUp).toHaveBeenCalledWith(dir, 'tienda', { instance: 'portal-p-3', as: agent });
     expect(appStack).toHaveBeenCalledWith(dir, agent);
     // The run's files are inside its output dir; the request's image too.
@@ -94,8 +93,19 @@ describe("runOnApp on the agent's clone", () => {
     // ronin's git there runs as the agent.
     const inClone = exec.mock.calls.filter(([file, , opts]) => file === 'git' && opts?.cwd === dir);
     expect(inClone.length).toBeGreaterThan(0);
-    expect(inClone.every(([, , opts]) => opts.uid === 1600)).toBe(true);
+    expect(inClone.every(([, , opts]) => opts.uid === 6504)).toBe(true);
+    // The checkout goes, and its user with it (removeAppCheckout).
     expect(removeAppCheckout).toHaveBeenCalledWith(dir, 'prototype');
+  });
+
+  it("tears its checkout and user down when the agent's run fails", async () => {
+    runAgentTask.mockRejectedValueOnce(new Error('se cortó'));
+
+    const running = runOnApp({ key: 'portal-p-3', appName: 'tienda', task: async () => ({ type: 'portal-prototype', prepare: vi.fn() }) as never }, async () => null);
+
+    await expect(running).rejects.toThrow('se cortó');
+    expect(appDown).toHaveBeenCalledWith(join(base, 'prototype-portal-p-3'));
+    expect(removeAppCheckout).toHaveBeenCalledWith(join(base, 'prototype-portal-p-3'), 'prototype');
   });
 
   it('points each browser at a copy of its login in the output dir', async () => {
