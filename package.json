@@ -2,6 +2,7 @@
   "name": "ronin",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "description": "Supervisor autonomo para implementacion de specs via GitHub como maquina de estados",
   "scripts": {
