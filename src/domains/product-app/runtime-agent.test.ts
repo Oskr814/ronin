@@ -5,11 +5,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main' } }));
-vi.mock('@platform/agents/repo-context.js', () => ({
-  activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: '/wt' }),
-}));
+const repo = { productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: '/wt' };
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => repo }));
 let nextPort = 41000;
-vi.mock('@platform/git/worktree.js', () => ({ getFreePort: async () => nextPort++ }));
+const leasedCloneAt = vi.fn();
+const removeWorktreeDir = vi.fn();
+vi.mock('@platform/git/worktree.js', () => ({
+  getFreePort: async () => nextPort++,
+  leasedCloneAt: (...args: unknown[]) => leasedCloneAt(...args),
+  removeWorktreeDir: (...args: unknown[]) => removeWorktreeDir(...args),
+}));
+// The leases themselves are agent-user.test.ts's: here, who holds which
+// checkout.
+const leases = new Map<string, object>();
+const releaseCheckout = vi.fn(async (dir: string) => { leases.delete(dir); });
+vi.mock('@platform/agents/agent-user.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  agentUsersOn: () => true,
+  checkoutLease: async (dir: string) => leases.get(dir) ?? null,
+  releaseCheckout: (dir: string) => releaseCheckout(dir),
+}));
 
 const exec = vi.fn();
 const runLogged = vi.fn();
@@ -32,7 +47,7 @@ vi.mock('@platform/host/host.js', () => ({
   }),
 }));
 
-const { appDown, appUp, removeAppState } = await import('./runtime.js');
+const { appDown, appUp, checkoutAgent, ensureAppWorktree, removeAppCheckout, removeAppState } = await import('./runtime.js');
 
 const manifest = JSON.stringify({
   apps: {
@@ -58,7 +73,9 @@ let worktrees: string;
 let dir: string;
 beforeEach(async () => {
   vi.clearAllMocks();
+  leases.clear();
   worktrees = await mkdtemp(join(tmpdir(), 'ronin-app-'));
+  repo.worktreeBasePath = worktrees;
   dir = join(worktrees, 'agent-prototype-portal-p-3');
   await fsp.mkdir(dir);
   exec.mockResolvedValue({ stdout: JSON.stringify({ services: { db: { image: 'postgres' } } }), stderr: '' });
@@ -111,5 +128,63 @@ describe("an app on the agent's checkout", () => {
 
     await removeAppState(dir);
     expect(await fsp.access(join(worktrees, '.ronin-app', 'agent-prototype-portal-p-3')).then(() => true, () => false)).toBe(false);
+  });
+});
+
+describe("an app checkout's own user", () => {
+  const clone = async (path: string) => {
+    await fsp.mkdir(join(path, '.git'), { recursive: true });
+    await fsp.writeFile(join(path, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  };
+
+  it('is the lease that holds the checkout, and nothing runs in a clone no lease holds', async () => {
+    const leased = join(worktrees, 'app-tienda');
+    await clone(leased);
+    leases.set(leased, agent);
+    const orphan = join(worktrees, 'preview-pr-7');
+    await clone(orphan);
+
+    const owner = await checkoutAgent(leased);
+    const ronins = await checkoutAgent(dir);
+
+    expect(owner).toBe(agent);
+    expect(ronins).toBeNull();
+    await expect(checkoutAgent(orphan)).rejects.toThrow('sin usuario');
+  });
+
+  it('goes with the checkout', async () => {
+    await clone(dir);
+    leases.set(dir, agent);
+
+    await removeAppCheckout(dir, 'stopPreview');
+
+    expect(await fsp.access(dir).then(() => true, () => false)).toBe(false);
+    expect(releaseCheckout).toHaveBeenCalledWith(dir);
+  });
+
+  it("clones an exploration's app with a user of its own, and moves it with that user's git the next time", async () => {
+    exec.mockResolvedValue({ stdout: 'abc123\n', stderr: '' });
+    const app = join(worktrees, 'app-tienda');
+    leasedCloneAt.mockImplementation(async (path: string) => { await clone(path); leases.set(path, agent); return agent; });
+
+    await ensureAppWorktree('tienda');
+    await ensureAppWorktree('tienda');
+
+    expect(leasedCloneAt.mock.calls).toEqual([[app, 'abc123', 'app tienda']]);
+    expect(exec).toHaveBeenCalledWith('git', ['checkout', '--detach', '--force', 'abc123'], expect.objectContaining({ cwd: app, uid: 1600, gid: 1600 }));
+  });
+
+  it("makes a clone no lease holds again, with a new user", async () => {
+    exec.mockResolvedValue({ stdout: 'abc123\n', stderr: '' });
+    const app = join(worktrees, 'app-tienda');
+    await clone(app);
+    await fsp.writeFile(join(app, '.git', 'hooks'), 'de antes');
+    leasedCloneAt.mockImplementation(async (path: string) => { await fsp.mkdir(path, { recursive: true }); return agent; });
+
+    await ensureAppWorktree('tienda');
+
+    expect(leasedCloneAt).toHaveBeenCalledWith(app, 'abc123', 'app tienda');
+    expect(await fsp.access(join(app, '.git')).then(() => true, () => false)).toBe(false);
+    expect(exec.mock.calls.filter(([file, args]) => file === 'git' && args[0] === 'checkout')).toEqual([]);
   });
 });

@@ -4,14 +4,14 @@ import type { PrototypeBrowser, RunningApp } from './prompts.js';
 import { appDown, appUp, removeAppCheckout } from '../product-app/index.js';
 import { appStack } from '../product-app/services.js';
 import type { RunApp } from '@platform/actions/executors.js';
-import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from '@platform/agents/agent-user.js';
+import { agentUsersOn, asAgent, type AgentUser } from '@platform/agents/agent-user.js';
 import { loginAllUsers, renderHtmlToPng } from '../product-app/index.js';
 import { loadAppDefinition, type AppDefinition } from '../product-app/index.js';
 import { config } from '@platform/config/config.js';
 import { insideDir } from '../explorations/index.js';
 import { mcpServer, originsOf } from '../explorations/index.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { agentCloneAt } from '@platform/git/worktree.js';
+import { leasedCloneAt } from '@platform/git/worktree.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
 import { requestImagePath, type PortalRequest } from './requests.js';
@@ -199,8 +199,9 @@ export interface AppRun {
 }
 
 // Detached at the base branch, fresh every time: a prototype starts from
-// what's on main today, never from a previous prototype's leftovers.
-async function freshCheckout(key: string, user: AgentUser | null): Promise<string> {
+// what's on main today, never from a previous prototype's leftovers. In the
+// image, a clone of a user of its own, which goes with it (removeAppCheckout).
+async function freshCheckout(key: string): Promise<{ dir: string; user: AgentUser | null }> {
   const dir = prototypeDir(key);
   const repo = activeRepo().productRepoPath;
   const base = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
@@ -210,9 +211,9 @@ async function freshCheckout(key: string, user: AgentUser | null): Promise<strin
   }
   await host().exec('git', ['fetch', 'origin'], { cwd: repo });
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
-  if (user) return agentCloneAt(dir, base, user);
+  if (agentUsersOn()) return { dir, user: await leasedCloneAt(dir, base, `prototipo ${key}`) };
   await host().exec('git', ['worktree', 'add', '--detach', dir, base], { cwd: repo });
-  return dir;
+  return { dir, user: null };
 }
 
 // git in the checkout: as the agent's user when it is its clone.
@@ -262,9 +263,7 @@ export async function draftDiff(dir: string, generated: string[] = [], user: Age
 // `collect`: everything is thrown away right after.
 export async function runOnApp<T>(target: PrototypeTarget, collect: (run: AppRun) => Promise<T>): Promise<T> {
   const { key, appName } = target;
-  const user = repoAgentUser();
-  if (user) await prepareAgentUser(user);
-  const dir = await freshCheckout(key, user);
+  const { dir, user } = await freshCheckout(key);
   const outDir = join(activeRepo().worktreeBasePath, 'prototype-out', `${key}-${Date.now()}`);
   try {
     const app = await loadAppDefinition(dir, appName);

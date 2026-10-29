@@ -1,10 +1,10 @@
 import { join, normalize } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { appDown, appRerun, appStateDir, appUp, isAgentCheckout as isAgentClone, removeAppCheckout, stepLabel, type AppSession } from '../product-app/index.js';
+import { appDown, appRerun, appStateDir, appUp, checkoutAgent, isAgentCheckout as isAgentClone, removeAppCheckout, stepLabel, type AppSession } from '../product-app/index.js';
 import { appStack } from '../product-app/services.js';
 import { APP_MANIFEST_FILE, appsTouched, parseAppManifest, publicizeTemplate, publicPortsIn, publicUrl, stepsToRerun, type AppDefinition, type AppStep, type AppUser, type TemplateContext } from '../product-app/index.js';
-import { agentCloneAt, fetchPrHead } from '@platform/git/worktree.js';
-import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from '@platform/agents/agent-user.js';
+import { fetchPrHead, leasedCloneAt } from '@platform/git/worktree.js';
+import { agentUsersOn, asAgent, checkoutLease, type AgentUser } from '@platform/agents/agent-user.js';
 import { commentOnSpecPr, listOpenPrHeads, type CommentKind, type PrHead } from '@platform/github/github.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { previewTask, type PreviewTask } from './prompts.js';
@@ -277,17 +277,12 @@ async function isLiveWorktree(dir: string): Promise<boolean> {
     .then(({ stdout }) => stdout.trim() === 'true', () => false);
 }
 
-// In the image, the preview's checkout is a clone of the agent's user
-// (#257): the app's code runs as that user, and the preview's agents too,
-// sealed. ronin runs no git in it — what it needs about the PR's commits it
-// asks the shared repo — and moving it to another commit is that user's
-// git. Outside the image (no agent users), ronin's own worktree, as before.
-async function previewUser(): Promise<AgentUser | null> {
-  const user = repoAgentUser();
-  if (user) await prepareAgentUser(user);
-  return user;
-}
-
+// In the image, the preview's checkout is a clone of a user of its own
+// (#257), leased for as long as the checkout lives: the app's code runs as
+// that user, and the preview's agents too, sealed. ronin runs no git in it
+// — what it needs about the PR's commits it asks the shared repo — and
+// moving it to another commit is that user's git. Outside the image (no
+// agent users), ronin's own worktree, as before.
 // The checkout at `sha`, as is: what a run on it changed in the code goes.
 // The ignored files (node_modules) stay.
 async function resetCheckout(dir: string, sha: string, user: AgentUser | null, clean = false): Promise<void> {
@@ -302,20 +297,24 @@ async function resetCheckout(dir: string, sha: string, user: AgentUser | null, c
 // Detached at the PR's head SHA, fetched through refs/pull/<n>/head like an
 // external review's worktree. A live one is reused (its node_modules make a
 // second /preview much faster) and moved to the new head — unless it is
-// ronin's worktree and there are agent users now: it goes, and the clone
-// takes its place.
+// ronin's worktree and there are agent users now, or a clone no lease has:
+// it goes, and a new clone takes its place.
 async function ensurePreviewWorktree(prNumber: number, sha: string): Promise<string> {
   const dir = previewDirFor(prNumber);
   const repo = activeRepo().productRepoPath;
-  const user = await previewUser();
+  const agents = agentUsersOn();
   await fetchPrHead(prNumber, sha);
-  if (user ? await isAgentClone(dir) : await isLiveWorktree(dir)) {
+  const user = agents && (await isAgentClone(dir)) ? await checkoutLease(dir) : null;
+  if (user || (!agents && (await isLiveWorktree(dir)))) {
     await resetCheckout(dir, sha, user);
     return dir;
   }
   if (await host().fs.exists(dir)) await removeAppCheckout(dir, 'ensurePreviewWorktree');
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
-  if (user) return agentCloneAt(dir, sha, user);
+  if (agents) {
+    await leasedCloneAt(dir, sha, `preview PR #${prNumber}`);
+    return dir;
+  }
   await host().exec('git', ['worktree', 'add', '--detach', dir, sha], { cwd: repo });
   return dir;
 }
@@ -402,7 +401,7 @@ async function withOutputDir<T>(prNumber: number, kind: string, run: (dir: strin
 // The app's stack for app.exec. What a container writes in the checkout
 // goes back to the agent's user, when the checkout is its own.
 async function previewStack(dir: string) {
-  return appStack(dir, (await isAgentClone(dir)) ? await previewUser() : null);
+  return appStack(dir, await checkoutAgent(dir));
 }
 
 function describeServices(ctx: TemplateContext): string {
@@ -530,7 +529,7 @@ async function prepareData(opts: {
     // The agent is told never to touch the code, and the dev server is
     // serving it: make sure of it. Ignored files (node_modules, .ronin-app)
     // stay.
-    await resetCheckout(dir, pr.headRefOid, (await isAgentClone(dir)) ? await previewUser() : null, true)
+    await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir), true)
       .catch((error) => log.error(`preview PR #${prNumber}: no se pudo limpiar el checkout`, error));
   }
 }
@@ -581,7 +580,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
   let session: AppSession;
   try {
     // appUp tears down what it started if it fails.
-    const as = (await isAgentClone(dir)) ? await previewUser() : null;
+    const as = await checkoutAgent(dir);
     session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicPort, manifest, ...(as ? { as } : {}) });
   } catch (error) {
     await reservations().releasePorts(dir);
@@ -731,7 +730,7 @@ export async function planInPlaceUpdate(
   } catch {
     return { reason: `no pude comparar \`${state.sha.slice(0, 7)}\` con \`${pr.headRefOid.slice(0, 7)}\`` };
   }
-  await resetCheckout(dir, pr.headRefOid, (await isAgentClone(dir)) ? await previewUser() : null);
+  await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir));
   const manifest = await previewManifest(pr);
   const used = await host().fs.readFile(await previewManifestPath(dir), 'utf8').catch(() => null);
   if (used === null) return { reason: `no sé con qué ${APP_MANIFEST_FILE} se levantó` };

@@ -15,7 +15,7 @@ import { currentRunGroup } from './run-group.js';
 import { host } from '../host/host.js';
 import type { RunScope } from '../actions/catalog.js';
 import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunApp, type RunCheckout, type RunKnowledge, type RunServices, type RunTools } from '../actions/executors.js';
-import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from './agent-user.js';
+import { asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUser } from './agent-user.js';
 import { startActionsServer, type ActionCall, type ActionsServer } from '../actions/server.js';
 import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
@@ -135,25 +135,22 @@ function runOutcome(error: unknown): RunOutcome {
   return 'error';
 }
 
-// `as`: the run goes as the agent's user (agent-user.ts), which on a PR's
+// `as`: the run goes as its agent's user (agent-user.ts), which on a PR's
 // branch or head gets a clone of its own (worktree.ts's ensureAgentClone).
-// A `dir` checkout stays root's: a sealed run only reads it.
-async function checkoutDir(checkout: TaskCheckout, branch: string, as: AgentUser | null): Promise<string> {
+// A `dir` checkout is resolved before (runAgentTask).
+async function checkoutDir(checkout: Exclude<TaskCheckout, { kind: 'dir' }>, branch: string, as: AgentUser | null): Promise<string> {
   switch (checkout.kind) {
     case 'branch': return as ? ensureAgentBranchClone(branch, checkout.baseBranch ?? activeRepo().worktreeBaseRef ?? config.worktreeBaseRef, as) : ensureWorktree(branch, checkout.baseBranch);
-    case 'dir': return typeof checkout.dir === 'string' ? checkout.dir : checkout.dir();
     case 'untrusted-pr-head': return as ? ensureAgentPrClone(checkout.prNumber, checkout.sha, as, checkout.dir) : ensureExternalReviewWorktree(checkout.prNumber, checkout.sha);
     case 'pr-branch': return as ? ensureAgentClone(branch, as) : ensureTrustedFixWorktree(branch);
   }
 }
 
-// Which runs go as the agent's user (#257): one with actions on a branch
+// Which runs go as an agent's user (#257): one with actions on a branch
 // (a PR's, or its own), and one sealed that only reads. The rest still run
 // as ronin.
-async function runsAs(checkout: TaskCheckout, actions: PreparedTask['actions'], sealed: PreparedTask['sealed']): Promise<AgentUser | null> {
-  const user = (actions && (checkout.kind === 'pr-branch' || checkout.kind === 'branch')) || sealed ? repoAgentUser() : null;
-  if (user) await prepareAgentUser(user);
-  return user;
+function runsAsAgent({ checkout, actions, sealed }: PreparedTask): boolean {
+  return Boolean((actions && (checkout.kind === 'pr-branch' || checkout.kind === 'branch')) || sealed);
 }
 
 // The run's output directory goes to the agent's user, with what ronin left
@@ -189,13 +186,31 @@ export async function reclaimOutput(dir: string): Promise<void> {
   }
 }
 
+// The user a run goes as: a checkout's own when it runs in one that has a
+// user (a preview's, an app's: product-app/runtime.ts), which it shares
+// with whatever else works there; otherwise one leased for the run alone,
+// released when it ends, success or not — its clone, HOME and processes
+// with it.
 export async function runAgentTask(task: AgentTask): Promise<string> {
-  const { branch, prompt: asked, checkout, agents, mcpConfigFile, actions, services: makeServices, app, knowledge, sealed, ...prepared } = await task.prepare();
+  const prepared = await task.prepare();
+  const { checkout } = prepared;
+  const dir = checkout.kind === 'dir' ? (typeof checkout.dir === 'string' ? checkout.dir : await checkout.dir()) : null;
+  const agent = runsAsAgent(prepared);
+  const held = agent && dir ? await checkoutLease(dir) : null;
+  const own = agent && !held ? await leaseAgentUser(`${task.type} #${prepared.tag ?? task.issueNumber ?? task.prNumber ?? ''}`) : null;
+  try {
+    return await runPrepared(task, prepared, held ?? own, dir);
+  } finally {
+    await releaseAgentUser(own).catch((error) => log.error(`${task.type}: no se pudo liberar el usuario ${own?.name}`, error));
+  }
+}
+
+async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: AgentUser | null, dir: string | null): Promise<string> {
+  const { branch, prompt: asked, checkout, agents, mcpConfigFile, actions, services: makeServices, app, knowledge, sealed, ...prepared } = preparedTask;
   // What was asked of ronin on this issue or PR from the tablero, and what
   // it answered (#446): the part of the conversation that isn't on GitHub.
   const prompt = asked + (await tableroContext(task, actions?.triggers ?? []));
-  const as = await runsAs(checkout, actions, sealed);
-  const worktreeDir = await checkoutDir(checkout, branch, as);
+  const worktreeDir = dir ?? await checkoutDir(checkout as Exclude<TaskCheckout, { kind: 'dir' }>, branch, as);
 
   // An untrusted PR head is the only checkout that points `claude -p
   // --permission-mode bypassPermissions` at a tree an arbitrary external

@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { join } from 'node:path';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { appDown, appUp, appWorktreeDirFor, attachApp, ensureAppWorktree, type AppSession } from '@domains/product-app/index.js';
+import { appDown, appUp, appWorktreeDirFor, attachApp, checkoutAgent, ensureAppWorktree, type AppSession } from '@domains/product-app/index.js';
 import { loginAllUsers, smokeScreenshots } from '@domains/product-app/index.js';
 
 const { values, positionals } = parseArgs({
@@ -49,6 +49,11 @@ function printSession(session: AppSession): void {
 }
 
 const appName = values.app;
+
+async function upAsItsUser(dir: string): Promise<AppSession> {
+  const as = await checkoutAgent(dir);
+  return appUp(dir, appName, as ? { as } : {});
+}
 await withActiveRepo(entry, async () => {
   const dir = appWorktreeDirFor(appName);
   if (command === 'down') {
@@ -58,7 +63,9 @@ await withActiveRepo(entry, async () => {
   }
 
   const running = command === 'smoke' && !values.ref ? await attachApp(dir) : null;
-  const session = running ?? (await appUp(await ensureAppWorktree(appName, values.ref), appName));
+  // In the image, the checkout is an agent's clone: the app runs as its
+  // user, as a preview or an exploration does, never as root.
+  const session = running ?? (await upAsItsUser(await ensureAppWorktree(appName, values.ref)));
   if (command === 'up') {
     printSession(session);
     return;

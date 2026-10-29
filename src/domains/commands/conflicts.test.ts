@@ -14,10 +14,14 @@ vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unkno
 // The agent's user, when a test plays the image: this same user, so git can
 // run "as" it without root.
 const agent: { user: null | { name: string; uid: number; gid: number; home: string } } = { user: null };
+const leaseAgentUser = vi.fn(async (purpose: string, opts: { checkout?: string } = {}) => ({ ...agent.user!, id: 'l1', slot: 1, purpose, ...opts }));
+const releaseCheckout = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/agents/agent-user.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/agents/agent-user.js')>()),
-  repoAgentUser: () => agent.user,
-  prepareAgentUser: async () => {},
+  agentUsersOn: () => agent.user !== null,
+  leaseAgentUser: (purpose: string, opts?: { checkout?: string }) => leaseAgentUser(purpose, opts),
+  releaseAgentUser: async () => {},
+  releaseCheckout: (...args: unknown[]) => releaseCheckout(...args),
 }));
 
 const { resolveConflicts, parseAgentResolution, renderConflictsOutcome } = await import('./conflicts.js');
@@ -72,6 +76,8 @@ beforeEach(() => {
   origin = join(root, 'origin.git');
   repo.worktreeBasePath = join(root, 'worktrees');
   runAgentTask.mockReset();
+  leaseAgentUser.mockClear();
+  releaseCheckout.mockClear();
   agent.user = null;
 });
 
@@ -200,6 +206,21 @@ describe('resolveConflicts — in the agent\'s clone (#257)', () => {
     expect(originFile('feature')).toBe('uno\ndos (main + feature)\ntres');
     expect(git(origin, 'rev-parse', 'feature^2')).toBe(git(origin, 'rev-parse', 'main'));
     expect(git(repo.productRepoPath, 'worktree', 'list').split('\n')).toHaveLength(1);
+    expect(() => readFileSync(join(repo.worktreeBasePath, 'conflicts-pr-1', 'app.txt'))).toThrow();
+    // A user of its own for the checkout, gone with it.
+    const dir = join(repo.worktreeBasePath, 'conflicts-pr-1');
+    expect(leaseAgentUser).toHaveBeenCalledWith('conflictos PR #1', { checkout: dir });
+    expect(releaseCheckout).toHaveBeenCalledWith(dir);
+  });
+
+  it("lets the checkout's user go when the agent fails too", async () => {
+    agent.user = { name: 'agent-test', uid: process.getuid!(), gid: process.getgid!(), home: process.env.HOME ?? tmpdir() };
+    setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
+    runAgentTask.mockRejectedValue(new Error('se cortó'));
+
+    await expect(resolveConflicts(1, pr)).rejects.toThrow('se cortó');
+
+    expect(releaseCheckout).toHaveBeenCalledWith(join(repo.worktreeBasePath, 'conflicts-pr-1'));
     expect(() => readFileSync(join(repo.worktreeBasePath, 'conflicts-pr-1', 'app.txt'))).toThrow();
   });
 });
