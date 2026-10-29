@@ -157,8 +157,14 @@ describe("an account's token", () => {
     }
   });
 
+  it('takes it as the terminal wraps it, with a line break in the middle', async () => {
+    await setAccountToken('jefa', 'contoso', { token: `${TOKEN.slice(0, 20)}\n${TOKEN.slice(20)}\n` }, ENTRIES);
+
+    expect(await claudeAccountToken('contoso')).toBe(TOKEN);
+  });
+
   it("refuses what isn't a token of claude setup-token, or an unknown account, and saves nothing", async () => {
-    for (const token of ['sk-ant-api03-una-api-key', 'sk-ant-oat01 con espacios', '', 42, undefined]) {
+    for (const token of ['sk-ant-api03-una-api-key', '', '  \n', 42, undefined]) {
       await expect(setAccountToken('jefa', 'contoso', { token }, ENTRIES)).rejects.toThrow(/claude setup-token/);
     }
     await expect(setAccountToken('jefa', 'otra', { token: TOKEN }, ENTRIES)).rejects.toMatchObject({ status: 404 });

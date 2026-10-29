@@ -31,8 +31,13 @@ type TokenFile = Record<string, StoredToken>;
 const tokensPath = () => join(config.settings.dataDir, 'claude-tokens.json');
 const secret = () => config.dashboard.sessionSecret;
 
-// Loose on purpose: what `claude setup-token` prints, without the line
-// breaks or spaces a paste brings along.
+// What `claude setup-token` prints, as pasted: the terminal wraps it to its
+// width, so the paste brings line breaks in the middle, and spaces around.
+// The token has none of its own.
+export function normalizeClaudeToken(pasted: unknown): unknown {
+  return typeof pasted === 'string' ? pasted.replace(/\s+/g, '') : pasted;
+}
+
 export function validClaudeToken(token: unknown): token is string {
   return typeof token === 'string' && token.startsWith('sk-ant-oat') && token.length <= MAX_LENGTH && !/\s/.test(token);
 }

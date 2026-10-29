@@ -5,7 +5,7 @@ import { accountName, listUsage, type AccountUsage } from '@platform/claude/clau
 import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan } from '@platform/claude/claude-plans.js';
 import { readSettings, updateSettings } from '@platform/config/settings-store.js';
 import { apiFallbackView, resetApiSpend, type ApiFallbackView } from '@platform/claude/api-fallback.js';
-import { claudeAccountToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
+import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { SettingsError, record } from './settings.js';
 
 // Ajustes → Cuentas de Claude (#234, stage 1), admins only:
@@ -103,7 +103,7 @@ export async function setAccountPlan(login: string, account: string, body: Recor
 export async function setAccountToken(login: string, account: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<{ cuenta: AccountView }> {
   const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
   if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
-  const token = typeof body.token === 'string' ? body.token.trim() : body.token;
+  const token = normalizeClaudeToken(body.token);
   if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
   await setClaudeAccountToken(account, token, login);
   await record({ login, what: `Cuentas de Claude · ${account} · token`, from: before.tokenSet ? 'conectada' : 'sin token', to: before.tokenSet ? 'otro token' : 'conectada' });
