@@ -70,6 +70,8 @@ describe('pendingQuestions', () => {
     const keys = (docker: boolean) => pendingQuestions({ RUNNER_ID: 'persona' }, { docker }).map((q) => q.key);
     expect(keys(true)).toContain('TS_AUTHKEY');
     expect(keys(false)).not.toContain('TS_AUTHKEY');
+    expect(keys(true)).toContain('TS_PREVIEWS_AUTHKEY');
+    expect(keys(false)).not.toContain('TS_PREVIEWS_AUTHKEY');
     expect(keys(true)).not.toContain('RUNNER_ID');
   });
 });

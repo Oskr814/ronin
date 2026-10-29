@@ -6,6 +6,7 @@ import { parseCookies } from '@platform/http/cookies.js';
 import type { Session } from '@domains/access/http.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { authLog } from './auth-log.js';
+import { newSessionId, sessionStore, type SessionStore } from './sessions.js';
 
 // Login with GitHub for the dashboard (#65). The OAuth App asks for the
 // `repo` scope (#93): what the dashboard does on GitHub — a comment, a
@@ -15,12 +16,19 @@ import { authLog } from './auth-log.js';
 // triage a repo of repos.json on GitHub (access/access.ts decides, through
 // `canEnter`); DASHBOARD_ALLOWED_USERS, when set, narrows that to a list.
 //
-// The session is a cookie with the login, the expiry and the GitHub token,
-// encrypted with AES-256-GCM under a key derived from the session secret:
-// GCM both hides the token and rejects a cookie changed by hand, and
-// there's still no session state on the server. Logging out revokes the
-// token on GitHub. The lists are checked on every request, not only at
-// login: taking someone off them locks them out right away.
+// The session is a cookie with the login, the expiry, the GitHub token and
+// a random id, encrypted with AES-256-GCM under a key derived from the
+// session secret: GCM both hides the token and rejects a cookie changed by
+// hand. The id names the session on the server (sessions.ts), checked on
+// every request: logging out, logging in again or GitHub refusing the token
+// end it there, and the cookie stops working although it still decrypts.
+// Logging out revokes the token on GitHub too. The lists are checked on
+// every request, not only at login: taking someone off them locks them out
+// right away.
+//
+// The cookie's name starts with __Host-: the browser only takes it Secure,
+// with Path=/ and without Domain, so no other site on the same host (a
+// preview on another port, say) can set one in its place.
 
 export interface AuthConfig {
   url: string;
@@ -32,11 +40,15 @@ export interface AuthConfig {
   sessionDays: number;
 }
 
-export const SESSION_COOKIE = 'ronin_session';
-const STATE_COOKIE = 'ronin_oauth_state';
+export const SESSION_COOKIE = '__Host-ronin_session';
+// The name it had before: no longer a session, but its token is still
+// revoked at the next login, and the cookie cleared.
+const LEGACY_SESSION_COOKIE = 'ronin_session';
+// Only on /api/auth, so __Secure- rather than __Host- (which asks for Path=/).
+const STATE_COOKIE = '__Secure-ronin_oauth_state';
 const STATE_MAX_AGE_S = 600;
 // Where the person was when the login started, to go back there after it.
-const NEXT_COOKIE = 'ronin_oauth_next';
+const NEXT_COOKIE = '__Secure-ronin_oauth_next';
 
 // A path of the dashboard's own to go back to, or '/': never another site
 // (`//host`, `/\\host`) nor the login itself.
@@ -45,9 +57,15 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 export const OAUTH_SCOPE = 'repo';
-// Cookies of an older format (the HMAC-signed one, without a token) don't
-// start with this, so they read as no session and the page asks to log in.
-const SESSION_VERSION = 'v2';
+// Cookies of an older format (the HMAC-signed one, without a token; v2,
+// without a session id) don't start with this, so they read as no session
+// and the page asks to log in.
+const SESSION_VERSION = 'v3';
+// The one before, still opened at login to revoke its token.
+const PREVIOUS_SESSION_VERSION = 'v2';
+
+// A session as the dashboard sees it, with the id that names it on the server.
+export type AuthSession = Session & { sid: string };
 
 // What's missing for the dashboard to run; empty means it can.
 export function missingAuthConfig(config: AuthConfig): string[] {
@@ -64,17 +82,17 @@ function sessionKey(secret: string): Buffer {
   return Buffer.from(hkdfSync('sha256', secret, '', 'ronin-dashboard-session', 32));
 }
 
-export function sealSession(session: Session, secret: string, days: number, now = Date.now()): string {
+export function sealSession(session: AuthSession, secret: string, days: number, now = Date.now()): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', sessionKey(secret), iv);
-  const plain = JSON.stringify({ login: session.login.toLowerCase(), token: session.token, exp: now + days * 24 * 60 * 60 * 1000 });
+  const plain = JSON.stringify({ login: session.login.toLowerCase(), token: session.token, sid: session.sid, exp: now + days * 24 * 60 * 60 * 1000 });
   const sealed = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return [SESSION_VERSION, iv, sealed, cipher.getAuthTag()].map((part) => (typeof part === 'string' ? part : part.toString('base64url'))).join('.');
 }
 
-function openSession(value: string, secret: string): { login?: unknown; token?: unknown; exp?: unknown } | null {
+function openSession(value: string, secret: string, versions = [SESSION_VERSION]): { login?: unknown; token?: unknown; sid?: unknown; exp?: unknown } | null {
   const [version, iv, sealed, tag, ...rest] = value.split('.');
-  if (version !== SESSION_VERSION || !iv || !sealed || !tag || rest.length > 0) return null;
+  if (!versions.includes(version) || !iv || !sealed || !tag || rest.length > 0) return null;
   try {
     const decipher = createDecipheriv('aes-256-gcm', sessionKey(secret), Buffer.from(iv, 'base64url'));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
@@ -86,15 +104,19 @@ function openSession(value: string, secret: string): { login?: unknown; token?: 
 }
 
 // A request's session, or null: no cookie, an older format, one that
-// doesn't decrypt (another secret, changed by hand), expired, or of someone
-// DASHBOARD_ALLOWED_USERS no longer lets in.
-export function readSession(req: IncomingMessage, config: AuthConfig, now = Date.now()): Session | null {
+// doesn't decrypt (another secret, changed by hand), expired, of someone
+// DASHBOARD_ALLOWED_USERS no longer lets in, or one the server no longer
+// has (logged out, logged in again, refused by GitHub).
+export async function readSession(req: IncomingMessage, config: AuthConfig, sessions: SessionStore, now = Date.now()): Promise<AuthSession | null> {
   const value = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   const opened = value ? openSession(value, config.sessionSecret) : null;
   if (!opened) return null;
-  const { login, token, exp } = opened;
-  if (typeof login !== 'string' || typeof token !== 'string' || !token || typeof exp !== 'number' || exp <= now) return null;
-  return mayEnter(config, login) ? { login, token } : null;
+  const { login, token, sid, exp } = opened;
+  if (typeof login !== 'string' || typeof token !== 'string' || !token || typeof sid !== 'string' || !sid || typeof exp !== 'number' || exp <= now) return null;
+  if (!mayEnter(config, login)) return null;
+  const stored = await sessions.find(sid);
+  if (!stored || stored.login !== login || stored.expiresAt <= now) return null;
+  return { login, token, sid };
 }
 
 // What the lists say about a login; GitHub has the last word on everyone
@@ -103,11 +125,12 @@ function mayEnter(config: AuthConfig, login: string): boolean {
   return config.admins.includes(login) || config.allowedUsers.length === 0 || config.allowedUsers.includes(login);
 }
 
-export function sessionLogin(req: IncomingMessage, config: AuthConfig, now = Date.now()): string | null {
-  return readSession(req, config, now)?.login ?? null;
+export async function sessionLogin(req: IncomingMessage, config: AuthConfig, sessions: SessionStore, now = Date.now()): Promise<string | null> {
+  return (await readSession(req, config, sessions, now))?.login ?? null;
 }
 
-function cookie(name: string, value: string, maxAgeS: number, path = '/'): string {
+// Secure, and without Domain: what both prefixes, __Host- and __Secure-, ask for.
+export function cookie(name: string, value: string, maxAgeS: number, path = '/'): string {
   return `${name}=${encodeURIComponent(value)}; Path=${path}; Max-Age=${maxAgeS}; HttpOnly; Secure; SameSite=Lax`;
 }
 
@@ -178,7 +201,7 @@ const NO_LEDGER: TokenLedger = { issued: async () => {}, revoked: async () => {}
 // lists alone.
 export type CanEnter = (login: string, token: string) => Promise<boolean>;
 
-export async function handleAuth(req: IncomingMessage, res: ServerResponse, path: string, config: AuthConfig, github: GithubOAuth = githubOAuth, canEnter: CanEnter = async (login) => config.admins.includes(login), ledger: TokenLedger = NO_LEDGER): Promise<boolean> {
+export async function handleAuth(req: IncomingMessage, res: ServerResponse, path: string, config: AuthConfig, github: GithubOAuth = githubOAuth, canEnter: CanEnter = async (login) => config.admins.includes(login), ledger: TokenLedger = NO_LEDGER, sessions: SessionStore = sessionStore): Promise<boolean> {
   if (path === '/api/auth/login' && req.method === 'GET') {
     const state = randomBytes(16).toString('base64url');
     const params = new URLSearchParams({ client_id: config.githubClientId, redirect_uri: callbackUrl(config), scope: OAUTH_SCOPE, state, allow_signup: 'false' });
@@ -234,29 +257,47 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Volvé a entrar y aceptalo.`);
       return true;
     }
-    authLog(`${login} entró${cookies[SESSION_COOKIE] ? '' : ' (sin la sesión anterior de este navegador)'}`);
-    // The session this browser had (expired or not, its token still lives
-    // on GitHub) goes: GitHub keeps ten per person and revokes the oldest,
-    // which could be one another device is still using (#445). After the
-    // ledger moved the deploy decisions waiting on it to the new token.
-    const before = cookies[SESSION_COOKIE] ? openSession(cookies[SESSION_COOKIE], config.sessionSecret) : null;
+    // The new session on the server, and none of theirs from before: a
+    // login ends every other session of the person, on every browser.
+    const sid = newSessionId();
+    let ended: number;
+    try {
+      ended = await sessions.removeLogin(login);
+      await sessions.add(sid, { login, expiresAt: Date.now() + config.sessionDays * 24 * 60 * 60 * 1000 });
+    } catch (error) {
+      log.error(`tablero: no se pudo guardar la sesión de ${login}`, error);
+      await drop();
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end('No se pudo abrir la sesión. Probá de nuevo.');
+      return true;
+    }
+    const previous = cookies[SESSION_COOKIE] ?? cookies[LEGACY_SESSION_COOKIE];
+    authLog(`${login} entró${previous ? '' : ' (sin la sesión anterior de este navegador)'}${ended ? `; se cerraron ${ended} sesión(es) anterior(es)` : ''}`);
+    // The token of the session this browser had (expired or not, it still
+    // lives on GitHub) goes: GitHub keeps ten per person and revokes the
+    // oldest, which could be one another device is still using (#445). After
+    // the ledger moved the deploy decisions waiting on it to the new token.
+    const before = previous ? openSession(previous, config.sessionSecret, [SESSION_VERSION, PREVIOUS_SESSION_VERSION]) : null;
     const old = typeof before?.token === 'string' && before.token && before.token !== granted.token ? before.token : null;
     void (async () => {
       await ledger.issued(login, granted.token).catch((error) => log.error(`tablero: no se pudo guardar el token de ${login}`, error));
       if (!old) return;
       await github.revokeToken(old, config).then(() => ledger.revoked(old)).catch((error) => log.error(`tablero: no se pudo revocar el token anterior de ${login}`, error));
     })();
-    redirect(res, safeNext(cookies[NEXT_COOKIE]), [clearState, clearNext, cookie(SESSION_COOKIE, sealSession({ login, token: granted.token }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60)]);
+    const clearLegacy = cookies[LEGACY_SESSION_COOKIE] !== undefined ? [cookie(LEGACY_SESSION_COOKIE, '', 0)] : [];
+    redirect(res, safeNext(cookies[NEXT_COOKIE]), [clearState, clearNext, ...clearLegacy, cookie(SESSION_COOKIE, sealSession({ login, token: granted.token, sid }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60)]);
     return true;
   }
 
   if (path === '/api/auth/logout' && req.method === 'POST') {
-    // The cookie goes either way; a token GitHub couldn't revoke still dies
-    // with the cookie on this browser, and is logged.
+    // The session goes on the server and the cookie on the browser, either
+    // way; a token GitHub couldn't revoke is logged.
     // Unless a deploy decision of theirs still has to approve its PR with
     // it: then it stays on GitHub until used, and the next login moves the
     // decision to its token and revokes this one once it's old.
-    const session = readSession(req, config);
+    const session = await readSession(req, config, sessions);
+    const opened = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    const sid = opened ? openSession(opened, config.sessionSecret)?.sid : undefined;
+    if (typeof sid === 'string' && sid) await sessions.remove(sid).catch((error) => log.error('tablero: no se pudo borrar la sesión al salir', error));
     if (session && (await ledger.needed(session.login, session.token).catch(() => false))) authLog(`${session.login} salió; su token queda para una decisión de despliegue pendiente`);
     else if (session) {
       await github.revokeToken(session.token, config)
@@ -271,7 +312,7 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
   }
 
   if (path === '/api/auth/me' && req.method === 'GET') {
-    const login = sessionLogin(req, config);
+    const login = await sessionLogin(req, config, sessions);
     if (login) json(res, 200, { login });
     else json(res, 401, { error: 'sin sesión' });
     return true;

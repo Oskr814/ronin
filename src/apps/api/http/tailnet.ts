@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { githubOAuth, handleAuth, readSession, type AuthConfig, type GithubOAuth, type TokenLedger } from './auth.js';
 import { dbLedger } from './tokens.js';
+import { cachedSessions, sessionStore, type SessionStore } from './sessions.js';
 import { authLog } from './auth-log.js';
+import { log } from '@platform/logger.js';
 import type { Session } from '@domains/access/http.js';
 import type { Access } from '@domains/access/access.js';
 import { teamAccess } from '@domains/access/team.js';
@@ -32,8 +34,11 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 // The repos a session sees (access/access.ts), from repos.json.
 type AccessOf = (session: Session) => Promise<Access>;
 
-export function createTailnetHandler(auth: AuthConfig, options: { github?: GithubOAuth; webRoot?: string; access?: AccessOf; ledger?: TokenLedger } = {}): Handler {
+export function createTailnetHandler(auth: AuthConfig, options: { github?: GithubOAuth; webRoot?: string; access?: AccessOf; ledger?: TokenLedger; sessions?: SessionStore } = {}): Handler {
   const root = options.webRoot ?? WEB_ROOT;
+  // The sessions on the server (sessions.ts), each read at most every few
+  // seconds: a page makes several requests at once.
+  const sessions = cachedSessions(options.sessions ?? sessionStore);
   // The tokens handed out, in the database (tokens.ts).
   const ledger = options.ledger ?? dbLedger(auth, options.github ?? githubOAuth);
   // A dead token fails every request the page makes until they log in: logged once an hour.
@@ -64,8 +69,8 @@ export function createTailnetHandler(auth: AuthConfig, options: { github?: Githu
     }
 
     if (path.startsWith('/api/')) {
-      if (await handleAuth(req, res, path, auth, options.github, canEnter, ledger)) return;
-      const session = readSession(req, auth);
+      if (await handleAuth(req, res, path, auth, options.github, canEnter, ledger, sessions)) return;
+      const session = await readSession(req, auth, sessions);
       const unauthorized = (error: string) => res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
       if (!session) {
         unauthorized('sin sesión');
@@ -84,6 +89,8 @@ export function createTailnetHandler(auth: AuthConfig, options: { github?: Githu
             rejectedAt.set(session.login, Date.now());
             authLog(`GitHub ya no acepta el token de ${session.login}`);
           }
+          // A token GitHub no longer takes ends the session on the server too.
+          if (error.relogin) await sessions.remove(session.sid).catch((e) => log.error(`tablero: no se pudo borrar la sesión de ${session.login}`, e));
           unauthorized(error.message);
           return;
         }

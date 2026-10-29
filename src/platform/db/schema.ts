@@ -301,6 +301,14 @@ export interface DashboardTokensTable {
   created_at: ColumnType<Date, string | undefined, never>;
 }
 
+// The dashboard's sessions (apps/api/http/sessions.ts), by their id's hash.
+export interface DashboardSessionsTable {
+  session_hash: string;
+  login: string;
+  created_at: ColumnType<Date, string | undefined, never>;
+  expires_at: ColumnType<Date, string, string>;
+}
+
 export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
@@ -326,4 +334,5 @@ export interface Database {
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;
   dashboard_tokens: DashboardTokensTable;
+  dashboard_sessions: DashboardSessionsTable;
 }

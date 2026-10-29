@@ -80,30 +80,47 @@ export function releasePreviewLock(prNumber: number): Promise<void> {
 
 // --- tailscale ---
 
-// The runner's MagicDNS name (e.g. <host>.<tailnet>.ts.net), the host every
-// preview URL is served on.
+// Previews go on a Tailscale node of their own, reached through its socket
+// (TAILSCALE_PREVIEWS_SOCKET): not on the dashboard's host, so a preview —
+// a PR's code — never gets the dashboard's cookies, nor sets any for it.
+// Without one, the machine's node, as before, with a warning once.
+let warnedSharedNode = false;
+export function previewTailscaleArgs(args: string[]): string[] {
+  const socket = config.previewsTailscaleSocket;
+  if (socket) return [`--socket=${socket}`, ...args];
+  if (!warnedSharedNode) {
+    warnedSharedNode = true;
+    log.info('preview: sin TAILSCALE_PREVIEWS_SOCKET, las previews se publican en el mismo nodo de Tailscale que el tablero; es la opción menos segura (ver la guía de Docker)');
+  }
+  return args;
+}
+
+const tailscale = (args: string[]) => host().exec('tailscale', previewTailscaleArgs(args));
+
+// The previews node's MagicDNS name (e.g. <host>-previews.<tailnet>.ts.net),
+// the host every preview URL is served on.
 export async function tailnetHost(): Promise<string> {
   let stdout: string;
   try {
-    ({ stdout } = await host().exec('tailscale', ['status', '--json']));
+    ({ stdout } = await tailscale(['status', '--json']));
   } catch (error) {
-    throw new Error(`no pude leer el estado de tailscale en el runner: ${(error as Error).message.split('\n')[0]}`);
+    throw new Error(`no pude leer el estado de tailscale ${config.previewsTailscaleSocket ? 'del nodo de las previews' : 'en el runner'}: ${(error as Error).message.split('\n')[0]}`);
   }
   const name = String(JSON.parse(stdout).Self?.DNSName ?? '').replace(/\.$/, '');
-  if (!name) throw new Error('tailscale no devolvió el nombre de este host: ¿está conectado a la tailnet?');
+  if (!name) throw new Error(`tailscale no devolvió el nombre ${config.previewsTailscaleSocket ? 'del nodo de las previews' : 'de este host'}: ¿está conectado a la tailnet?`);
   return name;
 }
 
 // HTTPS on a port of the preview range (PREVIEW_PORT_RANGE), proxied to the
-// one the app listens on in loopback. The range is what a tailnet policy
-// opens to someone outside, so they reach previews and nothing else on this
-// host. Tailnet only — never `funnel`.
-async function servePort(publicPort: number, localPort: number): Promise<void> {
-  await host().exec('tailscale', ['serve', '--bg', `--https=${publicPort}`, `http://127.0.0.1:${localPort}`]);
+// one the app listens on in loopback. The previews node is what a tailnet
+// policy opens to someone outside, so they reach previews and nothing else.
+// Tailnet only — never `funnel`.
+export async function servePort(publicPort: number, localPort: number): Promise<void> {
+  await tailscale(['serve', '--bg', `--https=${publicPort}`, `http://127.0.0.1:${localPort}`]);
 }
 
-async function unservePort(port: number): Promise<void> {
-  await host().exec('tailscale', ['serve', `--https=${port}`, 'off'])
+export async function unservePort(port: number): Promise<void> {
+  await tailscale(['serve', `--https=${port}`, 'off'])
     .catch((error) => log.error(`preview: 'tailscale serve --https=${port} off' falló`, error));
 }
 

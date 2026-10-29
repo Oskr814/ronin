@@ -105,6 +105,7 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 | `EXPLORE_FUNCTIONS_PER_NIGHT` | `3` | El presupuesto de funciones por noche. |
 | `PREVIEW_PREPARE_DATA` | `true` | Preparar los datos de prueba del PR. En `false`, solo los seeds. |
 | `PREVIEW_PORT_RANGE` | `20000-20999` | Los puertos públicos de las previews en la tailnet. |
+| `TAILSCALE_PREVIEWS_SOCKET` | — | El socket del nodo de Tailscale de las previews, aparte del del tablero. En Docker lo fija `compose.yml`. Vacío, las previews van en el nodo de la máquina, el del tablero: funciona, pero es menos seguro. Ver [El nodo de las previews](/ronin/operar/docker/#el-nodo-de-las-previews). |
 | `PREVIEW_MAX_PER_REPO` | `2` | Previews a la vez por repo. |
 | `PREVIEW_TTL_MINUTES` | `60` | Cuánto vive una preview. En `0`, no vence. |
 | `PREVIEW_RESERVATIONS_DIR` | `.preview-reservations` | Dónde se reservan puertos y cupos. |
@@ -118,8 +119,11 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 | Variable | Por defecto | Qué es |
 |---|---|---|
 | `TS_AUTHKEY` | — | La auth key del sidecar de Tailscale. Solo hace falta la primera vez. |
-| `TS_HOSTNAME` | `ronin` | El nombre del nodo en la tailnet: el host del tablero y de las previews. |
+| `TS_HOSTNAME` | `ronin` | El nombre del nodo en la tailnet: el host del tablero. |
 | `TS_EXTRA_ARGS` | — | Flags extra para `tailscale up`, por ejemplo `--advertise-tags=tag:<tag>`. |
+| `TS_PREVIEWS_AUTHKEY` | — | La auth key del nodo de las previews, con su propio tag. Solo hace falta la primera vez. |
+| `TS_PREVIEWS_HOSTNAME` | `<TS_HOSTNAME>-previews` | El nombre del nodo de las previews: el host de sus URLs. |
+| `TS_PREVIEWS_EXTRA_ARGS` | — | Flags extra para `tailscale up` en el nodo de las previews. |
 | `RONIN_PUBLIC_BIND` | `127.0.0.1` | Dónde publica la máquina el listener público (`SERVER_PORT`). `0.0.0.0` si el proxy llega por la red: corre en otro contenedor o en otra máquina. |
 | `RONIN_PG_PASSWORD` | — | La contraseña de Postgres. `scripts/init.sh` la genera. |
 | `BACKUP_DIR` | `./backups` | Dónde deja sus respaldos `scripts/backup.sh`. |
