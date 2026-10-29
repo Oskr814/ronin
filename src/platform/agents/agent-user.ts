@@ -10,10 +10,11 @@ import { loadRepos } from '../config/repos.js';
 // checkout goes through ronin's actions.
 //
 // One per Claude account (repos.json's claudeConfigDir), which is one per
-// repo today: an agent of one repo can't read another's clones, account or
-// environment. Not one per run: the runs of an account share its files,
-// which Claude writes as 600 and renews in place, so they have to be the
-// same user's. What a run of the same repo could take from another (its
+// repo today: an agent of one repo can't read another's clones or
+// environment. The account's own directory is root's and never lent: each
+// run gets a Claude config of its own, empty, and the account's token in its
+// environment (claude/run-config.ts), so nothing a run writes there is read
+// by the next. What a run of the same repo could take from another (its
 // actions credential) is no use to it: the actions server answers only its
 // own run's processes (actions/peer.ts).
 //
@@ -112,11 +113,4 @@ export async function prepareAgentUser(user: AgentUser): Promise<void> {
     fenced = null;
     throw error;
   }
-}
-
-// The run's Claude account goes to the agent's user: `claude` reads its
-// credentials and writes its sessions there, and renews the token in
-// place. ronin, as root, keeps reading and writing it as before.
-export async function lendClaudeAccount(dir: string, user: AgentUser): Promise<void> {
-  await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, dir]);
 }

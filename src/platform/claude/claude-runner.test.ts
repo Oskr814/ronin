@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 
 vi.mock('../config/config.js', () => {
@@ -24,10 +24,16 @@ vi.mock('node:child_process', () => ({
   spawn: (...args: unknown[]) => spawn(...args),
 }));
 
-const lendClaudeAccount = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('../agents/agent-user.js', () => ({ lendClaudeAccount: (...args: unknown[]) => lendClaudeAccount(...args) }));
+const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string> }));
+vi.mock('./claude-tokens.js', () => ({ claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null }));
+const runConfig = vi.hoisted(() => ({ make: vi.fn(), keep: vi.fn(), remove: vi.fn() }));
+vi.mock('./run-config.js', () => ({
+  makeRunConfigDir: (...args: unknown[]) => runConfig.make(...args),
+  keepRunSessions: (...args: unknown[]) => runConfig.keep(...args),
+  removeRunConfigDir: (...args: unknown[]) => runConfig.remove(...args),
+}));
 
-const { runClaudeHeadless, ClaudeUsageLimitError, ClaudeNoSessionError, claudeHeadlessArgs, HEADLESS_DISALLOWED_TOOLS, sealedAgentEnv, streamSteps } = await import('./claude-runner.js');
+const { runClaudeHeadless, ClaudeUsageLimitError, ClaudeNoSessionError, ClaudeTimeoutError, ClaudeTokenMissingError, claudeHeadlessArgs, HEADLESS_DISALLOWED_TOOLS, sealedAgentEnv, streamSteps } = await import('./claude-runner.js');
 const { config } = await import('../config/config.js');
 // The mock above is a plain object; the real config is typed read-only.
 const mutableConfig = config as { agentModel: string; agentEffort: string };
@@ -135,21 +141,109 @@ describe('claudeHeadlessArgs', () => {
 });
 
 describe("runClaudeHeadless as the agent's user", () => {
-  it('lends it the Claude account and spawns claude with its ids', async () => {
-    const { config } = await import('../config/config.js');
-    (config as { claudeConfigDir: string }).claudeConfigDir = '/claude/cuenta';
+  const user = { name: 'agent-cuenta', uid: 1500, gid: 1500, home: '/home/agent' };
+  const REPO = { productRepo: 'acme/tienda', productRepoPath: '/tmp/x', claudeConfigDir: '/claude/cuenta' };
+  const spawned = () => spawn.mock.calls.at(-1)![2] as { env: NodeJS.ProcessEnv; uid?: number; gid?: number };
+  const runAs = (opts: Record<string, unknown> = {}) => withActiveRepo(REPO, () => runClaudeHeadless('/tmp', 'hi', 'test', { runAs: user, sealedEnv: {}, ...opts }));
+
+  beforeEach(() => {
+    spawn.mockClear();
+    runConfig.make.mockReset().mockResolvedValue('/home/.ronin-claude-runs/agent-cuenta-1');
+    runConfig.keep.mockReset().mockResolvedValue(undefined);
+    runConfig.remove.mockReset().mockResolvedValue(undefined);
+    tokens.byAccount = { cuenta: 'sk-ant-oat01-inventado' };
+  });
+
+  it("goes on the account's token, in a Claude config of its own, with its ids", async () => {
+    fakeChild = new FakeChildProcess();
+
+    const running = runAs();
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    fakeChild.emit('close', 0);
+    await running;
+
+    expect(runConfig.make).toHaveBeenCalledWith(user, 'cuenta', undefined);
+    expect(spawned()).toMatchObject({ uid: 1500, gid: 1500 });
+    expect(spawned().env.CLAUDE_CODE_OAUTH_TOKEN).toBe('sk-ant-oat01-inventado');
+    expect(spawned().env.CLAUDE_CONFIG_DIR).toBe('/home/.ronin-claude-runs/agent-cuenta-1');
+    expect(JSON.stringify(spawned().env)).not.toContain('/claude/cuenta');
+  });
+
+  it('keeps its session and deletes its config however it ends', async () => {
+    fakeChild = new FakeChildProcess();
+    let running = runAs();
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    fakeChild.emit('close', 1);
+    await expect(running).rejects.toThrow(/exited with code 1/);
+
+    expect(runConfig.keep).toHaveBeenCalledWith('/home/.ronin-claude-runs/agent-cuenta-1', 'cuenta');
+    expect(runConfig.remove).toHaveBeenCalledWith('/home/.ronin-claude-runs/agent-cuenta-1');
+
+    vi.useFakeTimers();
     try {
+      spawn.mockClear();
+      runConfig.remove.mockClear();
       fakeChild = new FakeChildProcess();
-      const user = { name: 'agent-cuenta', uid: 1500, gid: 1500, home: '/home/agent' };
-      const running = withActiveRepo({ productRepo: 'acme/tienda', productRepoPath: '/tmp/x' }, () => runClaudeHeadless('/tmp', 'hi', 'test', { runAs: user, sealedEnv: {} }));
+      (fakeChild as unknown as { kill: () => void }).kill = () => fakeChild.emit('close', null);
+      running = runAs();
+      const timedOut = expect(running).rejects.toBeInstanceOf(ClaudeTimeoutError);
       await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-      fakeChild.emit('close', 0);
-      await running;
-      expect(lendClaudeAccount).toHaveBeenCalledWith('/claude/cuenta', user);
-      expect(spawn.mock.calls.at(-1)![2]).toMatchObject({ uid: 1500, gid: 1500 });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await timedOut;
     } finally {
-      (config as { claudeConfigDir: string }).claudeConfigDir = '';
+      vi.useRealTimers();
     }
+
+    expect(runConfig.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes with the session copied into its config', async () => {
+    fakeChild = new FakeChildProcess();
+
+    const running = runAs({ resume: 's1', apiKey: 'sk-of-the-repo' });
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    fakeChild.emit('close', 0);
+    await running;
+
+    expect(runConfig.make).toHaveBeenCalledWith(user, 'cuenta', 's1');
+  });
+
+  it("needs no token on the API fallback's key", async () => {
+    tokens.byAccount = {};
+    fakeChild = new FakeChildProcess();
+
+    const running = runAs({ apiKey: 'sk-of-the-repo' });
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    fakeChild.emit('close', 0);
+    await running;
+
+    expect(spawned().env.ANTHROPIC_API_KEY).toBe('sk-of-the-repo');
+    expect(spawned().env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN');
+    expect(spawned().env.CLAUDE_CONFIG_DIR).toBe('/home/.ronin-claude-runs/agent-cuenta-1');
+  });
+
+  it("doesn't start without the account's token, and says what to do", async () => {
+    tokens.byAccount = {};
+
+    const running = runAs();
+
+    await expect(running).rejects.toBeInstanceOf(ClaudeTokenMissingError);
+    await expect(running).rejects.toThrow(/«cuenta» no tiene token.*claude setup-token.*Ajustes → Cuentas de Claude/);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(runConfig.make).not.toHaveBeenCalled();
+  });
+
+  it("runs as root on the account's own config, as before", async () => {
+    fakeChild = new FakeChildProcess();
+
+    const running = withActiveRepo(REPO, () => runClaudeHeadless('/tmp', 'hi', 'test'));
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    fakeChild.emit('close', 0);
+    await running;
+
+    expect(spawned().env.CLAUDE_CONFIG_DIR).toBe('/claude/cuenta');
+    expect(spawned()).not.toHaveProperty('uid');
+    expect(runConfig.make).not.toHaveBeenCalled();
   });
 });
 

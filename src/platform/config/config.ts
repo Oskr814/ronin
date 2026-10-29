@@ -30,6 +30,14 @@ export const config = {
   // above this one. Set in the image; unset, agents run as ronin's own user.
   agentUidBase: process.env.RONIN_AGENT_UID_BASE ? Number(process.env.RONIN_AGENT_UID_BASE) : null,
   agentHomeBase: process.env.RONIN_AGENT_HOME_BASE || '/home',
+  // The Claude config of each run as an agent's user (claude/run-config.ts):
+  // made empty for the run, its user's while it lasts, gone when it ends.
+  // Next to the agents' homes, in a directory of root's that only root
+  // lists: outside every checkout, and where an agent can't make one first.
+  claudeRunsDir: process.env.RONIN_CLAUDE_RUNS_DIR || `${process.env.RONIN_AGENT_HOME_BASE || '/home'}/.ronin-claude-runs`,
+  // Their sessions, kept by root after each run for a later --resume (the
+  // API fallback): in ronin's data, which agents can't read.
+  claudeSessionsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'claude-sessions'),
   githubApp: {
     appId: process.env.RONIN_GITHUB_APP_ID ?? '',
     privateKeyPath: process.env.RONIN_GITHUB_APP_KEY_PATH ?? '',

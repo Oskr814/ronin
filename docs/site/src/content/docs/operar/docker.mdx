@@ -30,7 +30,7 @@ Lo que guarda, en volúmenes:
 | `postgres-data` | La base. | Sí, con `pg_dump`. |
 | `ronin-files` | `repos.json`, las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs y el resto de las carpetas de datos. | Sí. |
 | `ronin-repos` | Los clones de los repos y sus worktrees. ronin los clona solo al arrancar. | No. |
-| `ronin-claude` | Una carpeta por cuenta de Claude, con su sesión. Tan sensible como el `.env`. | No: cada instalación hace su `claude login`. |
+| `ronin-claude` | Una carpeta por cuenta de Claude, con la sesión de `claude login` de las pocas corridas que van como root. Solo la lee root. Tan sensible como el `.env`. | No: cada instalación hace su `claude login`. |
 | `tailscale-state` | El estado del nodo de Tailscale. | No. |
 | `docker-data` | Las imágenes y volúmenes del Docker propio. | No. |
 
@@ -74,7 +74,15 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 
    Al arrancar, ronin clona los repos de `repos.json` que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
 
-4. **Iniciá sesión en Claude**, una vez por cuenta. La de por defecto vive en `/claude/default`:
+4. **Conectá cada cuenta de Claude.** Los agentes corren con un token de la cuenta, no con su carpeta: cada corrida tiene su propia configuración de Claude, efímera, y la cuenta no se le presta. Sacá el token, una vez por cuenta:
+
+   ```bash
+   docker compose exec ronin claude setup-token
+   ```
+
+   Abrí el enlace que muestra, entrá con la cuenta de Claude que corresponde y copiá el token que imprime (empieza con `sk-ant-oat`, dura un año). Pegalo en el tablero, en [Ajustes → Cuentas de Claude](/ronin/operar/ajustes/#administración), en la cuenta de esos repos. Sin token, las corridas de la cuenta no arrancan: el issue se bloquea y dice qué falta. ronin lo guarda cifrado y el tablero no lo vuelve a mostrar.
+
+   Unas pocas corridas todavía van como root (el asunto del commit de una exploración, por ejemplo) y usan la sesión de la cuenta. Para esas, iniciá sesión también, una vez por cuenta. La de por defecto vive en `/claude/default`:
 
    ```bash
    docker compose exec ronin claude
@@ -222,7 +230,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    docker compose logs -f ronin
    ```
 
-9. **Un `claude login` por cuenta** ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
+9. **Cada cuenta de Claude conectada:** su token en Ajustes → Cuentas de Claude y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
 
 </Steps>
 

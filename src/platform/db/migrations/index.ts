@@ -18,6 +18,7 @@ import * as m0016 from './0016_dashboard_tokens.js';
 import * as m0017 from './0017_slot_turns.js';
 import * as m0018 from './0018_pr_presentations.js';
 import * as m0019 from './0019_presentation_questions.js';
+import * as m0020 from './0020_claude_account_tokens.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -43,4 +44,5 @@ export const migrations: Record<string, Migration> = {
   '0017_slot_turns': m0017,
   '0018_pr_presentations': m0018,
   '0019_presentation_questions': m0019,
+  '0020_claude_account_tokens': m0020,
 };

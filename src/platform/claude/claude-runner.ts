@@ -2,9 +2,11 @@ import { spawn } from 'node:child_process';
 import { config, defaultAgentModel, defaultAgentEffort } from '../config/config.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
-import { recordRateLimit, recordUsageLimitHit } from './claude-usage.js';
+import { accountName, recordRateLimit, recordUsageLimitHit } from './claude-usage.js';
+import { claudeAccountToken } from './claude-tokens.js';
+import { keepRunSessions, makeRunConfigDir, removeRunConfigDir } from './run-config.js';
 import type { RunResult, RunSink, RunStep } from '../agents/run-record.js';
-import { lendClaudeAccount, type AgentUser } from '../agents/agent-user.js';
+import type { AgentUser } from '../agents/agent-user.js';
 
 const MAX_LOG_LINE = 2000;
 
@@ -22,9 +24,15 @@ const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit|c
 export class ClaudeUsageLimitError extends Error {}
 
 // `--resume` of a session claude -p doesn't have (its account's projects/
-// folder lost it): the caller starts the run over instead.
+// folder lost it, or, for a run as an agent's user, ronin didn't keep it:
+// run-config.ts): the caller starts the run over instead.
 const NO_SESSION_PATTERN = /No conversation found with session ID/;
 export class ClaudeNoSessionError extends Error {}
+
+// A run as an agent's user goes on its account's token (claude-tokens.ts),
+// and the account has none: nothing to retry until someone sets it, so it
+// blocks with what to do.
+export class ClaudeTokenMissingError extends Error {}
 
 // The run went past agentTaskTimeoutMs and was killed. Its own class so the
 // run record can tell a timeout from any other failure (run-record.ts).
@@ -158,7 +166,8 @@ function makeLineBuffer(onLine: (line: string) => void): (chunk: Buffer) => void
 // the agent with an environment built from scratch — AGENT_ENV_KEYS, its
 // Claude account, GH_TOKEN and these variables — instead of ronin's own,
 // which carries every secret of .env (#257). `runAs` runs it as the agent's
-// user (agents/agent-user.ts), with its Claude account lent to that user.
+// user (agents/agent-user.ts), with a Claude config of its own for the run
+// and the account's token (run-config.ts), never the account's directory.
 export interface HeadlessRunOptions {
   model?: string;
   effort?: string;
@@ -238,11 +247,36 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
   if (opts.apiKey) env.ANTHROPIC_API_KEY = opts.apiKey;
   // A repos.json entry's own claudeConfigDir wins over the global default —
   // lets each repo run under its own Claude account (docs/superpowers/specs/
-  // 2026-08-19-multi-repo-pat-auth-design.md §2).
+  // 2026-08-19-multi-repo-pat-auth-design.md §2). It's still the account
+  // the usage is kept under, whatever config the run gets.
   const claudeConfigDir = activeRepo().claudeConfigDir ?? config.claudeConfigDir;
-  if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
-  if (opts.runAs && claudeConfigDir) await lendClaudeAccount(claudeConfigDir, opts.runAs);
+  const account = accountName(claudeConfigDir ?? '');
+  // As root, the account's own directory, with its `claude login`. As an
+  // agent's user, an empty one for the run, and the account's token — or
+  // the API key of the fallback, which needs none.
+  let runDir: string | null = null;
+  if (opts.runAs) {
+    const token = opts.apiKey ? null : await claudeAccountToken(account);
+    if (!opts.apiKey && !token) {
+      throw new ClaudeTokenMissingError(`La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Cuentas de Claude.`);
+    }
+    runDir = await makeRunConfigDir(opts.runAs, account, opts.resume);
+    env.CLAUDE_CONFIG_DIR = runDir;
+    if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+  } else if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
 
+  try {
+    return await spawnClaude(cwd, prompt, label, opts, env, claudeConfigDir, sink);
+  } finally {
+    // Success, failure, timeout: its session is kept and the rest goes.
+    if (runDir) {
+      await keepRunSessions(runDir, account).catch((error) => log.error(`[${label}] no se pudo guardar la sesión de la corrida`, error));
+      await removeRunConfigDir(runDir).catch((error) => log.error(`[${label}] no se pudo borrar la configuración de la corrida`, error));
+    }
+  }
+}
+
+function spawnClaude(cwd: string, prompt: string, label: string, opts: HeadlessRunOptions, env: NodeJS.ProcessEnv, claudeConfigDir: string | undefined, sink?: RunSink): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       config.claudeCommand,
