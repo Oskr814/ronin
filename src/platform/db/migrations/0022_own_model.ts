@@ -11,9 +11,10 @@ import { sql, type Kysely } from 'kysely';
 // both have an APP-482.
 const WORK_STATES = ['new', 'ready', 'in_progress', 'blocked', 'in_review', 'done', 'discarded'];
 // Where a work came from. Today, the labels ronin:issue-fix (assigned),
-// ronin:portal, ronin:propuesta and ronin:idea; a spec's tracking issue has
-// none of its own.
-const WORK_ORIGINS = ['assigned', 'spec', 'portal', 'exploration_proposal', 'exploration_idea'];
+// ronin:portal and ronin:propuesta (exploration); a spec's tracking issue
+// has none of its own. Whether an exploration's issue was a finding or an
+// idea (ronin:idea) is the work's, in its options, not where it came from.
+const WORK_ORIGINS = ['assigned', 'spec', 'portal', 'exploration'];
 const TASK_STATES = ['pending', 'in_progress', 'in_review', 'merged', 'discarded'];
 const CHANGE_STATES = ['open', 'merged', 'closed'];
 const ROLES = ['issues', 'code', 'agent', 'notify', 'access'];
