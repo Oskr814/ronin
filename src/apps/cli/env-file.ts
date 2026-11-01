@@ -84,6 +84,7 @@ export const QUESTIONS: Question[] = [
   { key: 'NOTIFY_TO', prompt: 'Correos que reciben los bloqueos (separados por coma)' },
   { key: 'TS_AUTHKEY', prompt: 'Auth key de Tailscale para el sidecar (tskey-auth-…)', docker: true },
   { key: 'TS_HOSTNAME', prompt: 'Nombre del nodo de ronin en la tailnet', default: 'ronin', docker: true },
+  { key: 'TS_PREVIEWS_AUTHKEY', prompt: 'Auth key de Tailscale para el nodo de las previews (tskey-auth-…, con el tag de las previews)', docker: true },
   { key: 'DASHBOARD_URL', prompt: 'URL del tablero (https://<host>.<tailnet>.ts.net:8443)' },
   { key: 'DASHBOARD_GITHUB_CLIENT_ID', prompt: 'Client ID de la OAuth App del tablero' },
   { key: 'DASHBOARD_GITHUB_CLIENT_SECRET', prompt: 'Client secret de esa OAuth App' },

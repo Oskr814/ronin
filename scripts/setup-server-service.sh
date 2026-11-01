@@ -15,8 +15,10 @@ UNIT_FILE="$UNIT_DIR/$SERVICE_NAME.service"
 
 # The dashboard (#65), when configured: its listener is on 127.0.0.1 and only
 # the tailnet reaches it, through `tailscale serve` — never `funnel`, and never
-# on a port of PREVIEW_PORT_RANGE, the only range the Tailscale policy opens
-# to people outside (docs/DESIGN.md §12).
+# on a port of PREVIEW_PORT_RANGE (docs/DESIGN.md §12). Here the previews go
+# on this same node unless TAILSCALE_PREVIEWS_SOCKET names another
+# tailscaled's socket: the less safe setup, a preview shares the dashboard's
+# host (Docker gives them a node of their own).
 set -a
 # shellcheck disable=SC1091
 [ -f "$REPO_DIR/.env" ] && source "$REPO_DIR/.env"
@@ -93,6 +95,9 @@ if [ -n "${DASHBOARD_GITHUB_CLIENT_ID:-}" ]; then
   echo "Tablero publicado en la tailnet: ${DASHBOARD_URL:-https://<host>.ts.net:$TAILNET_HTTPS_PORT}"
 else
   echo "Tablero desactivado (falta DASHBOARD_GITHUB_CLIENT_ID en .env)"
+fi
+if [ -z "${TAILSCALE_PREVIEWS_SOCKET:-}" ]; then
+  echo "Aviso: las previews se publican en este mismo nodo de Tailscale, el del tablero. Es la opción menos segura: ver https://oskr814.github.io/ronin/operar/docker/#el-nodo-de-las-previews"
 fi
 echo "Logs: journalctl --user -u $SERVICE_NAME -f"
 echo "Desinstalar: $0 --remove"

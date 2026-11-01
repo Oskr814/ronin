@@ -69,10 +69,13 @@ Cruzan: GitHub con los webhooks, las personas del portal y cualquiera en Interne
 Cruzan: el equipo, los externos que prueban previews y el código de los PRs que corre como preview.
 
 - Al tablero se entra con OAuth de GitHub, con `state` comprobado. Entra quien es admin o puede hacer triage en algún repo atendido; si no, su token se revoca.
-- La cookie del tablero va cifrada con AES-256-GCM, `HttpOnly`, `Secure` y `SameSite=Lax`.
+- La cookie del tablero va cifrada con AES-256-GCM, `HttpOnly`, `Secure` y `SameSite=Lax`, con el prefijo `__Host-`: solo la pone el host del tablero, para todo el sitio.
+- La sesión vive también en el servidor, guardada por el hash de su id. Cada pedido comprueba que siga viva: salir, volver a entrar (que cierra las anteriores de esa persona) o un token que GitHub ya no acepta la terminan en el momento, aunque la cookie siga existiendo.
+- El token de GitHub de cada sesión se comprueba también para los admins.
 - Cada pedido mira qué repos ve la persona, con su propio token, y cada escritura pasa por los permisos del equipo. Ajustes, Métricas y las cuentas del portal son solo de admins.
 - Lo que no es GET necesita un `Origin` propio, y el tablero sirve una CSP estricta, `frame-ancestors 'none'` y `nosniff`.
-- A los externos la política de la tailnet les abre solo el rango de puertos de las previews.
+- Las previews se publican en un nodo de Tailscale propio, otro host que el del tablero, así que el navegador no les manda las cookies del tablero.
+- A los externos la política de la tailnet les abre solo el rango de puertos de las previews, y solo en el nodo de las previews. Al nodo del tablero llega solo el equipo.
 - Una preview vive una hora, hay a lo sumo dos por repo y se baja al cerrar el PR.
 
 ### Tablero → GitHub como la persona
@@ -80,7 +83,7 @@ Cruzan: el equipo, los externos que prueban previews y el código de los PRs que
 - El token de cada persona solo lo usan procesos de ronin, nunca un agente.
 - Se guarda cifrado, en la cookie y en la base.
 - Salir revoca el token en GitHub. Volver a entrar revoca el de la sesión anterior y los viejos de esa persona.
-- Un 401 de GitHub termina la sesión.
+- Un 401 de GitHub termina la sesión, también en el servidor.
 - Los logs y los registros de corrida pasan por un redactor que tapa tokens, headers de autorización y valores de variables secretas.
 
 ### Máquina → disco

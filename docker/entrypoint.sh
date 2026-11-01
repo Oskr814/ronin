@@ -65,13 +65,15 @@ publish_dashboard() {
 # reach: ronin's data, the Claude accounts (a run as an agent gets a config
 # of its own and the account's token, src/platform/claude/run-config.ts; an
 # account lent to an agent before goes back to root), the Docker daemon's
-# client certificates (Docker is root on the host) and the Tailscale socket
-# (it publishes the tailnet). ronin, as root, is not bound by any of it.
+# client certificates (Docker is root on the host) and the Tailscale sockets,
+# the dashboard's node and the previews' (they publish on the tailnet). ronin,
+# as root, is not bound by any of it.
 lock_down() {
   chmod o-rwx "$DATA_DIR"
   [ -d /claude ] && chown -R root:root /claude && chmod 700 /claude
   [ -d /certs ] && chmod 700 /certs
   [ -d /var/run/tailscale ] && chmod 700 /var/run/tailscale
+  [ -d /var/run/tailscale-previews ] && chmod 700 /var/run/tailscale-previews
   return 0
 }
 

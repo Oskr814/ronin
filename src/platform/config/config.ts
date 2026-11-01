@@ -138,6 +138,12 @@ export const config = {
   // ephemeral range (32768-60999 on Linux), where Docker and the slices'
   // Postgres land: one of those could otherwise fall inside it.
   previewPortRange: process.env.PREVIEW_PORT_RANGE || '20000-20999',
+  // The socket of the Tailscale node previews are published on, a node of
+  // their own apart from the dashboard's (compose.yml's tailscale-previews):
+  // a preview runs a PR's code, and on the dashboard's host it would get the
+  // browser's cookies for it. Empty, the machine's own node, the dashboard's
+  // (a runner installed by hand): it works, but it's the less safe setup.
+  previewsTailscaleSocket: process.env.TAILSCALE_PREVIEWS_SOCKET ?? '',
   previewMaxPerRepo: Number(process.env.PREVIEW_MAX_PER_REPO || 2),
   // A preview nobody took down goes on its own this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTailnetHandler } from './tailnet.js';
 import { sealSession, type AuthConfig, type GithubOAuth, type TokenLedger } from './auth.js';
+import { memorySessionStore } from './sessions.js';
+import { GithubUserError, SESSION_REVOKED } from '@platform/github/github-as-user.js';
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/product' }] }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));
@@ -31,7 +33,24 @@ vi.mocked(github.revokeToken).mockImplementation(async (token: string) => { call
 
 let server: Server;
 let base: string;
-const session = (token = 'gho_token', login = 'oskr814') => `ronin_session=${sealSession({ login, token }, AUTH.sessionSecret, 7)}`;
+// The sessions on the server: a cookie is good only with its own here.
+const sessions = memorySessionStore();
+let sids = 0;
+const sealed = (token: string, login: string, now = Date.now()) => {
+  const sid = `sid-${++sids}`;
+  void sessions.add(sid, { login, expiresAt: now + 7 * 86_400_000 });
+  return sealSession({ login, token, sid }, AUTH.sessionSecret, 7, now);
+};
+const session = (token = 'gho_token', login = 'oskr814') => `__Host-ronin_session=${sealed(token, login)}`;
+const SESSION_RE = /^__Host-ronin_session=[^;]/;
+// The callback after a login started in this test, with `cookie` besides the login's.
+async function logIn(cookie = '') {
+  const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
+  const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+  const own = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  return fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: cookie ? `${own}; ${cookie}` : own } });
+}
+const sessionOf = (res: Response) => res.headers.getSetCookie().find((c) => SESSION_RE.test(c))!.split(';')[0];
 
 beforeAll(async () => {
   const web = mkdtempSync(join(tmpdir(), 'ronin-web-'));
@@ -39,7 +58,7 @@ beforeAll(async () => {
   writeFileSync(join(web, 'app.js'), 'console.log(1)');
   mkdirSync(join(web, 'fonts'));
   writeFileSync(join(tmpdir(), 'ronin-secret.txt'), 'secret');
-  const handle = createTailnetHandler(AUTH, { github, webRoot: web, access, ledger });
+  const handle = createTailnetHandler(AUTH, { github, webRoot: web, access, ledger, sessions });
   server = createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -97,7 +116,7 @@ describe('tailnet listener', () => {
     expect(callback.status).toBe(302);
     expect(callback.headers.get('location')).toBe('/');
     const cookies = callback.headers.getSetCookie();
-    const sessionCookie = cookies.find((c) => c.startsWith('ronin_session='))!;
+    const sessionCookie = cookies.find((c) => SESSION_RE.test(c))!;
     expect(sessionCookie).toMatch(/HttpOnly; Secure; SameSite=Lax/);
     expect(sessionCookie).not.toContain('gho_token');
 
@@ -111,7 +130,7 @@ describe('tailnet listener', () => {
       const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
       const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
       const callback = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie } });
-      expect(callback.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^ronin_oauth_next=; .*Max-Age=0/));
+      expect(callback.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^__Secure-ronin_oauth_next=; .*Max-Age=0/));
       return callback.headers.get('location');
     };
     expect(await back('/acme/web/pull/12?tab=files')).toBe('/acme/web/pull/12?tab=files');
@@ -122,7 +141,7 @@ describe('tailnet listener', () => {
   });
 
   it('turns away a callback without the state it started with', async () => {
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=otro`, { redirect: 'manual', headers: { cookie: 'ronin_oauth_state=uno' } });
+    const res = await fetch(`${base}/api/auth/callback?code=c1&state=otro`, { redirect: 'manual', headers: { cookie: '__Secure-ronin_oauth_state=uno' } });
     expect(res.status).toBe(400);
   });
 
@@ -147,7 +166,7 @@ describe('tailnet listener', () => {
     const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
     const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] } });
     expect(res.status).toBe(403);
-    expect(res.headers.getSetCookie().some((c) => c.startsWith('ronin_session=') && !c.startsWith('ronin_session=;'))).toBe(false);
+    expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
     expect(github.revokeToken).toHaveBeenCalledWith('gho_token', AUTH);
   });
 
@@ -158,7 +177,7 @@ describe('tailnet listener', () => {
     const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] } });
     expect(res.status).toBe(403);
     expect(await res.text()).toContain('"repo"');
-    expect(res.headers.getSetCookie().some((c) => c.startsWith('ronin_session=') && !c.startsWith('ronin_session=;'))).toBe(false);
+    expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
     expect(github.revokeToken).toHaveBeenCalledWith('gho_sin_repo', AUTH);
   });
 
@@ -173,7 +192,7 @@ describe('tailnet listener', () => {
     await again(session('gho_viejo'));
     await vi.waitFor(() => expect(github.revokeToken).toHaveBeenCalledWith('gho_viejo', AUTH));
     vi.mocked(github.revokeToken).mockClear();
-    await again(`ronin_session=${sealSession({ login: 'oskr814', token: 'gho_vencido' }, AUTH.sessionSecret, 7, Date.now() - 8 * 86_400_000)}`);
+    await again(`__Host-ronin_session=${sealed('gho_vencido', 'oskr814', Date.now() - 8 * 86_400_000)}`);
     await vi.waitFor(() => expect(github.revokeToken).toHaveBeenCalledWith('gho_vencido', AUTH));
     vi.mocked(github.revokeToken).mockClear();
     await again(session('gho_token'));
@@ -195,7 +214,7 @@ describe('tailnet listener', () => {
     vi.mocked(ledger.needed).mockResolvedValueOnce(true);
     const res = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_decision') } });
     expect(res.status).toBe(204);
-    expect(res.headers.getSetCookie()[0]).toMatch(/^ronin_session=;.*Max-Age=0/);
+    expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-ronin_session=;.*Max-Age=0/);
     expect(ledger.needed).toHaveBeenCalledWith('oskr814', 'gho_decision');
     expect(calls).toEqual([]);
   });
@@ -208,7 +227,7 @@ describe('tailnet listener', () => {
     vi.mocked(github.revokeToken).mockRejectedValueOnce(new Error('GitHub caído'));
     const failed = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_otro') } });
     expect(failed.status).toBe(204);
-    expect(failed.headers.getSetCookie()[0]).toMatch(/^ronin_session=;.*Max-Age=0/);
+    expect(failed.headers.getSetCookie()[0]).toMatch(/^__Host-ronin_session=;.*Max-Age=0/);
   });
 
   it('refuses a change asked from another site', async () => {
@@ -227,6 +246,62 @@ describe('tailnet listener', () => {
     expect((await fetch(url, { method: 'POST', body: '{', headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/json' } })).status).toBe(400);
     // Not an issue or PR GitHub knows of, nor one with runs.
     expect((await fetch(url, { method: 'POST', body, headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/json' } })).status).toBe(404);
+  });
+
+  it('opens one session on the server at login, the only one of that person', async () => {
+    session('gho_antes');
+
+    const me = await fetch(`${base}/api/auth/me`, { headers: { cookie: sessionOf(await logIn()) } });
+
+    expect(me.status).toBe(200);
+    expect(await sessions.removeLogin('oskr814')).toBe(1);
+  });
+
+  it('ends the session on the server at logout: the same cookie no longer gets in', async () => {
+    const cookie = sessionOf(await logIn());
+
+    const out = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie } });
+    const again = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
+
+    expect(out.status).toBe(204);
+    expect(again.status).toBe(401);
+  });
+
+  it('ends every earlier session of the person when they log in again', async () => {
+    const laptop = session('gho_portatil');
+    const phone = session('gho_telefono');
+    const someoneElse = session('gho_token', 'valeria');
+
+    const fresh = sessionOf(await logIn());
+
+    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: laptop } })).status).toBe(401);
+    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: phone } })).status).toBe(401);
+    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: fresh } })).status).toBe(200);
+    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: someoneElse } })).status).toBe(200);
+  });
+
+  it('ends the session on the server when GitHub no longer takes the token', async () => {
+    const cookie = session('gho_revocado');
+    access.mockRejectedValueOnce(new GithubUserError(SESSION_REVOKED, true));
+
+    const refused = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
+    const after = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
+
+    expect(refused.status).toBe(401);
+    expect(after.status).toBe(401);
+    expect(await after.json()).toEqual({ error: 'sin sesión' });
+  });
+
+  it('ignores a cookie of the previous version, under the old name, but revokes its token at the next login and clears it', async () => {
+    const legacy = `ronin_session=${sealed('gho_nombre_viejo', 'oskr814').replace(/^v3\./, 'v2.')}`;
+    vi.mocked(github.revokeToken).mockClear();
+
+    const refused = await fetch(`${base}/api/snapshot`, { headers: { cookie: legacy } });
+    const callback = await logIn(legacy);
+
+    expect(refused.status).toBe(401);
+    expect(callback.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^ronin_session=;.*Max-Age=0/));
+    await vi.waitFor(() => expect(github.revokeToken).toHaveBeenCalledWith('gho_nombre_viejo', AUTH));
   });
 
   it("leaves the request portal's accounts to the dashboard's admins (#114)", async () => {

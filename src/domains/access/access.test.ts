@@ -21,12 +21,60 @@ describe('highest and enough', () => {
 });
 
 describe('sessionAccess', () => {
-  it('gives an admin every repo, without asking GitHub', async () => {
+  it('gives an admin every repo, without asking GitHub which', async () => {
     const lookup = vi.fn();
-    const access = await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], Date.now(), lookup);
+    const check = vi.fn(async () => {});
+
+    const access = await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], Date.now(), lookup, check);
+
     expect(access.admin).toBe(true);
     expect(access.repos.map((r) => r.repo)).toEqual(['northwind/shoppingcart', 'Contoso/contoso']);
     expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("checks an admin's token too, once per cache period", async () => {
+    const check = vi.fn(async () => {});
+    const now = Date.now();
+
+    await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], now, vi.fn(), check);
+    await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], now + 60_000, vi.fn(), check);
+
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check).toHaveBeenCalledWith('t');
+  });
+
+  it("passes up an admin's revoked token, to end the session", async () => {
+    const revoked = vi.fn(async () => {
+      throw new GithubUserError('venció', true);
+    });
+
+    const asked = sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], Date.now(), vi.fn(), revoked);
+
+    await expect(asked).rejects.toThrow(GithubUserError);
+  });
+
+  it('shows an admin token revoked after the cache is old on the next request', async () => {
+    let revoked = false;
+    const check = vi.fn(async () => {
+      if (revoked) throw new GithubUserError('venció', true);
+    });
+    const now = Date.now();
+    await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], now, vi.fn(), check);
+
+    revoked = true;
+    await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], now + 11 * 60_000, vi.fn(), check);
+
+    await vi.waitFor(() => expect(sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], now + 11 * 60_000, vi.fn(), check)).rejects.toThrow(GithubUserError));
+  });
+
+  it('keeps an admin in when GitHub fails for another reason', async () => {
+    const failing = vi.fn(async () => {
+      throw new Error('GitHub respondió 502');
+    });
+
+    const access = await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], Date.now(), vi.fn(), failing);
+
+    expect(access.admin).toBe(true);
   });
 
   it('gives anyone else the repos they can triage, with their own token', async () => {

@@ -35,6 +35,9 @@ Lo que se cambia en Ajustes queda en `SETTINGS_DATA_DIR`, fuera de git, o en Pos
 Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub te pide aceptar el permiso `repo`: con él, el tablero comenta y aprueba **a tu nombre**. Si lo destildás, no te deja entrar.
 
 - La sesión dura `DASHBOARD_SESSION_DAYS` (7 días) y guarda el permiso cifrado. Al entrar, vuelve a la página donde estabas.
+- La sesión vive también en el servidor. **Salir** la cierra en el momento, y la cookie ya no sirve aunque alguien la tenga. **Entrar de nuevo** cierra todas tus sesiones anteriores, también las de otros navegadores o del teléfono: ahí te va a pedir entrar otra vez.
+- Si GitHub ya no acepta tu permiso (lo revocaste desde GitHub, por ejemplo), la sesión se cierra, también para los administradores.
+- Con esta versión, todos vuelven a entrar una vez: la cookie de la sesión cambió de nombre y la anterior se ignora.
 - GitHub guarda hasta diez permisos por persona para el tablero y, al pasar de diez, revoca el más viejo, aunque otro navegador lo siga usando. Para no llegar a diez, el tablero revoca los que ya no usa nadie:
   - al salir, el de esa sesión;
   - al volver a entrar, el de la sesión anterior de ese navegador;
@@ -47,7 +50,9 @@ Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub 
 
 ## Quién lo ve en la red
 
-Para llegar al tablero, una persona necesita acceso por Tailscale al puerto del tablero en la máquina. Ese puerto queda fuera de `PREVIEW_PORT_RANGE`, lo único que la política de la tailnet les abre a usuarios externos, así que solo lo ve quien tiene acceso completo. Para sumar a alguien sin acceso completo, hay que abrirle también ese puerto en la política.
+Para llegar al tablero, una persona necesita acceso por Tailscale al nodo del tablero. Las previews van en [otro nodo](/ronin/operar/docker/#el-nodo-de-las-previews), y la política de la tailnet les abre a usuarios externos solo ese, así que el tablero solo lo ve el equipo. Para sumar a alguien de afuera, hay que abrirle también el nodo del tablero en la política.
+
+En una instalación a mano sin nodo de previews, los dos comparten nodo: el puerto del tablero queda fuera de `PREVIEW_PORT_RANGE`, lo único que la política les abre a externos ahí. Es la opción menos segura.
 
 <Aside type="note">
 Quién ve qué repo y qué puede hacer en cada uno: ver [El tablero → Quién ve qué](/ronin/empezar/el-tablero/#quién-ve-qué) y [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
