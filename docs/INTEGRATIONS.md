@@ -53,7 +53,7 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 | **Usuario** | Una persona en ronin y sus cuentas en cada integración (§5). ronin no es un usuario | el login de GitHub | `users`, `identity_accounts` |
 | **Evento** | Lo que pasó, de dónde vino, quién lo pidió y qué cambió | logs sueltos | `events` |
 
-**Las tablas ya existen** (migración `0022_own_model`, S2), con sus restricciones: los estados de cada entidad, una referencia externa por conexión, un bloqueo abierto por motivo, el origen de un trabajo (`assigned`, `spec`, `request` o `exploration`, que hoy son labels; uno que nació de un pedido apunta a él, en `requests`; si un issue de la exploración fue un hallazgo o una idea va en las opciones del trabajo) y las claves de idempotencia de `events` y `outbox`. Las conexiones son de la instalación, así que dos workspaces pueden compartir una; un agente personal es una conexión con dueño y sin credencial en el servidor. Todavía nada las lee ni las escribe: las llena la importación (§8, paso 1).
+**Las tablas ya existen** (migración `0022_own_model`, S2), con sus restricciones: los estados de cada entidad, una referencia externa por conexión, un bloqueo abierto por motivo, el origen de un trabajo (`assigned`, `spec`, `request` o `exploration`, que hoy son labels; uno que nació de un pedido apunta a él, en `requests`; si un issue de la exploración fue un hallazgo o una idea va en las opciones del trabajo) y las claves de idempotencia de `events` y `outbox`. Las conexiones son de la instalación, así que dos workspaces pueden compartir una; un agente personal es una conexión con dueño y sin credencial en el servidor. Las llena la importación (§8, paso 1, ya hecha); el núcleo todavía no las lee.
 
 Lo que la base no impide y cuida el núcleo (y verifica la importación al comparar):
 
@@ -233,7 +233,56 @@ Hoy la cuenta `ronin-agent` junta tres cosas, y ronin se reconoce a sí mismo po
 
 Por proyecto, con una marca en su configuración. Cada paso se puede apagar y volver al anterior:
 
-1. **Importar:** un script idempotente lee los labels, los checklists, `repo_state` y `commands`, y arma el modelo. Se compara contra GitHub en cada tick, y las diferencias se anotan, hasta que coinciden una semana seguida.
+1. **Importar:** un script idempotente lee los labels, los checklists, `repo_state` y `commands`, y arma el modelo. Se compara contra GitHub en cada tick, y las diferencias se anotan, hasta que coinciden una semana seguida. **Hecho** (`domains/model/`); ver abajo.
+
+### Paso 1: la importación
+
+**Cómo se prende.** Por proyecto, con `"model": { "import": true }` en su entrada de `repos.json`. Con la marca, el planificador encola una pasada por hora (a y cuarto, lejos del tick) como un trabajo `model-import` propio, de a uno. A mano, con o sin la marca: `pnpm model:import --repo owner/name [--dry-run] [--days N] [--status]` (en la imagen, `node dist/apps/cli/model-import.js …`). `--dry-run` hace todo en una transacción y la deshace.
+
+**Qué lee.** De GitHub, una consulta GraphQL por página con cuatro listas: los issues abiertos con `ronin`, los cerrados en los últimos 30 días (`--days`), los PRs abiertos y los cerrados o mergeados en esos días, con labels, cuerpo, asignados, los primeros comentarios de cada issue (el linkback de Linear) y los últimos de cada PR (dónde arrancó el trabajo de un spec). Un repo con menos de 50 de cada cosa es **una llamada**; los PRs que nombra un checklist y no vinieron en las listas (slices viejas) son **una más**, por número. De la base: `repo_state` (los motivos de los bloqueos), `portal_requests` y `portal_users`, y `commands` (quién dio órdenes). Nada se escribe en GitHub.
+
+**Qué arma.** Todo en una transacción por pasada:
+
+| Hoy | En el modelo |
+|---|---|
+| La instalación | Un workspace, `default`. Sus admins son `DASHBOARD_ADMINS` |
+| `RONIN_GITHUB_TOKEN` | Conexión GitHub (issues + código), `service_account`: escribe la cuenta de ronin. La GitHub App, si está, solo da el token de lectura de los agentes, y queda anotada en `config` |
+| Cada `linear.apiKeyEnv` distinto | Una conexión Linear (issues). Un repo sin Linear en `repos.json` cuyos issues tienen el linkback usa una conexión «Linear · solo enlaces» |
+| Cada cuenta de Claude (`claudeConfigDir` de cada repo) | Una conexión de agente y un agente del workspace; `default`, si está, es el agente por defecto. Un trabajo nuevo empieza con el de su proyecto |
+| Cada entrada de `repos.json` | Un proyecto, con la entrada en `config` (nombra variables, nunca sus valores) |
+| Un login de GitHub visto (asignados, `commands.requested_by`, `DASHBOARD_ADMINS`), salvo el de ronin | Un usuario con su cuenta de GitHub (`external_id` = el login) y miembro del workspace |
+| Cada fila de `portal_requests` | Un pedido (`channel` `portal`, `legacy_portal_number`, el estado del portal como texto), sin el token sellado del dev |
+| Issue con `ronin` | Trabajo, con su issue en `external_refs` (`owner/repo#N`) |
+| `ronin:portal` / `ronin:propuesta` / `ronin:issue-fix` / ninguno | Origen `request` (con su pedido, por el issue que guarda el pedido o el marcador `<!-- ronin:portal P-N -->`) / `exploration` / `assigned` / `spec`, en ese orden |
+| `ronin:idea`, `ronin:stack-prs` | `options`: `{ "exploration": "finding" \| "idea" }`, `{ "stackPrs": true }` |
+| `ronin` / `ronin:ready` / `ronin:in-progress` / `ronin:done` / cerrado sin `ronin:done` | `new` / `ready` / `in_progress` o `in_review` / `done` / `discarded` |
+| `ronin:blocked` | Un bloqueo abierto `labeled`, con el motivo de `repo_state` en `detail`. El trabajo queda en el estado que dicen sus slices (con plan, en curso; sin plan, nuevo) |
+| Sin asignado que no sea ronin | Sin responsable y un bloqueo `missing_responsible` (solo si está abierto) |
+| `ronin:attempts-N`, `ronin:runner-<id>` del issue | `attempts`, `runner_id` |
+| Cada slice de `## Slices` | Una tarea en su orden: tildada o con el PR mergeado, `merged`; con el PR abierto, `in_review`; si no, `pending` |
+| El PR de una slice (el del checklist o, si todavía no lo anotó, el de la rama `ronin/<issue>/slice-N`) | Un cambio del trabajo, con su PR en `external_refs`, y la tarea apunta a él. `ronin:auto-merge` → `auto_merge` |
+| Un PR de spec (rama `ronin/<issue>/spec`, o con labels de estado y el comentario «Started: tracked in …» de ronin) | Un cambio que apunta al trabajo, sin tarea |
+| El linkback de Linear en el issue, o `Fixes`/`Part of` en un PR de slice | Otra referencia del trabajo, por la conexión de Linear |
+
+`in_review` es: queda al menos una tarea sin mergear, y todas las que quedan tienen su PR abierto y fuera de borrador. Cada fila que la pasada crea o cambia escribe un evento (`source` `import`: `work.imported`, `work.state_changed`, `task.imported`, `block.opened`, `block.resolved`…), así que una pasada sin nada nuevo no escribe nada.
+
+**Las diferencias.** Antes de actualizar el modelo, cada cosa en que difiere de GitHub se anota como un evento `import.diff`, con `payload` `{ repo, what, ref, class, expected, found, detail }`: `expected` es lo que dice GitHub y `found` lo que tenía el modelo. `what` dice qué: `work.missing`, `work.state`, `work.fields`, `work.tasks`, `work.blocks`, `work.linear`, `change.missing`, `change.fields`, `change.blocks`, y lo que el modelo no sabe decir: `label.unknown`, `labels.conflict` (dos estados a la vez), `pr.not_found`, `request.not_found`, `spec_pr.no_work`, `linear.taken`. `class` es:
+
+- **`drift`:** GitHub (o el motivo de un bloqueo en `repo_state`) se movió desde la pasada anterior. Mientras solo la importación escribe el modelo, es lo esperado: el modelo se pone al día.
+- **`mismatch`:** GitHub no se movió y el modelo dice otra cosa, o el modelo no sabe decir lo que dice GitHub. Esto es lo que hay que mirar.
+
+La primera pasada no compara (no había modelo): solo anota los `mismatch`.
+
+Se leen con `pnpm model:import --repo … --dry-run` (las de ahora) o en la base:
+
+```sql
+select at, payload->>'what', payload->>'ref', payload->'expected', payload->'found', payload->>'detail'
+from events where kind = 'import.diff' and payload->>'class' = 'mismatch' order by at desc;
+```
+
+**Coinciden desde.** Cada proyecto guarda en `sync_cursors` (la conexión de GitHub, `scope` `model-import:<repo>`) cuándo leyó GitHub la última pasada, que es lo que separa un `drift` de un `mismatch`, cuándo fue el último `mismatch` y desde cuándo no hay ninguno (`matchingSince`). Va ahí y no en los ajustes porque es el cursor de una lectura de un proyecto, como los de la conciliación de §7. `pnpm model:import --repo … --status` lo dice: «Coinciden desde …». El paso 2 empieza cuando lleva una semana.
+
+**Lo que no hace.** No borra trabajos: un issue al que le sacan `ronin`, o que sale de la ventana de días, queda en el modelo como estaba. No sigue los intentos de un PR (`ronin:attempts-N` en un PR: el modelo los tiene por trabajo) ni enlaza órdenes y corridas con trabajos.
 2. **Doble escritura:** ronin decide con su modelo y sigue escribiendo los labels y el checklist como hoy. Quien mira GitHub no nota nada, y se vuelve atrás apagando la marca.
 3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable. Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
 4. **Sin órdenes por comentario:** el tablero ya tiene todas las acciones. Se deja de leer `@ronin-agent` en comentarios y menciones, con un aviso en el repo antes. Las reviews de personas se siguen atendiendo.
