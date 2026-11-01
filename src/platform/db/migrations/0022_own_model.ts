@@ -11,10 +11,11 @@ import { sql, type Kysely } from 'kysely';
 // both have an APP-482.
 const WORK_STATES = ['new', 'ready', 'in_progress', 'blocked', 'in_review', 'done', 'discarded'];
 // Where a work came from. Today, the labels ronin:issue-fix (assigned),
-// ronin:portal and ronin:propuesta (exploration); a spec's tracking issue
-// has none of its own. Whether an exploration's issue was a finding or an
+// ronin:portal (request: a request of the portal, or of the API of #509,
+// in request_number) and ronin:propuesta (exploration); a spec's tracking
+// issue has none of its own. Whether an exploration's issue was a finding or an
 // idea (ronin:idea) is the work's, in its options, not where it came from.
-const WORK_ORIGINS = ['assigned', 'spec', 'portal', 'exploration'];
+const WORK_ORIGINS = ['assigned', 'spec', 'request', 'exploration'];
 const TASK_STATES = ['pending', 'in_progress', 'in_review', 'merged', 'discarded'];
 const CHANGE_STATES = ['open', 'merged', 'closed'];
 const ROLES = ['issues', 'code', 'agent', 'notify', 'access'];
@@ -143,6 +144,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('project_id', 'bigint', (c) => c.references('projects.id'))
     .addColumn('title', 'text', (c) => c.notNull())
     .addColumn('origin', 'text', (c) => c.notNull().check(inList('origin', WORK_ORIGINS)))
+    .addColumn('request_number', 'integer', (c) => c.references('portal_requests.number'))
     .addColumn('state', 'text', (c) => c.notNull().check(inList('state', WORK_STATES)))
     .addColumn('responsible_user_id', 'bigint', (c) => c.references('users.id'))
     .addColumn('agent_connection_id', 'bigint', (c) => c.references('connections.id'))
@@ -152,6 +154,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addColumn('closed_at', 'timestamptz')
+    .addCheckConstraint('works_request', sql`(origin = 'request') = (request_number is not null)`)
     .execute();
   await db.schema.createIndex('works_open').on('works').columns(['workspace_id', 'state']).where(sql.ref('closed_at'), 'is', null).execute();
 

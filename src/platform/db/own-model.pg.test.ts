@@ -42,6 +42,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await expect(origin).rejects.toThrow(/works_origin_check/);
   });
 
+  it('ties a work that came from a request to it, and only that one', async () => {
+    await db.deleteFrom('portal_requests').execute();
+    await db.insertInto('portal_requests').values({ number: 41, user_id: 'u1', repo: 'acme/tienda', status: 'aprobado', data: '{}', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }).execute();
+    const work = { workspace_id: workspace, title: 'x', state: 'new' as const, options: '{}' };
+
+    await db.insertInto('works').values({ ...work, origin: 'request', request_number: 41 }).execute();
+    await expect(db.insertInto('works').values({ ...work, origin: 'request' }).execute()).rejects.toThrow(/works_request/);
+    await expect(db.insertInto('works').values({ ...work, origin: 'assigned', request_number: 41 }).execute()).rejects.toThrow(/works_request/);
+    await expect(db.insertInto('works').values({ ...work, origin: 'request', request_number: 99 }).execute()).rejects.toThrow(/foreign key/);
+  });
+
   it('refuses the same external thing twice through one connection, but not through another', async () => {
     const jira = (await db.insertInto('connections').values({ integration: 'jira', name: 'JIRA · otro sitio', roles: ['issues'], config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
     const ref = { entity_type: 'work' as const, entity_id: '1', kind: 'issue', external_id: 'APP-482' };
