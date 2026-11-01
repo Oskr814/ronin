@@ -11,8 +11,7 @@ import { sql, type Kysely } from 'kysely';
 // both have an APP-482.
 const WORK_STATES = ['new', 'ready', 'in_progress', 'blocked', 'in_review', 'done', 'discarded'];
 // Where a work came from. Today, the labels ronin:issue-fix (assigned),
-// ronin:portal (request: a request of the portal, or of the API of #509,
-// in request_number) and ronin:propuesta (exploration); a spec's tracking
+// ronin:portal (request: the work of a request, in request_id) and ronin:propuesta (exploration); a spec's tracking
 // issue has none of its own. Whether an exploration's issue was a finding or an
 // idea (ronin:idea) is the work's, in its options, not where it came from.
 const WORK_ORIGINS = ['assigned', 'spec', 'request', 'exploration'];
@@ -21,7 +20,7 @@ const CHANGE_STATES = ['open', 'merged', 'closed'];
 const ROLES = ['issues', 'code', 'agent', 'notify', 'access'];
 const ACTOR_PROFILES = ['app', 'service_account', 'personal'];
 const OUTBOX_STATES = ['pending', 'sending', 'done', 'failed'];
-const ENTITIES = ['work', 'task', 'change', 'tracker_item', 'user', 'comment'];
+const ENTITIES = ['work', 'task', 'change', 'request', 'tracker_item', 'user', 'comment'];
 
 const inList = (column: string, values: string[]) => sql.raw(`${column} in (${values.map((v) => `'${v}'`).join(', ')})`);
 
@@ -135,6 +134,29 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('synced_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .execute();
 
+  // What someone asked for from outside the team (#509): today through the
+  // request portal, tomorrow through the API that replaces it, which is a
+  // client like any other. Of ronin, not of a channel: the portal's own
+  // table (portal_requests) goes with the portal, and the import copies its
+  // requests here (legacy_portal_number). Whoever asked is the integrator's
+  // to say (requester_*), not a user of ronin. Its states and the rest of
+  // the cycle (questions, proposal, approval) are #509's to design: kept in
+  // `data` until then.
+  await db.schema.createTable('requests')
+    .addColumn('id', 'bigserial', (c) => c.primaryKey())
+    .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id'))
+    .addColumn('project_id', 'bigint', (c) => c.references('projects.id'))
+    .addColumn('channel', 'text', (c) => c.notNull().check(inList('channel', ['portal', 'api'])))
+    .addColumn('requester_id', 'text', (c) => c.notNull())
+    .addColumn('requester_name', 'text')
+    .addColumn('title', 'text', (c) => c.notNull())
+    .addColumn('state', 'text', (c) => c.notNull())
+    .addColumn('data', 'jsonb', (c) => c.notNull().defaultTo(sql`'{}'::jsonb`))
+    .addColumn('legacy_portal_number', 'integer', (c) => c.unique())
+    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+    .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+    .execute();
+
   // Something delegated to ronin, with the person in charge of it (§5) and
   // the agent it started with: everything that runs on it uses that agent
   // until its responsible moves it to one of the workspace's (§4).
@@ -144,7 +166,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('project_id', 'bigint', (c) => c.references('projects.id'))
     .addColumn('title', 'text', (c) => c.notNull())
     .addColumn('origin', 'text', (c) => c.notNull().check(inList('origin', WORK_ORIGINS)))
-    .addColumn('request_number', 'integer', (c) => c.references('portal_requests.number'))
+    .addColumn('request_id', 'bigint', (c) => c.references('requests.id'))
     .addColumn('state', 'text', (c) => c.notNull().check(inList('state', WORK_STATES)))
     .addColumn('responsible_user_id', 'bigint', (c) => c.references('users.id'))
     .addColumn('agent_connection_id', 'bigint', (c) => c.references('connections.id'))
@@ -154,7 +176,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addColumn('closed_at', 'timestamptz')
-    .addCheckConstraint('works_request', sql`(origin = 'request') = (request_number is not null)`)
+    .addCheckConstraint('works_request', sql`(origin = 'request') = (request_id is not null)`)
     .execute();
   await db.schema.createIndex('works_open').on('works').columns(['workspace_id', 'state']).where(sql.ref('closed_at'), 'is', null).execute();
 
@@ -269,7 +291,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
-  for (const table of ['sync_cursors', 'outbox', 'events', 'blocks', 'external_refs', 'tasks', 'changes', 'works', 'tracker_items', 'projects', 'agent_grants', 'workspace_agents', 'workspace_members', 'workspaces', 'connections', 'identity_accounts', 'users']) {
+  for (const table of ['sync_cursors', 'outbox', 'events', 'blocks', 'external_refs', 'tasks', 'changes', 'works', 'requests', 'tracker_items', 'projects', 'agent_grants', 'workspace_agents', 'workspace_members', 'workspaces', 'connections', 'identity_accounts', 'users']) {
     await db.schema.dropTable(table).execute();
   }
 }

@@ -320,7 +320,7 @@ export type TaskState = 'pending' | 'in_progress' | 'in_review' | 'merged' | 'di
 export type ChangeState = 'open' | 'merged' | 'closed';
 export type IntegrationRole = 'issues' | 'code' | 'agent' | 'notify' | 'access';
 export type ActorProfile = 'app' | 'service_account' | 'personal';
-export type ModelEntity = 'work' | 'task' | 'change' | 'tracker_item' | 'user' | 'comment';
+export type ModelEntity = 'work' | 'task' | 'change' | 'request' | 'tracker_item' | 'user' | 'comment';
 
 export interface UsersTable {
   id: Id;
@@ -402,13 +402,28 @@ export interface TrackerItemsTable {
   synced_at: Stamp;
 }
 
+export interface RequestsTable {
+  id: Id;
+  workspace_id: string;
+  project_id: string | null;
+  channel: 'portal' | 'api';
+  requester_id: string;
+  requester_name: string | null;
+  title: string;
+  state: string;
+  data: Json<Record<string, unknown>>;
+  legacy_portal_number: number | null;
+  created_at: Created;
+  updated_at: Stamp;
+}
+
 export interface WorksTable {
   id: Id;
   workspace_id: string;
   project_id: string | null;
   title: string;
   origin: WorkOrigin;
-  request_number: number | null;
+  request_id: string | null;
   state: WorkState;
   responsible_user_id: string | null;
   agent_connection_id: string | null;
@@ -538,6 +553,7 @@ export interface Database {
   agent_grants: AgentGrantsTable;
   projects: ProjectsTable;
   tracker_items: TrackerItemsTable;
+  requests: RequestsTable;
   works: WorksTable;
   changes: ChangesTable;
   tasks: TasksTable;
