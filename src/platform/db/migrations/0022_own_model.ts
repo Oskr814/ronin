@@ -20,7 +20,7 @@ const CHANGE_STATES = ['open', 'merged', 'closed'];
 const ROLES = ['issues', 'code', 'agent', 'notify', 'access'];
 const ACTOR_PROFILES = ['app', 'service_account', 'personal'];
 const OUTBOX_STATES = ['pending', 'sending', 'done', 'failed'];
-const ENTITIES = ['work', 'task', 'change', 'request', 'tracker_item', 'user', 'comment'];
+const ENTITIES = ['work', 'task', 'change', 'request', 'user', 'comment'];
 
 const inList = (column: string, values: string[]) => sql.raw(`${column} in (${values.map((v) => `'${v}'`).join(', ')})`);
 
@@ -123,15 +123,22 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // The tracker's inbox (§3): a read-only cache of the issues ronin sees
   // but doesn't work on, filled from changedSince. No state of ronin's:
   // delegating one makes its work.
+  // Its issue is kept here, not in external_refs: delegating it gives that
+  // same issue to its work, and external_refs has each external thing once.
   await db.schema.createTable('tracker_items')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id').onDelete('cascade'))
+    .addColumn('connection_id', 'bigint', (c) => c.notNull().references('connections.id'))
+    .addColumn('external_id', 'text', (c) => c.notNull())
+    .addColumn('key', 'text')
+    .addColumn('url', 'text')
     .addColumn('title', 'text', (c) => c.notNull())
     .addColumn('state', 'text')
     .addColumn('assignee', 'text')
     .addColumn('data', 'jsonb', (c) => c.notNull().defaultTo(sql`'{}'::jsonb`))
     .addColumn('updated_externally_at', 'timestamptz')
     .addColumn('synced_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+    .addUniqueConstraint('tracker_items_external', ['workspace_id', 'connection_id', 'external_id'])
     .execute();
 
   // What someone asked for from outside the team (#509): today through the
@@ -255,7 +262,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('kind', 'text', (c) => c.notNull())
     .addColumn('payload', 'jsonb', (c) => c.notNull().defaultTo(sql`'{}'::jsonb`))
     .addColumn('on_behalf_of_user_id', 'bigint', (c) => c.references('users.id'))
-    .addColumn('acting_as', 'text')
+    .addColumn('acting_as', 'text', (c) => c.check(inList('acting_as', ACTOR_PROFILES)))
     .addColumn('dedupe_key', 'text', (c) => c.unique())
     .execute();
   await db.schema.createIndex('events_entity').on('events').columns(['entity_type', 'entity_id', 'at']).execute();

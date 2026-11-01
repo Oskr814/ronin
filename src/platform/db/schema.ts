@@ -320,7 +320,7 @@ export type TaskState = 'pending' | 'in_progress' | 'in_review' | 'merged' | 'di
 export type ChangeState = 'open' | 'merged' | 'closed';
 export type IntegrationRole = 'issues' | 'code' | 'agent' | 'notify' | 'access';
 export type ActorProfile = 'app' | 'service_account' | 'personal';
-export type ModelEntity = 'work' | 'task' | 'change' | 'request' | 'tracker_item' | 'user' | 'comment';
+export type ModelEntity = 'work' | 'task' | 'change' | 'request' | 'user' | 'comment';
 
 export interface UsersTable {
   id: Id;
@@ -394,6 +394,10 @@ export interface ProjectsTable {
 export interface TrackerItemsTable {
   id: Id;
   workspace_id: string;
+  connection_id: string;
+  external_id: string;
+  key: string | null;
+  url: string | null;
   title: string;
   state: string | null;
   assignee: string | null;
@@ -491,7 +495,7 @@ export interface EventsTable {
   kind: string;
   payload: Json<Record<string, unknown>>;
   on_behalf_of_user_id: string | null;
-  acting_as: string | null;
+  acting_as: ActorProfile | null;
   dedupe_key: string | null;
 }
 

@@ -11,7 +11,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
   let github: string;
   beforeAll(async () => ({ db, drop } = await testDb()));
   beforeEach(async () => {
-    for (const table of ['outbox', 'events', 'blocks', 'external_refs', 'tasks', 'changes', 'works', 'requests', 'projects', 'agent_grants', 'workspace_agents', 'workspace_members', 'workspaces', 'connections', 'identity_accounts', 'users'] as const) {
+    for (const table of ['outbox', 'events', 'blocks', 'external_refs', 'tasks', 'changes', 'works', 'requests', 'tracker_items', 'projects', 'agent_grants', 'workspace_agents', 'workspace_members', 'workspaces', 'connections', 'identity_accounts', 'users'] as const) {
       await db.deleteFrom(table).execute();
     }
     github = (await db.insertInto('connections').values({ integration: 'github', name: 'GitHub', roles: ['issues', 'code'], actor_profile: 'service_account', config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
@@ -35,11 +35,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
   });
 
   it('refuses a state or an origin outside the model', async () => {
-    const state = db.insertInto('works').values({ workspace_id: workspace, title: 'x', origin: 'assigned', state: 'cerrado' as never, options: '{}' }).execute();
-    const origin = db.insertInto('works').values({ workspace_id: workspace, title: 'x', origin: 'propuesta' as never, state: 'new', options: '{}' }).execute();
+    const insert = (origin: string, state: string) => db.insertInto('works').values({ workspace_id: workspace, title: 'x', origin: origin as never, state: state as never, options: '{}' }).execute();
 
-    await expect(state).rejects.toThrow(/works_state_check/);
-    await expect(origin).rejects.toThrow(/works_origin_check/);
+    await expect(insert('assigned', 'cerrado')).rejects.toThrow(/works_state_check/);
+    await expect(insert('propuesta', 'new')).rejects.toThrow(/works_origin_check/);
   });
 
   it('ties a work that came from a request to it, and only that one', async () => {
@@ -62,12 +61,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await db.insertInto('external_refs').values({ ...ref, entity_id: '2', connection_id: jira }).execute();
   });
 
-  it('refuses a connection without roles, or with one that is not a role', async () => {
-    const none = db.insertInto('connections').values({ integration: 'x', name: 'x', roles: [], config: '{}' }).execute();
-    const unknown = db.insertInto('connections').values({ integration: 'x', name: 'x', roles: ['issues', 'merge'] as never, config: '{}' }).execute();
+  it('keeps a tracker item and the work it was delegated as on the same issue', async () => {
+    const linear = (await db.insertInto('connections').values({ integration: 'linear', name: 'Linear · Acme', roles: ['issues'], config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
+    await db.insertInto('tracker_items').values({ workspace_id: workspace, connection_id: linear, external_id: 'issue-uuid-1', key: 'ENG-12', title: 'El total', data: '{}' }).execute();
+    const work = (await db.insertInto('works').values({ workspace_id: workspace, title: 'El total', origin: 'assigned', state: 'new', options: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
 
-    await expect(none).rejects.toThrow(/connections_roles/);
-    await expect(unknown).rejects.toThrow(/connections_roles/);
+    await db.insertInto('external_refs').values({ entity_type: 'work', entity_id: work, connection_id: linear, kind: 'issue', external_id: 'issue-uuid-1' }).execute();
+
+    await expect(db.insertInto('tracker_items').values({ workspace_id: workspace, connection_id: linear, external_id: 'issue-uuid-1', title: 'otra vez', data: '{}' }).execute()).rejects.toThrow(/tracker_items_external/);
+  });
+
+  it('refuses a connection without roles, or with one that is not a role', async () => {
+    const insert = (roles: string[]) => db.insertInto('connections').values({ integration: 'x', name: 'x', roles: roles as never, config: '{}' }).execute();
+
+    await expect(insert([])).rejects.toThrow(/connections_roles/);
+    await expect(insert(['issues', 'merge'])).rejects.toThrow(/connections_roles/);
   });
 
   it('keeps one open block per thing and reason, and opens it again once resolved', async () => {
