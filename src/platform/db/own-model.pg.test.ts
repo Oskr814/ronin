@@ -21,7 +21,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
 
   it('keeps a work with its tasks, its change and its external refs', async () => {
     const project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: 'acme/tienda', config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
-    const work = (await db.insertInto('works').values({ workspace_id: workspace, project_id: project, title: 'Arreglar el carrito', kind: 'fix', state: 'in_progress', options: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
+    const work = (await db.insertInto('works').values({ workspace_id: workspace, project_id: project, title: 'Arreglar el carrito', origin: 'assigned', state: 'in_progress', options: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
     const change = (await db.insertInto('changes').values({ project_id: project, work_id: work, branch: 'ronin/12/slice-1', state: 'open' }).returning('id').executeTakeFirstOrThrow()).id;
     await db.insertInto('tasks').values({ work_id: work, position: 1, title: 'El total', state: 'in_review', change_id: change }).execute();
     await db.insertInto('external_refs').values([
@@ -34,10 +34,12 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     expect(refs).toEqual([{ entity_type: 'work', kind: 'issue' }, { entity_type: 'change', kind: 'pull_request' }]);
   });
 
-  it('refuses a state outside the model', async () => {
-    const work = db.insertInto('works').values({ workspace_id: workspace, title: 'x', kind: 'fix', state: 'cerrado' as never, options: '{}' }).execute();
+  it('refuses a state or an origin outside the model', async () => {
+    const state = db.insertInto('works').values({ workspace_id: workspace, title: 'x', origin: 'assigned', state: 'cerrado' as never, options: '{}' }).execute();
+    const origin = db.insertInto('works').values({ workspace_id: workspace, title: 'x', origin: 'propuesta' as never, state: 'new', options: '{}' }).execute();
 
-    await expect(work).rejects.toThrow(/works_state_check|check constraint/);
+    await expect(state).rejects.toThrow(/works_state_check/);
+    await expect(origin).rejects.toThrow(/works_origin_check/);
   });
 
   it('refuses the same external thing twice through one connection, but not through another', async () => {

@@ -315,6 +315,7 @@ type Id = Generated<string>;
 type Created = ColumnType<Date, string | undefined, never>;
 
 export type WorkState = 'new' | 'ready' | 'in_progress' | 'blocked' | 'in_review' | 'done' | 'discarded';
+export type WorkOrigin = 'assigned' | 'spec' | 'portal' | 'exploration_proposal' | 'exploration_idea';
 export type TaskState = 'pending' | 'in_progress' | 'in_review' | 'merged' | 'discarded';
 export type ChangeState = 'open' | 'merged' | 'closed';
 export type IntegrationRole = 'issues' | 'code' | 'agent' | 'notify' | 'access';
@@ -406,7 +407,7 @@ export interface WorksTable {
   workspace_id: string;
   project_id: string | null;
   title: string;
-  kind: string;
+  origin: WorkOrigin;
   state: WorkState;
   responsible_user_id: string | null;
   agent_connection_id: string | null;

@@ -10,6 +10,10 @@ import { sql, type Kysely } from 'kysely';
 // external_refs, with the connection it came through: two JIRA sites can
 // both have an APP-482.
 const WORK_STATES = ['new', 'ready', 'in_progress', 'blocked', 'in_review', 'done', 'discarded'];
+// Where a work came from. Today, the labels ronin:issue-fix (assigned),
+// ronin:portal, ronin:propuesta and ronin:idea; a spec's tracking issue has
+// none of its own.
+const WORK_ORIGINS = ['assigned', 'spec', 'portal', 'exploration_proposal', 'exploration_idea'];
 const TASK_STATES = ['pending', 'in_progress', 'in_review', 'merged', 'discarded'];
 const CHANGE_STATES = ['open', 'merged', 'closed'];
 const ROLES = ['issues', 'code', 'agent', 'notify', 'access'];
@@ -137,7 +141,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id'))
     .addColumn('project_id', 'bigint', (c) => c.references('projects.id'))
     .addColumn('title', 'text', (c) => c.notNull())
-    .addColumn('kind', 'text', (c) => c.notNull())
+    .addColumn('origin', 'text', (c) => c.notNull().check(inList('origin', WORK_ORIGINS)))
     .addColumn('state', 'text', (c) => c.notNull().check(inList('state', WORK_STATES)))
     .addColumn('responsible_user_id', 'bigint', (c) => c.references('users.id'))
     .addColumn('agent_connection_id', 'bigint', (c) => c.references('connections.id'))
