@@ -314,7 +314,7 @@ export interface DashboardSessionsTable {
 type Id = Generated<string>;
 type Created = ColumnType<Date, string | undefined, never>;
 
-export type WorkState = 'new' | 'ready' | 'in_progress' | 'blocked' | 'in_review' | 'done' | 'discarded';
+export type WorkState = 'new' | 'ready' | 'in_progress' | 'in_review' | 'done' | 'discarded';
 export type WorkOrigin = 'assigned' | 'spec' | 'request' | 'exploration';
 export type TaskState = 'pending' | 'in_progress' | 'in_review' | 'merged' | 'discarded';
 export type ChangeState = 'open' | 'merged' | 'closed';

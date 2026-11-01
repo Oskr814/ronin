@@ -34,10 +34,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     expect(refs).toEqual([{ entity_type: 'work', kind: 'issue' }, { entity_type: 'change', kind: 'pull_request' }]);
   });
 
-  it('refuses a state or an origin outside the model', async () => {
+  it('refuses a state or an origin outside the model, blocked included: that is an open block', async () => {
     const insert = (origin: string, state: string) => db.insertInto('works').values({ workspace_id: workspace, title: 'x', origin: origin as never, state: state as never, options: '{}' }).execute();
 
     await expect(insert('assigned', 'cerrado')).rejects.toThrow(/works_state_check/);
+    await expect(insert('assigned', 'blocked')).rejects.toThrow(/works_state_check/);
     await expect(insert('propuesta', 'new')).rejects.toThrow(/works_origin_check/);
   });
 

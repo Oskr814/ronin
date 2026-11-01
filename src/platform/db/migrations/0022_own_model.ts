@@ -9,7 +9,9 @@ import { sql, type Kysely } from 'kysely';
 // The ids are ronin's. What an integration calls a thing lives in
 // external_refs, with the connection it came through: two JIRA sites can
 // both have an APP-482.
-const WORK_STATES = ['new', 'ready', 'in_progress', 'blocked', 'in_review', 'done', 'discarded'];
+// No `blocked`: a work is blocked while it has an open block (blocks), and
+// stays in the state it was in, so unblocking it needs nothing to remember.
+const WORK_STATES = ['new', 'ready', 'in_progress', 'in_review', 'done', 'discarded'];
 // Where a work came from. Today, the labels ronin:issue-fix (assigned),
 // ronin:portal (request: the work of a request, in request_id) and ronin:propuesta (exploration); a spec's tracking
 // issue has none of its own. Whether an exploration's issue was a finding or an
@@ -233,8 +235,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .execute();
   await db.schema.createIndex('external_refs_entity').on('external_refs').columns(['entity_type', 'entity_id']).execute();
 
-  // Why a work or a change waits for a person, and what unblocks it. Open
-  // while resolved_at is null; one open block per thing and reason.
+  // Why a work or a change waits for a person, and what unblocks it: the
+  // only place that says something is blocked (a work has no `blocked`
+  // state). Open while resolved_at is null; one open block per thing and
+  // reason, and several reasons at once are several blocks.
   await db.schema.createTable('blocks')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('entity_type', 'text', (c) => c.notNull().check(inList('entity_type', ['work', 'change'])))

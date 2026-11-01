@@ -55,6 +55,15 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 
 **Las tablas ya existen** (migración `0022_own_model`, S2), con sus restricciones: los estados de cada entidad, una referencia externa por conexión, un bloqueo abierto por motivo, el origen de un trabajo (`assigned`, `spec`, `request` o `exploration`, que hoy son labels; uno que nació de un pedido apunta a él, en `requests`; si un issue de la exploración fue un hallazgo o una idea va en las opciones del trabajo) y las claves de idempotencia de `events` y `outbox`. Las conexiones son de la instalación, así que dos workspaces pueden compartir una; un agente personal es una conexión con dueño y sin credencial en el servidor. Todavía nada las lee ni las escribe: las llena la importación (§8, paso 1).
 
+Lo que la base no impide y cuida el núcleo (y verifica la importación al comparar):
+
+- que una tarea, su cambio y el trabajo de ese cambio coincidan: el PR de un spec no tiene tarea, por eso el cambio apunta a su trabajo directo;
+- que todo trabajo tenga responsable: en la base es opcional porque la importación puede no encontrarlo (un issue asignado solo a la cuenta de ronin), y ese trabajo queda bloqueado por ese motivo; el núcleo lo exige al delegar;
+- que un agente personal no sea un agente del workspace;
+- `updated_at`, que pone quien escribe.
+
+`works.attempts` y `works.runner_id` copian los labels `ronin:attempts-N` y `ronin:runner-<id>` para la importación; con instalaciones locales tomando tareas (S3) pasarán a la tarea o a la corrida. Los admins de la instalación siguen en `DASHBOARD_ADMINS` hasta que se diseñen con #500 y #503; el modelo tiene los de cada workspace.
+
 Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, conexión, id externo, URL). Lleva la conexión y no solo la integración porque dos sitios de JIRA pueden tener los dos un `APP-482`. Así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
 
 Los elementos del tracker son una caché de solo lectura: se llenan con `changedSince` y el filtro del proyecto (en JIRA, una JQL), y no tienen estado de ronin. Delegar uno crea su trabajo. Así se ve el trabajo de un equipo que crea todo en su tracker, aunque ronin no lo esté haciendo.
@@ -63,9 +72,6 @@ Los elementos del tracker son una caché de solo lectura: se llenan con `changed
 
 ```
 nuevo ──► listo ──► en curso ──► en revisión ──► hecho
-                       │  ▲            │
-                       ▼  │            │
-                    bloqueado ◄────────┘
             (de cualquiera) ──► descartado
 ```
 
@@ -74,10 +80,11 @@ nuevo ──► listo ──► en curso ──► en revisión ──► hecho
 | `new` (nuevo) | Se delegó a ronin y todavía no tiene un plan aprobado | `ronin` |
 | `ready` (listo) | Tiene spec o plan y espera un runner | `ronin:ready` |
 | `in_progress` (en curso) | Un agente lo está trabajando, o tiene una tarea sin PR | `ronin:in-progress` |
-| `blocked` (bloqueado) | Espera una decisión de una persona; el bloqueo dice cuál | `ronin:blocked` |
 | `in_review` (en revisión) | Todas las tareas que tocan tienen su PR abierto y esperan a personas | se deduce de los PRs |
 | `done` (hecho) | Todas sus tareas se mergearon | `ronin:done` |
 | `discarded` (descartado) | Una persona lo descartó, o se cerró en la integración de issues | issue cerrado sin `ronin:done` |
+
+**Bloqueado no es un estado.** Un trabajo o un cambio está bloqueado mientras tenga un bloqueo abierto en `blocks`, que es el único lugar que lo dice: con su motivo, qué lo destraba, quién lo resolvió y cuándo. Puede tener varios a la vez (una pregunta sin responder y la cuota acabada), y sigue bloqueado hasta que se resuelvan todos. Mientras tanto se queda en el estado en que estaba, así que destrabarlo no tiene que recordar a cuál volver. El tablero lo muestra como «Bloqueado», y el label `ronin:blocked` pasa a ser un reflejo de que hay un bloqueo abierto (la importación lo lee para crear el bloqueo, con el motivo de `repo_state`).
 
 Una tarea va `pending → in_progress → in_review → merged | discarded`. Cada cambio de estado de un trabajo o una tarea es un evento, y solo el núcleo lo escribe: las integraciones proponen (llegó un merge, cerraron el issue) y el núcleo decide.
 
