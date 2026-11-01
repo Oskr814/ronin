@@ -53,6 +53,8 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 | **Usuario** | Una persona en ronin y sus cuentas en cada integración (§5). ronin no es un usuario | el login de GitHub | `users`, `identity_accounts` |
 | **Evento** | Lo que pasó, de dónde vino, quién lo pidió y qué cambió | logs sueltos | `events` |
 
+**Las tablas ya existen** (migración `0022_own_model`, S2), con sus restricciones: los estados de cada entidad, una referencia externa por conexión, un bloqueo abierto por motivo y las claves de idempotencia de `events` y `outbox`. Las conexiones son de la instalación, así que dos workspaces pueden compartir una; un agente personal es una conexión con dueño y sin credencial en el servidor. Todavía nada las lee ni las escribe: las llena la importación (§8, paso 1).
+
 Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, conexión, id externo, URL). Lleva la conexión y no solo la integración porque dos sitios de JIRA pueden tener los dos un `APP-482`. Así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
 
 Los elementos del tracker son una caché de solo lectura: se llenan con `changedSince` y el filtro del proyecto (en JIRA, una JQL), y no tienen estado de ronin. Delegar uno crea su trabajo. Así se ve el trabajo de un equipo que crea todo en su tracker, aunque ronin no lo esté haciendo.
