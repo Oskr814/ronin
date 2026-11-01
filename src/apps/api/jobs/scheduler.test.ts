@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lastBoundary, pruneLogs, tickDue } from './scheduler.js';
+import { lastBoundary, modelImportBoundary, pruneLogs, tickDue } from './scheduler.js';
 
 const at = (hhmm: string) => new Date(`2026-10-20T${hhmm}:00`);
 
@@ -37,5 +37,13 @@ describe('pruneLogs', () => {
     utimesSync(join(dir, 'runs', '2026-09-30'), old, old);
     expect(await pruneLogs(dir, now)).toBe(2);
     expect(['tick-2026-09-30.log', 'tick-2026-10-19.log', 'otro.log', 'runs/2026-09-30', 'runs/2026-10-19'].map((p) => existsSync(join(dir, p)))).toEqual([false, true, true, false, true]);
+  });
+});
+
+describe('the model import\'s hour', () => {
+  it('is a quarter past each hour, out of the way of the tick', () => {
+    const boundaries = [at('10:14'), at('10:15'), at('10:59'), at('11:20')].map(modelImportBoundary);
+
+    expect(boundaries).toEqual([at('09:15'), at('10:15'), at('10:15'), at('11:15')]);
   });
 });

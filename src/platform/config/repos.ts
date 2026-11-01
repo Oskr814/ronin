@@ -64,7 +64,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (typeof entry !== 'object' || entry === null) {
     throw new Error(`${config.reposConfigPath}[${index}] no es un objeto`);
   }
-  const { productRepo, productRepoPath, claudeConfigDir, worktreeBaseRef, explore, exploreNightlyOff, knowledge, agent, linear, portal, deploy, autoMerge, concurrency, apiFallback } = entry as Record<string, unknown>;
+  const { productRepo, productRepoPath, claudeConfigDir, worktreeBaseRef, explore, exploreNightlyOff, knowledge, agent, linear, portal, deploy, autoMerge, concurrency, apiFallback, model } = entry as Record<string, unknown>;
   if (typeof productRepo !== 'string' || productRepo.length === 0) {
     throw new Error(`${config.reposConfigPath}[${index}].productRepo falta o no es un string`);
   }
@@ -90,6 +90,10 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (concurrency !== undefined && (!Number.isInteger(concurrency) || (concurrency as number) < 1 || (concurrency as number) > MAX_REPO_CONCURRENCY)) {
     throw new Error(`${config.reposConfigPath}[${index}].concurrency debe ser un entero entre 1 y ${MAX_REPO_CONCURRENCY} si está presente`);
   }
+  if (model !== undefined && (typeof model !== 'object' || model === null || Array.isArray(model)
+    || Object.keys(model).some((k) => k !== 'import') || ((model as { import?: unknown }).import !== undefined && typeof (model as { import?: unknown }).import !== 'boolean'))) {
+    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false }`);
+  }
   return {
     productRepo, productRepoPath, claudeConfigDir, worktreeBaseRef,
     ...(explore !== undefined ? { explore: explore as string[] } : {}),
@@ -102,6 +106,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     ...(autoMerge !== undefined ? { autoMerge } : {}),
     ...(concurrency !== undefined ? { concurrency: concurrency as number } : {}),
     ...(apiFallback !== undefined ? { apiFallback: validateApiFallback(apiFallback, `${config.reposConfigPath}[${index}].apiFallback`) } : {}),
+    ...(model !== undefined ? { model: model as NonNullable<RepoEntry['model']> } : {}),
   };
 }
 

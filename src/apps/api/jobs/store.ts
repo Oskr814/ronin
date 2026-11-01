@@ -10,7 +10,8 @@ import type { Db } from '@platform/db/db.js';
 // cuts it nor runs it twice. One whose lease runs out (its process died) is
 // marked lost; nothing is retried yet: the next tick reconciles, as before.
 
-export type JobKind = 'tick' | 'event' | 'worker';
+// model-import: a pass of the import to ronin's own model (#501, scheduler.ts).
+export type JobKind = 'tick' | 'event' | 'worker' | 'model-import';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'lost';
 
 export interface Job {

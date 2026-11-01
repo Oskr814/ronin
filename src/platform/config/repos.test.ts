@@ -76,6 +76,19 @@ describe('loadRepos', () => {
     }
   });
 
+  it('keeps the model import\'s flag (#501), and rejects anything but { import: boolean }', async () => {
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true } }]));
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ import: true });
+    for (const bad of [true, { import: 'si' }, { importar: true }, []]) {
+      await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
+      const loaded = await loadRepos().then(() => null, (error: Error) => error.message);
+      expect(loaded).toContain('model');
+    }
+  });
+
   it('throws when worktreeBaseRef is present but not a string', async () => {
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 42 }]));
     await expect(loadRepos()).rejects.toThrow('worktreeBaseRef');

@@ -55,6 +55,10 @@ export interface RepoEntry {
   // most this repo may spend that way until someone resets it in Ajustes.
   // Absent: a cut run waits for the quota, as before.
   apiFallback?: ApiFallbackConfig;
+  // ronin's own model (#501, docs/INTEGRATIONS.md §8 step 1): `import` turns
+  // on the hourly import from the labels and its comparison against GitHub
+  // (domains/model/). Absent: nothing of the model runs for this repo.
+  model?: { import?: boolean };
 }
 
 export interface ApiFallbackConfig {
