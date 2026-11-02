@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { WorkState } from '@platform/db/schema.js';
+import type { ExternalRef, IdentityRef } from '../contract/common.js';
+import type { IssuesIntegration, TaskView } from '../contract/issues.js';
+import { expectActorConsistent, expectIntegrationError, expectOptional, readAll } from './common.js';
+
+// The issues role's contract battery (#501, §10). It runs against the fake
+// now and, from S3, against each real adapter with its API's recorded
+// answers: the harness is how each one arranges the world (the fake through
+// its control API, a real adapter by replaying a recording), so the battery
+// only talks to the contract and to this harness.
+
+export interface IssuesWorld {
+  // A work created by a person in the tracker, open and unassigned.
+  createWork(input: { title: string; body?: string }): Promise<ExternalRef>;
+  // A person edits it in the tracker.
+  editWork(ref: ExternalRef, patch: { title: string }): Promise<void>;
+  commentCount(ref: ExternalRef): Promise<number>;
+  // With capabilities.subtasks: its sub-issues as they are.
+  subtasks?(ref: ExternalRef): Promise<TaskView[]>;
+  // With capabilities.proposals: a person proposes it from the tracker.
+  propose?(ref: ExternalRef): Promise<void>;
+  // With capabilities.transitions: a work and a state the tracker has no way to.
+  noTransition?(): Promise<{ ref: ExternalRef; state: WorkState }>;
+  // The API's next answer is its rate limit; returns the reset it announces.
+  rateLimitNext(): Promise<Date>;
+}
+
+export interface IssuesHarness {
+  integration: IssuesIntegration;
+  world: IssuesWorld;
+  // An account of a person in the tracker, who can be assigned.
+  person: IdentityRef;
+  // A ref of this connection to nothing.
+  missingRef: ExternalRef;
+}
+
+export function describeIssuesContract(name: string, makeHarness: () => Promise<IssuesHarness>): void {
+  describe(`contrato de issues: ${name}`, () => {
+    let h: IssuesHarness;
+    let issues: IssuesIntegration;
+
+    beforeEach(async () => {
+      h = await makeHarness();
+      issues = h.integration;
+    });
+
+    const nothingNewSince = async (cursor: string) => {
+      const page = await issues.changedSince(cursor);
+
+      expect(page.items).toEqual([]);
+      expect(page.hasMore).toBe(false);
+    };
+
+    const cursorNow = async () => (await readAll((c) => issues.changedSince(c), null)).next;
+
+    it('expone su actor, y distinctActor sale de su perfil', () => {
+      expectActorConsistent(issues);
+    });
+
+    it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
+      expectOptional(issues, 'reflectTasks', issues.capabilities.subtasks);
+      expectOptional(issues, 'proposals', issues.capabilities.proposals);
+    });
+
+    it('trae un trabajo abierto, con la conexión en su referencia', async () => {
+      const ref = await h.world.createWork({ title: 'Exportar pedidos', body: 'En CSV' });
+
+      const work = await issues.get(ref);
+
+      expect(work.ref).toMatchObject({ connectionId: issues.connectionId, kind: ref.kind, id: ref.id });
+      expect(work).toMatchObject({ title: 'Exportar pedidos', body: 'En CSV', status: 'open', closedReason: null, assignee: null });
+      expect(work.key).toBeTruthy();
+      expect(work.url).toBeTruthy();
+      expect(work.stateName).toBeTruthy();
+      expect(work.updatedAt).toBeInstanceOf(Date);
+    });
+
+    it('dice not_found por lo que no existe', async () => {
+      await expectIntegrationError(issues.get(h.missingRef), 'not_found');
+      await expectIntegrationError(issues.reflectState(h.missingRef, 'in_progress'), 'not_found');
+      await expectIntegrationError(issues.comment(h.missingRef, 'Hola', 'k-missing'), 'not_found');
+      await expectIntegrationError(issues.assign(h.missingRef, h.person), 'not_found');
+    });
+
+    it('lee con el cursor lo que cambió, y releer sin cambios no trae nada', async () => {
+      const a = await h.world.createWork({ title: 'A' });
+      const b = await h.world.createWork({ title: 'B' });
+
+      const read = await readAll((c) => issues.changedSince(c), null);
+
+      expect(read.items.map((w) => w.ref.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+      await nothingNewSince(read.next);
+    });
+
+    it('trae otra vez, una vez y como está ahora, lo que cambió después del cursor', async () => {
+      const a = await h.world.createWork({ title: 'A' });
+      await h.world.createWork({ title: 'B' });
+      const cursor = await cursorNow();
+      await h.world.editWork(a, { title: 'A, corregido' });
+
+      const read = await readAll((c) => issues.changedSince(c), cursor);
+
+      expect(read.items.map((w) => [w.ref.id, w.title])).toEqual([[a.id, 'A, corregido']]);
+      await nothingNewSince(read.next);
+    });
+
+    it('refleja el estado, y reflejarlo otra vez no escribe nada', async () => {
+      const ref = await h.world.createWork({ title: 'Mover' });
+      await issues.reflectState(ref, 'in_progress');
+      const cursor = await cursorNow();
+
+      await issues.reflectState(ref, 'in_progress');
+
+      expect((await issues.get(ref)).status).toBe('open');
+      await nothingNewSince(cursor);
+    });
+
+    it('cierra como hecho o como descartado', async () => {
+      const done = await h.world.createWork({ title: 'Hecho' });
+      const discarded = await h.world.createWork({ title: 'Descartado' });
+
+      await issues.reflectState(done, 'done');
+      await issues.reflectState(discarded, 'discarded');
+
+      expect(await issues.get(done)).toMatchObject({ status: 'closed', closedReason: 'completed' });
+      expect(await issues.get(discarded)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
+    });
+
+    it('sin camino al estado pedido, dice no_transition y no lo mueve', async (ctx) => {
+      if (!issues.capabilities.transitions) return ctx.skip();
+      if (!h.world.noTransition) throw new Error('con transitions, el harness tiene que dar noTransition');
+
+      const { ref, state } = await h.world.noTransition();
+      const before = await issues.get(ref);
+
+      await expectIntegrationError(issues.reflectState(ref, state), 'no_transition');
+
+      expect((await issues.get(ref)).stateName).toBe(before.stateName);
+    });
+
+    it('comenta una vez por clave', async () => {
+      const ref = await h.world.createWork({ title: 'Comentar' });
+      const first = await issues.comment(ref, 'Empiezo', 'k-1');
+      const cursor = await cursorNow();
+
+      const again = await issues.comment(ref, 'Empiezo', 'k-1');
+
+      expect(first.connectionId).toBe(issues.connectionId);
+      expect(again).toEqual(first);
+      expect(await h.world.commentCount(ref)).toBe(1);
+      await nothingNewSince(cursor);
+    });
+
+    it('con otra clave, es otro comentario', async () => {
+      const ref = await h.world.createWork({ title: 'Comentar dos veces' });
+      const first = await issues.comment(ref, 'Uno', 'k-1');
+
+      const second = await issues.comment(ref, 'Dos', 'k-2');
+
+      expect(second.id).not.toBe(first.id);
+      expect(await h.world.commentCount(ref)).toBe(2);
+    });
+
+    it('asigna, y asignar otra vez no escribe nada', async () => {
+      const ref = await h.world.createWork({ title: 'Asignar' });
+      await issues.assign(ref, h.person);
+      const cursor = await cursorNow();
+
+      await issues.assign(ref, h.person);
+
+      expect((await issues.get(ref)).assignee?.id).toBe(h.person.id);
+      await nothingNewSince(cursor);
+    });
+
+    it('desasigna', async () => {
+      const ref = await h.world.createWork({ title: 'Desasignar' });
+      await issues.assign(ref, h.person);
+
+      await issues.assign(ref, null);
+
+      expect((await issues.get(ref)).assignee).toBeNull();
+    });
+
+    it('refleja las tareas como subtareas, y repetirlo no escribe nada', async (ctx) => {
+      if (!issues.reflectTasks) return ctx.skip();
+      if (!h.world.subtasks) throw new Error('con subtasks, el harness tiene que dar subtasks');
+
+      const ref = await h.world.createWork({ title: 'Con tareas' });
+      const tasks: TaskView[] = [
+        { position: 1, title: 'La tabla', state: 'merged' },
+        { position: 2, title: 'La pantalla', state: 'in_progress' },
+      ];
+      await issues.reflectTasks(ref, tasks);
+      const cursor = await cursorNow();
+
+      await issues.reflectTasks(ref, tasks);
+
+      expect(await h.world.subtasks(ref)).toEqual(tasks);
+      await nothingNewSince(cursor);
+    });
+
+    it('lee las propuestas con su cursor', async (ctx) => {
+      if (!issues.proposals) return ctx.skip();
+      if (!h.world.propose) throw new Error('con proposals, el harness tiene que dar propose');
+
+      const ref = await h.world.createWork({ title: 'Propuesto' });
+      const before = await readAll((c) => issues.proposals!(c), null);
+      await h.world.propose(ref);
+
+      const after = await readAll((c) => issues.proposals!(c), before.next);
+
+      expect(after.items.map((p) => p.ref.id)).toEqual([ref.id]);
+      expect((await issues.proposals(after.next)).items).toEqual([]);
+    });
+
+    it('dice rate_limited con cuándo se reinicia, y se reintenta', async () => {
+      const ref = await h.world.createWork({ title: 'Límite' });
+      const resetAt = await h.world.rateLimitNext();
+
+      const error = await expectIntegrationError(issues.get(ref), 'rate_limited');
+
+      expect(error.resetAt?.getTime()).toBe(resetAt.getTime());
+      expect(error.retryable).toBe(true);
+      expect((await issues.get(ref)).title).toBe('Límite');
+    });
+  });
+}

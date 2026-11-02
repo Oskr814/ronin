@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { IdentityRef } from '../contract/common.js';
+import { IntegrationError } from '../contract/errors.js';
+import { describeIssuesContract, type IssuesHarness } from '../contract-tests/issues.js';
+import { FakeClock } from './common.js';
+import { FakeIssues, type FakeIssuesOptions } from './issues.js';
+
+// The issues contract against the fake, as each kind of tracker it stands for.
+
+const ana: IdentityRef = { id: 'u-ana', login: 'ana' };
+
+function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
+  return async () => {
+    const clock = new FakeClock();
+    // Small pages, so the battery goes through hasMore.
+    const fake = new FakeIssues({ clock, pageSize: 2, ...opts });
+
+    return {
+      integration: fake,
+      person: ana,
+      missingRef: { connectionId: fake.connectionId, kind: 'work', id: '999' },
+      world: {
+        createWork: async (input) => fake.world.createWork(input),
+        editWork: async (ref, patch) => fake.world.edit(ref, patch),
+        commentCount: async (ref) => fake.world.comments(ref).length,
+        subtasks: async (ref) => fake.world.subtasks(ref),
+        propose: async (ref) => fake.world.propose(ref, ana),
+        noTransition: async () => {
+          const ref = fake.world.createWork({ title: 'Cerrado a mano' });
+          fake.world.close(ref, 'completed');
+
+          return { ref, state: 'in_progress' };
+        },
+        rateLimitNext: async () => {
+          const resetAt = new Date(clock.now().getTime() + 60_000);
+          fake.failures.failNext('*', new IntegrationError('rate_limited', 'límite de la API', { resetAt }));
+
+          return resetAt;
+        },
+      },
+    };
+  };
+}
+
+describeIssuesContract('falsa, como Linear', harness());
+describeIssuesContract('falsa, como GitHub Issues', harness({ capabilities: { subtasks: false, customStates: false } }));
+describeIssuesContract('falsa, como JIRA', harness({ keyPrefix: 'APP', capabilities: { transitions: true, proposals: true } }));
+describeIssuesContract('falsa, con el token del dev', harness({ actor: { profile: 'personal', identity: ana } }));
+
+describe('FakeIssues', () => {
+  it('falla solo la próxima llamada de la operación indicada', async () => {
+    const fake = new FakeIssues();
+    const ref = fake.world.createWork({ title: 'Uno' });
+    fake.failures.failNext('comment', new IntegrationError('transient', 'se cortó'));
+
+    const first = fake.comment(ref, 'Hola', 'k-1');
+
+    await expect(first).rejects.toMatchObject({ code: 'transient' });
+    await expect(fake.get(ref)).resolves.toMatchObject({ title: 'Uno' });
+    await expect(fake.comment(ref, 'Hola', 'k-1')).resolves.toMatchObject({ kind: 'comment' });
+  });
+
+  it('fecha los cambios con su reloj', async () => {
+    const clock = new FakeClock('2026-03-01T09:00:00Z');
+    const fake = new FakeIssues({ clock });
+    const ref = fake.world.createWork({ title: 'Uno' });
+    clock.advance(60_000);
+
+    fake.world.edit(ref, { title: 'Uno, editado' });
+
+    expect((await fake.get(ref)).updatedAt.toISOString()).toBe('2026-03-01T09:01:00.000Z');
+  });
+
+  it('un estado movido a mano se ve, con su nombre', async () => {
+    const fake = new FakeIssues();
+    const ref = fake.world.createWork({ title: 'Uno' });
+
+    fake.world.move(ref, 'Todo');
+
+    expect(await fake.get(ref)).toMatchObject({ stateName: 'Todo', status: 'open' });
+  });
+
+  it('con transiciones, usa las que se le dan', async () => {
+    const fake = new FakeIssues({ capabilities: { transitions: true }, transitions: { Backlog: ['Todo'], Todo: ['In Progress'] } });
+    const ref = fake.world.createWork({ title: 'Uno' });
+
+    const skipping = fake.reflectState(ref, 'in_progress');
+
+    await expect(skipping).rejects.toMatchObject({ code: 'no_transition' });
+  });
+
+  it('no encuentra una referencia de otra conexión', async () => {
+    const fake = new FakeIssues({ connectionId: 'linear-a' });
+    const ref = fake.world.createWork({ title: 'Uno' });
+
+    const other = fake.get({ ...ref, connectionId: 'linear-b' });
+
+    await expect(other).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
