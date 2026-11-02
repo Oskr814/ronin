@@ -1,0 +1,364 @@
+import { sql, type Kysely, type Selectable } from 'kysely';
+import type { Db } from '@platform/db/db.js';
+import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
+import type { Actor, ExternalRef, IdempotencyKey } from '@platform/integrations/contract/common.js';
+import { IntegrationError, isIntegrationError } from '@platform/integrations/contract/errors.js';
+import { OPERATIONS, isOperation, signature, type OperationName, type OperationPayloads, type Roles, type WriteRole } from './operations.js';
+
+// The outbox (#501, docs/INTEGRATIONS.md §7): the core notes each write to
+// an integration in the same transaction in which it changes its state
+// (enqueueWrite), and the dispatcher sends it later (dispatchOutbox). A
+// write that fails and may work later goes back with the same idempotency
+// key and a growing wait; one that won't, or that hasn't gone out in a day,
+// becomes a block on the work or change it concerns.
+//
+// Guarantees:
+// - At least once, never twice in effect: a write can reach the integration
+//   more than once (a dispatcher that died after sending, a lease that ran
+//   out), and the integration's idempotency by key (§4) makes the repeats
+//   write nothing.
+// - The writes about one thing (connection, work or change) go out in the
+//   order they were noted: one waits while an older one is unfinished, so a
+//   retried title can't overwrite a newer one.
+// - Every write that went out or failed leaves an event, with on whose
+//   behalf and as which actor (§5, §9).
+
+export interface Clock {
+  now(): Date;
+}
+
+const systemClock: Clock = { now: () => new Date() };
+
+type Querier = Kysely<Database>;
+
+export interface Concerns {
+  type: 'work' | 'change';
+  id: string;
+}
+
+export interface WriteRequest<O extends OperationName> {
+  connectionId: string;
+  operation: O;
+  payload: OperationPayloads[O];
+  key: IdempotencyKey;
+  // The user who asked for it, or the responsible when the core decided it
+  // (§5). null: nobody (a nightly pass).
+  onBehalfOf: string | null;
+  // The profile it goes out as; by default, the connection's.
+  actingAs?: ActorProfile;
+  // The work or change it's about: where it becomes a block if it can't go out.
+  concerns: Concerns | null;
+}
+
+// Notes a write, inside the caller's transaction. The same key again is a
+// no-op: created false, and the write noted first stands.
+export async function enqueueWrite<O extends OperationName>(
+  trx: Querier,
+  write: WriteRequest<O>,
+  clock: Clock = systemClock,
+): Promise<{ id: string | null; created: boolean }> {
+  const actingAs = write.actingAs ?? (await connectionProfile(trx, write.connectionId));
+  const now = clock.now().toISOString();
+  const row = await trx
+    .insertInto('outbox')
+    .values({
+      connection_id: write.connectionId,
+      operation: write.operation,
+      payload: JSON.stringify(write.payload),
+      idempotency_key: write.key,
+      on_behalf_of_user_id: write.onBehalfOf,
+      acting_as: actingAs,
+      entity_type: write.concerns?.type ?? null,
+      entity_id: write.concerns?.id ?? null,
+      created_at: now,
+      next_attempt_at: now,
+    })
+    .onConflict((oc) => oc.column('idempotency_key').doNothing())
+    .returning('id')
+    .executeTakeFirst();
+
+  return { id: row?.id ?? null, created: row !== undefined };
+}
+
+async function connectionProfile(trx: Querier, connectionId: string): Promise<ActorProfile> {
+  const conn = await trx.selectFrom('connections').select('actor_profile').where('id', '=', connectionId).executeTakeFirst();
+  if (!conn?.actor_profile) throw new Error(`la conexión ${connectionId} no tiene perfil de actor: hay que decir con cuál sale la escritura`);
+
+  return conn.actor_profile;
+}
+
+// connectionId → that connection's integration, for the role an operation
+// runs on. A connection that can't be resolved throws an IntegrationError
+// (not_found, unauthorized…), handled like any failure of the write.
+export interface IntegrationRegistry {
+  resolve<R extends WriteRole>(connectionId: string, role: R): Promise<Roles[R]>;
+}
+
+export interface DispatchOptions {
+  registry: IntegrationRegistry;
+  clock?: Clock;
+  // Rows claimed at a time.
+  batch?: number;
+  // At most this many rows per call, so a job's pass ends.
+  max?: number;
+  // How long a claimed row is this dispatcher's: after it, a row still in
+  // `sending` (its dispatcher died) is due again.
+  leaseMs?: number;
+}
+
+export interface DispatchSummary {
+  sent: number;
+  retried: number;
+  failed: number;
+  expired: number;
+  // Finished by another dispatcher after this one's lease ran out.
+  lost: number;
+}
+
+export const LEASE_MS = 5 * 60_000;
+// §7: a write that hasn't gone out in a day becomes a block.
+export const EXPIRE_MS = 24 * 60 * 60_000;
+export const BACKOFF_BASE_MS = 60_000;
+export const BACKOFF_MAX_MS = 60 * 60_000;
+
+export const BLOCK_WRITE_FAILED = 'write_failed';
+export const BLOCK_WRITE_EXPIRED = 'write_expired';
+
+type OutboxRow = Selectable<OutboxTable>;
+
+// The single entry point a job calls (§7): sends the due writes, batch by
+// batch, until none is due or `max` were handled.
+export async function dispatchOutbox(db: Db, opts: DispatchOptions): Promise<DispatchSummary> {
+  const summary: DispatchSummary = { sent: 0, retried: 0, failed: 0, expired: 0, lost: 0 };
+  const batch = opts.batch ?? 20;
+  const max = opts.max ?? 500;
+  let handled = 0;
+
+  while (handled < max) {
+    const rows = await claimDue(db, Math.min(batch, max - handled), opts);
+    if (rows.length === 0) break;
+
+    for (const row of rows) {
+      summary[await dispatchRow(db, row, opts)] += 1;
+    }
+
+    handled += rows.length;
+  }
+
+  return summary;
+}
+
+// Takes the due rows for this dispatcher: pending ones whose time came, and
+// sending ones whose lease ran out. `skip locked` leaves the rows another
+// dispatcher is claiming right now to it, and a row with an older
+// unfinished write about the same thing waits for it. Each claim counts as
+// an attempt, and the attempt number is the claim's token: a dispatcher
+// whose lease ran out can't finish a row another one took since.
+async function claimDue(db: Db, limit: number, opts: DispatchOptions): Promise<OutboxRow[]> {
+  const now = (opts.clock ?? systemClock).now();
+  const leaseUntil = new Date(now.getTime() + (opts.leaseMs ?? LEASE_MS));
+  const { rows } = await sql<OutboxRow>`
+    update outbox set state = 'sending', attempts = attempts + 1, next_attempt_at = ${leaseUntil}
+    where id in (
+      select o.id from outbox o
+      where o.state in ('pending', 'sending') and o.next_attempt_at <= ${now}
+        and not exists (
+          select 1 from outbox older
+          where older.state in ('pending', 'sending')
+            and older.connection_id = o.connection_id
+            and older.entity_type = o.entity_type
+            and older.entity_id = o.entity_id
+            and older.id < o.id
+        )
+      order by o.next_attempt_at, o.id
+      limit ${limit}
+      for update skip locked
+    )
+    returning *`.execute(db);
+
+  return rows.sort((a, b) => Number(a.id) - Number(b.id));
+}
+
+type Outcome = 'sent' | 'retried' | 'failed' | 'expired' | 'lost';
+
+async function dispatchRow(db: Db, row: OutboxRow, opts: DispatchOptions): Promise<Outcome> {
+  const clock = opts.clock ?? systemClock;
+  const now = clock.now();
+
+  if (now.getTime() - row.created_at.getTime() >= EXPIRE_MS) {
+    const why = row.last_error ? `no salió en un día; el último error: ${row.last_error}` : 'no salió en un día';
+
+    return fail(db, row, now, BLOCK_WRITE_EXPIRED, 'expired', why);
+  }
+
+  if (!isOperation(row.operation)) return fail(db, row, now, BLOCK_WRITE_FAILED, 'invalid', `operación desconocida: ${row.operation}`);
+
+  try {
+    const { ref, actor } = await send(db, row, row.operation, opts.registry);
+
+    return await succeed(db, row, clock.now(), ref, actor);
+  } catch (e) {
+    const error = isIntegrationError(e) ? e : new IntegrationError('transient', e instanceof Error ? e.message : String(e), { cause: e });
+    const at = clock.now();
+    if (error.retryable) return retry(db, row, at, error);
+
+    return fail(db, row, at, BLOCK_WRITE_FAILED, error.code, error.message);
+  }
+}
+
+async function send(db: Db, row: OutboxRow, operation: OperationName, registry: IntegrationRegistry): Promise<{ ref: ExternalRef | null; actor: Actor }> {
+  const op = OPERATIONS[operation] as unknown as {
+    role: WriteRole;
+    sign?: (payload: unknown, footer: string) => unknown;
+    run: (integration: unknown, payload: unknown, key: string) => Promise<ExternalRef | void>;
+  };
+  const integration = await registry.resolve(row.connection_id, op.role);
+  const payload = op.sign && !integration.actor.distinctActor ? op.sign(row.payload, signature(await requester(db, row))) : row.payload;
+  const ref = await op.run(integration, payload, row.idempotency_key);
+
+  return { ref: ref ?? null, actor: integration.actor };
+}
+
+// On whose behalf a write goes, as that person's account in the
+// connection's integration (identity_accounts, by its site), or their name.
+async function requester(db: Db, row: OutboxRow): Promise<{ login: string | null; name: string } | null> {
+  if (!row.on_behalf_of_user_id) return null;
+
+  const conn = await db.selectFrom('connections').select(['integration', 'config']).where('id', '=', row.connection_id).executeTakeFirstOrThrow();
+  const site = typeof conn.config.site === 'string' ? conn.config.site : '';
+  const person = await db
+    .selectFrom('users')
+    .leftJoin('identity_accounts', (join) =>
+      join
+        .onRef('identity_accounts.user_id', '=', 'users.id')
+        .on('identity_accounts.integration', '=', conn.integration)
+        .on('identity_accounts.site', '=', site),
+    )
+    .select(['users.name', 'identity_accounts.login'])
+    .where('users.id', '=', row.on_behalf_of_user_id)
+    .executeTakeFirst();
+  if (!person) return null;
+
+  return { login: person.login, name: person.name };
+}
+
+async function succeed(db: Db, row: OutboxRow, now: Date, ref: ExternalRef | null, actor: Actor): Promise<Outcome> {
+  return db.transaction().execute(async (trx) => {
+    const done = await trx
+      .updateTable('outbox')
+      .set({ state: 'done', done_at: now, last_error: null })
+      .where('id', '=', row.id)
+      .where('state', '=', 'sending')
+      .where('attempts', '=', row.attempts)
+      .executeTakeFirst();
+    if (done.numUpdatedRows === 0n) return 'lost';
+
+    await writeEvent(trx, row, now, 'write.sent', { ...(ref ? { ref } : {}) }, actor.profile, `outbox:${row.idempotency_key}`);
+
+    if (ref && row.entity_type && row.entity_id) {
+      await trx
+        .insertInto('external_refs')
+        .values({
+          entity_type: row.entity_type,
+          entity_id: row.entity_id,
+          connection_id: row.connection_id,
+          kind: ref.kind,
+          external_id: ref.id,
+          url: ref.url ?? null,
+        })
+        .onConflict((oc) => oc.columns(['connection_id', 'kind', 'external_id']).doNothing())
+        .execute();
+    }
+
+    return 'sent';
+  });
+}
+
+// Back to pending with the same key, after a wait that doubles with each
+// attempt (1 min, 2, 4… up to an hour), or until the integration said it
+// works again, if later. Never past the day's deadline: then it expires.
+async function retry(db: Db, row: OutboxRow, now: Date, error: IntegrationError): Promise<Outcome> {
+  const next = new Date(Math.min(Math.max(now.getTime() + backoffMs(row.attempts), error.resetAt?.getTime() ?? 0), row.created_at.getTime() + EXPIRE_MS));
+  const updated = await db
+    .updateTable('outbox')
+    .set({ state: 'pending', next_attempt_at: next.toISOString(), last_error: `${error.code}: ${error.message}` })
+    .where('id', '=', row.id)
+    .where('state', '=', 'sending')
+    .where('attempts', '=', row.attempts)
+    .executeTakeFirst();
+
+  return updated.numUpdatedRows === 0n ? 'lost' : 'retried';
+}
+
+export function backoffMs(attempts: number): number {
+  return Math.min(BACKOFF_BASE_MS * 2 ** Math.max(attempts - 1, 0), BACKOFF_MAX_MS);
+}
+
+async function fail(db: Db, row: OutboxRow, now: Date, reason: string, code: string, message: string): Promise<Outcome> {
+  return db.transaction().execute(async (trx) => {
+    const failed = await trx
+      .updateTable('outbox')
+      .set({ state: 'failed', last_error: `${code}: ${message}` })
+      .where('id', '=', row.id)
+      .where('state', '=', 'sending')
+      .where('attempts', '=', row.attempts)
+      .executeTakeFirst();
+    if (failed.numUpdatedRows === 0n) return 'lost';
+
+    const kind = reason === BLOCK_WRITE_EXPIRED ? 'write.expired' : 'write.failed';
+    await writeEvent(trx, row, now, kind, { code, error: message }, row.acting_as, `outbox:${row.idempotency_key}:failed`);
+    if (row.entity_type && row.entity_id) await openBlock(trx, row, now, reason, code, message);
+
+    return reason === BLOCK_WRITE_EXPIRED ? 'expired' : 'failed';
+  });
+}
+
+// One open block per thing and reason (blocks_open): a second write that
+// fails on the same work joins the block that's there, with its detail.
+async function openBlock(trx: Querier, row: OutboxRow, now: Date, reason: string, code: string, message: string): Promise<void> {
+  const detail = `${row.operation}: ${message}`;
+  const unblock = JSON.stringify({ outbox: [{ id: row.id, operation: row.operation, code }] });
+  const block = await sql<{ id: string; created: boolean }>`
+    insert into blocks (entity_type, entity_id, reason, detail, unblock, created_at)
+    values (${row.entity_type}, ${row.entity_id}, ${reason}, ${detail}, ${unblock}::jsonb, ${now})
+    on conflict (entity_type, entity_id, reason) where resolved_at is null
+    do update set detail = excluded.detail,
+      unblock = jsonb_set(blocks.unblock, '{outbox}', coalesce(blocks.unblock->'outbox', '[]'::jsonb) || (excluded.unblock->'outbox'))
+    returning id, (xmax = 0) as created`.execute(trx);
+  const { id, created } = block.rows[0];
+
+  await writeEvent(trx, row, now, created ? 'block.opened' : 'block.updated', { block: id, reason }, row.acting_as, null);
+}
+
+async function writeEvent(
+  trx: Querier,
+  row: OutboxRow,
+  now: Date,
+  kind: string,
+  extra: Record<string, unknown>,
+  actingAs: ActorProfile,
+  dedupeKey: string | null,
+): Promise<void> {
+  const payload = {
+    operation: row.operation,
+    key: row.idempotency_key,
+    outbox: row.id,
+    attempts: row.attempts,
+    ...(actingAs !== row.acting_as ? { enqueuedAs: row.acting_as } : {}),
+    ...extra,
+  };
+  const insert = trx.insertInto('events').values({
+    at: now.toISOString(),
+    source: 'outbox',
+    connection_id: row.connection_id,
+    entity_type: row.entity_type,
+    entity_id: row.entity_id,
+    kind,
+    payload: JSON.stringify(payload),
+    on_behalf_of_user_id: row.on_behalf_of_user_id,
+    acting_as: actingAs,
+    dedupe_key: dedupeKey,
+  });
+
+  await (dedupeKey ? insert.onConflict((oc) => oc.column('dedupe_key').doNothing()) : insert).execute();
+}
