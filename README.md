@@ -84,6 +84,7 @@ Desde la ficha se le pide a ronin lo mismo que comentando en GitHub: resolver co
 ```bash
 pnpm install
 pnpm test
+pnpm format  # Prettier sobre los archivos que cambia la rama; el CI lo revisa en cada PR
 pnpm build   # el cron corre dist/, así que hay que reconstruir después de cada cambio
 pnpm server  # el servidor de ronin sin compilar: webhooks y, con su .env, el tablero
 pnpm browsers:install          # una vez por runner: navegadores para la exploración
