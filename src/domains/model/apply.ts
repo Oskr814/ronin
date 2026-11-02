@@ -64,8 +64,12 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
   const classOf = (touchedAt: string): DiffClass => (!ctx.lastPassAt || Date.parse(touchedAt) > Date.parse(ctx.lastPassAt) ? 'drift' : 'mismatch');
 
   // What the model has of this project, by its issue and PR on GitHub.
-  const refs = await trx.selectFrom('external_refs').select(['entity_type', 'entity_id', 'kind', 'external_id'])
-    .where('connection_id', '=', ctx.githubId).where('external_id', 'like', `${repo}#%`).execute();
+  const refs = await trx
+    .selectFrom('external_refs')
+    .select(['entity_type', 'entity_id', 'kind', 'external_id'])
+    .where('connection_id', '=', ctx.githubId)
+    .where('external_id', 'like', `${repo}#%`)
+    .execute();
   const workByKey = new Map(refs.filter((r) => r.entity_type === 'work' && r.kind === 'issue').map((r) => [r.external_id, r.entity_id]));
   const changeByKey = new Map(refs.filter((r) => r.entity_type === 'change' && r.kind === 'pull_request').map((r) => [r.external_id, r.entity_id]));
   const prOfChange = new Map([...changeByKey].map(([key, id]) => [id, prNumberOf(key)]));
@@ -75,9 +79,9 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const want: WorkFields = {
       title: work.title,
       origin: work.origin,
-      request_id: work.requestNumber !== null ? ctx.requestByNumber.get(work.requestNumber) ?? null : null,
+      request_id: work.requestNumber !== null ? (ctx.requestByNumber.get(work.requestNumber) ?? null) : null,
       state: work.state,
-      responsible_user_id: work.responsible ? ctx.userByLogin.get(work.responsible) ?? null : null,
+      responsible_user_id: work.responsible ? (ctx.userByLogin.get(work.responsible) ?? null) : null,
       options: work.options,
       attempts: work.attempts,
       runner_id: work.runnerId,
@@ -86,15 +90,34 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const existing = workByKey.get(work.key);
     const row = existing ? await trx.selectFrom('works').selectAll().where('id', '=', existing).executeTakeFirst() : undefined;
     if (!row) {
-      const { id } = await trx.insertInto('works').values({
-        workspace_id: ctx.workspaceId, project_id: ctx.projectId, agent_connection_id: ctx.agentId,
-        ...want, options: JSON.stringify(want.options), closed_at: date(want.closed_at), created_at: work.createdAt,
-      }).returning('id').executeTakeFirstOrThrow();
-      await trx.insertInto('external_refs').values({ entity_type: 'work', entity_id: id, connection_id: ctx.githubId, kind: 'issue', external_id: work.key, url: work.url }).execute();
+      const { id } = await trx
+        .insertInto('works')
+        .values({
+          workspace_id: ctx.workspaceId,
+          project_id: ctx.projectId,
+          agent_connection_id: ctx.agentId,
+          ...want,
+          options: JSON.stringify(want.options),
+          closed_at: date(want.closed_at),
+          created_at: work.createdAt,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('external_refs')
+        .values({ entity_type: 'work', entity_id: id, connection_id: ctx.githubId, kind: 'issue', external_id: work.key, url: work.url })
+        .execute();
       rec.count('works', 'created');
       rec.count('external_refs', 'created');
       await rec.event('work', id, 'work.imported', { ref: work.key, state: work.state, origin: work.origin }, ctx.githubId);
-      diffs.push({ what: 'work.missing', ref: work.key, class: classOf(work.touchedAt), expected: { state: work.state, origin: work.origin }, entityType: 'work', entityId: id });
+      diffs.push({
+        what: 'work.missing',
+        ref: work.key,
+        class: classOf(work.touchedAt),
+        expected: { state: work.state, origin: work.origin },
+        entityType: 'work',
+        entityId: id,
+      });
       workIdByNumber.set(work.number, id);
       continue;
     }
@@ -104,12 +127,24 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       rec.count('works', 'unchanged');
       continue;
     }
-    await trx.updateTable('works').set({ ...want, options: JSON.stringify(want.options), closed_at: date(want.closed_at), updated_at: new Date().toISOString() }).where('id', '=', row.id).execute();
+    await trx
+      .updateTable('works')
+      .set({ ...want, options: JSON.stringify(want.options), closed_at: date(want.closed_at), updated_at: new Date().toISOString() })
+      .where('id', '=', row.id)
+      .execute();
     rec.count('works', 'updated');
     const { state: stateTo, ...rest } = diff.expected;
     if (stateTo !== undefined) {
       await rec.event('work', row.id, 'work.state_changed', { ref: work.key, from: diff.found.state, to: stateTo }, ctx.githubId);
-      diffs.push({ what: 'work.state', ref: work.key, class: classOf(work.touchedAt), expected: stateTo, found: diff.found.state, entityType: 'work', entityId: row.id });
+      diffs.push({
+        what: 'work.state',
+        ref: work.key,
+        class: classOf(work.touchedAt),
+        expected: stateTo,
+        found: diff.found.state,
+        entityType: 'work',
+        entityId: row.id,
+      });
     }
     if (Object.keys(rest).length) {
       const found = Object.fromEntries(Object.keys(rest).map((k) => [k, diff.found[k]]));
@@ -121,21 +156,37 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
   const changeIdByNumber = new Map<number, string>();
   for (const change of mapped.changes) {
     const want = {
-      work_id: change.workNumber !== null ? workIdByNumber.get(change.workNumber) ?? null : null,
+      work_id: change.workNumber !== null ? (workIdByNumber.get(change.workNumber) ?? null) : null,
       branch: change.branch,
       state: change.state,
       head_sha: change.headSha,
       auto_merge: change.autoMerge,
     };
     const existing = changeByKey.get(change.key);
-    const row = existing ? await trx.selectFrom('changes').select(['id', 'work_id', 'branch', 'state', 'head_sha', 'auto_merge']).where('id', '=', existing).executeTakeFirst() : undefined;
+    const row = existing
+      ? await trx.selectFrom('changes').select(['id', 'work_id', 'branch', 'state', 'head_sha', 'auto_merge']).where('id', '=', existing).executeTakeFirst()
+      : undefined;
     if (!row) {
-      const { id } = await trx.insertInto('changes').values({ project_id: ctx.projectId, ...want, created_at: change.createdAt }).returning('id').executeTakeFirstOrThrow();
-      await trx.insertInto('external_refs').values({ entity_type: 'change', entity_id: id, connection_id: ctx.githubId, kind: 'pull_request', external_id: change.key, url: change.url }).execute();
+      const { id } = await trx
+        .insertInto('changes')
+        .values({ project_id: ctx.projectId, ...want, created_at: change.createdAt })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('external_refs')
+        .values({ entity_type: 'change', entity_id: id, connection_id: ctx.githubId, kind: 'pull_request', external_id: change.key, url: change.url })
+        .execute();
       rec.count('changes', 'created');
       rec.count('external_refs', 'created');
       await rec.event('change', id, 'change.imported', { ref: change.key, state: change.state }, ctx.githubId);
-      diffs.push({ what: 'change.missing', ref: change.key, class: classOf(change.touchedAt), expected: { state: change.state }, entityType: 'change', entityId: id });
+      diffs.push({
+        what: 'change.missing',
+        ref: change.key,
+        class: classOf(change.touchedAt),
+        expected: { state: change.state },
+        entityType: 'change',
+        entityId: id,
+      });
       changeIdByNumber.set(change.number, id);
       prOfChange.set(id, change.number);
       continue;
@@ -146,10 +197,28 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       rec.count('changes', 'unchanged');
       continue;
     }
-    await trx.updateTable('changes').set({ ...want, updated_at: new Date().toISOString() }).where('id', '=', row.id).execute();
+    await trx
+      .updateTable('changes')
+      .set({ ...want, updated_at: new Date().toISOString() })
+      .where('id', '=', row.id)
+      .execute();
     rec.count('changes', 'updated');
-    await rec.event('change', row.id, diff.expected.state !== undefined ? 'change.state_changed' : 'change.updated', { ref: change.key, fields: Object.keys(diff.expected) }, ctx.githubId);
-    diffs.push({ what: 'change.fields', ref: change.key, class: classOf(change.touchedAt), expected: diff.expected, found: diff.found, entityType: 'change', entityId: row.id });
+    await rec.event(
+      'change',
+      row.id,
+      diff.expected.state !== undefined ? 'change.state_changed' : 'change.updated',
+      { ref: change.key, fields: Object.keys(diff.expected) },
+      ctx.githubId,
+    );
+    diffs.push({
+      what: 'change.fields',
+      ref: change.key,
+      class: classOf(change.touchedAt),
+      expected: diff.expected,
+      found: diff.found,
+      entityType: 'change',
+      entityId: row.id,
+    });
   }
 
   for (const work of mapped.works) {
@@ -157,26 +226,48 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const cls = classOf(work.touchedAt);
 
     // Its tasks, by position: the checklist's order.
-    const have = await trx.selectFrom('tasks').select(['id', 'position', 'title', 'state', 'change_id']).where('work_id', '=', workId).orderBy('position').execute();
+    const have = await trx
+      .selectFrom('tasks')
+      .select(['id', 'position', 'title', 'state', 'change_id'])
+      .where('work_id', '=', workId)
+      .orderBy('position')
+      .execute();
     const view = (t: { position: number; title: string; state: string; pr: number | null }) => t;
-    const foundTasks = have.map((t) => view({ position: t.position, title: t.title, state: t.state, pr: t.change_id ? prOfChange.get(t.change_id) ?? null : null }));
-    const wantTasks = work.tasks.map((t) => view({ position: t.position, title: t.title, state: t.state, pr: t.prNumber !== null && changeIdByNumber.has(t.prNumber) ? t.prNumber : null }));
+    const foundTasks = have.map((t) =>
+      view({ position: t.position, title: t.title, state: t.state, pr: t.change_id ? (prOfChange.get(t.change_id) ?? null) : null }),
+    );
+    const wantTasks = work.tasks.map((t) =>
+      view({ position: t.position, title: t.title, state: t.state, pr: t.prNumber !== null && changeIdByNumber.has(t.prNumber) ? t.prNumber : null }),
+    );
     if (!same(foundTasks, wantTasks)) {
       // A work just created has no tasks to compare: its work.missing says it.
       if (have.length || !diffs.some((d) => d.what === 'work.missing' && d.entityId === workId)) {
         diffs.push({ what: 'work.tasks', ref: work.key, class: cls, expected: wantTasks, found: foundTasks, entityType: 'work', entityId: workId });
       }
       for (const t of work.tasks) {
-        const values = { title: t.title, state: t.state, change_id: t.prNumber !== null ? changeIdByNumber.get(t.prNumber) ?? null : null };
+        const values = { title: t.title, state: t.state, change_id: t.prNumber !== null ? (changeIdByNumber.get(t.prNumber) ?? null) : null };
         const current = have.find((h) => h.position === t.position);
         if (!current) {
-          const { id } = await trx.insertInto('tasks').values({ work_id: workId, position: t.position, ...values }).returning('id').executeTakeFirstOrThrow();
+          const { id } = await trx
+            .insertInto('tasks')
+            .values({ work_id: workId, position: t.position, ...values })
+            .returning('id')
+            .executeTakeFirstOrThrow();
           rec.count('tasks', 'created');
           await rec.event('task', id, 'task.imported', { ref: work.key, position: t.position, state: t.state });
         } else if (!same(values, { title: current.title, state: current.state, change_id: current.change_id })) {
-          await trx.updateTable('tasks').set({ ...values, updated_at: new Date().toISOString() }).where('id', '=', current.id).execute();
+          await trx
+            .updateTable('tasks')
+            .set({ ...values, updated_at: new Date().toISOString() })
+            .where('id', '=', current.id)
+            .execute();
           rec.count('tasks', 'updated');
-          await rec.event('task', current.id, current.state !== t.state ? 'task.state_changed' : 'task.updated', { ref: work.key, position: t.position, from: current.state, to: t.state });
+          await rec.event('task', current.id, current.state !== t.state ? 'task.state_changed' : 'task.updated', {
+            ref: work.key,
+            position: t.position,
+            from: current.state,
+            to: t.state,
+          });
         } else rec.count('tasks', 'unchanged');
       }
       for (const extra of have.filter((h) => !work.tasks.some((t) => t.position === h.position))) {
@@ -191,17 +282,46 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     // Its Linear issue, once per connection (the database refuses a second).
     if (work.linear) {
       const linearId = await ctx.linearId();
-      const ref = await trx.selectFrom('external_refs').select(['id', 'entity_type', 'entity_id', 'url'])
-        .where('connection_id', '=', linearId).where('kind', '=', 'issue').where('external_id', '=', work.linear.id).executeTakeFirst();
+      const ref = await trx
+        .selectFrom('external_refs')
+        .select(['id', 'entity_type', 'entity_id', 'url'])
+        .where('connection_id', '=', linearId)
+        .where('kind', '=', 'issue')
+        .where('external_id', '=', work.linear.id)
+        .executeTakeFirst();
       if (!ref) {
         // A work has one Linear issue: a moved linkback replaces it.
-        const old = await trx.deleteFrom('external_refs').where('entity_type', '=', 'work').where('entity_id', '=', workId).where('connection_id', '=', linearId).returning('external_id').executeTakeFirst();
-        await trx.insertInto('external_refs').values({ entity_type: 'work', entity_id: workId, connection_id: linearId, kind: 'issue', external_id: work.linear.id, url: work.linear.url || null }).execute();
+        const old = await trx
+          .deleteFrom('external_refs')
+          .where('entity_type', '=', 'work')
+          .where('entity_id', '=', workId)
+          .where('connection_id', '=', linearId)
+          .returning('external_id')
+          .executeTakeFirst();
+        await trx
+          .insertInto('external_refs')
+          .values({ entity_type: 'work', entity_id: workId, connection_id: linearId, kind: 'issue', external_id: work.linear.id, url: work.linear.url || null })
+          .execute();
         rec.count('external_refs', old ? 'updated' : 'created');
         await rec.event('work', workId, 'work.ref_linked', { ref: work.key, linear: work.linear.id, ...(old ? { replaces: old.external_id } : {}) }, linearId);
-        diffs.push({ what: 'work.linear', ref: work.key, class: cls, expected: work.linear.id, found: old?.external_id ?? null, entityType: 'work', entityId: workId });
+        diffs.push({
+          what: 'work.linear',
+          ref: work.key,
+          class: cls,
+          expected: work.linear.id,
+          found: old?.external_id ?? null,
+          entityType: 'work',
+          entityId: workId,
+        });
       } else if (ref.entity_type !== 'work' || ref.entity_id !== workId) {
-        diffs.push({ what: 'linear.taken', ref: work.key, class: 'mismatch', detail: `${work.linear.id} ya es de otro ${ref.entity_type} (${ref.entity_id})`, entityType: 'work', entityId: workId });
+        diffs.push({
+          what: 'linear.taken',
+          ref: work.key,
+          class: 'mismatch',
+          detail: `${work.linear.id} ya es de otro ${ref.entity_type} (${ref.entity_id})`,
+          entityType: 'work',
+          entityId: workId,
+        });
       } else if (work.linear.url && ref.url !== work.linear.url) {
         await trx.updateTable('external_refs').set({ url: work.linear.url }).where('id', '=', ref.id).execute();
         rec.count('external_refs', 'updated');
@@ -218,7 +338,13 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const key = `${repo}#${a.number}`;
     const workId = workByKey.get(key) ?? workIdByNumber.get(a.number);
     const changeId = changeIdByNumber.get(a.number);
-    diffs.push({ what: a.what, ref: key, class: 'mismatch', detail: a.detail, ...(workId ? { entityType: 'work' as const, entityId: workId } : changeId ? { entityType: 'change' as const, entityId: changeId } : {}) });
+    diffs.push({
+      what: a.what,
+      ref: key,
+      class: 'mismatch',
+      detail: a.detail,
+      ...(workId ? { entityType: 'work' as const, entityId: workId } : changeId ? { entityType: 'change' as const, entityId: changeId } : {}),
+    });
   }
   return diffs;
 }
@@ -226,10 +352,24 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
 // The open blocks the import manages (ronin:blocked, no responsible): opened,
 // brought up to date or resolved to say what GitHub says. A block of another
 // reason (one the core opens, later) is left alone.
-async function syncBlocks(ctx: ApplyContext, entityType: 'work' | 'change', entityId: string, key: string, want: MappedBlock[], cls: DiffClass, diffs: Diff[]): Promise<void> {
+async function syncBlocks(
+  ctx: ApplyContext,
+  entityType: 'work' | 'change',
+  entityId: string,
+  key: string,
+  want: MappedBlock[],
+  cls: DiffClass,
+  diffs: Diff[],
+): Promise<void> {
   const { rec } = ctx;
-  const open = await rec.trx.selectFrom('blocks').select(['id', 'reason', 'detail', 'unblock'])
-    .where('entity_type', '=', entityType).where('entity_id', '=', entityId).where('resolved_at', 'is', null).where('reason', 'in', IMPORT_BLOCK_REASONS).execute();
+  const open = await rec.trx
+    .selectFrom('blocks')
+    .select(['id', 'reason', 'detail', 'unblock'])
+    .where('entity_type', '=', entityType)
+    .where('entity_id', '=', entityId)
+    .where('resolved_at', 'is', null)
+    .where('reason', 'in', IMPORT_BLOCK_REASONS)
+    .execute();
   const view = (b: { reason: string; detail: string | null }) => ({ reason: b.reason, detail: b.detail });
   const sort = (list: Array<{ reason: string; detail: string | null }>) => [...list].map(view).sort((a, b) => a.reason.localeCompare(b.reason));
   if (canonical(sort(open)) !== canonical(sort(want))) {
@@ -238,11 +378,19 @@ async function syncBlocks(ctx: ApplyContext, entityType: 'work' | 'change', enti
   for (const b of want) {
     const current = open.find((o) => o.reason === b.reason);
     if (!current) {
-      const { id } = await rec.trx.insertInto('blocks').values({ entity_type: entityType, entity_id: entityId, reason: b.reason, detail: b.detail, unblock: JSON.stringify(b.unblock) }).returning('id').executeTakeFirstOrThrow();
+      const { id } = await rec.trx
+        .insertInto('blocks')
+        .values({ entity_type: entityType, entity_id: entityId, reason: b.reason, detail: b.detail, unblock: JSON.stringify(b.unblock) })
+        .returning('id')
+        .executeTakeFirstOrThrow();
       rec.count('blocks', 'created');
       await rec.event(entityType, entityId, 'block.opened', { ref: key, block: id, reason: b.reason });
     } else if (current.detail !== b.detail || !same(current.unblock, b.unblock)) {
-      await rec.trx.updateTable('blocks').set({ detail: b.detail, unblock: JSON.stringify(b.unblock) }).where('id', '=', current.id).execute();
+      await rec.trx
+        .updateTable('blocks')
+        .set({ detail: b.detail, unblock: JSON.stringify(b.unblock) })
+        .where('id', '=', current.id)
+        .execute();
       rec.count('blocks', 'updated');
       await rec.event(entityType, entityId, 'block.updated', { ref: key, block: current.id, reason: b.reason });
     } else rec.count('blocks', 'unchanged');

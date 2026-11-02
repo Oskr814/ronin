@@ -142,7 +142,16 @@ const RUNNER = /^ronin:runner-(.+)$/;
 const STATE_LABELS: string[] = Object.values(LABEL_STATES);
 // Every label of ronin's that means something here; any other `ronin:` one
 // is a difference until someone says what it is.
-const KNOWN_LABELS = new Set<string>([LABEL_MANAGED, ...STATE_LABELS, LABEL_DIRECT_ISSUE, LABEL_PORTAL, LABEL_PROPOSAL, LABEL_IDEA, LABEL_STACK_PRS, LABEL_AUTO_MERGE]);
+const KNOWN_LABELS = new Set<string>([
+  LABEL_MANAGED,
+  ...STATE_LABELS,
+  LABEL_DIRECT_ISSUE,
+  LABEL_PORTAL,
+  LABEL_PROPOSAL,
+  LABEL_IDEA,
+  LABEL_STACK_PRS,
+  LABEL_AUTO_MERGE,
+]);
 // `<!-- ronin:portal P-12 -->` in the issue's body (domains/portal/issue.ts's issueMarker).
 const PORTAL_MARKER = /<!-- ronin:portal P-(\d+) -->/;
 // What a spec PR says once its work started (apps/api/tick/tick.ts): `🚀 Started: tracked in <issue url>`.
@@ -209,10 +218,12 @@ export function workStateOf(issue: Pick<GithubIssue, 'state' | 'labels'>, tasks:
   if (has(LABEL_STATES.done)) return 'done';
   const working = (): WorkState => {
     const left = tasks.filter((t) => t.state !== 'merged');
-    const waiting = left.length > 0 && left.every((t) => {
-      const pr = t.prNumber !== null ? prs.get(t.prNumber) : undefined;
-      return pr?.state === 'OPEN' && !pr.isDraft;
-    });
+    const waiting =
+      left.length > 0 &&
+      left.every((t) => {
+        const pr = t.prNumber !== null ? prs.get(t.prNumber) : undefined;
+        return pr?.state === 'OPEN' && !pr.isDraft;
+      });
     return waiting ? 'in_review' : 'in_progress';
   };
   if (has(LABEL_STATES['in-progress'])) return working();
@@ -247,8 +258,9 @@ function specWorkOf(pr: GithubPr, roninLogin: string): number | null {
   return null;
 }
 
-const isSpecPr = (pr: GithubPr) => issueFromSpecBranch(pr.headRefName) !== null
-  || (sliceIndexFromBranch(pr.headRefName) === null && !pr.headRefName.startsWith('ronin/exploration/') && pr.labels.some((l) => STATE_LABELS.includes(l)));
+const isSpecPr = (pr: GithubPr) =>
+  issueFromSpecBranch(pr.headRefName) !== null ||
+  (sliceIndexFromBranch(pr.headRefName) === null && !pr.headRefName.startsWith('ronin/exploration/') && pr.labels.some((l) => STATE_LABELS.includes(l)));
 
 export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
   const prs = new Map(snapshot.prs.map((pr) => [pr.number, pr]));

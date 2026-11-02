@@ -128,12 +128,15 @@ export function activeRepo(): ActiveRepo {
 }
 
 export async function withActiveRepo<T>(entry: RepoEntry, fn: () => Promise<T>): Promise<T> {
-  return storage.run({
-    ...entry,
-    // Sibling directory to the product repo checkout, not inside it —
-    // worktrees come and go per task and should never be mistaken for the
-    // main checkout. Same convention config.ts used to derive this
-    // globally; WORKTREE_BASE_PATH stays a valid override for every repo.
-    worktreeBasePath: process.env.WORKTREE_BASE_PATH || join(entry.productRepoPath, '..', 'ronin-worktrees'),
-  }, fn);
+  return storage.run(
+    {
+      ...entry,
+      // Sibling directory to the product repo checkout, not inside it —
+      // worktrees come and go per task and should never be mistaken for the
+      // main checkout. Same convention config.ts used to derive this
+      // globally; WORKTREE_BASE_PATH stays a valid override for every repo.
+      worktreeBasePath: process.env.WORKTREE_BASE_PATH || join(entry.productRepoPath, '..', 'ronin-worktrees'),
+    },
+    fn,
+  );
 }

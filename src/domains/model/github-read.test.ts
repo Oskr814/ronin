@@ -5,9 +5,21 @@ import { readSnapshot, type Graphql } from './github-read.js';
 // one more for the PRs a checklist points to that none of them had.
 
 const node = (number: number, updatedAt: string, extra: Record<string, unknown> = {}) => ({
-  number, title: `#${number}`, url: `https://github.com/acme/tienda/issues/${number}`, body: '', state: 'OPEN', createdAt: updatedAt, updatedAt, closedAt: null,
-  isDraft: false, headRefName: `rama-${number}`, headRefOid: null,
-  labels: { nodes: [{ name: 'ronin' }] }, assignees: { nodes: [] }, comments: { nodes: [] }, ...extra,
+  number,
+  title: `#${number}`,
+  url: `https://github.com/acme/tienda/issues/${number}`,
+  body: '',
+  state: 'OPEN',
+  createdAt: updatedAt,
+  updatedAt,
+  closedAt: null,
+  isDraft: false,
+  headRefName: `rama-${number}`,
+  headRefOid: null,
+  labels: { nodes: [{ name: 'ronin' }] },
+  assignees: { nodes: [] },
+  comments: { nodes: [] },
+  ...extra,
 });
 const page = (nodes: unknown[], next: string | null = null) => ({ nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } });
 
@@ -16,12 +28,16 @@ describe('readSnapshot', () => {
     const queries: string[] = [];
     const graphql: Graphql = async <T>(query: string) => {
       queries.push(query);
-      return { data: { repository: {
-        openIssues: page([node(1, '2026-10-30T00:00:00Z')]),
-        closedIssues: page([node(2, '2026-10-29T00:00:00Z', { state: 'CLOSED' }), node(3, '2026-09-01T00:00:00Z', { state: 'CLOSED' })], 'c1'),
-        openPrs: page([node(4, '2026-10-30T00:00:00Z')]),
-        closedPrs: page([]),
-      } } } as T;
+      return {
+        data: {
+          repository: {
+            openIssues: page([node(1, '2026-10-30T00:00:00Z')]),
+            closedIssues: page([node(2, '2026-10-29T00:00:00Z', { state: 'CLOSED' }), node(3, '2026-09-01T00:00:00Z', { state: 'CLOSED' })], 'c1'),
+            openPrs: page([node(4, '2026-10-30T00:00:00Z')]),
+            closedPrs: page([]),
+          },
+        },
+      } as T;
     };
 
     const { snapshot, calls } = await readSnapshot('acme/tienda', new Date('2026-10-01T00:00:00Z'), graphql);
@@ -38,10 +54,16 @@ describe('readSnapshot', () => {
     const graphql: Graphql = async <T>(query: string) => {
       queries.push(query);
       if (queries.length === 1) {
-        return { data: { repository: {
-          openIssues: page([node(1, '2026-10-30T00:00:00Z', { body })], 'next'),
-          closedIssues: page([]), openPrs: page([]), closedPrs: page([]),
-        } } } as T;
+        return {
+          data: {
+            repository: {
+              openIssues: page([node(1, '2026-10-30T00:00:00Z', { body })], 'next'),
+              closedIssues: page([]),
+              openPrs: page([]),
+              closedPrs: page([]),
+            },
+          },
+        } as T;
       }
       if (queries.length === 2) return { data: { repository: { openIssues: page([node(5, '2026-10-30T00:00:00Z')]) } } } as T;
       return { data: { repository: { pr9: node(9, '2025-01-01T00:00:00Z', { state: 'MERGED' }) } } } as T;

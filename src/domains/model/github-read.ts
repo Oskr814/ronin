@@ -27,13 +27,28 @@ const PR_FIELDS = `number title url body state isDraft headRefName headRefOid cr
 
 type Page<T> = { nodes: T[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
 type RawComment = { author: { login: string } | null; body: string };
-type RawIssue = Omit<GithubIssue, 'labels' | 'assignees' | 'comments' | 'body'> & { body: string | null; labels: { nodes: Array<{ name: string }> }; assignees: { nodes: Array<{ login: string }> }; comments: { nodes: RawComment[] } };
-type RawPr = Omit<GithubPr, 'labels' | 'comments' | 'body'> & { body: string | null; labels: { nodes: Array<{ name: string }> }; comments: { nodes: RawComment[] } };
+type RawIssue = Omit<GithubIssue, 'labels' | 'assignees' | 'comments' | 'body'> & {
+  body: string | null;
+  labels: { nodes: Array<{ name: string }> };
+  assignees: { nodes: Array<{ login: string }> };
+  comments: { nodes: RawComment[] };
+};
+type RawPr = Omit<GithubPr, 'labels' | 'comments' | 'body'> & {
+  body: string | null;
+  labels: { nodes: Array<{ name: string }> };
+  comments: { nodes: RawComment[] };
+};
 
 const comments = (c: { nodes: RawComment[] }): GithubComment[] => c.nodes.map((n) => ({ author: n.author?.login ?? '', body: n.body }));
 
 export function issueOf(raw: RawIssue): GithubIssue {
-  return { ...raw, body: raw.body ?? '', labels: raw.labels.nodes.map((l) => l.name), assignees: raw.assignees.nodes.map((a) => a.login), comments: comments(raw.comments) };
+  return {
+    ...raw,
+    body: raw.body ?? '',
+    labels: raw.labels.nodes.map((l) => l.name),
+    assignees: raw.assignees.nodes.map((a) => a.login),
+    comments: comments(raw.comments),
+  };
 }
 
 export function prOf(raw: RawPr): GithubPr {
@@ -49,10 +64,30 @@ interface List {
 
 const after = (cursor: string | null) => (cursor ? `, after: ${JSON.stringify(cursor)}` : '');
 const LISTS: List[] = [
-  { alias: 'openIssues', closed: false, connection: (c) => `issues(states: OPEN, labels: [${JSON.stringify(LABEL_MANAGED)}], first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } }` },
-  { alias: 'closedIssues', closed: true, connection: (c) => `issues(states: CLOSED, labels: [${JSON.stringify(LABEL_MANAGED)}], first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } }` },
-  { alias: 'openPrs', closed: false, connection: (c) => `pullRequests(states: OPEN, first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${PR_FIELDS} } pageInfo { hasNextPage endCursor } }` },
-  { alias: 'closedPrs', closed: true, connection: (c) => `pullRequests(states: [CLOSED, MERGED], first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${PR_FIELDS} } pageInfo { hasNextPage endCursor } }` },
+  {
+    alias: 'openIssues',
+    closed: false,
+    connection: (c) =>
+      `issues(states: OPEN, labels: [${JSON.stringify(LABEL_MANAGED)}], first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } }`,
+  },
+  {
+    alias: 'closedIssues',
+    closed: true,
+    connection: (c) =>
+      `issues(states: CLOSED, labels: [${JSON.stringify(LABEL_MANAGED)}], first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } }`,
+  },
+  {
+    alias: 'openPrs',
+    closed: false,
+    connection: (c) =>
+      `pullRequests(states: OPEN, first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${PR_FIELDS} } pageInfo { hasNextPage endCursor } }`,
+  },
+  {
+    alias: 'closedPrs',
+    closed: true,
+    connection: (c) =>
+      `pullRequests(states: [CLOSED, MERGED], first: ${PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }${after(c)}) { nodes { ${PR_FIELDS} } pageInfo { hasNextPage endCursor } }`,
+  },
 ];
 
 export type Graphql = <T>(query: string, variables: Record<string, string | number | undefined>) => Promise<T>;
@@ -86,7 +121,15 @@ export async function readSnapshot(repo: string, since: Date, graphql: Graphql =
   }
 
   // The PRs a checklist of those issues points to that weren't in the lists.
-  const missing = [...new Set([...issues.values()].flatMap((i) => parseSlices(i.body).map((s) => s.prNumber).filter((n): n is number => n !== null && !prs.has(n))))].slice(0, 100);
+  const missing = [
+    ...new Set(
+      [...issues.values()].flatMap((i) =>
+        parseSlices(i.body)
+          .map((s) => s.prNumber)
+          .filter((n): n is number => n !== null && !prs.has(n)),
+      ),
+    ),
+  ].slice(0, 100);
   if (missing.length) {
     const query = `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { ${missing.map((n) => `pr${n}: issueOrPullRequest(number: ${n}) { ... on PullRequest { ${PR_FIELDS} } }`).join('\n')} } }`;
     // An issue's number comes back empty; one that doesn't exist fails the

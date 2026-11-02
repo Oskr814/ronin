@@ -12,7 +12,28 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
   let drop: () => Promise<void>;
   beforeAll(async () => ({ db, drop } = await testDb()));
   beforeEach(async () => {
-    for (const table of ['sync_cursors', 'events', 'blocks', 'external_refs', 'tasks', 'changes', 'works', 'requests', 'projects', 'agent_grants', 'workspace_agents', 'workspace_members', 'workspaces', 'connections', 'identity_accounts', 'users', 'repo_state', 'portal_requests', 'portal_users', 'commands'] as const) {
+    for (const table of [
+      'sync_cursors',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'changes',
+      'works',
+      'requests',
+      'projects',
+      'agent_grants',
+      'workspace_agents',
+      'workspace_members',
+      'workspaces',
+      'connections',
+      'identity_accounts',
+      'users',
+      'repo_state',
+      'portal_requests',
+      'portal_users',
+      'commands',
+    ] as const) {
       await db.deleteFrom(table).execute();
     }
   });
@@ -20,37 +41,90 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
 
   const REPO = 'acme/tienda';
   const repos: RepoEntry[] = [
-    { productRepo: REPO, productRepoPath: '/repos/tienda', claudeConfigDir: '/claude/.claude-acme', linear: { apiKeyEnv: 'LINEAR_API_KEY_ACME' }, model: { import: true } },
+    {
+      productRepo: REPO,
+      productRepoPath: '/repos/tienda',
+      claudeConfigDir: '/claude/.claude-acme',
+      linear: { apiKeyEnv: 'LINEAR_API_KEY_ACME' },
+      model: { import: true },
+    },
     // '': Claude Code's default account, whatever CLAUDE_CONFIG_DIR the shell has.
     { productRepo: 'acme/web', productRepoPath: '/repos/web', claudeConfigDir: '' },
   ];
   const T0 = '2026-10-20T10:00:00Z';
   const issue = (number: number, over: Partial<GithubIssue> = {}): GithubIssue => ({
-    number, title: `Issue ${number}`, url: `https://github.com/${REPO}/issues/${number}`, body: '', state: 'OPEN',
-    createdAt: T0, updatedAt: T0, closedAt: null, labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'], assignees: ['ana'], comments: [], ...over,
+    number,
+    title: `Issue ${number}`,
+    url: `https://github.com/${REPO}/issues/${number}`,
+    body: '',
+    state: 'OPEN',
+    createdAt: T0,
+    updatedAt: T0,
+    closedAt: null,
+    labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'],
+    assignees: ['ana'],
+    comments: [],
+    ...over,
   });
   const pr = (number: number, over: Partial<GithubPr> = {}): GithubPr => ({
-    number, title: `PR ${number}`, url: `https://github.com/${REPO}/pull/${number}`, body: '', state: 'OPEN', isDraft: false,
-    headRefName: `ronin/10/slice-${number - 20}`, headRefOid: `sha${number}`, createdAt: T0, updatedAt: T0, labels: [], comments: [], ...over,
+    number,
+    title: `PR ${number}`,
+    url: `https://github.com/${REPO}/pull/${number}`,
+    body: '',
+    state: 'OPEN',
+    isDraft: false,
+    headRefName: `ronin/10/slice-${number - 20}`,
+    headRefOid: `sha${number}`,
+    createdAt: T0,
+    updatedAt: T0,
+    labels: [],
+    comments: [],
+    ...over,
   });
   const body = '## Slices\n\n- [x] Slice 1: Modelo — PR: #21\n- [ ] Slice 2: Pantalla — PR: #22\n';
   const snapshot = (over: { issues?: GithubIssue[]; prs?: GithubPr[] } = {}): Snapshot => ({
     repo: REPO,
-    issues: over.issues ?? [issue(10, { body, comments: [{ author: 'linear', body: '<!-- linear-linkback -->\n<a href="https://linear.app/acme/issue/ENG-5/x">ENG-5</a>' }] }), issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] })],
+    issues: over.issues ?? [
+      issue(10, { body, comments: [{ author: 'linear', body: '<!-- linear-linkback -->\n<a href="https://linear.app/acme/issue/ENG-5/x">ENG-5</a>' }] }),
+      issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] }),
+    ],
     prs: over.prs ?? [pr(21, { state: 'MERGED' }), pr(22, { labels: ['ronin:auto-merge'] })],
   });
-  const run = (snap: Snapshot, at: string, extra: Partial<ImportOptions> = {}) => runModelImport(db, {
-    repo: REPO, repos, admins: ['carla'], roninLogin: 'ronin-bot', now: () => new Date(at), read: async () => ({ snapshot: snap, calls: 1 }), ...extra,
-  });
+  const run = (snap: Snapshot, at: string, extra: Partial<ImportOptions> = {}) =>
+    runModelImport(db, {
+      repo: REPO,
+      repos,
+      admins: ['carla'],
+      roninLogin: 'ronin-bot',
+      now: () => new Date(at),
+      read: async () => ({ snapshot: snap, calls: 1 }),
+      ...extra,
+    });
   const count = async (table: 'events' | 'works' | 'tasks' | 'changes' | 'external_refs' | 'users' | 'connections' | 'blocks') =>
-    Number((await db.selectFrom(table).select((eb) => eb.fn.countAll<string>().as('n')).executeTakeFirstOrThrow()).n);
+    Number(
+      (
+        await db
+          .selectFrom(table)
+          .select((eb) => eb.fn.countAll<string>().as('n'))
+          .executeTakeFirstOrThrow()
+      ).n,
+    );
 
   it('builds the workspace, its connections, projects and people once', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     await run(snapshot(), '2026-10-21T01:00:00Z');
 
-    const connections = await db.selectFrom('connections').select(['integration', 'name', 'roles', 'actor_profile', 'credential_sealed']).orderBy('name').execute();
-    const members = await db.selectFrom('workspace_members').innerJoin('users', 'users.id', 'workspace_members.user_id').select(['users.name', 'role']).orderBy('users.name').execute();
+    const connections = await db
+      .selectFrom('connections')
+      .select(['integration', 'name', 'roles', 'actor_profile', 'credential_sealed'])
+      .orderBy('name')
+      .execute();
+    const members = await db
+      .selectFrom('workspace_members')
+      .innerJoin('users', 'users.id', 'workspace_members.user_id')
+      .select(['users.name', 'role'])
+      .orderBy('users.name')
+      .execute();
     const workspace = await db.selectFrom('workspaces').select(['slug', 'default_agent_connection_id']).executeTakeFirstOrThrow();
     expect(connections).toEqual([
       { integration: 'claude', name: 'Claude · acme', roles: ['agent'], actor_profile: null, credential_sealed: null },
@@ -58,7 +132,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       { integration: 'github', name: 'GitHub', roles: ['issues', 'code'], actor_profile: 'service_account', credential_sealed: null },
       { integration: 'linear', name: 'Linear · LINEAR_API_KEY_ACME', roles: ['issues'], actor_profile: null, credential_sealed: null },
     ]);
-    expect(members).toEqual([{ name: 'ana', role: 'member' }, { name: 'carla', role: 'admin' }]);
+    expect(members).toEqual([
+      { name: 'ana', role: 'member' },
+      { name: 'carla', role: 'admin' },
+    ]);
     expect(workspace.slug).toBe('default');
     expect(workspace.default_agent_connection_id).not.toBeNull();
     expect((await db.selectFrom('projects').select('repo').orderBy('repo').execute()).map((p) => p.repo)).toEqual(['acme/tienda', 'acme/web']);
@@ -74,8 +151,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     const tasks = await db.selectFrom('tasks').select(['position', 'state', 'change_id']).orderBy('position').execute();
     const refs = await db.selectFrom('external_refs').select(['entity_type', 'kind', 'external_id']).orderBy('external_id').execute();
     expect(first.firstPass).toBe(true);
-    expect(works.map((w) => [w.title, w.origin, w.state, w.responsible_user_id !== null])).toEqual([['Issue 10', 'assigned', 'in_review', true], ['Issue 11', 'spec', 'ready', false]]);
-    expect(tasks.map((t) => [t.position, t.state, t.change_id !== null])).toEqual([[1, 'merged', true], [2, 'in_review', true]]);
+    expect(works.map((w) => [w.title, w.origin, w.state, w.responsible_user_id !== null])).toEqual([
+      ['Issue 10', 'assigned', 'in_review', true],
+      ['Issue 11', 'spec', 'ready', false],
+    ]);
+    expect(tasks.map((t) => [t.position, t.state, t.change_id !== null])).toEqual([
+      [1, 'merged', true],
+      [2, 'in_review', true],
+    ]);
     expect(refs).toEqual([
       { entity_type: 'work', kind: 'issue', external_id: 'ENG-5' },
       { entity_type: 'work', kind: 'issue', external_id: 'acme/tienda#10' },
@@ -91,19 +174,26 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
 
   it('notes a label changed on GitHub as one difference, and updates the work', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
-    const done = snapshot({ issues: [issue(10, { body, labels: ['ronin', 'ronin:issue-fix', 'ronin:done'], updatedAt: '2026-10-21T00:30:00Z' }), issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] })] });
+    const done = snapshot({
+      issues: [
+        issue(10, { body, labels: ['ronin', 'ronin:issue-fix', 'ronin:done'], updatedAt: '2026-10-21T00:30:00Z' }),
+        issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] }),
+      ],
+    });
 
     const result = await run(done, '2026-10-21T01:00:00Z');
 
     const diffs = await db.selectFrom('events').select(['kind', 'payload']).where('kind', '=', 'import.diff').execute();
     const changed = await db.selectFrom('events').select(['kind', 'payload']).where('kind', '=', 'work.state_changed').execute();
-    expect(diffs).toEqual([{ kind: 'import.diff', payload: { repo: REPO, what: 'work.state', ref: 'acme/tienda#10', class: 'drift', expected: 'done', found: 'in_review' } }]);
+    expect(diffs).toEqual([
+      { kind: 'import.diff', payload: { repo: REPO, what: 'work.state', ref: 'acme/tienda#10', class: 'drift', expected: 'done', found: 'in_review' } },
+    ]);
     expect(changed.map((e) => e.payload)).toEqual([{ ref: 'acme/tienda#10', from: 'in_review', to: 'done' }]);
     expect((await db.selectFrom('works').select('state').where('title', '=', 'Issue 10').executeTakeFirstOrThrow()).state).toBe('done');
     expect(result.cursor.matchingSince).toBe('2026-10-21T01:00:00.000Z');
   });
 
-  it('calls it a mismatch when GitHub didn\'t move since the last pass', async () => {
+  it("calls it a mismatch when GitHub didn't move since the last pass", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     await db.updateTable('works').set({ state: 'new' }).where('title', '=', 'Issue 10').execute();
 
@@ -113,8 +203,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(result.cursor).toMatchObject({ matchingSince: null, lastMismatchAt: '2026-10-21T01:00:00.000Z' });
   });
 
-  it('opens a block for ronin:blocked with repo_state\'s reason, and resolves it when the label goes', async () => {
-    await db.insertInto('repo_state').values({ repo: REPO, kind: 'block', key: '10', value: JSON.stringify({ reason: 'Los checks fallan tres veces', url: 'https://example.invalid', at: '2026-10-20T12:00:00.000Z' }) }).execute();
+  it("opens a block for ronin:blocked with repo_state's reason, and resolves it when the label goes", async () => {
+    await db
+      .insertInto('repo_state')
+      .values({
+        repo: REPO,
+        kind: 'block',
+        key: '10',
+        value: JSON.stringify({ reason: 'Los checks fallan tres veces', url: 'https://example.invalid', at: '2026-10-20T12:00:00.000Z' }),
+      })
+      .execute();
     const blocked = (labels: string[], updatedAt: string) => snapshot({ issues: [issue(10, { body, labels, updatedAt })] });
 
     await run(blocked(['ronin', 'ronin:issue-fix', 'ronin:blocked'], T0), '2026-10-21T00:00:00Z');
@@ -132,24 +230,52 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
   it('blocks a work with no person responsible', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
 
-    const blocks = await db.selectFrom('blocks').innerJoin('works', 'works.id', 'blocks.entity_id').select(['works.title', 'blocks.reason']).where('blocks.resolved_at', 'is', null).execute();
+    const blocks = await db
+      .selectFrom('blocks')
+      .innerJoin('works', 'works.id', 'blocks.entity_id')
+      .select(['works.title', 'blocks.reason'])
+      .where('blocks.resolved_at', 'is', null)
+      .execute();
 
     expect(blocks).toEqual([{ title: 'Issue 11', reason: 'missing_responsible' }]);
   });
 
-  it('copies the portal\'s requests and ties a portal work to its own', async () => {
-    await db.insertInto('portal_users').values({ id: 'u1', email: 'persona@example.com', data: JSON.stringify({ name: 'Persona' }) }).execute();
-    await db.insertInto('portal_requests').values({
-      number: 7, user_id: 'u1', repo: REPO, status: 'fixing', created_at: T0, updated_at: T0,
-      data: JSON.stringify({ number: 7, title: 'El total no suma', issue: { number: 12, url: 'x' }, devDecision: { kind: 'approved', by: 'ana', at: T0, token: 'sellado' } }),
-    }).execute();
+  it("copies the portal's requests and ties a portal work to its own", async () => {
+    await db
+      .insertInto('portal_users')
+      .values({ id: 'u1', email: 'persona@example.com', data: JSON.stringify({ name: 'Persona' }) })
+      .execute();
+    await db
+      .insertInto('portal_requests')
+      .values({
+        number: 7,
+        user_id: 'u1',
+        repo: REPO,
+        status: 'fixing',
+        created_at: T0,
+        updated_at: T0,
+        data: JSON.stringify({
+          number: 7,
+          title: 'El total no suma',
+          issue: { number: 12, url: 'x' },
+          devDecision: { kind: 'approved', by: 'ana', at: T0, token: 'sellado' },
+        }),
+      })
+      .execute();
     const portal = snapshot({ issues: [issue(12, { labels: ['ronin', 'ronin:portal', 'ronin:issue-fix', 'ronin:in-progress'] })], prs: [] });
 
     await run(portal, '2026-10-21T00:00:00Z');
 
     const request = await db.selectFrom('requests').selectAll().executeTakeFirstOrThrow();
     const work = await db.selectFrom('works').select(['origin', 'request_id']).executeTakeFirstOrThrow();
-    expect(request).toMatchObject({ channel: 'portal', legacy_portal_number: 7, requester_id: 'u1', requester_name: 'Persona', title: 'El total no suma', state: 'fixing' });
+    expect(request).toMatchObject({
+      channel: 'portal',
+      legacy_portal_number: 7,
+      requester_id: 'u1',
+      requester_name: 'Persona',
+      title: 'El total no suma',
+      state: 'fixing',
+    });
     expect(request.data).toMatchObject({ devDecision: { kind: 'approved', by: 'ana', at: T0 } });
     expect(JSON.stringify(request.data)).not.toContain('sellado');
     expect(work).toEqual({ origin: 'request', request_id: request.id });

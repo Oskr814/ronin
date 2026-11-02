@@ -36,9 +36,7 @@ export function validateRepos(parsed: unknown): RepoEntry[] {
   const seen = new Set<string>();
   for (const entry of entries) {
     if (seen.has(entry.productRepo)) {
-      throw new Error(
-        `${config.reposConfigPath} tiene el repo "${entry.productRepo}" duplicado — cada productRepo debe aparecer una sola vez`,
-      );
+      throw new Error(`${config.reposConfigPath} tiene el repo "${entry.productRepo}" duplicado — cada productRepo debe aparecer una sola vez`);
     }
     seen.add(entry.productRepo);
   }
@@ -56,7 +54,8 @@ function validateKnowledge(value: unknown, where: string): void {
       continue;
     }
     if (key !== 'portalOff' && key !== 'previews') throw new Error(`${where}.${key} no existe (son portalOff, previews y code)`);
-    if (!Array.isArray(list) || list.some((a) => typeof a !== 'string' || a.length === 0)) throw new Error(`${where}.${key} debe ser una lista de nombres de apps`);
+    if (!Array.isArray(list) || list.some((a) => typeof a !== 'string' || a.length === 0))
+      throw new Error(`${where}.${key} debe ser una lista de nombres de apps`);
   }
 }
 
@@ -64,7 +63,23 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (typeof entry !== 'object' || entry === null) {
     throw new Error(`${config.reposConfigPath}[${index}] no es un objeto`);
   }
-  const { productRepo, productRepoPath, claudeConfigDir, worktreeBaseRef, explore, exploreNightlyOff, knowledge, agent, linear, portal, deploy, autoMerge, concurrency, apiFallback, model } = entry as Record<string, unknown>;
+  const {
+    productRepo,
+    productRepoPath,
+    claudeConfigDir,
+    worktreeBaseRef,
+    explore,
+    exploreNightlyOff,
+    knowledge,
+    agent,
+    linear,
+    portal,
+    deploy,
+    autoMerge,
+    concurrency,
+    apiFallback,
+    model,
+  } = entry as Record<string, unknown>;
   if (typeof productRepo !== 'string' || productRepo.length === 0) {
     throw new Error(`${config.reposConfigPath}[${index}].productRepo falta o no es un string`);
   }
@@ -80,7 +95,10 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (explore !== undefined && (!Array.isArray(explore) || explore.some((a) => typeof a !== 'string' || a.length === 0))) {
     throw new Error(`${config.reposConfigPath}[${index}].explore debe ser una lista de nombres de apps (de ronin.app.json)`);
   }
-  if (exploreNightlyOff !== undefined && (!Array.isArray(exploreNightlyOff) || exploreNightlyOff.some((a) => typeof a !== 'string' || !((explore as string[] | undefined) ?? []).includes(a)))) {
+  if (
+    exploreNightlyOff !== undefined &&
+    (!Array.isArray(exploreNightlyOff) || exploreNightlyOff.some((a) => typeof a !== 'string' || !((explore as string[] | undefined) ?? []).includes(a)))
+  ) {
     throw new Error(`${config.reposConfigPath}[${index}].exploreNightlyOff debe ser una lista de apps que están en explore`);
   }
   if (knowledge !== undefined) validateKnowledge(knowledge, `${config.reposConfigPath}[${index}].knowledge`);
@@ -90,12 +108,21 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (concurrency !== undefined && (!Number.isInteger(concurrency) || (concurrency as number) < 1 || (concurrency as number) > MAX_REPO_CONCURRENCY)) {
     throw new Error(`${config.reposConfigPath}[${index}].concurrency debe ser un entero entre 1 y ${MAX_REPO_CONCURRENCY} si está presente`);
   }
-  if (model !== undefined && (typeof model !== 'object' || model === null || Array.isArray(model)
-    || Object.keys(model).some((k) => k !== 'import') || ((model as { import?: unknown }).import !== undefined && typeof (model as { import?: unknown }).import !== 'boolean'))) {
+  if (
+    model !== undefined &&
+    (typeof model !== 'object' ||
+      model === null ||
+      Array.isArray(model) ||
+      Object.keys(model).some((k) => k !== 'import') ||
+      ((model as { import?: unknown }).import !== undefined && typeof (model as { import?: unknown }).import !== 'boolean'))
+  ) {
     throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false }`);
   }
   return {
-    productRepo, productRepoPath, claudeConfigDir, worktreeBaseRef,
+    productRepo,
+    productRepoPath,
+    claudeConfigDir,
+    worktreeBaseRef,
     ...(explore !== undefined ? { explore: explore as string[] } : {}),
     ...(exploreNightlyOff !== undefined ? { exploreNightlyOff: exploreNightlyOff as string[] } : {}),
     ...(knowledge !== undefined ? { knowledge: knowledge as NonNullable<RepoEntry['knowledge']> } : {}),
@@ -111,16 +138,24 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
 }
 
 function validateDeploy(deploy: unknown, where: string): DeployConfig {
-  if (typeof deploy !== 'object' || deploy === null || Array.isArray(deploy)) throw new Error(`${where} debe ser un objeto ({} si no usa pre-releases ni PRs elegidos)`);
+  if (typeof deploy !== 'object' || deploy === null || Array.isArray(deploy))
+    throw new Error(`${where} debe ser un objeto ({} si no usa pre-releases ni PRs elegidos)`);
   const { prerelease, selective, auto, ...rest } = deploy as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: prerelease, selective, auto)`);
   if (prerelease !== undefined && typeof prerelease !== 'boolean') throw new Error(`${where}.prerelease debe ser true o false`);
   if (selective !== undefined && typeof selective !== 'boolean') throw new Error(`${where}.selective debe ser true o false`);
-  if (auto !== undefined && (typeof auto !== 'object' || auto === null || typeof (auto as { tag?: unknown }).tag !== 'string' || Object.keys(auto).some((k) => k !== 'tag'))) {
+  if (
+    auto !== undefined &&
+    (typeof auto !== 'object' || auto === null || typeof (auto as { tag?: unknown }).tag !== 'string' || Object.keys(auto).some((k) => k !== 'tag'))
+  ) {
     throw new Error(`${where}.auto debe ser { "tag": "<patrón>" }, por ejemplo { "tag": "v{major}.{minor}.{patch+1}" }`);
   }
-  return { ...(prerelease !== undefined ? { prerelease } : {}), ...(selective !== undefined ? { selective } : {}), ...(auto !== undefined ? { auto: { tag: (auto as { tag: string }).tag } } : {}) };
+  return {
+    ...(prerelease !== undefined ? { prerelease } : {}),
+    ...(selective !== undefined ? { selective } : {}),
+    ...(auto !== undefined ? { auto: { tag: (auto as { tag: string }).tag } } : {}),
+  };
 }
 
 function validatePortal(portal: unknown, where: string): PortalRepoConfig {
@@ -134,12 +169,22 @@ function validatePortal(portal: unknown, where: string): PortalRepoConfig {
   }
   for (const [app, value] of Object.entries(apps)) {
     const { name: appName, description, ...extra } = (value ?? {}) as Record<string, unknown>;
-    if (typeof value !== 'object' || value === null || Array.isArray(value) || typeof appName !== 'string' || !appName.trim()
-      || (description !== undefined && typeof description !== 'string') || Object.keys(extra).length > 0) {
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      Array.isArray(value) ||
+      typeof appName !== 'string' ||
+      !appName.trim() ||
+      (description !== undefined && typeof description !== 'string') ||
+      Object.keys(extra).length > 0
+    ) {
       throw new Error(`${where}.apps.${app} debe ser { name, description? }`);
     }
   }
-  if (notifyTo !== undefined && (!Array.isArray(notifyTo) || notifyTo.length === 0 || notifyTo.some((a) => typeof a !== 'string' || !/^[^\s@,]+@[^\s@,]+$/.test(a)))) {
+  if (
+    notifyTo !== undefined &&
+    (!Array.isArray(notifyTo) || notifyTo.length === 0 || notifyTo.some((a) => typeof a !== 'string' || !/^[^\s@,]+@[^\s@,]+$/.test(a)))
+  ) {
     throw new Error(`${where}.notifyTo debe ser una lista de correos (p. ej. ["ana@x.com", "luis@x.com"])`);
   }
   return { name, apps: apps as PortalRepoConfig['apps'], ...(notifyTo !== undefined ? { notifyTo: notifyTo as string[] } : {}) };
@@ -150,7 +195,8 @@ function validateLinear(linear: unknown, where: string): NonNullable<RepoEntry['
   const { apiKeyEnv, explorationProject, ...rest } = linear as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: apiKeyEnv, explorationProject)`);
-  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)) throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. LINEAR_API_KEY_NORTHWIND)`);
+  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv))
+    throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. LINEAR_API_KEY_NORTHWIND)`);
   if (explorationProject !== undefined && (!isStringMap(explorationProject) || Object.values(explorationProject).some((v) => !v.trim()))) {
     throw new Error(`${where}.explorationProject debe ser un objeto app → proyecto de Linear (nombre o id)`);
   }
@@ -166,10 +212,13 @@ function validateApiFallback(fallback: unknown, where: string): ApiFallbackConfi
   const { apiKeyEnv, model, maxUsd, ...rest } = fallback as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: apiKeyEnv, model, maxUsd)`);
-  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)) throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. ANTHROPIC_API_KEY_NORTHWIND)`);
-  if (apiKeyEnv === 'ANTHROPIC_API_KEY') throw new Error(`${where}.apiKeyEnv no puede ser ANTHROPIC_API_KEY: en el entorno de ronin, todas las corridas cobrarían a la API`);
+  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv))
+    throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. ANTHROPIC_API_KEY_NORTHWIND)`);
+  if (apiKeyEnv === 'ANTHROPIC_API_KEY')
+    throw new Error(`${where}.apiKeyEnv no puede ser ANTHROPIC_API_KEY: en el entorno de ronin, todas las corridas cobrarían a la API`);
   if (model !== undefined && (typeof model !== 'string' || !MODELS.includes(model))) throw new Error(`${where}.model debe ser uno de: ${MODELS.join(', ')}`);
-  if (typeof maxUsd !== 'number' || !Number.isFinite(maxUsd) || maxUsd <= 0 || maxUsd > API_FALLBACK_MAX_USD) throw new Error(`${where}.maxUsd debe ser el tope de gasto en USD, un número mayor que 0 y hasta ${API_FALLBACK_MAX_USD}`);
+  if (typeof maxUsd !== 'number' || !Number.isFinite(maxUsd) || maxUsd <= 0 || maxUsd > API_FALLBACK_MAX_USD)
+    throw new Error(`${where}.maxUsd debe ser el tope de gasto en USD, un número mayor que 0 y hasta ${API_FALLBACK_MAX_USD}`);
   return { apiKeyEnv, model: (model as string | undefined) ?? 'sonnet', maxUsd };
 }
 
@@ -182,7 +231,8 @@ function validateAgent(agent: unknown, where: string): AgentDefaults {
   if (typeof agent !== 'object' || agent === null || Array.isArray(agent)) throw new Error(`${where} debe ser un objeto`);
   const { model, effort, models, efforts, reviewWorkerModel, ...rest } = agent as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
-  if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: model, effort, models, efforts, reviewWorkerModel)`);
+  if (unknownKeys.length > 0)
+    throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: model, effort, models, efforts, reviewWorkerModel)`);
   for (const [name, value] of Object.entries({ model, effort, reviewWorkerModel })) {
     if (value !== undefined && typeof value !== 'string') throw new Error(`${where}.${name} debe ser un string si está presente`);
   }

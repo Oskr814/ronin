@@ -72,7 +72,7 @@ export function claudeAccounts(repos: RepoEntry[]): ClaudeAccount[] {
 class DryRun extends Error {}
 
 export async function runModelImport(db: Db, opts: ImportOptions): Promise<ImportResult> {
-  const repos = opts.repos ?? await loadRepos();
+  const repos = opts.repos ?? (await loadRepos());
   const entry = repos.find((r) => r.productRepo === opts.repo);
   if (!entry) throw new Error(`${opts.repo} no está en repos.json`);
   const roninLogin = (opts.roninLogin ?? config.githubLogin).toLowerCase();
@@ -110,45 +110,65 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
       const requestByNumber = await importRequests(rec, boot.workspaceId, projectId, opts.repo);
 
       const scope = cursorScope(opts.repo);
-      const saved = await trx.selectFrom('sync_cursors').select('cursor').where('connection_id', '=', boot.githubId).where('scope', '=', scope).executeTakeFirst();
-      const prev = saved ? JSON.parse(saved.cursor) as ImportCursor : null;
+      const saved = await trx
+        .selectFrom('sync_cursors')
+        .select('cursor')
+        .where('connection_id', '=', boot.githubId)
+        .where('scope', '=', scope)
+        .executeTakeFirst();
+      const prev = saved ? (JSON.parse(saved.cursor) as ImportCursor) : null;
 
       const linearEnv = entry.linear?.apiKeyEnv;
-      const diffs = await applyRepo({
-        rec,
-        repo: opts.repo,
-        workspaceId: boot.workspaceId,
-        projectId,
-        githubId: boot.githubId,
-        linearId: async () => (linearEnv ? boot.linearByEnv.get(linearEnv)! : linkbackConnection(rec)),
-        agentId: boot.agentByAccount.get(accountName(entry.claudeConfigDir ?? config.claudeConfigDir ?? '')) ?? null,
-        userByLogin: boot.userByLogin,
-        requestByNumber,
-        lastPassAt: prev?.lastPassAt ?? null,
-      }, mapped);
+      const diffs = await applyRepo(
+        {
+          rec,
+          repo: opts.repo,
+          workspaceId: boot.workspaceId,
+          projectId,
+          githubId: boot.githubId,
+          linearId: async () => (linearEnv ? boot.linearByEnv.get(linearEnv)! : linkbackConnection(rec)),
+          agentId: boot.agentByAccount.get(accountName(entry.claudeConfigDir ?? config.claudeConfigDir ?? '')) ?? null,
+          userByLogin: boot.userByLogin,
+          requestByNumber,
+          lastPassAt: prev?.lastPassAt ?? null,
+        },
+        mapped,
+      );
 
       // The first pass has no model to compare against: only what it can't
       // map is noted, the rest is in the events of what it created.
       for (const d of diffs) {
         if (!prev && d.class === 'drift') continue;
-        await rec.event(d.entityType ?? null, d.entityId ?? null, 'import.diff', {
-          repo: opts.repo, what: d.what, ref: d.ref, class: d.class,
-          ...(d.expected !== undefined ? { expected: d.expected } : {}),
-          ...(d.found !== undefined ? { found: d.found } : {}),
-          ...(d.detail !== undefined ? { detail: d.detail } : {}),
-        }, boot.githubId);
+        await rec.event(
+          d.entityType ?? null,
+          d.entityId ?? null,
+          'import.diff',
+          {
+            repo: opts.repo,
+            what: d.what,
+            ref: d.ref,
+            class: d.class,
+            ...(d.expected !== undefined ? { expected: d.expected } : {}),
+            ...(d.found !== undefined ? { found: d.found } : {}),
+            ...(d.detail !== undefined ? { detail: d.detail } : {}),
+          },
+          boot.githubId,
+        );
       }
 
       const now = startedAt.toISOString();
       const mismatch = diffs.some((d) => d.class === 'mismatch');
       const cursor: ImportCursor = {
         lastPassAt: now,
-        matchingSince: mismatch || !prev ? null : prev.matchingSince ?? now,
-        lastMismatchAt: mismatch ? now : prev?.lastMismatchAt ?? null,
-        lastDiffAt: diffs.length ? now : prev?.lastDiffAt ?? null,
+        matchingSince: mismatch || !prev ? null : (prev.matchingSince ?? now),
+        lastMismatchAt: mismatch ? now : (prev?.lastMismatchAt ?? null),
+        lastDiffAt: diffs.length ? now : (prev?.lastDiffAt ?? null),
       };
-      await trx.insertInto('sync_cursors').values({ connection_id: boot.githubId, scope, cursor: JSON.stringify(cursor) })
-        .onConflict((oc) => oc.columns(['connection_id', 'scope']).doUpdateSet({ cursor: JSON.stringify(cursor), updated_at: now })).execute();
+      await trx
+        .insertInto('sync_cursors')
+        .values({ connection_id: boot.githubId, scope, cursor: JSON.stringify(cursor) })
+        .onConflict((oc) => oc.columns(['connection_id', 'scope']).doUpdateSet({ cursor: JSON.stringify(cursor), updated_at: now }))
+        .execute();
 
       result = { repo: opts.repo, dryRun: Boolean(opts.dryRun), firstPass: !prev, calls, counts: rec.counts, diffs, cursor };
       if (opts.dryRun) throw new DryRun();
@@ -162,7 +182,12 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
 // Since when a project's passes find no mismatch, for whoever asks (the CLI,
 // later the dashboard): null without a pass, or with a mismatch in the last one.
 export async function importStatus(db: Db, repo: string): Promise<ImportCursor | null> {
-  const row = await db.selectFrom('sync_cursors').innerJoin('connections', 'connections.id', 'sync_cursors.connection_id')
-    .select('sync_cursors.cursor').where('connections.integration', '=', 'github').where('sync_cursors.scope', '=', cursorScope(repo)).executeTakeFirst();
-  return row ? JSON.parse(row.cursor) as ImportCursor : null;
+  const row = await db
+    .selectFrom('sync_cursors')
+    .innerJoin('connections', 'connections.id', 'sync_cursors.connection_id')
+    .select('sync_cursors.cursor')
+    .where('connections.integration', '=', 'github')
+    .where('sync_cursors.scope', '=', cursorScope(repo))
+    .executeTakeFirst();
+  return row ? (JSON.parse(row.cursor) as ImportCursor) : null;
 }

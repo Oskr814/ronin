@@ -25,15 +25,24 @@ export class Recorder {
     c[outcome] += n;
   }
 
-  async event(entityType: string | null, entityId: string | null, kind: string, payload: Record<string, unknown>, connectionId: string | null = null): Promise<void> {
-    await this.trx.insertInto('events').values({
-      source: 'import',
-      connection_id: connectionId,
-      entity_type: entityType,
-      entity_id: entityId,
-      kind,
-      payload: JSON.stringify(payload),
-    }).execute();
+  async event(
+    entityType: string | null,
+    entityId: string | null,
+    kind: string,
+    payload: Record<string, unknown>,
+    connectionId: string | null = null,
+  ): Promise<void> {
+    await this.trx
+      .insertInto('events')
+      .values({
+        source: 'import',
+        connection_id: connectionId,
+        entity_type: entityType,
+        entity_id: entityId,
+        kind,
+        payload: JSON.stringify(payload),
+      })
+      .execute();
     this.count('events', 'created');
   }
 }
@@ -47,7 +56,11 @@ export function canonical(value: unknown): string {
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value && typeof value === 'object' && !(value instanceof Date)) {
-    return Object.fromEntries(Object.keys(value as object).sort().map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]));
+    return Object.fromEntries(
+      Object.keys(value as object)
+        .sort()
+        .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]),
+    );
   }
   return value;
 }

@@ -8,15 +8,36 @@ const T0 = '2026-10-20T10:00:00Z';
 
 function issue(number: number, over: Partial<GithubIssue> = {}): GithubIssue {
   return {
-    number, title: `Issue ${number}`, url: `https://github.com/${REPO}/issues/${number}`, body: '', state: 'OPEN',
-    createdAt: T0, updatedAt: T0, closedAt: null, labels: ['ronin'], assignees: ['ana'], comments: [], ...over,
+    number,
+    title: `Issue ${number}`,
+    url: `https://github.com/${REPO}/issues/${number}`,
+    body: '',
+    state: 'OPEN',
+    createdAt: T0,
+    updatedAt: T0,
+    closedAt: null,
+    labels: ['ronin'],
+    assignees: ['ana'],
+    comments: [],
+    ...over,
   };
 }
 
 function pr(number: number, over: Partial<GithubPr> = {}): GithubPr {
   return {
-    number, title: `PR ${number}`, url: `https://github.com/${REPO}/pull/${number}`, body: '', state: 'OPEN', isDraft: false,
-    headRefName: `feature/${number}`, headRefOid: `sha${number}`, createdAt: T0, updatedAt: T0, labels: [], comments: [], ...over,
+    number,
+    title: `PR ${number}`,
+    url: `https://github.com/${REPO}/pull/${number}`,
+    body: '',
+    state: 'OPEN',
+    isDraft: false,
+    headRefName: `feature/${number}`,
+    headRefOid: `sha${number}`,
+    createdAt: T0,
+    updatedAt: T0,
+    labels: [],
+    comments: [],
+    ...over,
   };
 }
 
@@ -77,14 +98,16 @@ describe('the state of a work', () => {
     expect(draft.works[0].state).toBe('in_progress');
   });
 
-  it('turns ronin:blocked into an open block with repo_state\'s reason, keeping the state its slices say', () => {
+  it("turns ronin:blocked into an open block with repo_state's reason, keeping the state its slices say", () => {
     const body = checklist('- [ ] Slice 1: Arreglo — PR: _pendiente_');
     const blocks = { 10: { reason: 'El agente pidió más información', url: 'https://example.invalid/10', at: '2026-10-21T08:00:00.000Z' } };
 
     const { works } = map([issue(10, { labels: ['ronin', 'ronin:issue-fix', 'ronin:blocked'], body })], [], ctx({ blocks }));
 
     expect(works[0].state).toBe('in_progress');
-    expect(works[0].blocks).toEqual([{ reason: 'labeled', detail: 'El agente pidió más información', unblock: { source: 'repo_state', at: '2026-10-21T08:00:00.000Z' } }]);
+    expect(works[0].blocks).toEqual([
+      { reason: 'labeled', detail: 'El agente pidió más información', unblock: { source: 'repo_state', at: '2026-10-21T08:00:00.000Z' } },
+    ]);
     expect(works[0].touchedAt).toBe('2026-10-21T08:00:00.000Z');
   });
 });
@@ -101,10 +124,13 @@ describe('the tasks and changes of a work', () => {
       { position: 2, title: 'Pantalla', state: 'in_review', prNumber: 21 },
       { position: 3, title: 'Correo', state: 'pending', prNumber: null },
     ]);
-    expect(changes.map((c) => [c.number, c.state, c.workNumber, c.autoMerge])).toEqual([[20, 'merged', 10, false], [21, 'open', 10, true]]);
+    expect(changes.map((c) => [c.number, c.state, c.workNumber, c.autoMerge])).toEqual([
+      [20, 'merged', 10, false],
+      [21, 'open', 10, true],
+    ]);
   });
 
-  it('finds by its branch the PR of a slice the checklist hasn\'t recorded yet', () => {
+  it("finds by its branch the PR of a slice the checklist hasn't recorded yet", () => {
     const body = checklist('- [ ] Slice 1: Arreglo — PR: _pendiente_');
 
     const { works, changes } = map([issue(10, { labels: ['ronin', 'ronin:in-progress'], body })], [pr(30, { headRefName: 'ronin/10/slice-1' })]);
@@ -113,20 +139,28 @@ describe('the tasks and changes of a work', () => {
     expect(changes.map((c) => c.number)).toEqual([30]);
   });
 
-  it('points a spec PR\'s change to its work, by its branch or by ronin\'s comment', () => {
+  it("points a spec PR's change to its work, by its branch or by ronin's comment", () => {
     const issues = [issue(10, { labels: ['ronin', 'ronin:in-progress'] }), issue(11, { labels: ['ronin', 'ronin:in-progress'] })];
     const prs = [
       pr(40, { state: 'MERGED', headRefName: 'ronin/10/spec', labels: ['ronin:done'] }),
-      pr(41, { state: 'MERGED', headRefName: 'spec/correo', labels: ['ronin:done'], comments: [{ author: 'ronin-bot', body: `🚀 Started: tracked in https://github.com/${REPO}/issues/11` }] }),
+      pr(41, {
+        state: 'MERGED',
+        headRefName: 'spec/correo',
+        labels: ['ronin:done'],
+        comments: [{ author: 'ronin-bot', body: `🚀 Started: tracked in https://github.com/${REPO}/issues/11` }],
+      }),
     ];
 
     const { changes, anomalies } = map(issues, prs);
 
-    expect(changes.map((c) => [c.number, c.workNumber])).toEqual([[40, 10], [41, 11]]);
+    expect(changes.map((c) => [c.number, c.workNumber])).toEqual([
+      [40, 10],
+      [41, 11],
+    ]);
     expect(anomalies).toEqual([]);
   });
 
-  it('notes a slice whose PR couldn\'t be read', () => {
+  it("notes a slice whose PR couldn't be read", () => {
     const body = checklist('- [x] Slice 1: Modelo — PR: #99');
 
     const { works, anomalies } = map([issue(10, { labels: ['ronin', 'ronin:done'], body })]);
@@ -137,7 +171,7 @@ describe('the tasks and changes of a work', () => {
 });
 
 describe('the responsible and the people', () => {
-  it('takes the first assignee who isn\'t ronin', () => {
+  it("takes the first assignee who isn't ronin", () => {
     const { works, people } = map([issue(10, { assignees: ['ronin-bot', 'Beto', 'ana'] })]);
 
     expect(works[0].responsible).toBe('beto');
@@ -155,7 +189,7 @@ describe('the responsible and the people', () => {
 });
 
 describe('the rest of what an issue says', () => {
-  it('copies the attempts and the runner\'s claim', () => {
+  it("copies the attempts and the runner's claim", () => {
     const { works } = map([issue(10, { labels: ['ronin', 'ronin:in-progress', 'ronin:attempts-2', 'ronin:runner-media'] })]);
 
     expect(works[0].attempts).toBe(2);
@@ -171,11 +205,15 @@ describe('the rest of what an issue says', () => {
 
     const { works, anomalies } = map(issues, [], ctx({ requestOfIssue: new Map([[10, 7]]), requestNumbers: new Set([7, 8]) }));
 
-    expect(works.map((w) => [w.origin, w.requestNumber])).toEqual([['request', 7], ['request', 8], ['assigned', null]]);
+    expect(works.map((w) => [w.origin, w.requestNumber])).toEqual([
+      ['request', 7],
+      ['request', 8],
+      ['assigned', null],
+    ]);
     expect(anomalies.map((a) => [a.what, a.number])).toEqual([['request.not_found', 12]]);
   });
 
-  it('reads the Linear issue from its bot\'s linkback, or from a slice PR\'s line', () => {
+  it("reads the Linear issue from its bot's linkback, or from a slice PR's line", () => {
     const linkback = { author: 'linear', body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/acme/issue/ENG-12/slug">ENG-12</a></p>' };
     const body = checklist('- [ ] Slice 1: Arreglo — PR: #21');
 
@@ -184,13 +222,19 @@ describe('the rest of what an issue says', () => {
       [pr(21, { headRefName: 'ronin/11/slice-1', body: 'Cambio\n\n<!-- ronin:linear -->\nPart of ENG-13' })],
     );
 
-    expect(works.map((w) => w.linear)).toEqual([{ id: 'ENG-12', url: 'https://linear.app/acme/issue/ENG-12/slug' }, { id: 'ENG-13', url: '' }]);
+    expect(works.map((w) => w.linear)).toEqual([
+      { id: 'ENG-12', url: 'https://linear.app/acme/issue/ENG-12/slug' },
+      { id: 'ENG-13', url: '' },
+    ]);
   });
 
-  it('notes a ronin label it doesn\'t know and two states at once', () => {
+  it("notes a ronin label it doesn't know and two states at once", () => {
     const { anomalies } = map([issue(10, { labels: ['ronin', 'ronin:ready', 'ronin:in-progress', 'ronin:raro', 'ronin:attempts-1'] })]);
 
-    expect(anomalies.map((a) => [a.what, a.detail])).toEqual([['labels.conflict', 'más de un estado: ronin:ready, ronin:in-progress'], ['label.unknown', 'ronin:raro']]);
+    expect(anomalies.map((a) => [a.what, a.detail])).toEqual([
+      ['labels.conflict', 'más de un estado: ronin:ready, ronin:in-progress'],
+      ['label.unknown', 'ronin:raro'],
+    ]);
   });
 
   it('leaves out what has no ronin label', () => {
