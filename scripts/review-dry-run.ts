@@ -1,10 +1,10 @@
 // Runs the external review on one PR at one exact commit and writes what it
 // would publish to a Markdown file — nothing is posted to GitHub. Used to
 // validate prompt/criteria changes against PRs that were already reviewed
-// (see docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md,
-// "Validación antes de activar").
+// (see docs/DESIGN.md §4.1,
+// "El criterio").
 //
-//   pnpm review:dry-run --repo northwind/shoppingcart --pr 746 --sha 62b66af [--prev <sha>] [--threads] [--out logs/dry-run/746-62b66af.md]
+//   pnpm review:dry-run --repo northwind/shoppingcart --pr 123 --sha <sha> [--prev <sha>] [--threads] [--out logs/dry-run/123.md]
 //
 // --prev runs it in incremental mode against that earlier reviewed SHA.
 // Without --threads the review sees no thread history: on a past round, the

@@ -4,7 +4,7 @@ Este archivo define qué busca ronin al revisar un PR externo y cómo clasifica
 lo que encuentra. Se lee en cada corrida (no hace falta `pnpm build` para que
 un cambio aplique) y cada hallazgo publicado registra el hash de la versión
 usada, junto con la de los agentes. Ajustarlo es un PR de markdown — ver
-`docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md`.
+`docs/DESIGN.md §4.1`.
 
 ## Dimensiones
 

@@ -789,7 +789,7 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está revisando el PR…', { sha: candidate.headSha });
     // The agent only writes findings.json; validating and publishing it
     // happens in domains/review/publish.ts. See
-    // docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md.
+    // docs/DESIGN.md §4.1.
     await runExternalReview(candidate);
     await setReviewStatus(candidate.prNumber, 'success', 'Review posteada', { sha: candidate.headSha });
     await setLastReviewedSha(candidate.prNumber, candidate.headSha);

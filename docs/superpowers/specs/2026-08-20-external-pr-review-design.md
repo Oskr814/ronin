@@ -1,7 +1,7 @@
 # Review automática (estilo Copilot) de PRs externos
 
 > **Reemplazado en parte** por
-> [`2026-10-10-exhaustive-external-review-design.md`](2026-10-10-exhaustive-external-review-design.md):
+> [`docs/DESIGN.md` §4.1](../../DESIGN.md):
 > el agente ya no publica en GitHub (escribe `findings.json` y ronin valida y
 > publica), el template del comentario cambió, y el criterio vive en
 > `prompts/external-review-criteria.md`. El resto de este documento
