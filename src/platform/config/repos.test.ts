@@ -41,11 +41,11 @@ describe('loadRepos', () => {
   it('loads worktreeBaseRef when an entry has one, e.g. a repo whose default branch is not main', async () => {
     await writeFile(
       reposConfigPath,
-      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/odoo-main' }]),
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/develop' }]),
     );
 
     const repos = await loadRepos();
-    expect(repos[0].worktreeBaseRef).toBe('origin/odoo-main');
+    expect(repos[0].worktreeBaseRef).toBe('origin/develop');
   });
 
   it('loads the apps to explore every night, and rejects anything but a list of names', async () => {

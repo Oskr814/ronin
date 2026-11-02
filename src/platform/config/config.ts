@@ -100,7 +100,7 @@ export const config = {
   tickConcurrency: Number(process.env.TICK_CONCURRENCY ?? 3),
   // Of those, how many external reviews at once: each one is an orchestrator
   // plus its workers, and three at once exhausted the account's session
-  // limit (docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md).
+  // limit (docs/DESIGN.md §4.1).
   externalReviewConcurrency: Number(process.env.EXTERNAL_REVIEW_CONCURRENCY ?? 2),
   // Exploration (docs/DESIGN.md §11): how many functions one run tests, and
   // how much of what it finds gets published — findings most severe first,
@@ -138,7 +138,7 @@ export const config = {
   // dimension). They only gather candidates; the orchestrating session —
   // whatever model the run's Claude config uses — verifies and decides what
   // gets published, so a cheaper model here costs recall at most, not
-  // precision. See docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md.
+  // precision. See docs/DESIGN.md §4.1.
   externalReviewWorkerModel: process.env.EXTERNAL_REVIEW_WORKER_MODEL ?? 'sonnet',
   // A person's GitHub username, e.g. "oskr814" — not a machine hostname.
   // Same RUNNER_ID across every repo in repos.json (confirmed requirement:

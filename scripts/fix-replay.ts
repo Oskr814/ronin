@@ -1,10 +1,10 @@
 // Replays a /fix-comments run on an external PR at one exact commit, with the
 // current prompt and criteria, without touching GitHub or the PR branch. Used
 // to validate the self-review step of the fix tasks against a fix that
-// already went wrong (see docs/superpowers/plans/2026-10-10-exhaustive-external-review.md,
-// Stage 3).
+// already went wrong (see docs/DESIGN.md §4.1,
+// "Fixes que se revisan a sí mismos").
 //
-//   pnpm fix:replay --repo northwind/shoppingcart --pr 753 --sha c8ad91b --trigger 4170981750 --thread 4169591567
+//   pnpm fix:replay --repo northwind/shoppingcart --pr 123 --sha <sha> --trigger <comment-id> --thread <thread-id>
 //
 // Sealed on purpose — the agent runs with bypassPermissions:
 // - it works in a throwaway clone whose origin has no push URL;

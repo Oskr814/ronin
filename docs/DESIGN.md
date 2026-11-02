@@ -183,6 +183,44 @@ Los módulos del núcleo (en `platform/` salvo que se indique otra carpeta); los
 
 - Review de GitHub Copilot: ronin no la pide. `REQUEST_COPILOT_REVIEW` se quitó el 2026-10-18: nunca se activó y no dio lo que se esperaba. Si alguien la pide a mano, sus comentarios se resuelven como los de una persona (`/fix-comments`).
 
+#### 4.1 La review de PRs externos (`domains/review/`)
+
+ronin revisa los PRs de personas en los repos de producto. La primera pasada busca todo lo que razonablemente puede encontrar; las siguientes miran sobre todo lo que cambió, para que la review converja en vez de abrir una ronda nueva cada vez.
+
+**El agente escribe JSON y ronin publica.** El agente nunca escribe en GitHub: deja un `findings.json` fuera del worktree. El contrato y su validación están en `domains/review/output.ts`. Un JSON ausente o inválido hace fallar la tarea, y se reintenta el próximo tick. Un hallazgo inválido se descarta solo, con un log. El supervisor aplica las reglas de alcance, renderiza cada comentario con un template fijo (`render.ts`) y publica la review, las resoluciones de threads y las respuestas a menciones (`publish.ts`). La regla está en código, igual que el gate del merge.
+
+**Orquestador y workers.** El `claude -p` principal lanza un worker por dimensión: correctitud, concurrencia y transacciones, seguridad, cobertura de tests, duplicación. Los workers corren con un modelo más barato (`EXTERNAL_REVIEW_WORKER_MODEL`, por defecto `sonnet`). Ellos buscan recall: cubren todos los archivos de su dimensión y devuelven todos los candidatos. El juicio no se delega: el orquestador verifica cada candidato contra el código, descarta lo que no se sostiene, fusiona duplicados y fija el tipo y la severidad. Un modelo más barato en los workers cuesta, como mucho, recall. Con varios agentes por review, las reviews simultáneas se limitan con `EXTERNAL_REVIEW_CONCURRENCY`, porque agotaban el límite de sesión de la cuenta.
+
+**Hallazgos sistémicos.** Si un hallazgo es una instancia de una clase (check-then-act, una validación que se puede saltar, un input que no se revalida después de tomar un lock, un chequeo de autorización que falta), se reporta uno solo, con todas las ubicaciones y el arreglo de fondo. Un mecanismo distinto es otro hallazgo.
+
+**Alcance y convergencia** (`scope.ts`):
+- **Modo.** Es `full` si no hay una review previa utilizable, e `incremental` si la hay.
+- **El último SHA revisado sale de GitHub.** Es el `commit_id` de la última review del bot, porque toda review se publica como review formal con `commit_id`, incluso un cierre sin hallazgos. Se ancla con `refs/ronin/reviewed/<n>` para que `git gc` no lo borre después de un force-push.
+- **Lo que cambió se decide por contenido, no por historial.** Una línea que el PR agrega en el head es *cambiada* si su contenido no estaba entre las líneas agregadas en el diff del SHA revisado antes; si estaba, ya se revisó. Así funciona con amend, rebase o merges de la base dentro de la rama.
+- **Sobre lo ya revisado** (solo en `incremental`) se descartan los 🟡 y las 🧹. Los 🔴/🟠 de tipo 🐞 o ❓ pasan si traen escenario y evidencia. En modo `incremental` un subagente se dedica al delta.
+- **Sin contradecirse.** El agente recibe todos sus threads previos, abiertos y resueltos. No vuelve a levantar lo resuelto, salvo una regresión, ni propone lo contrario de una sugerencia anterior, salvo un 🔴 que explique por qué. El supervisor descarta un hallazgo nuevo en el mismo archivo y categoría, a 5 líneas o menos de un thread abierto del bot.
+- **Una mención** se atiende sin restricción de alcance.
+
+**Fixes que se revisan a sí mismos.** `fix-review`, `fix-comments`, `fix-comments-external` y `review-request`, cuando cambia código, revisan su propio diff con el mismo criterio antes de pushear: ¿introducen un bug?, ¿contradicen el criterio o una sugerencia previa del bot? Lo que no pueden corregir lo dicen en su respuesta.
+
+**Formato del comentario.** Muestra lo necesario para decidir sin expandir nada, en el orden en que se decide:
+1. El título dice la consecuencia.
+2. El origen: lo introduce, lo empeora o ya existía. Uno que ya existía se publica como 🟡.
+3. Cómo pasa, en 5 pasos o menos, con el resultado y lo que se esperaba.
+4. Dónde, con 3 links como máximo.
+5. La corrección en una oración. Si entra en el rango anclado (10 líneas o menos), va como bloque `suggestion`.
+
+El tipo dice qué acción pide: 🐞 defecto, ❓ decisión (cuando puede ser intencional, como una pregunta de sí o no) o 🧹 mejora. La severidad tiene pisos: saltarse una regla de negocio es 🔴, y un artefacto generado roto o un contrato de API cambiado es al menos 🟠. Al final va un prompt para IA, colapsado. El resumen de la review trae la tabla de hallazgos y un prompt combinado. El cierre es «LGTM 🚀», «Sin observaciones nuevas; quedan N abiertas» o «✅ Ajustes confirmados», según el estado real. Cada comentario empieza con un marcador `<!-- ronin:finding … -->`, con el tipo, la severidad, la verificación, el modo, el alcance y el hash del criterio usado.
+
+**Verificación con tests.** Solo para 🐞 🔴/🟠 en PRs que no vienen de un fork, como mucho 3 por corrida. El agente escribe un test en el worktree, nunca lo commitea, y lo corre:
+- Si falla mostrando el defecto, el hallazgo es «Comprobado» y lleva el test.
+- Si pasa, el hallazgo se descarta.
+- Si no se pudo escribir o correr, queda «Razonado».
+
+En un fork no se ejecuta nada.
+
+**El criterio** está en `prompts/external-review-criteria.md`: las dimensiones, la severidad, los tipos, las clases sistémicas y lo que no se marca. Se lee en cada corrida desde ronin, nunca del repo revisado, así que ajustarlo es un PR de markdown sin rebuild. Antes de cambiarlo, `pnpm review:dry-run` corre la review sobre un PR y un commit, y escribe lo que publicaría sin tocar GitHub. `pnpm fix:replay` hace lo mismo con un fix.
+
 ### 5. Parte visual
 
 Para flujos complejos, el spec incluye un link a un proyecto de Claude Design. El agente lo sincroniza vía MCP (`DesignSync` / skill `/design-sync`) para obtener la propuesta de componentes, en vez de improvisar el diseño visual.
@@ -473,7 +511,7 @@ Hasta el 2026-10-18, una tarea que terminaba en `RONIN_STATUS: needs-info` abrí
 
 Pendiente: calibrar la calidad de las propuestas con varias corridas a mano (ver "Estado actual").
 
-Piloto: el backoffice de shoppingcart (herramienta interna, se levanta entero con stubs de Odoo/GCP, usuarios con el mismo rol `Sales` pero dos usos distintos — vendedores en desktop y bodega en el teléfono). El mecanismo se evalúa por la calidad de lo que encuentra: ¿detecta lo que el equipo ya sabía?, ¿encuentra algo nuevo?, ¿cuántas propuestas se descartan?
+Piloto: el backoffice de shoppingcart (herramienta interna, se levanta entero con stubs de sus servicios externos, usuarios con el mismo rol `Sales` pero dos usos distintos — vendedores en desktop y bodega en el teléfono). El mecanismo se evalúa por la calidad de lo que encuentra: ¿detecta lo que el equipo ya sabía?, ¿encuentra algo nuevo?, ¿cuántas propuestas se descartan?
 
 #### 11.11 Menciones en un issue sin asignar
 

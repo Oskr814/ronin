@@ -177,8 +177,8 @@ funciones:
 
   it('reads the base without a PR, and says when there is no inventory', async () => {
     branchFile.mockResolvedValue(null);
-    const inv = await inventoryViewOf({ ...ENTRY, worktreeBaseRef: 'origin/odoo-main' }, 'backoffice', undefined);
-    expect(inv).toMatchObject({ from: { branch: 'odoo-main' }, funciones: [], error: 'no hay inventory.yml de backoffice en odoo-main' });
+    const inv = await inventoryViewOf({ ...ENTRY, worktreeBaseRef: 'origin/develop' }, 'backoffice', undefined);
+    expect(inv).toMatchObject({ from: { branch: 'develop' }, funciones: [], error: 'no hay inventory.yml de backoffice en develop' });
   });
 });
 

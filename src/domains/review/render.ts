@@ -3,7 +3,7 @@ import type { ReviewFinding, FindingType, FindingSeverity, FindingOrigin, CodeLo
 // Every comment the external review publishes is rendered here from the
 // validated findings.json fields — never free-form text from the model — so
 // the format is the same on every run and the emoji always matches the
-// severity. See docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md
+// severity. See docs/DESIGN.md §4.1
 // ("Formato del comentario").
 
 export interface RenderContext {

@@ -38,7 +38,7 @@ const reproduced = {
   resumen: 'FilterByDateRange compara con la medianoche del día final.',
   capturas: [{ imagen: 'sales-desktop/error-1.png', nota: 'Hasta el 16, sin los del 16', tipo: 'error' }, { imagen: 'sales-desktop/arreglo-1.png', tipo: 'arreglo' }],
 };
-const notReproduced = { reproducido: false, mensaje: 'Intenté que pasara, pero ahí el filtro sí muestra los pedidos del día.', pregunta: '¿Me dices el número de un pedido que no te aparece?', pasos: ['Filtró hasta 16/10: aparecen'], resumen: 'Quizás el pedido viene de Odoo con otra hora.' };
+const notReproduced = { reproducido: false, mensaje: 'Intenté que pasara, pero ahí el filtro sí muestra los pedidos del día.', pregunta: '¿Me dices el número de un pedido que no te aparece?', pasos: ['Filtró hasta 16/10: aparecen'], resumen: 'Quizás el pedido viene del ERP con otra hora.' };
 
 const app = { exec: vi.fn() };
 const extra = { app, stage: async (path: string) => `/out/request/${path.split('/').pop()}` };

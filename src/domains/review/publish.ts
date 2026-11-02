@@ -34,7 +34,7 @@ import type { ReviewCandidate } from './external.js';
 // The external review end to end: run the agent, validate the findings.json
 // it wrote, place and render every finding, and publish — the agent itself
 // never writes to GitHub. Shared by tick.ts and scripts/review-dry-run.ts.
-// See docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md.
+// See docs/DESIGN.md §4.1.
 
 export interface RunExternalReviewOptions {
   // Render everything into this Markdown file instead of publishing.

@@ -71,9 +71,9 @@ beforeEach(() => {
 
 describe('runAgentTask — checkout', () => {
   it('runs on a ronin worktree of its branch, from the base branch it gives', async () => {
-    await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }, { checkout: { kind: 'branch', baseBranch: 'origin/odoo-main' } }));
+    await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }, { checkout: { kind: 'branch', baseBranch: 'origin/develop' } }));
 
-    expect(ensureWorktree).toHaveBeenCalledWith('ronin/228/slice-1', 'origin/odoo-main');
+    expect(ensureWorktree).toHaveBeenCalledWith('ronin/228/slice-1', 'origin/develop');
     expect(runClaudeHeadless.mock.calls[0][0]).toBe('/tmp/worktree');
     expect(runClaudeHeadless.mock.calls[0][1]).toBe('the prompt');
   });

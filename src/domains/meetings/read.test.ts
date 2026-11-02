@@ -31,7 +31,7 @@ const SC = 'northwind/shoppingcart';
 const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' }, portal: { name: 'Northwind', apps: {}, notifyTo: ['equipo@example.com'] } } as unknown as RepoEntry;
 const NOTES = [
   'Resumen',
-  'Devoluciones: registrar las devoluciones de mayoristas desde el backoffice, con nota de crédito en Odoo.',
+  'Devoluciones: registrar las devoluciones de mayoristas desde el backoffice, con nota de crédito en el ERP.',
   'Exportar pedidos: bodega pidió bajar a Excel la lista de pedidos con los filtros puestos.',
   'Búsqueda de clientes sin tilde: se acordó darle prioridad.',
   'Precios de llantas con el proveedor.',
@@ -107,7 +107,7 @@ describe('readMeeting', () => {
     expect(mail.text).toContain('- Devoluciones, con 1 issue');
     expect(mail.text).toContain('- #915 Buscar sin tilde no encuentra clientes');
     expect(mail.text).toContain('- Precios: No es un cambio en la aplicación.');
-    expect(mail.text).not.toContain('Odoo');
+    expect(mail.text).not.toContain('ERP');
   });
 
   it('proposes nothing when nothing comes out, and says nothing', async () => {
