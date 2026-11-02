@@ -4,6 +4,9 @@ import type { Db } from '@platform/db/db.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { logsDir } from '@platform/agents/run-files.js';
+import { loadRepos } from '@platform/config/repos.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { importOn } from '@domains/model/flag.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
@@ -41,6 +44,43 @@ export async function scheduleTick(db: Db, now = new Date()): Promise<boolean> {
   return true;
 }
 
+// The import to ronin's own model (#501, domains/model/): every hour, at a
+// quarter past (out of the way of the tick's :00 and :30), a pass for each
+// repo with `"model": { "import": true }`. Each is a job of its own, so a
+// repo that fails doesn't hold the others. Without the flag on any repo,
+// nothing is queued. repos.json is read once per hour, not every check.
+export const MODEL_IMPORT_MINUTES = 60;
+const MODEL_IMPORT_OFFSET_MINUTES = 15;
+let modelImportChecked = 0;
+
+export function modelImportBoundary(now: Date): Date {
+  const offset = MODEL_IMPORT_OFFSET_MINUTES * 60_000;
+  return new Date(lastBoundary(new Date(now.getTime() - offset), MODEL_IMPORT_MINUTES).getTime() + offset);
+}
+
+export async function scheduleModelImport(db: Db, now = new Date(), repos: () => Promise<RepoEntry[]> = loadRepos): Promise<string[]> {
+  const boundary = modelImportBoundary(now).getTime();
+  if (boundary === modelImportChecked) return [];
+
+  modelImportChecked = boundary;
+  const last = await lastQueuedOrStarted(db, 'model-import');
+  if (last && last.getTime() >= boundary) return [];
+
+  const queued: string[] = [];
+  for (const entry of (await repos()).filter(importOn)) {
+    const id = await enqueue(db, 'model-import', { repo: entry.productRepo, dedupeKey: `model-import:${entry.productRepo}` });
+    if (id) queued.push(entry.productRepo);
+  }
+
+  if (queued.length) log.info(`planificador: importación al modelo en cola (${queued.join(', ')})`);
+  return queued;
+}
+
+// For tests: as if no hour had been checked yet.
+export function resetModelImportCheck(): void {
+  modelImportChecked = 0;
+}
+
 // tick-<day>.log files and runs/<day>/ folders older than RETENTION_DAYS.
 export async function pruneLogs(dir = logsDir(), now = Date.now()): Promise<number> {
   const old = (mtimeMs: number) => now - mtimeMs > RETENTION_DAYS * 24 * 60 * 60_000;
@@ -70,6 +110,7 @@ export function startScheduler(db: Db): () => void {
     busy = true;
     try {
       await scheduleTick(db);
+      await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);

@@ -55,6 +55,10 @@ export interface RepoEntry {
   // most this repo may spend that way until someone resets it in Ajustes.
   // Absent: a cut run waits for the quota, as before.
   apiFallback?: ApiFallbackConfig;
+  // ronin's own model (#501, docs/INTEGRATIONS.md §8 step 1): `import` turns
+  // on the hourly import from the labels and its comparison against GitHub
+  // (domains/model/). Absent: nothing of the model runs for this repo.
+  model?: { import?: boolean };
 }
 
 export interface ApiFallbackConfig {
@@ -124,12 +128,15 @@ export function activeRepo(): ActiveRepo {
 }
 
 export async function withActiveRepo<T>(entry: RepoEntry, fn: () => Promise<T>): Promise<T> {
-  return storage.run({
-    ...entry,
-    // Sibling directory to the product repo checkout, not inside it —
-    // worktrees come and go per task and should never be mistaken for the
-    // main checkout. Same convention config.ts used to derive this
-    // globally; WORKTREE_BASE_PATH stays a valid override for every repo.
-    worktreeBasePath: process.env.WORKTREE_BASE_PATH || join(entry.productRepoPath, '..', 'ronin-worktrees'),
-  }, fn);
+  return storage.run(
+    {
+      ...entry,
+      // Sibling directory to the product repo checkout, not inside it —
+      // worktrees come and go per task and should never be mistaken for the
+      // main checkout. Same convention config.ts used to derive this
+      // globally; WORKTREE_BASE_PATH stays a valid override for every repo.
+      worktreeBasePath: process.env.WORKTREE_BASE_PATH || join(entry.productRepoPath, '..', 'ronin-worktrees'),
+    },
+    fn,
+  );
 }

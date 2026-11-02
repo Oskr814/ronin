@@ -39,10 +39,7 @@ describe('loadRepos', () => {
   });
 
   it('loads worktreeBaseRef when an entry has one, e.g. a repo whose default branch is not main', async () => {
-    await writeFile(
-      reposConfigPath,
-      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/odoo-main' }]),
-    );
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/odoo-main' }]));
 
     const repos = await loadRepos();
     expect(repos[0].worktreeBaseRef).toBe('origin/odoo-main');
@@ -57,7 +54,10 @@ describe('loadRepos', () => {
   });
 
   it('loads the bitácora’s switches, and rejects anything but lists of app names (#437)', async () => {
-    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { portalOff: ['tienda'], previews: ['backoffice'] } }]));
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { portalOff: ['tienda'], previews: ['backoffice'] } }]),
+    );
     expect((await loadRepos())[0].knowledge).toEqual({ portalOff: ['tienda'], previews: ['backoffice'] });
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { previews: ['backoffice'], code: true } }]));
     expect((await loadRepos())[0].knowledge).toEqual({ previews: ['backoffice'], code: true });
@@ -73,6 +73,24 @@ describe('loadRepos', () => {
     for (const bad of [0, 11, 1.5, '2']) {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', concurrency: bad }]));
       await expect(loadRepos()).rejects.toThrow('concurrency');
+    }
+  });
+
+  it("keeps the model import's flag (#501), and rejects anything but { import: boolean }", async () => {
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true } }]));
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ import: true });
+    for (const bad of [true, { import: 'si' }, { importar: true }, []]) {
+      await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
+
+      const loaded = await loadRepos().then(
+        () => null,
+        (error: Error) => error.message,
+      );
+
+      expect(loaded).toContain('model');
     }
   });
 
@@ -167,12 +185,19 @@ describe('loadRepos', () => {
     const linear = { apiKeyEnv: 'K', explorationProject: { backoffice: 'Mejoras de backoffice' } };
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', linear }]));
     expect((await loadRepos())[0].linear).toEqual(linear);
-    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: '' } } }]));
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: '' } } }]),
+    );
     await expect(loadRepos()).rejects.toThrow(/explorationProject/);
   });
 
   it('keeps a valid portal block (#114) and rejects a malformed one', async () => {
-    const portal = { name: 'Northwind', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos y clientes' } }, notifyTo: ['ana@x.com', 'luis@x.com'] };
+    const portal = {
+      name: 'Northwind',
+      apps: { backoffice: { name: 'Backoffice', description: 'Pedidos y clientes' } },
+      notifyTo: ['ana@x.com', 'luis@x.com'],
+    };
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', portal }]));
     expect((await loadRepos())[0].portal).toEqual(portal);
 

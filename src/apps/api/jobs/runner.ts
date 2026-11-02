@@ -14,7 +14,8 @@ import { claimNext, finish, reapExpired, type Job, type JobKind } from './store.
 // .tick.pending made it), and the events' handlers, which mostly wait on
 // their issue's lock. A worker the API asked for (#325) is only handed over:
 // its job ends as soon as it starts.
-export const CAPS: Record<JobKind, number> = { tick: 1, event: 20, worker: 20 };
+// And one pass of the model's import at a time (#501).
+export const CAPS: Record<JobKind, number> = { tick: 1, event: 20, worker: 20, 'model-import': 1 };
 
 export interface WorkerJob {
   name: string;
@@ -25,6 +26,7 @@ const SCRIPTS: Record<JobKind, (job: Job) => [string, string[]]> = {
   tick: () => ['apps/api/tick/main', []],
   event: (job) => ['apps/api/webhooks/handler', [JSON.stringify(job.payload)]],
   worker: (job) => [(job.payload as WorkerJob).name, [JSON.stringify((job.payload as WorkerJob).request)]],
+  'model-import': (job) => ['apps/api/jobs/model-import', [JSON.stringify({ repo: job.repo })]],
 };
 
 const POLL_MS = 2000;
