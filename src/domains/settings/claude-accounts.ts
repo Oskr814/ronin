@@ -2,6 +2,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
+import { claudeQuota, type Quota } from '@platform/quotas/quotas.js';
 import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan } from '@platform/claude/claude-plans.js';
 import { readSettings, updateSettings } from '@platform/config/settings-store.js';
 import { apiFallbackView, resetApiSpend, type ApiFallbackView } from '@platform/claude/api-fallback.js';
@@ -28,6 +29,8 @@ export interface AccountView {
   repos: string[];
   plan: AccountPlan;
   usage: Pick<AccountUsage, 'measuredAt' | 'fiveHour' | 'sevenDay' | 'limitHitAt'> | null;
+  // Its state in the quota registry (#508): out until when, and which window.
+  quota: Pick<Quota, 'state' | 'resetAt' | 'resetEstimated' | 'window'> | null;
   // Whether it has a token the runs as an agent's user can go on.
   tokenSet: boolean;
   // The repos of the account with an API fallback (#421): what each spent
@@ -38,14 +41,14 @@ export interface AccountView {
 const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
 
 export async function accountsView(entries: RepoEntry[], given?: AccountUsage[]): Promise<{ plans: typeof PLANS; cuentas: AccountView[] }> {
-  const usage = given ?? await listUsage();
+  const usage = given ?? (await listUsage());
   const file = await readSettings(config.settings.dataDir);
   const byAccount = new Map<string, AccountView>();
   const add = (claudeConfigDir: string) => {
     const account = accountName(claudeConfigDir);
     let view = byAccount.get(account);
     if (!view) {
-      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, tokenSet: false, apiFallbacks: [] };
+      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, quota: null, tokenSet: false, apiFallbacks: [] };
       byAccount.set(account, view);
     }
     return view;
@@ -58,7 +61,10 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
   }
   for (const u of usage) {
     const { measuredAt, fiveHour, sevenDay, limitHitAt } = u;
-    add(u.claudeConfigDir).usage = { measuredAt, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), ...(limitHitAt ? { limitHitAt } : {}) };
+    const view = add(u.claudeConfigDir);
+    view.usage = { measuredAt, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), ...(limitHitAt ? { limitHitAt } : {}) };
+    const { state, resetAt, resetEstimated, window } = claudeQuota(u);
+    view.quota = { state, ...(resetAt ? { resetAt } : {}), ...(resetEstimated ? { resetEstimated } : {}), ...(window ? { window } : {}) };
   }
   for (const view of byAccount.values()) view.tokenSet = (await claudeAccountToken(view.account)) !== null;
   // The ones repos use first, then the rest; each by name.
@@ -72,8 +78,10 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
 export async function setAccountPlan(login: string, account: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
   if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
-  if (body.plan !== undefined && body.plan !== null && !planOf(String(body.plan))) throw new SettingsError(`El plan tiene que ser uno de: ${PLANS.map((p) => p.name).join(', ')}.`);
-  if (body.priceUsd !== undefined && body.priceUsd !== null && !validPrice(body.priceUsd)) throw new SettingsError(`El precio tiene que ser un número entre 0 y ${PRICE_MAX_USD}.`);
+  if (body.plan !== undefined && body.plan !== null && !planOf(String(body.plan)))
+    throw new SettingsError(`El plan tiene que ser uno de: ${PLANS.map((p) => p.name).join(', ')}.`);
+  if (body.priceUsd !== undefined && body.priceUsd !== null && !validPrice(body.priceUsd))
+    throw new SettingsError(`El precio tiene que ser un número entre 0 y ${PRICE_MAX_USD}.`);
   if (body.plan === undefined && body.priceUsd === undefined) throw new SettingsError('Falta el plan o el precio.');
 
   await updateSettings(config.settings.dataDir, login, (file) => {
@@ -81,9 +89,12 @@ export async function setAccountPlan(login: string, account: string, body: Recor
     if (body.plan === null) delete accounts[account];
     else {
       const plan = planOf(body.plan === undefined ? before.plan.plan : String(body.plan))!;
-      const price = typeof body.priceUsd === 'number' ? body.priceUsd
-        : body.priceUsd === null || (body.plan !== undefined && plan.priceUsd !== null) ? plan.priceUsd
-          : before.plan.priceUsd;
+      const price =
+        typeof body.priceUsd === 'number'
+          ? body.priceUsd
+          : body.priceUsd === null || (body.plan !== undefined && plan.priceUsd !== null)
+            ? plan.priceUsd
+            : before.plan.priceUsd;
       accounts[account] = { plan: plan.id, ...(price !== null && price !== plan.priceUsd ? { priceUsd: price } : {}) };
     }
     file.values ??= {};
@@ -92,9 +103,12 @@ export async function setAccountPlan(login: string, account: string, body: Recor
 
   const after = (await accountsView(entries)).cuentas.find((c) => c.account === account)!;
   const shown = (p: AccountPlan) => `${p.name}${p.source === 'defecto' ? ' (por defecto)' : ''}`;
-  if (before.plan.plan !== after.plan.plan || before.plan.source !== after.plan.source) await record({ login, what: `Cuentas de Claude · ${account} · plan`, from: shown(before.plan), to: shown(after.plan) });
-  if (before.plan.priceUsd !== after.plan.priceUsd) await record({ login, what: `Cuentas de Claude · ${account} · precio al mes`, from: money(before.plan.priceUsd), to: money(after.plan.priceUsd) });
-  if (before.plan.plan !== after.plan.plan || before.plan.priceUsd !== after.plan.priceUsd) log.info(`ajustes: ${login} puso la cuenta ${account} en ${after.plan.name} (${money(after.plan.priceUsd)})`);
+  if (before.plan.plan !== after.plan.plan || before.plan.source !== after.plan.source)
+    await record({ login, what: `Cuentas de Claude · ${account} · plan`, from: shown(before.plan), to: shown(after.plan) });
+  if (before.plan.priceUsd !== after.plan.priceUsd)
+    await record({ login, what: `Cuentas de Claude · ${account} · precio al mes`, from: money(before.plan.priceUsd), to: money(after.plan.priceUsd) });
+  if (before.plan.plan !== after.plan.plan || before.plan.priceUsd !== after.plan.priceUsd)
+    log.info(`ajustes: ${login} puso la cuenta ${account} en ${after.plan.name} (${money(after.plan.priceUsd)})`);
   return { cuenta: after };
 }
 
@@ -106,7 +120,12 @@ export async function setAccountToken(login: string, account: string, body: Reco
   const token = normalizeClaudeToken(body.token);
   if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
   await setClaudeAccountToken(account, token, login);
-  await record({ login, what: `Cuentas de Claude · ${account} · token`, from: before.tokenSet ? 'conectada' : 'sin token', to: before.tokenSet ? 'otro token' : 'conectada' });
+  await record({
+    login,
+    what: `Cuentas de Claude · ${account} · token`,
+    from: before.tokenSet ? 'conectada' : 'sin token',
+    to: before.tokenSet ? 'otro token' : 'conectada',
+  });
   log.info(`ajustes: ${login} ${before.tokenSet ? 'cambió el token de' : 'conectó'} la cuenta ${account}`);
   return { cuenta: (await accountsView(entries)).cuentas.find((c) => c.account === account)! };
 }

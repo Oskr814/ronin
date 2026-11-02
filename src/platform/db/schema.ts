@@ -219,6 +219,14 @@ export interface ClaudeUsageHistoryTable {
   data: Json<unknown>;
 }
 
+// The quota registry (#508): the last state of each quota that isn't a
+// Claude account's, by resource (github-api:<login>, actions:<repo>).
+export interface QuotasTable {
+  resource: string;
+  data: Json<unknown>;
+  updated_at: Stamp;
+}
+
 // What was asked of ronin from the tablero (domains/commands/store.ts, #446).
 export interface CommandsTable {
   id: Generated<string>;
@@ -548,6 +556,7 @@ export interface Database {
   runs: RunsTable;
   claude_usage: ClaudeUsageTable;
   claude_usage_history: ClaudeUsageHistoryTable;
+  quotas: QuotasTable;
   api_budgets: ApiBudgetsTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;

@@ -7,19 +7,99 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // person, a PR of ronin's waiting on a decision, a queue and Linear.
 const NOW = Date.parse('2026-10-21T15:00:00Z');
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60e3).toISOString();
-const run = (runId: string, state: string, minAgo: number) => ({ runId, repo: 'acme/tienda', taskType: 'fix-issue', label: 'fix-issue', account: 'cuenta-a', worktree: `/w/${runId}`, startedAt: iso(minAgo), state, steps: 3 });
+const run = (runId: string, state: string, minAgo: number) => ({
+  runId,
+  repo: 'acme/tienda',
+  taskType: 'fix-issue',
+  label: 'fix-issue',
+  account: 'cuenta-a',
+  worktree: `/w/${runId}`,
+  startedAt: iso(minAgo),
+  state,
+  steps: 3,
+});
 const ITEMS = [
-  { id: 'acme/tienda#1', repo: 'acme/tienda', number: 1, kind: 'issue', title: 'El total no suma el envío', status: 'running', github: 'open', runs: 1, listed: true, lastRun: run('r1', 'running', 3) },
-  { id: 'acme/tienda#2', repo: 'acme/tienda', number: 2, kind: 'issue', title: 'Cobrar en cuotas', status: 'blocked', github: 'open', runs: 1, listed: true, block: { at: iso(60), reason: 'Necesito saber cuántas cuotas' }, lastRun: run('r2', 'ok', 70),
-    linear: { id: 'TND-2', url: 'https://linear.app/acme/issue/TND-2', state: { name: 'Bloqueado' }, project: { id: 'p1', name: 'Pagos' }, cycle: { name: '', number: 7, current: true } } },
-  { id: 'acme/web#3', repo: 'acme/web', number: 3, kind: 'issue', title: 'El menú no cierra', status: 'waiting', github: 'open', runs: 0, listed: true, pr: { number: 4, author: 'ronin-bot', isDraft: false, reviewDecision: 'REVIEW_REQUIRED', checks: [] } },
+  {
+    id: 'acme/tienda#1',
+    repo: 'acme/tienda',
+    number: 1,
+    kind: 'issue',
+    title: 'El total no suma el envío',
+    status: 'running',
+    github: 'open',
+    runs: 1,
+    listed: true,
+    lastRun: run('r1', 'running', 3),
+  },
+  {
+    id: 'acme/tienda#2',
+    repo: 'acme/tienda',
+    number: 2,
+    kind: 'issue',
+    title: 'Cobrar en cuotas',
+    status: 'blocked',
+    github: 'open',
+    runs: 1,
+    listed: true,
+    block: { at: iso(60), reason: 'Necesito saber cuántas cuotas' },
+    lastRun: run('r2', 'ok', 70),
+    linear: {
+      id: 'TND-2',
+      url: 'https://linear.app/acme/issue/TND-2',
+      state: { name: 'Bloqueado' },
+      project: { id: 'p1', name: 'Pagos' },
+      cycle: { name: '', number: 7, current: true },
+    },
+  },
+  {
+    id: 'acme/web#3',
+    repo: 'acme/web',
+    number: 3,
+    kind: 'issue',
+    title: 'El menú no cierra',
+    status: 'waiting',
+    github: 'open',
+    runs: 0,
+    listed: true,
+    pr: { number: 4, author: 'ronin-bot', isDraft: false, reviewDecision: 'REVIEW_REQUIRED', checks: [] },
+  },
 ];
 const SNAP = {
-  me: 'ana-dev', access: { admin: true, repos: [] }, ronin: 'ronin-bot', portalAdmin: true, pedidos: [], pedidosTotal: 0, reunionesPorRevisar: 0, repos: ['acme/tienda', 'acme/web'],
-  runner: { slots: { used: 1, limit: 4, repos: [] }, queue: [{ label: 'tick', since: iso(1) }, { label: 'fix-issue', repo: 'acme/web', since: iso(2) }], tick: {}, host: null },
-  usage: [], items: ITEMS, despliegues: true, exploraciones: [{ repo: 'acme/web', app: 'backoffice', pr: null, running: null }], previews: [], github: [{ repo: 'acme/tienda', fetchedAt: iso(1) }, { repo: 'acme/web', fetchedAt: iso(1) }],
+  me: 'ana-dev',
+  access: { admin: true, repos: [] },
+  ronin: 'ronin-bot',
+  portalAdmin: true,
+  pedidos: [],
+  pedidosTotal: 0,
+  reunionesPorRevisar: 0,
+  repos: ['acme/tienda', 'acme/web'],
+  runner: {
+    slots: { used: 1, limit: 4, repos: [] },
+    queue: [
+      { label: 'tick', since: iso(1) },
+      { label: 'fix-issue', repo: 'acme/web', since: iso(2) },
+    ],
+    tick: {},
+    host: null,
+  },
+  usage: [],
+  items: ITEMS,
+  despliegues: true,
+  exploraciones: [{ repo: 'acme/web', app: 'backoffice', pr: null, running: null }],
+  previews: [],
+  github: [
+    { repo: 'acme/tienda', fetchedAt: iso(1) },
+    { repo: 'acme/web', fetchedAt: iso(1) },
+  ],
   apps: { 'acme/tienda': ['tienda'], 'acme/web': [] },
-  linear: [{ repo: 'acme/tienda', fetchedAt: iso(1), cycle: { team: 'TND', number: 7, startsAt: iso(5000), endsAt: iso(-5000) }, planning: { projects: [{ id: 'p1', name: 'Pagos' }], cycles: [{ id: 'c7', number: 7, current: true, startsAt: iso(5000), endsAt: iso(-5000) }] } }],
+  linear: [
+    {
+      repo: 'acme/tienda',
+      fetchedAt: iso(1),
+      cycle: { team: 'TND', number: 7, startsAt: iso(5000), endsAt: iso(-5000) },
+      planning: { projects: [{ id: 'p1', name: 'Pagos' }], cycles: [{ id: 'c7', number: 7, current: true, startsAt: iso(5000), endsAt: iso(-5000) }] },
+    },
+  ],
 };
 
 let snap: Record<string, unknown>;
@@ -30,19 +110,28 @@ beforeEach(() => {
   posts.length = 0;
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
+  vi.stubGlobal(
+    'EventSource',
+    class {
+      close() {}
+      addEventListener() {}
+    },
+  );
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'http://x').pathname;
-    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-    if (init?.method === 'POST') {
-      posts.push({ path, body: init.body as string | undefined });
-      return json({ id: 'acme/tienda#9', number: 9, url: 'https://github.com/acme/tienda/issues/9' });
-    }
-    if (path === '/api/snapshot') return json(snap);
-    if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
-    return json({});
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+      if (init?.method === 'POST') {
+        posts.push({ path, body: init.body as string | undefined });
+        return json({ id: 'acme/tienda#9', number: 9, url: 'https://github.com/acme/tienda/issues/9' });
+      }
+      if (path === '/api/snapshot') return json(snap);
+      if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
+      return json({});
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -56,7 +145,11 @@ async function open(path: string) {
   history.replaceState(null, '', path);
   const { Shell } = await import('./Shell.js');
   const { queryClient } = await import('./state.js');
-  const view = render(<QueryClientProvider client={queryClient}><Shell /></QueryClientProvider>);
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <Shell />
+    </QueryClientProvider>,
+  );
   await waitFor(() => expect(view.container.querySelector('#shell:not([hidden])')).not.toBeNull());
   return view;
 }
@@ -109,7 +202,10 @@ describe('the shell, in React', () => {
     // The blocked one in its repo, in its place, with its red dot: no group of its own.
     expect([...container.querySelectorAll('.tree .grp')].map((g) => g.textContent)).not.toContain('Necesitan a alguien1');
     expect(container.querySelector('.item[data-id="acme/tienda#2"] .dot')?.className).toContain('crit');
-    expect([...container.querySelectorAll('.tree .item[data-id^="acme/tienda"]')].map((b) => b.getAttribute('data-id'))).toEqual(['acme/tienda#1', 'acme/tienda#2']);
+    expect([...container.querySelectorAll('.tree .item[data-id^="acme/tienda"]')].map((b) => b.getAttribute('data-id'))).toEqual([
+      'acme/tienda#1',
+      'acme/tienda#2',
+    ]);
     fireEvent.click(screen.getByText('Corriendo ahora'));
     expect([...container.querySelectorAll('.tree .item[data-id]')].map((b) => b.getAttribute('data-id'))).toEqual(['acme/tienda#1']);
     fireEvent.click(screen.getByText('En cola'));
@@ -125,14 +221,56 @@ describe('the shell, in React', () => {
     expect(page()).toBe('item');
   });
 
-  it("marks an issue that came from a portal request, and lists no request on its own", async () => {
-    const pedido = (number: number, issue?: number) => ({ number, repo: 'acme/tienda', title: `Pedido ${number}`, status: 'fixing', waitsOn: 'ronin', running: false, person: 'Eva Ficticia', lastAt: iso(5), ...(issue ? { issue } : {}) });
+  it('marks an issue that came from a portal request, and lists no request on its own', async () => {
+    const pedido = (number: number, issue?: number) => ({
+      number,
+      repo: 'acme/tienda',
+      title: `Pedido ${number}`,
+      status: 'fixing',
+      waitsOn: 'ronin',
+      running: false,
+      person: 'Eva Ficticia',
+      lastAt: iso(5),
+      ...(issue ? { issue } : {}),
+    });
     snap = { ...SNAP, pedidos: [pedido(7, 2), pedido(8)], pedidosTotal: 2 };
     const { container } = await open('/');
     expect(container.querySelector('.item[data-id="acme/tienda#2"] .pd-pn')?.textContent).toBe('P-7');
     expect(container.querySelector('.item[data-id="acme/tienda#1"] .pd-pn')).toBeNull();
     expect(container.querySelector('.tree [data-ped]')).toBeNull();
     expect(container.querySelector('.tree')?.textContent).not.toContain('Pedido 8');
+  });
+
+  // #508: until when each quota is out, from the registry, with the window that ran out.
+  it('says in the status bar until when an account, the GitHub API or Actions are out', async () => {
+    const reset = (h: number) => new Date(NOW + h * 3_600_000).toISOString();
+    snap = {
+      ...SNAP,
+      usage: [
+        {
+          account: 'cuenta-a',
+          claudeConfigDir: '',
+          measuredAt: iso(10),
+          fiveHour: { utilization: 0.4, resetsAt: reset(2) },
+          sevenDay: { utilization: 1, resetsAt: reset(72) },
+        },
+      ],
+      quotas: [
+        { resource: 'claude:cuenta-a', kind: 'claude', name: 'cuenta-a', state: 'exhausted', resetAt: reset(72), window: 'seven_day', source: 'claude-run' },
+        { resource: 'github-api:ronin-bot', kind: 'github-api', name: 'ronin-bot', state: 'exhausted', resetAt: reset(0.5), source: 'headers' },
+        { resource: 'actions:acme/web', kind: 'actions', name: 'acme/web', state: 'exhausted', resetAt: reset(24 * 11), source: 'ci', hostedBy: 'ronin' },
+      ],
+    };
+
+    const { container } = await open('/');
+
+    const bar = container.querySelector('#statusbar')!;
+    const meter = bar.querySelector('.meter.out')!;
+    expect(meter.textContent).toContain('sin cuota hasta');
+    expect(meter.getAttribute('title')).toContain('se agotó la semanal');
+    expect(bar.textContent).toContain('API de GitHub sin cuota hasta');
+    expect(bar.textContent).toContain('Actions de web sin minutos hasta');
+    expect(bar.querySelector('[title*="runner de ronin"]')).not.toBeNull();
   });
 
   it('shows the runner with no item open, and the item around its page', async () => {
@@ -170,7 +308,11 @@ describe('the shell, in React', () => {
   });
 
   it("opens a slice's PR on its own page, merged or moving the issue", async () => {
-    const slices = [{ index: 0, title: 'Columnas', prNumber: 5, status: 'merged' }, { index: 1, title: 'Endpoint', prNumber: 4, status: 'open' }, { index: 2, title: 'Pestaña', prNumber: null, status: 'pending' }];
+    const slices = [
+      { index: 0, title: 'Columnas', prNumber: 5, status: 'merged' },
+      { index: 1, title: 'Endpoint', prNumber: 4, status: 'open' },
+      { index: 2, title: 'Pestaña', prNumber: null, status: 'pending' },
+    ];
     snap = { ...SNAP, items: ITEMS.map((item) => (item.id === 'acme/web#3' ? { ...item, slices } : item)) };
     const { container } = await open('/acme/web/issues/3');
     const kid = (n: number) => [...container.querySelectorAll('.kid')].find((k) => k.textContent?.endsWith(`#${n}`))!;
@@ -202,20 +344,30 @@ describe('the shell, in React', () => {
       fireEvent.click(container.ownerDocument.getElementById('ni-yes')!);
     });
     await waitFor(() => expect(posts).toHaveLength(1));
-    expect(posts[0]).toEqual({ path: '/api/repos/acme/tienda/issues', body: '{"title":"El cupón no se aplica","body":"Pasos.","after":"spike","app":"tienda","instruction":"mirá   el carrito","projectId":"p1"}' });
+    expect(posts[0]).toEqual({
+      path: '/api/repos/acme/tienda/issues',
+      body: '{"title":"El cupón no se aplica","body":"Pasos.","after":"spike","app":"tienda","instruction":"mirá   el carrito","projectId":"p1"}',
+    });
     await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste #9 y pediste /spike.'));
     await waitFor(() => expect(location.pathname).toBe('/acme/tienda/issues/9'));
   });
 
   it('reads the open item’s commands again when the stream says one changed in its repo (#446)', async () => {
     const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
-    vi.stubGlobal('EventSource', class {
-      on: Record<string, (e: { data: string }) => void> = {};
-      onerror: (() => void) | null = null;
-      constructor(public url: string) { sources.push(this); }
-      addEventListener(type: string, fn: (e: { data: string }) => void) { this.on[type] = fn; }
-      close() {}
-    });
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        on: Record<string, (e: { data: string }) => void> = {};
+        onerror: (() => void) | null = null;
+        constructor(public url: string) {
+          sources.push(this);
+        }
+        addEventListener(type: string, fn: (e: { data: string }) => void) {
+          this.on[type] = fn;
+        }
+        close() {}
+      },
+    );
     await open('/acme/tienda/issues/1');
     const live = sources.find((s) => s.url === '/api/events')!;
     expect(live).toBeDefined();
@@ -228,11 +380,18 @@ describe('the shell, in React', () => {
   });
 
   it('goes to the login when there is no session', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'sin sesión' }), { status: 401 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'sin sesión' }), { status: 401 })),
+    );
     history.replaceState(null, '', '/');
     const { Shell } = await import('./Shell.js');
     const { queryClient } = await import('./state.js');
-    const { container } = render(<QueryClientProvider client={queryClient}><Shell /></QueryClientProvider>);
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <Shell />
+      </QueryClientProvider>,
+    );
     await waitFor(() => expect(container.querySelector('#login:not([hidden])')).not.toBeNull());
     expect(container.querySelector('#shell')?.hasAttribute('hidden')).toBe(true);
     expect(container.querySelector('#login-why')?.hasAttribute('hidden')).toBe(true);
@@ -243,13 +402,19 @@ describe('the shell, in React', () => {
     await open('/acme/web/issues/3');
     const { api, showLogin, Unauthorized } = await import('./state.js');
     const scrim = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'scrim' }));
-    act(() => { showLogin(new Unauthorized('Tu sesión de GitHub venció o se revocó. Volvé a entrar.')); });
+    act(() => {
+      showLogin(new Unauthorized('Tu sesión de GitHub venció o se revocó. Volvé a entrar.'));
+    });
     const link = () => document.querySelector<HTMLAnchorElement>('#relogin a');
     expect(link()?.getAttribute('href')).toBe('/api/auth/login?next=%2Facme%2Fweb%2Fissues%2F3');
-    await act(async () => { await api('/api/snapshot'); });
+    await act(async () => {
+      await api('/api/snapshot');
+    });
     expect(link()).not.toBeNull();
     fireEvent.click(link()!);
-    await act(async () => { await api('/api/snapshot'); });
+    await act(async () => {
+      await api('/api/snapshot');
+    });
     expect(link()).toBeNull();
     scrim.remove();
   });

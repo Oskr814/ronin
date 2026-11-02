@@ -3,6 +3,7 @@ import { listDecisions, type FindingDecision } from '../explorations/decisions.j
 import { listCommands, type Command } from '@platform/commands/store.js';
 import type { Db } from '@platform/db/db.js';
 import { accountName, listUsage } from '@platform/claude/claude-usage.js';
+import { listQuotas, type Quota } from '@platform/quotas/quotas.js';
 import { apiBudgetsToWarn } from '@platform/claude/api-fallback.js';
 import { itemKindOf } from '@platform/github/github.js';
 import { getInternalReviews } from '@platform/state/local-state.js';
@@ -92,8 +93,16 @@ export async function snapshot(access: Access, login: string) {
     reunionesPorRevisar: (await visibleMeetings(access)).filter((m) => m.status === 'review').length,
     repos,
     // The queue and the Claude accounts, only of the repos it sees.
-    runner: { slots: await slotsView(entries), queue: (await waitingQueue()).filter((job) => !job.repo || repos.includes(job.repo)), tick: readTickInfo(), host: hostLoad() },
+    runner: {
+      slots: await slotsView(entries),
+      queue: (await waitingQueue()).filter((job) => !job.repo || repos.includes(job.repo)),
+      tick: readTickInfo(),
+      host: hostLoad(),
+    },
     usage: (await listUsage()).filter((u) => entries.some((entry) => accountName(entry.claudeConfigDir ?? '') === u.account)),
+    // The quota registry (#508): the accounts above, ronin's GitHub API and
+    // the Actions minutes of the repos it sees.
+    quotas: visibleQuotas(await listQuotas(), entries),
     // The repos it sees whose API fallback is near or at its cap (#421).
     apiBudgets: await apiBudgetsToWarn(entries),
     items,
@@ -106,15 +115,41 @@ export async function snapshot(access: Access, login: string) {
     // Each repo's apps (ronin.app.json), for /spike and /spec on a new issue.
     apps: Object.fromEntries(await Promise.all(entries.map(async (entry) => [entry.productRepo, await repoApps(entry)] as const))),
     // Only the repos with a Linear key.
-    linear: linear.flatMap((l) => (l ? [{
-      repo: l.repo,
-      ...(l.workspace ? { workspace: l.workspace } : {}),
-      fetchedAt: l.fetchedAt || null,
-      cycle: l.cycle ? { team: l.cycle.team, number: l.cycle.number, ...(l.cycle.name ? { name: l.cycle.name } : {}), startsAt: l.cycle.startsAt, endsAt: l.cycle.endsAt } : null,
-      ...(l.planning ? { planning: l.planning } : {}),
-      ...(l.error ? { error: l.error } : {}),
-    }] : [])),
+    linear: linear.flatMap((l) =>
+      l
+        ? [
+            {
+              repo: l.repo,
+              ...(l.workspace ? { workspace: l.workspace } : {}),
+              fetchedAt: l.fetchedAt || null,
+              cycle: l.cycle
+                ? {
+                    team: l.cycle.team,
+                    number: l.cycle.number,
+                    ...(l.cycle.name ? { name: l.cycle.name } : {}),
+                    startsAt: l.cycle.startsAt,
+                    endsAt: l.cycle.endsAt,
+                  }
+                : null,
+              ...(l.planning ? { planning: l.planning } : {}),
+              ...(l.error ? { error: l.error } : {}),
+            },
+          ]
+        : [],
+    ),
   };
+}
+
+// A quota of an account a repo it sees uses, of a repo it sees, or ronin's
+// GitHub API, which every repo spends.
+export function visibleQuotas(quotas: Quota[], entries: RepoEntry[]): Quota[] {
+  return quotas.filter((q) =>
+    q.kind === 'claude'
+      ? entries.some((entry) => accountName(entry.claudeConfigDir ?? '') === q.name)
+      : q.kind === 'actions'
+        ? entries.some((entry) => entry.productRepo.toLowerCase() === q.name)
+        : true,
+  );
 }
 
 // The portal's requests of the repos it sees, with whoever asked each.
@@ -134,7 +169,10 @@ async function portalSummary(access: Access, runs: RunSummary[], github: Array<R
   const entries = await visibleRepos(access);
   const prIssue = (repo: string) => github.find((gh) => gh?.repo === repo)?.prIssue;
   return {
-    pedidos: requests.filter(isOpen).map((r) => requestRow(withTeamPr(r, prIssue(r.repo)), users.get(r.userId), entries, runs)).sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
+    pedidos: requests
+      .filter(isOpen)
+      .map((r) => requestRow(withTeamPr(r, prIssue(r.repo)), users.get(r.userId), entries, runs))
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
     pedidosTotal: requests.length,
   };
 }
@@ -143,11 +181,13 @@ async function portalSummary(access: Access, runs: RunSummary[], github: Array<R
 // stand by what GitHub says of them.
 export async function todayWithCycles(access: Access) {
   const entries = await visibleRepos(access);
-  const cycles = await Promise.all(entries.map(async (entry) => {
-    const gh = await repoGithub(entry);
-    const linear = await repoLinear(entry, gh);
-    return linear ? cycleView(linear, gh) : null;
-  }));
+  const cycles = await Promise.all(
+    entries.map(async (entry) => {
+      const gh = await repoGithub(entry);
+      const linear = await repoLinear(entry, gh);
+      return linear ? cycleView(linear, gh) : null;
+    }),
+  );
   return { ...today(await visibleRuns(access, WEEK_DAYS)), cycles: cycles.filter((c) => c !== null) };
 }
 
@@ -173,7 +213,11 @@ async function itemRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internalReviewFailed, preview] = await Promise.all([itemDetail(ctx.entry, ctx.ref, ctx.changedSince), internalReviewFailedOn(ctx), previewOn(ctx)]);
+  const [read, internalReviewFailed, preview] = await Promise.all([
+    itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
+    internalReviewFailedOn(ctx),
+    previewOn(ctx),
+  ]);
   return { ...ctx, detail: { ...read, ...(internalReviewFailed ? { internalReviewFailed } : {}), ...(preview ? { preview } : {}) } };
 }
 
@@ -228,14 +272,23 @@ export async function detail(access: Access, id: string, login: string) {
   // `ronin`: its login, so the page can tell its comments apart. `exploration`:
   // an exploration PR, whose page has its findings to review (#93).
   const pr = ctx.ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ctx.ref.number) : undefined;
-  return { ref: ctx.ref, ronin: config.githubLogin, ...ctx.detail, exploration: Boolean(pr && isExplorationPr(pr)), actions: await actionsOf(ctx, login), pedido: await requestOf(ctx.entry.productRepo, ctx.ref) };
+  return {
+    ref: ctx.ref,
+    ronin: config.githubLogin,
+    ...ctx.detail,
+    exploration: Boolean(pr && isExplorationPr(pr)),
+    actions: await actionsOf(ctx, login),
+    pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
+  };
 }
 
 // The portal request an issue or PR came from (#132), to link its page.
 async function requestOf(repo: string, ref: { kind: string; number: number; issue?: number; pr?: number }) {
   const issue = ref.kind === 'issue' ? ref.number : ref.issue;
   const pr = ref.kind === 'pr' ? ref.number : ref.pr;
-  const request = (await listRequests()).find((r) => r.repo === repo && ((issue !== undefined && r.issue?.number === issue) || (pr !== undefined && r.pr === pr)));
+  const request = (await listRequests()).find(
+    (r) => r.repo === repo && ((issue !== undefined && r.issue?.number === issue) || (pr !== undefined && r.pr === pr)),
+  );
   return request ? { number: request.number, title: request.title } : null;
 }
 
@@ -249,21 +302,32 @@ export async function explorationContext(access: Access, id: string) {
   const pr = gh?.prs.find((p) => p.number === Number(match[2]));
   if (!pr || !isExplorationPr(pr)) return null;
   const keys = itemRunKeys(id, gh);
-  const changedSince = Math.max(0, ...(await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run))).map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+  const changedSince = Math.max(
+    0,
+    ...(await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run))).map((run) => Date.parse(run.endedAt ?? run.startedAt)),
+  );
   return { entry, pr, review: await explorationReview(entry, pr, changedSince) };
 }
 
 // With the team's decisions kept in ronin (#446), when there's a database:
 // `decisiones` is there (maybe empty) only then, and the page decides there.
 // `pedidos`: what was asked on its findings from the tablero, and ronin's answers.
-export async function exploration(access: Access, id: string): Promise<(ExplorationReview & { ronin: string; decisiones?: FindingDecision[]; pedidos?: Command[] }) | null> {
+export async function exploration(
+  access: Access,
+  id: string,
+): Promise<(ExplorationReview & { ronin: string; decisiones?: FindingDecision[]; pedidos?: Command[] }) | null> {
   const ctx = await explorationContext(access, id);
   if (!ctx) return null;
   const db = getDb();
   return {
     ronin: config.githubLogin,
     ...ctx.review,
-    ...(db ? { decisiones: await listDecisions(db, ctx.entry.productRepo, ctx.pr.number), pedidos: await explorationPedidos(db, ctx.entry.productRepo, ctx.pr.number) } : {}),
+    ...(db
+      ? {
+          decisiones: await listDecisions(db, ctx.entry.productRepo, ctx.pr.number),
+          pedidos: await explorationPedidos(db, ctx.entry.productRepo, ctx.pr.number),
+        }
+      : {}),
   };
 }
 

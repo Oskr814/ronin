@@ -25,7 +25,19 @@ vi.mock('../agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
 }));
 
-const { attemptCountFromLabels, isTransientGhError, isExternalReviewable, lastMarkedReviewSha, threadOf, changesRequestedOn, checksStatus, reviewerDecisions, reviewBodyComments, rawReviewOf, specPrsToStart } = await import('./github.js');
+const {
+  attemptCountFromLabels,
+  isTransientGhError,
+  isExternalReviewable,
+  lastMarkedReviewSha,
+  threadOf,
+  changesRequestedOn,
+  checksStatus,
+  reviewerDecisions,
+  reviewBodyComments,
+  rawReviewOf,
+  specPrsToStart,
+} = await import('./github.js');
 const { GithubApiError } = await import('./gh-api.js');
 
 describe('changesRequestedOn', () => {
@@ -116,7 +128,7 @@ describe('threadOf', () => {
   const other = raw(15, { path: 'b.ts', line: 3, diff_hunk: '@@ other' });
   const all = [reply, other, root];
 
-  it('rebuilds a reply\'s thread from its root, oldest first, without other threads', () => {
+  it("rebuilds a reply's thread from its root, oldest first, without other threads", () => {
     expect(threadOf(reply, all)).toEqual({
       path: 'a.ts',
       line: 7,
@@ -128,7 +140,7 @@ describe('threadOf', () => {
     });
   });
 
-  it('gives a thread\'s first comment the same thread', () => {
+  it("gives a thread's first comment the same thread", () => {
     expect(threadOf(root, all)).toEqual(threadOf(reply, all));
   });
 
@@ -139,9 +151,15 @@ describe('threadOf', () => {
 
 describe('isTransientGhError', () => {
   it('recognizes GitHub or the network failing for a moment', () => {
-    expect(isTransientGhError(new Error('Command failed: gh issue view 350 --json body --repo Contoso/contoso\nHTTP 500: 500 Internal Server Error (https://api.github.com/graphql)'))).toBe(true);
+    expect(
+      isTransientGhError(
+        new Error('Command failed: gh issue view 350 --json body --repo Contoso/contoso\nHTTP 500: 500 Internal Server Error (https://api.github.com/graphql)'),
+      ),
+    ).toBe(true);
     expect(isTransientGhError(new Error('Command failed: gh pr list\nHTTP 502: Bad Gateway'))).toBe(true);
-    expect(isTransientGhError(new Error('Command failed: gh api repos/x\nPost "https://api.github.com/graphql": read tcp: connection reset by peer'))).toBe(true);
+    expect(isTransientGhError(new Error('Command failed: gh api repos/x\nPost "https://api.github.com/graphql": read tcp: connection reset by peer'))).toBe(
+      true,
+    );
   });
 
   it('leaves real errors and other commands out', () => {
@@ -152,6 +170,14 @@ describe('isTransientGhError', () => {
     expect(isTransientGhError(new GithubApiError('gh api GET /x: fetch failed (ECONNRESET)'))).toBe(true);
     expect(isTransientGhError(new GithubApiError('gh api GET /repos/x/issues/9: Not Found (HTTP 404)', 404))).toBe(false);
     expect(isTransientGhError(new Error('claude exited with code 1: HTTP 500'))).toBe(false);
+  });
+
+  // #508: the primary limit comes back with the hour; it costs no attempt.
+  it("counts the rate limits as transient, the primary one and GraphQL's too", () => {
+    expect(isTransientGhError(new GithubApiError('gh api GET /x: API rate limit exceeded for user ID 1. (HTTP 403)', 403))).toBe(true);
+    expect(isTransientGhError(new GithubApiError('gh api graphql: GraphQL: API rate limit already exceeded for user ID 1. (RATE_LIMITED)'))).toBe(true);
+    expect(isTransientGhError(new Error('Command failed: gh pr list\nGraphQL: API rate limit already exceeded for user ID 1.'))).toBe(true);
+    expect(isTransientGhError(new GithubApiError('gh api GET /x: Resource not accessible by integration (HTTP 403)', 403))).toBe(false);
   });
 });
 
@@ -186,10 +212,8 @@ describe('checksStatus', () => {
   });
 
   it("ignores ronin's own statuses: a slice PR it reviewed is still green (Contoso/contoso#401)", () => {
-    expect(checksStatus([run('SUCCESS'), run('SUCCESS'), status('ronin/review', 'SUCCESS')]))
-      .toEqual({ checksPassing: true, checksPending: false });
-    expect(checksStatus([run('SUCCESS'), status('ronin/fix-comments', 'ERROR')]))
-      .toEqual({ checksPassing: true, checksPending: false });
+    expect(checksStatus([run('SUCCESS'), run('SUCCESS'), status('ronin/review', 'SUCCESS')])).toEqual({ checksPassing: true, checksPending: false });
+    expect(checksStatus([run('SUCCESS'), status('ronin/fix-comments', 'ERROR')])).toEqual({ checksPassing: true, checksPending: false });
   });
 
   it('is pending with no CI at all, even when ronin left a status', () => {
@@ -200,20 +224,31 @@ describe('checksStatus', () => {
 
 describe('reviewerDecisions', () => {
   const r = (author: string, state: string, submittedAt: string) => ({ author, state, submittedAt });
-  it('keeps each reviewer\'s latest decision: a comment leaves it, a dismissal or a new decision replaces it', () => {
-    expect(reviewerDecisions([
-      r('ana', 'CHANGES_REQUESTED', '2026-10-18T10:00:00Z'),
-      r('beto', 'APPROVED', '2026-10-18T09:00:00Z'),
-      r('ana', 'APPROVED', '2026-10-18T11:00:00Z'),
-      r('ana', 'COMMENTED', '2026-10-18T12:00:00Z'),
-      r('caro', 'APPROVED', '2026-10-18T08:00:00Z'),
-      r('caro', 'DISMISSED', '2026-10-18T13:00:00Z'),
-    ])).toEqual([{ author: 'beto', state: 'APPROVED' }, { author: 'ana', state: 'APPROVED' }]);
+  it("keeps each reviewer's latest decision: a comment leaves it, a dismissal or a new decision replaces it", () => {
+    expect(
+      reviewerDecisions([
+        r('ana', 'CHANGES_REQUESTED', '2026-10-18T10:00:00Z'),
+        r('beto', 'APPROVED', '2026-10-18T09:00:00Z'),
+        r('ana', 'APPROVED', '2026-10-18T11:00:00Z'),
+        r('ana', 'COMMENTED', '2026-10-18T12:00:00Z'),
+        r('caro', 'APPROVED', '2026-10-18T08:00:00Z'),
+        r('caro', 'DISMISSED', '2026-10-18T13:00:00Z'),
+      ]),
+    ).toEqual([
+      { author: 'beto', state: 'APPROVED' },
+      { author: 'ana', state: 'APPROVED' },
+    ]);
   });
 });
 
 describe('reviewBodyComments', () => {
-  const review = (id: number, state: string, body: string | null, submittedAt?: string) => ({ id, state, body, user: { login: 'ana' }, submitted_at: submittedAt });
+  const review = (id: number, state: string, body: string | null, submittedAt?: string) => ({
+    id,
+    state,
+    body,
+    user: { login: 'ana' },
+    submitted_at: submittedAt,
+  });
 
   it('turns a submitted review with text into a review-body comment', () => {
     expect(reviewBodyComments([review(7, 'COMMENTED', '@ronin ya respondí', '2026-10-23T10:00:00Z')])).toEqual([
@@ -222,11 +257,13 @@ describe('reviewBodyComments', () => {
   });
 
   it('leaves out a pending review and one sent with no text', () => {
-    expect(reviewBodyComments([
-      review(1, 'PENDING', '@ronin todavía no'),
-      review(2, 'APPROVED', '', '2026-10-23T10:00:00Z'),
-      review(3, 'COMMENTED', null, '2026-10-23T10:00:00Z'),
-    ])).toEqual([]);
+    expect(
+      reviewBodyComments([
+        review(1, 'PENDING', '@ronin todavía no'),
+        review(2, 'APPROVED', '', '2026-10-23T10:00:00Z'),
+        review(3, 'COMMENTED', null, '2026-10-23T10:00:00Z'),
+      ]),
+    ).toEqual([]);
   });
 
   it('leaves out a review sent before review texts were read (#351)', () => {
@@ -236,7 +273,13 @@ describe('reviewBodyComments', () => {
 
 describe('rawReviewOf (#370)', () => {
   it('reads a review from GraphQL as the REST /reviews brings it, by its REST id', () => {
-    const review = rawReviewOf({ databaseId: 7, state: 'COMMENTED', body: '@ronin ya respondí', submittedAt: '2026-10-23T10:00:00Z', author: { login: 'ana' } });
+    const review = rawReviewOf({
+      databaseId: 7,
+      state: 'COMMENTED',
+      body: '@ronin ya respondí',
+      submittedAt: '2026-10-23T10:00:00Z',
+      author: { login: 'ana' },
+    });
     expect(review).toEqual({ id: 7, state: 'COMMENTED', body: '@ronin ya respondí', user: { login: 'ana' }, submitted_at: '2026-10-23T10:00:00Z' });
     expect(reviewBodyComments([review!])).toEqual([
       { id: 7, kind: 'review-body', body: '@ronin ya respondí', reactionsEyes: 0, authorLogin: 'ana', createdAt: '2026-10-23T10:00:00Z' },
@@ -244,28 +287,48 @@ describe('rawReviewOf (#370)', () => {
   });
 
   it('keeps a pending review pending, with no submitted_at, and drops one without a REST id', () => {
-    expect(rawReviewOf({ databaseId: 8, state: 'PENDING', body: '', submittedAt: null, author: { login: 'ronin' } })).toEqual({ id: 8, state: 'PENDING', body: '', user: { login: 'ronin' } });
+    expect(rawReviewOf({ databaseId: 8, state: 'PENDING', body: '', submittedAt: null, author: { login: 'ronin' } })).toEqual({
+      id: 8,
+      state: 'PENDING',
+      body: '',
+      user: { login: 'ronin' },
+    });
     expect(rawReviewOf({ databaseId: null, state: 'COMMENTED', body: 'x', submittedAt: null, author: null })).toBeNull();
   });
 });
 
 describe('specPrsToStart', () => {
   const spec = (number: number, headRefName: string, over: { isDraft?: boolean; labels?: string[]; reviews?: string[] } = {}) => ({
-    number, headRefName, isDraft: over.isDraft ?? false, labels: (over.labels ?? []).map((name) => ({ name })), latestReviews: (over.reviews ?? []).map((state) => ({ state })),
+    number,
+    headRefName,
+    isDraft: over.isDraft ?? false,
+    labels: (over.labels ?? []).map((name) => ({ name })),
+    latestReviews: (over.reviews ?? []).map((state) => ({ state })),
   });
 
   it("starts a spec ronin wrote when a person approves it, a draft too, and one a person wrote when it's ready", () => {
-    expect(specPrsToStart([
-      spec(10, 'ronin/9/spec', { reviews: ['APPROVED'] }),
-      spec(11, 'ronin/8/spec', { isDraft: true, reviews: ['COMMENTED', 'APPROVED'] }),
-      spec(12, 'ronin/7/spec'),
-      spec(13, 'ronin/6/spec', { reviews: ['CHANGES_REQUESTED'] }),
-      spec(14, 'specs/carrito'),
-      spec(15, 'specs/pagos', { isDraft: true }),
-    ])).toEqual([{ number: 10, headRefName: 'ronin/9/spec', isDraft: false }, { number: 11, headRefName: 'ronin/8/spec', isDraft: true }, { number: 14, headRefName: 'specs/carrito', isDraft: false }]);
+    expect(
+      specPrsToStart([
+        spec(10, 'ronin/9/spec', { reviews: ['APPROVED'] }),
+        spec(11, 'ronin/8/spec', { isDraft: true, reviews: ['COMMENTED', 'APPROVED'] }),
+        spec(12, 'ronin/7/spec'),
+        spec(13, 'ronin/6/spec', { reviews: ['CHANGES_REQUESTED'] }),
+        spec(14, 'specs/carrito'),
+        spec(15, 'specs/pagos', { isDraft: true }),
+      ]),
+    ).toEqual([
+      { number: 10, headRefName: 'ronin/9/spec', isDraft: false },
+      { number: 11, headRefName: 'ronin/8/spec', isDraft: true },
+      { number: 14, headRefName: 'specs/carrito', isDraft: false },
+    ]);
   });
 
   it('never one already taken', () => {
-    expect(specPrsToStart([spec(10, 'ronin/9/spec', { reviews: ['APPROVED'], labels: ['ronin:in-progress'] }), spec(14, 'specs/carrito', { labels: ['ronin:done'] })])).toEqual([]);
+    expect(
+      specPrsToStart([
+        spec(10, 'ronin/9/spec', { reviews: ['APPROVED'], labels: ['ronin:in-progress'] }),
+        spec(14, 'specs/carrito', { labels: ['ronin:done'] }),
+      ]),
+    ).toEqual([]);
   });
 });
