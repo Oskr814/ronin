@@ -66,6 +66,7 @@ export async function enqueue(db: Db, kind: JobKind, opts: { repo?: string; payl
     .onConflict((oc) => oc.column('dedupe_key').where('status', '=', 'queued').doNothing())
     .returning('id')
     .executeTakeFirst();
+
   return row ? String(row.id) : null;
 }
 
@@ -98,6 +99,7 @@ export async function enqueueEvent(
     )
     .returning(['id', sql<boolean>`xmax <> 0`.as('joined')])
     .executeTakeFirstOrThrow();
+
   return { id: String(row.id), joined: row.joined };
 }
 
@@ -108,13 +110,16 @@ export async function enqueueEvent(
 export async function claimNext(db: Db, kind: JobKind, cap: number, runner: string): Promise<Job | null> {
   return db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`jobs:${kind}`}))`.execute(trx);
+
     const { running } = await trx
       .selectFrom('jobs')
       .select((eb) => eb.fn.countAll<string>().as('running'))
       .where('kind', '=', kind)
       .where('status', '=', 'running')
       .executeTakeFirstOrThrow();
+
     if (Number(running) >= cap) return null;
+
     const next = await trx
       .selectFrom('jobs')
       .select('id')
@@ -126,7 +131,9 @@ export async function claimNext(db: Db, kind: JobKind, cap: number, runner: stri
       .forUpdate()
       .skipLocked()
       .executeTakeFirst();
+
     if (!next) return null;
+
     const row = await trx
       .updateTable('jobs')
       .set({
@@ -138,6 +145,7 @@ export async function claimNext(db: Db, kind: JobKind, cap: number, runner: stri
       .where('id', '=', next.id)
       .returningAll()
       .executeTakeFirstOrThrow();
+
     return toJob(row);
   });
 }
@@ -175,6 +183,7 @@ export async function reapExpired(db: Db): Promise<number> {
     .where('lease_until', '<', sql<Date>`now()`)
     .returning('id')
     .execute();
+
   return rows.length;
 }
 
@@ -185,6 +194,7 @@ export async function lastQueuedOrStarted(db: Db, kind: JobKind): Promise<Date |
     .select((eb) => eb.fn.max(sql<Date>`coalesce(started_at, created_at)`).as('at'))
     .where('kind', '=', kind)
     .executeTakeFirst();
+
   return row?.at ? new Date(row.at) : null;
 }
 
@@ -194,6 +204,7 @@ export async function listJobs(db: Db, opts: { status?: JobStatus[]; limit?: num
     .selectAll()
     .orderBy('id', 'desc')
     .limit(opts.limit ?? 100);
+
   if (opts.status?.length) q = q.where('status', 'in', opts.status);
   return (await q.execute()).map(toJob);
 }
@@ -206,5 +217,6 @@ export async function pruneFinished(db: Db, olderThanDays = 14): Promise<number>
     .where('finished_at', '<', sql<Date>`now() - ${`${olderThanDays} days`}::interval`)
     .returning('id')
     .execute();
+
   return rows.length;
 }

@@ -66,6 +66,7 @@ export function claudeAccounts(repos: RepoEntry[]): ClaudeAccount[] {
     const name = accountName(dir);
     if (!accounts.has(name)) accounts.set(name, { name, claudeConfigDir: dir });
   }
+
   return [...accounts.values()];
 }
 
@@ -75,6 +76,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
   const repos = opts.repos ?? (await loadRepos());
   const entry = repos.find((r) => r.productRepo === opts.repo);
   if (!entry) throw new Error(`${opts.repo} no está en repos.json`);
+
   const roninLogin = (opts.roninLogin ?? config.githubLogin).toLowerCase();
   const startedAt = (opts.now ?? (() => new Date()))();
   const since = new Date(startedAt.getTime() - (opts.days ?? DEFAULT_DAYS) * 24 * 60 * 60_000);
@@ -88,6 +90,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
     const issue = (r.data as { issue?: { number?: number } } | null)?.issue?.number;
     if (typeof issue === 'number') requestOfIssue.set(issue, r.number);
   }
+
   const mapped = mapRepo(snapshot, { repo: opts.repo, roninLogin, blocks: state.blocks, requestOfIssue, requestNumbers: new Set(portal.map((r) => r.number)) });
   const ordered = await db.selectFrom('commands').select('requested_by').distinct().execute();
 
@@ -98,6 +101,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
       // the connections and the people are the installation's.
       await sql`select pg_advisory_xact_lock(hashtext('model-import'))`.execute(trx);
       const rec = new Recorder(trx);
+
       const boot = await bootstrap(rec, {
         repos,
         roninLogin,
@@ -106,6 +110,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
         accounts: claudeAccounts(repos),
         githubApp: Boolean(config.githubApp.appId),
       });
+
       const projectId = boot.projectByRepo.get(opts.repo)!;
       const requestByNumber = await importRequests(rec, boot.workspaceId, projectId, opts.repo);
 
@@ -139,6 +144,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
       // map is noted, the rest is in the events of what it created.
       for (const d of diffs) {
         if (!prev && d.class === 'drift') continue;
+
         await rec.event(
           d.entityType ?? null,
           d.entityId ?? null,
@@ -164,6 +170,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
         lastMismatchAt: mismatch ? now : (prev?.lastMismatchAt ?? null),
         lastDiffAt: diffs.length ? now : (prev?.lastDiffAt ?? null),
       };
+
       await trx
         .insertInto('sync_cursors')
         .values({ connection_id: boot.githubId, scope, cursor: JSON.stringify(cursor) })
@@ -176,6 +183,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
   } catch (error) {
     if (!(error instanceof DryRun)) throw error;
   }
+
   return result!;
 }
 

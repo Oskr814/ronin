@@ -9,10 +9,12 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
   let db: Db;
   let drop: () => Promise<void>;
   beforeAll(async () => ({ db, drop } = await testDb()));
+
   beforeEach(async () => {
     await db.deleteFrom('jobs').execute();
     resetModelImportCheck();
   });
+
   afterAll(async () => drop());
 
   const repos = async (): Promise<RepoEntry[]> => [

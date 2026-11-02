@@ -84,10 +84,12 @@ describe('loadRepos', () => {
     expect(entry.model).toEqual({ import: true });
     for (const bad of [true, { import: 'si' }, { importar: true }, []]) {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
+
       const loaded = await loadRepos().then(
         () => null,
         (error: Error) => error.message,
       );
+
       expect(loaded).toContain('model');
     }
   });

@@ -61,14 +61,17 @@ export function modelImportBoundary(now: Date): Date {
 export async function scheduleModelImport(db: Db, now = new Date(), repos: () => Promise<RepoEntry[]> = loadRepos): Promise<string[]> {
   const boundary = modelImportBoundary(now).getTime();
   if (boundary === modelImportChecked) return [];
+
   modelImportChecked = boundary;
   const last = await lastQueuedOrStarted(db, 'model-import');
   if (last && last.getTime() >= boundary) return [];
+
   const queued: string[] = [];
   for (const entry of (await repos()).filter(importOn)) {
     const id = await enqueue(db, 'model-import', { repo: entry.productRepo, dedupeKey: `model-import:${entry.productRepo}` });
     if (id) queued.push(entry.productRepo);
   }
+
   if (queued.length) log.info(`planificador: importación al modelo en cola (${queued.join(', ')})`);
   return queued;
 }

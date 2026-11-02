@@ -216,6 +216,7 @@ export function workStateOf(issue: Pick<GithubIssue, 'state' | 'labels'>, tasks:
   const has = (l: string) => issue.labels.includes(l);
   if (issue.state === 'CLOSED') return has(LABEL_STATES.done) ? 'done' : 'discarded';
   if (has(LABEL_STATES.done)) return 'done';
+
   const working = (): WorkState => {
     const left = tasks.filter((t) => t.state !== 'merged');
     const waiting =
@@ -224,8 +225,10 @@ export function workStateOf(issue: Pick<GithubIssue, 'state' | 'labels'>, tasks:
         const pr = t.prNumber !== null ? prs.get(t.prNumber) : undefined;
         return pr?.state === 'OPEN' && !pr.isDraft;
       });
+
     return waiting ? 'in_review' : 'in_progress';
   };
+
   if (has(LABEL_STATES['in-progress'])) return working();
   if (has(LABEL_STATES.ready)) return 'ready';
   if (has(LABEL_STATES.blocked)) return tasks.length ? working() : 'new';
@@ -250,11 +253,14 @@ function labeledBlock(record: BlockRecord | undefined): MappedBlock {
 function specWorkOf(pr: GithubPr, roninLogin: string): number | null {
   const fromBranch = issueFromSpecBranch(pr.headRefName);
   if (fromBranch !== null) return fromBranch;
+
   for (const c of pr.comments) {
     if (c.author.toLowerCase() !== roninLogin.toLowerCase()) continue;
+
     const m = SPEC_STARTED.exec(c.body);
     if (m) return Number(m[1]);
   }
+
   return null;
 }
 
@@ -281,6 +287,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
 
   const addChange = (pr: GithubPr, workNumber: number | null) => {
     if (changes.has(pr.number)) return;
+
     changes.set(pr.number, {
       number: pr.number,
       key: refKey(snapshot.repo, pr.number),
@@ -294,6 +301,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       createdAt: pr.createdAt,
       touchedAt: pr.updatedAt,
     });
+
     for (const label of unknownLabels(pr.labels)) anomalies.push({ what: 'label.unknown', number: pr.number, detail: label, touchedAt: pr.updatedAt });
   };
 
@@ -301,6 +309,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
     const anomaly = (what: string, detail: string) => anomalies.push({ what, number: issue.number, detail, touchedAt: issue.updatedAt });
     const slices = parseSlices(issue.body);
     let touchedAt = issue.updatedAt;
+
     const tasks: MappedTask[] = slices.map((slice) => {
       const recorded = slice.prNumber !== null ? prs.get(slice.prNumber) : undefined;
       if (slice.prNumber !== null && !recorded) anomaly('pr.not_found', `la slice ${slice.index + 1} apunta al PR #${slice.prNumber}, que no se pudo leer`);
@@ -308,6 +317,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       if (pr) touchedAt = later(touchedAt, pr.updatedAt);
       return { position: slice.index + 1, title: slice.title, state: taskStateOf(slice.checked, pr), prNumber: pr?.number ?? slice.prNumber };
     });
+
     for (const t of tasks) {
       const pr = t.prNumber !== null ? prs.get(t.prNumber) : undefined;
       if (pr) addChange(pr, issue.number);
@@ -322,6 +332,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
     if (origin === 'request') {
       const fromBody = PORTAL_MARKER.exec(issue.body);
       requestNumber = ctx.requestOfIssue.get(issue.number) ?? (fromBody ? Number(fromBody[1]) : null);
+
       if (requestNumber === null || !ctx.requestNumbers.has(requestNumber)) {
         anomaly('request.not_found', `tiene ${LABEL_PORTAL} pero no se encontró su pedido${requestNumber !== null ? ` (P-${requestNumber})` : ''}`);
         origin = issue.labels.includes(LABEL_PROPOSAL) ? 'exploration' : 'assigned';
@@ -331,6 +342,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
 
     const responsible = responsibleOf(issue.assignees, ctx.roninLogin);
     for (const a of issue.assignees) if (a.toLowerCase() !== ctx.roninLogin.toLowerCase()) people.add(a.toLowerCase());
+
     const open = issue.state === 'OPEN';
     const blocks: MappedBlock[] = [];
     if (open && issue.labels.includes(LABEL_STATES.blocked)) {
@@ -339,6 +351,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       // A new reason for a block that already was: repo_state moved, not GitHub.
       if (record) touchedAt = later(touchedAt, record.at);
     }
+
     if (open && !responsible) blocks.push({ reason: BLOCK_MISSING_RESPONSIBLE, detail: null, unblock: {} });
 
     // Linear: its bot's linkback on the issue, or the line ronin wrote on a slice PR.
@@ -391,6 +404,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       anomalies.push({ what: 'spec_pr.no_work', number: pr.number, detail: 'PR de spec empezado sin un trabajo que lo tenga', touchedAt: pr.updatedAt });
     }
   }
+
   for (const c of changes.values()) {
     const w = c.workNumber !== null ? works.find((x) => x.number === c.workNumber) : undefined;
     if (w) w.touchedAt = later(w.touchedAt, c.touchedAt);

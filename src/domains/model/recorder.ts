@@ -43,6 +43,7 @@ export class Recorder {
         payload: JSON.stringify(payload),
       })
       .execute();
+
     this.count('events', 'created');
   }
 }
@@ -55,6 +56,7 @@ export function canonical(value: unknown): string {
 
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
+
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     return Object.fromEntries(
       Object.keys(value as object)
@@ -62,6 +64,7 @@ function sortKeys(value: unknown): unknown {
         .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]),
     );
   }
+
   return value;
 }
 
@@ -74,11 +77,13 @@ export function changedFields(want: object, have: object): { expected: Record<st
   const found: Record<string, unknown> = {};
   const w = want as Record<string, unknown>;
   const h = have as Record<string, unknown>;
+
   for (const key of Object.keys(w)) {
     if (!same(w[key], h[key])) {
       expected[key] = w[key];
       found[key] = h[key];
     }
   }
+
   return Object.keys(expected).length ? { expected, found } : null;
 }

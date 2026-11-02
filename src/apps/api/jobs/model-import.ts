@@ -10,9 +10,11 @@ import { runAsJob } from './child.js';
 
 runWorker('model-import', async () => {
   const { repo } = workerRequest<{ repo: string }>();
+
   await runAsJob(async () => {
     const db = getDb();
     if (!db) throw new Error('DATABASE_URL no está seteado: el modelo vive en Postgres');
+
     log.info(`modelo: ${summaryLine(await runModelImport(db, { repo }))}`);
   });
 });

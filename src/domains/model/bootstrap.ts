@@ -58,34 +58,42 @@ interface ConnectionSpec {
 async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<string> {
   const config = { importKey: spec.key, ...spec.config };
   const want = { name: spec.name, roles: spec.roles, actor_profile: spec.actor_profile, credential_kind: spec.credential_kind, config };
+
   const row = await rec.trx
     .selectFrom('connections')
     .selectAll()
     .where('integration', '=', spec.integration)
     .where(sql<string>`config->>'importKey'`, '=', spec.key)
     .executeTakeFirst();
+
   if (!row) {
     const { id } = await rec.trx
       .insertInto('connections')
       .values({ integration: spec.integration, ...want, config: JSON.stringify(config) })
       .returning('id')
       .executeTakeFirstOrThrow();
+
     rec.count('connections', 'created');
     await rec.event('connection', id, 'connection.imported', { integration: spec.integration, name: spec.name, roles: spec.roles });
+
     return id;
   }
+
   const diff = changedFields(want, row);
   if (!diff) {
     rec.count('connections', 'unchanged');
     return row.id;
   }
+
   await rec.trx
     .updateTable('connections')
     .set({ ...want, config: JSON.stringify(config) })
     .where('id', '=', row.id)
     .execute();
+
   rec.count('connections', 'updated');
   await rec.event('connection', row.id, 'connection.updated', { fields: Object.keys(diff.expected) });
+
   return row.id;
 }
 
@@ -111,11 +119,14 @@ async function upsertUser(rec: Recorder, login: string): Promise<string> {
     .where('site', '=', '')
     .where('external_id', '=', login)
     .executeTakeFirst();
+
   if (found) {
     rec.count('users', 'unchanged');
     return found.user_id;
   }
+
   const { id } = await rec.trx.insertInto('users').values({ name: login }).returning('id').executeTakeFirstOrThrow();
+
   // The login is the account's id here: commands and DASHBOARD_ADMINS only
   // have logins. A renamed account would be a new person until the GitHub
   // login links accounts by their numeric id (§5).
@@ -123,6 +134,7 @@ async function upsertUser(rec: Recorder, login: string): Promise<string> {
   rec.count('users', 'created');
   rec.count('identity_accounts', 'created');
   await rec.event('user', id, 'user.imported', { integration: 'github', login });
+
   return id;
 }
 
@@ -177,8 +189,10 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     code_connection_id: githubId,
     default_agent_connection_id: agentByAccount.get('default') ?? null,
   };
+
   const workspace = await rec.trx.selectFrom('workspaces').selectAll().where('slug', '=', WORKSPACE_SLUG).executeTakeFirst();
   let workspaceId: string;
+
   if (!workspace) {
     workspaceId = (
       await rec.trx
@@ -187,10 +201,12 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
         .returning('id')
         .executeTakeFirstOrThrow()
     ).id;
+
     rec.count('workspaces', 'created');
     await rec.event('workspace', workspaceId, 'workspace.imported', { slug: WORKSPACE_SLUG });
   } else {
     workspaceId = workspace.id;
+
     const diff = changedFields(wantWorkspace, workspace);
     if (diff) {
       await rec.trx.updateTable('workspaces').set(wantWorkspace).where('id', '=', workspaceId).execute();
@@ -206,6 +222,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
       .onConflict((oc) => oc.columns(['workspace_id', 'connection_id']).doNothing())
       .returning('connection_id')
       .executeTakeFirst();
+
     if (added) {
       rec.count('workspace_agents', 'created');
       await rec.event('workspace', workspaceId, 'workspace.agent_added', { connectionId });
@@ -216,29 +233,34 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
   for (const entry of input.repos) {
     // The entry as it is: repos.json names env vars, never their values.
     const config = entry as unknown as Record<string, unknown>;
+
     const row = await rec.trx
       .selectFrom('projects')
       .select(['id', 'config'])
       .where('workspace_id', '=', workspaceId)
       .where('repo', '=', entry.productRepo)
       .executeTakeFirst();
+
     if (!row) {
       const { id } = await rec.trx
         .insertInto('projects')
         .values({ workspace_id: workspaceId, repo: entry.productRepo, config: JSON.stringify(config) })
         .returning('id')
         .executeTakeFirstOrThrow();
+
       rec.count('projects', 'created');
       await rec.event('project', id, 'project.imported', { repo: entry.productRepo });
       projectByRepo.set(entry.productRepo, id);
     } else {
       projectByRepo.set(entry.productRepo, row.id);
+
       if (changedFields({ config }, row)) {
         await rec.trx
           .updateTable('projects')
           .set({ config: JSON.stringify(config) })
           .where('id', '=', row.id)
           .execute();
+
         rec.count('projects', 'updated');
         await rec.event('project', row.id, 'project.updated', { repo: entry.productRepo });
       } else rec.count('projects', 'unchanged');
@@ -252,6 +274,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
   for (const login of logins) {
     const userId = await upsertUser(rec, login);
     userByLogin.set(login, userId);
+
     const role = admins.has(login) ? ('admin' as const) : ('member' as const);
     const member = await rec.trx
       .selectFrom('workspace_members')
@@ -259,6 +282,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
       .where('workspace_id', '=', workspaceId)
       .where('user_id', '=', userId)
       .executeTakeFirst();
+
     if (!member) {
       await rec.trx.insertInto('workspace_members').values({ workspace_id: workspaceId, user_id: userId, role }).execute();
       rec.count('workspace_members', 'created');
@@ -278,7 +302,9 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
 export function requestData(data: Record<string, unknown>): Record<string, unknown> {
   const { devDecision, ...rest } = data;
   if (!devDecision || typeof devDecision !== 'object') return rest;
+
   const { token: _token, ...decision } = devDecision as Record<string, unknown>;
+
   return { ...rest, devDecision: decision };
 }
 
@@ -300,6 +326,7 @@ export async function importRequests(rec: Recorder, workspaceId: string, project
     .where('portal_requests.repo', '=', repo)
     .orderBy('portal_requests.number')
     .execute();
+
   const ids = new Map<number, string>();
   for (const r of rows) {
     const data = requestData((r.data ?? {}) as Record<string, unknown>);
@@ -312,11 +339,13 @@ export async function importRequests(rec: Recorder, workspaceId: string, project
       state: r.status,
       data,
     };
+
     const have = await rec.trx
       .selectFrom('requests')
       .select(['id', 'project_id', 'requester_id', 'requester_name', 'title', 'state', 'data'])
       .where('legacy_portal_number', '=', r.number)
       .executeTakeFirst();
+
     if (!have) {
       const { id } = await rec.trx
         .insertInto('requests')
@@ -331,28 +360,34 @@ export async function importRequests(rec: Recorder, workspaceId: string, project
         })
         .returning('id')
         .executeTakeFirstOrThrow();
+
       rec.count('requests', 'created');
       await rec.event('request', id, 'request.imported', { portal: r.number, state: r.status });
       ids.set(r.number, id);
       continue;
     }
+
     ids.set(r.number, have.id);
     const diff = changedFields(want, have);
     if (!diff) {
       rec.count('requests', 'unchanged');
       continue;
     }
+
     await rec.trx
       .updateTable('requests')
       .set({ ...want, data: JSON.stringify(data), updated_at: r.updated_at.toISOString() })
       .where('id', '=', have.id)
       .execute();
+
     rec.count('requests', 'updated');
+
     await rec.event('request', have.id, diff.expected.state !== undefined ? 'request.state_changed' : 'request.updated', {
       portal: r.number,
       fields: Object.keys(diff.expected),
       ...(diff.expected.state !== undefined ? { from: diff.found.state, to: want.state } : {}),
     });
   }
+
   return ids;
 }

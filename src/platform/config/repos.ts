@@ -118,6 +118,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   ) {
     throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false }`);
   }
+
   return {
     productRepo,
     productRepoPath,

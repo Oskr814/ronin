@@ -24,10 +24,12 @@ const { values: args } = parseArgs({
 
 const repo = args.repo;
 const days = Number(args.days);
+
 if (!repo || !/^[^/\s]+\/[^/\s]+$/.test(repo) || !Number.isInteger(days) || days < 1) {
   console.error('Uso: pnpm model:import --repo owner/name [--dry-run] [--days N] [--status]');
   process.exit(2);
 }
+
 const db = getDb();
 if (!db) {
   console.error('Falta DATABASE_URL: el modelo vive en Postgres.');

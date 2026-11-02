@@ -11,6 +11,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
   let db: Db;
   let drop: () => Promise<void>;
   beforeAll(async () => ({ db, drop } = await testDb()));
+
   beforeEach(async () => {
     for (const table of [
       'sync_cursors',
@@ -37,6 +38,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       await db.deleteFrom(table).execute();
     }
   });
+
   afterAll(async () => drop());
 
   const REPO = 'acme/tienda';
@@ -51,6 +53,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     // '': Claude Code's default account, whatever CLAUDE_CONFIG_DIR the shell has.
     { productRepo: 'acme/web', productRepoPath: '/repos/web', claudeConfigDir: '' },
   ];
+
   const T0 = '2026-10-20T10:00:00Z';
   const issue = (number: number, over: Partial<GithubIssue> = {}): GithubIssue => ({
     number,
@@ -66,6 +69,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     comments: [],
     ...over,
   });
+
   const pr = (number: number, over: Partial<GithubPr> = {}): GithubPr => ({
     number,
     title: `PR ${number}`,
@@ -81,6 +85,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     comments: [],
     ...over,
   });
+
   const body = '## Slices\n\n- [x] Slice 1: Modelo — PR: #21\n- [ ] Slice 2: Pantalla — PR: #22\n';
   const snapshot = (over: { issues?: GithubIssue[]; prs?: GithubPr[] } = {}): Snapshot => ({
     repo: REPO,
@@ -90,6 +95,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     ],
     prs: over.prs ?? [pr(21, { state: 'MERGED' }), pr(22, { labels: ['ronin:auto-merge'] })],
   });
+
   const run = (snap: Snapshot, at: string, extra: Partial<ImportOptions> = {}) =>
     runModelImport(db, {
       repo: REPO,
@@ -100,6 +106,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       read: async () => ({ snapshot: snap, calls: 1 }),
       ...extra,
     });
+
   const count = async (table: 'events' | 'works' | 'tasks' | 'changes' | 'external_refs' | 'users' | 'connections' | 'blocks') =>
     Number(
       (
@@ -213,6 +220,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
         value: JSON.stringify({ reason: 'Los checks fallan tres veces', url: 'https://example.invalid', at: '2026-10-20T12:00:00.000Z' }),
       })
       .execute();
+
     const blocked = (labels: string[], updatedAt: string) => snapshot({ issues: [issue(10, { body, labels, updatedAt })] });
 
     await run(blocked(['ronin', 'ronin:issue-fix', 'ronin:blocked'], T0), '2026-10-21T00:00:00Z');
@@ -245,6 +253,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       .insertInto('portal_users')
       .values({ id: 'u1', email: 'persona@example.com', data: JSON.stringify({ name: 'Persona' }) })
       .execute();
+
     await db
       .insertInto('portal_requests')
       .values({

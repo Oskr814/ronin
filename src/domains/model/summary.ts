@@ -14,15 +14,18 @@ export function diffLine(d: Diff): string {
     [d.found !== undefined ? `el modelo tenía ${short(d.found)}` : '', d.expected !== undefined ? `GitHub dice ${short(d.expected)}` : '']
       .filter(Boolean)
       .join('; ');
+
   return `[${d.class === 'mismatch' ? 'sin explicar' : 'GitHub cambió'}] ${d.what} ${d.ref}${what ? `: ${what}` : ''}`;
 }
 
 export function matchingLine(cursor: ImportCursor | null, now = new Date()): string {
   if (!cursor) return 'Sin pasadas todavía.';
+
   if (cursor.matchingSince) {
     const days = Math.floor((now.getTime() - Date.parse(cursor.matchingSince)) / 86_400_000);
     return `Coinciden desde ${cursor.matchingSince} (${days} día${days === 1 ? '' : 's'}${days >= 7 ? ': ya es una semana' : ''}).`;
   }
+
   return cursor.lastMismatchAt
     ? `No coinciden: la última diferencia sin explicar fue en la pasada de ${cursor.lastMismatchAt}.`
     : 'Primera pasada hecha: la próxima compara.';
@@ -45,18 +48,22 @@ export function formatSummary(r: ImportResult, now = new Date()): string {
     `Lecturas a GitHub: ${r.calls}`,
     '',
   ];
+
   const pad = (s: string | number, n: number) => String(s).padStart(n);
   lines.push(`${'tabla'.padEnd(20)}${pad('creadas', 9)}${pad('cambiadas', 11)}${pad('iguales', 9)}${pad('borradas', 10)}`);
   for (const [table, c] of Object.entries(r.counts).sort(([a], [b]) => a.localeCompare(b))) {
     lines.push(`${table.padEnd(20)}${pad(c.created, 9)}${pad(c.updated, 11)}${pad(c.unchanged, 9)}${pad(c.removed, 10)}`);
   }
+
   const mismatches = r.diffs.filter((d) => d.class === 'mismatch');
   lines.push(
     '',
     `Diferencias: ${r.diffs.length} (${mismatches.length} sin explicar, ${r.diffs.length - mismatches.length} porque GitHub cambió desde la pasada anterior)`,
   );
+
   // The ones without an explanation first: those are what to look at.
   for (const d of [...mismatches, ...r.diffs.filter((x) => x.class !== 'mismatch')]) lines.push(`  ${diffLine(d)}`);
   lines.push('', r.dryRun ? 'Prueba: el estado de la comparación no cambió.' : matchingLine(r.cursor, now));
+
   return lines.join('\n');
 }

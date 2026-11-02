@@ -28,6 +28,7 @@ describe('readSnapshot', () => {
     const queries: string[] = [];
     const graphql: Graphql = async <T>(query: string) => {
       queries.push(query);
+
       return {
         data: {
           repository: {
@@ -53,6 +54,7 @@ describe('readSnapshot', () => {
     const body = '## Slices\n\n- [x] Slice 1: Modelo — PR: #9\n';
     const graphql: Graphql = async <T>(query: string) => {
       queries.push(query);
+
       if (queries.length === 1) {
         return {
           data: {
@@ -65,6 +67,7 @@ describe('readSnapshot', () => {
           },
         } as T;
       }
+
       if (queries.length === 2) return { data: { repository: { openIssues: page([node(5, '2026-10-30T00:00:00Z')]) } } } as T;
       return { data: { repository: { pr9: node(9, '2025-01-01T00:00:00Z', { state: 'MERGED' }) } } } as T;
     };

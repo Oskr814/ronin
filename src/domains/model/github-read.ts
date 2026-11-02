@@ -99,22 +99,27 @@ export async function readSnapshot(repo: string, since: Date, graphql: Graphql =
   const prs = new Map<number, GithubPr>();
   const cursors = new Map<string, string | null>(LISTS.map((l) => [l.alias, null]));
   let calls = 0;
+
   for (let page = 0; cursors.size && page < MAX_PAGES; page++) {
     const pending = LISTS.filter((l) => cursors.has(l.alias));
     const query = `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { ${pending.map((l) => `${l.alias}: ${l.connection(cursors.get(l.alias)!)}`).join('\n')} } }`;
     const raw = await graphql<{ data: { repository: Record<string, Page<RawIssue | RawPr>> } }>(query, { owner, repo: name });
     calls++;
+
     for (const list of pending) {
       const got = raw.data.repository[list.alias];
       let past = false;
+
       for (const node of got.nodes) {
         if (list.closed && Date.parse(node.updatedAt) < since.getTime()) {
           past = true;
           continue;
         }
+
         if (list.alias.endsWith('Issues')) issues.set(node.number, issueOf(node as RawIssue));
         else prs.set(node.number, prOf(node as RawPr));
       }
+
       if (got.pageInfo.hasNextPage && !past) cursors.set(list.alias, got.pageInfo.endCursor);
       else cursors.delete(list.alias);
     }
@@ -130,6 +135,7 @@ export async function readSnapshot(repo: string, since: Date, graphql: Graphql =
       ),
     ),
   ].slice(0, 100);
+
   if (missing.length) {
     const query = `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { ${missing.map((n) => `pr${n}: issueOrPullRequest(number: ${n}) { ... on PullRequest { ${PR_FIELDS} } }`).join('\n')} } }`;
     // An issue's number comes back empty; one that doesn't exist fails the
@@ -138,5 +144,6 @@ export async function readSnapshot(repo: string, since: Date, graphql: Graphql =
     calls++;
     for (const node of Object.values(raw?.data?.repository ?? {})) if (node?.number !== undefined) prs.set(node.number, prOf(node as RawPr));
   }
+
   return { snapshot: { repo, issues: [...issues.values()], prs: [...prs.values()] }, calls };
 }

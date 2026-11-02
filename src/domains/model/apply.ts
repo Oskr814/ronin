@@ -87,8 +87,10 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       runner_id: work.runnerId,
       closed_at: iso(work.closedAt),
     };
+
     const existing = workByKey.get(work.key);
     const row = existing ? await trx.selectFrom('works').selectAll().where('id', '=', existing).executeTakeFirst() : undefined;
+
     if (!row) {
       const { id } = await trx
         .insertInto('works')
@@ -103,13 +105,17 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
         })
         .returning('id')
         .executeTakeFirstOrThrow();
+
       await trx
         .insertInto('external_refs')
         .values({ entity_type: 'work', entity_id: id, connection_id: ctx.githubId, kind: 'issue', external_id: work.key, url: work.url })
         .execute();
+
       rec.count('works', 'created');
       rec.count('external_refs', 'created');
+
       await rec.event('work', id, 'work.imported', { ref: work.key, state: work.state, origin: work.origin }, ctx.githubId);
+
       diffs.push({
         what: 'work.missing',
         ref: work.key,
@@ -118,21 +124,26 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
         entityType: 'work',
         entityId: id,
       });
+
       workIdByNumber.set(work.number, id);
       continue;
     }
+
     workIdByNumber.set(work.number, row.id);
     const diff = changedFields(want, { ...row, closed_at: iso(row.closed_at) });
     if (!diff) {
       rec.count('works', 'unchanged');
       continue;
     }
+
     await trx
       .updateTable('works')
       .set({ ...want, options: JSON.stringify(want.options), closed_at: date(want.closed_at), updated_at: new Date().toISOString() })
       .where('id', '=', row.id)
       .execute();
+
     rec.count('works', 'updated');
+
     const { state: stateTo, ...rest } = diff.expected;
     if (stateTo !== undefined) {
       await rec.event('work', row.id, 'work.state_changed', { ref: work.key, from: diff.found.state, to: stateTo }, ctx.githubId);
@@ -146,6 +157,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
         entityId: row.id,
       });
     }
+
     if (Object.keys(rest).length) {
       const found = Object.fromEntries(Object.keys(rest).map((k) => [k, diff.found[k]]));
       await rec.event('work', row.id, 'work.updated', { ref: work.key, fields: Object.keys(rest) }, ctx.githubId);
@@ -162,23 +174,29 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       head_sha: change.headSha,
       auto_merge: change.autoMerge,
     };
+
     const existing = changeByKey.get(change.key);
     const row = existing
       ? await trx.selectFrom('changes').select(['id', 'work_id', 'branch', 'state', 'head_sha', 'auto_merge']).where('id', '=', existing).executeTakeFirst()
       : undefined;
+
     if (!row) {
       const { id } = await trx
         .insertInto('changes')
         .values({ project_id: ctx.projectId, ...want, created_at: change.createdAt })
         .returning('id')
         .executeTakeFirstOrThrow();
+
       await trx
         .insertInto('external_refs')
         .values({ entity_type: 'change', entity_id: id, connection_id: ctx.githubId, kind: 'pull_request', external_id: change.key, url: change.url })
         .execute();
+
       rec.count('changes', 'created');
       rec.count('external_refs', 'created');
+
       await rec.event('change', id, 'change.imported', { ref: change.key, state: change.state }, ctx.githubId);
+
       diffs.push({
         what: 'change.missing',
         ref: change.key,
@@ -187,22 +205,27 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
         entityType: 'change',
         entityId: id,
       });
+
       changeIdByNumber.set(change.number, id);
       prOfChange.set(id, change.number);
       continue;
     }
+
     changeIdByNumber.set(change.number, row.id);
     const diff = changedFields(want, row);
     if (!diff) {
       rec.count('changes', 'unchanged');
       continue;
     }
+
     await trx
       .updateTable('changes')
       .set({ ...want, updated_at: new Date().toISOString() })
       .where('id', '=', row.id)
       .execute();
+
     rec.count('changes', 'updated');
+
     await rec.event(
       'change',
       row.id,
@@ -210,6 +233,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       { ref: change.key, fields: Object.keys(diff.expected) },
       ctx.githubId,
     );
+
     diffs.push({
       what: 'change.fields',
       ref: change.key,
@@ -232,6 +256,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       .where('work_id', '=', workId)
       .orderBy('position')
       .execute();
+
     const view = (t: { position: number; title: string; state: string; pr: number | null }) => t;
     const foundTasks = have.map((t) =>
       view({ position: t.position, title: t.title, state: t.state, pr: t.change_id ? (prOfChange.get(t.change_id) ?? null) : null }),
@@ -239,11 +264,13 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const wantTasks = work.tasks.map((t) =>
       view({ position: t.position, title: t.title, state: t.state, pr: t.prNumber !== null && changeIdByNumber.has(t.prNumber) ? t.prNumber : null }),
     );
+
     if (!same(foundTasks, wantTasks)) {
       // A work just created has no tasks to compare: its work.missing says it.
       if (have.length || !diffs.some((d) => d.what === 'work.missing' && d.entityId === workId)) {
         diffs.push({ what: 'work.tasks', ref: work.key, class: cls, expected: wantTasks, found: foundTasks, entityType: 'work', entityId: workId });
       }
+
       for (const t of work.tasks) {
         const values = { title: t.title, state: t.state, change_id: t.prNumber !== null ? (changeIdByNumber.get(t.prNumber) ?? null) : null };
         const current = have.find((h) => h.position === t.position);
@@ -253,6 +280,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
             .values({ work_id: workId, position: t.position, ...values })
             .returning('id')
             .executeTakeFirstOrThrow();
+
           rec.count('tasks', 'created');
           await rec.event('task', id, 'task.imported', { ref: work.key, position: t.position, state: t.state });
         } else if (!same(values, { title: current.title, state: current.state, change_id: current.change_id })) {
@@ -261,7 +289,9 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
             .set({ ...values, updated_at: new Date().toISOString() })
             .where('id', '=', current.id)
             .execute();
+
           rec.count('tasks', 'updated');
+
           await rec.event('task', current.id, current.state !== t.state ? 'task.state_changed' : 'task.updated', {
             ref: work.key,
             position: t.position,
@@ -270,6 +300,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
           });
         } else rec.count('tasks', 'unchanged');
       }
+
       for (const extra of have.filter((h) => !work.tasks.some((t) => t.position === h.position))) {
         await trx.deleteFrom('tasks').where('id', '=', extra.id).execute();
         rec.count('tasks', 'removed');
@@ -289,6 +320,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
         .where('kind', '=', 'issue')
         .where('external_id', '=', work.linear.id)
         .executeTakeFirst();
+
       if (!ref) {
         // A work has one Linear issue: a moved linkback replaces it.
         const old = await trx
@@ -298,12 +330,15 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
           .where('connection_id', '=', linearId)
           .returning('external_id')
           .executeTakeFirst();
+
         await trx
           .insertInto('external_refs')
           .values({ entity_type: 'work', entity_id: workId, connection_id: linearId, kind: 'issue', external_id: work.linear.id, url: work.linear.url || null })
           .execute();
+
         rec.count('external_refs', old ? 'updated' : 'created');
         await rec.event('work', workId, 'work.ref_linked', { ref: work.key, linear: work.linear.id, ...(old ? { replaces: old.external_id } : {}) }, linearId);
+
         diffs.push({
           what: 'work.linear',
           ref: work.key,
@@ -338,6 +373,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const key = `${repo}#${a.number}`;
     const workId = workByKey.get(key) ?? workIdByNumber.get(a.number);
     const changeId = changeIdByNumber.get(a.number);
+
     diffs.push({
       what: a.what,
       ref: key,
@@ -346,6 +382,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       ...(workId ? { entityType: 'work' as const, entityId: workId } : changeId ? { entityType: 'change' as const, entityId: changeId } : {}),
     });
   }
+
   return diffs;
 }
 
@@ -370,11 +407,14 @@ async function syncBlocks(
     .where('resolved_at', 'is', null)
     .where('reason', 'in', IMPORT_BLOCK_REASONS)
     .execute();
+
   const view = (b: { reason: string; detail: string | null }) => ({ reason: b.reason, detail: b.detail });
   const sort = (list: Array<{ reason: string; detail: string | null }>) => [...list].map(view).sort((a, b) => a.reason.localeCompare(b.reason));
+
   if (canonical(sort(open)) !== canonical(sort(want))) {
     diffs.push({ what: `${entityType}.blocks`, ref: key, class: cls, expected: sort(want), found: sort(open), entityType, entityId });
   }
+
   for (const b of want) {
     const current = open.find((o) => o.reason === b.reason);
     if (!current) {
@@ -383,6 +423,7 @@ async function syncBlocks(
         .values({ entity_type: entityType, entity_id: entityId, reason: b.reason, detail: b.detail, unblock: JSON.stringify(b.unblock) })
         .returning('id')
         .executeTakeFirstOrThrow();
+
       rec.count('blocks', 'created');
       await rec.event(entityType, entityId, 'block.opened', { ref: key, block: id, reason: b.reason });
     } else if (current.detail !== b.detail || !same(current.unblock, b.unblock)) {
@@ -391,10 +432,12 @@ async function syncBlocks(
         .set({ detail: b.detail, unblock: JSON.stringify(b.unblock) })
         .where('id', '=', current.id)
         .execute();
+
       rec.count('blocks', 'updated');
       await rec.event(entityType, entityId, 'block.updated', { ref: key, block: current.id, reason: b.reason });
     } else rec.count('blocks', 'unchanged');
   }
+
   for (const gone of open.filter((o) => !want.some((b) => b.reason === o.reason))) {
     await rec.trx.updateTable('blocks').set({ resolved_at: new Date() }).where('id', '=', gone.id).execute();
     rec.count('blocks', 'updated');
