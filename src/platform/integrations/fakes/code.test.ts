@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import type { IdentityRef } from '../contract/common.js';
+import { IntegrationError } from '../contract/errors.js';
+import { describeCodeContract, type CodeHarness } from '../contract-tests/code.js';
+import { FakeClock } from './common.js';
+import { FakeCode, type FakeCodeOptions } from './code.js';
+
+// The code contract against the fake, with each actor profile and without
+// native auto-merge.
+
+const beto: IdentityRef = { id: 'u-beto', login: 'beto' };
+const project = { repo: 'northwind/tienda' };
+
+function harness(opts: FakeCodeOptions = {}): () => Promise<CodeHarness> {
+  return async () => {
+    const clock = new FakeClock();
+    const fake = new FakeCode({ clock, pageSize: 2, ...opts });
+    fake.world.push(project, 'main');
+
+    return {
+      integration: fake,
+      project,
+      base: 'main',
+      person: beto,
+      missingRef: { connectionId: fake.connectionId, kind: 'change', id: `${project.repo}#999` },
+      world: {
+        push: async (branch) => fake.world.push(project, branch),
+        approve: async (ref, by) => fake.world.approve(ref, by),
+        commentCount: async (ref) => fake.world.comments(ref).length,
+        changeCount: async (branch) => fake.world.changesOf(project, branch).length,
+        rateLimitNext: async () => {
+          const resetAt = new Date(clock.now().getTime() + 60_000);
+          fake.failures.failNext('*', new IntegrationError('rate_limited', 'límite de la API', { resetAt }));
+
+          return resetAt;
+        },
+      },
+    };
+  };
+}
+
+describeCodeContract('falsa, con una app', harness());
+describeCodeContract('falsa, con una cuenta de servicio', harness({ actor: { profile: 'service_account', identity: { id: 'u-bot', login: 'ronin-bot' } } }));
+describeCodeContract('falsa, con el token del dev', harness({ actor: { profile: 'personal', identity: beto } }));
+describeCodeContract('falsa, sin auto-merge propio', harness({ capabilities: { nativeAutoMerge: false } }));
+
+describe('FakeCode', () => {
+  const setup = async (opts: FakeCodeOptions = {}) => {
+    const fake = new FakeCode(opts);
+    fake.world.push(project, 'main');
+    fake.world.push(project, 'feature/1');
+    const ref = await fake.openChange({ project, branch: 'feature/1', base: 'main', title: 'Uno', body: '' });
+
+    return { fake, ref };
+  };
+
+  it('con el token del dev, el dev mergea con su propia cuenta', async () => {
+    const { fake, ref } = await setup({ actor: { profile: 'personal', identity: beto } });
+
+    await fake.merge(ref, beto);
+
+    expect(fake.world.mergedBy(ref)).toEqual(beto);
+  });
+
+  it('con auto-merge, mergea a nombre de quien lo pidió cuando pasan los checks', async () => {
+    const { fake, ref } = await setup();
+    await fake.setAutoMerge!(ref, beto);
+
+    fake.world.setCheck(ref, 'ci', 'success');
+
+    expect((await fake.getChange(ref)).state).toBe('merged');
+    expect(fake.world.mergedBy(ref)).toEqual(beto);
+  });
+
+  it('con auto-merge, no mergea mientras un check falla', async () => {
+    const { fake, ref } = await setup();
+    await fake.setAutoMerge!(ref, beto);
+
+    fake.world.setCheck(ref, 'ci', 'failure');
+
+    expect((await fake.getChange(ref)).state).toBe('open');
+  });
+
+  it('no mergea un cambio cerrado a mano', async () => {
+    const { fake, ref } = await setup();
+    fake.world.closeByHand(ref);
+
+    const merging = fake.merge(ref, beto);
+
+    await expect(merging).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('no mergea un cambio en conflicto con su base', async () => {
+    const { fake, ref } = await setup();
+    fake.world.setMergeable(ref, false);
+
+    const merging = fake.merge(ref, beto);
+
+    await expect(merging).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('muestra las reviews y los comentarios de las personas', async () => {
+    const { fake, ref } = await setup();
+    fake.world.requestChanges(ref, beto, 'Falta el test');
+
+    fake.world.comment(ref, 'Mirá esta línea', beto, { path: 'src/a.ts', line: 3 });
+
+    expect((await fake.getChange(ref)).reviews).toEqual([expect.objectContaining({ author: beto, state: 'changes_requested', body: 'Falta el test' })]);
+    expect(fake.world.comments(ref)).toEqual([{ body: 'Mirá esta línea', author: beto, line: { path: 'src/a.ts', line: 3 } }]);
+  });
+
+  it('un cambio cerrado deja abrir otro desde la misma rama', async () => {
+    const { fake, ref } = await setup();
+    fake.world.closeByHand(ref);
+
+    const reopened = await fake.openChange({ project, branch: 'feature/1', base: 'main', title: 'Uno, otra vez', body: '' });
+
+    expect(reopened.id).not.toBe(ref.id);
+    expect(fake.world.changesOf(project, 'feature/1')).toHaveLength(2);
+  });
+});

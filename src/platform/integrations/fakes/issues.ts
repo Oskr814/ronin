@@ -1,0 +1,296 @@
+import type { WorkState } from '@platform/db/schema.js';
+import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
+import { IntegrationError } from '../contract/errors.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView } from '../contract/issues.js';
+import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
+
+// An in-memory tracker that keeps the issues contract (#501, §10). The core's
+// tests play the people and the outside world with `world`, and make the
+// next call fail with `failures`. Its capabilities and actor are options,
+// so the core can be tested against a tracker without subtasks, with JIRA's
+// transitions, or writing as the dev.
+
+export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
+  keyPrefix?: string;
+  // The tracker's state for each of ronin's. By default, Linear-like names
+  // with customStates, and open/closed without them.
+  stateMap?: Partial<Record<WorkState, string>>;
+  // With capabilities.transitions: which states each state can move to. By
+  // default any open state reaches any state, and a closed one none (so a
+  // work closed by hand can't be reopened by reflecting a state).
+  transitions?: Record<string, string[]>;
+  // The state a new work starts in.
+  initialState?: string;
+}
+
+interface StoredComment {
+  ref: ExternalRef;
+  body: string;
+  key: IdempotencyKey | null;
+  author: IdentityRef | null;
+}
+
+interface StoredWork {
+  id: string;
+  key: string;
+  title: string;
+  body: string;
+  stateName: string;
+  assignee: IdentityRef | null;
+  comments: StoredComment[];
+  subtasks: TaskView[];
+  updatedAt: Date;
+  seq: number;
+}
+
+const CUSTOM_STATES: Record<WorkState, string> = {
+  new: 'Backlog',
+  ready: 'Todo',
+  in_progress: 'In Progress',
+  in_review: 'In Review',
+  done: 'Done',
+  discarded: 'Canceled',
+};
+
+const OPEN_CLOSED: Record<WorkState, string> = {
+  new: 'open',
+  ready: 'open',
+  in_progress: 'open',
+  in_review: 'open',
+  done: 'closed',
+  discarded: 'closed (not planned)',
+};
+
+const DEFAULT_CAPS: IssuesCapabilities = { subtasks: true, customStates: true, transitions: false, webhooks: true, proposals: false };
+
+export class FakeIssues implements IssuesIntegration {
+  readonly connectionId: string;
+  readonly actor: Actor;
+  readonly capabilities: Readonly<IssuesCapabilities>;
+  readonly failures = new Failures();
+  readonly world: FakeIssuesWorld;
+  readonly reflectTasks?: IssuesIntegration['reflectTasks'];
+  readonly proposals?: IssuesIntegration['proposals'];
+
+  private readonly clock: Clock;
+  private readonly log = new ChangeLog();
+  private readonly works = new Map<string, StoredWork>();
+  private readonly proposalList: (Proposal & { seq: number })[] = [];
+  private readonly stateMap: Record<WorkState, string>;
+  private readonly transitions: Record<string, string[]> | null;
+  private readonly keyPrefix: string;
+  private readonly initialState: string;
+  private readonly pageSize: number;
+  private nextId = 1;
+
+  constructor(opts: FakeIssuesOptions = {}) {
+    this.connectionId = opts.connectionId ?? 'conn-issues';
+    this.clock = opts.clock ?? new FakeClock();
+    this.capabilities = { ...DEFAULT_CAPS, ...opts.capabilities };
+    this.actor = fakeActor(opts.actor, { id: 'ronin-app', login: 'ronin[bot]' });
+    this.stateMap = { ...(this.capabilities.customStates ? CUSTOM_STATES : OPEN_CLOSED), ...opts.stateMap };
+    this.transitions = this.capabilities.transitions ? (opts.transitions ?? this.defaultTransitions()) : null;
+    this.keyPrefix = opts.keyPrefix ?? 'ENG';
+    this.initialState = opts.initialState ?? this.stateMap.new;
+    this.pageSize = opts.pageSize ?? 50;
+    this.world = new FakeIssuesWorld(this);
+    if (this.capabilities.subtasks) this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
+    if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
+  }
+
+  async get(ref: ExternalRef): Promise<ExternalWork> {
+    this.failures.check('get');
+
+    return this.view(this.find(ref));
+  }
+
+  async changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>> {
+    this.failures.check('changedSince');
+
+    const items = [...this.works.values()].map((w) => ({ seq: w.seq, value: () => this.view(w) }));
+
+    return this.log.page(items, cursor, this.pageSize);
+  }
+
+  async reflectState(ref: ExternalRef, state: WorkState): Promise<void> {
+    this.failures.check('reflectState');
+
+    const work = this.find(ref);
+    const target = this.stateMap[state];
+    if (work.stateName === target) return;
+
+    if (this.transitions && !(this.transitions[work.stateName] ?? []).includes(target)) {
+      throw new IntegrationError('no_transition', `no hay transición de «${work.stateName}» a «${target}» en ${work.key}`);
+    }
+
+    this.touch(work, () => (work.stateName = target));
+  }
+
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
+    this.failures.check('comment');
+
+    const work = this.find(ref);
+    const existing = work.comments.find((c) => c.key === key);
+    if (existing) return existing.ref;
+
+    return this.world.addComment(work, body, key, this.actor.identity);
+  }
+
+  async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {
+    this.failures.check('assign');
+
+    const work = this.find(ref);
+    if ((work.assignee?.id ?? null) === (who?.id ?? null)) return;
+
+    this.touch(work, () => (work.assignee = who));
+  }
+
+  private async doReflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+    this.failures.check('reflectTasks');
+
+    const work = this.find(ref);
+    const next = tasks.map((t) => ({ ...t })).sort((a, b) => a.position - b.position);
+    if (JSON.stringify(next) === JSON.stringify(work.subtasks)) return;
+
+    this.touch(work, () => (work.subtasks = next));
+  }
+
+  private async doProposals(cursor: Cursor | null): Promise<Page<Proposal>> {
+    this.failures.check('proposals');
+
+    const items = this.proposalList.map((p) => ({ seq: p.seq, value: (): Proposal => ({ ref: p.ref, proposedBy: p.proposedBy, at: p.at }) }));
+
+    return this.log.page(items, cursor, this.pageSize);
+  }
+
+  // What the world side needs from the inside.
+  /** @internal */ find(ref: ExternalRef): StoredWork {
+    const work = ref.connectionId === this.connectionId && ref.kind === 'work' ? this.works.get(ref.id) : undefined;
+    if (!work) throw notFound('el issue', ref.id);
+
+    return work;
+  }
+
+  /** @internal */ touch(work: StoredWork, change: () => void): void {
+    change();
+    work.seq = this.log.bump();
+    work.updatedAt = this.clock.now();
+  }
+
+  /** @internal */ create(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): StoredWork {
+    const id = String(this.nextId++);
+    const work: StoredWork = {
+      id,
+      key: `${this.keyPrefix}-${id}`,
+      title: input.title,
+      body: input.body ?? '',
+      stateName: input.stateName ?? this.initialState,
+      assignee: input.assignee ?? null,
+      comments: [],
+      subtasks: [],
+      updatedAt: this.clock.now(),
+      seq: this.log.bump(),
+    };
+    this.works.set(id, work);
+
+    return work;
+  }
+
+  /** @internal */ propose(ref: ExternalRef, by: IdentityRef | null): void {
+    this.find(ref);
+    this.proposalList.push({ ref, proposedBy: by, at: this.clock.now(), seq: this.log.bump() });
+  }
+
+  /** @internal */ refOf(work: StoredWork): ExternalRef {
+    return { connectionId: this.connectionId, kind: 'work', id: work.id, url: this.urlOf(work) };
+  }
+
+  /** @internal */ closedStateFor(reason: 'completed' | 'not_planned'): string {
+    return reason === 'completed' ? this.stateMap.done : this.stateMap.discarded;
+  }
+
+  /** @internal */ urlOf(work: StoredWork): string {
+    return `https://tracker.example.com/${work.key}`;
+  }
+
+  /** @internal */ nextCommentId(): string {
+    return String(this.nextId++);
+  }
+
+  private view(work: StoredWork): ExternalWork {
+    const closedReason = work.stateName === this.stateMap.done ? 'completed' : work.stateName === this.stateMap.discarded ? 'not_planned' : null;
+
+    return {
+      ref: this.refOf(work),
+      key: work.key,
+      title: work.title,
+      body: work.body,
+      status: closedReason ? 'closed' : 'open',
+      stateName: work.stateName,
+      closedReason,
+      assignee: work.assignee,
+      url: this.urlOf(work),
+      updatedAt: work.updatedAt,
+    };
+  }
+
+  private defaultTransitions(): Record<string, string[]> {
+    const all = [...new Set(Object.values(this.stateMap))];
+    const closed = new Set([this.stateMap.done, this.stateMap.discarded]);
+
+    return Object.fromEntries(all.map((s) => [s, closed.has(s) ? [] : all.filter((t) => t !== s)]));
+  }
+}
+
+// The people and the outside world, around the fake tracker.
+export class FakeIssuesWorld {
+  constructor(private readonly fake: FakeIssues) {}
+
+  createWork(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): ExternalRef {
+    return this.fake.refOf(this.fake.create(input));
+  }
+
+  edit(ref: ExternalRef, patch: { title?: string; body?: string }): void {
+    const work = this.fake.find(ref);
+    this.fake.touch(work, () => Object.assign(work, patch));
+  }
+
+  // Someone moves it to one of the tracker's states, by hand.
+  move(ref: ExternalRef, stateName: string): void {
+    const work = this.fake.find(ref);
+    this.fake.touch(work, () => (work.stateName = stateName));
+  }
+
+  close(ref: ExternalRef, reason: 'completed' | 'not_planned' = 'completed'): void {
+    this.move(ref, this.fake.closedStateFor(reason));
+  }
+
+  assign(ref: ExternalRef, who: IdentityRef | null): void {
+    const work = this.fake.find(ref);
+    this.fake.touch(work, () => (work.assignee = who));
+  }
+
+  comment(ref: ExternalRef, body: string, author: IdentityRef): ExternalRef {
+    return this.addComment(this.fake.find(ref), body, null, author);
+  }
+
+  propose(ref: ExternalRef, by: IdentityRef | null = null): void {
+    this.fake.propose(ref, by);
+  }
+
+  comments(ref: ExternalRef): { body: string; author: IdentityRef | null }[] {
+    return this.fake.find(ref).comments.map((c) => ({ body: c.body, author: c.author }));
+  }
+
+  subtasks(ref: ExternalRef): TaskView[] {
+    return this.fake.find(ref).subtasks.map((t) => ({ ...t }));
+  }
+
+  /** @internal */ addComment(work: StoredWork, body: string, key: IdempotencyKey | null, author: IdentityRef | null): ExternalRef {
+    const id = this.fake.nextCommentId();
+    const ref: ExternalRef = { connectionId: this.fake.connectionId, kind: 'comment', id, url: `${this.fake.urlOf(work)}#comment-${id}` };
+    this.fake.touch(work, () => work.comments.push({ ref, body, key, author }));
+
+    return ref;
+  }
+}

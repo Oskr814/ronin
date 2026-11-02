@@ -111,41 +111,17 @@ El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
 - **Actor:** con qué perfil de credencial escribe (§5) y si esa cuenta distingue a ronin de una persona (`distinctActor`). Si no la distingue, toda escritura lleva la firma visible.
 - **Cuotas:** cuánto queda y cuándo se reinicia, si lo sabe ([#508](https://github.com/Oskr814/ronin/issues/508)).
 
-Borradores de los tres primeros, para que se vea la forma. Los nombres y los tipos se cierran al implementar:
+**El contrato ya está en código** (S2), en [`src/platform/integrations/contract/`](../src/platform/integrations/contract/): lo común y los errores (`common.ts`, `errors.ts`) y un archivo por rol (`issues.ts`, `code.ts`, `agent.ts`, `notify.ts`). Los roles de acceso y de pedidos quedan para cuando se construyan. Lo que se decidió al cerrar los borradores de S1:
 
-```ts
-type ExternalRef = { integration: string; id: string; url?: string };
-type Cursor = string;
-type IdempotencyKey = string;
-
-interface IssuesIntegration {
-  capabilities: { subtasks: boolean; customStates: boolean; transitions: boolean; webhooks: boolean; distinctActor: boolean };
-  changedSince(cursor: Cursor | null): Promise<{ items: ExternalWork[]; next: Cursor }>;
-  get(ref: ExternalRef): Promise<ExternalWork>;
-  reflectState(ref: ExternalRef, state: WorkState): Promise<void>; // JIRA: runs the mapped transition
-  proposals?(cursor: Cursor | null): Promise<{ items: Proposal[]; next: Cursor }>; // §12: delegate from the tracker
-  reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
-  comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
-  assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
-}
-
-interface CodeIntegration {
-  capabilities: { nativeAutoMerge: boolean; requiredChecks: boolean; webhooks: boolean; distinctActor: boolean };
-  changedSince(project: ProjectRef, cursor: Cursor | null): Promise<{ items: ExternalChange[]; next: Cursor }>;
-  getChange(ref: ExternalRef): Promise<ExternalChange>; // state, head, checks, reviews, mergeable
-  openChange(input: OpenChange, key: IdempotencyKey): Promise<ExternalRef>;
-  updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void>;
-  comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef>;
-  setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void>;
-  merge(ref: ExternalRef, as: IdentityRef): Promise<void>; // only as a person: the approval gate
-}
-
-interface AgentIntegration {
-  capabilities: { sealed: boolean; actions: boolean; plugins: boolean };
-  run(task: AgentTask, workspace: Workspace): Promise<AgentResult>; // transcript, cost, output
-  quota(): Promise<QuotaView | null>;
-}
-```
+- **La referencia lleva la conexión, no la integración:** `ExternalRef` es `{ connectionId, kind, id, url? }`, como `external_refs`. `IdentityRef` es una cuenta en esa integración (`{ id, login? }`).
+- **Errores tipados, iguales para todos los roles:** `IntegrationError` con un código (`not_found`, `conflict`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exhausted`, `unsupported`, `no_transition`, `invalid`, `transient`) y `resetAt` cuando la integración sabe cuándo vuelve. Solo `rate_limited` y `transient` se reintentan con la misma clave; lo demás se vuelve un bloqueo. `no_transition` es el «no hay camino» de JIRA.
+- **Las lecturas paginan:** `changedSince` devuelve `{ items, next, hasMore }`; con `hasMore` se lee otra vez enseguida. Releer con `next` sin cambios no trae nada, y lo que cambió vuelve una vez, como está ahora. Lo que ronin mismo escribió también vuelve: el núcleo lo reconoce por sus tablas (§5).
+- **`distinctActor` es del actor, no de las capacidades de cada rol:** toda conexión expone `actor` (`profile`, `distinctActor`, `identity`), y `distinctActor` sale del perfil: falso solo con `personal`. La firma visible la pone el núcleo, que sabe a pedido de quién va cada escritura; la integración guarda la clave de idempotencia donde pueda.
+- **Una operación opcional existe si y solo si su capacidad lo dice:** `reflectTasks` con `subtasks`, `proposals` con `proposals` (issues), `setAutoMerge` con `nativeAutoMerge` (código).
+- **`openChange` no lleva clave:** la rama es la clave natural; abrir otra vez una rama con un cambio abierto devuelve ese cambio. Una rama cuyo cambio se cerró puede abrir otro.
+- **`merge` solo a nombre de una persona:** con la cuenta propia de la integración (si es distinta de una persona) dice `forbidden`. Con `personal` la cuenta es la del dev, así que el dev puede mergear. Mergear algo ya mergeado no hace nada, y `expectedHeadSha` evita mergear un head que nadie aprobó (`conflict`). El auto-merge sigue la misma regla: `setAutoMerge(ref, persona)`.
+- **El agente:** `run(task, workspace)` corre en un `AgentWorkspace` (el worktree; no es el workspace de ronin). Una corrida que termina mal es un resultado (`failed`, `timed_out`), no un error; los errores son para no correr: `quota_exhausted` con `resetAt`, o `unsupported` si la tarea pide una capacidad (`needs`) que el agente no tiene.
+- **Avisos:** `send(to, { subject, text, actions? }, key)`. Sin la capacidad `actions`, un aviso con acciones dice `unsupported` y el núcleo pone los enlaces en el texto.
 
 El rol de código no tiene `merge` como ronin: el gate de aprobación sigue siendo de una persona (`merge` lleva su identidad), salvo el auto-merge que esa persona pidió.
 
@@ -305,6 +281,14 @@ Se revisó contra el modelo de amenazas ([`SECURITY-MODEL.md`](SECURITY-MODEL.md
 Cada rol tiene una integración falsa en memoria que cumple el contrato. Los tests del núcleo corren contra las falsas: delegar, planear, abrir PRs, recibir una review, mergear, cerrar en el tracker. Cada integración real pasa una batería de tests del contrato con respuestas grabadas de su API, y la misma batería corre contra la falsa, así las dos no se separan. Esto reemplaza el entorno de prueba de punta a punta que se descartó en #507.
 
 La prueba de que el contrato sirve es la segunda integración de un rol: sumar JIRA después de Linear tiene que ser escribir su adaptador y pasar la batería, sin tocar el núcleo. Lo que JIRA pide de distinto (transiciones, ADF, `accountId`) ya está en el contrato como capacidades; si al hacerlo hace falta cambiar el núcleo, es un defecto del contrato y se corrige ahí.
+
+**Las falsas y la batería ya existen** (S2), en [`src/platform/integrations/`](../src/platform/integrations/):
+
+- **`fakes/`:** una falsa en memoria por rol (`FakeIssues`, `FakeCode`, `FakeAgent`, `FakeNotify`), con un reloj que el test mueve (`FakeClock`), sus capacidades y su actor como opciones (un tracker sin subtareas, con las transiciones de JIRA, escribiendo con el token del dev), un `world` para hacer de las personas y del resto del mundo (crear, mover, cerrar o asignar un issue; un push; un check; aprobar o pedir cambios; mergear o cerrar a mano; acabar la cuota de un agente o guionar sus corridas) y `failures.failNext(operación, error)` para que la próxima llamada falle con un `IntegrationError`.
+- **`contract-tests/`:** la batería de cada rol (`describeIssuesContract`, `describeCodeContract`, `describeAgentContract`, `describeNotifyContract`). Habla solo con el contrato y con un *harness*: la integración, un `world` chico con lo que la batería necesita preparar o mirar (crear un trabajo, hacer un push, contar comentarios, que la próxima respuesta sea un límite de la API) y unos datos (una persona, una referencia que no existe). Cubre los cursores, las escrituras idempotentes, que las operaciones opcionales coincidan con las capacidades, los errores tipados (`not_found`, `no_transition`, `rate_limited` con `resetAt`, `quota_exhausted`, `unsupported`), el merge solo como persona y el actor.
+- **`fakes/*.test.ts`:** corren la batería contra las falsas, con varias configuraciones por rol, sin base ni Docker.
+
+**Sumar un adaptador** es implementar la interfaz de su rol y escribir su harness: un `*.test.ts` que llama a `describe…Contract('linear', makeHarness)`, donde el `world` prepara el estado reproduciendo respuestas grabadas de su API en vez de llamar a la falsa. La grabación y la reproducción de las respuestas de una API real no están todavía: llegan con el primer adaptador real, en S3.
 
 ## 11. Decisiones tomadas (26 oct)
 
