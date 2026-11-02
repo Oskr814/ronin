@@ -1,3 +1,4 @@
+import { PRIORITY } from '@platform/workers/priority.js';
 import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -15,7 +16,7 @@ import { log } from '@platform/logger.js';
 // <id>.done and the slot goes back. The folder is all the runner shares
 // with ronin: its jobs run the repo's code.
 
-export const CI_PRIORITY = -1;
+export const CI_PRIORITY = PRIORITY.ci;
 const SCAN_MS = 3000;
 // A job that never says it ended (its runner died) gives its slot back.
 const MAX_HOLD_MS = 8 * 3_600_000;
@@ -29,7 +30,11 @@ interface Want {
   job?: string;
 }
 
-const exists = (path: string) => stat(path).then(() => true, () => false);
+const exists = (path: string) =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
 
 async function forget(dir: string, id: string): Promise<void> {
   await Promise.all(['want', 'seen', 'go', 'done'].map((ext) => rm(join(dir, `${id}.${ext}`), { force: true })));
@@ -49,12 +54,21 @@ export async function holdTurn(dir: string, id: string, maxHoldMs = MAX_HOLD_MS)
     return false;
   }
   const label = `CI de ${entry.productRepo}${want.job ? `: ${want.job}` : ''}`;
-  await withActiveRepo(entry, () => withSlots('ci', concurrencyFor(), {}, async () => {
-    await go();
-    log.info(`ci: turno para ${label}`);
-    const until = Date.now() + maxHoldMs;
-    while (Date.now() < until && !(await exists(join(dir, `${id}.done`))) && (await exists(join(dir, `${id}.want`)))) await sleep(SCAN_MS);
-  }, label, CI_PRIORITY));
+  await withActiveRepo(entry, () =>
+    withSlots(
+      'ci',
+      concurrencyFor(),
+      {},
+      async () => {
+        await go();
+        log.info(`ci: turno para ${label}`);
+        const until = Date.now() + maxHoldMs;
+        while (Date.now() < until && !(await exists(join(dir, `${id}.done`))) && (await exists(join(dir, `${id}.want`)))) await sleep(SCAN_MS);
+      },
+      label,
+      CI_PRIORITY,
+    ),
+  );
   return true;
 }
 
@@ -66,7 +80,12 @@ export function watchCiTurns(dir = ciTurnsDir()): () => void {
     for (const name of names) {
       if (!name.endsWith('.want')) continue;
       const id = name.slice(0, -'.want'.length);
-      const age = Date.now() - (await stat(join(dir, name)).then((s) => s.mtimeMs, () => Date.now()));
+      const age =
+        Date.now() -
+        (await stat(join(dir, name)).then(
+          (s) => s.mtimeMs,
+          () => Date.now(),
+        ));
       if (names.includes(`${id}.done`) || age > STALE_MS) {
         await forget(dir, id);
         active.delete(id);

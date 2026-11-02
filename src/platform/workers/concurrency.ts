@@ -25,6 +25,8 @@ export interface Job {
   kind: string;
   label: string;
   run: () => Promise<void>;
+  // Its turn among the rest (workers/priority.ts): the kind's when unset.
+  priority?: number;
 }
 
 // runWithConcurrency for jobs of mixed kinds: at most `limit` at once
