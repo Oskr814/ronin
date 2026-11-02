@@ -145,18 +145,18 @@ describe('ensureWorktree — per-worktree DB_PORT', () => {
   });
 
   it("uses the active repo's own worktreeBaseRef override instead of config's, when the entry has one", async () => {
-    await git(productRepoPath, ['checkout', '-q', '-b', 'odoo-main']);
-    await writeFile(join(productRepoPath, 'ODOO_MARKER.md'), 'only on odoo-main\n');
+    await git(productRepoPath, ['checkout', '-q', '-b', 'develop']);
+    await writeFile(join(productRepoPath, 'BASE_MARKER.md'), 'only on develop\n');
     await git(productRepoPath, ['add', '.']);
-    await git(productRepoPath, ['commit', '-q', '-m', 'odoo-main only commit']);
+    await git(productRepoPath, ['commit', '-q', '-m', 'develop only commit']);
     await git(productRepoPath, ['checkout', '-q', 'main']);
 
     const dir = await withActiveRepo(
-      { productRepo: 'test/repo', productRepoPath, worktreeBaseRef: 'odoo-main' },
+      { productRepo: 'test/repo', productRepoPath, worktreeBaseRef: 'develop' },
       () => ensureWorktree('ronin/300/slice-1'),
     );
 
-    await expect(readFile(join(dir, 'ODOO_MARKER.md'), 'utf8')).resolves.toBe('only on odoo-main\n');
+    await expect(readFile(join(dir, 'BASE_MARKER.md'), 'utf8')).resolves.toBe('only on develop\n');
   });
 });
 

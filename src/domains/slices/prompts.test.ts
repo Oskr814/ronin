@@ -78,14 +78,14 @@ beforeEach(() => {
 
 describe('sliceTask — implementing with the skill (#257)', () => {
   it("builds slice 0 on the active repo's own worktreeBaseRef, and opens its PR there", async () => {
-    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/odoo-main' });
+    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/develop' });
     const task = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
 
-    expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/odoo-main' });
+    expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/develop' });
     expect(task.actions).toMatchObject({
       headRef: 'ronin/228/slice-1',
-      push: { mode: 'branch', baseRef: 'origin/odoo-main' },
-      pr: { base: 'odoo-main', draft: false },
+      push: { mode: 'branch', baseRef: 'origin/develop' },
+      pr: { base: 'develop', draft: false },
       allowed: ['git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
     });
     expect(task.actions).not.toHaveProperty('issue');
@@ -103,12 +103,12 @@ describe('sliceTask — implementing with the skill (#257)', () => {
   });
 
   it('lets fix-issue ask on its issue, closes it from the PR and asks for a status', async () => {
-    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/odoo-main' });
+    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/develop' });
     const task = await buildTask({ type: 'fix-issue', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Fix foo' });
 
     expect(task.actions).toMatchObject({
       issue: { number: 228 },
-      pr: { base: 'odoo-main', draft: false, closes: 228 },
+      pr: { base: 'develop', draft: false, closes: 228 },
       allowed: ['issue.comment', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
     });
     expect(task.prompt).toContain('gh issue view 228 --comments');

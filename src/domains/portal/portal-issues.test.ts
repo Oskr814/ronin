@@ -156,7 +156,7 @@ describe('portal issues', () => {
   it('a test that never failed goes as what was tried, not as proof of the error', () => {
     const body = portalIssueBody({
       number: 3, title: 't', app: 'backoffice', messages: [], status: 'big', verdict: { kind: 'big', reason: 'No se pudo reproducir con datos de prueba.', summary: '', at: '' },
-      bug: { steps: 's', reproductions: [{ round: 1, reproduced: false, steps: [], summary: 'Quizás viene de Odoo', messageId: 2, at: '', test: { kind: 'e2e', name: 'filtro', red: false, green: false } }] },
+      bug: { steps: 's', reproductions: [{ round: 1, reproduced: false, steps: [], summary: 'Quizás viene del ERP', messageId: 2, at: '', test: { kind: 'e2e', name: 'filtro', red: false, green: false } }] },
     } as unknown as PortalRequest, undefined, { prototype: [], attached: [] }, undefined, undefined);
     for (const part of ['**No se pudo reproducir** con datos de prueba', '**Lo que sospecha ronin:**', '**El test que se intentó** (e2e)', 'no prueba el error']) expect(body).toContain(part);
   });

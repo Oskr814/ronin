@@ -104,12 +104,12 @@ describe('commentableLines', () => {
       return cb(null, { stdout: '' });
     });
 
-    const lines = await commentableLines('head456', 'odoo-main');
+    const lines = await commentableLines('head456', 'develop');
 
     const calls = execFile.mock.calls.map((c) => c[1]);
     expect(calls).toEqual([
-      ['fetch', 'origin', 'odoo-main'],
-      ['merge-base', 'origin/odoo-main', 'head456'],
+      ['fetch', 'origin', 'develop'],
+      ['merge-base', 'origin/develop', 'head456'],
       ['diff', '-U3', 'base123', 'head456'],
     ]);
     expect(execFile.mock.calls[0][2]).toMatchObject({ cwd: '/tmp/repo' });

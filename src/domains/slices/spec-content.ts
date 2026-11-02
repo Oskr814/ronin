@@ -6,7 +6,7 @@ import { host } from '@platform/host/host.js';
 // A repos.json entry's own worktreeBaseRef wins over the global default —
 // same override pattern as claudeConfigDir (see repo-context.ts). Needed
 // because not every product repo's default/active branch is named "main"
-// (e.g. a repo migrated to "odoo-main" while "main" stays around, stale).
+// (e.g. a repo migrated to "develop" while "main" stays around, stale).
 function baseRef(): string {
   return activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
 }

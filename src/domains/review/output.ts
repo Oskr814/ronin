@@ -3,7 +3,7 @@ import type { CommentKind } from '@platform/github/github.js';
 // Contract between the external-review agent and the supervisor: the agent
 // writes one JSON object of this shape, the supervisor validates it here and
 // is the only one that publishes anything — see
-// docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md §4.
+// docs/DESIGN.md §4.1.
 // Everything in it derives from untrusted PR content, so validation is
 // defensive: one bad finding is dropped (with a reason for the log) and never
 // takes the rest of the review down with it.

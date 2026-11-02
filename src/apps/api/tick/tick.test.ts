@@ -498,12 +498,12 @@ describe('processSlicePr — bottom-of-stack PR (unchanged behavior)', () => {
       productRepo: 'contoso/contoso',
       productRepoPath: '/tmp/repo',
       worktreeBasePath: '/tmp/worktrees',
-      worktreeBaseRef: 'origin/odoo-main',
+      worktreeBaseRef: 'origin/develop',
     });
     const bottomPr = pr({
       number: 229,
       sliceIndex: 0,
-      baseRefName: 'odoo-main',
+      baseRefName: 'develop',
       headRefName: 'ronin/228/slice-1',
       checksPassing: true,
       checksPending: false,
@@ -1172,12 +1172,12 @@ describe('renderTrackingIssueBody', () => {
       productRepo: 'northwind/shoppingcart',
       productRepoPath: '/tmp/repo',
       worktreeBasePath: '/tmp/worktrees',
-      worktreeBaseRef: 'origin/odoo-main',
+      worktreeBaseRef: 'origin/develop',
     });
 
     const body = await renderTrackingIssueBody(['docs/ronin/specs/foo.md']);
 
-    expect(body).toContain('https://github.com/northwind/shoppingcart/blob/odoo-main/docs/ronin/specs/foo.md');
+    expect(body).toContain('https://github.com/northwind/shoppingcart/blob/develop/docs/ronin/specs/foo.md');
   });
 });
 

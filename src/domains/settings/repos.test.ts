@@ -32,14 +32,14 @@ beforeEach(() => {
 
 describe('editRepo', () => {
   it('writes the change into repos.json, keeps what it doesn\'t touch, a copy of the previous one, and the Registro', async () => {
-    await edit({ baseRef: 'origin/odoo-main' });
+    await edit({ baseRef: 'origin/develop' });
     await edit({ portalName: 'Northwind HN' });
     const sc = file()[0];
-    expect(sc).toMatchObject({ worktreeBaseRef: 'origin/odoo-main', extra: 'se queda', claudeConfigDir: '/c', portal: { name: 'Northwind HN' } });
+    expect(sc).toMatchObject({ worktreeBaseRef: 'origin/develop', extra: 'se queda', claudeConfigDir: '/c', portal: { name: 'Northwind HN' } });
     expect(readdirSync(join(config.settings.dataDir, 'repos-json'))).toHaveLength(2);
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
       `Repos · ${SC} · nombre en el portal: Northwind → Northwind HN`,
-      `Repos · ${SC} · rama base: la de .env (origin/main) → origin/odoo-main`,
+      `Repos · ${SC} · rama base: la de .env (origin/main) → origin/develop`,
     ]);
   });
 

@@ -51,8 +51,8 @@ describe('withActiveRepo', () => {
   });
 
   it('carries worktreeBaseRef through when the entry has one', async () => {
-    await withActiveRepo({ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/odoo-main' }, async () => {
-      expect(activeRepo().worktreeBaseRef).toBe('origin/odoo-main');
+    await withActiveRepo({ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/develop' }, async () => {
+      expect(activeRepo().worktreeBaseRef).toBe('origin/develop');
     });
   });
 

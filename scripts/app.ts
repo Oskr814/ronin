@@ -2,7 +2,7 @@
 // a detached worktree of the repo's base branch — the same way exploration
 // runs it. See docs/DESIGN.md §11.2.
 //
-//   pnpm app up    --repo northwind/shoppingcart --app backoffice [--ref origin/odoo-main]
+//   pnpm app up    --repo northwind/shoppingcart --app backoffice [--ref origin/develop]
 //   pnpm app smoke --repo northwind/shoppingcart --app backoffice [--ref …] [--keep]
 //   pnpm app down  --repo northwind/shoppingcart --app backoffice
 //

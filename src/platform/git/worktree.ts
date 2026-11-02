@@ -240,7 +240,7 @@ export async function removeExternalReviewWorktree(prNumber: number): Promise<vo
 // store even after an amend or a force-push leaves it unreachable. A ref
 // under refs/ronin/reviewed/ keeps it from `git gc`; normally the object is
 // still there anyway, the pin is insurance. See
-// docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md.
+// docs/DESIGN.md §4.1.
 const REVIEWED_PIN_PREFIX = 'refs/ronin/reviewed/';
 
 function productGit(args: string[]) {

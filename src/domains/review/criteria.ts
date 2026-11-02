@@ -6,7 +6,7 @@ import { join } from 'node:path';
 // review worktree is the head of an untrusted PR, and a PR must not be able to
 // rewrite the criteria it is reviewed against. Read on every run (same pattern
 // as templates/tracking-issue.md in tick.ts), so tuning it needs no rebuild —
-// see docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md.
+// see docs/DESIGN.md §4.1.
 export const REVIEW_CRITERIA_PATH = 'prompts/external-review-criteria.md';
 // One file per specialized review worker: its dimension's checklist, how to
 // walk the diff and real examples. Passed to `claude -p --agents`, so each

@@ -7,9 +7,8 @@ import { fetchPrHead } from '@platform/git/worktree.js';
 
 
 // Which lines of the PR a review comment can be anchored to, and where each
-// finding ends up (inline vs. the review summary). Stage 2 of
-// docs/superpowers/specs/2026-10-10-exhaustive-external-review-design.md adds
-// the content-based changed/reviewed classification to this same module.
+// finding ends up (inline vs. the review summary), and which lines changed
+// since the last review, by content — see docs/DESIGN.md §4.1.
 
 export type CommentableLines = Map<string, Set<number>>;
 

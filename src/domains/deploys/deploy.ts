@@ -89,7 +89,7 @@ export interface Plan {
   fingerprint: string;
 }
 
-// The branch ronin works from (worktreeBaseRef, "origin/odoo-main").
+// The branch ronin works from (worktreeBaseRef, "origin/develop").
 export const deployBranch = () => (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
 
 // What git allows in a tag, minus what would read badly in a URL or a shell.

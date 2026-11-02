@@ -42,7 +42,7 @@ const CTX = {
 const issue = (id: string, title: string, extra = {}) => ({ id, title, body: `## Qué\n${title}`, why: '', cites: [1], ...extra });
 
 async function meeting() {
-  const m = await createMeeting({ repo: SC, by: 'Oskr814', title: 'Seguimiento', at: '2026-10-16T21:00:00.000Z', notes: extractPasted('Devoluciones de mayoristas, con nota de crédito en Odoo, y un reporte para bodega.') });
+  const m = await createMeeting({ repo: SC, by: 'Oskr814', title: 'Seguimiento', at: '2026-10-16T21:00:00.000Z', notes: extractPasted('Devoluciones de mayoristas, con nota de crédito en el ERP, y un reporte para bodega.') });
   await updateMeeting(m.number, (x) => {
     x.status = 'review';
     x.proposals = {
