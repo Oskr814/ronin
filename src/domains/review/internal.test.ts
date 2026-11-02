@@ -36,19 +36,43 @@ const reviewPr = vi.fn();
 vi.mock('./publish.js', () => ({ reviewPr: (...args: unknown[]) => reviewPr(...args) }));
 vi.mock('./prompts.js', () => ({ reviewTask: (task: unknown) => task }));
 
+const gate = vi.hoisted(() => ({ wait: null as unknown, posted: [] as unknown[][] }));
+vi.mock('@platform/quotas/gate.js', async () => {
+  const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+  return {
+    quotaWait: async () => gate.wait,
+    isQuotaWait: (error: unknown) => error instanceof ClaudeUsageLimitError,
+    postQuotaWait: async (...args: unknown[]) => {
+      gate.posted.push(args);
+    },
+  };
+});
+
 const { internalReviewDue, runInternalReview } = await import('./internal.js');
+const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
 
 const pr = { number: 40, headRefName: 'ronin/7/slice-1', headRefOid: 'head1', baseRefName: 'main' } as PullRequestStatus;
 
 function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
   return {
-    path: 'src/a.ts', line: 3, type: 'bug', severity: 'important', category: 'Lógica', title: 'Algo falla',
-    impact: 'Falla.', evidence: [], verification: { status: 'reasoned' }, affectedCode: 'x', ...overrides,
+    path: 'src/a.ts',
+    line: 3,
+    type: 'bug',
+    severity: 'important',
+    category: 'Lógica',
+    title: 'Algo falla',
+    impact: 'Falla.',
+    evidence: [],
+    verification: { status: 'reasoned' },
+    affectedCode: 'x',
+    ...overrides,
   };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  gate.wait = null;
+  gate.posted = [];
   reviews = { reviewed: {}, failed: {}, seeded: true };
   reviewPr.mockResolvedValue({ findings: [], scope: { mode: 'full' }, agentMs: 1 });
   getPullRequestStatus.mockResolvedValue({ headRefOid: 'head2' });
@@ -69,7 +93,10 @@ describe('internalReviewDue', () => {
 
   it('the first time, counts the PRs already open as reviewed on their head', async () => {
     reviews = { reviewed: {}, failed: {}, seeded: false };
-    listAllOpenRoninPrs.mockResolvedValue([{ number: 40, headRefOid: 'head1' }, { number: 41, headRefOid: 'h41' }]);
+    listAllOpenRoninPrs.mockResolvedValue([
+      { number: 40, headRefOid: 'head1' },
+      { number: 41, headRefOid: 'h41' },
+    ]);
 
     expect(await internalReviewDue(pr)).toBe(false);
     expect(await internalReviewDue({ number: 41, headRefOid: 'h41b' })).toBe(true);
@@ -78,10 +105,12 @@ describe('internalReviewDue', () => {
 });
 
 describe('runInternalReview', () => {
-  it('reviews the head as ronin\'s own, publishing nothing, and records it when there is nothing to attend', async () => {
+  it("reviews the head as ronin's own, publishing nothing, and records it when there is nothing to attend", async () => {
     await runInternalReview(7, pr);
 
-    expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 40, headSha: 'head1', own: true, threadHistory: [], mentions: [], canExecute: true }));
+    expect(reviewPr).toHaveBeenCalledWith(
+      expect.objectContaining({ prNumber: 40, headSha: 'head1', own: true, threadHistory: [], mentions: [], canExecute: true }),
+    );
     expect(reviewPr.mock.calls[0][0]).not.toHaveProperty('previousSha');
     expect(runAgentTask).not.toHaveBeenCalled();
     expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head1' });
@@ -130,5 +159,31 @@ describe('runInternalReview', () => {
 
     expect(setInternalReview).toHaveBeenCalledWith(40, { failed: 'head1' });
     expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', expect.stringContaining('no corrió'), { sha: 'head1', context: 'ronin/review-interna' });
+  });
+});
+
+// #508: without quota it isn't a failure: the head stays due, and its
+// status says until when.
+describe('runInternalReview without Claude quota', () => {
+  it("doesn't start, marks nothing, and leaves a pending status with the reset", async () => {
+    gate.wait = new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+
+    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+
+    expect(reviewPr).not.toHaveBeenCalled();
+    expect(setInternalReview).not.toHaveBeenCalled();
+    expect(setReviewStatus).not.toHaveBeenCalled();
+    expect(gate.posted).toEqual([[40, gate.wait, { sha: 'head1', context: 'ronin/review-interna' }]]);
+    expect(await internalReviewDue(pr)).toBe(true);
+  });
+
+  it('cut by the limit, stays due instead of failed, with no green "no corrió"', async () => {
+    reviewPr.mockRejectedValueOnce(new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
+
+    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+
+    expect(setInternalReview).not.toHaveBeenCalled();
+    expect(setReviewStatus).not.toHaveBeenCalledWith(40, 'success', expect.anything(), expect.anything());
+    expect(gate.posted).toHaveLength(1);
   });
 });

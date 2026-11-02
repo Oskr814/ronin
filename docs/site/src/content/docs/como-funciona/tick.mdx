@@ -43,13 +43,21 @@ Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handl
 
 ## Cuota de Claude
 
-Si una corrida se corta por el límite de uso de la cuenta, no es un bloqueo: la tarea queda como estaba y la retoma un tick posterior, cuando vuelve la cuota. El tablero muestra el uso de cada cuenta abajo.
+Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la cuenta de Claude del repo tiene cuota. Si no la tiene:
+
+- **No arranca** y **no gasta un intento**: la tarea espera hasta que se reinicie la ventana que se agotó.
+- **Se ve hasta cuándo:** en la barra de estado, en la columna de contexto de cada ítem del repo («Espera cuota de Claude») y en los checks de ronin del PR, que quedan pendientes con «Espera cuota de Claude: se retoma …», nunca en rojo.
+- **La review interna** queda pendiente y corre cuando vuelve la cuota; el auto-merge la espera.
+- **Un pedido del portal** queda donde estaba, y la persona lee cuándo se retoma, sin tener que escribir de nuevo.
+- **La exploración nocturna** no arranca y no gasta la noche.
+
+Si la cuota se acaba a mitad de una corrida, pasa lo mismo. Si un spec quedó sin slices porque la cuota cortó su plan, ronin vuelve a correr el plan.
 
 ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agotada o sin datos) y cuándo vuelve:
 
 - **Cada cuenta de Claude**, con lo que dice cada corrida. Si se agota, vuelve cuando se reinicia la ventana que se llenó: la de 5 horas o la semanal. Solo cuenta lo que dice Claude Code: si el agente escribe sobre un «usage limit» y la corrida falla por otra cosa, no es falta de cuota. Si nada dice cuándo vuelve, ronin prueba de nuevo en una hora.
-- **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento: se reintenta en un tick posterior, como cualquier error pasajero de GitHub.
-- **Los minutos de Actions** de cada repo: cuando GitHub no corre un job por falta de minutos, el repo queda sin minutos hasta el 1 del mes siguiente.
+- **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento. Sin llamadas, el tick no recorre el repo hasta que se reinicia.
+- **Los minutos de Actions** de cada repo: cuando GitHub no corre un job por falta de minutos, el repo queda sin minutos hasta el 1 del mes siguiente. No frenan a los agentes: el CI sigue en el [runner de ronin](/ronin/operar/runner-ci/).
 
 Un repo con [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api) no espera: ronin termina en el momento la corrida cortada con la API key del repo, en un modelo más barato y hasta su tope de gasto. En el historial, esa corrida aparece aparte, marcada «por API».
 

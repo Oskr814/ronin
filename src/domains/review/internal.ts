@@ -5,6 +5,7 @@ import { getInternalReviews, seedInternalReviews, setInternalReview } from '@pla
 import { log } from '@platform/logger.js';
 import { reviewTask } from './prompts.js';
 import { reviewPr } from './publish.js';
+import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 
 // The internal review of ronin's own PRs (#194): all of their code is
 // written by AI, so before a person reviews one, the same review that ronin
@@ -40,8 +41,18 @@ async function previousReviewed(prNumber: number): Promise<string | undefined> {
   return (await isCommitAvailable(sha)) ? sha : undefined;
 }
 
+// Without quota it doesn't start, and cut by the quota it isn't a failure
+// (#508): the commit stays unreviewed, its status says until when, it runs
+// once the quota is back, and auto-merge waits for it. Either way it throws
+// the ClaudeUsageLimitError.
 export async function runInternalReview(issueNumber: number, pr: PullRequestStatus): Promise<void> {
   const head = pr.headRefOid;
+  const waiting = await quotaWait();
+  if (waiting) {
+    await postQuotaWait(pr.number, waiting, { sha: head, context: STATUS_CONTEXT });
+    throw waiting;
+  }
+
   await setReviewStatus(pr.number, 'pending', 'ronin está revisando su propio código…', { sha: head, context: STATUS_CONTEXT });
   try {
     const previousSha = await previousReviewed(pr.number);
@@ -76,14 +87,23 @@ export async function runInternalReview(issueNumber: number, pr: PullRequestStat
     // incremental against it; a failure here only costs that.
     await pinReviewedSha(pr.number, ended).catch((error) => log.error(`review interna PR #${pr.number}: no se pudo fijar el SHA revisado`, error));
     await setInternalReview(pr.number, { reviewed: ended });
-    const summary = toAttend.length === 0 ? 'Sin hallazgos para atender' : `${toAttend.length} ${toAttend.length === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;
+    const summary =
+      toAttend.length === 0 ? 'Sin hallazgos para atender' : `${toAttend.length} ${toAttend.length === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;
     await setReviewStatus(pr.number, 'success', summary, { sha: ended, context: STATUS_CONTEXT });
   } catch (error) {
+    if (isQuotaWait(error)) {
+      await postQuotaWait(pr.number, error, { sha: head, context: STATUS_CONTEXT });
+      throw error;
+    }
+
     // Not a failure of the code (#491): the commit isn't marked failed and
     // auto-merge doesn't wait for it. The tablero says it didn't run and
     // offers asking for it again.
     await setInternalReview(pr.number, { failed: head });
-    await setReviewStatus(pr.number, 'success', 'La review interna no corrió: se puede pedir de nuevo desde el tablero', { sha: head, context: STATUS_CONTEXT });
+    await setReviewStatus(pr.number, 'success', 'La review interna no corrió: se puede pedir de nuevo desde el tablero', {
+      sha: head,
+      context: STATUS_CONTEXT,
+    });
     throw error;
   }
 }

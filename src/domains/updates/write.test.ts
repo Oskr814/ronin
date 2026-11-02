@@ -17,18 +17,55 @@ vi.mock('./announce.js', () => ({ announceUpdate: (...args: unknown[]) => announ
 const recordFoundReleases = vi.fn(async (..._args: unknown[]) => 0);
 vi.mock('../deploys/deploy.js', () => ({ recordFoundReleases: (...args: unknown[]) => recordFoundReleases(...args) }));
 
+const gate = vi.hoisted(() => ({ wait: null as unknown }));
+vi.mock('@platform/quotas/gate.js', async () => {
+  const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+  return { quotaWait: async () => gate.wait, isQuotaWait: (e: unknown) => e instanceof ClaudeUsageLimitError, logQuotaWait: () => {} };
+});
+
 const { parseUpdate, updatesToWrite, writeUpdate } = await import('./write.js');
+const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
 const { getUpdate, saveUpdate, updateMediaDir } = await import('./store.js');
 const { addDeploy } = await import('../deploys/store.js');
 import type { DeployRecord } from '../deploys/store.js';
 
-const entry: RepoEntry = { productRepo: 'acme/app', productRepoPath: '/nope', deploy: {}, portal: { name: 'Acme', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda', description: 'La tienda' } } } };
-const record = (over: Partial<DeployRecord> = {}): DeployRecord => ({ repo: 'acme/app', tag: 'v1.0.1', prerelease: false, mode: 'all', base: 'v1.0.0', sha: 'abc', url: '', changes: [{ pr: 3, subject: 'feat: filtros (#3)' }, { pr: 4, subject: 'chore: deps (#4)' }], pedidos: [], by: 'persona', at: new Date().toISOString(), state: 'running', ...over });
+const entry: RepoEntry = {
+  productRepo: 'acme/app',
+  productRepoPath: '/nope',
+  deploy: {},
+  portal: { name: 'Acme', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda', description: 'La tienda' } } },
+};
+const record = (over: Partial<DeployRecord> = {}): DeployRecord => ({
+  repo: 'acme/app',
+  tag: 'v1.0.1',
+  prerelease: false,
+  mode: 'all',
+  base: 'v1.0.0',
+  sha: 'abc',
+  url: '',
+  changes: [
+    { pr: 3, subject: 'feat: filtros (#3)' },
+    { pr: 4, subject: 'chore: deps (#4)' },
+  ],
+  pedidos: [],
+  by: 'persona',
+  at: new Date().toISOString(),
+  state: 'running',
+  ...over,
+});
 const inRepo = <T>(fn: () => Promise<T>) => withActiveRepo(entry, fn);
 const OUTPUT = {
-  titulo: 'Filtrar los pedidos por cliente', descripcion: 'En Pedidos, un filtro nuevo por cliente.',
+  titulo: 'Filtrar los pedidos por cliente',
+  descripcion: 'En Pedidos, un filtro nuevo por cliente.',
   items: [
-    { app: 'backoffice', pr: 3, seccion: 'nuevo', titulo: 'Filtrar por cliente', texto: 'En Pedidos, arriba.', imagenes: ['https://github.com/user-attachments/assets/abc-1', 'https://evil.example/x.png'] },
+    {
+      app: 'backoffice',
+      pr: 3,
+      seccion: 'nuevo',
+      titulo: 'Filtrar por cliente',
+      texto: 'En Pedidos, arriba.',
+      imagenes: ['https://github.com/user-attachments/assets/abc-1', 'https://evil.example/x.png'],
+    },
     { app: 'otra', pr: 3, seccion: 'nuevo', titulo: 'x', texto: 'y' },
     { app: 'tienda', pr: 99, seccion: 'raro', titulo: 'Un PR que no está', texto: 'Sin PR.' },
     { app: 'tienda', titulo: 'sin texto' },
@@ -37,6 +74,7 @@ const OUTPUT = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  gate.wait = null;
   await rm(config.portal.dataDir, { recursive: true, force: true });
   await rm(config.deploys.dataDir, { recursive: true, force: true });
 });
@@ -44,9 +82,17 @@ beforeEach(async () => {
 describe('a release’s entry in Novedades (#462)', () => {
   it('keeps only what has a usable shape: apps of the portal, PRs of the release, the old changelog’s sections', () => {
     expect(parseUpdate(JSON.stringify(OUTPUT), ['backoffice', 'tienda'], [3, 4])).toEqual({
-      title: 'Filtrar los pedidos por cliente', description: 'En Pedidos, un filtro nuevo por cliente.',
+      title: 'Filtrar los pedidos por cliente',
+      description: 'En Pedidos, un filtro nuevo por cliente.',
       items: [
-        { title: 'Filtrar por cliente', text: 'En Pedidos, arriba.', app: 'backoffice', pr: 3, section: 'nuevo', imageUrls: ['https://github.com/user-attachments/assets/abc-1', 'https://evil.example/x.png'] },
+        {
+          title: 'Filtrar por cliente',
+          text: 'En Pedidos, arriba.',
+          app: 'backoffice',
+          pr: 3,
+          section: 'nuevo',
+          imageUrls: ['https://github.com/user-attachments/assets/abc-1', 'https://evil.example/x.png'],
+        },
         { title: 'Un PR que no está', text: 'Sin PR.', app: 'tienda', pr: null, section: 'nuevo', imageUrls: [] },
       ],
     });
@@ -65,12 +111,19 @@ describe('a release’s entry in Novedades (#462)', () => {
       await writeFile(task.outputPath, JSON.stringify(OUTPUT));
       return '';
     });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(Buffer.from('png'), { status: 200, headers: { 'content-type': 'image/png' } })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(Buffer.from('png'), { status: 200, headers: { 'content-type': 'image/png' } })),
+    );
     await addDeploy(record());
     await inRepo(() => writeUpdate(record()));
     vi.unstubAllGlobals();
     expect(await getUpdate('acme/app', 'v1.0.1')).toMatchObject({
-      state: 'ready', attempts: 1, title: 'Filtrar los pedidos por cliente', description: 'En Pedidos, un filtro nuevo por cliente.', prIssues: { 3: [40] },
+      state: 'ready',
+      attempts: 1,
+      title: 'Filtrar los pedidos por cliente',
+      description: 'En Pedidos, un filtro nuevo por cliente.',
+      prIssues: { 3: [40] },
       // Only the image from GitHub, saved by its item and place.
       items: [expect.objectContaining({ pr: 3, images: ['1-1.png'] }), expect.objectContaining({ pr: null })],
     });
@@ -100,5 +153,26 @@ describe('a release’s entry in Novedades (#462)', () => {
     expect((await inRepo(() => updatesToWrite())).map((r) => r.tag)).toEqual(['v1.0.1']);
     expect(recordFoundReleases).toHaveBeenCalled();
     expect(await withActiveRepo({ ...entry, portal: undefined }, () => updatesToWrite())).toEqual([]);
+  });
+});
+
+// #508: without quota no entry spends a try, and nobody is told.
+describe('a release’s entry without Claude quota', () => {
+  it('is not claimed while the quota is out', async () => {
+    await addDeploy(record());
+    gate.wait = new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+
+    expect(await inRepo(() => updatesToWrite())).toEqual([]);
+  });
+
+  it('cut by the limit, gives the try back and tells no one', async () => {
+    runAgentTask.mockRejectedValue(new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
+    await addDeploy(record());
+
+    await inRepo(() => writeUpdate(record()));
+
+    expect(await getUpdate('acme/app', 'v1.0.1')).toMatchObject({ state: 'failed', attempts: 0 });
+    expect(notifyBlocker).not.toHaveBeenCalled();
+    expect((await inRepo(() => updatesToWrite())).map((r) => r.tag)).toEqual(['v1.0.1']);
   });
 });

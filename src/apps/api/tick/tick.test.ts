@@ -36,17 +36,28 @@ vi.mock('@platform/config/config.js', () => ({
 
 // What a scoped run did, in order (runScoped).
 const order = vi.hoisted(() => [] as string[]);
-vi.mock('@domains/ci/quota.js', () => ({ followCiQuota: async () => { order.push('ci-quota'); } }));
+vi.mock('@domains/ci/quota.js', () => ({
+  followCiQuota: async () => {
+    order.push('ci-quota');
+  },
+}));
 
 vi.mock('@platform/locks/locks.js', () => ({
   issueResource: (n: number) => `issue-${n}`,
   prResource: (n: number) => `pr-${n}`,
   tryLockResource: async () => true,
   unlockResource: async () => {},
-  withResourceLock: async (_r: string, _m: string, fn: () => Promise<void>) => { await fn(); return true; },
+  withResourceLock: async (_r: string, _m: string, fn: () => Promise<void>) => {
+    await fn();
+    return true;
+  },
   withSlots: (_k: string, _l: number, _c: unknown, fn: () => Promise<unknown>) => fn(),
-  pinResources: async (resources: string[]) => { order.push(`pin ${resources.join(',')}`); },
-  unpinResources: async () => { order.push('unpin'); },
+  pinResources: async (resources: string[]) => {
+    order.push(`pin ${resources.join(',')}`);
+  },
+  unpinResources: async () => {
+    order.push('unpin');
+  },
 }));
 
 const activeRepo = vi.fn();
@@ -95,7 +106,11 @@ const isTransientGhError = vi.fn();
 const getFailedChecks = vi.fn();
 const decrementAttemptCount = vi.fn();
 const listTrackingIssues = vi.fn();
+const listAssignedSpecPrs = vi.fn(async (): Promise<unknown[]> => []);
+const setPrState = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
+  listAssignedSpecPrs: (...args: unknown[]) => listAssignedSpecPrs(...(args as [])),
+  setPrState: (...args: unknown[]) => setPrState(...args),
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
   attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
   resetAttemptCount: (...args: unknown[]) => resetAttemptCount(...args),
@@ -173,6 +188,21 @@ vi.mock('@platform/agents/agent-task.js', () => ({
   runAgentTask: (...args: unknown[]) => runAgentTask(...args),
 }));
 
+// The quota gate (#508): open unless a test closes it.
+const gate = vi.hoisted(() => ({ wait: null as unknown, github: null as unknown, posted: [] as unknown[][] }));
+vi.mock('@platform/quotas/gate.js', async () => {
+  const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+  return {
+    quotaWait: async () => gate.wait,
+    githubWait: async () => gate.github,
+    isQuotaWait: (error: unknown) => error instanceof ClaudeUsageLimitError,
+    logQuotaWait: () => {},
+    postQuotaWait: async (...args: unknown[]) => {
+      gate.posted.push(args);
+    },
+  };
+});
+
 const notifyBlocker = vi.fn();
 vi.mock('@platform/notify/notifier.js', () => ({
   notifyBlocker: (...args: unknown[]) => notifyBlocker(...args),
@@ -188,8 +218,27 @@ vi.mock('@domains/commands/spike.js', () => ({
   findIssuesNeedingSpike: (...args: unknown[]) => findIssuesNeedingSpike(...args),
 }));
 
-
-const { runScoped, runIssueStep, idleCommandJobs, specRevisionJobs, processSlicePr, processIssue, finishClosedIssues, adoptSpecOrigin, agentTaskFor, needsMoreInfo, discoverAssignedIssues, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews, processSpikeCandidate, renderTrackingIssueBody, cycleFirst } = await import('./tick.js');
+const {
+  discoverAssignedSpecs,
+  specPathsOf,
+  runScoped,
+  runIssueStep,
+  idleCommandJobs,
+  specRevisionJobs,
+  processSlicePr,
+  processIssue,
+  finishClosedIssues,
+  adoptSpecOrigin,
+  agentTaskFor,
+  needsMoreInfo,
+  discoverAssignedIssues,
+  processExternalReviewCandidate,
+  processTrustedFixCandidate,
+  runExternalReviews,
+  processSpikeCandidate,
+  renderTrackingIssueBody,
+  cycleFirst,
+} = await import('./tick.js');
 const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
@@ -218,6 +267,9 @@ function pr(overrides: Partial<StackedPr> = {}): StackedPr {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  gate.wait = null;
+  gate.github = null;
+  gate.posted = [];
   recordSlicePr.mockResolvedValue(undefined);
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
@@ -335,11 +387,7 @@ describe('processSlicePr — command cheat sheet', () => {
   it('keeps processing the slice when the body edit fails', async () => {
     setPullRequestBody.mockRejectedValue(new Error('gh exploded'));
 
-    const stillInProgress = await processSlicePr(
-      issue(),
-      pr({ body: 'Slice description', checksPending: true, reviewDecision: 'CHANGES_REQUESTED' }),
-      false,
-    );
+    const stillInProgress = await processSlicePr(issue(), pr({ body: 'Slice description', checksPending: true, reviewDecision: 'CHANGES_REQUESTED' }), false);
 
     expect(stillInProgress).toBe(true);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-review', issueNumber: 228, prNumber: 230 }));
@@ -359,11 +407,7 @@ describe('processSlicePr — non-bottom stacked PR', () => {
 
 describe('processSlicePr — non-bottom stacked PR (regression)', () => {
   it('still runs fix-review when changes are requested, regardless of checks', async () => {
-    const stillInProgress = await processSlicePr(
-      issue(),
-      pr({ checksPending: true, reviewDecision: 'CHANGES_REQUESTED' }),
-      false,
-    );
+    const stillInProgress = await processSlicePr(issue(), pr({ checksPending: true, reviewDecision: 'CHANGES_REQUESTED' }), false);
 
     expect(stillInProgress).toBe(true);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-review', issueNumber: 228, prNumber: 230 }));
@@ -395,7 +439,15 @@ describe('processSlicePr — bottom-of-stack PR (unchanged behavior)', () => {
     internalReviewDue.mockResolvedValue(true);
     for (const reviewDecision of ['', 'APPROVED'] as const) {
       runInternalReview.mockClear();
-      const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: true, checksPending: false, reviewDecision });
+      const bottomPr = pr({
+        number: 229,
+        sliceIndex: 0,
+        baseRefName: 'main',
+        headRefName: 'ronin/228/slice-1',
+        checksPassing: true,
+        checksPending: false,
+        reviewDecision,
+      });
 
       expect(await processSlicePr(issue(), bottomPr, true)).toBe(true);
       expect(runInternalReview).toHaveBeenCalledWith(228, bottomPr);
@@ -407,7 +459,15 @@ describe('processSlicePr — bottom-of-stack PR (unchanged behavior)', () => {
   // review merges right after it, not on the next tick.
   it('sweeps auto-merge once the internal review ends, and not when it fails', async () => {
     internalReviewDue.mockResolvedValue(true);
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: true, checksPending: false, reviewDecision: 'APPROVED' });
+    const bottomPr = pr({
+      number: 229,
+      sliceIndex: 0,
+      baseRefName: 'main',
+      headRefName: 'ronin/228/slice-1',
+      checksPassing: true,
+      checksPending: false,
+      reviewDecision: 'APPROVED',
+    });
     sweepAutoMerge.mockClear();
     await processSlicePr(issue(), bottomPr, true);
     expect(sweepAutoMerge).toHaveBeenCalledTimes(1);
@@ -420,7 +480,11 @@ describe('processSlicePr — bottom-of-stack PR (unchanged behavior)', () => {
 
   it('does not run the internal review while CI is running or failing', async () => {
     internalReviewDue.mockResolvedValue(true);
-    await processSlicePr(issue(), pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: true }), true);
+    await processSlicePr(
+      issue(),
+      pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: true }),
+      true,
+    );
     expect(runInternalReview).not.toHaveBeenCalled();
     internalReviewDue.mockResolvedValue(false);
   });
@@ -674,10 +738,14 @@ describe('processSlicePr — mentions found on an already-mergeable bottom PR (r
 
     const stillInProgress = await processSlicePr(issue(), bottomPr, true);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'review-request', issueNumber: 228, prNumber: 229,
-      mentions: [{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0 }],
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'review-request',
+        issueNumber: 228,
+        prNumber: 229,
+        mentions: [{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0 }],
+      }),
+    );
     expect(stillInProgress).toBe(true);
     expect(getPullRequestStatus).toHaveBeenCalledWith(229);
   });
@@ -702,7 +770,6 @@ describe('processSlicePr — mentions found on an already-mergeable bottom PR (r
 
     expect(setReviewStatus).toHaveBeenCalledWith(229, 'error', expect.any(String));
   });
-
 });
 
 describe('processSlicePr — /fix-comments command', () => {
@@ -733,10 +800,15 @@ describe('processSlicePr — /fix-comments command', () => {
     await processSlicePr(issue(), bottomPr, true);
 
     expect(listExternalOpenReviewThreads).toHaveBeenCalledWith(229, 'ronin');
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments', issueNumber: 228, prNumber: 229,
-      trigger: [commandComment], openThreads: [{ id: 'T1', body: 'finding from Copilot' }],
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-comments',
+        issueNumber: 228,
+        prNumber: 229,
+        trigger: [commandComment],
+        openThreads: [{ id: 'T1', body: 'finding from Copilot' }],
+      }),
+    );
     expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
   });
 
@@ -762,10 +834,15 @@ describe('processSlicePr — /fix-comments command', () => {
 
     await processSlicePr(issue(), bottomPr, true);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments', issueNumber: 228, prNumber: 229,
-      trigger: [commandComment], openThreads: [],
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-comments',
+        issueNumber: 228,
+        prNumber: 229,
+        trigger: [commandComment],
+        openThreads: [],
+      }),
+    );
     expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request' }));
     expect(addReaction).toHaveBeenCalledWith(5, 'review', 'eyes');
   });
@@ -780,12 +857,23 @@ describe('processSlicePr — /fix-comments command', () => {
 
     await processSlicePr(issue(), bottomPr, true);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'review-request', issueNumber: 228, prNumber: 229, mentions: [plainMention],
-    }));
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments', issueNumber: 228, prNumber: 229, trigger: [commandComment], openThreads: [],
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'review-request',
+        issueNumber: 228,
+        prNumber: 229,
+        mentions: [plainMention],
+      }),
+    );
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-comments',
+        issueNumber: 228,
+        prNumber: 229,
+        trigger: [commandComment],
+        openThreads: [],
+      }),
+    );
     expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
     expect(addReaction).toHaveBeenCalledWith(2, 'issue', 'eyes');
   });
@@ -878,15 +966,25 @@ describe('finishClosedIssues — closed issues still labeled in-progress', () =>
 
 describe('agentTaskFor', () => {
   it('routes to implement-slice for a spec tracking issue without the direct-issue label', () => {
-    expect(agentTaskFor(issue({ labels: [] }), 2, 'Tabla de citas')).toEqual(expect.objectContaining({
-      type: 'implement-slice', issueNumber: 228, sliceIndex: 2, sliceTitle: 'Tabla de citas',
-    }));
+    expect(agentTaskFor(issue({ labels: [] }), 2, 'Tabla de citas')).toEqual(
+      expect.objectContaining({
+        type: 'implement-slice',
+        issueNumber: 228,
+        sliceIndex: 2,
+        sliceTitle: 'Tabla de citas',
+      }),
+    );
   });
 
   it('routes to fix-issue for an issue labeled ronin:issue-fix', () => {
-    expect(agentTaskFor(issue({ labels: ['ronin:issue-fix'] }), 0, 'Fix — Login redirects to 404')).toEqual(expect.objectContaining({
-      type: 'fix-issue', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Fix — Login redirects to 404',
-    }));
+    expect(agentTaskFor(issue({ labels: ['ronin:issue-fix'] }), 0, 'Fix — Login redirects to 404')).toEqual(
+      expect.objectContaining({
+        type: 'fix-issue',
+        issueNumber: 228,
+        sliceIndex: 0,
+        sliceTitle: 'Fix — Login redirects to 404',
+      }),
+    );
   });
 });
 
@@ -997,7 +1095,16 @@ describe('discoverAssignedIssues', () => {
 });
 
 describe('processExternalReviewCandidate', () => {
-  const candidate = { prNumber: 305, headRefName: 'someone-else/feature-x', headSha: 'abc123', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true };
+  const candidate = {
+    prNumber: 305,
+    headRefName: 'someone-else/feature-x',
+    headSha: 'abc123',
+    baseRefName: 'main',
+    threadHistory: [],
+    openThreads: [],
+    mentions: [],
+    canExecute: true,
+  };
 
   it('runs the external review and records the reviewed SHA on success', async () => {
     runExternalReview.mockResolvedValue(undefined);
@@ -1068,13 +1175,15 @@ describe('processSpikeCandidate', () => {
 
     await processSpikeCandidate(candidate);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'spike',
-      issueNumber: 571,
-      appName: 'backoffice',
-      instruction: 'revisá el flujo de login',
-      trigger: candidate.trigger,
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'spike',
+        issueNumber: 571,
+        appName: 'backoffice',
+        instruction: 'revisá el flujo de login',
+        trigger: candidate.trigger,
+      }),
+    );
     expect(addReaction).toHaveBeenCalledWith(7, 'issue', 'eyes');
   });
 
@@ -1122,13 +1231,15 @@ describe('processTrustedFixCandidate', () => {
 
     await processTrustedFixCandidate(candidate);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments-external',
-      prNumber: 599,
-      headRefName: 'feat/cambio-cliente',
-      trigger: candidate.trigger,
-      openThreads: candidate.openThreads,
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-comments-external',
+        prNumber: 599,
+        headRefName: 'feat/cambio-cliente',
+        trigger: candidate.trigger,
+        openThreads: candidate.openThreads,
+      }),
+    );
   });
 
   it('reacts with eyes on the trigger comment(s), after a successful run', async () => {
@@ -1186,7 +1297,16 @@ describe('renderTrackingIssueBody', () => {
 // unrelated listAllOpenRoninPrs failure — untestable on its own, and
 // silently skipped for a whole tick whenever that unrelated call flaked.
 describe('runScoped', () => {
-  const candidate = (prNumber: number) => ({ prNumber, headRefName: 'feature', headSha: `sha${prNumber}`, baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true });
+  const candidate = (prNumber: number) => ({
+    prNumber,
+    headRefName: 'feature',
+    headSha: `sha${prNumber}`,
+    baseRefName: 'main',
+    threadHistory: [],
+    openThreads: [],
+    mentions: [],
+    canExecute: true,
+  });
 
   beforeEach(() => {
     activeRepo.mockReturnValue({ productRepo: 'acme/product' });
@@ -1237,8 +1357,26 @@ describe('runExternalReviews', () => {
   it('runs one external review per read-only candidate findPrsNeedingReview returns', async () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [
-        { prNumber: 305, headRefName: 'someone-else/feature-x', headSha: 'abc123', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true },
-        { prNumber: 306, headRefName: 'other/feature-y', headSha: 'def456', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true },
+        {
+          prNumber: 305,
+          headRefName: 'someone-else/feature-x',
+          headSha: 'abc123',
+          baseRefName: 'main',
+          threadHistory: [],
+          openThreads: [],
+          mentions: [],
+          canExecute: true,
+        },
+        {
+          prNumber: 306,
+          headRefName: 'other/feature-y',
+          headSha: 'def456',
+          baseRefName: 'main',
+          threadHistory: [],
+          openThreads: [],
+          mentions: [],
+          canExecute: true,
+        },
       ],
       trustedFixCandidates: [],
       threadMentionCandidates: [],
@@ -1258,7 +1396,12 @@ describe('runExternalReviews', () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [],
       trustedFixCandidates: [
-        { prNumber: 599, headRefName: 'feat/cambio-cliente', trigger: [{ id: 9, kind: 'issue' as const, body: '/fix-comments', reactionsEyes: 0, authorLogin: 'someone' }], openThreads: [] },
+        {
+          prNumber: 599,
+          headRefName: 'feat/cambio-cliente',
+          trigger: [{ id: 9, kind: 'issue' as const, body: '/fix-comments', reactionsEyes: 0, authorLogin: 'someone' }],
+          openThreads: [],
+        },
       ],
       threadMentionCandidates: [],
     });
@@ -1269,10 +1412,26 @@ describe('runExternalReviews', () => {
   });
 
   it('runs at most config.externalReviewConcurrency reviews at once, leaving the other slots to other work', async () => {
-    const review = (prNumber: number) => ({ prNumber, headRefName: 'x', headSha: `sha${prNumber}`, baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true });
+    const review = (prNumber: number) => ({
+      prNumber,
+      headRefName: 'x',
+      headSha: `sha${prNumber}`,
+      baseRefName: 'main',
+      threadHistory: [],
+      openThreads: [],
+      mentions: [],
+      canExecute: true,
+    });
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [review(305), review(306)],
-      trustedFixCandidates: [{ prNumber: 599, headRefName: 'feat/y', trigger: [{ id: 9, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }], openThreads: [] }],
+      trustedFixCandidates: [
+        {
+          prNumber: 599,
+          headRefName: 'feat/y',
+          trigger: [{ id: 9, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }],
+          openThreads: [],
+        },
+      ],
       threadMentionCandidates: [],
     });
     let reviewsInFlight = 0;
@@ -1301,7 +1460,9 @@ describe('runExternalReviews', () => {
 
     await runExternalReviews();
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [mention] }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [mention] }),
+    );
     expect(addReaction).toHaveBeenCalledWith(7, 'review', 'eyes');
   });
 
@@ -1310,7 +1471,9 @@ describe('runExternalReviews', () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [],
       trustedFixCandidates: [],
-      threadMentionCandidates: [{ prNumber: 600, headRefName: 'feat/z', mentions: [{ id: 7, kind: 'review' as const, body: '@ronin x', reactionsEyes: 0, authorLogin: 'someone' }] }],
+      threadMentionCandidates: [
+        { prNumber: 600, headRefName: 'feat/z', mentions: [{ id: 7, kind: 'review' as const, body: '@ronin x', reactionsEyes: 0, authorLogin: 'someone' }] },
+      ],
     });
 
     await expect(runExternalReviews()).resolves.toBeUndefined();
@@ -1355,7 +1518,13 @@ describe('idleCommandJobs', () => {
   it('keeps going when one PR fails', async () => {
     findUnprocessedMentions.mockReset().mockRejectedValueOnce(new Error('gh down')).mockResolvedValue([]);
 
-    const jobs = idleCommandJobs([{ number: 1, headRefName: 'ronin/10/slice-1' }, { number: 2, headRefName: 'ronin/11/slice-2' }] as any[], []);
+    const jobs = idleCommandJobs(
+      [
+        { number: 1, headRefName: 'ronin/10/slice-1' },
+        { number: 2, headRefName: 'ronin/11/slice-2' },
+      ] as any[],
+      [],
+    );
     for (const job of jobs) await job.run();
 
     expect(findUnprocessedMentions.mock.calls).toEqual([[1], [2]]);
@@ -1402,14 +1571,18 @@ describe('runIssueStep', () => {
 
   it('does not count a transient GitHub error, nor block on it', async () => {
     isTransientGhError.mockReturnValue(true);
-    await runIssueStep(issue, async () => { throw new Error('Command failed: gh issue view 350\nHTTP 500: 500 Internal Server Error'); });
+    await runIssueStep(issue, async () => {
+      throw new Error('Command failed: gh issue view 350\nHTTP 500: 500 Internal Server Error');
+    });
     expect(incrementAttemptCount).not.toHaveBeenCalled();
     expect(setIssueState).not.toHaveBeenCalled();
     expect(resetAttemptCount).not.toHaveBeenCalled();
   });
 
   it('still counts any other error', async () => {
-    await runIssueStep(issue, async () => { throw new Error('claude exited with code 1'); });
+    await runIssueStep(issue, async () => {
+      throw new Error('claude exited with code 1');
+    });
     expect(incrementAttemptCount).toHaveBeenCalledWith(350);
   });
 });
@@ -1419,7 +1592,167 @@ describe('adoptSpecOrigin — the issue a /spec came from', () => {
     getIssueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
     const issue = await adoptSpecOrigin(300, ['docs/ronin/specs/2026-10-23-direcciones-design.md']);
     expect(issue).toEqual({ number: 300, url: 'https://github.com/contoso/contoso/issues/300' });
-    expect(setIssueBody).toHaveBeenCalledWith(300, 'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n');
+    expect(setIssueBody).toHaveBeenCalledWith(
+      300,
+      'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n',
+    );
     expect(addIssueLabel).toHaveBeenCalledWith(300, 'ronin');
+  });
+});
+
+// #508: without quota nothing starts and nothing counts; a run the limit
+// cuts waits the same way.
+describe('without Claude quota', () => {
+  const out = () => new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+  const cut = () => new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
+  const failingBottom = () =>
+    pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: false });
+
+  it('fix-e2e neither counts the attempt nor the failure, and waits', async () => {
+    gate.wait = out();
+
+    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
+
+    expect(stillInProgress).toBe(true);
+    expect(incrementAttemptCount).not.toHaveBeenCalled();
+    expect(recordFailureSignature).not.toHaveBeenCalled();
+    expect(runAgentTask).not.toHaveBeenCalled();
+  });
+
+  it('fix-review counts no attempt while the quota is out (bug 2)', async () => {
+    gate.wait = out();
+
+    const stillInProgress = await processSlicePr(issue(), pr({ reviewDecision: 'CHANGES_REQUESTED' }), false);
+
+    expect(stillInProgress).toBe(true);
+    expect(incrementAttemptCount).not.toHaveBeenCalled();
+    expect(runAgentTask).not.toHaveBeenCalled();
+  });
+
+  it('fix-review takes back the attempt when the limit cuts its run', async () => {
+    runAgentTask.mockRejectedValueOnce(cut());
+    decrementAttemptCount.mockResolvedValue(undefined);
+
+    await expect(processSlicePr(issue(), pr({ reviewDecision: 'CHANGES_REQUESTED' }), false)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+
+    expect(incrementAttemptCount).toHaveBeenCalledWith(230);
+    expect(decrementAttemptCount).toHaveBeenCalledWith(230);
+  });
+
+  it('an issue step counts no attempt and does not block', async () => {
+    await runIssueStep(issue(), async () => {
+      throw cut();
+    });
+
+    expect(incrementAttemptCount).not.toHaveBeenCalled();
+    expect(notifyBlocker).not.toHaveBeenCalled();
+  });
+
+  it('the internal review is no failure: the slice goes on and auto-merge is not swept (bug 3)', async () => {
+    internalReviewDue.mockResolvedValue(true);
+    runInternalReview.mockRejectedValueOnce(out());
+
+    try {
+      const stillInProgress = await processSlicePr(issue(), pr({ number: 229, sliceIndex: 0, baseRefName: 'main', checksPassing: true }), true);
+
+      expect(stillInProgress).toBe(true);
+      expect(sweepAutoMerge).not.toHaveBeenCalled();
+      expect(setIssueState).not.toHaveBeenCalled();
+    } finally {
+      internalReviewDue.mockResolvedValue(false);
+    }
+  });
+
+  it('a mention on a ronin PR leaves a pending status with the reset, not an error', async () => {
+    findUnprocessedMentions.mockResolvedValue([{ id: 9, kind: 'issue', body: '@ronin ¿por qué?', reactionsEyes: 0, authorLogin: 'ana' }]);
+    gate.wait = out();
+
+    await processSlicePr(issue(), pr({ checksPending: true }), false);
+
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(setReviewStatus).not.toHaveBeenCalledWith(230, 'error', expect.anything());
+    expect(gate.posted[0]).toEqual([230, gate.wait, { sha: 'head230' }]);
+    expect(addReaction).not.toHaveBeenCalled();
+  });
+
+  it("an external review stays pending, never red, and doesn't record the SHA", async () => {
+    const candidate = {
+      prNumber: 305,
+      headRefName: 'someone-else/feature-x',
+      headSha: 'abc123',
+      baseRefName: 'main',
+      threadHistory: [],
+      openThreads: [],
+      mentions: [],
+      canExecute: true,
+    };
+    gate.wait = out();
+
+    await processExternalReviewCandidate(candidate);
+    gate.wait = null;
+    runExternalReview.mockRejectedValueOnce(cut());
+    await processExternalReviewCandidate(candidate);
+
+    expect(runExternalReview).toHaveBeenCalledTimes(1);
+    expect(setReviewStatus).not.toHaveBeenCalledWith(305, 'error', expect.anything(), expect.anything());
+    expect(gate.posted.map((args) => args[0])).toEqual([305, 305]);
+    expect(setLastReviewedSha).not.toHaveBeenCalled();
+  });
+
+  it('a /spike is left for a later pass, not answered as failed', async () => {
+    runAgentTask.mockRejectedValueOnce(out());
+    const candidate = {
+      issueNumber: 571,
+      appName: 'backoffice',
+      instruction: 'mirá el login',
+      trigger: [{ id: 7, kind: 'issue' as const, body: '@ronin /spike backoffice mirá el login', reactionsEyes: 0, authorLogin: 'someone' }],
+    };
+
+    await processSpikeCandidate(candidate);
+
+    expect(addReaction).not.toHaveBeenCalled();
+  });
+
+  it("a spec isn't merged while the quota is out: it waits ready", async () => {
+    listAssignedSpecPrs.mockResolvedValueOnce([{ number: 40, isDraft: false, headRefName: 'spec/x' }]);
+    gate.wait = out();
+
+    const started = await discoverAssignedSpecs();
+
+    expect(started).toEqual([]);
+    expect(setPrState).not.toHaveBeenCalled();
+  });
+
+  it('a spec issue whose plan the limit cut is planned again, not blocked for an empty checklist (bug 1)', async () => {
+    getSlices.mockResolvedValue([]);
+    nextUnstartedSlice.mockResolvedValue(null);
+    getIssueBody.mockResolvedValueOnce('Para hacer.\n\n## Spec\n\n- [docs/specs/x.md](https://github.com/contoso/contoso/blob/main/docs/specs/x.md)\n');
+
+    await processIssue(issue({ title: 'Guardar direcciones' }), []);
+
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'plan', issueNumber: 228 }));
+    expect(notifyBlocker).not.toHaveBeenCalled();
+    expect(setIssueState).not.toHaveBeenCalledWith(228, 'blocked');
+    expect(removeWorktree).toHaveBeenCalledWith('ronin/228/plan');
+  });
+
+  it('a direct issue with an empty checklist still blocks', async () => {
+    getSlices.mockResolvedValue([]);
+    nextUnstartedSlice.mockResolvedValue(null);
+
+    await processIssue(issue({ labels: ['ronin:issue-fix'] }), []);
+
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
+  });
+});
+
+describe('specPathsOf', () => {
+  it('reads the spec files its issue links to, on any base branch', () => {
+    const body =
+      '- [docs/specs/a.md](https://github.com/contoso/contoso/blob/develop/docs/specs/a.md)\n- [b](https://github.com/otra/cosa/blob/main/b.md)\n- [plans/a.md](https://github.com/contoso/contoso/blob/develop/plans/a.md)';
+
+    expect(specPathsOf(body)).toEqual(['docs/specs/a.md', 'plans/a.md']);
+    expect(specPathsOf('Sin spec.')).toEqual([]);
   });
 });

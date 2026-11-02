@@ -56,5 +56,7 @@ Las preguntas se contestan [desde el tablero](/ronin/guias/decidir-un-pr/#las-pr
 Mientras revisa, el PR muestra el check `ronin/review-interna`. Cada commit nuevo (una respuesta, un ajuste pedido) se revisa solo en lo que cambió.
 
 <Aside type="caution">
-Si la review interna no puede correr (por ejemplo, Claude se quedó sin cuota), el check no queda en rojo: dice que no corrió, y no se reintenta sobre ese mismo commit. El auto-merge no la espera. En el tablero, la cabecera del PR dice «la review interna no corrió», **Aprobar** avisa que se mergea sin ella, y **Acciones → Pedir la review interna** la vuelve a correr. Con el próximo commit corre de nuevo sola.
+Sin cuota de Claude, la review interna espera: el check queda pendiente con «Espera cuota de Claude: se retoma …», corre sola cuando vuelve la cuota, y el auto-merge la espera.
+
+Si la review interna falla por otra cosa, el check no queda en rojo: dice que no corrió, y no se reintenta sobre ese mismo commit. El auto-merge no la espera. En el tablero, la cabecera del PR dice «la review interna no corrió», **Aprobar** avisa que se mergea sin ella, y **Acciones → Pedir la review interna** la vuelve a correr. Con el próximo commit corre de nuevo sola.
 </Aside>

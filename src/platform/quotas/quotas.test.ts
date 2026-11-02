@@ -10,6 +10,7 @@ import {
   githubApiQuotaKey,
   listQuotas,
   nextMonthStart,
+  noticeOnce,
   quotaFor,
   recordActionsExhausted,
   recordQuota,
@@ -147,5 +148,20 @@ describe('listQuotas', () => {
       ['github-api:ronin', 'available'],
       ['actions:acme/app', 'exhausted'],
     ]);
+  });
+});
+
+// #508: what waits is said once per reset, not on every pass.
+describe('noticeOnce', () => {
+  it('says yes once per key and reset, again for a new reset, and never lists a notice as a quota', async () => {
+    const now = new Date('2026-10-16T02:00:00Z');
+
+    const first = await noticeOnce('claude:a', '2026-10-16T05:00:00.000Z', now);
+    const again = await noticeOnce('claude:a', '2026-10-16T05:00:00.000Z', now);
+    const other = await noticeOnce('claude:a', '2026-10-16T06:00:00.000Z', now);
+    const afterReset = await noticeOnce('claude:a', '2026-10-16T06:00:00.000Z', new Date('2026-10-16T06:00:01Z'));
+
+    expect([first, again, other, afterReset]).toEqual([true, false, true, true]);
+    expect(await listQuotas(now)).toEqual([]);
   });
 });

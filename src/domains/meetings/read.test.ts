@@ -28,7 +28,12 @@ const { extractPasted } = await import('./extract.js');
 const { readMeeting } = await import('./read.js');
 
 const SC = 'northwind/shoppingcart';
-const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' }, portal: { name: 'Northwind', apps: {}, notifyTo: ['equipo@example.com'] } } as unknown as RepoEntry;
+const ENTRY = {
+  productRepo: SC,
+  productRepoPath: '/tmp/sc',
+  linear: { apiKeyEnv: 'X' },
+  portal: { name: 'Northwind', apps: {}, notifyTo: ['equipo@example.com'] },
+} as unknown as RepoEntry;
 const NOTES = [
   'Resumen',
   'Devoluciones: registrar las devoluciones de mayoristas desde el backoffice, con nota de crédito en el ERP.',
@@ -39,16 +44,25 @@ const NOTES = [
 
 const ANSWER = {
   resumen: 'Devoluciones y un reporte para bodega.',
-  proyectos: [{ nombre: 'Devoluciones', descripcion: 'Registrar devoluciones.', por_que: 'Nada lo cubre.', citas: [2], issues: [{ titulo: 'Modelo de devolución', descripcion: 'El modelo.', por_que: 'Base.', citas: [2] }] }],
+  proyectos: [
+    {
+      nombre: 'Devoluciones',
+      descripcion: 'Registrar devoluciones.',
+      por_que: 'Nada lo cubre.',
+      citas: [2],
+      issues: [{ titulo: 'Modelo de devolución', descripcion: 'El modelo.', por_que: 'Base.', citas: [2] }],
+    },
+  ],
   issues: [{ titulo: 'Exportar pedidos a Excel', descripcion: 'Un botón.', por_que: 'Nuevo.', citas: [3], ciclo: 'proximo' }],
   comentarios: [{ issue: 915, comentario: 'Prioridad acordada.', por_que: 'Ya existe.', citas: [4] }],
   descartado: [{ tema: 'Precios', motivo: 'No es un cambio en la aplicación.', citas: [5] }],
 };
 
-const answer = (body: unknown) => runAgentTask.mockImplementation(async (task: { outputPath: string }) => {
-  await writeFile(task.outputPath, typeof body === 'string' ? body : JSON.stringify(body));
-  return '';
-});
+const answer = (body: unknown) =>
+  runAgentTask.mockImplementation(async (task: { outputPath: string }) => {
+    await writeFile(task.outputPath, typeof body === 'string' ? body : JSON.stringify(body));
+    return '';
+  });
 
 const read = (n: number, entry = ENTRY) => withActiveRepo(entry, () => readMeeting(n));
 
@@ -56,7 +70,12 @@ beforeEach(async () => {
   await rm(config.meetings.dataDir, { recursive: true, force: true });
   vi.clearAllMocks();
   listOpenIssues.mockResolvedValue([{ number: 915, title: 'Buscar sin tilde no encuentra clientes', url: '', labels: ['bug'] }]);
-  teamContext.mockResolvedValue({ team: 'RED', projects: [{ id: 'p', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }], cycles: [{ id: 'c17', number: 17, startsAt: '', endsAt: '', current: true }], people: [{ id: 'u', name: 'Ana Pérez' }] });
+  teamContext.mockResolvedValue({
+    team: 'RED',
+    projects: [{ id: 'p', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
+    cycles: [{ id: 'c17', number: 17, startsAt: '', endsAt: '', current: true }],
+    people: [{ id: 'u', name: 'Ana Pérez' }],
+  });
   sendMail.mockResolvedValue(undefined);
 });
 
@@ -69,10 +88,20 @@ describe('readMeeting', () => {
       await writeFile(task.outputPath, JSON.stringify(ANSWER));
     });
     await read(m.number);
-    expect(seen!.notes.split('\n')).toEqual(['[1] Resumen', expect.stringMatching(/^\[2\] Devoluciones/), expect.stringMatching(/^\[3\] Exportar/), expect.stringMatching(/^\[4\] Búsqueda/), '[5] Precios de llantas con el proveedor.']);
+    expect(seen!.notes.split('\n')).toEqual([
+      '[1] Resumen',
+      expect.stringMatching(/^\[2\] Devoluciones/),
+      expect.stringMatching(/^\[3\] Exportar/),
+      expect.stringMatching(/^\[4\] Búsqueda/),
+      '[5] Precios de llantas con el proveedor.',
+    ]);
     expect(seen!.context).toEqual({
       openIssues: [{ number: 915, title: 'Buscar sin tilde no encuentra clientes', labels: ['bug'] }],
-      linear: { projects: [{ name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }], cycles: [{ number: 17, startsAt: '', endsAt: '', current: true }], people: ['Ana Pérez'] },
+      linear: {
+        projects: [{ name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
+        cycles: [{ number: 17, startsAt: '', endsAt: '', current: true }],
+        people: ['Ana Pérez'],
+      },
       pending: [],
     });
     expect(seen!.task).toMatchObject({ type: 'meeting-read', meetingNumber: m.number, title: 'Seguimiento', linear: true });
@@ -95,7 +124,7 @@ describe('readMeeting', () => {
     expect(await readNotes(m.number)).toBe(NOTES);
   });
 
-  it('tells the repo\'s team, with what it proposes and never the notes', async () => {
+  it("tells the repo's team, with what it proposes and never the notes", async () => {
     const m = await createMeeting({ repo: SC, by: 'Oskr814', title: 'Seguimiento', notes: extractPasted(NOTES) });
     answer(ANSWER);
     await read(m.number);
@@ -118,7 +147,7 @@ describe('readMeeting', () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
-  it('shows earlier meetings\' pending proposals, of the same repo only', async () => {
+  it("shows earlier meetings' pending proposals, of the same repo only", async () => {
     const one = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) });
     answer(ANSWER);
     await read(one.number);
@@ -130,7 +159,14 @@ describe('readMeeting', () => {
       await writeFile(task.outputPath, JSON.stringify(ANSWER));
     });
     await read(two.number);
-    expect(pending).toEqual([{ meeting: `R-${one.number}`, projects: [{ name: 'Devoluciones', issues: ['Modelo de devolución'] }], issues: ['Exportar pedidos a Excel'], comments: ['#915'] }]);
+    expect(pending).toEqual([
+      {
+        meeting: `R-${one.number}`,
+        projects: [{ name: 'Devoluciones', issues: ['Modelo de devolución'] }],
+        issues: ['Exportar pedidos a Excel'],
+        comments: ['#915'],
+      },
+    ]);
   });
 
   it('without Linear, reads it without projects', async () => {
@@ -164,6 +200,20 @@ describe('readMeeting', () => {
     expect(after.status).toBe('failed');
     expect(after.events.at(-1)).toMatchObject({ kind: 'failed', error: 'Linear respondió 500: caído' });
     expect(runAgentTask).toHaveBeenCalledTimes(1);
+  });
+
+  // #508: without quota it isn't a failure: back to wait for the tick.
+  it('goes back to wait, not failed, when the Claude quota is out', async () => {
+    const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+    const m = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) });
+    runAgentTask.mockRejectedValueOnce(new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true }));
+
+    await read(m.number);
+
+    const after = (await getMeeting(m.number))!;
+    expect(after.status).toBe('pending');
+    expect(after.worker).toBeUndefined();
+    expect(after.events.some((e) => e.kind === 'failed')).toBe(false);
   });
 
   it('leaves alone a meeting that is not to read', async () => {

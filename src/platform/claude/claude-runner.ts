@@ -52,17 +52,21 @@ export function limitHintOfNotice(text: string): LimitHint {
 // The account ran out of quota. `resetAt`: when it comes back, from the
 // window that ran out (the 5-hour one or the week's) when that's known, or
 // an hour from now when nothing said (`estimated`). Without either (a run
-// on an API key), unknown.
+// on an API key), unknown. `gated`: claude didn't even start, because the
+// quota registry already had the account out (platform/quotas/gate.ts,
+// #508); without it, the run started and the limit cut it.
 export class ClaudeUsageLimitError extends Error {
   readonly resetAt?: string;
   readonly window?: ClaudeWindow;
   readonly estimated?: true;
+  readonly gated?: true;
 
-  constructor(message: string, reset: Partial<LimitReset> = {}) {
+  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean } = {}) {
     super(message);
     if (reset.resetAt) this.resetAt = reset.resetAt;
     if (reset.window) this.window = reset.window;
     if (reset.estimated) this.estimated = true;
+    if (reset.gated) this.gated = true;
   }
 }
 

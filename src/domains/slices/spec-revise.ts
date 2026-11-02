@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
+import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { commentOnIssue, setReviewStatus, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
@@ -8,7 +9,6 @@ import { findUnprocessedMentions } from '../commands/mentions.js';
 import { sliceTask } from './prompts.js';
 import { publishMockup } from './spec-flow.js';
 import { host } from '@platform/host/host.js';
-
 
 // Talking about a spec on its PR (#241). While the PR of a spec ronin wrote
 // (/spec, spec-flow.ts) is open and not started, a mention there gets an
@@ -59,6 +59,15 @@ export async function findSpecRevisionCandidates(prs: PullRequestStatus[], only?
 export async function processSpecRevision(candidate: SpecRevisionCandidate): Promise<void> {
   const { prNumber, issueNumber } = candidate;
   const outDir = join(activeRepo().worktreeBasePath, 'spec-out', `${issueNumber}-revise`);
+  // Without quota: pending, saying until when; the mentions wait (#508).
+  const waiting = await quotaWait();
+  if (waiting) {
+    await postQuotaWait(prNumber, waiting, { context: SPEC_STATUS_CONTEXT }).catch((e) =>
+      log.error(`spec PR #${prNumber}: no se pudo poner el estado de la cuota`, e),
+    );
+    return;
+  }
+
   try {
     await host().fs.rm(outDir, { recursive: true, force: true });
     await host().fs.mkdir(outDir, { recursive: true });
@@ -75,6 +84,13 @@ export async function processSpecRevision(candidate: SpecRevisionCandidate): Pro
     await setReviewStatus(prNumber, 'success', 'Comentarios del spec atendidos', { context: SPEC_STATUS_CONTEXT });
     for (const m of candidate.mentions) await markProcessed(m);
   } catch (error) {
+    if (isQuotaWait(error)) {
+      await postQuotaWait(prNumber, error, { context: SPEC_STATUS_CONTEXT }).catch((e) =>
+        log.error(`spec PR #${prNumber}: no se pudo poner el estado de la cuota`, e),
+      );
+      logQuotaWait(`revise-spec PR #${prNumber}`, error);
+      return;
+    }
     await setReviewStatus(prNumber, 'error', 'No se pudo atender el comentario: ver el log', { context: SPEC_STATUS_CONTEXT });
     log.error(`revise-spec falló para el PR #${prNumber}`, error);
   }

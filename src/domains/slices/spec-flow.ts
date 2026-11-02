@@ -1,11 +1,12 @@
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
+import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { sliceTask } from './prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { commentOnIssue, findOpenPrByHead } from '@platform/github/github.js';
-import { claimTableroMentions, isTableroMention, replyToAsker, settleTableroMention } from '@platform/commands/mentions.js';
+import { claimTableroMentions, isTableroMention, replyToAsker, releaseTableroMentions, settleTableroMention } from '@platform/commands/mentions.js';
 import { renderHtmlToPng } from '../product-app/index.js';
 import { evidenceUrl, publishEvidence } from '../product-app/index.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
@@ -40,21 +41,30 @@ export async function processSpecCandidate(candidate: SpecCandidate): Promise<vo
   if (!trigger.length) return;
   candidate = { ...candidate, trigger };
   let failed: string | undefined;
+  // Without quota it isn't answered: it waits as asked, and a later pass
+  // takes it again (#508).
+  let waiting = false;
   const outDir = join(activeRepo().worktreeBasePath, 'spec-out', String(candidate.issueNumber));
   await host().fs.rm(outDir, { recursive: true, force: true });
   await host().fs.mkdir(outDir, { recursive: true });
   try {
-    const result = await runAgentTask(sliceTask({
-      type: 'write-spec',
-      issueNumber: candidate.issueNumber,
-      appName: candidate.appName,
-      ...(candidate.instruction ? { instruction: candidate.instruction } : {}),
-      trigger: candidate.trigger,
-      outDir,
-    }));
+    const result = await runAgentTask(
+      sliceTask({
+        type: 'write-spec',
+        issueNumber: candidate.issueNumber,
+        appName: candidate.appName,
+        ...(candidate.instruction ? { instruction: candidate.instruction } : {}),
+        trigger: candidate.trigger,
+        outDir,
+      }),
+    );
     const issueUrl = `https://github.com/${activeRepo().productRepo}/issues/${candidate.issueNumber}`;
     if (specNeedsInfo(result)) {
-      await notifyBlocker({ issueUrl, reason: 'ronin necesita información para escribir el spec', excerpt: 'Lo que falta está en el issue: respóndelo ahí y vuelve a pedir el /spec.' });
+      await notifyBlocker({
+        issueUrl,
+        reason: 'ronin necesita información para escribir el spec',
+        excerpt: 'Lo que falta está en el issue: respóndelo ahí y vuelve a pedir el /spec.',
+      });
       return;
     }
     const mockup = join(outDir, 'mockup.html');
@@ -67,15 +77,27 @@ export async function processSpecCandidate(candidate: SpecCandidate): Promise<vo
       if (url) await commentOnIssue(pr.number, `Mockup de la propuesta:\n\n<img src="${url}" alt="Mockup del spec" width="720">`);
     }
   } catch (error) {
+    if (isQuotaWait(error)) {
+      waiting = true;
+      logQuotaWait(`spec issue #${candidate.issueNumber}`, error);
+      return;
+    }
     log.error(`spec falló para issue #${candidate.issueNumber}`, error);
     const first = candidate.trigger[0];
     failed = (error as Error).message.split('\n')[0].slice(0, 200);
     if (first) {
-      await replyToAsker(candidate.issueNumber, first, `No pude escribir el spec: ${(error as Error).message.split('\n')[0].slice(0, 300)}. El detalle está en el log del runner.`).catch(() => {});
+      await replyToAsker(
+        candidate.issueNumber,
+        first,
+        `No pude escribir el spec: ${(error as Error).message.split('\n')[0].slice(0, 300)}. El detalle está en el log del runner.`,
+      ).catch(() => {});
     }
   } finally {
     // Reacted to on success and failure alike: a /spec that fails is
     // answered, not retried every tick at the cost of another agent run.
-    for (const m of candidate.trigger) await (isTableroMention(m) ? settleTableroMention(m, failed ? { error: failed } : {}) : markProcessed(m)).catch(() => {});
+    if (waiting) await releaseTableroMentions(candidate.trigger.filter(isTableroMention).map((m) => m.id)).catch(() => {});
+    else
+      for (const m of candidate.trigger)
+        await (isTableroMention(m) ? settleTableroMention(m, failed ? { error: failed } : {}) : markProcessed(m)).catch(() => {});
   }
 }

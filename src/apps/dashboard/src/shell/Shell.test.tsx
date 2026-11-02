@@ -273,6 +273,20 @@ describe('the shell, in React', () => {
     expect(bar.querySelector('[title*="runner de ronin"]')).not.toBeNull();
   });
 
+  // #508: an item of a repo whose account is out says until when, and that it costs no attempt.
+  it("shows on an item that it waits for its repo's quota", async () => {
+    snap = { ...SNAP, quotaWaits: [{ repo: 'acme/tienda', resetAt: new Date(NOW + 3_600_000).toISOString(), window: 'five_hour' }] };
+
+    const { container } = await open('/');
+    fireEvent.click(container.querySelector('.item[data-id="acme/tienda#1"]')!);
+    await waitFor(() => expect(page()).toBe('item'));
+
+    const ctx = container.querySelector('#ctx')!.textContent;
+    expect(ctx).toContain('Espera cuota de Claude');
+    expect(ctx).toContain('Se agotó la ventana de 5 h');
+    expect(ctx).toContain('no gasta intentos');
+  });
+
   it('shows the runner with no item open, and the item around its page', async () => {
     const { container } = await open('/');
     expect(container.querySelector('#ctx h3')?.textContent).toBe('Tu acceso');
