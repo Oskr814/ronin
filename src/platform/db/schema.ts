@@ -507,12 +507,20 @@ export interface OutboxTable {
   idempotency_key: string;
   on_behalf_of_user_id: string | null;
   acting_as: ActorProfile;
-  state: ColumnType<'pending' | 'sending' | 'done' | 'failed', 'pending' | 'sending' | 'done' | 'failed' | undefined, 'pending' | 'sending' | 'done' | 'failed'>;
+  state: ColumnType<
+    'pending' | 'sending' | 'done' | 'failed',
+    'pending' | 'sending' | 'done' | 'failed' | undefined,
+    'pending' | 'sending' | 'done' | 'failed'
+  >;
   attempts: ColumnType<number, number | undefined, number>;
   next_attempt_at: Stamp;
   last_error: string | null;
   created_at: Created;
   done_at: Date | null;
+  // The work or change it concerns (0023): where a write that can't go out
+  // becomes a block.
+  entity_type: 'work' | 'change' | null;
+  entity_id: string | null;
 }
 
 export interface SyncCursorsTable {
