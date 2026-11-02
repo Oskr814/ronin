@@ -55,6 +55,8 @@ Lo que ya está guardado se queda como está: las tablas y columnas, los nombres
 
 Antes de subir, corre `pnpm format`: formatea con Prettier los archivos que cambia la rama, y el CI rechaza un PR que los deja sin formatear. Contra `main`, `BASE=origin/main pnpm format`. Los archivos que el PR no toca no se formatean: eso va en un PR propio (#505), para que la review vea solo el cambio.
 
+Prettier no separa el código en pasos, y eso lo pones tú. Va una línea en blanco entre los bloques lógicos de una función: después de las declaraciones que preparan algo, antes y después de un `if` o un `for` de varias líneas, después de un `return` o `continue` temprano, y antes del `return` final. En los tests, separa Arrange, Act y Assert con una línea en blanco cada uno.
+
 ## La documentación va en el mismo PR
 
 Si un PR cambia algo que se ve (un comando, una acción del tablero, la UI, el portal, la configuración, la instalación), actualiza en ese mismo PR la página que lo cuenta en `docs/site/src/content/docs/`. Si cambia el diseño, actualiza `docs/DESIGN.md`. Si cambia cuándo se bloquea, actualiza `docs/BLOCKING.md`. No dejes la documentación para un PR aparte: quien hace el cambio es quien mejor sabe qué cambió.
