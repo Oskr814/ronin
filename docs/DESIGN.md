@@ -473,7 +473,7 @@ Hasta el 2026-10-18, una tarea que terminaba en `RONIN_STATUS: needs-info` abrí
 
 Pendiente: calibrar la calidad de las propuestas con varias corridas a mano (ver "Estado actual").
 
-Piloto: el backoffice de shoppingcart (herramienta interna, se levanta entero con stubs de Odoo/GCP, usuarios con el mismo rol `Sales` pero dos usos distintos — vendedores en desktop y bodega en el teléfono). El mecanismo se evalúa por la calidad de lo que encuentra: ¿detecta lo que el equipo ya sabía?, ¿encuentra algo nuevo?, ¿cuántas propuestas se descartan?
+Piloto: el backoffice de shoppingcart (herramienta interna, se levanta entero con stubs de sus servicios externos, usuarios con el mismo rol `Sales` pero dos usos distintos — vendedores en desktop y bodega en el teléfono). El mecanismo se evalúa por la calidad de lo que encuentra: ¿detecta lo que el equipo ya sabía?, ¿encuentra algo nuevo?, ¿cuántas propuestas se descartan?
 
 #### 11.11 Menciones en un issue sin asignar
 

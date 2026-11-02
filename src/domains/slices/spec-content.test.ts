@@ -32,11 +32,11 @@ describe('fetchOriginMain', () => {
   });
 
   it("fetches the active repo's own worktreeBaseRef override instead of the global default", async () => {
-    activeRepo.mockReturnValue({ productRepoPath: '/tmp/repo', worktreeBaseRef: 'origin/odoo-main' });
+    activeRepo.mockReturnValue({ productRepoPath: '/tmp/repo', worktreeBaseRef: 'origin/develop' });
 
     await fetchOriginMain();
 
-    expect(execFile).toHaveBeenCalledWith('git', ['fetch', 'origin', 'odoo-main'], { cwd: '/tmp/repo' }, expect.any(Function));
+    expect(execFile).toHaveBeenCalledWith('git', ['fetch', 'origin', 'develop'], { cwd: '/tmp/repo' }, expect.any(Function));
   });
 });
 
@@ -53,13 +53,13 @@ describe('readSpecFile', () => {
   });
 
   it("reads the file as of the active repo's own worktreeBaseRef override", async () => {
-    activeRepo.mockReturnValue({ productRepoPath: '/tmp/repo', worktreeBaseRef: 'origin/odoo-main' });
+    activeRepo.mockReturnValue({ productRepoPath: '/tmp/repo', worktreeBaseRef: 'origin/develop' });
 
     await readSpecFile('docs/ronin/specs/foo.md');
 
     expect(execFile).toHaveBeenCalledWith(
       'git',
-      ['show', 'origin/odoo-main:docs/ronin/specs/foo.md'],
+      ['show', 'origin/develop:docs/ronin/specs/foo.md'],
       { cwd: '/tmp/repo' },
       expect.any(Function),
     );

@@ -371,7 +371,7 @@ Implemented as planned, with these differences:
 - The task carries `threadHistory` and a `scope` object instead of `openThreads` / `mode` / `changedLines`; the open threads are derived from the history in the prompt.
 - Thread history in the prompt shows only the visible part of each thread (up to the first `<details>`), and replies are capped at 600 characters each.
 - Sanity check on real commits: `#760 a24aef3 → 66d85a6` reports only `DraftOrderCreditLockTests.cs: 259, 288-289`.
-- Validation (2026-10-10): `#774 8949cab → 28d0917` with the real thread history — 3 🟡 on lines new in that round, none of the resolved threads re-raised (the previous full round had 7 findings, one 🔴); `#760 a24aef3 → 66d85a6` — one 🧹 on the edited test. The #753 pairs and `66d85a6 → afff1ea` could not run: those heads are now ancestors of `odoo-main`, so their merge base is the commit itself and the diff is empty (impossible for an open PR).
+- Validation (2026-10-10): `#774 8949cab → 28d0917` with the real thread history — 3 🟡 on lines new in that round, none of the resolved threads re-raised (the previous full round had 7 findings, one 🔴); `#760 a24aef3 → 66d85a6` — one 🧹 on the edited test. The #753 pairs and `66d85a6 → afff1ea` could not run: those heads are now ancestors of `develop`, so their merge base is the commit itself and the diff is empty (impossible for an open PR).
 
 Lessons from the Stage 1 dry-runs that shape this stage:
 - Every SHA reviewed in #746/#753/#760 was still in the local object store — the pin is insurance against `git gc`, not the normal path.
@@ -462,5 +462,5 @@ Branch `feat/review-test-verification`.
   - #753 @ `be8d2ad`: 3 🟠, all kept `reasoned` with valid reasons (two races, one depending on production data). No test was run.
   - #774 @ `8949cab`: only 🟡 this time (the earlier 🔴 on credit did not come back, at medium or high effort), so nothing to verify.
   - #760 @ `66d85a6`: the race came out as a 🟡 `decision`, so it was not verified either.
-  - Planted bug (a local commit on `odoo-main` that "extracts the rounding" in `credit.ts` and silently drops the ISV from `available`, run with `--pr 774 --sha <commit>`): 🟠 `verified`. The orchestrator wrote `credit.isv.test.ts`, ran it with `pnpm --filter backoffice exec vitest run …`, both cases failed (`expected 500 to be 485`), and the comment shows the test and its output. The minor finding next to it stayed `reasoned`.
+  - Planted bug (a local commit on `develop` that "extracts the rounding" in `credit.ts` and silently drops the ISV from `available`, run with `--pr 774 --sha <commit>`): 🟠 `verified`. The orchestrator wrote `credit.isv.test.ts`, ran it with `pnpm --filter backoffice exec vitest run …`, both cases failed (`expected 500 to be 485`), and the comment shows the test and its output. The minor finding next to it stayed `reasoned`.
   - Not exercised: a test that passes (finding dropped) and a backend test through `docker compose run` (the PRs at hand had no deterministic backend bug).

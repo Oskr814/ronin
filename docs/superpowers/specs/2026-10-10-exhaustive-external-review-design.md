@@ -36,7 +36,7 @@ Patrones:
    🟠 de R6.
 4. **Re-levantar el mismo tema**: "200 filas" en R2 y R6 de #746.
 5. **La regla de un commit no se cumple siempre**: #746 tiene 6 commits, #753
-   mergea `odoo-main` dentro del branch (+25 líneas en `AuthService.cs`, +87
+   mergea `develop` dentro del branch (+25 líneas en `AuthService.cs`, +87
    en el XML vienen de main). Entre R4 y R5 de #760 el diff crudo era de 20
    archivos/+601 por un rebase; el cambio real del PR, 1 archivo/+4/−2.
 6. **El cierre es engañoso y no deja SHA**: #751 recibió tres "LGTM 🚀", uno

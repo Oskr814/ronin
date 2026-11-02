@@ -55,7 +55,7 @@ const candidate = {
   prNumber: 305,
   headRefName: 'feat/x',
   headSha: 'abc123def',
-  baseRefName: 'odoo-main',
+  baseRefName: 'develop',
   threadHistory: openThreads.map((t) => ({ ...t, ...historyEntry })),
   openThreads,
   canExecute: true,
@@ -125,7 +125,7 @@ describe('runExternalReview — running the agent', () => {
       outputPath: OUTPUT_PATH,
       agentsPath: '/tmp/wt/external-review-out/305-abc123def.agents.json',
     }));
-    expect(diffContext).toHaveBeenCalledWith(305, 'abc123def', 'odoo-main');
+    expect(diffContext).toHaveBeenCalledWith(305, 'abc123def', 'develop');
   });
 
   it('fails the task when the agent wrote no output, and still cleans up', async () => {
@@ -175,7 +175,7 @@ describe('runExternalReview — publishing', () => {
 
     await runExternalReview(candidate);
 
-    expect(commentableLines).toHaveBeenCalledWith('abc123def', 'odoo-main');
+    expect(commentableLines).toHaveBeenCalledWith('abc123def', 'develop');
   });
 
   it('resolves the threads the agent reported as addressed, before posting the review', async () => {
@@ -328,7 +328,7 @@ describe('runExternalReview — incremental mode', () => {
 
     await runExternalReview(incremental);
 
-    expect(changedLinesSince).toHaveBeenCalledWith('prev999', 'abc123def', 'odoo-main');
+    expect(changedLinesSince).toHaveBeenCalledWith('prev999', 'abc123def', 'develop');
     expect(runAgentTask).toHaveBeenCalledWith(
       expect.objectContaining({ scope: { mode: 'incremental', previousSha: 'prev999', changedLines: 'src/a.ts: 11' }, threadHistory: candidate.threadHistory }),
     );

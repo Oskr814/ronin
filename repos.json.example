@@ -3,7 +3,7 @@
     "productRepo": "Oskr814/repo-a",
     "productRepoPath": "/home/link/RM/repo-a",
     "claudeConfigDir": "/home/link/.claude-repo-a",
-    "worktreeBaseRef": "origin/odoo-main",
+    "worktreeBaseRef": "origin/develop",
     "changelogRepo": "northwind/changelog",
     "changelogRepoPath": "/home/link/RM/changelog",
     "explore": [
