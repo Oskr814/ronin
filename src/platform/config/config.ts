@@ -4,7 +4,11 @@ import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
 import { readSettings } from './settings-store.js';
 
-const logins = (value: string | undefined) => (value ?? '').split(',').map((u) => u.trim().toLowerCase()).filter(Boolean);
+const logins = (value: string | undefined) =>
+  (value ?? '')
+    .split(',')
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean);
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -38,9 +42,6 @@ export const config = {
   // Next to the agents' homes, in a directory of root's that only root
   // lists: outside every checkout, and where an agent can't make one first.
   claudeRunsDir: process.env.RONIN_CLAUDE_RUNS_DIR || `${process.env.RONIN_AGENT_HOME_BASE || '/home'}/.ronin-claude-runs`,
-  // Their sessions, kept by root after each run for a later --resume (the
-  // API fallback): in ronin's data, which agents can't read.
-  claudeSessionsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'claude-sessions'),
   githubApp: {
     appId: process.env.RONIN_GITHUB_APP_ID ?? '',
     privateKeyPath: process.env.RONIN_GITHUB_APP_KEY_PATH ?? '',
@@ -332,11 +333,23 @@ export function concurrencyFor(): number {
 }
 
 export function agentModelFor(taskType: string): string {
-  return currentRepo()?.agent?.models?.[taskType] ?? config.taskOverrides[taskType]?.model ?? taskEnv('AGENT_MODEL', taskType) ?? TASK_MODEL_DEFAULTS[taskType] ?? defaultAgentModel();
+  return (
+    currentRepo()?.agent?.models?.[taskType] ??
+    config.taskOverrides[taskType]?.model ??
+    taskEnv('AGENT_MODEL', taskType) ??
+    TASK_MODEL_DEFAULTS[taskType] ??
+    defaultAgentModel()
+  );
 }
 
 export function agentEffortFor(taskType: string): string {
-  return currentRepo()?.agent?.efforts?.[taskType] ?? config.taskOverrides[taskType]?.effort ?? taskEnv('AGENT_EFFORT', taskType) ?? TASK_EFFORT_DEFAULTS[taskType] ?? defaultAgentEffort();
+  return (
+    currentRepo()?.agent?.efforts?.[taskType] ??
+    config.taskOverrides[taskType]?.effort ??
+    taskEnv('AGENT_EFFORT', taskType) ??
+    TASK_EFFORT_DEFAULTS[taskType] ??
+    defaultAgentEffort()
+  );
 }
 
 // What a task type runs with when nothing more specific says, for Ajustes:

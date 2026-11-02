@@ -81,18 +81,6 @@ export interface Account {
   quota: { state: 'available' | 'exhausted' | 'unknown'; resetAt?: string; resetEstimated?: boolean; window?: 'five_hour' | 'seven_day' } | null;
   // Whether it has the token of `claude setup-token`; its value never comes here.
   tokenSet: boolean;
-  apiFallbacks: ApiFallback[];
-}
-// A repo's API fallback (#421): what it spent of its cap since the last reset.
-export interface ApiFallback {
-  repo: string;
-  model: string;
-  maxUsd: number;
-  spentUsd: number;
-  resetAt?: string;
-  resetBy?: string;
-  apiKeyEnv: string;
-  keySet: boolean;
 }
 export interface Accounts {
   plans: Plan[];
@@ -148,12 +136,10 @@ export interface Repo {
   autoMerge: boolean;
   knowledgeCode: boolean;
   concurrency: number | null;
-  apiFallback: { apiKeyEnv: string; model: string; maxUsd: number; connected: boolean } | null;
 }
 export interface Repos {
   path: string;
   linearKeys: string[];
-  anthropicKeys: string[];
   models: string[];
   efforts: string[];
   defaults: { baseRef: string; model: string; effort: string; concurrency: number };

@@ -60,7 +60,7 @@ ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agot
 - **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento. Sin llamadas, el tick no recorre el repo hasta que se reinicia.
 - **Los minutos de Actions** de cada repo: cuando GitHub no corre un job por falta de minutos, el repo queda sin minutos hasta el 1 del mes siguiente. No frenan a los agentes: el CI sigue en el [runner de ronin](/ronin/operar/runner-ci/).
 
-Un repo con [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api) no espera: ronin termina en el momento la corrida cortada con la API key del repo, en un modelo más barato y hasta su tope de gasto. En el historial, esa corrida aparece aparte, marcada «por API».
+No hay respaldo automático: ronin no termina una corrida cortada con una API key ni con otro agente. Cambiar de agente lo decide el responsable del trabajo.
 
 <Aside type="note">
 El detalle está en [`docs/DESIGN.md` §3, §9 y §14](https://github.com/Oskr814/ronin/blob/main/docs/DESIGN.md).

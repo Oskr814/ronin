@@ -21,9 +21,8 @@ vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
 }));
 
 const { readSettingsLog } = await import('./settings.js');
-const { accountsView, removeAccountToken, resetApiBudget, setAccountPlan, setAccountToken } = await import('./claude-accounts.js');
+const { accountsView, removeAccountToken, setAccountPlan, setAccountToken } = await import('./claude-accounts.js');
 const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
-const { addApiSpend } = await import('@platform/claude/api-fallback.js');
 
 const ENTRIES = [
   { productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' },
@@ -140,34 +139,6 @@ describe('setAccountPlan', () => {
     await set('contoso', { plan: 'pro' });
     await set('contoso', { plan: 'pro' });
     expect(await readSettingsLog()).toHaveLength(2);
-  });
-});
-
-describe('the API fallback of a repo (#421)', () => {
-  const entries = [
-    {
-      productRepo: 'acme/app',
-      productRepoPath: '/a',
-      claudeConfigDir: '/home/x/.claude-acme',
-      apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_ACME_TEST', model: 'sonnet', maxUsd: 20 },
-    },
-    { productRepo: 'acme/web', productRepoPath: '/w', claudeConfigDir: '/home/x/.claude-acme' },
-  ];
-
-  it('shows under its account what it spent, and whether its key is set', async () => {
-    await addApiSpend('acme/app', 3.5);
-    const [acme] = (await accountsView(entries)).cuentas;
-    expect(acme.apiFallbacks).toEqual([
-      { repo: 'acme/app', model: 'sonnet', maxUsd: 20, spentUsd: 3.5, apiKeyEnv: 'ANTHROPIC_API_KEY_ACME_TEST', keySet: false },
-    ]);
-  });
-
-  it('resets it to zero, and records who did', async () => {
-    await addApiSpend('acme/app', 18);
-    const { fallback } = await resetApiBudget('jefa', 'acme/app', entries);
-    expect(fallback).toMatchObject({ spentUsd: 0, resetBy: 'jefa' });
-    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Cuentas de Claude · acme/app · gastado por API: $18.00 → $0.00']);
-    await expect(resetApiBudget('jefa', 'acme/web', entries)).rejects.toThrow(/no tiene respaldo por API/);
   });
 });
 

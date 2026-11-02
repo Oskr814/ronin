@@ -26,17 +26,16 @@ vi.mock('node:child_process', () => ({
 
 const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string> }));
 vi.mock('./claude-tokens.js', () => ({ claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null }));
-const runConfig = vi.hoisted(() => ({ make: vi.fn(), keep: vi.fn(), remove: vi.fn() }));
+const runConfig = vi.hoisted(() => ({ make: vi.fn(), remove: vi.fn() }));
 vi.mock('./run-config.js', () => ({
   makeRunConfigDir: (...args: unknown[]) => runConfig.make(...args),
-  keepRunSessions: (...args: unknown[]) => runConfig.keep(...args),
   removeRunConfigDir: (...args: unknown[]) => runConfig.remove(...args),
 }));
 
 const {
   runClaudeHeadless,
   ClaudeUsageLimitError,
-  ClaudeNoSessionError,
+
   ClaudeTimeoutError,
   ClaudeTokenMissingError,
   claudeHeadlessArgs,
@@ -227,7 +226,6 @@ describe("runClaudeHeadless as the agent's user", () => {
   beforeEach(() => {
     spawn.mockClear();
     runConfig.make.mockReset().mockResolvedValue('/home/.ronin-claude-runs/agent-cuenta-1');
-    runConfig.keep.mockReset().mockResolvedValue(undefined);
     runConfig.remove.mockReset().mockResolvedValue(undefined);
     tokens.byAccount = { cuenta: 'sk-ant-oat01-inventado' };
   });
@@ -240,21 +238,20 @@ describe("runClaudeHeadless as the agent's user", () => {
     fakeChild.emit('close', 0);
     await running;
 
-    expect(runConfig.make).toHaveBeenCalledWith(user, 'cuenta', undefined);
+    expect(runConfig.make).toHaveBeenCalledWith(user);
     expect(spawned()).toMatchObject({ uid: 1500, gid: 1500 });
     expect(spawned().env.CLAUDE_CODE_OAUTH_TOKEN).toBe('sk-ant-oat01-inventado');
     expect(spawned().env.CLAUDE_CONFIG_DIR).toBe('/home/.ronin-claude-runs/agent-cuenta-1');
     expect(JSON.stringify(spawned().env)).not.toContain('/claude/cuenta');
   });
 
-  it('keeps its session and deletes its config however it ends', async () => {
+  it('deletes its config however it ends', async () => {
     fakeChild = new FakeChildProcess();
     let running = runAs();
     await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
     fakeChild.emit('close', 1);
     await expect(running).rejects.toThrow(/exited with code 1/);
 
-    expect(runConfig.keep).toHaveBeenCalledWith('/home/.ronin-claude-runs/agent-cuenta-1', 'cuenta');
     expect(runConfig.remove).toHaveBeenCalledWith('/home/.ronin-claude-runs/agent-cuenta-1');
 
     vi.useFakeTimers();
@@ -273,31 +270,6 @@ describe("runClaudeHeadless as the agent's user", () => {
     }
 
     expect(runConfig.remove).toHaveBeenCalledTimes(1);
-  });
-
-  it('resumes with the session copied into its config', async () => {
-    fakeChild = new FakeChildProcess();
-
-    const running = runAs({ resume: 's1', apiKey: 'sk-of-the-repo' });
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-    fakeChild.emit('close', 0);
-    await running;
-
-    expect(runConfig.make).toHaveBeenCalledWith(user, 'cuenta', 's1');
-  });
-
-  it("needs no token on the API fallback's key", async () => {
-    tokens.byAccount = {};
-    fakeChild = new FakeChildProcess();
-
-    const running = runAs({ apiKey: 'sk-of-the-repo' });
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-    fakeChild.emit('close', 0);
-    await running;
-
-    expect(spawned().env.ANTHROPIC_API_KEY).toBe('sk-of-the-repo');
-    expect(spawned().env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN');
-    expect(spawned().env.CLAUDE_CONFIG_DIR).toBe('/home/.ronin-claude-runs/agent-cuenta-1');
   });
 
   it("doesn't start without the account's token, and says what to do", async () => {
@@ -456,72 +428,26 @@ describe('runClaudeHeadless when claude fails', () => {
   });
 });
 
-describe('runClaudeHeadless on an API key (#421)', () => {
+describe('runClaudeHeadless and API keys', () => {
   const spawnedEnv = () => (spawn.mock.calls.at(-1)![2] as { env: NodeJS.ProcessEnv }).env;
 
-  it('puts the key in its environment, and only when the run asks for one', async () => {
+  // The API fallback (#421) is gone (#508): every run goes on the account's
+  // subscription, never on a key from ronin's own environment.
+  it('never hands a run the ANTHROPIC_API_KEY of its environment', async () => {
     process.env.ANTHROPIC_API_KEY = 'sk-of-ronin';
     try {
       fakeChild = new FakeChildProcess();
-      let promise = runInRepo('/tmp/wt', 'prompt', 'label');
+      const promise = runInRepo('/tmp/wt', 'prompt', 'label');
       await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
       fakeChild.emit('close', 0);
       await promise;
-      expect(spawnedEnv()).not.toHaveProperty('ANTHROPIC_API_KEY');
 
-      spawn.mockClear();
-      fakeChild = new FakeChildProcess();
-      promise = withActiveRepo({ productRepo: 'a/b', productRepoPath: '/tmp/a' }, () =>
-        runClaudeHeadless('/tmp/wt', 'prompt', 'label', { apiKey: 'sk-of-the-repo' }),
-      );
-      await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-      fakeChild.emit('close', 0);
-      await promise;
-      expect(spawnedEnv().ANTHROPIC_API_KEY).toBe('sk-of-the-repo');
+      expect(spawnedEnv()).not.toHaveProperty('ANTHROPIC_API_KEY');
+      expect(spawn.mock.calls.at(-1)![1]).not.toContain('--max-budget-usd');
+      expect(spawn.mock.calls.at(-1)![1]).not.toContain('--resume');
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
     }
-  });
-
-  it('resumes the session with its budget', () => {
-    const args = claudeHeadlessArgs('sigue', { resume: 's1', model: 'sonnet', maxBudgetUsd: 12.5 });
-    expect(args.slice(args.indexOf('--resume'), args.indexOf('--resume') + 2)).toEqual(['--resume', 's1']);
-    expect(args.slice(args.indexOf('--max-budget-usd'), args.indexOf('--max-budget-usd') + 2)).toEqual(['--max-budget-usd', '12.5']);
-    expect(claudeHeadlessArgs('p')).not.toContain('--resume');
-    expect(claudeHeadlessArgs('p')).not.toContain('--max-budget-usd');
-  });
-
-  it('reads a spent budget as the usage limit, without marking the account out of quota', async () => {
-    fakeChild = new FakeChildProcess();
-    const promise = withActiveRepo({ productRepo: 'a/b', productRepoPath: '/tmp/a', claudeConfigDir: '/tmp/.claude-apionly' }, () =>
-      runClaudeHeadless('/tmp/wt', 'prompt', 'label', { apiKey: 'k', maxBudgetUsd: 1 }),
-    );
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-    emitStdout(
-      fakeChild,
-      JSON.stringify({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 1.2, errors: ['Reached maximum budget ($1)'] }),
-    );
-    fakeChild.emit('close', 1);
-    await expect(promise).rejects.toBeInstanceOf(ClaudeUsageLimitError);
-    expect(readAccountUsage('apionly')).toBeNull();
-  });
-
-  it('reads a spent credit balance as the usage limit', async () => {
-    fakeChild = new FakeChildProcess();
-    const promise = runInRepo('/tmp/wt', 'prompt', 'label');
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-    emitStdout(fakeChild, 'API Error: 400 Your credit balance is too low to access the Anthropic API.');
-    fakeChild.emit('close', 1);
-    await expect(promise).rejects.toBeInstanceOf(ClaudeUsageLimitError);
-  });
-
-  it('says so when the session to resume is gone', async () => {
-    fakeChild = new FakeChildProcess();
-    const promise = withActiveRepo({ productRepo: 'a/b', productRepoPath: '/tmp/a' }, () => runClaudeHeadless('/tmp/wt', 'sigue', 'label', { resume: 'gone' }));
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
-    fakeChild.stderr.emit('data', Buffer.from('No conversation found with session ID: gone\n'));
-    fakeChild.emit('close', 1);
-    await expect(promise).rejects.toBeInstanceOf(ClaudeNoSessionError);
   });
 
   it('hands the session over as soon as the run starts', async () => {
