@@ -1,0 +1,340 @@
+import { checkRunJson, combinedState, commentJson, issueJson, pullJson, repoJson, reviewCommentJson, reviewJson, statusJson, userJson } from './json.js';
+import { SimHttpError, validationFailed, type GithubSimulator, type SimItem, type SimPull, type SimStatusState, type SimUser } from './state.js';
+
+// The REST endpoints the simulator answers, as GitHub does: the same
+// paths, statuses and messages. One route per endpoint; adding one is
+// adding a line here.
+
+export interface RestContext {
+  sim: GithubSimulator;
+  viewer: SimUser;
+  // The pattern's groups, decoded.
+  params: string[];
+  query: URLSearchParams;
+  body: Record<string, unknown>;
+  // The simulator's REST root, for the url fields.
+  api: string;
+}
+
+export interface RestResult {
+  status?: number;
+  body: unknown;
+  // A list's page, for the Link header.
+  page?: { page: number; perPage: number; total: number };
+}
+
+interface Route {
+  method: string;
+  pattern: RegExp;
+  handler: (ctx: RestContext) => RestResult;
+}
+
+const REPO = '/repos/([^/]+)/([^/]+)';
+
+const routes: Route[] = [];
+
+function route(method: string, path: string, handler: Route['handler']): void {
+  routes.push({ method, pattern: new RegExp(`^${path}$`), handler });
+}
+
+export function matchRoute(method: string, path: string): { handler: Route['handler']; params: string[] } | null {
+  for (const r of routes) {
+    if (r.method !== method) continue;
+
+    const match = r.pattern.exec(path);
+    if (match) return { handler: r.handler, params: match.slice(1).map(decodeURIComponent) };
+  }
+
+  return null;
+}
+
+// ── Helpers ──
+
+function repoOf(ctx: RestContext): string {
+  const [owner, name] = ctx.params;
+
+  return `${owner}/${name}`;
+}
+
+function numberOf(ctx: RestContext, at = 2): number {
+  return Number(ctx.params[at]);
+}
+
+function requireWrite(viewer: SimUser): void {
+  if (viewer.permission !== 'write') throw new SimHttpError(403, 'Resource not accessible by personal access token');
+}
+
+function paginated<T>(items: T[], query: URLSearchParams, map: (item: T) => unknown): RestResult {
+  const perPage = Math.min(Number(query.get('per_page') ?? 30) || 30, 100);
+  const page = Math.max(Number(query.get('page') ?? 1) || 1, 1);
+  const slice = items.slice((page - 1) * perPage, page * perPage);
+
+  return { body: slice.map(map), page: { page, perPage, total: items.length } };
+}
+
+function sorted(items: SimItem[], query: URLSearchParams): SimItem[] {
+  const field = query.get('sort') === 'updated' ? 'updatedAt' : 'createdAt';
+  const asc = query.get('direction') === 'asc';
+
+  return [...items].sort((a, b) => (a[field].getTime() - b[field].getTime() || a.number - b.number) * (asc ? 1 : -1));
+}
+
+function byState(items: SimItem[], query: URLSearchParams): SimItem[] {
+  const state = query.get('state') ?? 'open';
+
+  return state === 'all' ? items : items.filter((i) => i.state === state);
+}
+
+function stringList(value: unknown, field: string): string[] {
+  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) throw validationFailed([{ field, code: 'invalid' }]);
+
+  return value as string[];
+}
+
+function pullOf(ctx: RestContext): SimItem & { pull: SimPull } {
+  return ctx.sim.pull(repoOf(ctx), numberOf(ctx));
+}
+
+// ── Users and repos ──
+
+route('GET', '/user', (ctx) => ({ body: userJson(ctx.viewer) }));
+
+route('GET', REPO, (ctx) => ({ body: repoJson(ctx.sim.repo(repoOf(ctx)), ctx.api, ctx.viewer) }));
+
+route('GET', `${REPO}/branches/(.+)`, (ctx) => {
+  const repo = ctx.sim.repo(repoOf(ctx));
+  const name = ctx.params[2]!;
+  const sha = repo.branches.get(name);
+  if (!sha) throw new SimHttpError(404, 'Branch not found');
+
+  return { body: { name, commit: { sha, url: `${ctx.api}/repos/${repo.fullName}/commits/${sha}` }, protected: repo.protection.has(name) } };
+});
+
+// ── Issues (pull requests included, as in GitHub) ──
+
+route('GET', `${REPO}/issues`, (ctx) => {
+  const since = ctx.query.get('since');
+  let items = byState([...ctx.sim.repo(repoOf(ctx)).items.values()], ctx.query);
+
+  if (since) items = items.filter((i) => i.updatedAt.getTime() >= new Date(since).getTime());
+
+  return paginated(sorted(items, ctx.query), ctx.query, (i) => issueJson(i, ctx.api));
+});
+
+route('GET', `${REPO}/issues/(\\d+)`, (ctx) => ({ body: issueJson(ctx.sim.item(repoOf(ctx), numberOf(ctx)), ctx.api) }));
+
+route('PATCH', `${REPO}/issues/(\\d+)`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  const { title, body, state, state_reason: reason, labels, assignees } = ctx.body;
+  requireWrite(ctx.viewer);
+
+  ctx.sim.edit(item, { title: title as string | undefined, body: body as string | undefined });
+  if (labels !== undefined) ctx.sim.setLabels(item, stringList(labels, 'labels'));
+  if (assignees !== undefined) ctx.sim.setAssignees(item, stringList(assignees, 'assignees'));
+  if (state === 'closed') ctx.sim.close(item, reason === 'not_planned' ? 'not_planned' : 'completed');
+  if (state === 'open') ctx.sim.reopen(item);
+
+  return { body: issueJson(item, ctx.api) };
+});
+
+route('GET', `${REPO}/issues/(\\d+)/comments`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+
+  return paginated(item.comments, ctx.query, (c) => commentJson(item, c, ctx.api));
+});
+
+route('POST', `${REPO}/issues/(\\d+)/comments`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  if (typeof ctx.body.body !== 'string' || ctx.body.body === '') throw validationFailed([{ resource: 'IssueComment', field: 'body', code: 'missing_field' }]);
+  requireWrite(ctx.viewer);
+
+  return { status: 201, body: commentJson(item, ctx.sim.comment(item, ctx.viewer, ctx.body.body), ctx.api) };
+});
+
+route('POST', `${REPO}/issues/(\\d+)/labels`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  requireWrite(ctx.viewer);
+
+  ctx.sim.setLabels(item, [...item.labels, ...stringList(ctx.body.labels, 'labels')]);
+
+  return { body: issueJson(item, ctx.api).labels };
+});
+
+route('PUT', `${REPO}/issues/(\\d+)/labels`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  requireWrite(ctx.viewer);
+
+  ctx.sim.setLabels(item, stringList(ctx.body.labels, 'labels'));
+
+  return { body: issueJson(item, ctx.api).labels };
+});
+
+route('DELETE', `${REPO}/issues/(\\d+)/labels/(.+)`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  const name = ctx.params[3]!;
+  requireWrite(ctx.viewer);
+  if (!item.labels.includes(name)) throw new SimHttpError(404, 'Label does not exist');
+
+  ctx.sim.setLabels(
+    item,
+    item.labels.filter((l) => l !== name),
+  );
+
+  return { body: issueJson(item, ctx.api).labels };
+});
+
+route('POST', `${REPO}/issues/(\\d+)/assignees`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  requireWrite(ctx.viewer);
+
+  ctx.sim.setAssignees(item, [...item.assignees.map((u) => u.login), ...stringList(ctx.body.assignees, 'assignees')]);
+
+  return { status: 201, body: issueJson(item, ctx.api) };
+});
+
+route('DELETE', `${REPO}/issues/(\\d+)/assignees`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  const gone = stringList(ctx.body.assignees, 'assignees');
+  requireWrite(ctx.viewer);
+
+  ctx.sim.setAssignees(
+    item,
+    item.assignees.map((u) => u.login).filter((l) => !gone.includes(l)),
+  );
+
+  return { body: issueJson(item, ctx.api) };
+});
+
+// ── Pull requests ──
+
+route('GET', `${REPO}/pulls`, (ctx) => {
+  const repo = ctx.sim.repo(repoOf(ctx));
+  const head = ctx.query.get('head');
+  const base = ctx.query.get('base');
+  let items = byState(
+    [...repo.items.values()].filter((i) => i.pull),
+    ctx.query,
+  );
+
+  // head is owner:branch; another owner's branch is never this repo's.
+  if (head) items = items.filter((i) => `${repo.owner}:${i.pull!.head}` === head);
+  if (base) items = items.filter((i) => i.pull!.base === base);
+
+  return paginated(sorted(items, ctx.query), ctx.query, (i) => pullJson(ctx.sim, i as SimItem & { pull: SimPull }, ctx.api, false));
+});
+
+route('POST', `${REPO}/pulls`, (ctx) => {
+  const { title, head, base, body, draft } = ctx.body;
+  requireWrite(ctx.viewer);
+
+  const item = ctx.sim.createPull(repoOf(ctx), ctx.viewer, {
+    title: String(title ?? ''),
+    head: String(head ?? ''),
+    base: String(base ?? ''),
+    body: body as string | undefined,
+    draft: draft === true,
+  });
+
+  return { status: 201, body: pullJson(ctx.sim, item as SimItem & { pull: SimPull }, ctx.api, true) };
+});
+
+route('GET', `${REPO}/pulls/(\\d+)`, (ctx) => ({ body: pullJson(ctx.sim, pullOf(ctx), ctx.api, true) }));
+
+// Like GitHub, `draft` isn't taken here: it changes with GraphQL's
+// convertPullRequestToDraft / markPullRequestReadyForReview.
+route('PATCH', `${REPO}/pulls/(\\d+)`, (ctx) => {
+  const item = pullOf(ctx);
+  const { title, body, base, state } = ctx.body;
+  requireWrite(ctx.viewer);
+
+  ctx.sim.edit(item, { title: title as string | undefined, body: body as string | undefined, base: base as string | undefined });
+  if (state === 'closed') ctx.sim.close(item, null);
+  if (state === 'open') ctx.sim.reopen(item);
+
+  return { body: pullJson(ctx.sim, item, ctx.api, true) };
+});
+
+route('PUT', `${REPO}/pulls/(\\d+)/merge`, (ctx) => {
+  const item = pullOf(ctx);
+  requireWrite(ctx.viewer);
+
+  const sha = ctx.sim.merge(item, ctx.viewer, { sha: ctx.body.sha as string | undefined });
+
+  return { body: { sha, merged: true, message: 'Pull Request successfully merged' } };
+});
+
+route('GET', `${REPO}/pulls/(\\d+)/reviews`, (ctx) => {
+  const item = pullOf(ctx);
+
+  return paginated(item.pull.reviews, ctx.query, (r) => reviewJson(item, r));
+});
+
+route('GET', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
+  const item = pullOf(ctx);
+
+  return paginated(item.pull.reviewComments, ctx.query, (c) => reviewCommentJson(item, c, ctx.api));
+});
+
+route('POST', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
+  const item = pullOf(ctx);
+  const { body, commit_id: commitId, path, line, side } = ctx.body;
+  requireWrite(ctx.viewer);
+  if (typeof body !== 'string' || body === '') throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'body', code: 'missing_field' }]);
+
+  const comment = ctx.sim.reviewComment(item, ctx.viewer, {
+    body,
+    commitId: String(commitId ?? ''),
+    path: String(path ?? ''),
+    line: Number(line),
+    side: side === 'LEFT' ? 'LEFT' : 'RIGHT',
+  });
+
+  return { status: 201, body: reviewCommentJson(item, comment, ctx.api) };
+});
+
+// ── Commit statuses and check runs ──
+
+const STATUS_STATES: SimStatusState[] = ['pending', 'success', 'failure', 'error'];
+
+route('POST', `${REPO}/statuses/([0-9a-f]{40})`, (ctx) => {
+  const { state, context, description, target_url: targetUrl } = ctx.body;
+  requireWrite(ctx.viewer);
+  if (!STATUS_STATES.includes(state as SimStatusState)) throw validationFailed([{ resource: 'Status', field: 'state', code: 'custom' }]);
+
+  const status = ctx.sim.addStatus(repoOf(ctx), ctx.params[2]!, ctx.viewer, {
+    state: state as SimStatusState,
+    context: context as string | undefined,
+    description: description as string | undefined,
+    targetUrl: targetUrl as string | undefined,
+  });
+
+  return { status: 201, body: statusJson(status) };
+});
+
+function shaOfRef(ctx: RestContext): string {
+  const sha = ctx.sim.shaOf(ctx.sim.repo(repoOf(ctx)), ctx.params[2]!);
+  if (!sha) throw new SimHttpError(422, `No commit found for SHA: ${ctx.params[2]}`);
+
+  return sha;
+}
+
+route('GET', `${REPO}/commits/(.+)/status`, (ctx) => {
+  const sha = shaOfRef(ctx);
+  const statuses = ctx.sim.latestStatuses(ctx.sim.repo(repoOf(ctx)), sha);
+
+  return { body: { sha, state: combinedState(statuses.map((s) => s.state)), total_count: statuses.length, statuses: statuses.map(statusJson) } };
+});
+
+route('GET', `${REPO}/commits/(.+)/statuses`, (ctx) => {
+  const sha = shaOfRef(ctx);
+  const all = [...(ctx.sim.repo(repoOf(ctx)).statuses.get(sha) ?? [])].reverse();
+
+  return paginated(all, ctx.query, statusJson);
+});
+
+route('GET', `${REPO}/commits/(.+)/check-runs`, (ctx) => {
+  const sha = shaOfRef(ctx);
+  const runs = ctx.sim.repo(repoOf(ctx)).checkRuns.get(sha) ?? [];
+
+  return { body: { total_count: runs.length, check_runs: runs.map(checkRunJson) } };
+});
