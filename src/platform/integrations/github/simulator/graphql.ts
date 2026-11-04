@@ -1,0 +1,146 @@
+import { issueNode, pullNode } from './json.js';
+import { SimGraphqlError, type GithubSimulator, type SimAutoMerge, type SimItem, type SimPull, type SimUser } from './state.js';
+
+// The GraphQL operations the simulator answers. Not a GraphQL engine: each
+// operation is matched by its name (`query IssuesChangedSince(…)`) and
+// answers with a fixed shape, a superset of what the adapter's query asks
+// for; the variables carry everything it needs. An adapter query has to use
+// one of these names and ask only for fields its handler returns.
+//
+//   Viewer                         → { viewer }
+//   Issue($owner, $name, $number)  → { repository: { issue } }
+//   IssuesChangedSince($owner, $name, $since?, $first?, $after?)
+//       → { repository: { issues: { nodes, pageInfo } } }, issues only
+//         (no pull requests), updatedAt ≥ since, oldest first
+//   PullRequest($owner, $name, $number) → { repository: { pullRequest } }
+//   PullRequestsByUpdated($owner, $name, $first?, $after?, $direction?, $states?)
+//       → { repository: { pullRequests: { nodes, pageInfo } } }, by
+//         updatedAt (DESC unless $direction is ASC); GitHub has no `since` here
+//   ConvertPullRequestToDraft($pullRequestId)
+//   MarkPullRequestReadyForReview($pullRequestId)
+//   EnablePullRequestAutoMerge($pullRequestId, $mergeMethod?)
+//   DisablePullRequestAutoMerge($pullRequestId)
+//       → { <mutation>: { pullRequest } }
+
+export interface GraphqlContext {
+  sim: GithubSimulator;
+  viewer: SimUser;
+  variables: Record<string, unknown>;
+}
+
+type Operation = (ctx: GraphqlContext) => unknown;
+
+const operations = new Map<string, Operation>();
+
+export function graphqlOperation(name: string): Operation | null {
+  return operations.get(name) ?? null;
+}
+
+function str(ctx: GraphqlContext, name: string): string {
+  const value = ctx.variables[name];
+  if (typeof value !== 'string') throw new SimGraphqlError('INVALID', `Variable $${name} of type String! was provided invalid value`);
+
+  return value;
+}
+
+function repoOf(ctx: GraphqlContext): string {
+  const fullName = `${str(ctx, 'owner')}/${str(ctx, 'name')}`;
+  if (!ctx.sim.repos.has(fullName)) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a Repository with the name '${fullName}'.`, ['repository']);
+
+  return fullName;
+}
+
+function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimItem {
+  const fullName = repoOf(ctx);
+  const number = Number(ctx.variables.number);
+  const item = ctx.sim.repos.get(fullName)!.items.get(number);
+  const isPull = kind === 'pullRequest';
+
+  if (!item || Boolean(item.pull) !== isPull) {
+    throw new SimGraphqlError('NOT_FOUND', `Could not resolve to ${isPull ? 'a PullRequest' : 'an Issue'} with the number of ${number}.`, ['repository', kind]);
+  }
+
+  return item;
+}
+
+function pullById(ctx: GraphqlContext, operation: string): SimItem & { pull: SimPull } {
+  const id = str(ctx, 'pullRequestId');
+  const item = ctx.sim.itemByNodeId(id);
+  if (!item?.pull) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a node with the global id of '${id}'`, [operation]);
+  if (ctx.viewer.permission !== 'write') throw new SimGraphqlError('FORBIDDEN', 'Resource not accessible by personal access token', [operation]);
+
+  return item as SimItem & { pull: SimPull };
+}
+
+// A connection's page; the cursor is the position, opaque like GitHub's.
+function connection<T>(items: T[], ctx: GraphqlContext) {
+  const first = Math.min(Number(ctx.variables.first ?? 50) || 50, 100);
+  const after = typeof ctx.variables.after === 'string' ? Number(Buffer.from(ctx.variables.after, 'base64').toString().replace('cursor:', '')) : 0;
+  const nodes = items.slice(after, after + first);
+  const end = after + nodes.length;
+
+  return {
+    nodes,
+    totalCount: items.length,
+    pageInfo: { hasNextPage: end < items.length, endCursor: nodes.length > 0 ? Buffer.from(`cursor:${end}`).toString('base64') : null },
+  };
+}
+
+operations.set('Viewer', (ctx) => ({ viewer: { login: ctx.viewer.login, databaseId: ctx.viewer.id, id: ctx.viewer.nodeId } }));
+
+operations.set('Issue', (ctx) => ({ repository: { issue: issueNode(itemOf(ctx, 'issue')) } }));
+
+operations.set('IssuesChangedSince', (ctx) => {
+  const fullName = repoOf(ctx);
+  const since = typeof ctx.variables.since === 'string' ? new Date(ctx.variables.since).getTime() : -Infinity;
+  const issues = [...ctx.sim.repos.get(fullName)!.items.values()]
+    .filter((i) => !i.pull && i.updatedAt.getTime() >= since)
+    .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime() || a.number - b.number);
+  const page = connection(issues, ctx);
+
+  return { repository: { issues: { ...page, nodes: page.nodes.map(issueNode) } } };
+});
+
+operations.set('PullRequest', (ctx) => ({ repository: { pullRequest: pullNode(ctx.sim, itemOf(ctx, 'pullRequest') as SimItem & { pull: SimPull }) } }));
+
+operations.set('PullRequestsByUpdated', (ctx) => {
+  const fullName = repoOf(ctx);
+  const asc = ctx.variables.direction === 'ASC';
+  const states = Array.isArray(ctx.variables.states) ? (ctx.variables.states as string[]) : null;
+  const pulls = [...ctx.sim.repos.get(fullName)!.items.values()]
+    .filter((i): i is SimItem & { pull: SimPull } => i.pull !== null)
+    .filter((i) => !states || states.includes(i.pull.merged ? 'MERGED' : i.state.toUpperCase()))
+    .sort((a, b) => (a.updatedAt.getTime() - b.updatedAt.getTime() || a.number - b.number) * (asc ? 1 : -1));
+  const page = connection(pulls, ctx);
+
+  return { repository: { pullRequests: { ...page, nodes: page.nodes.map((p) => pullNode(ctx.sim, p)) } } };
+});
+
+operations.set('ConvertPullRequestToDraft', (ctx) => {
+  const item = pullById(ctx, 'convertPullRequestToDraft');
+  ctx.sim.setDraft(item, true);
+
+  return { convertPullRequestToDraft: { pullRequest: pullNode(ctx.sim, item) } };
+});
+
+operations.set('MarkPullRequestReadyForReview', (ctx) => {
+  const item = pullById(ctx, 'markPullRequestReadyForReview');
+  ctx.sim.setDraft(item, false);
+
+  return { markPullRequestReadyForReview: { pullRequest: pullNode(ctx.sim, item) } };
+});
+
+operations.set('EnablePullRequestAutoMerge', (ctx) => {
+  const item = pullById(ctx, 'enablePullRequestAutoMerge');
+  const method = (ctx.variables.mergeMethod ?? 'MERGE') as SimAutoMerge['mergeMethod'];
+  ctx.sim.enableAutoMerge(item, ctx.viewer, method);
+
+  return { enablePullRequestAutoMerge: { pullRequest: pullNode(ctx.sim, item) } };
+});
+
+operations.set('DisablePullRequestAutoMerge', (ctx) => {
+  const item = pullById(ctx, 'disablePullRequestAutoMerge');
+  ctx.sim.disableAutoMerge(item);
+
+  return { disablePullRequestAutoMerge: { pullRequest: pullNode(ctx.sim, item) } };
+});
