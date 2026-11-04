@@ -7,23 +7,80 @@ import { resetShell, showPage, testShell, testSnapshot } from '@apps/dashboard/s
 import { Settings } from './Settings.js';
 
 // Invented data: a team at "acme" with two repos.
-const setting = (key: string, value: number, extra = {}) => ({ key, env: key.toUpperCase().replace('.', '_'), type: 'int', value, source: 'defecto', base: value, baseSource: 'defecto', min: 0, max: 100, ...extra });
-const notificaciones = [{ repo: 'acme/tienda', events: ['bloqueo'], chosen: true }, { repo: 'acme/web', events: [], chosen: false }];
+const setting = (key: string, value: number, extra = {}) => ({
+  key,
+  env: key.toUpperCase().replace('.', '_'),
+  type: 'int',
+  value,
+  source: 'defecto',
+  base: value,
+  baseSource: 'defecto',
+  min: 0,
+  max: 100,
+  ...extra,
+});
+const notificaciones = [
+  { repo: 'acme/tienda', events: ['bloqueo'], chosen: true },
+  { repo: 'acme/web', events: [], chosen: false },
+];
 const PAGE = {
   admin: {
-    me: { login: 'ana-dev', admin: true }, perfil: { name: 'Ana Dev', email: 'persona@gmail.com' }, notificaciones, notifyTo: 'equipo@example.com', linear: [],
-    valores: [setting('dashboard.sessionDays', 7), setting('dashboard.githubTtlSeconds', 60), setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }), setting('portal.priorityDailyLimit', 1), setting('portal.sessionDays', 30), setting('portal.remindHours', 12), setting('portal.expireHours', 24)],
-    tareas: [], fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' }, portal: { url: 'https://portal.example.com' }, dashboard: { url: '' },
+    me: { login: 'ana-dev', admin: true },
+    perfil: { name: 'Ana Dev', email: 'persona@gmail.com' },
+    notificaciones,
+    notifyTo: 'equipo@example.com',
+    linear: [],
+    valores: [
+      setting('dashboard.sessionDays', 7),
+      setting('dashboard.githubTtlSeconds', 60),
+      setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }),
+      setting('portal.priorityDailyLimit', 1),
+      setting('portal.sessionDays', 30),
+      setting('portal.remindHours', 12),
+      setting('portal.expireHours', 24),
+    ],
+    tareas: [],
+    fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' },
+    portal: { url: 'https://portal.example.com' },
+    dashboard: { url: '' },
   },
   member: { me: { login: 'beto-qa', admin: false }, perfil: {}, notificaciones, linear: [] },
 };
 const USER = {
-  login: 'beto-qa', name: 'Beto QA', email: 'otra@gmail.com', role: 'member', envAdmin: false, lastSeenAt: '2026-10-20T10:00:00Z', porDefecto: 'todo', entrada: 'github', notificaciones,
-  repos: [{ repo: 'acme/tienda', github: 'write', githubLets: true, set: 'custom', hidden: false, perms: { notas: true, aprobar: false, acciones: true, desplegar: false } }],
+  login: 'beto-qa',
+  name: 'Beto QA',
+  email: 'otra@gmail.com',
+  role: 'member',
+  envAdmin: false,
+  lastSeenAt: '2026-10-20T10:00:00Z',
+  porDefecto: 'todo',
+  entrada: 'github',
+  notificaciones,
+  repos: [
+    {
+      repo: 'acme/tienda',
+      github: 'write',
+      githubLets: true,
+      set: 'custom',
+      hidden: false,
+      perms: { notas: true, aprobar: false, acciones: true, desplegar: false },
+    },
+  ],
 };
 const ACCOUNTS = {
   plans: [{ id: 'max5', name: 'Max 5×', priceUsd: 100 }],
-  cuentas: [{ account: 'acme', claudeConfigDir: '/claude/acme', repos: ['acme/tienda'], plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' }, usage: null, tokenSet: false, apiFallbacks: [] }],
+  cuentas: [
+    {
+      account: 'acme',
+      claudeConfigDir: '/claude/acme',
+      repos: ['acme/tienda'],
+      plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' },
+      usage: null,
+      quota: null,
+      tokenSet: false,
+      apiFallbacks: [],
+    },
+  ],
 };
 
 let who: 'admin' | 'member' = 'admin';
@@ -31,19 +88,22 @@ const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
   calls.length = 0;
   vi.stubGlobal('confirm', () => true);
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'http://x').pathname;
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (init?.method === 'POST') calls.push({ path, body });
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (path === '/api/settings') return json(PAGE[who]);
-    if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
-    if (path === '/api/settings/users/beto-qa') return json(USER);
-    if (path === '/api/settings/accounts') return json(ACCOUNTS);
-    if (path === '/api/settings/accounts/acme/token') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: true } });
-    if (path === '/api/settings/accounts/acme/token/remove') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: false } });
-    return json({ ok: true });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (init?.method === 'POST') calls.push({ path, body });
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/settings') return json(PAGE[who]);
+      if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
+      if (path === '/api/settings/users/beto-qa') return json(USER);
+      if (path === '/api/settings/accounts') return json(ACCOUNTS);
+      if (path === '/api/settings/accounts/acme/token') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: true } });
+      if (path === '/api/settings/accounts/acme/token/remove') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: false } });
+      return json({ ok: true });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -53,12 +113,16 @@ afterEach(() => {
 
 const show = (view: Partial<SettingsView>) => {
   // Where the shell routed Ajustes.
-  Object.assign(S.aj, { sec: 'perfil', login: null, repo: null, cuenta: null, f: null }, { sec: view.section, login: view.login ?? null, repo: view.repo ?? null, cuenta: view.account ?? null, f: view.filter ?? null });
+  Object.assign(
+    S.aj,
+    { sec: 'perfil', login: null, repo: null, cuenta: null, f: null },
+    { sec: view.section, login: view.login ?? null, repo: view.repo ?? null, cuenta: view.account ?? null, f: view.filter ?? null },
+  );
   return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'] }) }).shell;
 };
 
 describe('Ajustes, in React', () => {
-  it("shows a member their own profile, and their notifications off without an email", async () => {
+  it('shows a member their own profile, and their notifications off without an email', async () => {
     who = 'member';
     show({ section: 'perfil' });
     expect(await screen.findByText('Miembro')).toBeTruthy();
@@ -81,17 +145,40 @@ describe('Ajustes, in React', () => {
     expect(calls[1].body).toEqual({ key: 'portal.dailyLimit', value: null });
   });
 
-  it("shows one of the team, changes a permission and takes them off the list", async () => {
+  it('shows one of the team, changes a permission and takes them off the list', async () => {
     who = 'admin';
     const shell = show({ section: 'usuarios', login: 'beto-qa' });
     expect(await screen.findByRole('heading', { name: 'Beto QA' })).toBeTruthy();
     expect(screen.getByText('@beto-qa')).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/^Aprobar/));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({ path: '/api/settings/users/beto-qa', body: { repo: { repo: 'acme/tienda', custom: { notas: true, aprobar: true, acciones: true } } } });
+    expect(calls[0]).toEqual({
+      path: '/api/settings/users/beto-qa',
+      body: { repo: { repo: 'acme/tienda', custom: { notas: true, aprobar: true, acciones: true } } },
+    });
     fireEvent.click(screen.getByText('Quitar de la lista'));
     await waitFor(() => expect(shell.openSettings).toHaveBeenCalledWith('usuarios'));
     expect(calls[1].path).toBe('/api/settings/users/beto-qa/remove');
+  });
+
+  // #508: the account's state in the quota registry.
+  it('says until when an account is out of quota, and which window ran out', async () => {
+    who = 'admin';
+    const out = {
+      ...ACCOUNTS.cuentas[0],
+      usage: { measuredAt: '2026-10-20T10:00:00Z' },
+      quota: { state: 'exhausted', resetAt: '2099-10-27T10:00:00Z', window: 'seven_day' },
+    };
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
+    });
+
+    show({ section: 'cuentas' });
+
+    expect(await screen.findByText(/^Sin cuota hasta/)).toBeTruthy();
+    expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
   });
 
   it("takes an account's token without ever showing it, and takes it out", async () => {

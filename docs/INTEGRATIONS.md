@@ -109,7 +109,7 @@ El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
 - **Eventos:** webhooks si los hay, o polling con el cursor. El núcleo no distingue de dónde vino un evento.
 - **Credenciales:** qué tipo pide (token, OAuth, app) y con qué alcance mínimo. El agente nunca las recibe en crudo (§9).
 - **Actor:** con qué perfil de credencial escribe (§5) y si esa cuenta distingue a ronin de una persona (`distinctActor`). Si no la distingue, toda escritura lleva la firma visible.
-- **Cuotas:** cuánto queda y cuándo se reinicia, si lo sabe ([#508](https://github.com/Oskr814/ronin/issues/508)).
+- **Cuotas:** cuánto queda y cuándo se reinicia, si lo sabe ([#508](https://github.com/Oskr814/ronin/issues/508)). Hoy lo lleva el registro de cuotas (`platform/quotas/quotas.ts`, `docs/DESIGN.md` §15.6.1), por recurso (`claude:<cuenta>`, `github-api:<login>`, `actions:<repo>`); la clave de una cuenta de Claude es la de su conexión de agente.
 
 **El contrato ya está en código** (S2), en [`src/platform/integrations/contract/`](../src/platform/integrations/contract/): lo común y los errores (`common.ts`, `errors.ts`) y un archivo por rol (`issues.ts`, `code.ts`, `agent.ts`, `notify.ts`). Los roles de acceso y de pedidos quedan para cuando se construyan. Lo que se decidió al cerrar los borradores de S1:
 

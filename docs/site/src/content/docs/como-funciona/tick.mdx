@@ -45,6 +45,12 @@ Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handl
 
 Si una corrida se corta por el límite de uso de la cuenta, no es un bloqueo: la tarea queda como estaba y la retoma un tick posterior, cuando vuelve la cuota. El tablero muestra el uso de cada cuenta abajo.
 
+ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agotada o sin datos) y cuándo vuelve:
+
+- **Cada cuenta de Claude**, con lo que dice cada corrida. Si se agota, vuelve cuando se reinicia la ventana que se llenó: la de 5 horas o la semanal. Solo cuenta lo que dice Claude Code: si el agente escribe sobre un «usage limit» y la corrida falla por otra cosa, no es falta de cuota. Si nada dice cuándo vuelve, ronin prueba de nuevo en una hora.
+- **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento: se reintenta en un tick posterior, como cualquier error pasajero de GitHub.
+- **Los minutos de Actions** de cada repo: cuando GitHub no corre un job por falta de minutos, el repo queda sin minutos hasta el 1 del mes siguiente.
+
 Un repo con [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api) no espera: ronin termina en el momento la corrida cortada con la API key del repo, en un modelo más barato y hasta su tope de gasto. En el historial, esa corrida aparece aparte, marcada «por API».
 
 <Aside type="note">

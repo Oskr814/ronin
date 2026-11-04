@@ -27,7 +27,11 @@ export interface Task {
   defaultEffort: string | null;
 }
 
-export interface Notifications { repo: string; events: string[]; chosen: boolean }
+export interface Notifications {
+  repo: string;
+  events: string[];
+  chosen: boolean;
+}
 
 export interface Page {
   me: { login: string; admin: boolean };
@@ -42,7 +46,13 @@ export interface Page {
   dashboard: { url: string };
 }
 
-export interface LogEntry { at: string; login: string; what: string; from: string; to: string }
+export interface LogEntry {
+  at: string;
+  login: string;
+  what: string;
+  from: string;
+  to: string;
+}
 
 export interface Connections {
   github: { ok: boolean; login?: string; expires?: string; error?: string };
@@ -52,21 +62,42 @@ export interface Connections {
   sessions: { dashboard: boolean; portal: boolean };
 }
 
-export interface Plan { id: string; name: string; priceUsd: number | null }
-export interface UsageWindow { utilization: number; resetsAt: string }
+export interface Plan {
+  id: string;
+  name: string;
+  priceUsd: number | null;
+}
+export interface UsageWindow {
+  utilization: number;
+  resetsAt: string;
+}
 export interface Account {
   account: string;
   claudeConfigDir: string;
   repos: string[];
   plan: { plan: string; name: string; priceUsd: number | null; source: string };
   usage: { measuredAt: string; fiveHour?: UsageWindow; sevenDay?: UsageWindow } | null;
+  // Its state in the quota registry (#508).
+  quota: { state: 'available' | 'exhausted' | 'unknown'; resetAt?: string; resetEstimated?: boolean; window?: 'five_hour' | 'seven_day' } | null;
   // Whether it has the token of `claude setup-token`; its value never comes here.
   tokenSet: boolean;
   apiFallbacks: ApiFallback[];
 }
 // A repo's API fallback (#421): what it spent of its cap since the last reset.
-export interface ApiFallback { repo: string; model: string; maxUsd: number; spentUsd: number; resetAt?: string; resetBy?: string; apiKeyEnv: string; keySet: boolean }
-export interface Accounts { plans: Plan[]; cuentas: Account[] }
+export interface ApiFallback {
+  repo: string;
+  model: string;
+  maxUsd: number;
+  spentUsd: number;
+  resetAt?: string;
+  resetBy?: string;
+  apiKeyEnv: string;
+  keySet: boolean;
+}
+export interface Accounts {
+  plans: Plan[];
+  cuentas: Account[];
+}
 
 export interface Person {
   login: string;
@@ -92,7 +123,18 @@ export interface User extends Person {
   repos: Array<{ repo: string; github: string | null; githubLets: boolean | null; set: string | null; hidden: boolean; perms: Perms }>;
 }
 
-export interface RepoApp { id: string; inManifest: boolean; portal: boolean; name?: string; description?: string; explore: boolean; nightly: boolean; knowledgePortal: boolean; knowledgePreviews: boolean; project?: string }
+export interface RepoApp {
+  id: string;
+  inManifest: boolean;
+  portal: boolean;
+  name?: string;
+  description?: string;
+  explore: boolean;
+  nightly: boolean;
+  knowledgePortal: boolean;
+  knowledgePreviews: boolean;
+  project?: string;
+}
 export interface Repo {
   repo: string;
   productRepoPath: string;
@@ -120,8 +162,15 @@ export interface Repos {
 }
 
 // The portal's accounts (#114): role Usuario in Usuarios.
-export interface Grant { repo: string; app: string }
-export interface PortalApp extends Grant { org: string; name: string; description?: string }
+export interface Grant {
+  repo: string;
+  app: string;
+}
+export interface PortalApp extends Grant {
+  org: string;
+  name: string;
+  description?: string;
+}
 export interface PortalUser {
   id: string;
   name: string;
@@ -135,27 +184,67 @@ export interface PortalUser {
   lastLoginAt?: string;
   today?: { used: number; limit: number };
 }
-export interface Portal { dailyLimit: number; apps: PortalApp[]; users: PortalUser[] }
+export interface Portal {
+  dailyLimit: number;
+  apps: PortalApp[];
+  users: PortalUser[];
+}
 // What an account's change answers: a link that didn't go out by email, to pass on.
-export interface PortalChange { user: PortalUser; sent?: boolean; url?: string }
+export interface PortalChange {
+  user: PortalUser;
+  sent?: boolean;
+  url?: string;
+}
 
 // What each setting is, in words; the server says its value and where it comes from.
 export const SETTINGS: Record<string, [string, string, string]> = {
-  'dashboard.sessionDays': ['Duración de la sesión', 'Cuánto dura una sesión del tablero antes de volver a entrar con GitHub. Las que ya están abiertas no cambian.', 'días'],
+  'dashboard.sessionDays': [
+    'Duración de la sesión',
+    'Cuánto dura una sesión del tablero antes de volver a entrar con GitHub. Las que ya están abiertas no cambian.',
+    'días',
+  ],
   'dashboard.githubTtlSeconds': ['Datos de GitHub', 'Cuánto se reusa lo que el tablero leyó de GitHub antes de volver a pedirlo.', 's'],
   'portal.dailyLimit': ['Pedidos por día', 'Los que puede empezar cada persona del portal por día, salvo que su cuenta tenga otro tope.', 'pedidos'],
-  'portal.priorityDailyLimit': ['Prioritarios por día', 'Los pedidos que cada persona del portal puede marcar como prioritarios al aprobarlos, por día. 0 apaga la opción.', 'pedidos'],
+  'portal.priorityDailyLimit': [
+    'Prioritarios por día',
+    'Los pedidos que cada persona del portal puede marcar como prioritarios al aprobarlos, por día. 0 apaga la opción.',
+    'pedidos',
+  ],
   'portal.sessionDays': ['Duración de la sesión del portal', 'Las sesiones que ya están abiertas no cambian.', 'días'],
-  'portal.remindHours': ['Recordatorio de un pedido en espera', 'Si la persona no responde, le llega un correo a estas horas del último mensaje de ronin. Igual o mayor que el vencimiento: no hay recordatorio.', 'horas'],
+  'portal.remindHours': [
+    'Recordatorio de un pedido en espera',
+    'Si la persona no responde, le llega un correo a estas horas del último mensaje de ronin. Igual o mayor que el vencimiento: no hay recordatorio.',
+    'horas',
+  ],
   'portal.expireHours': ['Vencimiento de un pedido en espera', 'Sin respuesta, el pedido se cancela solo a estas horas del último mensaje de ronin.', 'horas'],
-  'agent.model': ['Modelo', 'El de todas las corridas, salvo las que tienen el suyo abajo o en su repo. "(lo que diga Claude)": el de la configuración de la cuenta.', ''],
+  'agent.model': [
+    'Modelo',
+    'El de todas las corridas, salvo las que tienen el suyo abajo o en su repo. "(lo que diga Claude)": el de la configuración de la cuenta.',
+    '',
+  ],
   'agent.effort': ['Esfuerzo', '', ''],
-  'agent.reviewWorkerModel': ['Modelo de los revisores', 'Los agentes que juntan candidatos en la review de PRs externos; el orquestador usa el modelo de arriba.', ''],
+  'agent.reviewWorkerModel': [
+    'Modelo de los revisores',
+    'Los agentes que juntan candidatos en la review de PRs externos; el orquestador usa el modelo de arriba.',
+    '',
+  ],
   'agent.taskTimeoutMinutes': ['Tope de una corrida', 'Pasado este tiempo, una corrida de claude -p se considera colgada y se corta.', 'min'],
   'agent.handlerTimeoutMinutes': ['Tope de un webhook', 'Todo lo que hace un evento de GitHub: esperar su turno, un lugar y cada agente que lance.', 'min'],
-  'tick.intervalMinutes': ['Cada cuánto corre el tick', 'La conciliación de todos los repos, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.', 'min'],
-  'tick.concurrency': ['Tareas por repo', 'Las que corren juntas en cada repo, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repo tiene su propia cola, y puede tener su número en Repos.', 'a la vez'],
-  'tick.externalReviewConcurrency': ['De ellas, reviews externas', 'Cada review es un orquestador con sus revisores: tres juntas agotaron el límite de la cuenta.', 'a la vez'],
+  'tick.intervalMinutes': [
+    'Cada cuánto corre el tick',
+    'La conciliación de todos los repos, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.',
+    'min',
+  ],
+  'tick.concurrency': [
+    'Tareas por repo',
+    'Las que corren juntas en cada repo, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repo tiene su propia cola, y puede tener su número en Repos.',
+    'a la vez',
+  ],
+  'tick.externalReviewConcurrency': [
+    'De ellas, reviews externas',
+    'Cada review es un orquestador con sus revisores: tres juntas agotaron el límite de la cuenta.',
+    'a la vez',
+  ],
   'retry.e2e': ['La misma falla de CI', 'Veces que se intenta arreglar una misma falla antes de bloquear.', 'veces'],
   'retry.e2eHard': ['Tope de intentos con CI rojo', 'Aunque cada intento falle distinto.', 'intentos'],
   'retry.checksPending': ['CI sin terminar', 'Ticks que se espera un CI pendiente antes de bloquear (60 ≈ 5 h).', 'ticks'],
@@ -164,7 +253,11 @@ export const SETTINGS: Record<string, [string, string, string]> = {
   'retry.issueError': ['Un issue que da error', '', 'intentos'],
   'explore.timezone': ['Zona horaria', 'La ventana nocturna, la fecha de cada corrida y la semana de su PR.', ''],
   'explore.nightWindow': ['Ventana nocturna', 'HH:MM-HH:MM; puede cruzar la medianoche. Pasado el fin no empieza ninguna función nueva.', ''],
-  'explore.functionsPerNight': ['Funciones por noche', 'El presupuesto: usa el límite semanal de Claude de la cuenta, el mismo del trabajo de día.', 'funciones'],
+  'explore.functionsPerNight': [
+    'Funciones por noche',
+    'El presupuesto: usa el límite semanal de Claude de la cuenta, el mismo del trabajo de día.',
+    'funciones',
+  ],
   'explore.functionsPerRun': ['Funciones por corrida de /explore', '', 'funciones'],
   'explore.findingsPerRun': ['Hallazgos que se publican', 'Los más graves primero.', 'fichas'],
   'explore.ideasPerRun': ['Ideas que se publican', 'Nunca en el lugar de un hallazgo.', 'fichas'],
@@ -177,17 +270,31 @@ export const SETTINGS: Record<string, [string, string, string]> = {
 export const EVENTS = [
   ['pedido-equipo', 'Pedido para el equipo', 'Un pedido o un error del portal que pasa al equipo, con su issue.'],
   ['pedido-revisar', 'Pedido para revisar', 'El PR que ronin abrió para un pedido espera la aprobación de alguien.'],
-  ['pedido-prioritario', 'Pedido prioritario', 'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.'],
+  [
+    'pedido-prioritario',
+    'Pedido prioritario',
+    'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.',
+  ],
   ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
   ['bloqueo', 'Bloqueos', 'Un issue o PR de ronin necesita a alguien (docs/BLOCKING.md).'],
 ] as const;
 // Ajustes → Usuarios (#174, stage 2): what each person can do repo by repo,
 // never more than GitHub gives.
-export const SETS = { todo: ['Todo', 'como hoy'], reuniones: ['Reuniones y pedidos', 'sin tocar código'], lectura: ['Solo lectura', 've el repo, no hace nada'] } as const;
+export const SETS = {
+  todo: ['Todo', 'como hoy'],
+  reuniones: ['Reuniones y pedidos', 'sin tocar código'],
+  lectura: ['Solo lectura', 've el repo, no hace nada'],
+} as const;
 export type SetName = keyof typeof SETS;
-export const PERMS = [['notas', 'Subir notas', 'de reuniones'], ['aprobar', 'Aprobar', 'lo que propone una reunión'], ['acciones', 'Acciones', 'asignar a ronin, /spike, /spec, revisar, auto-merge'], ['desplegar', 'Desplegar', 'publicar un release']] as const;
+export const PERMS = [
+  ['notas', 'Subir notas', 'de reuniones'],
+  ['aprobar', 'Aprobar', 'lo que propone una reunión'],
+  ['acciones', 'Acciones', 'asignar a ronin, /spike, /spec, revisar, auto-merge'],
+  ['desplegar', 'Desplegar', 'publicar un release'],
+] as const;
 
-export const word = (value: Value | null | undefined) => (value === true ? 'sí' : value === false ? 'no' : value === '' ? '(lo que diga Claude)' : String(value));
+export const word = (value: Value | null | undefined) =>
+  value === true ? 'sí' : value === false ? 'no' : value === '' ? '(lo que diga Claude)' : String(value);
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
 export const setName = (set: string | null, def?: SetName) => (set === 'custom' ? 'Personalizado' : set ? SETS[set as SetName][0] : SETS[def ?? 'todo'][0]);
 // "General · portal.dailyLimit" reads as the setting's name.

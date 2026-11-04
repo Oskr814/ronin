@@ -18,6 +18,7 @@ vi.mock('@platform/github/rest.js', () => ({
 }));
 const { followCiQuota } = await import('./quota.js');
 const { getCiHosting } = await import('@platform/state/local-state.js');
+const { actionsQuotaKey, quotaFor } = await import('@platform/quotas/quotas.js');
 
 const REPO = 'acme/app';
 const inRepo = <T>(fn: () => Promise<T>) => withActiveRepo({ productRepo: REPO, productRepoPath: '/nope' }, fn);
@@ -25,9 +26,19 @@ const OUT = 'The job was not started because recent account payments have failed
 
 // What GitHub says: run 7 failed for the minutes, run 8 for a real test.
 function actions(call: Call): { status: number; body?: unknown } {
-  if (call.path.startsWith(`/repos/${REPO}/actions/runs?`)) return { status: 200, body: { workflow_runs: [{ id: 7, run_attempt: 1, name: 'CI' }, { id: 8, run_attempt: 1, name: 'CI' }] } };
+  if (call.path.startsWith(`/repos/${REPO}/actions/runs?`))
+    return {
+      status: 200,
+      body: {
+        workflow_runs: [
+          { id: 7, run_attempt: 1, name: 'CI' },
+          { id: 8, run_attempt: 1, name: 'CI' },
+        ],
+      },
+    };
   if (call.path === `/repos/${REPO}/actions/runs/7/attempts/1/jobs`) return { status: 200, body: { jobs: [{ id: 70, conclusion: 'failure', steps: [] }] } };
-  if (call.path === `/repos/${REPO}/actions/runs/8/attempts/1/jobs`) return { status: 200, body: { jobs: [{ id: 80, conclusion: 'failure', steps: [{ name: 'Test' }] }] } };
+  if (call.path === `/repos/${REPO}/actions/runs/8/attempts/1/jobs`)
+    return { status: 200, body: { jobs: [{ id: 80, conclusion: 'failure', steps: [{ name: 'Test' }] }] } };
   if (call.path === `/repos/${REPO}/check-runs/70/annotations`) return { status: 200, body: [{ message: OUT }] };
   if (call.path.includes('/actions/variables/CI_RUNNER') && call.method === 'PATCH') return { status: 404 };
   if (call.path.endsWith('/actions/variables') && call.method === 'POST') return { status: 201 };
@@ -61,6 +72,12 @@ describe('a repo out of Actions minutes (#474)', () => {
     ]);
     expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/variables'))?.body).toEqual({ name: 'CI_RUNNER', value: 'ronin' });
     expect(await inRepo(() => getCiHosting())).toMatchObject({ since: '2026-10-25T12:00:00.000Z', label: 'ronin', seen: ['7:1', '8:1'] });
+    // The quota registry has the minutes out until the month ends (#508).
+    expect(await quotaFor(actionsQuotaKey(REPO), new Date('2026-10-25T12:00:00Z'))).toMatchObject({
+      state: 'exhausted',
+      resetAt: '2026-11-01T00:00:00.000Z',
+      hostedBy: 'ronin',
+    });
 
     // Each attempt is looked at once.
     calls.length = 0;

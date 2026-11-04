@@ -2,7 +2,16 @@ import { spawn } from 'node:child_process';
 import { config, defaultAgentModel, defaultAgentEffort } from '../config/config.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
-import { accountName, recordRateLimit, recordUsageLimitHit } from './claude-usage.js';
+import {
+  accountName,
+  rateLimitHint,
+  usageWindowOf,
+  recordRateLimit,
+  recordUsageLimitHit,
+  type ClaudeWindow,
+  type LimitHint,
+  type LimitReset,
+} from './claude-usage.js';
 import { claudeAccountToken } from './claude-tokens.js';
 import { keepRunSessions, makeRunConfigDir, removeRunConfigDir } from './run-config.js';
 import type { RunResult, RunSink, RunStep } from '../agents/run-record.js';
@@ -10,18 +19,62 @@ import type { AgentUser } from '../agents/agent-user.js';
 
 const MAX_LOG_LINE = 2000;
 
-// `claude -p` prints this as a plain (non-JSON) stdout line and exits 1 when
-// the account's spend/usage cap is hit mid-session — a transient, expected
-// condition (quota resets on its own) that must never be treated the same
-// as a real bug in the agent's work. Callers use this to skip the task
-// instead of blocking the issue — see tick.ts. The wording changes with
-// the plan and the window: "usage limit", "monthly spend limit", "session
-// limit · resets 6:10am" (a subscription's 5-hour window, #382), "weekly limit".
-// On an API key (#421): the workspace's "API usage limits", or "credit
-// balance is too low".
+// What `claude -p` says when the account's spend/usage cap stops it — a
+// transient, expected condition (quota resets on its own) that must never
+// be treated the same as a real bug in the agent's work. Callers use this
+// to skip the task instead of blocking the issue — see tick.ts. The wording
+// changes with the plan and the window: "usage limit", "monthly spend
+// limit", "session limit · resets 6:10am" (a subscription's 5-hour window,
+// #382), "weekly limit", "Claude AI usage limit reached|<epoch>". On an API
+// key (#421): the workspace's "API usage limits", or "credit balance is too
+// low".
+//
+// Only read where claude itself speaks (#508): a line of stdout that isn't
+// stream-json, stderr, the error a failed `result` carries, and the
+// assistant message claude makes up for an API error (model <synthetic>).
+// Never the agent's own words: an agent that wrote about a "usage limit"
+// and then failed for another reason didn't run out of quota. A
+// rate_limit_event whose status is 'rejected' says it too, with the window.
 const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit|credit balance/i;
 
-export class ClaudeUsageLimitError extends Error {}
+// The window a notice names, and the reset it gives when it gives one as a
+// timestamp (the older "…limit reached|1760000000").
+export function limitHintOfNotice(text: string): LimitHint {
+  const window: ClaudeWindow | undefined = /session limit|5-hour/i.test(text)
+    ? 'five_hour'
+    : /weekly|week limit|opus limit/i.test(text)
+      ? 'seven_day'
+      : undefined;
+  const epoch = /\|(\d{10})\b/.exec(text)?.[1];
+  return { ...(window ? { window } : {}), ...(epoch ? { resetAt: new Date(Number(epoch) * 1000).toISOString() } : {}) };
+}
+
+// The account ran out of quota. `resetAt`: when it comes back, from the
+// window that ran out (the 5-hour one or the week's) when that's known, or
+// an hour from now when nothing said (`estimated`). Without either (a run
+// on an API key), unknown.
+export class ClaudeUsageLimitError extends Error {
+  readonly resetAt?: string;
+  readonly window?: ClaudeWindow;
+  readonly estimated?: true;
+
+  constructor(message: string, reset: Partial<LimitReset> = {}) {
+    super(message);
+    if (reset.resetAt) this.resetAt = reset.resetAt;
+    if (reset.window) this.window = reset.window;
+    if (reset.estimated) this.estimated = true;
+  }
+}
+
+// An assistant message claude made up itself — an API error, the usage
+// limit among them — instead of one the model wrote.
+function claudeSaid(event: any): boolean {
+  return event.message?.model === '<synthetic>' || ['rate_limit', 'billing_error'].includes(event.error);
+}
+
+function textOf(event: any): string {
+  return (event.message?.content ?? []).map((block: any) => (block.type === 'text' ? (block.text ?? '') : '')).join(' ');
+}
 
 // `--resume` of a session claude -p doesn't have (its account's projects/
 // folder lost it, or, for a run as an agent's user, ronin didn't keep it:
@@ -89,9 +142,7 @@ export function streamSteps(event: any): RunStep[] {
   } else if (event.type === 'user') {
     for (const block of event.message?.content ?? []) {
       if (block.type === 'tool_result' && block.is_error) {
-        const text = Array.isArray(block.content)
-          ? block.content.map((c: any) => c.text ?? '').join(' ')
-          : String(block.content ?? '');
+        const text = Array.isArray(block.content) ? block.content.map((c: any) => c.text ?? '').join(' ') : String(block.content ?? '');
         steps.push({ kind: 'tool_error', text: truncate(text) });
       }
     }
@@ -193,8 +244,19 @@ export interface HeadlessRunOptions {
 // runs need (git, gh, pnpm, playwright), none of ronin's secrets. Not
 // Docker's: the services its tests need go through ronin's actions.
 export const AGENT_ENV_KEYS = [
-  'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'TZ',
-  'IS_SANDBOX', 'DISABLE_AUTOUPDATER', 'PLAYWRIGHT_BROWSERS_PATH',
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'LANG',
+  'LC_ALL',
+  'TERM',
+  'TMPDIR',
+  'TZ',
+  'IS_SANDBOX',
+  'DISABLE_AUTOUPDATER',
+  'PLAYWRIGHT_BROWSERS_PATH',
 ];
 
 export function sealedAgentEnv(base: NodeJS.ProcessEnv, vars: Record<string, string>): NodeJS.ProcessEnv {
@@ -215,9 +277,13 @@ export function claudeHeadlessArgs(prompt: string, opts: HeadlessRunOptions = {}
   const model = opts.model ?? defaultAgentModel();
   const effort = opts.effort ?? defaultAgentEffort();
   return [
-    '-p', prompt,
-    '--permission-mode', 'bypassPermissions',
-    '--output-format', 'stream-json', '--verbose',
+    '-p',
+    prompt,
+    '--permission-mode',
+    'bypassPermissions',
+    '--output-format',
+    'stream-json',
+    '--verbose',
     ...(opts.resume ? ['--resume', opts.resume] : []),
     ...(model ? ['--model', model] : []),
     ...(opts.maxBudgetUsd !== undefined ? ['--max-budget-usd', String(opts.maxBudgetUsd)] : []),
@@ -258,7 +324,9 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
   if (opts.runAs) {
     const token = opts.apiKey ? null : await claudeAccountToken(account);
     if (!opts.apiKey && !token) {
-      throw new ClaudeTokenMissingError(`La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Cuentas de Claude.`);
+      throw new ClaudeTokenMissingError(
+        `La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Cuentas de Claude.`,
+      );
     }
     runDir = await makeRunConfigDir(opts.runAs, account, opts.resume);
     env.CLAUDE_CONFIG_DIR = runDir;
@@ -276,7 +344,15 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
   }
 }
 
-function spawnClaude(cwd: string, prompt: string, label: string, opts: HeadlessRunOptions, env: NodeJS.ProcessEnv, claudeConfigDir: string | undefined, sink?: RunSink): Promise<string> {
+function spawnClaude(
+  cwd: string,
+  prompt: string,
+  label: string,
+  opts: HeadlessRunOptions,
+  env: NodeJS.ProcessEnv,
+  claudeConfigDir: string | undefined,
+  sink?: RunSink,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       config.claudeCommand,
@@ -295,32 +371,52 @@ function spawnClaude(cwd: string, prompt: string, label: string, opts: HeadlessR
     let stderr = '';
     let timedOut = false;
     let usageLimitHit = false;
+    // What the run knows of the limit it hit, and of the account's windows.
+    let limitHint: LimitHint = {};
+    const noteLimit = (hint: LimitHint) => {
+      usageLimitHit = true;
+      limitHint = { ...limitHint, ...hint };
+    };
     let noSession = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, config.agentTaskTimeoutMs);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGTERM');
+    }, config.agentTaskTimeoutMs);
 
     const handleStdoutLine = (line: string) => {
-      // Checked against the raw line unconditionally, before parsing: the
-      // usage/spend-limit notice isn't always a bare non-JSON line as the
-      // stray-output case below assumes — it can also arrive wrapped inside
-      // a valid stream-json event (e.g. an assistant text block), in which
-      // case JSON.parse succeeds and a check placed only in the catch below
-      // would never run.
-      if (USAGE_LIMIT_PATTERN.test(line)) usageLimitHit = true;
       if (NO_SESSION_PATTERN.test(line)) noSession = true;
       let event: any;
       try {
         event = JSON.parse(line);
       } catch {
+        // claude's own notice, printed bare.
+        if (USAGE_LIMIT_PATTERN.test(line)) noteLimit(limitHintOfNotice(line));
         log.info(`[${label}] ${line}`); // non-JSON stray output — surface it as-is rather than drop it
         return;
       }
+      if (event.type === 'assistant' && claudeSaid(event)) {
+        const text = textOf(event);
+        if (event.error === 'rate_limit' || USAGE_LIMIT_PATTERN.test(text)) noteLimit(limitHintOfNotice(text));
+      }
+
       if (event.type === 'result') {
         finalResult = String(event.result ?? '');
         sink?.result(resultStats(event));
+        if (event.is_error && USAGE_LIMIT_PATTERN.test(finalResult)) noteLimit(limitHintOfNotice(finalResult));
         // --max-budget-usd ran out: like a spent quota, the run waits.
         if (event.subtype === 'error_max_budget_usd') usageLimitHit = true;
       } else if (event.type === 'rate_limit_event') {
-        if (!opts.apiKey) void recordRateLimit(claudeConfigDir ?? '', event.rate_limit_info);
+        if (!opts.apiKey) {
+          void recordRateLimit(claudeConfigDir ?? '', event.rate_limit_info);
+          // Its windows, for when the run hits the limit later on.
+          const windows = event.rate_limit_info?.unifiedWindows ?? {};
+          const fiveHour = usageWindowOf(windows.five_hour);
+          const sevenDay = usageWindowOf(windows.seven_day);
+          limitHint = { ...limitHint, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}) };
+        }
+
+        const rejected = rateLimitHint(event.rate_limit_info);
+        if (rejected) noteLimit(rejected);
       } else if (event.type === 'system' && event.subtype === 'init') {
         // Known from the start, not only from the result: a run the quota
         // cuts may never get one.
@@ -334,7 +430,7 @@ function spawnClaude(cwd: string, prompt: string, label: string, opts: HeadlessR
       }
     };
     const handleStderrLine = (line: string) => {
-      if (USAGE_LIMIT_PATTERN.test(line)) usageLimitHit = true;
+      if (USAGE_LIMIT_PATTERN.test(line)) noteLimit(limitHintOfNotice(line));
       if (NO_SESSION_PATTERN.test(line)) noSession = true;
       stderr += `${line}\n`;
       log.info(`[${label}] ${line}`);
@@ -343,16 +439,19 @@ function spawnClaude(cwd: string, prompt: string, label: string, opts: HeadlessR
     child.stdout.on('data', makeLineBuffer(handleStdoutLine));
     child.stderr.on('data', makeLineBuffer(handleStderrLine));
 
-    child.on('error', (error) => { clearTimeout(timer); reject(error); });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(finalResult);
       else if (timedOut) reject(new ClaudeTimeoutError(`${config.claudeCommand} timed out after ${config.agentTaskTimeoutMs}ms`));
       else if (usageLimitHit) {
-        if (!opts.apiKey) void recordUsageLimitHit(claudeConfigDir ?? '');
-        reject(new ClaudeUsageLimitError(`${config.claudeCommand} hit its usage/spend limit`));
-      }
-      else if (noSession) reject(new ClaudeNoSessionError(`${config.claudeCommand} no tiene la sesión ${opts.resume}`));
+        const message = `${config.claudeCommand} hit its usage/spend limit`;
+        if (opts.apiKey) reject(new ClaudeUsageLimitError(message));
+        else void recordUsageLimitHit(claudeConfigDir ?? '', limitHint).then((reset) => reject(new ClaudeUsageLimitError(message, reset)));
+      } else if (noSession) reject(new ClaudeNoSessionError(`${config.claudeCommand} no tiene la sesión ${opts.resume}`));
       else reject(new Error(`${config.claudeCommand} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}`));
     });
   });

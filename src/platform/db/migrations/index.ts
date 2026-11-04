@@ -22,6 +22,7 @@ import * as m0020 from './0020_claude_account_tokens.js';
 import * as m0021 from './0021_dashboard_sessions.js';
 import * as m0022 from './0022_own_model.js';
 import * as m0023 from './0023_outbox_entity.js';
+import * as m0024 from './0024_quotas.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -51,4 +52,5 @@ export const migrations: Record<string, Migration> = {
   '0021_dashboard_sessions': m0021,
   '0022_own_model': m0022,
   '0023_outbox_entity': m0023,
+  '0024_quotas': m0024,
 };
