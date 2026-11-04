@@ -827,17 +827,17 @@ Una cuenta sin corridas recientes muestra un dato viejo, con su antigüedad a la
 
 #### 15.6.1 Registro de cuotas (`platform/quotas/quotas.ts`)
 
-Un solo lugar que sabe, por recurso, si hay cuota (`available`), si se agotó (`exhausted`) o si nunca se midió (`unknown`), y cuándo vuelve. Lo alimenta lo que ronin ya ve, sin pedirle nada a nadie:
+Un solo lugar que sabe, por recurso, si hay cuota (`available`), si se agotó (`exhausted`) o si nunca se midió (`unknown`), y cuándo vuelve. Lo alimenta lo que ronin ya ve, sin pedirle nada a nadie. El registro no conoce ninguna integración (#501, S3): cada una calcula su cuota y la escribe bajo un recurso `<tipo>:<nombre>` propio; el registro la guarda, la lee y la usa para la compuerta. Las reglas de Claude están en `platform/integrations/claude/quota.ts`, y las de la API de GitHub y de Actions en `platform/integrations/github/quota.ts`:
 
 | Recurso | De dónde sale | Hasta cuándo |
 |---|---|---|
-| `claude:<cuenta>` | `claude_usage` (§15.6). La cuenta se nombra como la conexión de agente que crea la importación del modelo (`claude:<cuenta>`, `domains/model/bootstrap.ts`). | La ventana que se agotó. |
+| `claude:<cuenta>` | Cada medición de `claude_usage` (§15.6): el `rate_limit_event` de una corrida y la corrida que cortó el límite. La cuenta se nombra como la conexión de agente que crea la importación del modelo (`claude:<cuenta>`, `domains/model/bootstrap.ts`). | La ventana que se agotó. |
 | `github-api:<login>` | `X-RateLimit-Remaining`, `-Limit`, `-Reset` y `Retry-After` de cada respuesta a `githubFetch` y `callGithubApi`; el `RATE_LIMITED` de GraphQL; el texto de `gh` cuando corre como proceso, sin headers (`github/rate-limit.ts`). Cuentan los límites de REST y de GraphQL, no el de búsqueda. Solo el token de ronin: el de una persona tiene su propio límite y nada de ronin espera por él. | `Retry-After`, o `X-RateLimit-Reset`. Sin headers, 15 minutos, estimado. |
 | `actions:<owner/repo>` | Un job que GitHub no corrió por facturación: `getFailedChecks` en el tick y `followCiQuota` («CI sin minutos», §14). | El 1 del mes siguiente, 00:00 UTC. |
 
-- **La lectura:** `quotaFor(recurso)` y `listQuotas()` devuelven `{ state, resetAt, resetEstimated, window, source, measuredAt }`, y para la API de GitHub `remaining` y `limit`. Una cuota agotada cuyo `resetAt` pasó vuelve a `available` sin que nadie lo escriba. Lo que decide si algo se lanza es solo `exhausted`: lo que nunca se midió no frena.
+- **La lectura:** `quotaFor(recurso)` y `listQuotas()` devuelven `{ kind, name, state, resetAt, resetEstimated, source, measuredAt }` y los detalles que guardó la integración, sin leerlos: la ventana (`window`) de Claude, `remaining` y `limit` de la API de GitHub, `hostedBy` de Actions. Una cuota agotada cuyo `resetAt` pasó vuelve a `available` sin que nadie lo escriba. Lo que decide si algo se lanza es solo `exhausted`: lo que nunca se midió no frena.
 - **La escritura:** un límite se escribe en el momento; una medición con llamadas de sobra, a lo sumo cada 5 minutos por proceso. Una llamada que pasa después de un límite lo limpia. Escribir nunca hace fallar la llamada que lo vio.
-- **Dónde:** Claude, en `claude_usage`. El resto, en la tabla `quotas` (un documento por recurso, migración `0024_quotas`) o, sin `DATABASE_URL`, en `logs/quotas/`.
+- **Dónde:** en la tabla `quotas` (un documento por recurso, migración `0024_quotas`) o, sin `DATABASE_URL`, en `logs/quotas/`.
 - **Un límite de la API de GitHub es pasajero:** `isTransientGhError` cuenta el primario («API rate limit exceeded», `RATE_LIMITED`) como el secundario, así que no gasta un intento. `GithubApiError` trae `resetAt` cuando GitHub lo dijo.
 - **Se ve** en la barra de estado: cada cuenta sin cuota dice hasta cuándo, con la ventana en el tooltip, y la API de GitHub o los minutos de Actions de un repo aparecen solo mientras están agotados. En Ajustes → Cuentas de Claude, la fila *Uso ahora*. En la columna de contexto de un ítem de un repo sin cuota, *Espera cuota de Claude* con la hora.
 

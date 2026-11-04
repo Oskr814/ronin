@@ -12,7 +12,8 @@ const { withActiveRepo } = await import('../agents/repo-context.js');
 const { recordUsageLimitHit, recordRateLimit } = await import('../claude/claude-usage.js');
 const { ClaudeUsageLimitError } = await import('../claude/claude-runner.js');
 const { config } = await import('../config/config.js');
-const { githubApiQuotaKey, recordQuota } = await import('./quotas.js');
+const { recordQuota } = await import('./quotas.js');
+const { githubApiQuotaKey } = await import('../integrations/github/quota.js');
 const { claudeResourceOf, githubWait, postQuotaWait, quotaWait, requireClaudeQuota, resumeText } = await import('./gate.js');
 
 // The quota gate (#508), on the files.

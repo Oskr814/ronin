@@ -5,6 +5,7 @@ import { log } from '../logger.js';
 import { logsDir } from '../agents/run-files.js';
 import { getDb, type Db } from '../db/db.js';
 import { writeFileAtomicSync } from '../fs/atomic-json.js';
+import { recordClaudeQuota } from '../integrations/claude/quota.js';
 
 // Each Claude account's last known usage, for the dashboard's status bar
 // (#65). The source is the rate_limit_event every
@@ -264,10 +265,12 @@ export async function recordRateLimit(claudeConfigDir: string, info: any, now = 
     if (db) {
       await putUsage(db, usage);
       if (entry) await addUsageHistory(db, usage.account, entry);
-      return;
+    } else {
+      write(usage);
+      if (entry) appendHistory(usage.account, entry);
     }
-    write(usage);
-    if (entry) appendHistory(usage.account, entry);
+    // Its quota, into the registry (#508): out while rejected, else available.
+    await recordClaudeQuota(usage);
   } catch (error) {
     log.error('no se pudo guardar el uso de la cuenta de Claude', error);
   }
@@ -280,36 +283,43 @@ export async function recordUsageLimitHit(claudeConfigDir: string, hint: LimitHi
   const account = accountName(claudeConfigDir);
   let reset = limitResetOf(null, hint, now);
   try {
-    const db = getDb();
-    if (db) {
-      const previous = (await db.selectFrom('claude_usage').select('data').where('account', '=', account).executeTakeFirst())?.data as AccountUsage | undefined;
-      reset = limitResetOf(previous ?? null, hint, now);
-      const fields = limitFields(now, reset);
-      // On top of the last measurement, in one statement: a measurement of
-      // another run landing meanwhile is never lost. The fields of an
-      // older limit go first, so none of them outlives this one.
-      const first = JSON.stringify({ account, claudeConfigDir, measuredAt: now.toISOString(), ...fields });
-      await db
-        .insertInto('claude_usage')
-        .values({ account, data: first })
-        .onConflict((oc) =>
-          oc.column('account').doUpdateSet({
-            data: sql<string>`(claude_usage.data - 'limitWindow' - 'limitResetEstimated') || ${JSON.stringify(fields)}::jsonb`,
-            updated_at: sql<string>`now()`,
-          }),
-        )
-        .execute();
-      await addUsageHistory(db, account, { at: now.toISOString(), limitHit: true });
-      return reset;
-    }
-
-    const previous = readAccountUsage(account);
-    reset = limitResetOf(previous, hint, now);
-    const { limitWindow: _w, limitResetEstimated: _e, ...rest } = previous ?? { account, claudeConfigDir, measuredAt: now.toISOString() };
-    write({ ...rest, ...limitFields(now, reset) });
-    appendHistory(account, { at: now.toISOString(), limitHit: true });
+    reset = await recordLimit(account, claudeConfigDir, hint, now);
   } catch (error) {
     log.error('no se pudo guardar el límite de uso de la cuenta de Claude', error);
   }
+  // Out until then, in the registry (#508), even when the usage couldn't be written.
+  await recordClaudeQuota({ account, claudeConfigDir, measuredAt: now.toISOString(), ...limitFields(now, reset) });
+  return reset;
+}
+
+async function recordLimit(account: string, claudeConfigDir: string, hint: LimitHint, now: Date): Promise<LimitReset> {
+  const db = getDb();
+  if (db) {
+    const previous = (await db.selectFrom('claude_usage').select('data').where('account', '=', account).executeTakeFirst())?.data as AccountUsage | undefined;
+    const reset = limitResetOf(previous ?? null, hint, now);
+    const fields = limitFields(now, reset);
+    // On top of the last measurement, in one statement: a measurement of
+    // another run landing meanwhile is never lost. The fields of an
+    // older limit go first, so none of them outlives this one.
+    const first = JSON.stringify({ account, claudeConfigDir, measuredAt: now.toISOString(), ...fields });
+    await db
+      .insertInto('claude_usage')
+      .values({ account, data: first })
+      .onConflict((oc) =>
+        oc.column('account').doUpdateSet({
+          data: sql<string>`(claude_usage.data - 'limitWindow' - 'limitResetEstimated') || ${JSON.stringify(fields)}::jsonb`,
+          updated_at: sql<string>`now()`,
+        }),
+      )
+      .execute();
+    await addUsageHistory(db, account, { at: now.toISOString(), limitHit: true });
+    return reset;
+  }
+
+  const previous = readAccountUsage(account);
+  const reset = limitResetOf(previous, hint, now);
+  const { limitWindow: _w, limitResetEstimated: _e, ...rest } = previous ?? { account, claudeConfigDir, measuredAt: now.toISOString() };
+  write({ ...rest, ...limitFields(now, reset) });
+  appendHistory(account, { at: now.toISOString(), limitHit: true });
   return reset;
 }

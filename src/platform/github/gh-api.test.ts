@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { apiRequestOf, callGithubApi, GithubApiError, nextPageOf } from './gh-api.js';
 import { config } from '../config/config.js';
-import { githubApiQuotaKey, quotaFor } from '../quotas/quotas.js';
+import { quotaFor } from '../quotas/quotas.js';
+import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { forgetRateLimitMeasures } from './rate-limit.js';
 
 // #370: `gh api` sent with fetch, from the same arguments.

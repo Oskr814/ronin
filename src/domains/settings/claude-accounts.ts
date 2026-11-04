@@ -2,7 +2,8 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
-import { claudeQuota, type Quota } from '@platform/quotas/quotas.js';
+import { listQuotas } from '@platform/quotas/quotas.js';
+import { claudeQuotaKey, type ClaudeQuota } from '@platform/integrations/claude/quota.js';
 import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan } from '@platform/claude/claude-plans.js';
 import { readSettings, updateSettings } from '@platform/config/settings-store.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
@@ -28,7 +29,7 @@ export interface AccountView {
   plan: AccountPlan;
   usage: Pick<AccountUsage, 'measuredAt' | 'fiveHour' | 'sevenDay' | 'limitHitAt'> | null;
   // Its state in the quota registry (#508): out until when, and which window.
-  quota: Pick<Quota, 'state' | 'resetAt' | 'resetEstimated' | 'window'> | null;
+  quota: Pick<ClaudeQuota, 'state' | 'resetAt' | 'resetEstimated' | 'window'> | null;
   // Whether it has a token the runs as an agent's user can go on.
   tokenSet: boolean;
 }
@@ -37,6 +38,7 @@ const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
 
 export async function accountsView(entries: RepoEntry[], given?: AccountUsage[]): Promise<{ plans: typeof PLANS; cuentas: AccountView[] }> {
   const usage = given ?? (await listUsage());
+  const quotas = new Map((await listQuotas()).map((q) => [q.resource, q as ClaudeQuota]));
   const file = await readSettings(config.settings.dataDir);
   const byAccount = new Map<string, AccountView>();
   const add = (claudeConfigDir: string) => {
@@ -56,7 +58,10 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
     const { measuredAt, fiveHour, sevenDay, limitHitAt } = u;
     const view = add(u.claudeConfigDir);
     view.usage = { measuredAt, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), ...(limitHitAt ? { limitHitAt } : {}) };
-    const { state, resetAt, resetEstimated, window } = claudeQuota(u);
+    const quota = quotas.get(claudeQuotaKey(u.account));
+    if (!quota) continue;
+
+    const { state, resetAt, resetEstimated, window } = quota;
     view.quota = { state, ...(resetAt ? { resetAt } : {}), ...(resetEstimated ? { resetEstimated } : {}), ...(window ? { window } : {}) };
   }
   for (const view of byAccount.values()) view.tokenSet = (await claudeAccountToken(view.account)) !== null;

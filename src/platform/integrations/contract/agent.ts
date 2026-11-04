@@ -1,4 +1,4 @@
-import type { Connection } from './common.js';
+import type { Connection, QuotaView } from './common.js';
 
 // The agent role (#501, §4): run a task in a worktree and say how it went.
 // Claude; later, Codex.
@@ -36,13 +36,6 @@ export interface AgentResult {
   transcriptRef: string | null;
   costUsd: number | null;
   durationMs: number;
-}
-
-export interface QuotaView {
-  exhausted: boolean;
-  // How much of the window is used, 0 to 1, when the integration says.
-  used: number | null;
-  resetAt: Date | null;
 }
 
 export interface AgentIntegration extends Connection<AgentCapabilities> {

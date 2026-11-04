@@ -3,7 +3,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '../config/config.js';
-import { githubApiQuotaKey, quotaFor } from '../quotas/quotas.js';
+import { quotaFor } from '../quotas/quotas.js';
+import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { forgetRateLimitMeasures, noteGhRateLimit, noteRateLimit, readRateLimit } from './rate-limit.js';
 
 // The GitHub API's rate limit into the quota registry (#508).
