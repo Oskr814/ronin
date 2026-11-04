@@ -153,23 +153,24 @@ describe('loadRepos', () => {
     await expect(loadRepos()).rejects.toThrow(/agent\.models/);
   });
 
-  it('keeps an API fallback, with sonnet unless it says, and rejects a malformed one', async () => {
-    const write = (apiFallback: unknown) => writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', apiFallback }]));
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30 });
-    expect((await loadRepos())[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', model: 'sonnet', maxUsd: 30 });
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', model: 'haiku', maxUsd: 5 });
-    expect((await loadRepos())[0].apiFallback).toMatchObject({ model: 'haiku' });
+  // #508: the API fallback is gone. A repos.json that still has it loads
+  // as if it didn't, and the log says once to take it out.
+  it('ignores an apiFallback left in the file, saying so once', async () => {
+    const { log } = await import('../logger.js');
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {});
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30 } }]),
+    );
 
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY', maxUsd: 30 });
-    await expect(loadRepos()).rejects.toThrow(/no puede ser ANTHROPIC_API_KEY/);
-    await write({ apiKeyEnv: 'sk-ant-pegada-aqui', maxUsd: 30 });
-    await expect(loadRepos()).rejects.toThrow(/apiFallback\.apiKeyEnv/);
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB' });
-    await expect(loadRepos()).rejects.toThrow(/apiFallback\.maxUsd/);
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30, model: 'gpt' });
-    await expect(loadRepos()).rejects.toThrow(/apiFallback\.model/);
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30, maxusd: 1 });
-    await expect(loadRepos()).rejects.toThrow(/campos desconocidos: maxusd/);
+    const [entry] = await loadRepos();
+    await loadRepos();
+
+    expect(entry).not.toHaveProperty('apiFallback');
+    expect(info.mock.calls.filter(([line]) => String(line).includes('apiFallback'))).toEqual([
+      [expect.stringContaining('a/b tiene apiFallback, que ya no existe')],
+    ]);
+    info.mockRestore();
   });
 
   it('keeps a valid linear block and rejects a malformed one', async () => {

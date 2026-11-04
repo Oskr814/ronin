@@ -5,7 +5,6 @@ import { accountName, listUsage, type AccountUsage } from '@platform/claude/clau
 import { claudeQuota, type Quota } from '@platform/quotas/quotas.js';
 import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan } from '@platform/claude/claude-plans.js';
 import { readSettings, updateSettings } from '@platform/config/settings-store.js';
-import { apiFallbackView, resetApiSpend, type ApiFallbackView } from '@platform/claude/api-fallback.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { SettingsError, record } from './settings.js';
 
@@ -14,7 +13,6 @@ import { SettingsError, record } from './settings.js';
 //   POST /api/settings/accounts/<cuenta>   { plan?, priceUsd? }: plan null goes back to the default (Max 5×)
 //   POST /api/settings/accounts/<cuenta>/token          { token }: the one `claude setup-token` gives
 //   POST /api/settings/accounts/<cuenta>/token/remove   takes it out
-//   POST /api/settings/api-budget/<owner>/<repo>/reset   sets what the repo spent by API back to zero (#421)
 //
 // The accounts are the claudeConfigDir of each repo in repos.json, plus any
 // with usage on record (an account a repo stopped using still has its
@@ -33,9 +31,6 @@ export interface AccountView {
   quota: Pick<Quota, 'state' | 'resetAt' | 'resetEstimated' | 'window'> | null;
   // Whether it has a token the runs as an agent's user can go on.
   tokenSet: boolean;
-  // The repos of the account with an API fallback (#421): what each spent
-  // of its cap since it was last reset, and whether its key is in .env.
-  apiFallbacks: ApiFallbackView[];
 }
 
 const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
@@ -48,7 +43,7 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
     const account = accountName(claudeConfigDir);
     let view = byAccount.get(account);
     if (!view) {
-      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, quota: null, tokenSet: false, apiFallbacks: [] };
+      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, quota: null, tokenSet: false };
       byAccount.set(account, view);
     }
     return view;
@@ -56,8 +51,6 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
   for (const entry of entries) {
     const view = add(entry.claudeConfigDir ?? '');
     view.repos.push(entry.productRepo);
-    const fallback = await apiFallbackView(entry);
-    if (fallback) view.apiFallbacks.push(fallback);
   }
   for (const u of usage) {
     const { measuredAt, fiveHour, sevenDay, limitHitAt } = u;
@@ -141,16 +134,4 @@ export async function removeAccountToken(login: string, account: string, entries
     log.info(`ajustes: ${login} quitó el token de la cuenta ${account}`);
   }
   return { cuenta: (await accountsView(entries)).cuentas.find((c) => c.account === account)! };
-}
-
-// POST /api/settings/api-budget/<owner>/<repo>/reset: after topping up the
-// key's credits, what the repo spent by API counts from zero again.
-export async function resetApiBudget(login: string, repo: string, entries: RepoEntry[]): Promise<{ fallback: ApiFallbackView }> {
-  const entry = entries.find((e) => e.productRepo === repo);
-  const before = entry ? await apiFallbackView(entry) : null;
-  if (!entry || !before) throw new SettingsError('Ese repo no tiene respaldo por API en repos.json.', { status: 404 });
-  await resetApiSpend(repo, login);
-  await record({ login, what: `Cuentas de Claude · ${repo} · gastado por API`, from: `$${before.spentUsd.toFixed(2)}`, to: '$0.00' });
-  log.info(`ajustes: ${login} reinició lo gastado por API de ${repo} ($${before.spentUsd.toFixed(2)})`);
-  return { fallback: (await apiFallbackView(entry))! };
 }

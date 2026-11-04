@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { API_FALLBACK_MAX_USD, MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
+import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
 import { withJson } from '@platform/fs/atomic-json.js';
 import { SettingsError, record } from './settings.js';
@@ -14,7 +14,6 @@ import { patternProblem } from '../deploys/tag-pattern.js';
 //   GET  /api/settings/repos                  each repo of repos.json, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
 //                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { knowledgeCode } | { concurrency } | { notifyTo }
-//                                            | { apiFallback: null | { apiKeyEnv?, model?, maxUsd? } }
 //
 // repos.json stays where every repo lives: what changes here is written
 // there, checked with the same rules that read it (validateRepos) and with
@@ -30,14 +29,10 @@ const LINEAR_TTL_MS = 10 * 60_000;
 type Raw = Record<string, unknown> & { productRepo: string };
 
 // The env vars that hold a Linear key, by name only: the key never leaves .env.
-const linearKeyNames = () => Object.keys(process.env).filter((name) => /^LINEAR_API_KEY_[A-Z0-9_]+$/.test(name) && process.env[name]).sort();
-
-// The same for the API fallback's keys (#421): ANTHROPIC_API_KEY_*, never
-// ANTHROPIC_API_KEY itself, which would make every run pay by API.
-const anthropicKeyNames = () => Object.keys(process.env).filter((name) => /^ANTHROPIC_API_KEY_[A-Z0-9_]+$/.test(name) && process.env[name]).sort();
-
-// A fallback turned on from here starts with this cap, changed right after.
-export const API_FALLBACK_DEFAULT_USD = 20;
+const linearKeyNames = () =>
+  Object.keys(process.env)
+    .filter((name) => /^LINEAR_API_KEY_[A-Z0-9_]+$/.test(name) && process.env[name])
+    .sort();
 
 const projectsCache = new Map<string, { at: number; names: string[] }>();
 async function linearProjects(entry: RepoEntry, now = Date.now()): Promise<string[]> {
@@ -45,10 +40,13 @@ async function linearProjects(entry: RepoEntry, now = Date.now()): Promise<strin
   if (!key) return [];
   const cached = projectsCache.get(entry.productRepo);
   if (cached && now - cached.at < LINEAR_TTL_MS) return cached.names;
-  const names = await teamPlanning(entry, key).then((p) => (p?.projects ?? []).map((x) => x.name), (error) => {
-    log.error(`repos: no se pudieron leer los proyectos de Linear de ${entry.productRepo}`, error);
-    return cached?.names ?? [];
-  });
+  const names = await teamPlanning(entry, key).then(
+    (p) => (p?.projects ?? []).map((x) => x.name),
+    (error) => {
+      log.error(`repos: no se pudieron leer los proyectos de Linear de ${entry.productRepo}`, error);
+      return cached?.names ?? [];
+    },
+  );
   projectsCache.set(entry.productRepo, { at: now, names });
   return names;
 }
@@ -57,40 +55,44 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
   return {
     path: config.reposConfigPath,
     linearKeys: linearKeyNames(),
-    anthropicKeys: anthropicKeyNames(),
     models: MODELS,
     efforts: EFFORTS,
     defaults: { baseRef: config.worktreeBaseRef, model: config.agentModel, effort: config.agentEffort, concurrency: config.tickConcurrency },
     maxConcurrency: MAX_REPO_CONCURRENCY,
-    repos: await Promise.all(entries.map(async (entry) => {
-      const manifest = await repoApps(entry);
-      const ids = [...new Set([...manifest, ...Object.keys(entry.portal?.apps ?? {}), ...(entry.explore ?? [])])];
-      return {
-        repo: entry.productRepo,
-        productRepoPath: entry.productRepoPath,
-        ...(entry.claudeConfigDir ? { claudeConfigDir: entry.claudeConfigDir } : {}),
-        ...(entry.worktreeBaseRef ? { baseRef: entry.worktreeBaseRef } : {}),
-        portal: entry.portal ? { name: entry.portal.name, notifyTo: entry.portal.notifyTo ?? [] } : null,
-        apps: ids.map((id) => ({
-          id,
-          inManifest: manifest.includes(id),
-          portal: Boolean(entry.portal?.apps[id]),
-          ...(entry.portal?.apps[id] ? { name: entry.portal.apps[id].name, ...(entry.portal.apps[id].description ? { description: entry.portal.apps[id].description } : {}) } : {}),
-          explore: (entry.explore ?? []).includes(id),
-          nightly: (entry.explore ?? []).includes(id) && !(entry.exploreNightlyOff ?? []).includes(id),
-          knowledgePortal: !(entry.knowledge?.portalOff ?? []).includes(id),
-          knowledgePreviews: (entry.knowledge?.previews ?? []).includes(id),
-          ...(entry.linear?.explorationProject?.[id] ? { project: entry.linear.explorationProject[id] } : {}),
-        })),
-        linear: entry.linear ? { apiKeyEnv: entry.linear.apiKeyEnv, connected: Boolean(linearKey(entry)), projects: await linearProjects(entry) } : null,
-        deploy: entry.deploy ? { prerelease: entry.deploy.prerelease === true, selective: entry.deploy.selective === true, auto: entry.deploy.auto?.tag ?? null } : null,
-        agent: { model: entry.agent?.model ?? '', effort: entry.agent?.effort ?? '' },
-        autoMerge: entry.autoMerge !== false,
-        knowledgeCode: entry.knowledge?.code === true,
-        concurrency: entry.concurrency ?? null,
-        apiFallback: entry.apiFallback ? { ...entry.apiFallback, connected: Boolean(process.env[entry.apiFallback.apiKeyEnv]) } : null,
-      };
-    })),
+    repos: await Promise.all(
+      entries.map(async (entry) => {
+        const manifest = await repoApps(entry);
+        const ids = [...new Set([...manifest, ...Object.keys(entry.portal?.apps ?? {}), ...(entry.explore ?? [])])];
+        return {
+          repo: entry.productRepo,
+          productRepoPath: entry.productRepoPath,
+          ...(entry.claudeConfigDir ? { claudeConfigDir: entry.claudeConfigDir } : {}),
+          ...(entry.worktreeBaseRef ? { baseRef: entry.worktreeBaseRef } : {}),
+          portal: entry.portal ? { name: entry.portal.name, notifyTo: entry.portal.notifyTo ?? [] } : null,
+          apps: ids.map((id) => ({
+            id,
+            inManifest: manifest.includes(id),
+            portal: Boolean(entry.portal?.apps[id]),
+            ...(entry.portal?.apps[id]
+              ? { name: entry.portal.apps[id].name, ...(entry.portal.apps[id].description ? { description: entry.portal.apps[id].description } : {}) }
+              : {}),
+            explore: (entry.explore ?? []).includes(id),
+            nightly: (entry.explore ?? []).includes(id) && !(entry.exploreNightlyOff ?? []).includes(id),
+            knowledgePortal: !(entry.knowledge?.portalOff ?? []).includes(id),
+            knowledgePreviews: (entry.knowledge?.previews ?? []).includes(id),
+            ...(entry.linear?.explorationProject?.[id] ? { project: entry.linear.explorationProject[id] } : {}),
+          })),
+          linear: entry.linear ? { apiKeyEnv: entry.linear.apiKeyEnv, connected: Boolean(linearKey(entry)), projects: await linearProjects(entry) } : null,
+          deploy: entry.deploy
+            ? { prerelease: entry.deploy.prerelease === true, selective: entry.deploy.selective === true, auto: entry.deploy.auto?.tag ?? null }
+            : null,
+          agent: { model: entry.agent?.model ?? '', effort: entry.agent?.effort ?? '' },
+          autoMerge: entry.autoMerge !== false,
+          knowledgeCode: entry.knowledge?.code === true,
+          concurrency: entry.concurrency ?? null,
+        };
+      }),
+    ),
   };
 }
 
@@ -99,7 +101,10 @@ async function backup(): Promise<void> {
   const dir = join(config.settings.dataDir, 'repos-json');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await copyFile(config.reposConfigPath, join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`));
-  const old = (await readdir(dir)).filter((f) => f.endsWith('.json')).sort().slice(0, -BACKUPS_KEPT);
+  const old = (await readdir(dir))
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .slice(0, -BACKUPS_KEPT);
   for (const file of old) await rm(join(dir, file), { force: true });
 }
 
@@ -137,7 +142,8 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     const before = (raw.worktreeBaseRef as string | undefined) ?? '';
     if (ref) raw.worktreeBaseRef = ref;
     else delete raw.worktreeBaseRef;
-    if (before !== ref) changes.push({ what: 'rama base', from: before || `la de .env (${config.worktreeBaseRef})`, to: ref || `la de .env (${config.worktreeBaseRef})` });
+    if (before !== ref)
+      changes.push({ what: 'rama base', from: before || `la de .env (${config.worktreeBaseRef})`, to: ref || `la de .env (${config.worktreeBaseRef})` });
   }
 
   if (body.portalName !== undefined) {
@@ -176,7 +182,8 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
       const before = portalApp[field] ?? '';
       if (value) portalApp[field] = value;
       else delete portalApp[field];
-      if (before !== value) changes.push({ what: `${id} · ${field === 'name' ? 'nombre en el portal' : 'descripción'}`, from: before || '—', to: value || '—' });
+      if (before !== value)
+        changes.push({ what: `${id} · ${field === 'name' ? 'nombre en el portal' : 'descripción'}`, from: before || '—', to: value || '—' });
     }
     if (app.explore !== undefined) {
       const list = ((raw.explore as string[] | undefined) ?? []).filter((a) => a !== id);
@@ -199,18 +206,21 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     }
     // The app's bitácora (#437): its portal runs use it unless turned off,
     // its previews only once turned on.
-    for (const [field, key, what] of [['knowledgePortal', 'portalOff', 'bitácora en el portal'], ['knowledgePreviews', 'previews', 'bitácora en las previews']] as const) {
+    for (const [field, key, what] of [
+      ['knowledgePortal', 'portalOff', 'bitácora en el portal'],
+      ['knowledgePreviews', 'previews', 'bitácora en las previews'],
+    ] as const) {
       if (app[field] === undefined) continue;
       if (typeof app[field] !== 'boolean') throw new SettingsError('La bitácora: es sí o no.');
-      const listed = (((raw.knowledge as Record<string, string[]> | undefined)?.[key]) ?? []).includes(id);
+      const listed = ((raw.knowledge as Record<string, string[]> | undefined)?.[key] ?? []).includes(id);
       const was = key === 'portalOff' ? !listed : listed;
-      setKnowledgeList(raw, key, id, key === 'portalOff' ? !app[field] : app[field] as boolean);
+      setKnowledgeList(raw, key, id, key === 'portalOff' ? !app[field] : (app[field] as boolean));
       if (was !== app[field]) changes.push({ what: `${id} · ${what}`, from: yesNo(was), to: yesNo(app[field]) });
     }
     if (app.project !== undefined) {
       const linear = raw.linear as { apiKeyEnv: string; explorationProject?: Record<string, string> } | undefined;
       if (!linear) throw new SettingsError('Este repo no tiene Linear.');
-      const project = app.project === null ? '' : str(app.project) ?? '';
+      const project = app.project === null ? '' : (str(app.project) ?? '');
       const before = linear.explorationProject?.[id] ?? '';
       const map = { ...(linear.explorationProject ?? {}) };
       if (project) map[id] = project;
@@ -222,7 +232,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
   }
 
   if (body.linear !== undefined) {
-    const name = body.linear === null ? '' : str(body.linear) ?? '';
+    const name = body.linear === null ? '' : (str(body.linear) ?? '');
     if (name && !linearKeyNames().includes(name)) throw new SettingsError(`${name} no está en .env.`);
     const linear = raw.linear as { apiKeyEnv: string } | undefined;
     const before = linear?.apiKeyEnv ?? '';
@@ -232,41 +242,13 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     if (before !== name) changes.push({ what: 'Linear', from: before || 'sin Linear', to: name || 'sin Linear' });
   }
 
-  if (body.apiFallback !== undefined) {
-    type Fallback = { apiKeyEnv: string; model?: string; maxUsd: number };
-    const before = raw.apiFallback as Fallback | undefined;
-    const label = (f: Fallback | undefined) => (f ? `${f.apiKeyEnv}, ${f.model ?? 'sonnet'}, tope $${f.maxUsd}` : 'sin respaldo');
-    if (body.apiFallback === null) delete raw.apiFallback;
-    else {
-      const f = body.apiFallback as Record<string, unknown>;
-      if (typeof f !== 'object' || Array.isArray(f)) throw new SettingsError('Respaldo por API: falta la variable, el modelo o el tope.');
-      const next: Fallback = { ...(before ?? { apiKeyEnv: '', maxUsd: API_FALLBACK_DEFAULT_USD }) };
-      if (f.apiKeyEnv !== undefined) {
-        const name = str(f.apiKeyEnv) ?? '';
-        if (!anthropicKeyNames().includes(name)) throw new SettingsError(`${name || 'Esa variable'} no está en .env.`);
-        next.apiKeyEnv = name;
-      }
-      if (!next.apiKeyEnv) throw new SettingsError('Respaldo por API: primero elige la variable de .env con la key.');
-      if (f.model !== undefined) {
-        const model = str(f.model) ?? '';
-        if (!MODELS.includes(model)) throw new SettingsError('Ese modelo no existe.');
-        if (model === 'sonnet') delete next.model;
-        else next.model = model;
-      }
-      if (f.maxUsd !== undefined) {
-        if (typeof f.maxUsd !== 'number' || !Number.isFinite(f.maxUsd) || f.maxUsd <= 0 || f.maxUsd > API_FALLBACK_MAX_USD) throw new SettingsError(`El tope es un monto en dólares, mayor que 0 y hasta ${API_FALLBACK_MAX_USD}.`);
-        next.maxUsd = f.maxUsd;
-      }
-      raw.apiFallback = next;
-    }
-    if (label(before) !== label(raw.apiFallback as Fallback | undefined)) changes.push({ what: 'respaldo por API', from: label(before), to: label(raw.apiFallback as Fallback | undefined) });
-  }
-
   if (body.deploy !== undefined) {
     const d = (body.deploy ?? {}) as Record<string, unknown>;
-    for (const k of ['on', 'prerelease', 'selective']) if (d[k] !== undefined && typeof d[k] !== 'boolean') throw new SettingsError('Despliegues: cada opción es sí o no.');
+    for (const k of ['on', 'prerelease', 'selective'])
+      if (d[k] !== undefined && typeof d[k] !== 'boolean') throw new SettingsError('Despliegues: cada opción es sí o no.');
     // The automatic batches (#353): the tag's pattern, or null for none.
-    if (d.auto !== undefined && d.auto !== null && typeof d.auto !== 'string') throw new SettingsError('Despliegue automático: el patrón del tag, o vacío para apagarlo.');
+    if (d.auto !== undefined && d.auto !== null && typeof d.auto !== 'string')
+      throw new SettingsError('Despliegue automático: el patrón del tag, o vacío para apagarlo.');
     const auto = typeof d.auto === 'string' ? d.auto.trim() : d.auto;
     if (auto) {
       const problem = patternProblem(auto);
@@ -284,16 +266,22 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
       }
       if (auto) next.auto = { tag: auto };
       else if (auto !== undefined) delete next.auto;
-      if (next.auto && !next.selective) throw new SettingsError('El despliegue automático necesita «Solo lo que elijas»: el lote se arma con los PRs de los pedidos sobre el último release.');
+      if (next.auto && !next.selective)
+        throw new SettingsError('El despliegue automático necesita «Solo lo que elijas»: el lote se arma con los PRs de los pedidos sobre el último release.');
       raw.deploy = next;
     }
-    const label = (x: Deploy | undefined) => (x ? ['sí', x.prerelease ? 'pre-release' : '', x.selective ? 'PRs elegidos' : '', x.auto ? `automático (${x.auto.tag})` : ''].filter(Boolean).join(', ') : 'no');
-    if (label(before) !== label(raw.deploy as typeof before)) changes.push({ what: 'despliegues', from: label(before), to: label(raw.deploy as typeof before) });
+    const label = (x: Deploy | undefined) =>
+      x
+        ? ['sí', x.prerelease ? 'pre-release' : '', x.selective ? 'PRs elegidos' : '', x.auto ? `automático (${x.auto.tag})` : ''].filter(Boolean).join(', ')
+        : 'no';
+    if (label(before) !== label(raw.deploy as typeof before))
+      changes.push({ what: 'despliegues', from: label(before), to: label(raw.deploy as typeof before) });
   }
 
   if (body.concurrency !== undefined) {
     const value = body.concurrency;
-    if (value !== null && (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_REPO_CONCURRENCY)) throw new SettingsError(`Tareas en paralelo: un número entre 1 y ${MAX_REPO_CONCURRENCY}, o vacío para el general.`);
+    if (value !== null && (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_REPO_CONCURRENCY))
+      throw new SettingsError(`Tareas en paralelo: un número entre 1 y ${MAX_REPO_CONCURRENCY}, o vacío para el general.`);
     const before = (raw.concurrency as number | undefined) ?? null;
     if (value === null) delete raw.concurrency;
     else raw.concurrency = value;
@@ -320,20 +308,29 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     else delete knowledge.code;
     if (Object.keys(knowledge).length) raw.knowledge = knowledge;
     else delete raw.knowledge;
-    if (before !== body.knowledgeCode) changes.push({ what: 'bitácora en las corridas que cambian código', from: yesNo(before), to: yesNo(body.knowledgeCode) });
+    if (before !== body.knowledgeCode)
+      changes.push({ what: 'bitácora en las corridas que cambian código', from: yesNo(before), to: yesNo(body.knowledgeCode) });
   }
 
   if (body.agent !== undefined) {
     const a = (body.agent ?? {}) as Record<string, unknown>;
     const agent = { ...((raw.agent as Record<string, unknown> | undefined) ?? {}) };
-    for (const [field, allowed] of [['model', MODELS], ['effort', EFFORTS]] as const) {
+    for (const [field, allowed] of [
+      ['model', MODELS],
+      ['effort', EFFORTS],
+    ] as const) {
       if (a[field] === undefined) continue;
-      const value = a[field] === null ? '' : str(a[field]) ?? '';
+      const value = a[field] === null ? '' : (str(a[field]) ?? '');
       if (value && !allowed.includes(value)) throw new SettingsError(`${field === 'model' ? 'Ese modelo' : 'Ese esfuerzo'} no existe.`);
       const before = (agent[field] as string | undefined) ?? '';
       if (value) agent[field] = value;
       else delete agent[field];
-      if (before !== value) changes.push({ what: field === 'model' ? 'modelo de los agentes' : 'esfuerzo de los agentes', from: before || 'el general', to: value || 'el general' });
+      if (before !== value)
+        changes.push({
+          what: field === 'model' ? 'modelo de los agentes' : 'esfuerzo de los agentes',
+          from: before || 'el general',
+          to: value || 'el general',
+        });
     }
     if (Object.keys(agent).length) raw.agent = agent;
     else delete raw.agent;
@@ -344,7 +341,8 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     if (!Array.isArray(body.notifyTo) || body.notifyTo.some((a) => typeof a !== 'string')) throw new SettingsError('notifyTo es una lista de correos.');
     const keep = (body.notifyTo as string[]).map((a) => a.trim()).filter(Boolean);
     // Only taking addresses off: who gets what is chosen in Notificaciones now.
-    if (keep.some((a) => !(portal.notifyTo ?? []).includes(a))) throw new SettingsError('Desde aquí solo se quitan correos de portal.notifyTo; cada persona elige los suyos en Notificaciones.');
+    if (keep.some((a) => !(portal.notifyTo ?? []).includes(a)))
+      throw new SettingsError('Desde aquí solo se quitan correos de portal.notifyTo; cada persona elige los suyos en Notificaciones.');
     const before = portal.notifyTo ?? [];
     if (keep.length) portal.notifyTo = keep;
     else delete portal.notifyTo;
@@ -357,19 +355,25 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
   const entry = entries.find((e) => e.productRepo === repo);
   if (!entry) throw new SettingsError('Ese repo no está en repos.json.', { status: 404 });
   const manifest = await repoApps(entry);
-  const changes = await withJson<Raw[], Array<{ what: string; from: string; to: string }>>(config.reposConfigPath, () => { throw new SettingsError(`No existe ${config.reposConfigPath}.`, { status: 500 }); }, async (list) => {
-    const raw = list.find((e) => e.productRepo === repo);
-    if (!raw) throw new SettingsError('Ese repo no está en repos.json.', { status: 404 });
-    const found = apply(raw, body, manifest);
-    if (!found.length) return found;
-    try {
-      validateRepos(list);
-    } catch (error) {
-      throw new SettingsError(`No se guardó: repos.json quedaría mal. ${(error as Error).message}`);
-    }
-    await backup();
-    return found;
-  });
+  const changes = await withJson<Raw[], Array<{ what: string; from: string; to: string }>>(
+    config.reposConfigPath,
+    () => {
+      throw new SettingsError(`No existe ${config.reposConfigPath}.`, { status: 500 });
+    },
+    async (list) => {
+      const raw = list.find((e) => e.productRepo === repo);
+      if (!raw) throw new SettingsError('Ese repo no está en repos.json.', { status: 404 });
+      const found = apply(raw, body, manifest);
+      if (!found.length) return found;
+      try {
+        validateRepos(list);
+      } catch (error) {
+        throw new SettingsError(`No se guardó: repos.json quedaría mal. ${(error as Error).message}`);
+      }
+      await backup();
+      return found;
+    },
+  );
   for (const change of changes) await record({ login: admin, what: `Repos · ${repo} · ${change.what}`, from: change.from, to: change.to });
   if (changes.length) log.info(`repos: ${admin} cambió ${repo} en repos.json: ${changes.map((c) => c.what).join(', ')}`);
   return { changed: changes.length };

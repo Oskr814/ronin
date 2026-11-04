@@ -121,7 +121,6 @@ export interface RunLike {
   startedAt: string;
   durationMs?: number;
   costUsd?: number;
-  billing?: 'api';
   lastStep?: string;
 }
 
@@ -129,7 +128,6 @@ export interface RunLike {
 export function RunCard({ run, onOpen }: { run: RunLike; onOpen: (runId: string) => void }) {
   const live = run.state === 'running';
   const facts = [
-    run.billing === 'api' ? 'por API' : null,
     run.durationMs !== undefined ? duration(run.durationMs) : null,
     run.costUsd !== undefined ? money(run.costUsd) : null,
     RUN_STATE[run.state]?.[2],

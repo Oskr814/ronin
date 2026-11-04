@@ -37,17 +37,15 @@ export interface RunContext {
   model?: string;
   effort?: string;
   account: string;
-  // 'api': the run went on its repo's API key, not the subscription (#421).
+  // 'api': the run went on its repo's API key, not the subscription. Only
+  // runs from before the API fallback (#421) was removed (#508) carry it.
   billing?: 'api';
   worktree: string;
 }
 
 // What claude-runner.ts makes of a stream-json event, already truncated the
 // way the log truncates it.
-export type RunStep =
-  | { kind: 'text'; text: string }
-  | { kind: 'tool'; name: string; summary: string }
-  | { kind: 'tool_error'; text: string };
+export type RunStep = { kind: 'text'; text: string } | { kind: 'tool'; name: string; summary: string } | { kind: 'tool_error'; text: string };
 
 // From the run's final `result` event.
 export interface RunResult {
@@ -124,13 +122,15 @@ export class RunRecord implements RunSink {
   private stats: RunResult = {};
   private broken = false;
   private steps = 0;
-  private toolSteps = 0;
   private lastStep?: string;
   // The row's insert, which its end waits for.
   private indexed: Promise<void> = Promise.resolve();
 
   private constructor(context: RunContext, now: Date) {
-    const subject = context.issueNumber ?? context.prNumber ?? (context.portalRequest === undefined ? (context.meeting === undefined ? undefined : `r${context.meeting}`) : `p${context.portalRequest}`);
+    const subject =
+      context.issueNumber ??
+      context.prNumber ??
+      (context.portalRequest === undefined ? (context.meeting === undefined ? undefined : `r${context.meeting}`) : `p${context.portalRequest}`);
     this.runId = [stamp(now), context.taskType, ...(subject === undefined ? [] : [subject]), randomBytes(2).toString('hex')].join('-');
     this.path = join(logsDir(), 'runs', localDay(now), `${this.runId}.jsonl`);
     this.startedAt = now;
@@ -140,32 +140,22 @@ export class RunRecord implements RunSink {
     const record = new RunRecord(context, now);
     record.write({ type: 'run_start', runId: record.runId, ...context, pid: process.pid, startedAt: now.toISOString() });
     const db = getDb();
-    if (db) record.indexed = runStarted(db, record.runId, context, now.toISOString()).catch((error) => log.error(`no se pudo indexar la corrida ${record.runId}`, error));
+    if (db)
+      record.indexed = runStarted(db, record.runId, context, now.toISOString()).catch((error) =>
+        log.error(`no se pudo indexar la corrida ${record.runId}`, error),
+      );
     return record;
   }
 
   step(step: RunStep): void {
     const { kind, ...fields } = step;
     this.steps++;
-    if (kind === 'tool') this.toolSteps++;
     this.lastStep = redact(stepText({ type: kind, ...fields }));
     this.write({ type: kind, ts: new Date().toISOString(), ...fields });
   }
 
   result(result: RunResult): void {
     this.stats = { ...this.stats, ...result };
-  }
-
-  // The Claude session the run is in, once claude -p said it: what a run
-  // the quota cut resumes (agent-task.ts).
-  get sessionId(): string | undefined {
-    return this.stats.sessionId;
-  }
-
-  // Whether the agent got to do anything: the notice of a spent quota
-  // comes as a text step, never a tool.
-  get usedTools(): boolean {
-    return this.toolSteps > 0;
   }
 
   get costUsd(): number | undefined {
@@ -184,8 +174,9 @@ export class RunRecord implements RunSink {
     const db = getDb();
     if (!db) return;
     await this.indexed;
-    await runEnded(db, this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep })
-      .catch((e) => log.error(`no se pudo indexar el final de la corrida ${this.runId}`, e));
+    await runEnded(db, this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep }).catch((e) =>
+      log.error(`no se pudo indexar el final de la corrida ${this.runId}`, e),
+    );
   }
 
   // A record that can't be written must never fail the run it describes:

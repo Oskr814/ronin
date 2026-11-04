@@ -78,7 +78,6 @@ const ACCOUNTS = {
       usage: null,
       quota: null,
       tokenSet: false,
-      apiFallbacks: [],
     },
   ],
 };

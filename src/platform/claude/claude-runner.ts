@@ -13,7 +13,7 @@ import {
   type LimitReset,
 } from './claude-usage.js';
 import { claudeAccountToken } from './claude-tokens.js';
-import { keepRunSessions, makeRunConfigDir, removeRunConfigDir } from './run-config.js';
+import { makeRunConfigDir, removeRunConfigDir } from './run-config.js';
 import type { RunResult, RunSink, RunStep } from '../agents/run-record.js';
 import type { AgentUser } from '../agents/agent-user.js';
 
@@ -25,9 +25,7 @@ const MAX_LOG_LINE = 2000;
 // to skip the task instead of blocking the issue — see tick.ts. The wording
 // changes with the plan and the window: "usage limit", "monthly spend
 // limit", "session limit · resets 6:10am" (a subscription's 5-hour window,
-// #382), "weekly limit", "Claude AI usage limit reached|<epoch>". On an API
-// key (#421): the workspace's "API usage limits", or "credit balance is too
-// low".
+// #382), "weekly limit", "Claude AI usage limit reached|<epoch>".
 //
 // Only read where claude itself speaks (#508): a line of stdout that isn't
 // stream-json, stderr, the error a failed `result` carries, and the
@@ -35,7 +33,7 @@ const MAX_LOG_LINE = 2000;
 // Never the agent's own words: an agent that wrote about a "usage limit"
 // and then failed for another reason didn't run out of quota. A
 // rate_limit_event whose status is 'rejected' says it too, with the window.
-const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit|credit balance/i;
+const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit/i;
 
 // The window a notice names, and the reset it gives when it gives one as a
 // timestamp (the older "…limit reached|1760000000").
@@ -79,12 +77,6 @@ function claudeSaid(event: any): boolean {
 function textOf(event: any): string {
   return (event.message?.content ?? []).map((block: any) => (block.type === 'text' ? (block.text ?? '') : '')).join(' ');
 }
-
-// `--resume` of a session claude -p doesn't have (its account's projects/
-// folder lost it, or, for a run as an agent's user, ronin didn't keep it:
-// run-config.ts): the caller starts the run over instead.
-const NO_SESSION_PATTERN = /No conversation found with session ID/;
-export class ClaudeNoSessionError extends Error {}
 
 // A run as an agent's user goes on its account's token (claude-tokens.ts),
 // and the account has none: nothing to retry until someone sets it, so it
@@ -235,13 +227,6 @@ export interface HeadlessRunOptions {
   // Told the pid of `claude` as soon as it starts: the actions server
   // answers only it and its descendants (actions/peer.ts).
   onSpawn?: (pid: number) => void;
-  // The API fallback (#421, api-fallback.ts): the run goes on this Anthropic
-  // Console key instead of the account's subscription, spends at most
-  // `maxBudgetUsd`, and with `resume` goes on in that session — `prompt`
-  // is then the next message in it.
-  apiKey?: string;
-  maxBudgetUsd?: number;
-  resume?: string;
 }
 
 // What a sealed run keeps of ronin's environment: what the tools an agent
@@ -288,9 +273,7 @@ export function claudeHeadlessArgs(prompt: string, opts: HeadlessRunOptions = {}
     '--output-format',
     'stream-json',
     '--verbose',
-    ...(opts.resume ? ['--resume', opts.resume] : []),
     ...(model ? ['--model', model] : []),
-    ...(opts.maxBudgetUsd !== undefined ? ['--max-budget-usd', String(opts.maxBudgetUsd)] : []),
     ...(effort ? ['--effort', effort] : []),
     ...(opts.agentsFile ? ['--agents', opts.agentsFile] : []),
     ...(opts.mcpConfigFile ? ['--mcp-config', opts.mcpConfigFile] : []),
@@ -311,10 +294,9 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
   // ronin's own NODE_ENV (production in the image) would make the agent's
   // `pnpm install` in the product repo skip its devDependencies.
   delete env.NODE_ENV;
-  // The key wins over the account's login in claude -p: only the run that
-  // asks for it gets one, never one from ronin's own environment.
+  // A key wins over the account's login in claude -p: every run goes on the
+  // account's subscription, never on a key from ronin's own environment.
   delete env.ANTHROPIC_API_KEY;
-  if (opts.apiKey) env.ANTHROPIC_API_KEY = opts.apiKey;
   // A repos.json entry's own claudeConfigDir wins over the global default —
   // lets each repo run under its own Claude account (docs/superpowers/specs/
   // 2026-08-19-multi-repo-pat-auth-design.md §2). It's still the account
@@ -322,27 +304,25 @@ export async function runClaudeHeadless(cwd: string, prompt: string, label: stri
   const claudeConfigDir = activeRepo().claudeConfigDir ?? config.claudeConfigDir;
   const account = accountName(claudeConfigDir ?? '');
   // As root, the account's own directory, with its `claude login`. As an
-  // agent's user, an empty one for the run, and the account's token — or
-  // the API key of the fallback, which needs none.
+  // agent's user, an empty one for the run, and the account's token.
   let runDir: string | null = null;
   if (opts.runAs) {
-    const token = opts.apiKey ? null : await claudeAccountToken(account);
-    if (!opts.apiKey && !token) {
+    const token = await claudeAccountToken(account);
+    if (!token) {
       throw new ClaudeTokenMissingError(
         `La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Cuentas de Claude.`,
       );
     }
-    runDir = await makeRunConfigDir(opts.runAs, account, opts.resume);
+    runDir = await makeRunConfigDir(opts.runAs);
     env.CLAUDE_CONFIG_DIR = runDir;
-    if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+    env.CLAUDE_CODE_OAUTH_TOKEN = token;
   } else if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
 
   try {
     return await spawnClaude(cwd, prompt, label, opts, env, claudeConfigDir, sink);
   } finally {
-    // Success, failure, timeout: its session is kept and the rest goes.
+    // Success, failure, timeout: it goes.
     if (runDir) {
-      await keepRunSessions(runDir, account).catch((error) => log.error(`[${label}] no se pudo guardar la sesión de la corrida`, error));
       await removeRunConfigDir(runDir).catch((error) => log.error(`[${label}] no se pudo borrar la configuración de la corrida`, error));
     }
   }
@@ -381,14 +361,12 @@ function spawnClaude(
       usageLimitHit = true;
       limitHint = { ...limitHint, ...hint };
     };
-    let noSession = false;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill('SIGTERM');
     }, config.agentTaskTimeoutMs);
 
     const handleStdoutLine = (line: string) => {
-      if (NO_SESSION_PATTERN.test(line)) noSession = true;
       let event: any;
       try {
         event = JSON.parse(line);
@@ -407,18 +385,13 @@ function spawnClaude(
         finalResult = String(event.result ?? '');
         sink?.result(resultStats(event));
         if (event.is_error && USAGE_LIMIT_PATTERN.test(finalResult)) noteLimit(limitHintOfNotice(finalResult));
-        // --max-budget-usd ran out: like a spent quota, the run waits.
-        if (event.subtype === 'error_max_budget_usd') usageLimitHit = true;
       } else if (event.type === 'rate_limit_event') {
-        if (!opts.apiKey) {
-          void recordRateLimit(claudeConfigDir ?? '', event.rate_limit_info);
-          // Its windows, for when the run hits the limit later on.
-          const windows = event.rate_limit_info?.unifiedWindows ?? {};
-          const fiveHour = usageWindowOf(windows.five_hour);
-          const sevenDay = usageWindowOf(windows.seven_day);
-          limitHint = { ...limitHint, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}) };
-        }
-
+        void recordRateLimit(claudeConfigDir ?? '', event.rate_limit_info);
+        // Its windows, for when the run hits the limit later on.
+        const windows = event.rate_limit_info?.unifiedWindows ?? {};
+        const fiveHour = usageWindowOf(windows.five_hour);
+        const sevenDay = usageWindowOf(windows.seven_day);
+        limitHint = { ...limitHint, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}) };
         const rejected = rateLimitHint(event.rate_limit_info);
         if (rejected) noteLimit(rejected);
       } else if (event.type === 'system' && event.subtype === 'init') {
@@ -435,7 +408,6 @@ function spawnClaude(
     };
     const handleStderrLine = (line: string) => {
       if (USAGE_LIMIT_PATTERN.test(line)) noteLimit(limitHintOfNotice(line));
-      if (NO_SESSION_PATTERN.test(line)) noSession = true;
       stderr += `${line}\n`;
       log.info(`[${label}] ${line}`);
     };
@@ -453,10 +425,8 @@ function spawnClaude(
       else if (timedOut) reject(new ClaudeTimeoutError(`${config.claudeCommand} timed out after ${config.agentTaskTimeoutMs}ms`));
       else if (usageLimitHit) {
         const message = `${config.claudeCommand} hit its usage/spend limit`;
-        if (opts.apiKey) reject(new ClaudeUsageLimitError(message));
-        else void recordUsageLimitHit(claudeConfigDir ?? '', limitHint).then((reset) => reject(new ClaudeUsageLimitError(message, reset)));
-      } else if (noSession) reject(new ClaudeNoSessionError(`${config.claudeCommand} no tiene la sesión ${opts.resume}`));
-      else reject(new Error(`${config.claudeCommand} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}`));
+        void recordUsageLimitHit(claudeConfigDir ?? '', limitHint).then((reset) => reject(new ClaudeUsageLimitError(message, reset)));
+      } else reject(new Error(`${config.claudeCommand} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}`));
     });
   });
 }

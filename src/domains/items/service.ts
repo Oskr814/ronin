@@ -5,7 +5,6 @@ import type { Db } from '@platform/db/db.js';
 import { accountName, listUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas, type Quota } from '@platform/quotas/quotas.js';
 import { claudeResourceOf } from '@platform/quotas/gate.js';
-import { apiBudgetsToWarn } from '@platform/claude/api-fallback.js';
 import { itemKindOf } from '@platform/github/github.js';
 import { getInternalReviews } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
@@ -119,8 +118,6 @@ export async function snapshot(access: Access, login: string) {
           ]
         : [];
     }),
-    // The repos it sees whose API fallback is near or at its cap (#421).
-    apiBudgets: await apiBudgetsToWarn(entries),
     items,
     // Whether it can deploy (#158): an admin, with a repo that has deploy.
     despliegues: entries.some((entry) => entry.deploy && can(access, entry.productRepo, 'desplegar')),

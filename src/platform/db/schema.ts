@@ -195,15 +195,6 @@ export interface RunsTable {
   updated_at: Stamp;
 }
 
-// What each repo spent on its API fallback since it was last reset (#421).
-export interface ApiBudgetsTable {
-  repo: string;
-  spent_usd: ColumnType<number, number | undefined, number>;
-  reset_at: MaybeStamp;
-  reset_by: string | null;
-  updated_at: Stamp;
-}
-
 // Each Claude account's last usage measurement (platform/claude/claude-usage.ts)…
 export interface ClaudeUsageTable {
   account: string;
@@ -557,7 +548,6 @@ export interface Database {
   claude_usage: ClaudeUsageTable;
   claude_usage_history: ClaudeUsageHistoryTable;
   quotas: QuotasTable;
-  api_budgets: ApiBudgetsTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   pr_presentations: PrPresentationsTable;

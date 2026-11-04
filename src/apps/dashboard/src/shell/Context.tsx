@@ -323,7 +323,7 @@ export function ItemCtx({ item }: { item: Item }) {
                 </>
               ) : null}
               <dt>Cuenta</dt>
-              <dd>{shown.billing === 'api' ? `${shown.account}, por API (la key del repo)` : shown.account}</dd>
+              <dd>{shown.account}</dd>
               <dt>Empezó</dt>
               <dd>{new Date(shown.startedAt).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })}</dd>
               {shown.durationMs !== undefined ? (
