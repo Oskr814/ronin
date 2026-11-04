@@ -43,6 +43,7 @@ import { nextUnstartedSlice, hasRemainingSlices, recordSlicePr, markSliceMerged,
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
 import { runJobs, type Job } from '@platform/workers/concurrency.js';
+import { byPriority, issueJobPriority, priorityOf } from '@platform/workers/priority.js';
 import {
   issueResource,
   pinResources,
@@ -1072,7 +1073,7 @@ export async function specRevisionJobs(allPrs: PullRequestStatus[] | null, only?
 }
 
 export async function runExternalReviews(): Promise<void> {
-  await runJobs(await externalReviewJobs(), concurrencyFor(), JOB_CAPS);
+  await runJobs(byPriority(await externalReviewJobs()), concurrencyFor(), JOB_CAPS);
 }
 
 // A /spike is fully independent of every other flow this tick runs — a
@@ -1209,7 +1210,7 @@ export async function explorationPrJobs(): Promise<TickJob[]> {
 }
 
 export async function runSpikes(): Promise<void> {
-  await runJobs(await spikeJobs(), concurrencyFor(), JOB_CAPS);
+  await runJobs(byPriority(await spikeJobs()), concurrencyFor(), JOB_CAPS);
 }
 
 // Each release's entry in Novedades (#462), written by the write-update run
@@ -1268,8 +1269,11 @@ function guarded(job: TickJob): Job {
   return {
     kind: job.kind,
     label: job.label,
+    ...(job.priority !== undefined ? { priority: job.priority } : {}),
     run: async () => {
-      const work = NO_SLOT_KINDS.has(job.kind) ? job.run : () => withSlots(job.kind, concurrencyFor(), JOB_CAPS, job.run, job.label);
+      const work = NO_SLOT_KINDS.has(job.kind)
+        ? job.run
+        : () => withSlots(job.kind, concurrencyFor(), JOB_CAPS, job.run, job.label, job.priority ?? priorityOf(job.kind));
       const ran = await withResourceLock(job.lock, 'skip', work);
       if (!ran) log.info(`${job.kind} ${job.label}: ya lo está atendiendo otro proceso, se salta`);
     },
@@ -1283,6 +1287,8 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
   return inProgress.map((issue) => ({
     kind: 'issue',
     label: `#${issue.number}`,
+    // Ahead when one of its PRs waits on ronin for a person (#508).
+    priority: issueJobPriority(prsForIssue(allPrs, issue.number)),
     lock: issueResource(issue.number),
     resources: [issueResource(issue.number), ...prsForIssue(allPrs, issue.number).map((pr) => prResource(pr.number))],
     run: async () => {
@@ -1599,7 +1605,10 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     const jobs = discovered.flat().filter((job) => !resources || job.resources.some((r) => resources.includes(r)));
     discoveryMs = Math.round(performance.now() - discoveryStart);
     const jobsStart = performance.now();
-    await runJobs(jobs.map(guarded), concurrencyFor(), JOB_CAPS);
+    // What a person waits on first, then new work, then the background
+    // (workers/priority.ts, #508); each kind's cap and the repo's slots
+    // still say how many at once.
+    await runJobs(byPriority(jobs).map(guarded), concurrencyFor(), JOB_CAPS);
     jobsMs = Math.round(performance.now() - jobsStart);
   } finally {
     // Always emitted, even when a discovery failed — durationMs vs.

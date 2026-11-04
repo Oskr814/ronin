@@ -42,6 +42,8 @@ vi.mock('@domains/ci/quota.js', () => ({
   },
 }));
 
+// The kind and priority each job took its slot with, in order (#508).
+const slotTurns = vi.hoisted(() => [] as Array<[string, number | undefined]>);
 vi.mock('@platform/locks/locks.js', () => ({
   issueResource: (n: number) => `issue-${n}`,
   prResource: (n: number) => `pr-${n}`,
@@ -51,7 +53,10 @@ vi.mock('@platform/locks/locks.js', () => ({
     await fn();
     return true;
   },
-  withSlots: (_k: string, _l: number, _c: unknown, fn: () => Promise<unknown>) => fn(),
+  withSlots: (kind: string, _l: number, _c: unknown, fn: () => Promise<unknown>, _label?: string, priority?: number) => {
+    slotTurns.push([kind, priority]);
+    return fn();
+  },
   pinResources: async (resources: string[]) => {
     order.push(`pin ${resources.join(',')}`);
   },
@@ -107,9 +112,11 @@ const getFailedChecks = vi.fn();
 const decrementAttemptCount = vi.fn();
 const listTrackingIssues = vi.fn();
 const listAssignedSpecPrs = vi.fn(async (): Promise<unknown[]> => []);
+const listAllOpenRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
 const setPrState = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
   listAssignedSpecPrs: (...args: unknown[]) => listAssignedSpecPrs(...(args as [])),
+  listAllOpenRoninPrs: (...args: unknown[]) => listAllOpenRoninPrs(...(args as [])),
   setPrState: (...args: unknown[]) => setPrState(...args),
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
   attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
@@ -1754,5 +1761,51 @@ describe('specPathsOf', () => {
 
     expect(specPathsOf(body)).toEqual(['docs/specs/a.md', 'plans/a.md']);
     expect(specPathsOf('Sin spec.')).toEqual([]);
+  });
+});
+
+// #508: what a person waits on goes first, in the pool and for the slots.
+describe('the order of the pool', () => {
+  const review = {
+    prNumber: 41,
+    headRefName: 'feature',
+    headSha: 'sha41',
+    baseRefName: 'main',
+    threadHistory: [],
+    openThreads: [],
+    mentions: [],
+    canExecute: true,
+  };
+
+  beforeEach(() => {
+    activeRepo.mockReturnValue({ productRepo: 'acme/product' });
+    slotTurns.length = 0;
+    runExternalReview.mockResolvedValue(undefined);
+    listTrackingIssues.mockResolvedValue([issue()]);
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [review], trustedFixCandidates: [], threadMentionCandidates: [] });
+  });
+
+  it("puts someone else's PR review ahead of an issue's new work", async () => {
+    listAllOpenRoninPrs.mockResolvedValue([]);
+
+    await runScoped({ flows: ['issues', 'review'], resources: ['issue-228', 'pr-41'] });
+
+    expect(slotTurns).toEqual([
+      ['external-review', 30],
+      ['issue', 20],
+    ]);
+  });
+
+  it('puts an issue whose PR has changes requested first', async () => {
+    listAllOpenRoninPrs.mockResolvedValue([
+      pr({ number: 229, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main', reviewDecision: 'CHANGES_REQUESTED' }),
+    ]);
+
+    await runScoped({ flows: ['issues', 'review'], resources: ['issue-228', 'pr-41'] });
+
+    expect(slotTurns).toEqual([
+      ['issue', 40],
+      ['external-review', 30],
+    ]);
   });
 });
