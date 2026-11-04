@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
+import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { config } from '@platform/config/config.js';
 import { listOpenIssues } from '@platform/github/github.js';
 import { linearKey, teamContext } from '@platform/linear/linear-api.js';
@@ -14,7 +15,6 @@ import { meetingTask } from './prompts.js';
 import { parseProposals, proposalCount } from './proposals.js';
 import { host } from '@platform/host/host.js';
 
-
 // ronin reads a meeting's notes (#62) against what already exists — the
 // repo's open issues and code, its Linear projects and cycles, what other
 // meetings proposed — and proposes the work that comes out of them. A
@@ -28,7 +28,9 @@ async function checkout(n: number): Promise<string> {
   const dir = join(repo.worktreeBasePath, `meeting-R-${n}`);
   if (await host().fs.exists(dir)) await removeWorktreeDir(dir, 'meeting');
   await host().fs.mkdir(repo.worktreeBasePath, { recursive: true });
-  await host().exec('git', ['fetch', 'origin'], { cwd: repo.productRepoPath }).catch(() => {});
+  await host()
+    .exec('git', ['fetch', 'origin'], { cwd: repo.productRepoPath })
+    .catch(() => {});
   await host().exec('git', ['worktree', 'add', '--detach', dir, repo.worktreeBaseRef ?? config.worktreeBaseRef], { cwd: repo.productRepoPath });
   return dir;
 }
@@ -38,11 +40,7 @@ async function checkout(n: number): Promise<string> {
 // propose projects that may exist.
 async function context(meeting: Meeting) {
   const key = linearKey(activeRepo());
-  const [openIssues, linear, others] = await Promise.all([
-    listOpenIssues(),
-    key ? teamContext(activeRepo(), key) : Promise.resolve(null),
-    listMeetings(),
-  ]);
+  const [openIssues, linear, others] = await Promise.all([listOpenIssues(), key ? teamContext(activeRepo(), key) : Promise.resolve(null), listMeetings()]);
   const pending = others
     .filter((m) => m.repo === meeting.repo && m.number !== meeting.number && m.status === 'review' && m.proposals)
     .map((m) => ({
@@ -88,14 +86,41 @@ export async function readMeeting(n: number): Promise<void> {
     await host().fs.writeFile(notesPath, lines.map((line, i) => `[${i + 1}] ${line}`).join('\n'), { mode: 0o600 });
     const ctx = await context(meeting);
     const contextPath = join(outDir, 'context.json');
-    await host().fs.writeFile(contextPath, JSON.stringify({
-      openIssues: ctx.openIssues.map((i) => ({ number: i.number, title: i.title, labels: i.labels })),
-      ...(ctx.linear ? { linear: { projects: ctx.linear.projects.map(({ id: _id, ...p }) => p), cycles: ctx.linear.cycles.map(({ id: _id, ...c }) => c), people: ctx.linear.people.map((p) => p.name) } } : {}),
-      pending: ctx.pending,
-    }, null, 2), { mode: 0o600 });
+    await host().fs.writeFile(
+      contextPath,
+      JSON.stringify(
+        {
+          openIssues: ctx.openIssues.map((i) => ({ number: i.number, title: i.title, labels: i.labels })),
+          ...(ctx.linear
+            ? {
+                linear: {
+                  projects: ctx.linear.projects.map(({ id: _id, ...p }) => p),
+                  cycles: ctx.linear.cycles.map(({ id: _id, ...c }) => c),
+                  people: ctx.linear.people.map((p) => p.name),
+                },
+              }
+            : {}),
+          pending: ctx.pending,
+        },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
     dir = await checkout(n);
     const outputPath = join(outDir, 'result.json');
-    await runAgentTask(meetingTask({ type: 'meeting-read', meetingNumber: n, title: meeting.title, checkoutDir: dir, notesPath, contextPath, outputPath, linear: Boolean(ctx.linear) }));
+    await runAgentTask(
+      meetingTask({
+        type: 'meeting-read',
+        meetingNumber: n,
+        title: meeting.title,
+        checkoutDir: dir,
+        notesPath,
+        contextPath,
+        outputPath,
+        linear: Boolean(ctx.linear),
+      }),
+    );
     const parsed = parseProposals(await host().fs.readFile(outputPath, 'utf8'), {
       lines: lines.length,
       openIssues: new Map(ctx.openIssues.map((i) => [i.number, i.title])),
@@ -107,13 +132,29 @@ export async function readMeeting(n: number): Promise<void> {
       m.proposals = { ...proposals, at: new Date().toISOString() };
       m.status = proposalCount(proposals) ? 'review' : 'empty';
       delete m.worker;
-      addEvent(m, { kind: 'read', projects: proposals.projects.length, issues: proposals.issues.length + proposals.projects.reduce((sum, p) => sum + p.issues.length, 0), comments: proposals.comments.length, discarded: proposals.discarded.length });
+      addEvent(m, {
+        kind: 'read',
+        projects: proposals.projects.length,
+        issues: proposals.issues.length + proposals.projects.reduce((sum, p) => sum + p.issues.length, 0),
+        comments: proposals.comments.length,
+        discarded: proposals.discarded.length,
+      });
       return m;
     });
     log.info(`reuniones: R-${n} → ${updated.status}`);
     // Nothing to review, nothing to tell.
     if (updated.status === 'review') await notifyTeam(updated);
   } catch (error) {
+    // Without quota it isn't a failure: it goes back to wait, and the tick
+    // launches it again once the quota is back (#508).
+    if (isQuotaWait(error)) {
+      logQuotaWait(`reuniones: R-${n}`, error);
+      await updateMeeting(n, (m) => {
+        m.status = 'pending';
+        delete m.worker;
+      }).catch((e) => log.error(`reuniones: no se pudo dejar R-${n} esperando la cuota`, e));
+      return;
+    }
     log.error(`reuniones: no se pudo leer R-${n}`, error);
     await updateMeeting(n, (m) => {
       m.status = 'failed';
@@ -122,6 +163,8 @@ export async function readMeeting(n: number): Promise<void> {
     }).catch((e) => log.error(`reuniones: no se pudo guardar la falla de R-${n}`, e));
   } finally {
     if (dir) await removeWorktreeDir(dir, 'meeting').catch(() => {});
-    await host().fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(outDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }

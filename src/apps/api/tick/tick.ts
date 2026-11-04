@@ -43,22 +43,55 @@ import { nextUnstartedSlice, hasRemainingSlices, recordSlicePr, markSliceMerged,
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
 import { runJobs, type Job } from '@platform/workers/concurrency.js';
-import { issueResource, pinResources, prResource, tryLockResource, unlockResource, unpinResources, withResourceLock, withSlots } from '@platform/locks/locks.js';
+import {
+  issueResource,
+  pinResources,
+  prResource,
+  tryLockResource,
+  unlockResource,
+  unpinResources,
+  withResourceLock,
+  withSlots,
+} from '@platform/locks/locks.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/slices/index.js';
 import { reviewTask } from '@domains/review/index.js';
 import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
-import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
-import { toStackedPrs, pickBottomPr, prsForIssue, planBranch, spikeBranch, issueFromSliceBranch, issueFromSpecBranch, type StackedPr } from '@domains/slices/index.js';
-import { incrementChecksPendingCount, resetChecksPendingCount, setLastReviewedSha, recordFailureSignature, forgetFailureSignature, pruneFailureSignatures, pruneInternalReviewedSha } from '@platform/state/local-state.js';
+import { githubWait, isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import {
+  toStackedPrs,
+  pickBottomPr,
+  prsForIssue,
+  planBranch,
+  spikeBranch,
+  issueFromSliceBranch,
+  issueFromSpecBranch,
+  type StackedPr,
+} from '@domains/slices/index.js';
+import {
+  incrementChecksPendingCount,
+  resetChecksPendingCount,
+  setLastReviewedSha,
+  recordFailureSignature,
+  forgetFailureSignature,
+  pruneFailureSignatures,
+  pruneInternalReviewedSha,
+} from '@platform/state/local-state.js';
 import { failureSignature, type FailureSignature } from '@platform/agents/failure-signature.js';
 import { tryClaim, releaseIfNoLongerInProgress } from '@platform/state/claim.js';
 import { removeWorktree, sweepOrphanedWorktrees } from '@platform/git/worktree.js';
 import { findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/index.js';
 import { withHelpFooter } from '@domains/commands/index.js';
 import { findPrsNeedingReview, type ReviewCandidate, type ThreadMentionCandidate, type TrustedFixCandidate } from '@domains/review/index.js';
-import { findIssueCommands, launchPrototypeWorker, type ExploreCandidate, type PrototypeCandidate, type SpecCandidate, type SpikeCandidate } from '@domains/commands/index.js';
+import {
+  findIssueCommands,
+  launchPrototypeWorker,
+  type ExploreCandidate,
+  type PrototypeCandidate,
+  type SpecCandidate,
+  type SpikeCandidate,
+} from '@domains/commands/index.js';
 import { processSpecCandidate, findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/index.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/index.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/index.js';
@@ -80,7 +113,6 @@ import { log } from '@platform/logger.js';
 import { GITHUB_SPAN, githubOpsOf, measure, type Measurement } from '@platform/timing.js';
 import { withGithubMemo, type EventComment } from '@platform/github/run-memo.js';
 import { host } from '@platform/host/host.js';
-
 
 // Best-effort — prints "unknown" rather than throwing if this checkout ever
 // runs without a .git dir (e.g. a packaged install). Exists so a stale
@@ -170,9 +202,13 @@ export function needsMoreInfo(agentResult: string): boolean {
 // tick's listTrackingIssues('in-progress') read can still miss the
 // just-created issue, delaying its first slice start by a whole tick for no
 // reason. See discoverAssignedIssues's doc comment.
-async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
+export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
   const started: TrackingIssue[] = [];
   const prs = await listAssignedSpecPrs();
+  // Without quota the spec isn't even merged: it waits as it is, ready,
+  // and starts once the plan can run (#508).
+  if (prs.length && (await quotaWait())) return started;
+
   for (const pr of prs) {
     try {
       // Claimed on the spec PR itself before doing anything else, so a
@@ -209,29 +245,16 @@ async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
       // finds out where the actual work moved to.
       await commentOnSpecPr(pr.number, `🚀 Started: tracked in ${issue.url}`);
       // The plan task rewrites the issue body with the real slice checklist.
-      // Its worktree never has a PR (see stack.ts's planBranch), so unlike
-      // every other task type it never goes through the merge-time cleanup
-      // in processSlicePr below — clean it up here instead, right after,
-      // regardless of outcome. Nothing about a finished plan run needs to
-      // persist: a retry (including after ClaudeUsageLimitError) just
-      // recreates the worktree fresh via ensureWorktree.
-      // Held while the plan runs: its worktree has no PR, and the tick's
-      // sweepOrphanedWorktrees would otherwise take it from under it when an
-      // event handler is the one running this.
-      const locked = await tryLockResource(issueResource(issue.number));
-      try {
-        await runAgentTask(sliceTask({ type: 'plan', issueNumber: issue.number, specPaths, keepBody: origin !== null }));
-      } finally {
-        await removeWorktree(planBranch(issue.number));
-        if (locked) await unlockResource(issueResource(issue.number));
-      }
+      await runPlan(issue.number, specPaths, origin !== null);
       started.push({ number: issue.number, title: `[spec] ${title}`, url: issue.url, labels: [LABEL_MANAGED, LABEL_STATES['in-progress']] });
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —
       // never a reason to block on a human. Leave state as-is and retry on
       // a later tick. See ClaudeUsageLimitError.
-      if (error instanceof ClaudeUsageLimitError) {
-        log.info(`spec PR #${pr.number}: límite de uso de Claude alcanzado, reintentando en un tick posterior`);
+      // Cut halfway, the spec is already merged and its issue has no slices:
+      // processIssue plans it again once the quota is back (#508).
+      if (isQuotaWait(error)) {
+        logQuotaWait(`spec PR #${pr.number}`, error);
         continue;
       }
       await notifyBlocker({
@@ -242,6 +265,36 @@ async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
     }
   }
   return started;
+}
+
+// The plan of a spec: rewrites its issue's body with the slice checklist.
+// Its worktree never has a PR (see stack.ts's planBranch), so unlike every
+// other task type it never goes through the merge-time cleanup in
+// processSlicePr — cleaned up here, right after, whatever the outcome.
+// Held while the plan runs: its worktree has no PR, and the tick's
+// sweepOrphanedWorktrees would otherwise take it from under it when an
+// event handler is the one running this.
+async function runPlan(issueNumber: number, specPaths: string[], keepBody: boolean): Promise<void> {
+  const locked = await tryLockResource(issueResource(issueNumber));
+  try {
+    await runAgentTask(sliceTask({ type: 'plan', issueNumber, specPaths, keepBody }));
+  } finally {
+    await removeWorktree(planBranch(issueNumber));
+    if (locked) await unlockResource(issueResource(issueNumber));
+  }
+}
+
+// The spec files a spec's issue links to (renderTrackingIssueBody,
+// adoptSpecOrigin): what its plan reads when it runs again. Exported for
+// direct unit testing.
+export function specPathsOf(body: string): string[] {
+  const blob = `https://github.com/${activeRepo().productRepo}/blob/`;
+  const paths = [...body.matchAll(/\]\((https:\/\/github\.com\/[^)\s]+)\)/g)]
+    .map(([, url]) => url!)
+    .filter((url) => url.toLowerCase().startsWith(blob.toLowerCase()))
+    .map((url) => url.slice(blob.length).split('/').slice(1).join('/'))
+    .filter(Boolean);
+  return [...new Set(paths)];
 }
 
 function issueUrl(issueNumber: number): string {
@@ -343,7 +396,9 @@ async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus)
     log.info(`PR #${pr.number}: no se pudo leer la falla de los checks, se cuentan solo los intentos: ${(error as Error).message}`);
   }
   if (!signature) {
-    return (await blockOnAttemptLimit(issue, pr, config.e2eRetryLimit, 'E2E fallando persistentemente tras el límite de reintentos')) ? { blocked: true } : { blocked: false };
+    return (await blockOnAttemptLimit(issue, pr, config.e2eRetryLimit, 'E2E fallando persistentemente tras el límite de reintentos'))
+      ? { blocked: true }
+      : { blocked: false };
   }
 
   const attempts = await incrementAttemptCount(pr.number);
@@ -385,7 +440,9 @@ function rootBranchName(): string {
 async function bottomBaseIsRoot(issue: TrackingIssue, pr: StackedPr): Promise<'ok' | 'waiting' | 'blocked'> {
   if (pr.baseRefName === rootBranchName()) return 'ok';
   const blocked = await blockOnAttemptLimit(
-    issue, pr, config.retargetRetryLimit,
+    issue,
+    pr,
+    config.retargetRetryLimit,
     `Base del PR del fondo del stack es "${pr.baseRefName}", no "${rootBranchName()}" — el retarget automático nunca corrió`,
   );
   return blocked ? 'blocked' : 'waiting';
@@ -421,7 +478,11 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
   // help.ts — and the line that links it to the issue's Linear issue, if it
   // has one (linear.ts). Both idempotent, and best-effort: a failed edit only
   // means the PR goes without them until the next tick, never a blocked slice.
-  const bodyWithHelp = withHelpFooter(await withLinearLinkFor(issue, pr), config.githubLogin, config.dashboard?.url ? `${config.dashboard.url}/${activeRepo().productRepo}/pull/${pr.number}` : undefined);
+  const bodyWithHelp = withHelpFooter(
+    await withLinearLinkFor(issue, pr),
+    config.githubLogin,
+    config.dashboard?.url ? `${config.dashboard.url}/${activeRepo().productRepo}/pull/${pr.number}` : undefined,
+  );
   if (bodyWithHelp !== pr.body) {
     try {
       await setPullRequestBody(pr.number, bodyWithHelp);
@@ -454,6 +515,17 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     log.error(`findUnprocessedMentions failed for PR #${pr.number}`, error);
   }
 
+  // Without quota, the PR's status says until when and the mentions wait,
+  // the ones from the tablero back in line (#508).
+  const waiting = mentions.length > 0 || commandMentions.length > 0 ? await quotaWait() : null;
+  if (waiting) {
+    if (mentions.length > 0) await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid });
+    if (commandMentions.length > 0) await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid, context: 'ronin/fix-comments' });
+    await releaseTableroMentions(mentions.filter(isTableroMention).map((m) => m.id));
+    mentions = [];
+    commandMentions = [];
+  }
+
   try {
     if (mentions.length > 0) {
       await setReviewStatus(pr.number, 'pending', 'ronin está revisando el PR…');
@@ -475,9 +547,15 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     // Local failure, not the issue-wide catch in tick(): a review-request
     // that doesn't land shouldn't block the slice loop. Nothing was marked
     // done, so the next tick picks these same comments up again.
-    if (mentions.length > 0) await setReviewStatus(pr.number, 'error', 'La review falló — ver logs del tick');
-    log.error(`review-request failed for PR #${pr.number}`, error);
-    for (const m of mentions.filter(isTableroMention)) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+    if (isQuotaWait(error)) {
+      await postQuotaWait(pr.number, error, { sha: pr.headRefOid }).catch((e) => log.error(`PR #${pr.number}: no se pudo poner el estado de la cuota`, e));
+      logQuotaWait(`review-request PR #${pr.number}`, error);
+      await releaseTableroMentions(mentions.filter(isTableroMention).map((m) => m.id)).catch(() => {});
+    } else {
+      if (mentions.length > 0) await setReviewStatus(pr.number, 'error', 'La review falló — ver logs del tick');
+      log.error(`review-request failed for PR #${pr.number}`, error);
+      for (const m of mentions.filter(isTableroMention)) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+    }
   }
 
   // Own try/catch, separate from review-request above: a failure here must
@@ -496,8 +574,15 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
   } catch (error) {
     // Not marked done on failure, so the next tick re-processes the same
     // command comment(s) — same trade-off as review-request above.
-    if (commandMentions.length > 0) await setReviewStatus(pr.number, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
-    log.error(`fix-comments failed for PR #${pr.number}`, error);
+    if (isQuotaWait(error)) {
+      await postQuotaWait(pr.number, error, { sha: pr.headRefOid, context: 'ronin/fix-comments' }).catch((e) =>
+        log.error(`PR #${pr.number}: no se pudo poner el estado de la cuota`, e),
+      );
+      logQuotaWait(`fix-comments PR #${pr.number}`, error);
+    } else {
+      if (commandMentions.length > 0) await setReviewStatus(pr.number, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
+      log.error(`fix-comments failed for PR #${pr.number}`, error);
+    }
   }
 
   if (isBottom) {
@@ -511,13 +596,15 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     // ronin's internal review (#194), once CI is green on the head: before a
     // person's approval counts, and before auto-merge, which waits for it.
     // A failed run is logged and not retried on the same commit; the next
-    // tick goes on from here.
+    // tick goes on from here. Without quota it isn't a failure: the commit
+    // stays due and it runs once the quota is back (#508).
     if (pr.checksPassing && !pr.checksPending && pr.reviewDecision !== 'CHANGES_REQUESTED' && (await internalReviewDue(pr))) {
       logSliceOutcome(issue, pr, isBottom, 'checks OK, revisando su propio código');
       try {
         await runInternalReview(issue.number, pr);
       } catch (error) {
-        log.error(`review interna PR #${pr.number}: falló`, error);
+        if (isQuotaWait(error)) logQuotaWait(`review interna PR #${pr.number}`, error);
+        else log.error(`review interna PR #${pr.number}: falló`, error);
         return true;
       }
       // Its status wakes no webhook, and this event's auto-merge step ran
@@ -542,14 +629,28 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
       logSliceOutcome(issue, pr, isBottom, 'changes requested sobre un commit anterior, esperando re-review');
       return true;
     }
-    const blocked = await blockOnAttemptLimit(
-      issue, pr, config.sliceAttemptLimit,
-      'Feedback de review sin converger tras el límite de intentos',
-    );
+
+    // Without quota, no attempt is counted: it waits (#508).
+    if (await quotaWait()) {
+      logSliceOutcome(issue, pr, isBottom, 'changes requested, esperando cuota de Claude');
+      return true;
+    }
+
+    const blocked = await blockOnAttemptLimit(issue, pr, config.sliceAttemptLimit, 'Feedback de review sin converger tras el límite de intentos');
     if (blocked) return false;
     logSliceOutcome(issue, pr, isBottom, 'changes requested, disparando fix-review');
     const openThreads = await listExternalOpenReviewThreads(pr.number, config.githubLogin);
-    await runAgentTask(reviewTask({ type: 'fix-review', issueNumber: issue.number, prNumber: pr.number, openThreads }));
+    try {
+      await runAgentTask(reviewTask({ type: 'fix-review', issueNumber: issue.number, prNumber: pr.number, openThreads }));
+    } catch (error) {
+      // Cut by the quota, the attempt counted above doesn't count (#508).
+      if (isQuotaWait(error)) {
+        await decrementAttemptCount(pr.number).catch((e) =>
+          log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
+        );
+      }
+      throw error;
+    }
     return true;
   }
 
@@ -582,7 +683,9 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
   // otherwise mean a label swap every tick, flooding the issue's timeline.
   if (pr.checksPending) {
     const blocked = await blockOnAttemptLimit(
-      issue, pr, config.checksPendingRetryLimit,
+      issue,
+      pr,
+      config.checksPendingRetryLimit,
       'CI nunca reportó resultados tras el límite de reintentos',
       incrementChecksPendingCount,
     );
@@ -596,6 +699,13 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
   await resetChecksPendingCount(pr.number);
 
   if (!pr.checksPassing) {
+    // Without quota, nothing is counted, not even the failure's signature:
+    // it waits (#508). Minutes of Actions are another matter (below).
+    if (await quotaWait()) {
+      logSliceOutcome(issue, pr, isBottom, 'checks fallando, esperando cuota de Claude');
+      return true;
+    }
+
     const failing = await blockOnFailingChecks(issue, pr);
     if (failing.blocked) return false;
     if (failing.outOfMinutes) {
@@ -608,8 +718,10 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     } catch (error) {
       // Out of quota, fix-e2e didn't get to try: this attempt doesn't count
       // towards blocking on the same failure.
-      if (error instanceof ClaudeUsageLimitError) {
-        await decrementAttemptCount(pr.number).catch((e) => log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`));
+      if (isQuotaWait(error)) {
+        await decrementAttemptCount(pr.number).catch((e) =>
+          log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
+        );
         if (failing.counted) await forgetFailureSignature(pr.number, failing.counted);
       }
       throw error;
@@ -675,6 +787,14 @@ export async function processIssue(issue: TrackingIssue, openPrs: PullRequestSta
     // tocado nada — un humano que reintente pasándolo de blocked a
     // in-progress nunca se enteraría. Ver final review Fix 3.
     if ((await getSlices(issue.number)).length === 0) {
+      // A spec's issue whose plan didn't get to write it (the quota cut it,
+      // #508): planned again, not blocked. A direct issue has no spec.
+      const specPaths = issue.labels.includes(LABEL_DIRECT_ISSUE) ? [] : specPathsOf(await getIssueBody(issue.number));
+      if (specPaths.length) {
+        log.info(`issue #${issue.number}: sin slices y con spec, vuelvo a correr su plan`);
+        await runPlan(issue.number, specPaths, !issue.title.startsWith('[spec] '));
+        return null;
+      }
       await notifyBlocker({
         issueUrl: issue.url,
         reason: 'El checklist de slices está vacío — el seed/plan inicial nunca llegó a escribirse',
@@ -739,18 +859,21 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     await step();
     const attempts = attemptCountFromLabels(issue.labels);
     if (attempts > 0) {
-      await resetAttemptCount(issue.number, attempts)
-        .catch((error) => log.info(`issue #${issue.number}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
+      await resetAttemptCount(issue.number, attempts).catch((error) =>
+        log.info(`issue #${issue.number}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`),
+      );
     }
   } catch (error) {
     // A monthly spend/usage cap is transient and resolves on its own —
     // skip this issue for this tick instead of blocking it on a human;
     // quota comes back and a later tick picks up where this left off.
-    if (error instanceof ClaudeUsageLimitError) {
-      log.info(`issue #${issue.number}: límite de uso de Claude alcanzado, reintentando en un tick posterior`);
+    if (isQuotaWait(error)) {
+      logQuotaWait(`issue #${issue.number}`, error);
     } else if (isTransientGhError(error)) {
       // Same for GitHub or the network failing for a moment: not counted.
-      log.info(`issue #${issue.number}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`);
+      log.info(
+        `issue #${issue.number}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,
+      );
     } else {
       const reason = `Excepción no manejada procesando el issue: ${(error as Error).message}`;
       // This escalation path itself calls gh (incrementAttemptCount,
@@ -772,7 +895,9 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
           await setIssueState(issue.number, 'blocked');
         }
       } catch (escalationError) {
-        log.info(`issue #${issue.number}: ${reason} (además falló el manejo de la excepción: ${(escalationError as Error).message}; reintentando en un tick posterior)`);
+        log.info(
+          `issue #${issue.number}: ${reason} (además falló el manejo de la excepción: ${(escalationError as Error).message}; reintentando en un tick posterior)`,
+        );
       }
     }
   }
@@ -785,6 +910,15 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
 // human) nor stop the rest of this tick's candidates. See
 // docs/superpowers/specs/2026-08-20-external-pr-review-design.md.
 export async function processExternalReviewCandidate(candidate: ReviewCandidate): Promise<void> {
+  // Without quota: pending, saying until when, and the next pass tries again (#508).
+  const waiting = await quotaWait();
+  if (waiting) {
+    await postQuotaWait(candidate.prNumber, waiting, { sha: candidate.headSha }).catch((e) =>
+      log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+    );
+    return;
+  }
+
   try {
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está revisando el PR…', { sha: candidate.headSha });
     // The agent only writes findings.json; validating and publishing it
@@ -799,6 +933,13 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
     // loop above.
     for (const m of candidate.mentions) await markProcessed(m);
   } catch (error) {
+    if (isQuotaWait(error)) {
+      await postQuotaWait(candidate.prNumber, error, { sha: candidate.headSha }).catch((e) =>
+        log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+      );
+      logQuotaWait(`external-review PR #${candidate.prNumber}`, error);
+      return;
+    }
     await setReviewStatus(candidate.prNumber, 'error', 'La review falló — ver logs del tick', { sha: candidate.headSha });
     log.error(`external-review failed for PR #${candidate.prNumber}`, error);
     // No SHA recorded → the next tick treats this PR as still unreviewed.
@@ -810,19 +951,29 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
 // Same isolation rationale: a failure here must never reach tick()'s outer
 // catch, and must never block review of any other candidate this tick.
 export async function processTrustedFixCandidate(candidate: TrustedFixCandidate): Promise<void> {
+  const waiting = await quotaWait();
+  if (waiting) {
+    await postQuotaWait(candidate.prNumber, waiting, { context: 'ronin/fix-comments' }).catch((e) =>
+      log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+    );
+    return;
+  }
+
   // One asked from the tablero (#446) is taken here: another process may have it.
   const trigger = await claimTableroMentions(candidate.trigger);
   if (!trigger.length) return;
   candidate = { ...candidate, trigger };
   try {
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está resolviendo comentarios…', { context: 'ronin/fix-comments' });
-    await runAgentTask(reviewTask({
-      type: 'fix-comments-external',
-      prNumber: candidate.prNumber,
-      headRefName: candidate.headRefName,
-      trigger: candidate.trigger,
-      openThreads: candidate.openThreads,
-    }));
+    await runAgentTask(
+      reviewTask({
+        type: 'fix-comments-external',
+        prNumber: candidate.prNumber,
+        headRefName: candidate.headRefName,
+        trigger: candidate.trigger,
+        openThreads: candidate.openThreads,
+      }),
+    );
     await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos', { context: 'ronin/fix-comments' });
     // Only after a successful run — same reasoning as processSlicePr's own
     // loop: not being marked done is what makes
@@ -830,8 +981,17 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
     // retry it on the next tick.
     for (const m of candidate.trigger) await (isTableroMention(m) ? settleTableroMention(m) : markProcessed(m));
   } catch (error) {
+    if (isQuotaWait(error)) {
+      await postQuotaWait(candidate.prNumber, error, { context: 'ronin/fix-comments' }).catch((e) =>
+        log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+      );
+      await releaseTableroMentions(candidate.trigger.filter(isTableroMention).map((m) => m.id)).catch(() => {});
+      logQuotaWait(`fix-comments-external PR #${candidate.prNumber}`, error);
+      return;
+    }
     await setReviewStatus(candidate.prNumber, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
-    for (const m of candidate.trigger.filter(isTableroMention)) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+    for (const m of candidate.trigger.filter(isTableroMention))
+      await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     log.error(`fix-comments-external failed for PR #${candidate.prNumber}`, error);
   }
 }
@@ -840,17 +1000,34 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
 // one is handled in its own thread. Same isolation as
 // processTrustedFixCandidate, and the same retry: not marked done on failure.
 export async function processThreadMentionCandidate(candidate: ThreadMentionCandidate): Promise<void> {
+  const waiting = await quotaWait();
+  if (waiting) {
+    await postQuotaWait(candidate.prNumber, waiting, { context: 'ronin/thread-reply' }).catch((e) =>
+      log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+    );
+    return;
+  }
+
   try {
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está atendiendo comentarios…', { context: 'ronin/thread-reply' });
-    await runAgentTask(reviewTask({
-      type: 'thread-reply-external',
-      prNumber: candidate.prNumber,
-      headRefName: candidate.headRefName,
-      mentions: candidate.mentions,
-    }));
+    await runAgentTask(
+      reviewTask({
+        type: 'thread-reply-external',
+        prNumber: candidate.prNumber,
+        headRefName: candidate.headRefName,
+        mentions: candidate.mentions,
+      }),
+    );
     await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos', { context: 'ronin/thread-reply' });
     for (const m of candidate.mentions) await markProcessed(m);
   } catch (error) {
+    if (isQuotaWait(error)) {
+      await postQuotaWait(candidate.prNumber, error, { context: 'ronin/thread-reply' }).catch((e) =>
+        log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+      );
+      logQuotaWait(`thread-reply-external PR #${candidate.prNumber}`, error);
+      return;
+    }
     await setReviewStatus(candidate.prNumber, 'error', 'La respuesta en el hilo falló — ver logs del tick', { context: 'ronin/thread-reply' });
     log.error(`thread-reply-external failed for PR #${candidate.prNumber}`, error);
   }
@@ -884,7 +1061,10 @@ export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
 export async function specRevisionJobs(allPrs: PullRequestStatus[] | null, only?: number[]): Promise<TickJob[]> {
   try {
     const candidates = await findSpecRevisionCandidates(allPrs ?? (await listAllOpenRoninPrs()), only);
-    return candidates.map((c) => ({ ...prJob('revise-spec', c.prNumber, () => processSpecRevision(c)), resources: [prResource(c.prNumber), issueResource(c.issueNumber)] }));
+    return candidates.map((c) => ({
+      ...prJob('revise-spec', c.prNumber, () => processSpecRevision(c)),
+      resources: [prResource(c.prNumber), issueResource(c.issueNumber)],
+    }));
   } catch (error) {
     log.info(`tick: no se pudieron buscar los comentarios en PRs de spec, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
@@ -905,21 +1085,30 @@ export async function processSpikeCandidate(candidate: SpikeCandidate): Promise<
   if (!trigger.length) return;
   candidate = { ...candidate, trigger };
   try {
-    await runAgentTask(commandTask({
-      type: 'spike',
-      issueNumber: candidate.issueNumber,
-      appName: candidate.appName,
-      instruction: candidate.instruction,
-      trigger: candidate.trigger,
-    }));
+    await runAgentTask(
+      commandTask({
+        type: 'spike',
+        issueNumber: candidate.issueNumber,
+        appName: candidate.appName,
+        instruction: candidate.instruction,
+        trigger: candidate.trigger,
+      }),
+    );
     // Only after a successful run — not being marked done is what makes
     // findTrustedSpikeCommand treat this same comment as unprocessed and
     // retry it on a later tick, same reasoning as every other command
     // trigger in this file.
     for (const m of candidate.trigger) await (isTableroMention(m) ? settleTableroMention(m) : markProcessed(m));
   } catch (error) {
-    log.error(`spike falló para issue #${candidate.issueNumber}`, error);
-    for (const m of candidate.trigger.filter(isTableroMention)) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+    if (isQuotaWait(error)) {
+      // Waits as it was asked: the next pass takes it again (#508).
+      logQuotaWait(`spike issue #${candidate.issueNumber}`, error);
+      await releaseTableroMentions(candidate.trigger.filter(isTableroMention).map((m) => m.id)).catch(() => {});
+    } else {
+      log.error(`spike falló para issue #${candidate.issueNumber}`, error);
+      for (const m of candidate.trigger.filter(isTableroMention))
+        await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+    }
   } finally {
     // 'spike' never opens a PR (see domains/commands/prompts.ts) so it never goes through
     // the merge-time worktree cleanup below — same reasoning as
@@ -994,7 +1183,11 @@ export async function launchExploreCandidate(candidate: ExploreCandidate): Promi
     repo: activeRepo().productRepo,
     appName: candidate.appName,
     ...(candidate.maxFunctions ? { maxFunctions: candidate.maxFunctions } : {}),
-    trigger: { issueNumber: candidate.issueNumber, commentIds: trigger.filter((c) => !isTableroMention(c)).map((c) => c.id), ...(commands.length ? { commands } : {}) },
+    trigger: {
+      issueNumber: candidate.issueNumber,
+      commentIds: trigger.filter((c) => !isTableroMention(c)).map((c) => c.id),
+      ...(commands.length ? { commands } : {}),
+    },
   });
 }
 
@@ -1010,7 +1203,9 @@ export async function explorationPrJobs(): Promise<TickJob[]> {
     log.info(`tick: explorationPrs falló, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   }
-  return prs.map((pr) => prJob('exploration-pr', pr.number, () => processExplorationPr(pr).catch((error) => log.error(`exploración: PR #${pr.number} falló`, error))));
+  return prs.map((pr) =>
+    prJob('exploration-pr', pr.number, () => processExplorationPr(pr).catch((error) => log.error(`exploración: PR #${pr.number} falló`, error))),
+  );
 }
 
 export async function runSpikes(): Promise<void> {
@@ -1095,9 +1290,7 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
       await runIssueStep(issue, async () => {
         const next = await processIssue(issue, allPrs);
         if (!next) return;
-        const context = next.stackSize === 0
-          ? 'sin PRs abiertos'
-          : `stack de ${next.stackSize} PR(s) abierto(s)`;
+        const context = next.stackSize === 0 ? 'sin PRs abiertos' : `stack de ${next.stackSize} PR(s) abierto(s)`;
         log.info(`issue #${next.issue.number}: ${context}, arrancando slice ${next.index + 1} (${next.title})`);
         const task = agentTaskFor(next.issue, next.index, next.title);
         const result = await runAgentTask(task);
@@ -1110,7 +1303,11 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
           await setIssueState(next.issue.number, 'blocked');
           // What it needs is on the issue: its questions, or what it reported when it
           // stopped without asking (agent-task.ts's needsInfoWithoutQuestions).
-          await notifyBlocker({ issueUrl: next.issue.url, reason: 'ronin necesita información para seguir con este issue', excerpt: 'Lo que falta está en el issue: respóndelo ahí.' });
+          await notifyBlocker({
+            issueUrl: next.issue.url,
+            reason: 'ronin necesita información para seguir con este issue',
+            excerpt: 'Lo que falta está en el issue: respóndelo ahí.',
+          });
         }
       });
     },
@@ -1130,13 +1327,16 @@ export function idleCommandJobs(allPrs: PullRequestStatus[], inProgress: Trackin
   return allPrs.flatMap((pr) => {
     const issue = issueFromSliceBranch(pr.headRefName);
     if (issue === null || active.has(issue)) return [];
-    return [{
-      ...prJob('idle-commands', pr.number, async () => {
-        await findUnprocessedMentions(pr.number)
-          .catch((error) => log.error(`PR #${pr.number}: no se pudieron leer los comandos (issue #${issue} no está en curso)`, error));
-      }),
-      resources: [prResource(pr.number), issueResource(issue)],
-    }];
+    return [
+      {
+        ...prJob('idle-commands', pr.number, async () => {
+          await findUnprocessedMentions(pr.number).catch((error) =>
+            log.error(`PR #${pr.number}: no se pudieron leer los comandos (issue #${issue} no está en curso)`, error),
+          );
+        }),
+        resources: [prResource(pr.number), issueResource(issue)],
+      },
+    ];
   });
 }
 
@@ -1166,9 +1366,11 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
     const pending = (await getSlices(issue.number)).filter((slice) => !slice.checked);
     if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;
     await setIssueState(issue.number, 'done');
-    log.info(pending.length
-      ? `issue #${issue.number}: cerrado a mano con ${pending.length} slice(s) sin mergear y ningún PR abierto, done`
-      : `issue #${issue.number}: cerrado con todas sus slices mergeadas, done`);
+    log.info(
+      pending.length
+        ? `issue #${issue.number}: cerrado a mano con ${pending.length} slice(s) sin mergear y ningún PR abierto, done`
+        : `issue #${issue.number}: cerrado con todas sus slices mergeadas, done`,
+    );
   }
 }
 
@@ -1264,10 +1466,19 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   const runs = (flow: Flow) => !scope || scope.flows.includes(flow);
   if (scope) log.info(`evento en ${activeRepo().productRepo}: ${scope.flows.join(', ')} sobre ${scope.resources.join(', ')}`);
   else log.info(`tick start (commit ${await currentCommit()}, repo ${activeRepo().productRepo})`);
+  // Out of GitHub API calls, every step would fail one by one: the pass
+  // waits for the reset instead, and nothing counts an attempt (#508).
+  if (await githubWait()) return;
+
   let justStarted: TrackingIssue[] = [];
-  await repoStep(scope, 'assign', async () => {
-    justStarted = [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())];
-  }, steps);
+  await repoStep(
+    scope,
+    'assign',
+    async () => {
+      justStarted = [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())];
+    },
+    steps,
+  );
   // The Linear projects and cycles still owed to issues ronin opened (#101);
   // a failure is only logged, and retried next tick.
   if (!scope) await processLinearAssignments().catch((error) => log.error('Linear: no se pudieron aplicar los proyectos pendientes', error));
@@ -1275,29 +1486,50 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   // What closed PRs leave behind: issues a merge finished, previews, and
   // the worktrees of slices no longer open — sweepOrphanedWorktrees skips
   // the issues another process holds right now (see its own comment).
-  await repoStep(scope, 'sweeps', async () => {
-    const open = await listAllOpenRoninPrs().catch((error) => {
-      log.error('no se pudieron leer los PRs abiertos de ronin', error);
-      return null;
-    });
-    if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
-    await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de PRs cerrados', error));
-    try {
-      if (!open) return;
-      await sweepOrphanedWorktrees(open);
-      await pruneFailureSignatures(open.map((pr) => pr.number));
-      await pruneInternalReviewedSha(open.map((pr) => pr.number));
-    } catch (error) {
-      log.error('worktrees: no se pudieron barrer los de PRs cerrados', error);
-    }
-  }, steps);
+  await repoStep(
+    scope,
+    'sweeps',
+    async () => {
+      const open = await listAllOpenRoninPrs().catch((error) => {
+        log.error('no se pudieron leer los PRs abiertos de ronin', error);
+        return null;
+      });
+      if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
+      await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de PRs cerrados', error));
+      try {
+        if (!open) return;
+        await sweepOrphanedWorktrees(open);
+        await pruneFailureSignatures(open.map((pr) => pr.number));
+        await pruneInternalReviewedSha(open.map((pr) => pr.number));
+      } catch (error) {
+        log.error('worktrees: no se pudieron barrer los de PRs cerrados', error);
+      }
+    },
+    steps,
+  );
   // Before the flows, so a merge doesn't wait behind a long review run.
-  await repoStep(scope, 'auto-merge', () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los PRs con el label', error)), steps);
+  await repoStep(
+    scope,
+    'auto-merge',
+    () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los PRs con el label', error)),
+    steps,
+  );
   // A repo out of Actions minutes runs its CI on ronin's runner (#474).
-  await repoStep(scope, 'ci-quota', () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)), steps);
-  await repoStep(scope, 'portal', () => followPortalIssues().catch((error) => log.error('portal: no se pudieron seguir los issues de los pedidos', error)), steps);
+  await repoStep(
+    scope,
+    'ci-quota',
+    () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)),
+    steps,
+  );
+  await repoStep(
+    scope,
+    'portal',
+    () => followPortalIssues().catch((error) => log.error('portal: no se pudieron seguir los issues de los pedidos', error)),
+    steps,
+  );
   // The releases published from the dashboard (#158): how their workflow ended.
-  if (activeRepo().deploy) await repoStep(scope, 'deploys', () => followDeploys().catch((error) => log.error('deploy: no se pudieron seguir los despliegues', error)), steps);
+  if (activeRepo().deploy)
+    await repoStep(scope, 'deploys', () => followDeploys().catch((error) => log.error('deploy: no se pudieron seguir los despliegues', error)), steps);
   // The portal requests' merged PRs, out on their own (#353): on the cron
   // pass only, so what merged meanwhile goes out together.
   if (!scope && activeRepo().deploy?.auto) await repoStep(scope, 'deploys', () => autoDeploy(), steps);
@@ -1339,7 +1571,12 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     }
     // Only starts a separate process (see domains/explorations/schedule.ts), so it
     // never holds this tick up; a failure here is logged, never escalated.
-    await repoStep(scope, 'nightly', () => maybeLaunchNightlyExploration().catch((error) => log.error('exploración nocturna: no se pudo lanzar', error)), steps);
+    await repoStep(
+      scope,
+      'nightly',
+      () => maybeLaunchNightlyExploration().catch((error) => log.error('exploración nocturna: no se pudo lanzar', error)),
+      steps,
+    );
 
     // Every flow's discovery at once, then all of their work in one pool:
     // a long external review no longer holds back an issue's quick fix, a
@@ -1372,8 +1609,17 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     const { agentRuns, agentRunsDurationMs } = getTickAgentMetrics();
     const github = measurement.spans.get(GITHUB_SPAN);
     log.metric(scope ? 'event_complete' : 'tick_complete', {
-      durationMs: Date.now() - start, issuesInProgress: inProgress.length, agentRuns, agentRunsDurationMs, repo: activeRepo().productRepo,
-      steps, discoveryMs, jobsMs, githubMs: Math.round(github?.ms ?? 0), githubCalls: github?.count ?? 0, githubOps: githubOpsOf(measurement.spans),
+      durationMs: Date.now() - start,
+      issuesInProgress: inProgress.length,
+      agentRuns,
+      agentRunsDurationMs,
+      repo: activeRepo().productRepo,
+      steps,
+      discoveryMs,
+      jobsMs,
+      githubMs: Math.round(github?.ms ?? 0),
+      githubCalls: github?.count ?? 0,
+      githubOps: githubOpsOf(measurement.spans),
     });
   }
 }
@@ -1395,13 +1641,15 @@ export async function tick(): Promise<void> {
   // Meetings (#62) still to read whose worker died, likewise.
   await sweepMeetings().catch((error) => log.error('reuniones: no se pudieron revisar las reuniones por leer', error));
   const repos = await loadRepos();
-  await Promise.all(repos.map(async (repo) => {
-    try {
-      await withActiveRepo(repo, () => tickOneRepo());
-    } catch (error) {
-      log.error(`tick: ${repo.productRepo} falló, sigue con el resto: ${(error as Error).message}`);
-    }
-  }));
+  await Promise.all(
+    repos.map(async (repo) => {
+      try {
+        await withActiveRepo(repo, () => tickOneRepo());
+      } catch (error) {
+        log.error(`tick: ${repo.productRepo} falló, sigue con el resto: ${(error as Error).message}`);
+      }
+    }),
+  );
 }
 
 // One event's run, in its own process (apps/api/webhooks/handler.ts) inside
@@ -1416,7 +1664,9 @@ const UNPINNED: Flow[] = ['ci-quota'];
 
 export async function runScoped(scope: Scope, onPinned: () => Promise<void> = async () => {}): Promise<void> {
   if (scope.flows.includes('ci-quota')) {
-    await repoStep(scope, 'ci-quota', () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)));
+    await repoStep(scope, 'ci-quota', () =>
+      followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)),
+    );
   }
   const pinned = { ...scope, flows: scope.flows.filter((flow) => !UNPINNED.includes(flow)) };
   if (pinned.flows.length === 0) {

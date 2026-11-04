@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setDb, type Db } from '../db/db.js';
 import { TEST_DATABASE_URL, testDb } from '../db/testing.js';
 import { recordRateLimit, recordUsageLimitHit } from '../claude/claude-usage.js';
-import { actionsQuotaKey, claudeQuotaKey, githubApiQuotaKey, listQuotas, quotaFor, recordActionsExhausted, recordQuota } from './quotas.js';
+import { actionsQuotaKey, claudeQuotaKey, githubApiQuotaKey, listQuotas, noticeOnce, quotaFor, recordActionsExhausted, recordQuota } from './quotas.js';
 
 // The quota registry in Postgres (#508): Claude's from claude_usage, the
 // rest from quotas.
@@ -59,5 +59,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the quota registry', () => {
       ['actions:acme/app', 'exhausted', '2026-11-01T00:00:00.000Z'],
     ]);
     expect(await quotaFor(actionsQuotaKey('acme/app'), new Date('2026-11-02T00:00:00Z'))).toMatchObject({ state: 'available' });
+  });
+
+  it('says a notice once per reset, and clears the expired ones', async () => {
+    const now = new Date('2026-10-16T02:00:00Z');
+
+    const first = await noticeOnce('claude:a', '2026-10-16T05:00:00.000Z', now);
+    const again = await noticeOnce('claude:a', '2026-10-16T05:00:00.000Z', now);
+    await noticeOnce('claude:b', '2026-10-16T07:00:00.000Z', new Date('2026-10-16T06:00:00Z'));
+
+    expect([first, again]).toEqual([true, false]);
+    expect((await db.selectFrom('quotas').select('resource').execute()).map((r) => r.resource)).toEqual(['notice:claude:b']);
+    expect(await listQuotas(now)).toEqual([]);
   });
 });

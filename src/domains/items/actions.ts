@@ -35,7 +35,21 @@ import { launchPreviewWorker } from '../previews/index.js';
 // apps, a /spec that turns it into a spec in a draft PR, or an /explore with the issue as its focus (#376). Any open issue can also be closed, as not planned, with
 // its reason as a comment first.
 
-export type ActionId = 'resolve-conflicts' | 'preview' | 'preview-stop' | 'auto-merge-on' | 'auto-merge-off' | 'unblock' | 'assign' | 'spike' | 'spec' | 'prototype' | 'explore' | 'close-issue' | 'rerun-checks' | 'internal-review';
+export type ActionId =
+  | 'resolve-conflicts'
+  | 'preview'
+  | 'preview-stop'
+  | 'auto-merge-on'
+  | 'auto-merge-off'
+  | 'unblock'
+  | 'assign'
+  | 'spike'
+  | 'spec'
+  | 'prototype'
+  | 'explore'
+  | 'close-issue'
+  | 'rerun-checks'
+  | 'internal-review';
 
 export interface ActionView {
   id: ActionId;
@@ -62,13 +76,32 @@ export interface ActionView {
 }
 
 // The actions that go straight to ronin, with a database to keep them.
-const DIRECT: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'resolve-conflicts', 'auto-merge-on', 'auto-merge-off', 'unblock', 'spike', 'spec', 'prototype', 'explore', 'internal-review']);
+const DIRECT: ReadonlySet<ActionId> = new Set([
+  'preview',
+  'preview-stop',
+  'resolve-conflicts',
+  'auto-merge-on',
+  'auto-merge-off',
+  'unblock',
+  'spike',
+  'spec',
+  'prototype',
+  'explore',
+  'internal-review',
+]);
 const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
 
 const MAX_TEXT = 4000;
 
 // `paths`: each app's folder, to tell which one a PR changes.
-export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: ItemDetail | undefined, login: string, apps: string[] = [], paths: Record<string, string> = {}): ActionView[] {
+export function listActions(
+  ref: ItemRef,
+  gh: RepoGithub | undefined,
+  detail: ItemDetail | undefined,
+  login: string,
+  apps: string[] = [],
+  paths: Record<string, string> = {},
+): ActionView[] {
   const actions: Array<Omit<ActionView, 'preview'>> = [];
   const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
   const pr = prNumber !== undefined ? gh?.prs.find((p) => p.number === prNumber) : undefined;
@@ -77,21 +110,32 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
     const on = ref.kind === 'issue' ? ` en #${prNumber}` : '';
     const conflicting = prDoc?.mergeable === 'CONFLICTING';
     actions.push({
-      id: 'resolve-conflicts', label: `Resolver conflictos${on}`, command: '/resolve-conflicts', target: prNumber, primary: conflicting,
+      id: 'resolve-conflicts',
+      label: `Resolver conflictos${on}`,
+      command: '/resolve-conflicts',
+      target: prNumber,
+      primary: conflicting,
       help: conflicting ? `Trae ${pr.baseRefName} al PR y resuelve lo que git no pudo.` : `No tiene conflictos con ${pr.baseRefName}: solo lo pone al día.`,
     });
     // CI that failed for something outside the code (the Actions minutes, a flaky runner): run it again.
     const failed = pr.checks.filter((c) => c.outcome === 'failed').length;
     if (failed > 0) {
       actions.push({
-        id: 'rerun-checks', label: `Relanzar los checks fallidos${on}`, command: 'Re-run failed jobs', target: prNumber,
+        id: 'rerun-checks',
+        label: `Relanzar los checks fallidos${on}`,
+        command: 'Re-run failed jobs',
+        target: prNumber,
         help: `GitHub vuelve a correr ${failed === 1 ? 'el job que falló' : 'los jobs que fallaron'}, sin cambiar el código. Para cuando el CI falló por algo de afuera: los minutos de Actions, un runner caído.`,
       });
     }
     if (detail?.internalReviewFailed) {
       actions.push({
-        id: 'internal-review', label: `Pedir la review interna${on}`, command: 'review interna', target: prNumber, primary: true,
-        help: 'No corrió en el último commit (por ejemplo, Claude se quedó sin cuota). ronin la vuelve a correr en cuanto retoma el issue, y arregla lo que encuentre antes del merge.',
+        id: 'internal-review',
+        label: `Pedir la review interna${on}`,
+        command: 'review interna',
+        target: prNumber,
+        primary: true,
+        help: 'No corrió en el último commit: falló. ronin la vuelve a correr en cuanto retoma el issue, y arregla lo que encuentre antes del merge.',
       });
     }
     const preview = gh?.previews.find((p) => p.prNumber === prNumber);
@@ -100,43 +144,101 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
     const up = preview && apps.includes(preview.appName) ? preview.appName : undefined;
     const pick = up ? { app: up, appNote: 'arriba ahora' } : touched.length === 1 ? { app: touched[0], appNote: 'la que cambia el PR' } : {};
     actions.push({
-      id: 'preview', label: `${preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`, command: '/preview', target: prNumber,
+      id: 'preview',
+      label: `${preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`,
+      command: '/preview',
+      target: prNumber,
       ...(apps.length > 1 ? { apps, ...pick } : {}),
       help: preview ? 'La vuelve a levantar con el código de ahora.' : 'Con los datos que piden los pasos de prueba del PR.',
-      text: { required: false, label: 'Qué preparar, además de los pasos de prueba (opcional)', placeholder: 'Por ejemplo: un cliente con más de 10 pedidos creados' },
+      text: {
+        required: false,
+        label: 'Qué preparar, además de los pasos de prueba (opcional)',
+        placeholder: 'Por ejemplo: un cliente con más de 10 pedidos creados',
+      },
     });
-    if (preview) actions.push({ id: 'preview-stop', label: `Bajar la preview${on}`, command: '/preview stop', target: prNumber, help: `${preview.appName}, arriba ahora.` });
+    if (preview)
+      actions.push({
+        id: 'preview-stop',
+        label: `Bajar la preview${on}`,
+        command: '/preview stop',
+        target: prNumber,
+        help: `${preview.appName}, arriba ahora.`,
+      });
     const autoMerge = prDoc?.labels.includes(LABEL_AUTO_MERGE);
-    actions.push(autoMerge
-      ? { id: 'auto-merge-off', label: `Desactivar el auto-merge${on}`, command: '/auto-merge off', target: prNumber, help: 'Saca el label: el PR espera a que alguien lo mergee.' }
-      : { id: 'auto-merge-on', label: `Activar el auto-merge${on}`, command: '/auto-merge', target: prNumber, help: 'Se mergea solo cuando esté aprobado y con los checks en verde.' });
+    actions.push(
+      autoMerge
+        ? {
+            id: 'auto-merge-off',
+            label: `Desactivar el auto-merge${on}`,
+            command: '/auto-merge off',
+            target: prNumber,
+            help: 'Saca el label: el PR espera a que alguien lo mergee.',
+          }
+        : {
+            id: 'auto-merge-on',
+            label: `Activar el auto-merge${on}`,
+            command: '/auto-merge',
+            target: prNumber,
+            help: 'Se mergea solo cuando esté aprobado y con los checks en verde.',
+          },
+    );
   }
   const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
   const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
   if (open && !issue && !open.labels.includes(LABEL_MANAGED)) {
-    const before: Array<Omit<ActionView, 'preview'>> = [{
-      id: 'assign', label: 'Asignar a ronin', command: `assignee @${config.githubLogin}`, target: ref.number, primary: true,
-      help: 'Lo toma en el próximo tick: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un PR.',
-      text: { required: false, label: 'Contexto para ronin (opcional): queda como comentario tuyo antes de asignarlo', placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos' },
-    }];
+    const before: Array<Omit<ActionView, 'preview'>> = [
+      {
+        id: 'assign',
+        label: 'Asignar a ronin',
+        command: `assignee @${config.githubLogin}`,
+        target: ref.number,
+        primary: true,
+        help: 'Lo toma en el próximo tick: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un PR.',
+        text: {
+          required: false,
+          label: 'Contexto para ronin (opcional): queda como comentario tuyo antes de asignarlo',
+          placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
+        },
+      },
+    ];
     if (apps.length) {
       before.push({
-        id: 'spike', label: 'Investigar (spike)', command: '/spike', target: ref.number, apps,
+        id: 'spike',
+        label: 'Investigar (spike)',
+        command: '/spike',
+        target: ref.number,
+        apps,
         help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un PR.',
         text: { required: false, label: 'Qué investigar (opcional)', placeholder: 'Por ejemplo: de dónde sale el total del checkout' },
       });
       before.push({
-        id: 'spec', label: 'Pedir un spec', command: '/spec', target: ref.number, apps,
+        id: 'spec',
+        label: 'Pedir un spec',
+        command: '/spec',
+        target: ref.number,
+        apps,
         help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un PR draft con el spec. Lo implementa cuando marcás el PR ready for review.',
         text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
       });
       before.push({
-        id: 'prototype', label: 'Prototipar', command: '/prototype', target: ref.number, apps,
+        id: 'prototype',
+        label: 'Prototipar',
+        command: '/prototype',
+        target: ref.number,
+        apps,
         help: 'Levanta la app, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No lo toma ni abre rama ni PR.',
-        text: { required: false, label: 'Qué mostrar, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: el botón arriba a la derecha, en el teléfono' },
+        text: {
+          required: false,
+          label: 'Qué mostrar, además de lo que dice el issue (opcional)',
+          placeholder: 'Por ejemplo: el botón arriba a la derecha, en el teléfono',
+        },
       });
       before.push({
-        id: 'explore', label: 'Explorar', command: '/explore', target: ref.number, apps,
+        id: 'explore',
+        label: 'Explorar',
+        command: '/explore',
+        target: ref.number,
+        apps,
         help: 'Usa la app como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el PR de exploración. No lo toma ni cambia el código.',
         text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
       });
@@ -145,22 +247,42 @@ export function listActions(ref: ItemRef, gh: RepoGithub | undefined, detail: It
   }
   if (issue?.status === 'blocked') {
     actions.unshift({
-      id: 'unblock', label: 'Destrabar', command: 'ronin:in-progress', target: ref.number, primary: true,
+      id: 'unblock',
+      label: 'Destrabar',
+      command: 'ronin:in-progress',
+      target: ref.number,
+      primary: true,
       help: 'ronin lo vuelve a pasar a ronin:in-progress y lo retoma enseguida, con tu respuesta si hacía falta una.',
-      text: { required: false, label: 'Tu respuesta (opcional: no hace falta si ya se resolvió, por ejemplo si volvió la cuota)', placeholder: 'Lo que hacía falta decidir o resolver' },
+      text: {
+        required: false,
+        label: 'Tu respuesta (opcional: no hace falta si ya se resolvió, por ejemplo si volvió la cuota)',
+        placeholder: 'Lo que hacía falta decidir o resolver',
+      },
     });
   }
   // Last: the one that ends it.
   if (issue || open) {
     actions.push({
-      id: 'close-issue', label: 'Cerrar el issue', command: 'close', target: ref.number,
-      help: prNumber !== undefined
-        ? `Lo cierra como no planeado. El PR #${prNumber} queda abierto: para cerrarlo también, usá Cerrar en el PR.`
-        : 'Lo cierra como no planeado. ronin deja de trabajarlo.',
-      text: { required: false, label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo', placeholder: 'Por ejemplo: ya no hace falta, lo cubre otro issue' },
+      id: 'close-issue',
+      label: 'Cerrar el issue',
+      command: 'close',
+      target: ref.number,
+      help:
+        prNumber !== undefined
+          ? `Lo cierra como no planeado. El PR #${prNumber} queda abierto: para cerrarlo también, usá Cerrar en el PR.`
+          : 'Lo cierra como no planeado. ronin deja de trabajarlo.',
+      text: {
+        required: false,
+        label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo',
+        placeholder: 'Por ejemplo: ya no hace falta, lo cubre otro issue',
+      },
     });
   }
-  return actions.map((a) => ({ ...a, preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined), ...(isDirect(a.id) ? { direct: true } : {}) }));
+  return actions.map((a) => ({
+    ...a,
+    preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined),
+    ...(isDirect(a.id) ? { direct: true } : {}),
+  }));
 }
 
 // The comment written as the person, which the page also shows before it's
@@ -249,10 +371,20 @@ export async function runAction(
 // it, to answer there. A preview or resolving conflicts, in their worker;
 // asked again while the first waits or runs, the first, with who asked for
 // it. Auto-merge, here: it's a label and an answer.
-async function askRonin(entry: RepoEntry, action: ActionView, login: string, text: string, app: string, wake?: Wake, ref?: ItemRef): Promise<{ command: Command; existing: boolean }> {
+async function askRonin(
+  entry: RepoEntry,
+  action: ActionView,
+  login: string,
+  text: string,
+  app: string,
+  wake?: Wake,
+  ref?: ItemRef,
+): Promise<{ command: Command; existing: boolean }> {
   const db = getDb()!;
-  const woken = (flows: string[], resources = [issueResource(action.target)]) => (wake ?? (async () => {}))(entry.productRepo, resources, flows)
-    .catch((error) => log.error(`tablero: no se pudo despertar #${action.target}; lo toma el próximo tick`, error));
+  const woken = (flows: string[], resources = [issueResource(action.target)]) =>
+    (wake ?? (async () => {}))(entry.productRepo, resources, flows).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${action.target}; lo toma el próximo tick`, error),
+    );
   // The internal review asked again (#491): its head is due again, and the
   // issue's flow, which runs it, is woken up.
   if (action.id === 'internal-review') {
@@ -269,7 +401,13 @@ async function askRonin(entry: RepoEntry, action: ActionView, login: string, tex
   // again (agent-task.ts gives it what was asked from the tablero), and the
   // issue back in the pipeline, as when someone moves the label by hand.
   if (action.id === 'unblock') {
-    const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: 'unblock', args: text ? { text } : {}, requestedBy: login });
+    const { command } = await createCommand(db, {
+      repo: entry.productRepo,
+      number: action.target,
+      kind: 'unblock',
+      args: text ? { text } : {},
+      requestedBy: login,
+    });
     await withActiveRepo(entry, () => setIssueState(action.target, 'in-progress'));
     await noteCommand(db, command.id, text ? 'Destrabado: retomo el issue con tu respuesta.' : 'Destrabado: retomo el issue.');
     const done = (await finishCommand(db, command.id))!;
@@ -279,14 +417,28 @@ async function askRonin(entry: RepoEntry, action: ActionView, login: string, tex
   }
   // A /spike, /spec, /prototype or /explore, read by the issue commands' flow as if it were written on the issue.
   if (action.id === 'spike' || action.id === 'spec' || action.id === 'prototype' || action.id === 'explore') {
-    const { command, existing } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, args: { ...(app ? { app } : {}), ...(text ? { text } : {}) }, requestedBy: login, dedupeKey: `${action.id}:${entry.productRepo}#${action.target}` });
+    const { command, existing } = await createCommand(db, {
+      repo: entry.productRepo,
+      number: action.target,
+      kind: action.id,
+      args: { ...(app ? { app } : {}), ...(text ? { text } : {}) },
+      requestedBy: login,
+      dedupeKey: `${action.id}:${entry.productRepo}#${action.target}`,
+    });
     if (!existing) await woken(['issue-commands']);
     log.info(`tablero: ${login} pidió ${action.id} en ${entry.productRepo}#${action.target} (comando ${command.id})`);
     return { command, existing };
   }
-  if (action.id === 'auto-merge-on' || action.id === 'auto-merge-off') return { command: await autoMergeDirect(entry, action.target, login, action.id === 'auto-merge-on'), existing: false };
+  if (action.id === 'auto-merge-on' || action.id === 'auto-merge-off')
+    return { command: await autoMergeDirect(entry, action.target, login, action.id === 'auto-merge-on'), existing: false };
   if (action.id === 'resolve-conflicts') {
-    const { command, existing } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, requestedBy: login, dedupeKey: `conflicts:${entry.productRepo}#${action.target}` });
+    const { command, existing } = await createCommand(db, {
+      repo: entry.productRepo,
+      number: action.target,
+      kind: action.id,
+      requestedBy: login,
+      dedupeKey: `conflicts:${entry.productRepo}#${action.target}`,
+    });
     if (!existing) launchConflictsWorker({ repo: entry.productRepo, prNumber: action.target, command: command.id });
     log.info(`tablero: ${login} pidió resolver los conflictos de ${entry.productRepo}#${action.target} (comando ${command.id})`);
     return { command, existing };
@@ -294,12 +446,20 @@ async function askRonin(entry: RepoEntry, action: ActionView, login: string, tex
   const stop = action.id === 'preview-stop';
   const args = stop ? undefined : [app, text].filter(Boolean).join('\n\n') || undefined;
   const { command, existing } = await createCommand(db, {
-    repo: entry.productRepo, number: action.target, kind: action.id, requestedBy: login,
+    repo: entry.productRepo,
+    number: action.target,
+    kind: action.id,
+    requestedBy: login,
     args: { ...(app ? { app } : {}), ...(text ? { text } : {}) },
     dedupeKey: `preview:${entry.productRepo}#${action.target}`,
   });
   if (existing) return { command, existing };
-  launchPreviewWorker({ repo: entry.productRepo, prNumber: action.target, ...(stop ? { action: 'stop' as const } : { action: 'up' as const, ...(args ? { args } : {}) }), command: command.id });
+  launchPreviewWorker({
+    repo: entry.productRepo,
+    prNumber: action.target,
+    ...(stop ? { action: 'stop' as const } : { action: 'up' as const, ...(args ? { args } : {}) }),
+    command: command.id,
+  });
   log.info(`tablero: ${login} pidió ${action.id} en ${entry.productRepo}#${action.target} (comando ${command.id})`);
   return { command, existing };
 }

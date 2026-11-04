@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { isQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import { waitForQuota } from './quota.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
 import { makePrototype, PrototypeDeclined, stagedConversation, type PrototypeDraft } from './app-run.js';
@@ -45,18 +47,27 @@ export function proposedReply(mensaje: string | undefined, round: number): strin
   return `${mensaje ?? 'Así quedaría el cambio.'}\n\n${decideHint(round)}`;
 }
 
-export const APPROVED_REPLY = '¡Quedó aprobado! Ahora el equipo de desarrollo revisa tu pedido antes de que haga el cambio. Te aviso por correo cuando esté listo para la próxima actualización.';
-export const APPROVED_PRIORITY_REPLY = '¡Quedó aprobado como prioritario! El equipo de desarrollo lo ve antes que los demás y ya le avisé por correo. Lo revisan antes de que haga el cambio, y te aviso cuando esté listo para la próxima actualización.';
+export const APPROVED_REPLY =
+  '¡Quedó aprobado! Ahora el equipo de desarrollo revisa tu pedido antes de que haga el cambio. Te aviso por correo cuando esté listo para la próxima actualización.';
+export const APPROVED_PRIORITY_REPLY =
+  '¡Quedó aprobado como prioritario! El equipo de desarrollo lo ve antes que los demás y ya le avisé por correo. Lo revisan antes de que haga el cambio, y te aviso cuando esté listo para la próxima actualización.';
 export const REJECTED_REPLY = 'Entendido. Se lo paso al equipo de desarrollo con tu pedido y lo que conversamos. Te aviso por correo cuando esté resuelto.';
-export const FAILED_PROTOTYPE_REPLY = 'No pude armar el prototipo de este cambio, así que se lo paso al equipo de desarrollo con tu pedido y lo que conversamos. Te aviso por correo cuando esté resuelto.';
+export const FAILED_PROTOTYPE_REPLY =
+  'No pude armar el prototipo de este cambio, así que se lo paso al equipo de desarrollo con tu pedido y lo que conversamos. Te aviso por correo cuando esté resuelto.';
 
 // The pairs worth showing (#409), by their index: not one whose before and
 // after are the same image (nothing changes there), nor the same pair
 // again. Never none: when all are alike, the first stays.
 export async function distinctPairs(draft: PrototypeDraft): Promise<number[]> {
-  const digest = (shot: PrototypeDraft['antes'][number] | undefined) => (shot
-    ? host().fs.readFile(shot.path).then((data) => createHash('sha256').update(data).digest('hex'), () => shot.path)
-    : Promise.resolve(''));
+  const digest = (shot: PrototypeDraft['antes'][number] | undefined) =>
+    shot
+      ? host()
+          .fs.readFile(shot.path)
+          .then(
+            (data) => createHash('sha256').update(data).digest('hex'),
+            () => shot.path,
+          )
+      : Promise.resolve('');
   const seen = new Set<string>();
   const keep: number[] = [];
   for (let i = 0; i < Math.max(draft.antes.length, draft.despues.length); i++) {
@@ -88,7 +99,10 @@ async function deliver(n: number, round: number, draft: PrototypeDraft): Promise
   const captions: string[] = [];
   const keep = await distinctPairs(draft);
   const total = Math.max(draft.antes.length, draft.despues.length);
-  if (keep.length < total) log.info(`portal: el prototipo ${round} del pedido P-${n} trae ${total - keep.length} ${total - keep.length === 1 ? 'par repetido o sin cambios' : 'pares repetidos o sin cambios'}: no se muestran`);
+  if (keep.length < total)
+    log.info(
+      `portal: el prototipo ${round} del pedido P-${n} trae ${total - keep.length} ${total - keep.length === 1 ? 'par repetido o sin cambios' : 'pares repetidos o sin cambios'}: no se muestran`,
+    );
   for (const shot of pairs(draft, keep)) {
     const file = `p${round}-${shot.kind}-${shot.i + 1}${extname(shot.path).toLowerCase()}`;
     await mkdir(dirname(requestImagePath(n, file)), { recursive: true, mode: 0o700 });
@@ -112,7 +126,15 @@ async function deliver(n: number, round: number, draft: PrototypeDraft): Promise
   return updateUnlessClosed(n, (r) => {
     const at = new Date();
     const messageId = addRoninMessage(r, proposedReply(draft.mensaje, proposalRounds(r) + 1), at, { images, captions });
-    (r.prototypes ??= []).push({ round, summary: draft.resumen, ...(draft.team ? { team: draft.team } : {}), ...(patch ? { patch } : {}), ...(script ? { script } : {}), messageId, at: at.toISOString() });
+    (r.prototypes ??= []).push({
+      round,
+      summary: draft.resumen,
+      ...(draft.team ? { team: draft.team } : {}),
+      ...(patch ? { patch } : {}),
+      ...(script ? { script } : {}),
+      messageId,
+      at: at.toISOString(),
+    });
     r.status = 'proposed';
     delete r.worker;
   });
@@ -124,16 +146,17 @@ function draw(request: PortalRequest, round: number): Promise<PortalRequest | un
     {
       key: `portal-p-${n}`,
       appName: request.app,
-      task: async (base, { stage }) => portalTask({
-        type: 'portal-prototype',
-        requestNumber: n,
-        ...base,
-        conversation: await stagedConversation(request, stage),
-        instruction: request.verdict?.instruction ?? '',
-        ...(request.verdict?.findings ? { findings: request.verdict.findings } : {}),
-        round,
-        knowledge: await knowledgeForRun(request.app, base.outDir),
-      }),
+      task: async (base, { stage }) =>
+        portalTask({
+          type: 'portal-prototype',
+          requestNumber: n,
+          ...base,
+          conversation: await stagedConversation(request, stage),
+          instruction: request.verdict?.instruction ?? '',
+          ...(request.verdict?.findings ? { findings: request.verdict.findings } : {}),
+          round,
+          knowledge: await knowledgeForRun(request.app, base.outDir),
+        }),
     },
     async (draft) => {
       await saveLearned(request.app, draft.learned, draft.script ? { script: draft.script } : {});
@@ -149,6 +172,13 @@ export async function prototypeRequest(n: number): Promise<void> {
   if (!request || request.status !== 'minor') return;
   const round = (request.prototypes?.length ?? 0) + 1;
   let failure: Error | undefined;
+  // Without quota, not even the app comes up: it waits (#508).
+  const waiting = await quotaWait();
+  if (waiting) {
+    await waitForQuota(n, waiting);
+    return;
+  }
+
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
       const shown = await draw(request, round);
@@ -161,6 +191,11 @@ export async function prototypeRequest(n: number): Promise<void> {
       if (user) await sendPortalMails(shown, [prototypeMail(shown, user, config.portal.url)]);
       return;
     } catch (error) {
+      // Without quota it isn't a failure, nor the team's: it waits (#508).
+      if (isQuotaWait(error)) {
+        await waitForQuota(n, error).catch((e) => log.error(`portal: no se pudo dejar el pedido P-${n} esperando la cuota`, e));
+        return;
+      }
       failure = error as Error;
       log.error(`portal: falló el prototipo ${round} del pedido P-${n} (intento ${attempt} de ${ATTEMPTS})`, error);
       await noteEvent(n, { kind: 'failed', step: 'prototype', error: errorLine(error) });
@@ -169,7 +204,12 @@ export async function prototypeRequest(n: number): Promise<void> {
   }
   try {
     const handed = await updateUnlessClosed(n, (r) => {
-      r.verdict = { ...(r.verdict ?? { summary: '' }), kind: 'big', reason: `No se pudo armar el prototipo: ${failure?.message.split('\n')[0].slice(0, 300) ?? 'sin detalle'}`, at: new Date().toISOString() };
+      r.verdict = {
+        ...(r.verdict ?? { summary: '' }),
+        kind: 'big',
+        reason: `No se pudo armar el prototipo: ${failure?.message.split('\n')[0].slice(0, 300) ?? 'sin detalle'}`,
+        at: new Date().toISOString(),
+      };
       addRoninMessage(r, FAILED_PROTOTYPE_REPLY);
       addEvent(r, { kind: 'classified', verdict: 'big' });
       r.status = 'big';
@@ -188,7 +228,13 @@ export type Decision = 'aprobar' | 'rechazar';
 // the team to look at, like a big one.
 // Approving it, the person may mark it prioritario (priority.ts): the route
 // already checked their day's limit.
-export async function decideRequest(n: number, decision: Decision, note = '', launch = launchPortalWorker, priority?: Omit<Priority, 'at'>): Promise<PortalRequest> {
+export async function decideRequest(
+  n: number,
+  decision: Decision,
+  note = '',
+  launch = launchPortalWorker,
+  priority?: Omit<Priority, 'at'>,
+): Promise<PortalRequest> {
   const decided = await updateRequest(n, (r) => {
     if (r.status !== 'proposed') throw new RequestError('Este pedido no espera tu decisión ahora.');
     const at = new Date();
@@ -204,13 +250,20 @@ export async function decideRequest(n: number, decision: Decision, note = '', la
       addRoninMessage(r, priority ? APPROVED_PRIORITY_REPLY : APPROVED_REPLY, at);
     } else {
       if (note.trim()) addPersonNote(r, note.trim(), at);
-      r.verdict = { ...(r.verdict ?? { summary: '' }), kind: 'big', reason: r.verdict?.prototype === false ? 'La persona no aprobó la propuesta.' : 'La persona no aprobó el prototipo.', at: at.toISOString() };
+      r.verdict = {
+        ...(r.verdict ?? { summary: '' }),
+        kind: 'big',
+        reason: r.verdict?.prototype === false ? 'La persona no aprobó la propuesta.' : 'La persona no aprobó el prototipo.',
+        at: at.toISOString(),
+      };
       r.status = 'big';
       addRoninMessage(r, REJECTED_REPLY, at);
     }
     return r;
   });
-  log.info(`portal: el pedido P-${n} quedó ${decision === 'aprobar' ? (priority ? 'aprobado como prioritario' : 'aprobado') : 'para el equipo (prototipo no aprobado)'}`);
+  log.info(
+    `portal: el pedido P-${n} quedó ${decision === 'aprobar' ? (priority ? 'aprobado como prioritario' : 'aprobado') : 'para el equipo (prototipo no aprobado)'}`,
+  );
   if (decided.status === 'big') {
     await handOverMail(decided, await getUser(decided.userId));
     await launch(n);

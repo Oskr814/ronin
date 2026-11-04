@@ -1,4 +1,5 @@
 import { trackedWorker } from '@platform/workers/tracked.js';
+import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { needsIssue } from './issue.js';
 import { addEvent, listRequests, updateRequest } from './requests.js';
 
@@ -14,10 +15,13 @@ const worker = trackedWorker({
   subject: (n) => `el pedido P-${n}`,
   list: listRequests,
   pending: (r) => r.status === 'thinking' || r.status === 'minor' || r.status === 'reproducing' || needsIssue(r),
-  noteLaunch: (n, pid, by) => updateRequest(n, (r) => {
-    r.worker = { pid, since: new Date().toISOString() };
-    addEvent(r, { kind: 'worker', by, pid });
-  }),
+  // Its issue needs no agent; the rest wait for the quota (#508).
+  waitsForQuota: async (r) => !needsIssue(r) && (await repoQuotaOut(r.repo)),
+  noteLaunch: (n, pid, by) =>
+    updateRequest(n, (r) => {
+      r.worker = { pid, since: new Date().toISOString() };
+      addEvent(r, { kind: 'worker', by, pid });
+    }),
 });
 
 export const launchPortalWorker = worker.launch;

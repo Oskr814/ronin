@@ -1,4 +1,5 @@
 import { trackedWorker } from '@platform/workers/tracked.js';
+import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { addEvent, listMeetings, updateMeeting } from './meetings.js';
 
 // The worker that reads a meeting (worker.ts), its pid noted on the meeting
@@ -11,10 +12,12 @@ const worker = trackedWorker({
   subject: (n) => `R-${n}`,
   list: listMeetings,
   pending: (m) => m.status === 'pending' || m.status === 'reading',
-  noteLaunch: (n, pid, by) => updateMeeting(n, (m) => {
-    m.worker = { pid, since: new Date().toISOString() };
-    addEvent(m, { kind: 'worker', by, pid });
-  }),
+  waitsForQuota: (m) => repoQuotaOut(m.repo),
+  noteLaunch: (n, pid, by) =>
+    updateMeeting(n, (m) => {
+      m.worker = { pid, since: new Date().toISOString() };
+      addEvent(m, { kind: 'worker', by, pid });
+    }),
 });
 
 export const launchMeetingWorker = worker.launch;

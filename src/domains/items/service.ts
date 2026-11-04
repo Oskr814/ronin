@@ -4,6 +4,7 @@ import { listCommands, type Command } from '@platform/commands/store.js';
 import type { Db } from '@platform/db/db.js';
 import { accountName, listUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas, type Quota } from '@platform/quotas/quotas.js';
+import { claudeResourceOf } from '@platform/quotas/gate.js';
 import { apiBudgetsToWarn } from '@platform/claude/api-fallback.js';
 import { itemKindOf } from '@platform/github/github.js';
 import { getInternalReviews } from '@platform/state/local-state.js';
@@ -79,6 +80,7 @@ export async function snapshot(access: Access, login: string) {
     const issue = item.kind === 'issue' && item.number !== undefined ? linear[repos.indexOf(item.repo)]?.issues[item.number] : undefined;
     return issue ? { ...item, linear: issue } : item;
   });
+  const quotas = await listQuotas();
   return {
     me: login,
     // Whether it sees everything, and through which permission it sees each repo.
@@ -102,7 +104,21 @@ export async function snapshot(access: Access, login: string) {
     usage: (await listUsage()).filter((u) => entries.some((entry) => accountName(entry.claudeConfigDir ?? '') === u.account)),
     // The quota registry (#508): the accounts above, ronin's GitHub API and
     // the Actions minutes of the repos it sees.
-    quotas: visibleQuotas(await listQuotas(), entries),
+    quotas: visibleQuotas(quotas, entries),
+    // The repos whose agents wait for their account's quota, and until when (#508).
+    quotaWaits: entries.flatMap((entry) => {
+      const quota = quotas.find((q) => q.resource === claudeResourceOf(entry) && q.state === 'exhausted');
+      return quota?.resetAt
+        ? [
+            {
+              repo: entry.productRepo,
+              resetAt: quota.resetAt,
+              ...(quota.window ? { window: quota.window } : {}),
+              ...(quota.resetEstimated ? { resetEstimated: true } : {}),
+            },
+          ]
+        : [];
+    }),
     // The repos it sees whose API fallback is near or at its cap (#421).
     apiBudgets: await apiBudgetsToWarn(entries),
     items,

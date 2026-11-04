@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql } from 'kysely';
 import { log } from '../logger.js';
@@ -121,7 +121,12 @@ function quotaOfRecord(record: QuotaRecord, now: Date): Quota {
 const quotasDir = () => join(logsDir(), 'quotas');
 const quotaPath = (resource: string) => join(quotasDir(), `${encodeURIComponent(resource)}.json`);
 
+// Only the quotas: the notices (noticeOnce) live next to them.
 async function readRecords(): Promise<QuotaRecord[]> {
+  return (await readAll()).filter((r) => parseKey(r.resource) !== null);
+}
+
+async function readAll(): Promise<QuotaRecord[]> {
   const db = getDb();
   if (db) return (await db.selectFrom('quotas').select('data').orderBy('resource').execute()).map((r) => r.data as QuotaRecord);
 
@@ -211,4 +216,38 @@ export async function recordActionsExhausted(repo: string, opts: { hostedBy?: st
     resetAt: nextMonthStart(now),
     ...(opts.hostedBy ? { hostedBy: opts.hostedBy } : {}),
   });
+}
+
+// Whether to say something about a quota that waits (#508): once per key
+// and reset, across ticks and processes, not on every pass that finds it
+// still out. A key's notice lasts until `until`; the expired ones are
+// cleared as new ones are written. Never throws: when it can't tell, it
+// says yes.
+export async function noticeOnce(key: string, until: string, now = new Date()): Promise<boolean> {
+  const resource = `notice:${key}`;
+  try {
+    const previous = await readRecord(resource);
+    if (previous?.resetAt === until && Date.parse(until) > now.getTime()) return false;
+
+    await recordQuota({ resource, state: 'exhausted', source: 'notice', measuredAt: now.toISOString(), resetAt: until });
+    await clearNotices(now);
+  } catch (error) {
+    log.error(`no se pudo anotar el aviso ${key}`, error);
+  }
+  return true;
+}
+
+async function clearNotices(now: Date): Promise<void> {
+  const expired = (await readAll())
+    .filter((r) => r.resource.startsWith('notice:') && (!r.resetAt || Date.parse(r.resetAt) <= now.getTime()))
+    .map((r) => r.resource);
+  if (!expired.length) return;
+
+  const db = getDb();
+  if (db) {
+    await db.deleteFrom('quotas').where('resource', 'in', expired).execute();
+    return;
+  }
+
+  for (const resource of expired) rmSync(quotaPath(resource), { force: true });
 }

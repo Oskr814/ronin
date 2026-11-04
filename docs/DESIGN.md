@@ -8,7 +8,7 @@ El flujo actual para implementar un spec es esencialmente manual más allá de l
 2. La implementación se hace "one-shot": un agente ejecuta el spec completo en una sola sesión, produciendo PRs de +100 archivos y +1000 líneas — imposibles de revisar bien.
 3. Cualquier corrección de diseño/estándar detectada en review vuelve a requerir iteración manual.
 4. La parte visual (Claude Design → implementación) es la más difícil de monitorear y garantizar.
-5. Si se agota la cuota de Claude, el trabajo se detiene hasta reanudar manualmente.
+5. Si se agotaba la cuota de Claude, el trabajo se detenía hasta reanudar manualmente. Hoy espera solo y se retoma cuando vuelve la cuota (§15.6.1).
 
 ## Principios de diseño
 
@@ -128,7 +128,7 @@ En cada tick:
 3. Escanea issues abiertos `in-progress` → decide la próxima acción según el estado real del PR/CI/reviews (implementar siguiente slice, resolver comentarios de review, arreglar e2e, registrar las slices que un humano mergeó).
 4. Junta el resto del trabajo: reviews de PRs de humanos y menciones en ellos, `/spike` y `/spec` en issues sin asignar, las entradas de Novedades (§18.6), el PR de exploración y la exploración nocturna (§11.8).
 5. Cada acción es una invocación de Claude no interactiva, aislada en su propio worktree, que termina al completar la unidad de trabajo — así nunca se acumula contexto entre tareas.
-6. Manejo de cuota: si `claude` sale por el límite de uso de la cuenta (`ClaudeUsageLimitError` en `claude-runner.ts`), no es un bloqueo: el tick deja esa tarea como está y la retoma en un tick posterior, cuando vuelve la cuota. El error trae `resetAt` y la ventana que se agotó, y el registro de cuotas (§15.6) lo guarda, pero todavía nada lo consulta antes de lanzar: el reintento es el tick siguiente. Un repo con `apiFallback` termina en el momento la corrida cortada con su API key (§19.12).
+6. Manejo de cuota (#508): antes de lanzar un agente se pregunta al registro de cuotas (§15.6.1) si la cuenta del repo tiene cuota. Si no, la tarea no arranca, no gasta un intento y espera hasta el reset. Si la cuota se acaba a mitad de una corrida (`ClaudeUsageLimitError` en `claude-runner.ts`), pasa lo mismo. Nunca es un bloqueo. Un repo con `apiFallback` termina en el momento la corrida cortada con su API key (§19.12).
 7. Bloqueo real (spec ambiguo, e2e fallando tras N intentos, feedback que no converge — ver `docs/BLOCKING.md`) → notificación por email, el loop deja ese issue en paz hasta recibir input humano.
 
 **Un tick a la vez por host**: como un tick puede tardar (una invocación de `claude -p` puede llegar a `AGENT_TASK_TIMEOUT_MINUTES`), el wrapper que genera `setup-cron.sh` usa `flock` para que un disparo del cron mientras el anterior sigue corriendo no arranque otro tick en paralelo: deja una marca `.tick.pending` y el tick en curso, al terminar, corre otro. Los eventos de GitHub no pasan por acá: cada uno tiene su propio handler, que corre a la par del tick (§14). Esto es independiente del claim entre runners distintos (§9), que protege contra *otro host*.
@@ -829,7 +829,21 @@ Un solo lugar que sabe, por recurso, si hay cuota (`available`), si se agotó (`
 - **La escritura:** un límite se escribe en el momento; una medición con llamadas de sobra, a lo sumo cada 5 minutos por proceso. Una llamada que pasa después de un límite lo limpia. Escribir nunca hace fallar la llamada que lo vio.
 - **Dónde:** Claude, en `claude_usage`. El resto, en la tabla `quotas` (un documento por recurso, migración `0024_quotas`) o, sin `DATABASE_URL`, en `logs/quotas/`.
 - **Un límite de la API de GitHub es pasajero:** `isTransientGhError` cuenta el primario («API rate limit exceeded», `RATE_LIMITED`) como el secundario, así que no gasta un intento. `GithubApiError` trae `resetAt` cuando GitHub lo dijo.
-- **Se ve** en la barra de estado: cada cuenta sin cuota dice hasta cuándo, con la ventana en el tooltip, y la API de GitHub o los minutos de Actions de un repo aparecen solo mientras están agotados. En Ajustes → Cuentas de Claude, la fila *Uso ahora*.
+- **Se ve** en la barra de estado: cada cuenta sin cuota dice hasta cuándo, con la ventana en el tooltip, y la API de GitHub o los minutos de Actions de un repo aparecen solo mientras están agotados. En Ajustes → Cuentas de Claude, la fila *Uso ahora*. En la columna de contexto de un ítem de un repo sin cuota, *Espera cuota de Claude* con la hora.
+
+**La compuerta** (`platform/quotas/gate.ts`). Lo que lanza un agente pregunta primero; el planificador de S3 va a usar la misma pregunta (`canLaunch(recurso)`).
+
+- **Un solo lugar:** `runAgentTask` llama a `requireClaudeQuota()` antes de preparar nada, así que una tarea que espera no deja worktree ni registro de corrida. Tira el mismo `ClaudeUsageLimitError` que una corrida cortada, con `gated`, `resetAt` y la ventana: cada flujo reacciona igual a los dos casos. El log lo dice una vez por cuenta y reset (`noticeOnce`), no en cada tarea ni en cada tick. Si no puede leer el registro, deja pasar.
+- **Antes de contar:** los flujos que cuentan intentos o ponen un estado antes de correr preguntan antes (`quotaWait()`): `fix-e2e` no cuenta el intento ni la firma, `fix-review` no cuenta el intento, un spec asignado no se mergea (espera listo). Si la corrida se corta, `fix-e2e` y `fix-review` descuentan el intento.
+- **Los estados en GitHub:** `postQuotaWait` pone el estado en *pending* con «Espera cuota de Claude: se retoma …», una vez por commit, contexto y reset. Lo usan la review interna, la review externa, las menciones en PRs de ronin, `fix-comments`, `fix-comments-external`, las respuestas en hilos y la conversación del spec. Nunca queda en rojo.
+- **La review interna** sin cuota no se marca fallada ni queda en verde «no corrió»: el commit sigue pendiente, corre cuando vuelve la cuota, y el auto-merge la espera. Solo una falla real sigue el camino de #491.
+- **El plan de un spec** cortado por la cuota deja el issue sin slices. `processIssue` lo reconoce por los links al spec del cuerpo (`specPathsOf`) y vuelve a correr el plan, en vez de bloquear por «checklist vacío».
+- **Los workers por documento** (pedidos del portal, reuniones) no se relanzan mientras la cuenta de su repo está sin cuota (`waitsForQuota` en `platform/workers/tracked.ts`). Un pedido del portal queda donde estaba (`thinking`, `minor`, `reproducing`) y la persona lee una vez cuándo se retoma, sin tener que escribir de nuevo; un prototipo o una reproducción sin cuota no pasan al equipo. Una reunión vuelve a `pending`.
+- **La exploración nocturna** no arranca sin cuota y no gasta la noche: arranca más tarde si vuelve. Una corrida que se corta guarda lo encontrado (#382).
+- **Novedades:** sin cuota no se toma ninguna entrada; una cortada devuelve el intento y no manda email.
+- **Lo que pide una persona y corre una sola vez** (resolver conflictos, presentar un PR, sus preguntas, prototipar o explorar desde un comando) responde con el mensaje del error, que dice cuándo vuelve la cuota, para pedirlo de nuevo. El asunto del commit de exploración tiene su texto de respaldo.
+- **Minutos de Actions:** no frenan a los agentes; el CI sigue como en #474.
+- **API de GitHub:** sin llamadas, el tick de un repo y sus eventos no recorren nada hasta el reset (`githubWait`), y lo dicen una vez.
 
 #### 15.7 Motivo de bloqueo y cola
 

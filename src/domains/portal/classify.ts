@@ -1,4 +1,6 @@
 import { basename, join } from 'node:path';
+import { isQuotaWait } from '@platform/quotas/gate.js';
+import { waitForQuota } from './quota.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { portalTask } from './prompts.js';
 import { config } from '@platform/config/config.js';
@@ -9,10 +11,25 @@ import { getUser, type PortalUser } from './accounts.js';
 import { interviewText, MAX_ROUNDS, parseQuestions, parseUnderstood } from './interview.js';
 import { interviewMail, proposalMail, replyMail, understoodMail } from './mail.js';
 import { handOverMail, sendPortalMails } from './notify.js';
-import { addEvent, addRoninMessage, errorLine, getRequest, MAX_PROTOTYPES, MAX_REPRODUCTIONS, proposalRounds, requestImagePath, TITLE_MAX, updateUnlessClosed, type Findings, type InterviewQuestion, type PortalRequest, type Understood, type Verdict } from './requests.js';
+import {
+  addEvent,
+  addRoninMessage,
+  errorLine,
+  getRequest,
+  MAX_PROTOTYPES,
+  MAX_REPRODUCTIONS,
+  proposalRounds,
+  requestImagePath,
+  TITLE_MAX,
+  updateUnlessClosed,
+  type Findings,
+  type InterviewQuestion,
+  type PortalRequest,
+  type Understood,
+  type Verdict,
+} from './requests.js';
 import { host } from '@platform/host/host.js';
 import { knowledgeForRun, parseLearned, saveLearned, type Learned } from '../knowledge/knowledge.js';
-
 
 // ronin reads a portal request (#114) and does one of six things: asks the
 // person something, answers them, or decides it's a small change (the
@@ -69,7 +86,10 @@ export function parseFindings(value: unknown): Findings | undefined {
   const findings: Findings = {};
   const screen = text(v.pantalla, 300);
   if (screen) findings.screen = screen;
-  const endpoints = (Array.isArray(v.endpoints) ? v.endpoints : []).map((e) => text(e, 200)).filter((e): e is string => Boolean(e)).slice(0, MAX_FINDINGS);
+  const endpoints = (Array.isArray(v.endpoints) ? v.endpoints : [])
+    .map((e) => text(e, 200))
+    .filter((e): e is string => Boolean(e))
+    .slice(0, MAX_FINDINGS);
   if (endpoints.length) findings.endpoints = endpoints;
   const files = [];
   for (const item of Array.isArray(v.archivos) ? v.archivos : []) {
@@ -99,7 +119,14 @@ export function parsePortalResult(raw: string, questionsAsked: number, proposals
   if (!mensaje) throw new Error('el resultado no trae "mensaje"');
   if (!ACTIONS.includes(r.accion as PortalAction)) throw new Error(`"accion" inválida: ${String(r.accion)}`);
   const result: PortalResult = { accion: r.accion as PortalAction, mensaje };
-  for (const [key, max] of [['titulo', TITLE_MAX], ['propuesta', MAX_FIELD], ['instruccion', MAX_FIELD], ['motivo', MAX_FIELD], ['resumen', MAX_FIELD], ['pasos', MAX_FIELD]] as const) {
+  for (const [key, max] of [
+    ['titulo', TITLE_MAX],
+    ['propuesta', MAX_FIELD],
+    ['instruccion', MAX_FIELD],
+    ['motivo', MAX_FIELD],
+    ['resumen', MAX_FIELD],
+    ['pasos', MAX_FIELD],
+  ] as const) {
     const value = text(r[key], max);
     if (value) result[key] = value;
   }
@@ -112,18 +139,29 @@ export function parsePortalResult(raw: string, questionsAsked: number, proposals
     return { ...result, accion: 'grande', motivo: result.motivo ?? 'No quedó claro qué cambiar.' };
   }
   if (result.accion === 'menor' && proposalsShown >= MAX_PROTOTYPES) {
-    return { ...result, accion: 'grande', motivo: result.motivo ?? 'Pidió más ajustes de los que se pueden hacer aquí.', mensaje: 'Para dejarlo como lo necesitas hace falta que lo vea el equipo.' };
+    return {
+      ...result,
+      accion: 'grande',
+      motivo: result.motivo ?? 'Pidió más ajustes de los que se pueden hacer aquí.',
+      mensaje: 'Para dejarlo como lo necesitas hace falta que lo vea el equipo.',
+    };
   }
   if (result.accion === 'error' && !result.pasos) {
     return { ...result, accion: 'grande', motivo: result.motivo ?? 'No quedó claro cómo reproducir el error.' };
   }
   if (result.accion === 'error' && reproductions >= MAX_REPRODUCTIONS) {
-    return { ...result, accion: 'grande', motivo: result.motivo ?? 'No se pudo reproducir con datos de prueba.', mensaje: 'Para encontrar el error hace falta que lo vea el equipo de desarrollo.' };
+    return {
+      ...result,
+      accion: 'grande',
+      motivo: result.motivo ?? 'No se pudo reproducir con datos de prueba.',
+      mensaje: 'Para encontrar el error hace falta que lo vea el equipo de desarrollo.',
+    };
   }
   if (result.accion === 'entrevistar') {
     const questions = parseQuestions(r.preguntas);
     if (!questions.length) return { ...result, accion: 'grande', motivo: result.motivo ?? 'No quedaron preguntas claras para la persona.' };
-    if (interviewRounds >= MAX_ROUNDS) return { ...result, accion: 'grande', mensaje: 'Gracias por tus respuestas: con esto el equipo tiene lo que necesita para empezar.' };
+    if (interviewRounds >= MAX_ROUNDS)
+      return { ...result, accion: 'grande', mensaje: 'Gracias por tus respuestas: con esto el equipo tiene lo que necesita para empezar.' };
     result.preguntas = questions;
   }
   if (result.accion === 'grande' && interviewRounds > 0) {
@@ -131,7 +169,12 @@ export function parsePortalResult(raw: string, questionsAsked: number, proposals
     if (entendido) result.entendido = entendido;
   }
   if (result.accion === 'preguntar' && questionsAsked >= MAX_QUESTIONS) {
-    return { ...result, accion: 'grande', motivo: result.motivo ?? 'Hicieron falta más datos de los que se pueden pedir aquí.', mensaje: 'Para entender bien lo que necesitas hace falta conversarlo con el equipo.' };
+    return {
+      ...result,
+      accion: 'grande',
+      motivo: result.motivo ?? 'Hicieron falta más datos de los que se pueden pedir aquí.',
+      mensaje: 'Para entender bien lo que necesitas hace falta conversarlo con el equipo.',
+    };
   }
   return result;
 }
@@ -168,7 +211,12 @@ export function applyResult(request: PortalRequest, result: PortalResult, now = 
   if (result.accion === 'entrevistar') {
     // Big already: if the person skips the questions, it goes to the team
     // with this.
-    request.verdict = { kind: 'big', summary: result.resumen ?? request.verdict?.summary ?? '', at: now.toISOString(), ...(result.motivo ? { reason: result.motivo } : {}) };
+    request.verdict = {
+      kind: 'big',
+      summary: result.resumen ?? request.verdict?.summary ?? '',
+      at: now.toISOString(),
+      ...(result.motivo ? { reason: result.motivo } : {}),
+    };
     const interview = (request.interview ??= { rounds: 0, corrections: 0 });
     interview.rounds += 1;
     request.status = 'interviewing';
@@ -189,7 +237,12 @@ export function applyResult(request: PortalRequest, result: PortalResult, now = 
   if (result.accion === 'grande' && result.entendido && request.interview?.rounds && !request.interview.skipped) {
     // After the interview: what ronin understood, for the person to confirm
     // before it goes to the team (interview.ts).
-    request.verdict = { kind: 'big', summary: result.resumen ?? request.verdict?.summary ?? '', at: now.toISOString(), ...(result.motivo ?? request.verdict?.reason ? { reason: result.motivo ?? request.verdict?.reason } : {}) };
+    request.verdict = {
+      kind: 'big',
+      summary: result.resumen ?? request.verdict?.summary ?? '',
+      at: now.toISOString(),
+      ...((result.motivo ?? request.verdict?.reason) ? { reason: result.motivo ?? request.verdict?.reason } : {}),
+    };
     request.status = 'confirming';
     const id = addRoninMessage(request, result.mensaje, now);
     request.messages.find((m) => m.id === id)!.understood = result.entendido;
@@ -229,7 +282,9 @@ async function checkout(n: number): Promise<string> {
   const dir = join(repo.worktreeBasePath, `portal-P-${n}`);
   if (await host().fs.exists(dir)) await removeWorktreeDir(dir, 'portal');
   await host().fs.mkdir(repo.worktreeBasePath, { recursive: true });
-  await host().exec('git', ['fetch', 'origin'], { cwd: repo.productRepoPath }).catch(() => {});
+  await host()
+    .exec('git', ['fetch', 'origin'], { cwd: repo.productRepoPath })
+    .catch(() => {});
   await host().exec('git', ['worktree', 'add', '--detach', dir, repo.worktreeBaseRef ?? config.worktreeBaseRef], { cwd: repo.productRepoPath });
   return dir;
 }
@@ -243,11 +298,10 @@ async function notify(request: PortalRequest, user: PortalUser | undefined, prop
   if (request.status === 'big') await handOverMail(request, user);
   else if (proposed) {
     if (user) await sendPortalMails(request, [proposalMail(request, user, config.portal.url)]);
-  }
-  else if (request.status === 'interviewing' || request.status === 'confirming') {
+  } else if (request.status === 'interviewing' || request.status === 'confirming') {
     if (user) await sendPortalMails(request, [(request.status === 'interviewing' ? interviewMail : understoodMail)(request, user, config.portal.url)]);
-  }
-  else if (request.status !== 'minor' && request.status !== 'reproducing' && user) await sendPortalMails(request, [replyMail(request, user, config.portal.url)]);
+  } else if (request.status !== 'minor' && request.status !== 'reproducing' && user)
+    await sendPortalMails(request, [replyMail(request, user, config.portal.url)]);
 }
 
 async function settle(n: number, result: PortalResult): Promise<void> {
@@ -265,11 +319,18 @@ async function settle(n: number, result: PortalResult): Promise<void> {
 // analysis, without a checkout, on a fast model.
 export function isInterviewFollowUp(r: PortalRequest): boolean {
   const last = r.messages.at(-1);
-  return r.status === 'thinking' && r.verdict?.kind === 'big' && Boolean(r.verdict.summary) && !r.interview?.skipped
-    && last?.from === 'person' && Boolean(last.answers || last.correction);
+  return (
+    r.status === 'thinking' &&
+    r.verdict?.kind === 'big' &&
+    Boolean(r.verdict.summary) &&
+    !r.interview?.skipped &&
+    last?.from === 'person' &&
+    Boolean(last.answers || last.correction)
+  );
 }
 
-const conversationOf = (request: PortalRequest) => request.messages.map((m) => ({ from: m.from, text: interviewText(m), images: m.images.map((file) => requestImagePath(request.number, file)) }));
+const conversationOf = (request: PortalRequest) =>
+  request.messages.map((m) => ({ from: m.from, text: interviewText(m), images: m.images.map((file) => requestImagePath(request.number, file)) }));
 
 // The request's images, copied into the run's output directory: they live
 // in ronin's data, which the agent's user can't read (#257). The
@@ -302,20 +363,25 @@ export async function followUpRequest(n: number): Promise<boolean> {
     await host().fs.rm(dir, { recursive: true, force: true });
     await host().fs.mkdir(dir, { recursive: true });
     const outputPath = join(dir, 'result.json');
-    await runAgentTask(portalTask({
-      type: 'portal-interview',
-      requestNumber: n,
-      appName: request.app,
-      conversation: await stageImages(conversationOf(request), dir),
-      analysis: request.verdict!.summary,
-      ...(request.verdict!.reason ? { reason: request.verdict!.reason } : {}),
-      roundsLeft: Math.max(0, MAX_ROUNDS - (request.interview?.rounds ?? 0)),
-      knowledge: await knowledgeForRun(request.app),
-      dir,
-      outputPath,
-    }));
+    await runAgentTask(
+      portalTask({
+        type: 'portal-interview',
+        requestNumber: n,
+        appName: request.app,
+        conversation: await stageImages(conversationOf(request), dir),
+        analysis: request.verdict!.summary,
+        ...(request.verdict!.reason ? { reason: request.verdict!.reason } : {}),
+        roundsLeft: Math.max(0, MAX_ROUNDS - (request.interview?.rounds ?? 0)),
+        knowledge: await knowledgeForRun(request.app),
+        dir,
+        outputPath,
+      }),
+    );
     const raw = await host().fs.readFile(outputPath, 'utf8');
-    const result = (JSON.parse(raw) as { accion?: unknown }).accion === 'revisar' ? undefined : parsePortalResult(raw, request.questions, 0, 0, request.interview?.rounds ?? 0);
+    const result =
+      (JSON.parse(raw) as { accion?: unknown }).accion === 'revisar'
+        ? undefined
+        : parsePortalResult(raw, request.questions, 0, 0, request.interview?.rounds ?? 0);
     if (result?.accion !== 'grande' && result?.accion !== 'entrevistar') {
       log.info(`portal: con las respuestas, el pedido P-${n} necesita leer el código de nuevo`);
       return false;
@@ -323,10 +389,13 @@ export async function followUpRequest(n: number): Promise<boolean> {
     await settle(n, result!);
     return true;
   } catch (error) {
-    log.error(`portal: no se pudieron leer rápido las respuestas del pedido P-${n}; sigue la lectura completa`, error);
+    // The full read waits for the quota too, and says so.
+    if (!isQuotaWait(error)) log.error(`portal: no se pudieron leer rápido las respuestas del pedido P-${n}; sigue la lectura completa`, error);
     return false;
   } finally {
-    await host().fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(dir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }
 
@@ -342,30 +411,45 @@ export async function classifyRequest(n: number): Promise<void> {
     await host().fs.mkdir(outDir, { recursive: true });
     dir = await checkout(n);
     const outputPath = join(outDir, 'result.json');
-    await runAgentTask(portalTask({
-      type: 'portal-request',
-      requestNumber: n,
-      appName: request.app,
-      conversation: await stageImages(conversationOf(request), outDir),
-      questionsLeft: Math.max(0, MAX_QUESTIONS - request.questions),
-      interviewRoundsLeft: Math.max(0, MAX_ROUNDS - (request.interview?.rounds ?? 0)),
-      interviewed: (request.interview?.rounds ?? 0) > 0,
-      prototypes: request.prototypes?.length ?? 0,
-      proposals: request.proposals ?? 0,
-      ...(request.verdict?.kind === 'minor' && request.verdict.prototype === false
-        ? { proposal: request.verdict.proposal ?? '' }
-        : request.verdict?.instruction ? { instruction: request.verdict.instruction } : {}),
-      adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - proposalRounds(request)),
-      ...(request.bug ? { reproductions: request.bug.reproductions.map((t) => ({ reproduced: t.reproduced, summary: t.summary })) } : {}),
-      reproductionsLeft: Math.max(0, MAX_REPRODUCTIONS - (request.bug?.reproductions.length ?? 0)),
-      knowledge: await knowledgeForRun(request.app, outDir),
-      checkoutDir: dir,
-      outputPath,
-    }));
-    const result = parsePortalResult(await host().fs.readFile(outputPath, 'utf8'), request.questions, proposalRounds(request), request.bug?.reproductions.length ?? 0, request.interview?.rounds ?? 0);
+    await runAgentTask(
+      portalTask({
+        type: 'portal-request',
+        requestNumber: n,
+        appName: request.app,
+        conversation: await stageImages(conversationOf(request), outDir),
+        questionsLeft: Math.max(0, MAX_QUESTIONS - request.questions),
+        interviewRoundsLeft: Math.max(0, MAX_ROUNDS - (request.interview?.rounds ?? 0)),
+        interviewed: (request.interview?.rounds ?? 0) > 0,
+        prototypes: request.prototypes?.length ?? 0,
+        proposals: request.proposals ?? 0,
+        ...(request.verdict?.kind === 'minor' && request.verdict.prototype === false
+          ? { proposal: request.verdict.proposal ?? '' }
+          : request.verdict?.instruction
+            ? { instruction: request.verdict.instruction }
+            : {}),
+        adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - proposalRounds(request)),
+        ...(request.bug ? { reproductions: request.bug.reproductions.map((t) => ({ reproduced: t.reproduced, summary: t.summary })) } : {}),
+        reproductionsLeft: Math.max(0, MAX_REPRODUCTIONS - (request.bug?.reproductions.length ?? 0)),
+        knowledge: await knowledgeForRun(request.app, outDir),
+        checkoutDir: dir,
+        outputPath,
+      }),
+    );
+    const result = parsePortalResult(
+      await host().fs.readFile(outputPath, 'utf8'),
+      request.questions,
+      proposalRounds(request),
+      request.bug?.reproductions.length ?? 0,
+      request.interview?.rounds ?? 0,
+    );
     await saveLearned(request.app, result.bitacora);
     await settle(n, result);
   } catch (error) {
+    // Without quota it isn't a failure: it waits, and the person hears when (#508).
+    if (isQuotaWait(error)) {
+      await waitForQuota(n, error).catch((e) => log.error(`portal: no se pudo dejar el pedido P-${n} esperando la cuota`, e));
+      return;
+    }
     log.error(`portal: no se pudo revisar el pedido P-${n}`, error);
     try {
       const failed = await updateUnlessClosed(n, (r) => {
@@ -381,6 +465,8 @@ export async function classifyRequest(n: number): Promise<void> {
     }
   } finally {
     if (dir) await removeWorktreeDir(dir, 'portal').catch(() => {});
-    await host().fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(outDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }

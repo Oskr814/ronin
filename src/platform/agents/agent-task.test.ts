@@ -87,7 +87,7 @@ describe('runAgentTask — checkout', () => {
     expect(ensureWorktree).not.toHaveBeenCalled();
   });
 
-  it('returns runClaudeHeadless\'s result so the caller can read the RONIN_STATUS marker', async () => {
+  it("returns runClaudeHeadless's result so the caller can read the RONIN_STATUS marker", async () => {
     runClaudeHeadless.mockResolvedValueOnce('Opened PR #42.\nRONIN_STATUS: done');
 
     expect(await runAgentTask(task({ type: 'fix-issue', issueNumber: 228 }))).toBe('Opened PR #42.\nRONIN_STATUS: done');
@@ -101,12 +101,19 @@ describe('runAgentTask — checkout', () => {
 });
 
 describe('runAgentTask — an untrusted PR head', () => {
-  const review = (prepared: Partial<PreparedTask> = {}) => task({ type: 'external-review', prNumber: 305 }, {
-    branch: 'detached@abc123',
-    checkout: { kind: 'untrusted-pr-head', prNumber: 305, sha: 'abc123' },
-    agents: { path: '/tmp/worktrees/external-review-out/305-abc123.agents.json', definitions: { 'review-security': { description: 'Seguridad', prompt: 'p', tools: ['Read'] } } },
-    ...prepared,
-  });
+  const review = (prepared: Partial<PreparedTask> = {}) =>
+    task(
+      { type: 'external-review', prNumber: 305 },
+      {
+        branch: 'detached@abc123',
+        checkout: { kind: 'untrusted-pr-head', prNumber: 305, sha: 'abc123' },
+        agents: {
+          path: '/tmp/worktrees/external-review-out/305-abc123.agents.json',
+          definitions: { 'review-security': { description: 'Seguridad', prompt: 'p', tools: ['Read'] } },
+        },
+        ...prepared,
+      },
+    );
 
   it('checks the PR head out by SHA, never by branch name', async () => {
     await runAgentTask(review());
@@ -164,7 +171,7 @@ describe('runAgentTask — an untrusted PR head', () => {
   });
 });
 
-describe('runAgentTask — a human\'s branch', () => {
+describe("runAgentTask — a human's branch", () => {
   // Not a plain ensureWorktree checkout: this branch is a trusted human's
   // own, routinely checked out in the primary worktree at the same time
   // (reproduced live on PR #336) — a plain branch checkout would collide
@@ -236,12 +243,16 @@ describe('runAgentTask — agent-run metrics', () => {
 describe('runAgentTask — model and effort per task type', () => {
   it("runs each task on its own type's model and effort", async () => {
     await runAgentTask(task({ type: 'fix-review', issueNumber: 1, prNumber: 2 }));
-    expect(runClaudeHeadless.mock.calls[0][3]).toEqual({ model: 'model-for-fix-review', effort: 'effort-for-fix-review', pluginDir: expect.stringMatching(/\/plugin$/) });
+    expect(runClaudeHeadless.mock.calls[0][3]).toEqual({
+      model: 'model-for-fix-review',
+      effort: 'effort-for-fix-review',
+      pluginDir: expect.stringMatching(/\/plugin$/),
+    });
   });
 
   // Every task's behavior is its skill (#257): a run with neither actions
   // nor a seal loads the plugin too.
-  it('loads ronin\'s skills in every run', async () => {
+  it("loads ronin's skills in every run", async () => {
     await runAgentTask(task({ type: 'fix-review', issueNumber: 1, prNumber: 2 }));
     expect(runClaudeHeadless.mock.calls[0][3].pluginDir).toMatch(/\/plugin$/);
   });
@@ -262,7 +273,10 @@ describe('runAgentTask — run record', () => {
   async function lastRecord(): Promise<any[]> {
     const { readFileSync } = await import('node:fs');
     const record = runClaudeHeadless.mock.calls.at(-1)![4] as { path: string };
-    return readFileSync(record.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    return readFileSync(record.path, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
   }
   const slice = () => task({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
 
@@ -271,8 +285,15 @@ describe('runAgentTask — run record', () => {
 
     const lines = await lastRecord();
     expect(lines[0]).toMatchObject({
-      type: 'run_start', repo: 'contoso/contoso', taskType: 'implement-slice', label: 'issue #228', issueNumber: 228,
-      sliceIndex: 0, sliceTitle: 'Add foo', model: 'model-for-implement-slice', worktree: '/tmp/worktree',
+      type: 'run_start',
+      repo: 'contoso/contoso',
+      taskType: 'implement-slice',
+      label: 'issue #228',
+      issueNumber: 228,
+      sliceIndex: 0,
+      sliceTitle: 'Add foo',
+      model: 'model-for-implement-slice',
+      worktree: '/tmp/worktree',
     });
     expect(lines.at(-1)).toMatchObject({ type: 'run_end', outcome: 'ok' });
     expect(runClaudeHeadless.mock.calls[0][4]).toHaveProperty('runId', lines[0].runId);
@@ -294,7 +315,11 @@ describe('runAgentTask — run record', () => {
 
   it('closes it with the kind of failure', async () => {
     const { ClaudeTimeoutError, ClaudeUsageLimitError } = await import('../claude/claude-runner.js');
-    for (const [error, outcome] of [[new ClaudeTimeoutError('t'), 'timeout'], [new ClaudeUsageLimitError('u'), 'usage_limit'], [new Error('boom'), 'error']] as const) {
+    for (const [error, outcome] of [
+      [new ClaudeTimeoutError('t'), 'timeout'],
+      [new ClaudeUsageLimitError('u'), 'usage_limit'],
+      [new Error('boom'), 'error'],
+    ] as const) {
       runClaudeHeadless.mockRejectedValueOnce(error);
       await expect(runAgentTask(slice())).rejects.toBe(error);
       expect((await lastRecord()).at(-1)).toMatchObject({ type: 'run_end', outcome });
@@ -309,7 +334,10 @@ describe('runAgentTask — the API fallback (#421)', () => {
   const readRecord = async (call: number): Promise<any[]> => {
     const { readFileSync } = await import('node:fs');
     const record = runClaudeHeadless.mock.calls[call][4] as { path: string };
-    return readFileSync(record.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    return readFileSync(record.path, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
   };
   // A run that worked a while in session s1 and then hit the quota.
   const cutAfterWorking = async (_cwd: string, _prompt: string, _label: string, _opts: unknown, sink: { step: Function; result: Function }) => {
@@ -340,9 +368,7 @@ describe('runAgentTask — the API fallback (#421)', () => {
 
   it('starts over on the key when the session is gone', async () => {
     apiFallbackFor.mockResolvedValue({ apiKey: 'k', model: 'sonnet', leftUsd: 5 });
-    runClaudeHeadless.mockImplementationOnce(cutAfterWorking)
-      .mockRejectedValueOnce(new ClaudeNoSessionError('gone'))
-      .mockResolvedValueOnce('listo');
+    runClaudeHeadless.mockImplementationOnce(cutAfterWorking).mockRejectedValueOnce(new ClaudeNoSessionError('gone')).mockResolvedValueOnce('listo');
 
     expect(await runAgentTask(slice())).toBe('listo');
     expect(runClaudeHeadless.mock.calls[2][1]).toBe('the prompt');
@@ -404,5 +430,32 @@ describe('needsInfoWithoutQuestions', () => {
     expect(needsInfoWithoutQuestions([call('issue.comment')], { status: 'needs-info', summary: 'Pregunté.' })).toBeNull();
     expect(needsInfoWithoutQuestions([], { status: 'done', summary: 'Abrí el PR.' })).toBeNull();
     expect(needsInfoWithoutQuestions([], null)).toBeNull();
+  });
+});
+
+// #508: nothing starts while the repo's account is out of quota.
+describe('runAgentTask without quota', () => {
+  it('prepares nothing and runs nothing, and throws the gated error with its reset', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { recordUsageLimitHit } = await import('../claude/claude-usage.js');
+    const { ClaudeUsageLimitError } = await import('../claude/claude-runner.js');
+    const logs = process.env.RONIN_LOGS_DIR;
+    process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-gated-'));
+    const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+    await recordUsageLimitHit('', { resetAt });
+    const prepare = vi.fn();
+
+    try {
+      const error = await runAgentTask({ type: 'implement-slice', issueNumber: 228, prepare }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ClaudeUsageLimitError);
+      expect(error).toMatchObject({ gated: true, resetAt });
+      expect(prepare).not.toHaveBeenCalled();
+      expect(runClaudeHeadless).not.toHaveBeenCalled();
+    } finally {
+      process.env.RONIN_LOGS_DIR = logs;
+    }
   });
 });

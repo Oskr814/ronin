@@ -28,6 +28,9 @@ export function trackedWorker<T extends TrackedDoc>(spec: {
   pending: (doc: T) => boolean;
   // Notes the launched worker on the document, with `by` for its activity.
   noteLaunch: (n: number, pid: number, by: LaunchedBy) => Promise<unknown>;
+  // Whether what's left needs a quota that's out (#508): its worker comes
+  // back once the quota does, not on every tick to find it still out.
+  waitsForQuota?: (doc: T) => Promise<boolean>;
 }) {
   async function launch(n: number, by: LaunchedBy = 'server'): Promise<void> {
     const pid = launchWorker(spec.name, { number: n });
@@ -41,6 +44,8 @@ export function trackedWorker<T extends TrackedDoc>(spec: {
       if (!spec.pending(doc)) continue;
       if (doc.worker && (pidAlive(doc.worker.pid) || now - Date.parse(doc.worker.since) < GRACE_MS)) continue;
       if (!doc.worker && now - Date.parse(doc.updatedAt) < GRACE_MS) continue;
+      if (await spec.waitsForQuota?.(doc).catch(() => false)) continue;
+
       log.info(`${spec.area}: ${spec.subject(doc.number)} quedó sin worker; lanzo otro`);
       await relaunch(doc.number, 'tick').catch((error) => log.error(`${spec.area}: no se pudo relanzar ${spec.subject(doc.number)}`, error));
     }
