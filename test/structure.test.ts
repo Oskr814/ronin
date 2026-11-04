@@ -17,24 +17,26 @@ function files(dir: string): string[] {
   });
 }
 
-
 // Each file's imports into src/, relative or by alias (@platform/…, #310), as
 // the layer they land in (apps/<app> for an app), and whether they bring
 // only types.
 function imports(file: string): Array<{ spec: string; to: string; typeOnly: boolean }> {
   const text = readFileSync(file, 'utf8');
-  return [...text.matchAll(/(import type [^;]*?from|from|import\(|vi\.mock\()\s*'((?:\.{1,2}|@(?:apps|domains|platform|ui))\/[^']+)'/g)].map(([, how, spec]) => {
-    const path = spec.startsWith('@') ? join(SRC, spec.slice(1)) : resolve(dirname(file), spec);
-    const to = relative(SRC, path).split('/');
-    return { spec, to: to[0] === 'apps' ? `apps/${to[1]}` : to[0], typeOnly: how.startsWith('import type') };
-  });
+  return [...text.matchAll(/(import type [^;]*?from|from|import\(|vi\.mock\()\s*'((?:\.{1,2}|@(?:apps|domains|platform|ui))\/[^']+)'/g)].map(
+    ([, how, spec]) => {
+      const path = spec.startsWith('@') ? join(SRC, spec.slice(1)) : resolve(dirname(file), spec);
+      const to = relative(SRC, path).split('/');
+      return { spec, to: to[0] === 'apps' ? `apps/${to[1]}` : to[0], typeOnly: how.startsWith('import type') };
+    },
+  );
 }
 
 const crossings = (from: string, forbidden: string[], typesAllowed = false) =>
   files(join(SRC, from)).flatMap((file) =>
     imports(file)
       .filter((i) => forbidden.some((f) => i.to === f || i.to.startsWith(`${f}/`)) && !(typesAllowed && i.typeOnly))
-      .map((i) => `${relative(SRC, file)} → ${i.spec}`));
+      .map((i) => `${relative(SRC, file)} → ${i.spec}`),
+  );
 
 describe('the layers of src/', () => {
   it('platform/ imports no domain and no app', () => {
@@ -49,8 +51,8 @@ describe('the layers of src/', () => {
   // platform/host (#235, stage 4): only ronin's own processes start there
   // directly — `claude -p`, its workers, and `gh`, which talks to GitHub
   // from the central node.
-  it('only platform/host and ronin\'s own launchers start processes', () => {
-    const allowed = ['platform/host/host.ts', 'platform/claude/claude-runner.ts', 'platform/workers/worker-launch.ts', 'platform/github/github.ts'];
+  it("only platform/host and ronin's own launchers start processes", () => {
+    const allowed = ['platform/host/host.ts', 'platform/integrations/claude/process.ts', 'platform/workers/worker-launch.ts', 'platform/github/github.ts'];
     const starting = files(SRC)
       .filter((file) => !/\.test\.tsx?$/.test(file) && /from 'node:child_process'/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file))
