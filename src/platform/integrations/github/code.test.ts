@@ -1,0 +1,321 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ActorProfile } from '@platform/db/schema.js';
+import type { ExternalRef, IdentityRef } from '../contract/common.js';
+import type { CodeCapabilities } from '../contract/code.js';
+import { IntegrationError } from '../contract/errors.js';
+import { expectIntegrationError, readAll } from '../contract-tests/common.js';
+import { describeCodeContract, type CodeHarness } from '../contract-tests/code.js';
+import { GithubClient } from './client.js';
+import { GithubCode, markerOf } from './code.js';
+import { startGithubSimulator, type RunningSimulator } from './simulator/server.js';
+import type { GithubSimulator } from './simulator/state.js';
+
+// The code contract against GithubCode and the simulated GitHub, with each
+// actor profile and without native auto-merge; then what's GitHub's own:
+// the comment marker, the cursor's boundary second, the race to open a PR,
+// and merging with the person's token.
+
+const REPO = 'northwind/shoppingcart';
+const project = { repo: REPO };
+
+const running: RunningSimulator[] = [];
+
+afterEach(async () => {
+  await Promise.all(running.splice(0).map((gh) => gh.stop()));
+});
+
+interface Setup {
+  gh: RunningSimulator;
+  sim: GithubSimulator;
+  code: GithubCode;
+  beto: IdentityRef;
+  ana: IdentityRef;
+  // A client with a person's token, to play them through the API.
+  as: (login: string) => GithubClient;
+}
+
+interface SetupOptions {
+  profile?: ActorProfile;
+  capabilities?: Partial<CodeCapabilities>;
+  pageSize?: number;
+  client?: (token: string, gh: RunningSimulator) => GithubClient;
+}
+
+async function setup(opts: SetupOptions = {}): Promise<Setup> {
+  const profile = opts.profile ?? 'app';
+  const gh = await startGithubSimulator();
+  running.push(gh);
+
+  const { sim } = gh;
+  const tokens = new Map<string, string>();
+  const people = new Map<string, IdentityRef>();
+  const addUser = (login: string, type: 'User' | 'Bot' = 'User') => {
+    const { user, token } = sim.addUser(login, { type });
+    const identity = { id: String(user.id), login };
+    tokens.set(identity.id, token);
+    people.set(login, identity);
+
+    return { identity, token };
+  };
+  const clientOf = (token: string) => opts.client?.(token, gh) ?? new GithubClient({ token, baseUrl: gh.url, now: () => sim.clock.now() });
+
+  const bot = profile === 'app' ? addUser('ronin[bot]', 'Bot') : profile === 'service_account' ? addUser('ronin-bot') : null;
+  const beto = addUser('beto');
+  const ana = addUser('ana');
+  sim.addRepo(REPO);
+  // Something to wait for, or GitHub refuses auto-merge ("clean status").
+  sim.protect(REPO, 'main', { requiredApprovals: 1 });
+
+  const common = {
+    connectionId: 'conn-github',
+    client: clientOf((bot ?? beto).token),
+    profile,
+    capabilities: opts.capabilities,
+    pageSize: opts.pageSize ?? 2,
+    clientFor: async (as: IdentityRef) => {
+      const token = tokens.get(as.id);
+      if (!token) throw new IntegrationError('unauthorized', `no hay un token de ${as.login ?? as.id}`);
+
+      return clientOf(token);
+    },
+  };
+  // An app can't ask GET /user: its identity comes given.
+  const code = profile === 'app' ? new GithubCode({ ...common, identity: bot!.identity }) : await GithubCode.connect(common);
+
+  return { gh, sim, code, beto: beto.identity, ana: ana.identity, as: (login) => clientOf(tokens.get(people.get(login)!.id)!) };
+}
+
+const numberOf = (ref: ExternalRef) => Number(ref.id.split('#')[1]);
+
+function harness(opts: SetupOptions = {}): () => Promise<CodeHarness> {
+  return async () => {
+    const { sim, code, beto } = await setup(opts);
+
+    return {
+      integration: code,
+      project,
+      base: 'main',
+      person: beto,
+      missingRef: { connectionId: code.connectionId, kind: 'change', id: `${REPO}#999` },
+      world: {
+        push: async (branch) => sim.push(REPO, branch),
+        approve: async (ref, by) => void sim.approve(REPO, numberOf(ref), by.login!),
+        commentCount: async (ref) => {
+          const pull = sim.pull(REPO, numberOf(ref));
+
+          return pull.comments.length + pull.pull.reviewComments.length;
+        },
+        changeCount: async (branch) => sim.pullsOf(REPO, branch).length,
+        rateLimitNext: async () => sim.rateLimitNext(),
+      },
+    };
+  };
+}
+
+describeCodeContract('GitHub simulado, con una app', harness());
+describeCodeContract('GitHub simulado, con una cuenta de servicio', harness({ profile: 'service_account' }));
+describeCodeContract('GitHub simulado, con el token del dev', harness({ profile: 'personal' }));
+describeCodeContract('GitHub simulado, sin auto-merge propio', harness({ profile: 'service_account', capabilities: { nativeAutoMerge: false } }));
+
+describe('GithubCode', () => {
+  const openPull = async (s: Setup, branch: string) => {
+    const sha = s.sim.push(REPO, branch);
+    const ref = await s.code.openChange({ project, branch, base: 'main', title: `PR de ${branch}`, body: '' });
+
+    return { ref, sha };
+  };
+
+  it('guarda la clave en un marcador oculto que la clave no puede romper', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+    const key = 'k --> <!-- -a\nb';
+
+    const first = await s.code.comment(ref, 'Listo', key);
+    const again = await s.code.comment(ref, 'Listo', key);
+    const other = await s.code.comment(ref, 'Otro', 'k ');
+
+    const bodies = s.sim.pull(REPO, numberOf(ref)).comments.map((c) => c.body);
+    expect(again).toEqual(first);
+    expect(other.id).not.toBe(first.id);
+    expect(bodies).toEqual([`Listo\n\n${markerOf(key)}`, `Otro\n\n${markerOf('k ')}`]);
+    expect(markerOf(key)).toMatch(/^<!-- ronin:key=[^-<>\s]+ -->$/);
+  });
+
+  it('comenta en una línea sobre el head actual, con su propio tipo de id', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+    const head = s.sim.push(REPO, 'feature/a');
+
+    const onLine = await s.code.comment(ref, 'Acá', 'k-1', { path: 'src/a.ts', line: 3 });
+
+    expect(onLine.id).toMatch(/^review-comment:\d+$/);
+    expect(s.sim.pull(REPO, numberOf(ref)).pull.reviewComments).toEqual([
+      expect.objectContaining({ path: 'src/a.ts', line: 3, side: 'RIGHT', commitId: head }),
+    ]);
+  });
+
+  it('el cursor no pierde ni repite lo que comparte el segundo del borde', async () => {
+    const s = await setup({ pageSize: 2 });
+    const a = await openPull(s, 'feature/a');
+    const b = await openPull(s, 'feature/b');
+    const c = await openPull(s, 'feature/c');
+    const first = await readAll((cur) => s.code.changedSince(project, cur), null);
+
+    // Same second: only the digest tells that b changed.
+    s.sim.push(REPO, 'feature/b');
+    const second = await readAll((cur) => s.code.changedSince(project, cur), first.next);
+    const third = await s.code.changedSince(project, second.next);
+
+    expect(first.items.map((i) => i.ref.id)).toEqual([a.ref.id, b.ref.id, c.ref.id]);
+    expect(second.items.map((i) => i.ref.id)).toEqual([b.ref.id]);
+    expect(third).toMatchObject({ items: [], hasMore: false });
+  });
+
+  it('el cursor sigue cuando el tiempo avanza, y las issues solo lo mueven', async () => {
+    const s = await setup();
+    const a = await openPull(s, 'feature/a');
+    const first = await readAll((cur) => s.code.changedSince(project, cur), null);
+    s.sim.advance(5_000);
+    s.sim.createIssue(REPO, { title: 'Una issue', by: 'ana' });
+    s.sim.advance(5_000);
+    s.sim.approve(REPO, numberOf(a.ref), 'ana');
+
+    const second = await readAll((cur) => s.code.changedSince(project, cur), first.next);
+
+    expect(second.items.map((i) => [i.ref.id, i.reviews.map((r) => r.state)])).toEqual([[a.ref.id, ['approved']]]);
+    await expect(s.code.changedSince(project, second.next)).resolves.toMatchObject({ items: [], hasMore: false });
+  });
+
+  it('un cursor que no es suyo dice invalid', async () => {
+    const s = await setup();
+
+    await expectIntegrationError(s.code.changedSince(project, 'no-es-un-cursor'), 'invalid');
+  });
+
+  it('si otro abre el PR entre la búsqueda y la escritura, devuelve ese', async () => {
+    let racer: (() => void) | null = null;
+    const s = await setup({
+      client: (token, gh) =>
+        new (class extends GithubClient {
+          override async rest<T>(method: string, path: string, body?: unknown) {
+            if (method === 'POST' && path.endsWith('/pulls')) racer?.();
+
+            return super.rest<T>(method, path, body);
+          }
+        })({ token, baseUrl: gh.url }),
+    });
+    s.sim.push(REPO, 'feature/a');
+    racer = () => void s.sim.createPull(REPO, s.sim.user('ana'), { title: 'De Ana', head: 'feature/a', base: 'main' });
+
+    const ref = await s.code.openChange({ project, branch: 'feature/a', base: 'main', title: 'De ronin', body: '' });
+
+    expect(s.sim.pullsOf(REPO, 'feature/a')).toHaveLength(1);
+    expect((await s.code.getChange(ref)).title).toBe('De Ana');
+  });
+
+  it('mergea con el token de la persona, no con el de la conexión', async () => {
+    const s = await setup({ profile: 'service_account' });
+    const { ref } = await openPull(s, 'feature/a');
+    s.sim.approve(REPO, numberOf(ref), 'ana');
+
+    await s.code.merge(ref, s.beto);
+
+    expect(s.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('beto');
+    expect(s.sim.requests.filter((r) => r.method === 'PUT').map((r) => r.login)).toEqual(['beto']);
+  });
+
+  it('no mergea como la cuenta de ronin, y ni siquiera lo intenta', async () => {
+    const s = await setup({ profile: 'service_account' });
+    const { ref } = await openPull(s, 'feature/a');
+    s.sim.approve(REPO, numberOf(ref), 'ana');
+
+    await expectIntegrationError(s.code.merge(ref, s.code.actor.identity!), 'forbidden');
+
+    expect(s.sim.requests.filter((r) => r.method === 'PUT')).toEqual([]);
+  });
+
+  it('con el token del dev, el dev mergea con su propia cuenta', async () => {
+    const s = await setup({ profile: 'personal' });
+    const { ref } = await openPull(s, 'feature/a');
+    s.sim.approve(REPO, numberOf(ref), 'ana');
+
+    await s.code.merge(ref, s.code.actor.identity!);
+
+    expect(s.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('beto');
+  });
+
+  it('si el head se movió, dice conflict con el sha aprobado', async () => {
+    const s = await setup();
+    const { ref, sha } = await openPull(s, 'feature/a');
+    s.sim.approve(REPO, numberOf(ref), 'ana');
+    s.sim.push(REPO, 'feature/a');
+
+    await expectIntegrationError(s.code.merge(ref, s.beto, { expectedHeadSha: sha }), 'conflict');
+
+    expect(s.sim.pull(REPO, numberOf(ref)).pull.merged).toBe(false);
+  });
+
+  it('una persona sin token dice unauthorized', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+
+    await expectIntegrationError(s.code.merge(ref, { id: '424242', login: 'nadie' }), 'unauthorized');
+  });
+
+  it('prender el auto-merge cuando ya se puede mergear dice conflict', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+    s.sim.approve(REPO, numberOf(ref), 'ana');
+
+    await expectIntegrationError(s.code.setAutoMerge!(ref, s.beto), 'conflict');
+  });
+
+  it('el auto-merge mergea a nombre de quien lo pidió', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+    await s.code.setAutoMerge!(ref, s.beto);
+
+    s.sim.approve(REPO, numberOf(ref), 'ana');
+
+    expect((await s.code.getChange(ref)).state).toBe('merged');
+    expect(s.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('beto');
+  });
+
+  it('lee los checks del head: estados y check runs', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+    s.sim.setCheck(REPO, 'feature/a', { name: 'ci', conclusion: 'failure', detailsUrl: 'https://ci.example.com/1' });
+    s.sim.setCheck(REPO, 'feature/a', { name: 'lint', status: 'in_progress' });
+    s.sim.setCheck(REPO, 'feature/a', { name: 'e2e', conclusion: 'skipped' });
+
+    await s.code.setStatus(ref, { name: 'ronin/review', state: 'pending', description: 'x'.repeat(200), url: 'https://ronin.example.com/r/1' });
+
+    const change = await s.code.getChange(ref);
+    expect(change.checks).toEqual([
+      { name: 'ci', state: 'failure', url: 'https://ci.example.com/1' },
+      { name: 'lint', state: 'pending' },
+      { name: 'e2e', state: 'skipped' },
+      { name: 'ronin/review', state: 'pending', url: 'https://ronin.example.com/r/1' },
+    ]);
+    expect(s.sim.latestStatuses(s.sim.repo(REPO), change.headSha)[0]!.description).toHaveLength(140);
+  });
+
+  it('dice rate_limited con su resetAt también en REST', async () => {
+    const s = await setup();
+    s.sim.push(REPO, 'feature/a');
+    const resetAt = s.sim.rateLimitNext();
+
+    const error = await expectIntegrationError(s.code.openChange({ project, branch: 'feature/a', base: 'main', title: 'A', body: '' }), 'rate_limited');
+
+    expect(error.resetAt?.getTime()).toBe(resetAt.getTime());
+  });
+
+  it('un ref de otra conexión dice not_found sin llamar a GitHub', async () => {
+    const s = await setup();
+    const before = s.sim.requests.length;
+
+    await expectIntegrationError(s.code.getChange({ connectionId: 'otra', kind: 'change', id: `${REPO}#1` }), 'not_found');
+
+    expect(s.sim.requests.length).toBe(before);
+  });
+});
