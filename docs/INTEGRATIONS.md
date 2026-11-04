@@ -113,7 +113,7 @@ El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
 
 **El contrato ya está en código** (S2), en [`src/platform/integrations/contract/`](../src/platform/integrations/contract/): lo común y los errores (`common.ts`, `errors.ts`) y un archivo por rol (`issues.ts`, `code.ts`, `agent.ts`, `notify.ts`). Los roles de acceso y de pedidos quedan para cuando se construyan. Lo que se decidió al cerrar los borradores de S1:
 
-- **La referencia lleva la conexión, no la integración:** `ExternalRef` es `{ connectionId, kind, id, url? }`, como `external_refs`. `IdentityRef` es una cuenta en esa integración (`{ id, login? }`).
+- **La referencia lleva la conexión, no la integración:** `ExternalRef` es `{ connectionId, kind, id, url? }`, como `external_refs`. `kind` es del contrato y no de la integración: `work`, `change`, `comment` o `notification`, así el issue de un trabajo es `work` en GitHub, en Linear o en JIRA. `IdentityRef` es una cuenta en esa integración (`{ id, login? }`).
 - **Errores tipados, iguales para todos los roles:** `IntegrationError` con un código (`not_found`, `conflict`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exhausted`, `unsupported`, `no_transition`, `invalid`, `transient`) y `resetAt` cuando la integración sabe cuándo vuelve. Solo `rate_limited` y `transient` se reintentan con la misma clave; lo demás se vuelve un bloqueo. `no_transition` es el «no hay camino» de JIRA.
 - **Las lecturas paginan:** `changedSince` devuelve `{ items, next, hasMore }`; con `hasMore` se lee otra vez enseguida. Releer con `next` sin cambios no trae nada, y lo que cambió vuelve una vez, como está ahora. Lo que ronin mismo escribió también vuelve: el núcleo lo reconoce por sus tablas (§5).
 - **`distinctActor` es del actor, no de las capacidades de cada rol:** toda conexión expone `actor` (`profile`, `distinctActor`, `identity`), y `distinctActor` sale del perfil: falso solo con `personal`. La firma visible la pone el núcleo, que sabe a pedido de quién va cada escritura; la integración guarda la clave de idempotencia donde pueda.
@@ -240,7 +240,7 @@ Por proyecto, con una marca en su configuración. Cada paso se puede apagar y vo
 | Cada entrada de `repos.json` | Un proyecto, con la entrada en `config` (nombra variables, nunca sus valores) |
 | Un login de GitHub visto (asignados, `commands.requested_by`, `DASHBOARD_ADMINS`), salvo el de ronin | Un usuario con su cuenta de GitHub (`external_id` = el login) y miembro del workspace |
 | Cada fila de `portal_requests` | Un pedido (`channel` `portal`, `legacy_portal_number`, el estado del portal como texto), sin el token sellado del dev |
-| Issue con `ronin` | Trabajo, con su issue en `external_refs` (`owner/repo#N`) |
+| Issue con `ronin` | Trabajo, con su issue en `external_refs` (`kind` `work`, `owner/repo#N`) |
 | `ronin:portal` / `ronin:propuesta` / `ronin:issue-fix` / ninguno | Origen `request` (con su pedido, por el issue que guarda el pedido o el marcador `<!-- ronin:portal P-N -->`) / `exploration` / `assigned` / `spec`, en ese orden |
 | `ronin:idea`, `ronin:stack-prs` | `options`: `{ "exploration": "finding" \| "idea" }`, `{ "stackPrs": true }` |
 | `ronin` / `ronin:ready` / `ronin:in-progress` / `ronin:done` / cerrado sin `ronin:done` | `new` / `ready` / `in_progress` o `in_review` / `done` / `discarded` |
@@ -248,9 +248,9 @@ Por proyecto, con una marca en su configuración. Cada paso se puede apagar y vo
 | Sin asignado que no sea ronin | Sin responsable y un bloqueo `missing_responsible` (solo si está abierto) |
 | `ronin:attempts-N`, `ronin:runner-<id>` del issue | `attempts`, `runner_id` |
 | Cada slice de `## Slices` | Una tarea en su orden: tildada o con el PR mergeado, `merged`; con el PR abierto, `in_review`; si no, `pending` |
-| El PR de una slice (el del checklist o, si todavía no lo anotó, el de la rama `ronin/<issue>/slice-N`) | Un cambio del trabajo, con su PR en `external_refs`, y la tarea apunta a él. `ronin:auto-merge` → `auto_merge` |
+| El PR de una slice (el del checklist o, si todavía no lo anotó, el de la rama `ronin/<issue>/slice-N`) | Un cambio del trabajo, con su PR en `external_refs` (`kind` `change`), y la tarea apunta a él. `ronin:auto-merge` → `auto_merge` |
 | Un PR de spec (rama `ronin/<issue>/spec`, o con labels de estado y el comentario «Started: tracked in …» de ronin) | Un cambio que apunta al trabajo, sin tarea |
-| El linkback de Linear en el issue, o `Fixes`/`Part of` en un PR de slice | Otra referencia del trabajo, por la conexión de Linear |
+| El linkback de Linear en el issue, o `Fixes`/`Part of` en un PR de slice | Otra referencia del trabajo (`kind` `work`), por la conexión de Linear |
 
 `in_review` es: queda al menos una tarea sin mergear, y todas las que quedan tienen su PR abierto y fuera de borrador. Cada fila que la pasada crea o cambia escribe un evento (`source` `import`: `work.imported`, `work.state_changed`, `task.imported`, `block.opened`, `block.resolved`…), así que una pasada sin nada nuevo no escribe nada.
 
@@ -272,7 +272,7 @@ from events where kind = 'import.diff' and payload->>'class' = 'mismatch' order 
 
 **Lo que no hace.** No borra trabajos: un issue al que le sacan `ronin`, o que sale de la ventana de días, queda en el modelo como estaba. No sigue los intentos de un PR (`ronin:attempts-N` en un PR: el modelo los tiene por trabajo) ni enlaza órdenes y corridas con trabajos.
 2. **Doble escritura:** ronin decide con su modelo y sigue escribiendo los labels y el checklist como hoy. Quien mira GitHub no nota nada, y se vuelve atrás apagando la marca.
-3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable. Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
+3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable (`GithubIssues.reflectState`, §10). Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
 4. **Sin órdenes por comentario:** el tablero ya tiene todas las acciones. Se deja de leer `@ronin-agent` en comentarios y menciones, con un aviso en el repo antes. Las reviews de personas se siguen atendiendo.
 5. **De `ronin-agent` a la GitHub App:** con ronin reconociéndose por sus tablas y no por el login (§5), es cambiar el perfil de credencial de `service_account` a `app`. Se instala la App, los PRs nuevos salen como `ronin[bot]`, el login del tablero pasa a la App, y al final se retiran la OAuth App y la cuenta `ronin-agent` con su token. Los PRs abiertos por `ronin-agent` se terminan con la cuenta vieja o se reabren con la App, según cuántos queden.
 
@@ -305,6 +305,21 @@ La prueba de que el contrato sirve es la segunda integración de un rol: sumar J
 - **`client.ts`:** `GithubClient`, un cliente REST y GraphQL con el token y la URL base explícitos (sin `activeRepo()`, sin la configuración de ronin y sin el CLI de `gh`), con timeout y paginación por `Link`. Toda falla sale como `IntegrationError`: 404 → `not_found`; 409 y 405 (no se puede mergear) → `conflict`; 422 → `invalid`, salvo «ya existe» → `conflict`; 401 → `unauthorized`; 403 → `forbidden`, salvo los límites; el límite primario, el secundario, un 429 y el `RATE_LIMITED` de GraphQL (que llega con un 200) → `rate_limited` con `resetAt`; 5xx, red y timeout → `transient`; en GraphQL, `NOT_FOUND` → `not_found`, `FORBIDDEN` → `forbidden` y el resto → `invalid`. `onRateLimit` recibe el límite de cada respuesta, para el registro de cuotas.
 - **`simulator/`:** un GitHub simulado con estado, servido por HTTP de verdad en un puerto libre (`startGithubSimulator`): usuarios con sus tokens, repos con ramas, issues y PRs, comentarios, reviews, estados, check runs, reglas de la base, auto-merge, el límite de la API y fallas inyectadas (`failNext`, `rateLimitNext`). Responde los endpoints de REST que usan los adaptadores con los nombres de campo de la API real, y en GraphQL solo un puñado de operaciones por nombre (están listadas en `graphql.ts`), sin un motor general. Es solo para tests: queda fuera de `tsconfig.build.json`.
 - **`code.ts`:** `GithubCode`, el rol de código. Un cambio es un PR, con la referencia `owner/repo#N`; un comentario es el id de GitHub, y uno en una línea `review-comment:<id>`. La clave de idempotencia de un comentario va al final del cuerpo en un marcador oculto (`<!-- ronin:key=… -->`, con la clave codificada para que no pueda cerrarlo), y antes de comentar se busca. `openChange` busca primero un PR abierto de la rama, y si otro lo abre entre medio devuelve ese. Los checks son los estados y los check runs del head; las reviews, la última de cada persona. `changedSince` lee la lista de issues con `since`, de la más vieja a la más nueva (la de PRs no tiene `since`), y trae cada PR por GraphQL: el cursor guarda el último `updated_at` y una huella de lo que devolvió en ese segundo, así lo que cambia otra vez en el mismo segundo vuelve y lo que no, no. `merge` y `setAutoMerge` van con el token de la persona (`clientFor`), y con la cuenta de la conexión, si es distinta de una persona, dicen `forbidden` sin llamar a GitHub; con `personal` el dev mergea con la suya.
+- **`issues.ts`:** `GithubIssues`, el rol de issues. Una conexión cubre **todos los issues de sus repos** (`repos`, una lista de `owner/repo`), tengan `ronin` o no; los PRs comparten la numeración y la lista de issues, y quedan afuera (son del rol de código), aunque igual mueven el cursor. Un trabajo es `owner/repo#N`, que es también su clave, y el número de un PR dice `not_found`; un comentario es el id de GitHub, con el mismo marcador oculto que en `GithubCode`. `stateName` es `open` o `closed`; `closedReason` sale de `state_reason` (`not_planned` y `duplicate` → `not_planned`; `completed`, o cerrado sin motivo, → `completed`); el asignado es el primero de `assignees`. `changedSince` lee repo por repo como `GithubCode`, y el cursor guarda dónde quedó cada uno. `assign` reemplaza a los asignados por la persona (por su login: sin login dice `invalid`, y también si GitHub no la puede asignar en el repo) y con `null` los saca. No tiene subtareas, estados propios, transiciones ni propuestas; los webhooks se configuran.
+
+  `reflectState` refleja el estado de ronin con labels y abriendo o cerrando el issue, con un mapeo por conexión (`states`). Lee el issue y escribe solo la diferencia: suma los labels que faltan (sumar un label que el repo no tiene lo crea), saca uno por uno los del mapeo que no van y deja los demás (`ronin:blocked`, los de las personas). Cierra después de los labels y reabre antes, así un issue nunca queda cerrado con el label de un estado abierto, que el tick de hoy leería como terminado. El mapeo por defecto reproduce los labels de hoy:
+
+  | Estado | Labels | Issue |
+  |---|---|---|
+  | `new` | `ronin` | abierto |
+  | `ready` | `ronin`, `ronin:ready` | abierto |
+  | `in_progress` | `ronin`, `ronin:in-progress` | abierto |
+  | `in_review` | `ronin`, `ronin:in-progress` | abierto |
+  | `done` | `ronin`, `ronin:done` | cerrado, `completed` |
+  | `discarded` | `ronin` | cerrado, `not_planned` |
+
+  `ronin:blocked` no es un estado (§3) y `reflectState` no lo toca: reflejar un bloqueo queda para cuando el núcleo escriba por el contrato.
+- **`shared.ts`:** lo que comparten los dos roles: el marcador, comentar una vez por clave y la lectura de la lista de issues con su posición.
 
 Los adaptadores de GitHub (código e issues) corren la batería contra el simulado. Las grabaciones de la API real llegan más adelante en este mismo paso, para comprobar que las respuestas del simulado siguen teniendo la forma de las reales.
 

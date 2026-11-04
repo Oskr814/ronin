@@ -70,8 +70,8 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     .where('connection_id', '=', ctx.githubId)
     .where('external_id', 'like', `${repo}#%`)
     .execute();
-  const workByKey = new Map(refs.filter((r) => r.entity_type === 'work' && r.kind === 'issue').map((r) => [r.external_id, r.entity_id]));
-  const changeByKey = new Map(refs.filter((r) => r.entity_type === 'change' && r.kind === 'pull_request').map((r) => [r.external_id, r.entity_id]));
+  const workByKey = new Map(refs.filter((r) => r.entity_type === 'work' && r.kind === 'work').map((r) => [r.external_id, r.entity_id]));
+  const changeByKey = new Map(refs.filter((r) => r.entity_type === 'change' && r.kind === 'change').map((r) => [r.external_id, r.entity_id]));
   const prOfChange = new Map([...changeByKey].map(([key, id]) => [id, prNumberOf(key)]));
 
   const workIdByNumber = new Map<number, string>();
@@ -108,7 +108,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
 
       await trx
         .insertInto('external_refs')
-        .values({ entity_type: 'work', entity_id: id, connection_id: ctx.githubId, kind: 'issue', external_id: work.key, url: work.url })
+        .values({ entity_type: 'work', entity_id: id, connection_id: ctx.githubId, kind: 'work', external_id: work.key, url: work.url })
         .execute();
 
       rec.count('works', 'created');
@@ -189,7 +189,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
 
       await trx
         .insertInto('external_refs')
-        .values({ entity_type: 'change', entity_id: id, connection_id: ctx.githubId, kind: 'pull_request', external_id: change.key, url: change.url })
+        .values({ entity_type: 'change', entity_id: id, connection_id: ctx.githubId, kind: 'change', external_id: change.key, url: change.url })
         .execute();
 
       rec.count('changes', 'created');
@@ -317,7 +317,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
         .selectFrom('external_refs')
         .select(['id', 'entity_type', 'entity_id', 'url'])
         .where('connection_id', '=', linearId)
-        .where('kind', '=', 'issue')
+        .where('kind', '=', 'work')
         .where('external_id', '=', work.linear.id)
         .executeTakeFirst();
 
@@ -333,7 +333,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
 
         await trx
           .insertInto('external_refs')
-          .values({ entity_type: 'work', entity_id: workId, connection_id: linearId, kind: 'issue', external_id: work.linear.id, url: work.linear.url || null })
+          .values({ entity_type: 'work', entity_id: workId, connection_id: linearId, kind: 'work', external_id: work.linear.id, url: work.linear.url || null })
           .execute();
 
         rec.count('external_refs', old ? 'updated' : 'created');

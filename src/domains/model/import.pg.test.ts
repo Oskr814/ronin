@@ -167,11 +167,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       [2, 'in_review', true],
     ]);
     expect(refs).toEqual([
-      { entity_type: 'work', kind: 'issue', external_id: 'ENG-5' },
-      { entity_type: 'work', kind: 'issue', external_id: 'acme/tienda#10' },
-      { entity_type: 'work', kind: 'issue', external_id: 'acme/tienda#11' },
-      { entity_type: 'change', kind: 'pull_request', external_id: 'acme/tienda#21' },
-      { entity_type: 'change', kind: 'pull_request', external_id: 'acme/tienda#22' },
+      { entity_type: 'work', kind: 'work', external_id: 'ENG-5' },
+      { entity_type: 'work', kind: 'work', external_id: 'acme/tienda#10' },
+      { entity_type: 'work', kind: 'work', external_id: 'acme/tienda#11' },
+      { entity_type: 'change', kind: 'change', external_id: 'acme/tienda#21' },
+      { entity_type: 'change', kind: 'change', external_id: 'acme/tienda#22' },
     ]);
     expect(await count('events')).toBe(events);
     expect(second.diffs).toEqual([]);

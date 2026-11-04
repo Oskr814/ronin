@@ -6,7 +6,8 @@ import { IntegrationError } from '../contract/errors.js';
 import { expectIntegrationError, readAll } from '../contract-tests/common.js';
 import { describeCodeContract, type CodeHarness } from '../contract-tests/code.js';
 import { GithubClient } from './client.js';
-import { GithubCode, markerOf } from './code.js';
+import { GithubCode } from './code.js';
+import { markerOf } from './shared.js';
 import { startGithubSimulator, type RunningSimulator } from './simulator/server.js';
 import type { GithubSimulator } from './simulator/state.js';
 

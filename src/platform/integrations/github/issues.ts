@@ -1,0 +1,250 @@
+import type { ActorProfile, WorkState } from '@platform/db/schema.js';
+import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
+import { IntegrationError, isIntegrationError } from '../contract/errors.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration } from '../contract/issues.js';
+import type { GithubClient } from './client.js';
+import {
+  commentOnce,
+  commentRef,
+  decodeCursor,
+  encodeCursor,
+  FEED_START,
+  isFeedPosition,
+  parseKey,
+  readFeed,
+  repoOf,
+  viewerOf,
+  type FeedPosition,
+  type Repo,
+  type RestIssue,
+} from './shared.js';
+
+// The issues role on GitHub Issues (#501, S3 step 1, docs/INTEGRATIONS.md
+// §4, §6, §10). A connection covers every issue of its repos, labeled
+// `ronin` or not; pull requests share the issues' number space and lists,
+// and are left out (they're the code role's).
+//
+// Refs: a work is `owner/repo#N`, which is also its key; a comment is its
+// GitHub id. A comment's idempotency key rides in a hidden marker, as in
+// GithubCode. GitHub has no states of its own beyond open and closed: ronin's
+// state is reflected with labels and with closing or reopening the issue,
+// through a mapping per connection (DEFAULT_STATE_MAPPING reproduces today's
+// labels).
+
+// What one WorkState looks like on GitHub: the labels the issue has, open or
+// closed, and why it was closed. Every label some state maps to is the
+// mapping's: moving to a state takes off the ones it doesn't have. Any other
+// label (ronin:blocked, a person's) is left alone.
+export interface GithubStateReflection {
+  labels: string[];
+  state: 'open' | 'closed';
+  // Only when closed; completed if not given.
+  reason?: 'completed' | 'not_planned';
+}
+
+export type GithubStateMapping = Record<WorkState, GithubStateReflection>;
+
+// Today's labels (src/platform/config/config.ts LABEL_MANAGED and
+// LABEL_STATES): in review keeps ronin:in-progress, as the labels do now (it
+// was deduced from the PRs), and discarded is closed without ronin:done.
+export const DEFAULT_STATE_MAPPING: GithubStateMapping = {
+  new: { labels: ['ronin'], state: 'open' },
+  ready: { labels: ['ronin', 'ronin:ready'], state: 'open' },
+  in_progress: { labels: ['ronin', 'ronin:in-progress'], state: 'open' },
+  in_review: { labels: ['ronin', 'ronin:in-progress'], state: 'open' },
+  done: { labels: ['ronin', 'ronin:done'], state: 'closed', reason: 'completed' },
+  discarded: { labels: ['ronin'], state: 'closed', reason: 'not_planned' },
+};
+
+export interface GithubIssuesOptions {
+  connectionId: string;
+  // The connection's own credential: an installation token, the bot's or the dev's.
+  client: GithubClient;
+  profile: ActorProfile;
+  // The account that client writes as: id is GitHub's numeric user id.
+  identity: IdentityRef;
+  // The repos it covers, `owner/repo`: all their issues.
+  repos: string[];
+  states?: GithubStateMapping;
+  // Whether the core gets the repos' webhooks; on by default.
+  webhooks?: boolean;
+  // Items per REST page when reading what changed.
+  pageSize?: number;
+}
+
+const DEFAULT_PAGE_SIZE = 50;
+
+// What changedSince keeps between reads: where each repo's issues list
+// stopped (shared.ts, FeedPosition). A repo that isn't there yet starts from
+// the beginning.
+interface CursorState {
+  v: 1;
+  repos: Record<string, FeedPosition>;
+}
+
+export class GithubIssues implements IssuesIntegration {
+  readonly connectionId: string;
+  readonly actor: Actor;
+  readonly capabilities: Readonly<IssuesCapabilities>;
+
+  private readonly client: GithubClient;
+  private readonly repos: Repo[];
+  private readonly states: GithubStateMapping;
+  // Every label of the mapping.
+  private readonly mappedLabels: ReadonlySet<string>;
+  private readonly pageSize: number;
+
+  constructor(opts: GithubIssuesOptions) {
+    this.connectionId = opts.connectionId;
+    this.client = opts.client;
+    this.actor = actorOf(opts.profile, opts.identity);
+    this.capabilities = { subtasks: false, customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false };
+    this.repos = opts.repos.map(repoOf);
+    this.states = opts.states ?? DEFAULT_STATE_MAPPING;
+    this.mappedLabels = new Set(Object.values(this.states).flatMap((s) => s.labels));
+    this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+  }
+
+  // With a user's token (a service account, the dev's), the identity is
+  // whoever GET /user says. An app's connection passes its bot's identity
+  // to the constructor.
+  static async connect(opts: Omit<GithubIssuesOptions, 'identity'>): Promise<GithubIssues> {
+    return new GithubIssues({ ...opts, identity: await viewerOf(opts.client) });
+  }
+
+  async get(ref: ExternalRef): Promise<ExternalWork> {
+    const { repo, number } = this.parseRef(ref);
+
+    return this.view(repo, await this.readIssue(repo, number));
+  }
+
+  // Every repo, each from where it stopped; hasMore while any has more.
+  async changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>> {
+    const from = cursor === null ? {} : decodeCursor(cursor, isCursorState).repos;
+    const items: ExternalWork[] = [];
+    const repos: Record<string, FeedPosition> = {};
+    let hasMore = false;
+
+    for (const repo of this.repos) {
+      const read = await readFeed(this.client, repo, from[repo.fullName] ?? FEED_START, {
+        pageSize: this.pageSize,
+        view: async (issue) => (issue.pull_request ? null : this.view(repo, issue)),
+      });
+
+      items.push(...read.items);
+      repos[repo.fullName] = read.position;
+      hasMore ||= read.hasMore;
+    }
+
+    return { items, next: encodeCursor({ v: 1, repos } satisfies CursorState), hasMore };
+  }
+
+  // Only the difference: labels added and taken off one by one (a label a
+  // person put meanwhile stays), and the issue closed or reopened. Closing
+  // goes after the labels and reopening before them, so the issue is never
+  // closed with an open state's label, which today's tick would read as
+  // finished.
+  async reflectState(ref: ExternalRef, state: WorkState): Promise<void> {
+    const { repo, number } = this.parseRef(ref);
+    const want = this.states[state];
+    const issue = await this.readIssue(repo, number);
+    const has = labelsOf(issue);
+    const add = want.labels.filter((l) => !has.includes(l));
+    const remove = has.filter((l) => this.mappedLabels.has(l) && !want.labels.includes(l));
+    const reason = want.reason ?? 'completed';
+    const close = want.state === 'closed' && (issue.state !== 'closed' || reasonOf(issue) !== reason);
+    const reopen = want.state === 'open' && issue.state === 'closed';
+    const path = `/repos/${repo.fullName}/issues/${number}`;
+
+    if (reopen) await this.client.rest('PATCH', path, { state: 'open' });
+    // Adding a label the repo doesn't have yet creates it.
+    if (add.length > 0) await this.client.rest('POST', `${path}/labels`, { labels: add });
+    for (const label of remove) {
+      await this.client.rest('DELETE', `${path}/labels/${encodeURIComponent(label)}`).catch((e: unknown) => {
+        // Someone took it off meanwhile: that's what was wanted.
+        if (!isIntegrationError(e, 'not_found')) throw e;
+      });
+    }
+    if (close) await this.client.rest('PATCH', path, { state: 'closed', state_reason: reason });
+  }
+
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
+    const { repo, number } = this.parseRef(ref);
+    await this.readIssue(repo, number);
+
+    return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key));
+  }
+
+  // GitHub assigns by login: a person without one is invalid (ronin keeps
+  // the login of every GitHub account it knows, identity_accounts.login).
+  // The assignees are replaced, so `who` ends up the only one.
+  async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {
+    const { repo, number } = this.parseRef(ref);
+    if (who && !who.login) throw new IntegrationError('invalid', `GitHub: para asignar hace falta el login de la cuenta ${who.id}`);
+
+    const issue = await this.readIssue(repo, number);
+    const assignees = issue.assignees ?? [];
+    const already = who ? assignees.length === 1 && String(assignees[0]!.id) === who.id : assignees.length === 0;
+    if (already) return;
+
+    const { data } = await this.client.rest<RestIssue>('PATCH', `/repos/${repo.fullName}/issues/${number}`, { assignees: who ? [who.login] : [] });
+
+    // GitHub leaves out, without an error, whoever can't be assigned in the repo.
+    if (who && !(data.assignees ?? []).some((a) => String(a.id) === who.id)) {
+      throw new IntegrationError('invalid', `GitHub: ${who.login} no se puede asignar en ${repo.fullName}`);
+    }
+  }
+
+  // A pull request's number is not_found: it isn't a work.
+  private async readIssue(repo: Repo, number: number): Promise<RestIssue> {
+    const { data } = await this.client.rest<RestIssue>('GET', `/repos/${repo.fullName}/issues/${number}`);
+    if (data.pull_request) throw new IntegrationError('not_found', `GitHub: ${repo.fullName}#${number} es un PR, no un issue`);
+
+    return data;
+  }
+
+  private view(repo: Repo, issue: RestIssue): ExternalWork {
+    const id = `${repo.fullName}#${issue.number}`;
+    const first = issue.assignees?.[0];
+
+    return {
+      ref: { connectionId: this.connectionId, kind: 'work', id, url: issue.html_url },
+      key: id,
+      title: issue.title,
+      body: issue.body ?? '',
+      status: issue.state,
+      stateName: issue.state,
+      closedReason: issue.state === 'closed' ? reasonOf(issue) : null,
+      assignee: first ? { id: String(first.id), login: first.login } : null,
+      url: issue.html_url,
+      updatedAt: new Date(issue.updated_at),
+    };
+  }
+
+  // A work of one of the connection's repos; anything else isn't there for it.
+  private parseRef(ref: ExternalRef): { repo: Repo; number: number } {
+    const key = ref.connectionId === this.connectionId && ref.kind === 'work' ? parseKey(ref.id) : null;
+    const repo = key && this.repos.find((r) => r.fullName.toLowerCase() === key.repo.fullName.toLowerCase());
+    if (!key || !repo) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un issue de la conexión ${this.connectionId}`);
+
+    return { repo, number: key.number };
+  }
+}
+
+function labelsOf(issue: RestIssue): string[] {
+  return issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
+}
+
+// Closed as a duplicate is closed without doing it; closed without a
+// reason (issues closed before GitHub had them) is done, as GitHub shows it.
+function reasonOf(issue: RestIssue): 'completed' | 'not_planned' {
+  return issue.state_reason === 'not_planned' || issue.state_reason === 'duplicate' ? 'not_planned' : 'completed';
+}
+
+function isCursorState(state: unknown): state is CursorState {
+  if (typeof state !== 'object' || state === null) return false;
+
+  const { v, repos } = state as Partial<CursorState>;
+
+  return v === 1 && typeof repos === 'object' && repos !== null && Object.values(repos).every(isFeedPosition);
+}
