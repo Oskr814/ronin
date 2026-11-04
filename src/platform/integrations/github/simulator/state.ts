@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { FakeClock } from '../../fakes/common.js';
+import { FakeClock } from '@platform/integrations/fakes/common.js';
 
 // The simulated GitHub's state (#501, S3 step 1): users with their tokens,
 // repos with branches, issues and pull requests (one number space, as in

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { expectIntegrationError } from '../../contract-tests/common.js';
+import { expectIntegrationError } from '@platform/integrations/contract-tests/common.js';
 import { GithubClient } from '../client.js';
 import { startGithubSimulator, type RunningSimulator } from './server.js';
 
