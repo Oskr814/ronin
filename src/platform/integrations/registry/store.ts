@@ -1,0 +1,130 @@
+import { sql, type Selectable } from 'kysely';
+import { unseal } from '@platform/crypto/sealed.js';
+import type { Db } from '@platform/db/db.js';
+import type { ConnectionsTable } from '@platform/db/schema.js';
+import type { IdentityRef } from '@platform/integrations/contract/common.js';
+
+// Where the connection registry reads from (registry.ts): the connections,
+// the repos they cover and the people behind an account; and a person's own
+// GitHub token, to merge in their name. Interfaces, so the tests give their
+// own and the local install (personal mode, S3 step 4) can hand over the
+// dev's token.
+
+export type ConnectionRow = Pick<
+  Selectable<ConnectionsTable>,
+  'id' | 'integration' | 'name' | 'roles' | 'actor_profile' | 'credential_kind' | 'credential_sealed' | 'config' | 'disabled_at'
+>;
+
+// A ronin user, through their account in an integration.
+export interface Person {
+  userId: string;
+  // Their login in that integration, when it has one.
+  login: string | null;
+}
+
+export interface ConnectionStore {
+  connection(id: string): Promise<ConnectionRow | null>;
+  // The repos of the projects of the workspaces that use this connection
+  // for that role, sorted.
+  repos(connectionId: string, role: 'issues' | 'code'): Promise<string[]>;
+  // Whose account `as` is in that integration and site (identity_accounts),
+  // if it's a user who isn't disabled.
+  person(integration: string, site: string, as: IdentityRef): Promise<Person | null>;
+}
+
+export interface PersonTokens {
+  // Their GitHub token, or null when they have none ronin may use now.
+  tokenOf(person: Person): Promise<string | null>;
+}
+
+export function dbConnectionStore(db: Db): ConnectionStore {
+  return {
+    async connection(id) {
+      const row = await db
+        .selectFrom('connections')
+        .select(['id', 'integration', 'name', 'roles', 'actor_profile', 'credential_kind', 'credential_sealed', 'config', 'disabled_at'])
+        .where('id', '=', id)
+        .executeTakeFirst();
+
+      return row ?? null;
+    },
+
+    async repos(connectionId, role) {
+      const column = role === 'issues' ? 'workspaces.issues_connection_id' : 'workspaces.code_connection_id';
+      const rows = await db
+        .selectFrom('projects')
+        .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+        .select('projects.repo')
+        .distinct()
+        .where(column, '=', connectionId)
+        .orderBy('projects.repo')
+        .execute();
+
+      return rows.map((r) => r.repo);
+    },
+
+    // By the account's id; or by its login, while the GitHub accounts the
+    // import made carry the login as their id (model/bootstrap.ts).
+    async person(integration, site, as) {
+      const row = await db
+        .selectFrom('identity_accounts')
+        .innerJoin('users', 'users.id', 'identity_accounts.user_id')
+        .select(['users.id as userId', 'identity_accounts.login'])
+        .where('identity_accounts.integration', '=', integration)
+        .where('identity_accounts.site', '=', site)
+        .where('users.disabled_at', 'is', null)
+        .where((eb) => {
+          const byId = eb('identity_accounts.external_id', '=', as.id);
+          if (!as.login) return byId;
+
+          return eb.or([byId, eb('identity_accounts.external_id', '=', as.login), eb('identity_accounts.login', '=', as.login)]);
+        })
+        .orderBy(sql`identity_accounts.external_id = ${as.id}`, 'desc')
+        .executeTakeFirst();
+
+      return row ? { userId: row.userId, login: row.login } : null;
+    },
+  };
+}
+
+// What the dashboard seals the GitHub tokens it hands out with
+// (apps/api/http/tokens.ts, dashboard_tokens).
+export const DASHBOARD_TOKEN_PURPOSE = 'dashboard-token';
+
+// A person's token from the dashboard: the newest one kept for their login
+// since their session started, while that session lasts. Logging in again
+// ends the other sessions and revokes the token before (apps/api/http/
+// auth.ts), and logging out ends it, so outside a live session there's no
+// token to use.
+export function dashboardTokens(db: Db, opts: { secret: string; sessionDays: number }): PersonTokens {
+  return {
+    async tokenOf(person) {
+      if (!person.login || !opts.secret) return null;
+
+      const session = await db
+        .selectFrom('dashboard_sessions')
+        .select('created_at')
+        .where('login', '=', person.login)
+        .where('expires_at', '>', sql<Date>`now()`)
+        .orderBy('created_at', 'desc')
+        .executeTakeFirst();
+      if (!session) return null;
+
+      const rows = await db
+        .selectFrom('dashboard_tokens')
+        .select('token')
+        .where('login', '=', person.login)
+        .where('created_at', '>=', session.created_at)
+        .where('created_at', '>', sql<Date>`now() - ${opts.sessionDays} * interval '1 day'`)
+        .orderBy('created_at', 'desc')
+        .execute();
+
+      for (const row of rows) {
+        const token = unseal(row.token, opts.secret, DASHBOARD_TOKEN_PURPOSE);
+        if (token) return token;
+      }
+
+      return null;
+    },
+  };
+}

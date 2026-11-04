@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { getDb, type Db } from '@platform/db/db.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
+import { DASHBOARD_TOKEN_PURPOSE } from '@platform/integrations/registry/store.js';
 import { log } from '@platform/logger.js';
 import { needsDeciderToken, resealDeciderTokens } from '@domains/portal/dev-decision.js';
 import type { AuthConfig, GithubOAuth, TokenLedger } from './auth.js';
@@ -15,18 +16,27 @@ import { authLog } from './auth-log.js';
 // old one alive for good, and ten piled up. Kept here, sealed, the ones older
 // than a session can last are revoked at the person's next login.
 
-const PURPOSE = 'dashboard-token';
+// The connection registry reads them too, to merge as the person.
+const PURPOSE = DASHBOARD_TOKEN_PURPOSE;
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export async function keepToken(db: Db, login: string, token: string, secret: string): Promise<void> {
-  await db.insertInto('dashboard_tokens').values({ token_hash: hashOf(token), login, token: seal(token, secret, PURPOSE) })
-    .onConflict((oc) => oc.column('token_hash').doNothing()).execute();
+  await db
+    .insertInto('dashboard_tokens')
+    .values({ token_hash: hashOf(token), login, token: seal(token, secret, PURPOSE) })
+    .onConflict((oc) => oc.column('token_hash').doNothing())
+    .execute();
 }
 
 // Theirs, handed out before `before`: no cookie of theirs is still valid.
 // One sealed with another secret doesn't open, and is left out.
 export async function staleTokens(db: Db, login: string, before: Date, secret: string): Promise<string[]> {
-  const rows = await db.selectFrom('dashboard_tokens').select('token').where('login', '=', login).where('created_at', '<', sql<Date>`${before.toISOString()}::timestamptz`).execute();
+  const rows = await db
+    .selectFrom('dashboard_tokens')
+    .select('token')
+    .where('login', '=', login)
+    .where('created_at', '<', sql<Date>`${before.toISOString()}::timestamptz`)
+    .execute();
   return rows.map((r) => unseal(r.token, secret, PURPOSE)).filter((t): t is string => t !== null);
 }
 
