@@ -1,0 +1,317 @@
+import { config } from '@platform/config/config.js';
+import { unseal } from '@platform/crypto/sealed.js';
+import { getDb, type Db } from '@platform/db/db.js';
+import type { ActorProfile, IntegrationRole, WorkState } from '@platform/db/schema.js';
+import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
+import { noteRateLimit } from '@platform/github/rate-limit.js';
+import type { AgentIntegration } from '@platform/integrations/contract/agent.js';
+import type { CodeIntegration } from '@platform/integrations/contract/code.js';
+import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { NotifyIntegration } from '@platform/integrations/contract/notify.js';
+import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/client.js';
+import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
+import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubStateMapping, type GithubStateReflection } from '@platform/integrations/github/issues.js';
+import { viewerOf } from '@platform/integrations/github/shared.js';
+import { dashboardTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
+
+// The connection registry (#501, S3 step 1, docs/INTEGRATIONS.md §4, §7):
+// a connection's id and a role in, that connection's adapter out, built
+// from its `connections` row and kept for the life of the process. It's
+// what the outbox's dispatcher resolves each write with (it satisfies
+// domains/outbox's IntegrationRegistry), and what the core will call to
+// read.
+//
+// From the row:
+// - The integration is the `integration` column. Only GitHub has an adapter
+//   for now; the rest say unsupported.
+// - The credential: `credential_sealed` if there is one, opened with the
+//   registry's `credentialSecret`; else, with `credential_kind` 'token',
+//   the environment variable that `config.tokenEnv` names (the value never
+//   goes into the row). A GitHub App ('app') comes with S4. A token that
+//   isn't there is unauthorized, saying what to set.
+// - The actor: `actor_profile`, and the account from `config.userId` and
+//   `config.login`; without the id, GET /user once with the connection's
+//   token (not written back to the row).
+// - Per role, `config.issues` ({ repos, states, webhooks }) and
+//   `config.code` ({ nativeAutoMerge, mergeMethod, webhooks }). Without
+//   `config.issues.repos`, the issues cover the repos of the projects of
+//   the workspaces that use this connection for their issues.
+//
+// The agent and notify roles come with their adapters (Claude, mail): for
+// now they say unsupported.
+
+export interface RoleIntegrations {
+  issues: IssuesIntegration;
+  code: CodeIntegration;
+  agent: AgentIntegration;
+  notify: NotifyIntegration;
+}
+
+export type RegistryRole = keyof RoleIntegrations;
+
+export interface ConnectionRegistry {
+  resolve<R extends RegistryRole>(connectionId: string, role: R): Promise<RoleIntegrations[R]>;
+  // A connection's row changed (or any, without an id): the next resolve
+  // builds it again.
+  forget(connectionId?: string): void;
+}
+
+export interface RegistryOptions {
+  store: ConnectionStore;
+  // A person's own GitHub token, to merge in their name.
+  personTokens: PersonTokens;
+  // Where `config.tokenEnv` is read; process.env by default.
+  env?: Record<string, string | undefined>;
+  // The GitHub API's root: api.github.com unless a test's simulator.
+  githubUrl?: string;
+  // Opens `credential_sealed`. Without it, a sealed credential is
+  // unauthorized.
+  credentialSecret?: string;
+  // Every answer's rate limit, with the token that spent it. By default,
+  // into the quota registry, which only keeps ronin's own token's
+  // (platform/github/rate-limit.ts).
+  onRateLimit?: (token: string, reading: RateLimitReading) => void | Promise<void>;
+  timeoutMs?: number;
+}
+
+// What sealed credentials are sealed for (platform/crypto/sealed.ts).
+export const CONNECTION_CREDENTIAL_PURPOSE = 'connection-credential';
+
+const ROLES: ReadonlySet<string> = new Set<RegistryRole>(['issues', 'code', 'agent', 'notify']);
+
+const MERGE_METHODS: ReadonlySet<string> = new Set<GithubMergeMethod>(['merge', 'squash', 'rebase']);
+
+const WORK_STATES = Object.keys(DEFAULT_STATE_MAPPING) as WorkState[];
+
+// What a connection's roles share: the row, its own client and the account it writes as.
+interface Built {
+  row: ConnectionRow;
+  client: GithubClient;
+  profile: ActorProfile;
+  identity: IdentityRef;
+  roles: Map<RegistryRole, Promise<unknown>>;
+}
+
+export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegistry {
+  const env = opts.env ?? process.env;
+  const githubUrl = opts.githubUrl ?? GITHUB_API_URL;
+  const onRateLimit = opts.onRateLimit ?? ((token: string, reading: RateLimitReading) => noteRateLimit(token, reading));
+  const connections = new Map<string, Promise<Built>>();
+
+  // A failure isn't kept: the next resolve tries again (the token may be set by then).
+  function cached<K, V>(map: Map<K, Promise<V>>, key: K, build: () => Promise<V>): Promise<V> {
+    const hit = map.get(key);
+    if (hit) return hit;
+
+    const pending = build();
+    map.set(key, pending);
+    pending.catch(() => {
+      if (map.get(key) === pending) map.delete(key);
+    });
+
+    return pending;
+  }
+
+  function clientWith(token: string, own: boolean): GithubClient {
+    return new GithubClient({
+      token,
+      baseUrl: githubUrl,
+      ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+      ...(own ? { onRateLimit: (reading: RateLimitReading) => onRateLimit(token, reading) } : {}),
+    });
+  }
+
+  async function build(connectionId: string): Promise<Built> {
+    const row = /^\d+$/.test(connectionId) ? await opts.store.connection(connectionId) : null;
+    if (!row) throw new IntegrationError('not_found', `no hay una conexión ${connectionId}`);
+    if (row.disabled_at) throw new IntegrationError('unauthorized', `la conexión ${row.name} está desactivada`);
+    if (row.integration !== 'github')
+      throw new IntegrationError('unsupported', `la conexión ${row.name} es de ${row.integration}, que todavía no tiene adaptador`);
+    if (!row.actor_profile) throw new IntegrationError('invalid', `la conexión ${row.name} no tiene perfil de actor (actor_profile)`);
+
+    const token = credentialOf(row);
+    const client = clientWith(token, true);
+    const identity = await identityOf(row, client);
+
+    return { row, client, profile: row.actor_profile, identity, roles: new Map() };
+  }
+
+  function credentialOf(row: ConnectionRow): string {
+    if (row.credential_kind === 'app') throw new IntegrationError('unsupported', `${row.name}: la credencial de una GitHub App llega en S4`);
+
+    if (row.credential_sealed) {
+      if (!opts.credentialSecret) throw new IntegrationError('unauthorized', `la credencial de ${row.name} está cifrada y falta la clave para abrirla`);
+
+      const token = unseal(row.credential_sealed, opts.credentialSecret, CONNECTION_CREDENTIAL_PURPOSE);
+      if (!token) throw new IntegrationError('unauthorized', `la credencial de ${row.name} no abre con esta clave: hay que guardarla de nuevo`);
+
+      return token;
+    }
+
+    if (row.credential_kind !== 'token')
+      throw new IntegrationError('unsupported', `${row.name}: una credencial ${row.credential_kind ?? 'sin tipo'} no sirve para GitHub`);
+
+    const name = stringOf(row.config.tokenEnv);
+    if (!name) throw new IntegrationError('unauthorized', `${row.name}: falta config.tokenEnv, la variable de entorno con el token`);
+
+    const token = env[name];
+    if (!token) throw new IntegrationError('unauthorized', `${row.name}: falta el token; poné ${name} en el .env`);
+
+    return token;
+  }
+
+  // The account the connection's token writes as. With only a login, GET
+  // /user says its id, and has to agree with that login.
+  async function identityOf(row: ConnectionRow, client: GithubClient): Promise<IdentityRef> {
+    const login = stringOf(row.config.login);
+    const userId = stringOf(row.config.userId);
+    if (userId) return { id: userId, ...(login ? { login } : {}) };
+
+    const viewer = await viewerOf(client);
+    if (login && viewer.login?.toLowerCase() !== login.toLowerCase()) {
+      throw new IntegrationError('unauthorized', `${row.name}: el token es de ${viewer.login}, no de ${login}`);
+    }
+
+    return viewer;
+  }
+
+  // A person's own client, to merge as them: theirs from the dashboard's
+  // session; with `personal`, the dev is the connection's own account.
+  async function clientFor(built: Built, as: IdentityRef): Promise<GithubClient> {
+    if (built.profile === 'personal' && sameIdentity(as, built.identity)) return built.client;
+
+    const who = as.login ?? as.id;
+    const person = await opts.store.person(built.row.integration, siteOf(built.row), as);
+    if (!person) throw new IntegrationError('unauthorized', `${who} no tiene una cuenta de ronin enlazada: tiene que entrar al tablero para mergear`);
+
+    const token = await opts.personTokens.tokenOf(person);
+    if (!token) throw new IntegrationError('unauthorized', `${who} no tiene una sesión abierta en el tablero: tiene que entrar al tablero para mergear`);
+
+    return clientWith(token, false);
+  }
+
+  async function buildRole(built: Built, role: RegistryRole): Promise<unknown> {
+    const { row } = built;
+    if (!row.roles.includes(role as IntegrationRole)) throw new IntegrationError('unsupported', `la conexión ${row.name} no tiene el rol ${role}`);
+
+    const base = { connectionId: row.id, client: built.client, profile: built.profile, identity: built.identity };
+
+    if (role === 'issues') {
+      const conf = objectOf(row.config.issues);
+      const repos = stringsOf(conf.repos) ?? (await opts.store.repos(row.id, 'issues'));
+      const webhooks = booleanOf(conf.webhooks);
+
+      return new GithubIssues({ ...base, repos, states: statesOf(row, conf.states), ...(webhooks !== undefined ? { webhooks } : {}) });
+    }
+
+    if (role === 'code') {
+      const conf = objectOf(row.config.code);
+      const nativeAutoMerge = booleanOf(conf.nativeAutoMerge);
+      const webhooks = booleanOf(conf.webhooks);
+      const mergeMethod = stringOf(conf.mergeMethod);
+      if (mergeMethod && !MERGE_METHODS.has(mergeMethod))
+        throw new IntegrationError('invalid', `${row.name}: config.code.mergeMethod no es merge, squash ni rebase`);
+
+      return new GithubCode({
+        ...base,
+        capabilities: { ...(nativeAutoMerge !== undefined ? { nativeAutoMerge } : {}), ...(webhooks !== undefined ? { webhooks } : {}) },
+        ...(mergeMethod ? { mergeMethod: mergeMethod as GithubMergeMethod } : {}),
+        clientFor: (as) => clientFor(built, as),
+      });
+    }
+
+    const comes = role === 'agent' ? 'con el adaptador de Claude' : 'con su adaptador';
+    throw new IntegrationError('unsupported', `el rol ${role} todavía no se resuelve por el registro: llega ${comes}`);
+  }
+
+  return {
+    async resolve<R extends RegistryRole>(connectionId: string, role: R): Promise<RoleIntegrations[R]> {
+      if (!ROLES.has(role)) throw new IntegrationError('unsupported', `el rol ${role} no lo resuelve el registro`);
+
+      const built = await cached(connections, connectionId, () => build(connectionId));
+
+      return (await cached(built.roles, role, () => buildRole(built, role))) as RoleIntegrations[R];
+    },
+    forget(connectionId) {
+      if (connectionId === undefined) connections.clear();
+      else connections.delete(connectionId);
+    },
+  };
+}
+
+// The mapping of states, the default's with what the connection changes.
+function statesOf(row: ConnectionRow, value: unknown): GithubStateMapping {
+  if (value === undefined) return DEFAULT_STATE_MAPPING;
+
+  const given = objectOf(value);
+  const states = { ...DEFAULT_STATE_MAPPING };
+  for (const [state, reflection] of Object.entries(given)) {
+    if (!WORK_STATES.includes(state as WorkState) || !isReflection(reflection)) {
+      throw new IntegrationError('invalid', `${row.name}: config.issues.states.${state} no es un estado con { labels, state }`);
+    }
+
+    states[state as WorkState] = reflection;
+  }
+
+  return states;
+}
+
+function isReflection(value: unknown): value is GithubStateReflection {
+  const r = objectOf(value);
+  const labels = stringsOf(r.labels);
+  const reasonOk = r.reason === undefined || r.reason === 'completed' || r.reason === 'not_planned';
+
+  return labels !== undefined && (r.state === 'open' || r.state === 'closed') && reasonOk;
+}
+
+function siteOf(row: ConnectionRow): string {
+  return stringOf(row.config.site) ?? '';
+}
+
+function stringOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined;
+}
+
+function booleanOf(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function stringsOf(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((v) => typeof v === 'string') ? value : undefined;
+}
+
+function objectOf(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+// The registry over ronin's database: its connections, and the people's
+// tokens from the dashboard's sessions.
+export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions> & { sessionSecret: string; sessionDays: number }): ConnectionRegistry {
+  return createConnectionRegistry({
+    store: dbConnectionStore(db),
+    personTokens: dashboardTokens(db, { secret: opts.sessionSecret, sessionDays: opts.sessionDays }),
+    ...opts,
+  });
+}
+
+let shared: ConnectionRegistry | undefined;
+
+// The process's registry, over getDb(), with the dashboard's secret to open
+// people's tokens. Without DATABASE_URL there are no connections.
+export function connectionRegistry(): ConnectionRegistry {
+  if (shared) return shared;
+
+  const db = getDb();
+  if (!db) throw new IntegrationError('unsupported', 'sin DATABASE_URL no hay conexiones');
+
+  shared = dbConnectionRegistry(db, { sessionSecret: config.dashboard.sessionSecret, sessionDays: config.dashboard.sessionDays });
+
+  return shared;
+}
+
+// That connection's adapter for that role, through the process's registry.
+export async function resolveIntegration<R extends RegistryRole>(connectionId: string, role: R): Promise<RoleIntegrations[R]> {
+  return connectionRegistry().resolve(connectionId, role);
+}
