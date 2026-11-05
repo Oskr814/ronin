@@ -43,7 +43,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     await db.insertInto('identity_accounts').values({ user_id: ana, integration: 'github', external_id: 'ana', login: 'ana' }).execute();
   });
 
-  it('lee la fila de la conexión', async () => {
+  it("reads the connection's row", async () => {
     const store = dbConnectionStore(db);
 
     const row = await store.connection(conn);
@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     expect(await store.connection('999999')).toBeNull();
   });
 
-  it('da los repos de los proyectos de los workspaces que usan la conexión para ese rol', async () => {
+  it('returns the repos of the projects of the workspaces using the connection for that role', async () => {
     const other = (
       await db
         .insertInto('connections')
@@ -78,7 +78,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     expect(code).toEqual(['contoso/contoso', 'northwind/backoffice', 'northwind/shoppingcart']);
   });
 
-  it('encuentra a la persona por su login o por el id de su cuenta, si no está desactivada', async () => {
+  it('finds the person by login or account id, unless deactivated', async () => {
     const beto = (await db.insertInto('users').values({ name: 'Beto' }).returning('id').executeTakeFirstOrThrow()).id;
     await db.insertInto('identity_accounts').values({ user_id: beto, integration: 'github', external_id: '4242', login: 'beto' }).execute();
     const store = dbConnectionStore(db);
@@ -99,7 +99,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     expect(disabled).toBeNull();
   });
 
-  it('da el token de la sesión abierta en el tablero, y nada sin sesión', async () => {
+  it('returns the token of the open dashboard session, and nothing without one', async () => {
     const tokens = dashboardTokens(db, { secret: SECRET, sessionDays: 7 });
     const ana = { userId: '1', login: 'ana' };
 
@@ -119,7 +119,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     expect(after).toBeNull();
   });
 
-  it('una sesión vencida o un token sellado con otra clave no sirven', async () => {
+  it('an expired session or a token sealed with another key does not count', async () => {
     const tokens = dashboardTokens(db, { secret: SECRET, sessionDays: 7 });
     await db
       .insertInto('dashboard_sessions')

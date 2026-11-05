@@ -88,7 +88,7 @@ async function setup(rows: ConnectionRow[], opts: Partial<RegistryOptions> & { r
 const userCalls = (gh: RunningSimulator) => gh.sim.requests.filter((r) => r.path === '/user').length;
 
 describe('the connection registry', () => {
-  it('arma el rol de issues con el token de la variable, los repos y el actor de la fila', async () => {
+  it("builds the issues role with the variable's token, the repos and the row's actor", async () => {
     const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', login: 'ronin-bot', issues: { repos: [REPO], webhooks: false } } })]);
     s.gh.sim.createIssue(REPO, { title: 'El total no suma' });
 
@@ -101,7 +101,7 @@ describe('the connection registry', () => {
     expect(s.gh.sim.requests.every((r) => r.login === 'ronin-bot')).toBe(true);
   });
 
-  it('pregunta GET /user una vez por conexión y guarda cada rol', async () => {
+  it('asks GET /user once per connection and caches each role', async () => {
     const s = await setup([rowOf()]);
 
     const issues = await s.registry.resolve('1', 'issues');
@@ -114,7 +114,7 @@ describe('the connection registry', () => {
     expect(s.loads).toEqual(['1']);
   });
 
-  it('con config.userId no llama a GitHub para saber quién es', async () => {
+  it('with config.userId, does not call GitHub to learn who it is', async () => {
     const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', login: 'ronin-bot', userId: 77 } })]);
 
     const code = await s.registry.resolve('1', 'code');
@@ -123,7 +123,7 @@ describe('the connection registry', () => {
     expect(userCalls(s.gh)).toBe(0);
   });
 
-  it('sin el token en el entorno dice unauthorized y nombra la variable, y no se queda con el error', async () => {
+  it('without the token in the environment, is unauthorized naming the variable, and does not cache the error', async () => {
     const s = await setup([rowOf()]);
     const token = s.env.RONIN_GITHUB_TOKEN;
     delete s.env.RONIN_GITHUB_TOKEN;
@@ -136,7 +136,7 @@ describe('the connection registry', () => {
     expect(issues.connectionId).toBe('1');
   });
 
-  it('un token de otra cuenta que la de config.login dice unauthorized', async () => {
+  it('a token of an account other than config.login is unauthorized', async () => {
     const s = await setup([rowOf({ config: { tokenEnv: 'ANA_TOKEN', login: 'ronin-bot' } })]);
     s.env.ANA_TOKEN = s.tokens.get('ana');
 
@@ -145,7 +145,7 @@ describe('the connection registry', () => {
     expect(error.message).toContain('ana');
   });
 
-  it('abre una credencial cifrada con su clave, y sin la clave dice unauthorized', async () => {
+  it('opens an encrypted credential with its key, and without the key is unauthorized', async () => {
     const row = rowOf({ credential_sealed: seal('ghp_sellado', SECRET, CONNECTION_CREDENTIAL_PURPOSE), config: { login: 'ronin-sealed' } });
     const withKey = await setup([row], { credentialSecret: SECRET });
     withKey.gh.sim.addUser('ronin-sealed', { token: 'ghp_sellado' });
@@ -157,7 +157,7 @@ describe('the connection registry', () => {
     await expectIntegrationError(withoutKey.registry.resolve('1', 'code'), 'unauthorized');
   });
 
-  it('dice lo que no sabe armar todavía', async () => {
+  it('says what it cannot build yet', async () => {
     const s = await setup([
       rowOf({ id: '1', credential_kind: 'app' }),
       rowOf({ id: '2', integration: 'linear', roles: ['issues'] }),
@@ -177,7 +177,7 @@ describe('the connection registry', () => {
     await expectIntegrationError(s.registry.resolve('no-es-un-id', 'code'), 'not_found');
   });
 
-  it('sin repos en la config, los issues cubren los de los proyectos del workspace', async () => {
+  it("without repos in the config, issues cover the workspace projects' repos", async () => {
     const s = await setup([rowOf()], { repos: [REPO] });
     s.gh.sim.createIssue(REPO, { title: 'Falta el envío' });
 
@@ -186,7 +186,7 @@ describe('the connection registry', () => {
     expect((await issues.changedSince(null)).items.map((w) => w.title)).toEqual(['Falta el envío']);
   });
 
-  it('refleja los estados con el mapeo de la conexión', async () => {
+  it("reflects states with the connection's mapping", async () => {
     const states = { ready: { labels: ['ronin', 'listo'], state: 'open' } };
     const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { repos: [REPO], states } } })]);
     const item = s.gh.sim.createIssue(REPO, { title: 'Un pedido', labels: ['ronin'] });
@@ -197,7 +197,7 @@ describe('the connection registry', () => {
     expect(s.gh.sim.item(REPO, item.number).labels).toEqual(['ronin', 'listo']);
   });
 
-  it('una config de un rol que no se entiende dice invalid', async () => {
+  it('a role config it cannot parse is invalid', async () => {
     const s = await setup([
       rowOf({ id: '1', config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { states: { ready: { labels: 'ronin' } } } } }),
       rowOf({ id: '2', config: { tokenEnv: 'RONIN_GITHUB_TOKEN', code: { mergeMethod: 'fast-forward' } } }),
@@ -207,7 +207,7 @@ describe('the connection registry', () => {
     await expectIntegrationError(s.registry.resolve('2', 'code'), 'invalid');
   });
 
-  it('lleva las capacidades de código de la conexión', async () => {
+  it("carries the connection's code capabilities", async () => {
     const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', code: { nativeAutoMerge: false } } })]);
 
     const code = await s.registry.resolve('1', 'code');
@@ -216,7 +216,7 @@ describe('the connection registry', () => {
     expect(code.setAutoMerge).toBeUndefined();
   });
 
-  it('pasa el límite de la API con el token de la conexión, no con el de una persona', async () => {
+  it("reports the API limit with the connection's token, not a person's", async () => {
     const s = await setup([rowOf()]);
     const code = await s.registry.resolve('1', 'code');
     const ref = await openPull(s, code);
@@ -227,8 +227,8 @@ describe('the connection registry', () => {
     expect(new Set(s.readings.map((r) => r.token))).toEqual(new Set([s.tokens.get('ronin-bot')]));
   });
 
-  describe('mergear como una persona', () => {
-    it('va con el token de su sesión del tablero', async () => {
+  describe('merging as a person', () => {
+    it('uses the token of their dashboard session', async () => {
       const s = await setup([rowOf()]);
       const code = await s.registry.resolve('1', 'code');
       const ref = await openPull(s, code);
@@ -238,7 +238,7 @@ describe('the connection registry', () => {
       expect(s.gh.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('ana');
     });
 
-    it('sin sesión abierta dice unauthorized y pide entrar al tablero', async () => {
+    it('without an open session, is unauthorized and asks to sign in to the dashboard', async () => {
       const s = await setup([rowOf()]);
       s.people.set('beto', { userId: 'u-beto', login: 'beto' });
       const code = await s.registry.resolve('1', 'code');
@@ -250,7 +250,7 @@ describe('the connection registry', () => {
       expect(s.gh.sim.requests.filter((r) => r.method === 'PUT')).toEqual([]);
     });
 
-    it('sin cuenta enlazada dice unauthorized', async () => {
+    it('without a linked account, is unauthorized', async () => {
       const s = await setup([rowOf()]);
       const code = await s.registry.resolve('1', 'code');
       const ref = await openPull(s, code);
@@ -258,7 +258,7 @@ describe('the connection registry', () => {
       await expectIntegrationError(code.merge(ref, { id: '0', login: 'nadie' }), 'unauthorized');
     });
 
-    it('con el token del dev, el dev mergea con el de la conexión', async () => {
+    it("with the dev token, the dev merges with the connection's", async () => {
       const s = await setup([rowOf({ actor_profile: 'personal', config: { tokenEnv: 'DEV_TOKEN' } })]);
       s.env.DEV_TOKEN = s.tokens.get('beto');
       const code = await s.registry.resolve('1', 'code');

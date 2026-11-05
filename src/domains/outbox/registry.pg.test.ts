@@ -100,13 +100,13 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox through the connection registry'
 
   afterEach(async () => gh.stop());
 
-  it('el registro sirve de registry del despacho', () => {
+  it("the connection registry serves as the dispatcher's registry", () => {
     const asOutbox: IntegrationRegistry = registry;
 
     expect(asOutbox.resolve).toBeTypeOf('function');
   });
 
-  it('manda un comentario de issue y un estado de un PR con la credencial de la fila', async () => {
+  it("sends an issue comment and a PR status with the row's credential", async () => {
     const issue = gh.sim.createIssue(REPO, { title: 'El total no suma' });
     const issueRef: ExternalRef = { connectionId: conn, kind: 'work', id: `${REPO}#${issue.number}` };
     const sha = gh.sim.push(REPO, 'ronin/7/slice-1');
@@ -145,7 +145,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox through the connection registry'
     ]);
   });
 
-  it('sin el token de la conexión, la escritura se vuelve un bloqueo que dice qué falta', async () => {
+  it("without the connection's token, the write becomes a block that says what is missing", async () => {
     delete env.RONIN_GITHUB_TOKEN;
     const issue = gh.sim.createIssue(REPO, { title: 'El total no suma' });
 
