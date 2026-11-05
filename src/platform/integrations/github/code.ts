@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { ActorProfile, ChangeState } from '@platform/db/schema.js';
 import { actorOf, sameIdentity, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import type {
@@ -15,7 +14,23 @@ import type {
   Review,
 } from '../contract/code.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
-import { nextPageOf, type GithubClient } from './client.js';
+import type { GithubClient } from './client.js';
+import {
+  commentOnce,
+  commentRef,
+  decodeCursor,
+  encodeCursor,
+  FEED_START,
+  isFeedPosition,
+  markerOf,
+  parseKey,
+  readFeed,
+  repoOf,
+  viewerOf,
+  withMarker,
+  type FeedPosition,
+  type Repo,
+} from './shared.js';
 
 // The code role on GitHub (#501, S3 step 1, docs/INTEGRATIONS.md §4, §5, §10):
 // pull requests are changes, commit statuses and check runs are checks, and
@@ -133,27 +148,16 @@ interface RestPull {
   base: { ref: string };
 }
 
-interface RestIssue {
-  number: number;
-  updated_at: string;
-  pull_request?: unknown;
-}
-
 interface RestComment {
   id: number;
   body: string | null;
   html_url: string;
 }
 
-// What changedSince keeps between reads: the last `updated_at` it reached,
-// and a digest of each change it returned at that very second. GitHub's
-// timestamps are whole seconds and `since` includes that second, so the
-// next read starts there again and tells apart, by digest, what's already
-// been returned from what changed again within the same second.
-interface CursorState {
+// What changedSince keeps between reads: where the repo's issues list
+// stopped (shared.ts, FeedPosition).
+interface CursorState extends FeedPosition {
   v: 1;
-  at: string | null;
-  seen: Record<string, string>;
 }
 
 export class GithubCode implements CodeIntegration {
@@ -182,64 +186,30 @@ export class GithubCode implements CodeIntegration {
   // whoever GET /user says. An installation token can't ask that: an app's
   // connection passes its bot's identity to the constructor.
   static async connect(opts: Omit<GithubCodeOptions, 'identity'>): Promise<GithubCode> {
-    const { data } = await opts.client.rest<{ id: number; login: string }>('GET', '/user');
-
-    return new GithubCode({ ...opts, identity: { id: String(data.id), login: data.login } });
+    return new GithubCode({ ...opts, identity: await viewerOf(opts.client) });
   }
 
   // Through the issues list, which takes `since` (GitHub's pull request
   // lists don't), oldest change first; pull requests and issues share it,
   // and the issues only move the cursor forward.
   async changedSince(project: ProjectRef, cursor: Cursor | null): Promise<Page<ExternalChange>> {
-    const repo = repoOf(project);
-    const state = decodeCursor(cursor);
-    const query = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'asc', per_page: String(this.pageSize) });
-    if (state.at) query.set('since', state.at);
+    const repo = repoOf(project.repo);
+    const from = cursor === null ? FEED_START : decodeCursor(cursor, isCursorState);
 
-    const items: ExternalChange[] = [];
-    const seen: Record<string, string> = {};
-    let at = state.at;
-    let path: string | null = `/repos/${repo.fullName}/issues?${query}`;
-    let hasMore = false;
+    const { items, position, hasMore } = await readFeed(this.client, repo, from, {
+      pageSize: this.pageSize,
+      view: async (issue) => {
+        if (!issue.pull_request) return null;
 
-    while (path) {
-      const page: { data: RestIssue[]; headers: Headers } = await this.client.rest<RestIssue[]>('GET', path);
-      let onlyBoundary = true;
-
-      for (const issue of page.data) {
-        const updatedAt = issue.updated_at;
-        if (updatedAt !== state.at) onlyBoundary = false;
-        if (updatedAt !== at) {
-          at = updatedAt;
-          for (const key of Object.keys(seen)) delete seen[key];
-        }
-        if (!issue.pull_request) continue;
-
-        const change = await this.read(repo, issue.number).catch((e: unknown) => {
+        return this.read(repo, issue.number).catch((e: unknown) => {
           // Gone between the list and the read (a transferred repo): nothing to say.
           if (isIntegrationError(e, 'not_found')) return null;
           throw e;
         });
-        if (!change) continue;
+      },
+    });
 
-        const digest = digestOf(change);
-        seen[issue.number] = digest;
-        if (updatedAt === state.at && state.seen[issue.number] === digest) continue;
-
-        items.push(change);
-      }
-
-      const next = nextPageOf(page.headers.get('link'));
-      hasMore = next !== null;
-      // Another page only while this one was all of the boundary second:
-      // otherwise the next read starts again from `since`, and a list that
-      // shifted under a page walk can't skip anything.
-      path = hasMore && onlyBoundary && page.data.length > 0 ? next : null;
-    }
-
-    if (at === state.at) Object.assign(seen, { ...state.seen, ...seen });
-
-    return { items, next: encodeCursor({ v: 1, at, seen }), hasMore };
+    return { items, next: encodeCursor({ v: 1, ...position } satisfies CursorState), hasMore };
   }
 
   async getChange(ref: ExternalRef): Promise<ExternalChange> {
@@ -249,7 +219,7 @@ export class GithubCode implements CodeIntegration {
   }
 
   async openChange(input: OpenChange): Promise<ExternalRef> {
-    const repo = repoOf(input.project);
+    const repo = repoOf(input.project.repo);
     const existing = await this.openPullOf(repo, input.branch);
     if (existing) return this.refOf(repo, existing.number, existing.html_url);
 
@@ -292,10 +262,10 @@ export class GithubCode implements CodeIntegration {
 
   async comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef> {
     const { repo, number } = this.parseRef(ref);
-    const marker = markerOf(key);
     const base = `/repos/${repo.fullName}`;
 
     if (line) {
+      const marker = markerOf(key);
       const existing = (await this.client.paginate<RestComment>(`${base}/pulls/${number}/comments`)).find((c) => c.body?.includes(marker));
       if (existing) return this.commentRef(`${REVIEW_COMMENT}${existing.id}`, existing.html_url);
 
@@ -311,12 +281,7 @@ export class GithubCode implements CodeIntegration {
       return this.commentRef(`${REVIEW_COMMENT}${data.id}`, data.html_url);
     }
 
-    const existing = (await this.client.paginate<RestComment>(`${base}/issues/${number}/comments`)).find((c) => c.body?.includes(marker));
-    if (existing) return this.commentRef(String(existing.id), existing.html_url);
-
-    const { data } = await this.client.rest<RestComment>('POST', `${base}/issues/${number}/comments`, { body: withMarker(body, marker) });
-
-    return this.commentRef(String(data.id), data.html_url);
+    return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key));
   }
 
   async setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void> {
@@ -440,42 +405,15 @@ export class GithubCode implements CodeIntegration {
   }
 
   private commentRef(id: string, url: string): ExternalRef {
-    return { connectionId: this.connectionId, kind: 'comment', id, url };
+    return commentRef(this.connectionId, { id, url });
   }
 
   private parseRef(ref: ExternalRef): { repo: Repo; number: number } {
-    const match = /^([^/\s]+\/[^#\s]+)#(\d+)$/.exec(ref.id);
-    if (ref.connectionId !== this.connectionId || ref.kind !== 'change' || !match) {
-      throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un PR de la conexión ${this.connectionId}`);
-    }
+    const key = ref.connectionId === this.connectionId && ref.kind === 'change' ? parseKey(ref.id) : null;
+    if (!key) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un PR de la conexión ${this.connectionId}`);
 
-    return { repo: repoOf({ repo: match[1]! }), number: Number(match[2]) };
+    return key;
   }
-}
-
-interface Repo {
-  owner: string;
-  name: string;
-  fullName: string;
-}
-
-function repoOf(project: ProjectRef): Repo {
-  const [owner, name, ...rest] = project.repo.split('/');
-  if (!owner || !name || rest.length > 0) throw new IntegrationError('invalid', `GitHub: ${project.repo} no es owner/repo`);
-
-  return { owner, name, fullName: `${owner}/${name}` };
-}
-
-// The key, percent-encoded, so nothing in it (`-->`, a newline) can close
-// the HTML comment early or show up in the rendered body.
-export function markerOf(key: IdempotencyKey): string {
-  const safe = encodeURIComponent(key).replace(/[-!'()*~.]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
-
-  return `<!-- ronin:key=${safe} -->`;
-}
-
-function withMarker(body: string, marker: string): string {
-  return `${body}\n\n${marker}`;
 }
 
 function truncate(text: string, max: number): string {
@@ -529,23 +467,6 @@ function reviewOf(node: PullRequestNode['latestReviews']['nodes'][number]): Revi
   return [{ author, state, body: node.body, at: new Date(node.submittedAt) }];
 }
 
-function digestOf(change: ExternalChange): string {
-  return createHash('sha256').update(JSON.stringify(change)).digest('base64url').slice(0, 16);
-}
-
-function encodeCursor(state: CursorState): Cursor {
-  return Buffer.from(JSON.stringify(state)).toString('base64url');
-}
-
-function decodeCursor(cursor: Cursor | null): CursorState {
-  if (cursor === null) return { v: 1, at: null, seen: {} };
-
-  try {
-    const state = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as CursorState;
-    if (state.v !== 1 || (state.at !== null && typeof state.at !== 'string') || typeof state.seen !== 'object' || state.seen === null) throw new Error('forma');
-
-    return state;
-  } catch (error) {
-    throw new IntegrationError('invalid', 'GitHub: un cursor que no es de este adaptador', { cause: error });
-  }
+function isCursorState(state: unknown): state is CursorState {
+  return isFeedPosition(state) && (state as Partial<CursorState>).v === 1;
 }
