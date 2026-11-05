@@ -118,7 +118,7 @@ describeIssuesContract('GitHub simulado, con el token del dev', harness({ profil
 describe('GithubIssues', () => {
   const labelsOf = (s: Setup, ref: ExternalRef) => [...s.sim.item(REPO, numberOf(ref)).labels].sort();
 
-  it('no tiene subtareas, estados propios ni propuestas; los webhooks se configuran', async () => {
+  it('has no subtasks, custom states or proposals; webhooks are configurable', async () => {
     const on = await setup();
     const off = await setup({ webhooks: false });
 
@@ -126,7 +126,7 @@ describe('GithubIssues', () => {
     expect(off.issues.capabilities.webhooks).toBe(false);
   });
 
-  it('trae todos los issues del repo, con o sin ronin, y su asignado', async () => {
+  it('lists every issue of the repo, with or without ronin, and its assignee', async () => {
     const s = await setup();
     const plain = s.open('Sin label', { assignees: ['beto', 'ana'] });
     const labeled = s.open('Con label', { labels: ['ronin'] });
@@ -137,7 +137,7 @@ describe('GithubIssues', () => {
     expect(read.items[0]).toMatchObject({ stateName: 'open', assignee: s.beto, url: `https://github.com/${plain.id.replace('#', '/issues/')}` });
   });
 
-  it('deja afuera los PRs, pero igual avanzan el cursor', async () => {
+  it('leaves PRs out, but they still advance the cursor', async () => {
     const s = await setup();
     const issue = s.open('Un issue');
     s.sim.push(REPO, 'feature/a');
@@ -154,7 +154,7 @@ describe('GithubIssues', () => {
     expect(decodeURIComponent(s.sim.requests[before]!.path)).toContain(`since=${prAt}`);
   });
 
-  it('un PR no es un trabajo: dice not_found', async () => {
+  it('a PR is not a work: not_found', async () => {
     const s = await setup();
     s.sim.push(REPO, 'feature/a');
     const pr = s.sim.createPull(REPO, s.sim.user('ana'), { title: 'Un PR', head: 'feature/a', base: 'main' });
@@ -166,7 +166,7 @@ describe('GithubIssues', () => {
     expect(pr.comments).toEqual([]);
   });
 
-  it('con varios repos, cada uno sigue desde donde quedó', async () => {
+  it('with several repos, each one resumes where it left off', async () => {
     const s = await setup({ repos: [REPO, OTHER] });
     const a = s.open('En la tienda');
     const b = s.open('En contoso', { repo: OTHER });
@@ -181,7 +181,7 @@ describe('GithubIssues', () => {
     await expect(s.issues.changedSince(second.next)).resolves.toMatchObject({ items: [], hasMore: false });
   });
 
-  it('un issue de un repo que la conexión no cubre dice not_found sin llamar a GitHub', async () => {
+  it('an issue of a repo the connection does not cover is not_found without calling GitHub', async () => {
     const s = await setup();
     const elsewhere = s.open('Afuera', { repo: OTHER });
     const before = s.sim.requests.length;
@@ -192,7 +192,7 @@ describe('GithubIssues', () => {
     expect(s.sim.requests.length).toBe(before);
   });
 
-  it('el cursor no pierde ni repite lo que comparte el segundo del borde', async () => {
+  it('the cursor neither loses nor repeats what shares the edge second', async () => {
     const s = await setup({ pageSize: 2 });
     const a = s.open('A');
     const b = s.open('B');
@@ -209,13 +209,13 @@ describe('GithubIssues', () => {
     expect(third).toMatchObject({ items: [], hasMore: false });
   });
 
-  it('un cursor que no es suyo dice invalid', async () => {
+  it('a cursor that is not its own is invalid', async () => {
     const s = await setup();
 
     await expectIntegrationError(s.issues.changedSince('no-es-un-cursor'), 'invalid');
   });
 
-  describe('reflejar el estado con el mapeo por defecto', () => {
+  describe('reflectState with the default mapping', () => {
     // From an issue in progress and blocked, with a label of a person's.
     const cases: [WorkState, string[], string, string | null][] = [
       ['new', ['bug', 'ronin', 'ronin:blocked'], 'open', null],
@@ -238,7 +238,7 @@ describe('GithubIssues', () => {
       expect(DEFAULT_STATE_MAPPING[state].labels.every((l) => labels.includes(l))).toBe(true);
     });
 
-    it('pone los labels antes de cerrar', async () => {
+    it('sets the labels before closing', async () => {
       const s = await setup();
       const ref = s.open('Cerrar', { labels: ['ronin', 'ronin:in-progress'] });
       const writes = s.writes();
@@ -249,7 +249,7 @@ describe('GithubIssues', () => {
       expect(writes()).toEqual([`POST ${path}/labels`, `DELETE ${path}/labels/ronin%3Ain-progress`, `PATCH ${path}`]);
     });
 
-    it('reabre antes de poner los labels, si vuelve a un estado abierto', async () => {
+    it('reopens before setting the labels when going back to an open state', async () => {
       const s = await setup();
       const ref = s.open('Reabrir', { labels: ['ronin'] });
       await s.issues.reflectState(ref, 'done');
@@ -263,7 +263,7 @@ describe('GithubIssues', () => {
       expect(labelsOf(s, ref)).toEqual(['ronin', 'ronin:in-progress']);
     });
 
-    it('cerrado como hecho y descartado después, cambia el motivo', async () => {
+    it('closed as done and discarded later, changes the reason', async () => {
       const s = await setup();
       const ref = s.open('Cambiar de idea', { labels: ['ronin'] });
       await s.issues.reflectState(ref, 'done');
@@ -274,7 +274,7 @@ describe('GithubIssues', () => {
       expect(labelsOf(s, ref)).toEqual(['ronin']);
     });
 
-    it('si ya está así, solo lee', async () => {
+    it('when nothing changes, only reads', async () => {
       const s = await setup();
       const ref = s.open('Quieto', { labels: ['ronin', 'ronin:ready'] });
       const writes = s.writes();
@@ -287,7 +287,7 @@ describe('GithubIssues', () => {
       expect(writes()).toHaveLength(afterDone);
     });
 
-    it('si alguien sacó el label entre medio, sigue', async () => {
+    it('goes on when someone removed the label in between', async () => {
       const s = await setup();
       const ref = s.open('Carrera', { labels: ['ronin', 'ronin:ready'] });
       s.sim.failNext({ kind: 'status', status: 404, message: 'Label does not exist' }, { method: 'DELETE' });
@@ -298,7 +298,7 @@ describe('GithubIssues', () => {
     });
   });
 
-  it('con un mapeo propio, usa sus labels y no toca los de ronin', async () => {
+  it('with a custom mapping, uses its labels and leaves the ronin ones alone', async () => {
     const s = await setup({
       states: {
         new: { labels: ['triage'], state: 'open' },
@@ -320,8 +320,8 @@ describe('GithubIssues', () => {
     expect(await s.issues.get(ref)).toMatchObject({ status: 'closed', closedReason: 'completed' });
   });
 
-  describe('asignar', () => {
-    it('reemplaza a los asignados por la persona', async () => {
+  describe('assign', () => {
+    it('replaces the assignees with the person', async () => {
       const s = await setup();
       const ref = s.open('Asignar', { assignees: ['ana', 'beto'] });
 
@@ -330,7 +330,7 @@ describe('GithubIssues', () => {
       expect(s.sim.item(REPO, numberOf(ref)).assignees.map((u) => u.login)).toEqual(['beto']);
     });
 
-    it('si ya está así, no escribe', async () => {
+    it('when already assigned, does not write', async () => {
       const s = await setup();
       const ref = s.open('Quieto', { assignees: ['beto'] });
       const unassigned = s.open('Sin nadie');
@@ -342,7 +342,7 @@ describe('GithubIssues', () => {
       expect(writes()).toEqual([]);
     });
 
-    it('con null, lo deja sin asignar', async () => {
+    it('with null, leaves it unassigned', async () => {
       const s = await setup();
       const ref = s.open('Soltar', { assignees: ['ana', 'beto'] });
 
@@ -351,7 +351,7 @@ describe('GithubIssues', () => {
       expect(await s.issues.get(ref)).toMatchObject({ assignee: null });
     });
 
-    it('sin login dice invalid, sin escribir', async () => {
+    it('without a login is invalid, without writing', async () => {
       const s = await setup();
       const ref = s.open('Sin login');
       const writes = s.writes();
@@ -361,7 +361,7 @@ describe('GithubIssues', () => {
       expect(writes()).toEqual([]);
     });
 
-    it('a quien GitHub no puede asignar dice invalid', async () => {
+    it('someone GitHub cannot assign is invalid', async () => {
       const s = await setup();
       const ref = s.open('Nadie');
 
@@ -369,7 +369,7 @@ describe('GithubIssues', () => {
     });
   });
 
-  it('guarda la clave del comentario en un marcador oculto', async () => {
+  it('keeps the comment key in a hidden marker', async () => {
     const s = await setup();
     const ref = s.open('Comentar');
 
@@ -380,7 +380,7 @@ describe('GithubIssues', () => {
     expect(s.sim.item(REPO, numberOf(ref)).comments.map((c) => c.body)).toEqual([`Empiezo\n\n${markerOf('k-1')}`]);
   });
 
-  it('dice rate_limited con su resetAt también al leer lo que cambió', async () => {
+  it('returns rate_limited with its resetAt when reading changes too', async () => {
     const s = await setup();
     s.open('Uno');
     const resetAt = s.sim.rateLimitNext();
