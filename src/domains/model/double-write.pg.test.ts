@@ -162,6 +162,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     expect(await kinds()).toEqual(['tick:work.attempts', 'tick:work.runner', 'tick:work.runner']);
   });
 
+  it("keeps the attempts of a slice's PR on its change", async () => {
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.tasks(12, async () => [slices[0]!]);
+    await model.slicePr(12, 0, pr(40));
+
+    await model.changeAttempts(12, 40, 2);
+    await model.changeAttempts(12, 40, 2);
+    await model.changeAttempts(12, 41, 1);
+
+    expect((await db.selectFrom('changes').select('attempts').executeTakeFirstOrThrow()).attempts).toBe(2);
+    expect((await kinds()).filter((k) => k.endsWith('change.attempts'))).toEqual(['tick:change.attempts']);
+  });
+
   it('opens the block of ronin:blocked as the import does, and a person resolves it', async () => {
     const ana = (await db.insertInto('users').values({ name: 'Ana' }).returning('id').executeTakeFirstOrThrow()).id;
     await db.insertInto('identity_accounts').values({ user_id: ana, integration: 'github', external_id: '7', login: 'Ana' }).execute();

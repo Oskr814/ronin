@@ -286,6 +286,7 @@ export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     headRefOid: pull.headSha,
     baseRefName: pull.base,
     mergeable: pull.mergeable === null ? 'UNKNOWN' : pull.mergeable ? 'MERGEABLE' : 'CONFLICTING',
+    reviewDecision: sim.reviewDecision(item),
     autoMergeRequest: pull.autoMerge
       ? { enabledBy: actorNode(pull.autoMerge.enabledBy), mergeMethod: pull.autoMerge.mergeMethod, enabledAt: iso(pull.autoMerge.enabledAt) }
       : null,

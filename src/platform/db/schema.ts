@@ -447,6 +447,7 @@ export interface ChangesTable {
   head_sha: string | null;
   auto_merge: ColumnType<boolean, boolean | undefined, boolean>;
   draft: ColumnType<boolean, boolean | undefined, boolean>;
+  attempts: ColumnType<number, number | undefined, number>;
   created_at: Created;
   updated_at: Stamp;
 }

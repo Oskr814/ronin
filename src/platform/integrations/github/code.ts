@@ -22,6 +22,7 @@ import type {
   OpenChange,
   ProjectRef,
   Review,
+  ReviewDecision,
 } from '../contract/code.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { GithubClient } from './client.js';
@@ -85,10 +86,10 @@ const AUTHOR = `login ... on User { databaseId } ... on Bot { databaseId } ... o
 const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id number title body url state isDraft headRefName headRefOid baseRefName mergeable updatedAt
+      id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision updatedAt
       author { ${AUTHOR} }
       autoMergeRequest { enabledBy { ${AUTHOR} } }
-      latestReviews(first: 100) { nodes { author { ${AUTHOR} } state body submittedAt } }
+      latestReviews(first: 100) { nodes { author { ${AUTHOR} } state body submittedAt commit { oid } } }
       commits(last: 1) {
         nodes {
           commit {
@@ -136,10 +137,11 @@ interface PullRequestNode {
   headRefOid: string;
   baseRefName: string;
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
   updatedAt: string;
   author: ActorNode | null;
   autoMergeRequest: { enabledBy: ActorNode | null } | null;
-  latestReviews: { nodes: { author: ActorNode | null; state: string; body: string; submittedAt: string | null }[] };
+  latestReviews: { nodes: { author: ActorNode | null; state: string; body: string; submittedAt: string | null; commit: { oid: string } | null }[] };
   commits: { nodes: { commit: { oid: string; statusCheckRollup: { contexts: { nodes: RollupContext[] } } | null } }[] };
 }
 
@@ -416,6 +418,7 @@ export class GithubCode implements CodeIntegration {
       // The rollup of the last commit; if the head moved since, it isn't the head's.
       checks: commit && commit.oid === node.headRefOid ? (commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf) : [],
       reviews: node.latestReviews.nodes.flatMap(reviewOf),
+      reviewDecision: decisionOf(node.reviewDecision),
       mergeable: node.state !== 'OPEN' || node.mergeable === 'UNKNOWN' ? null : node.mergeable === 'MERGEABLE',
       autoMerge: node.autoMergeRequest !== null,
       author: identityOf(node.author),
@@ -488,7 +491,15 @@ function reviewOf(node: PullRequestNode['latestReviews']['nodes'][number]): Revi
   const author = identityOf(node.author);
   if (!state || !author || !node.submittedAt) return [];
 
-  return [{ author, state, body: node.body, at: new Date(node.submittedAt) }];
+  return [{ author, state, body: node.body, at: new Date(node.submittedAt), commitSha: node.commit?.oid ?? '' }];
+}
+
+function decisionOf(decision: PullRequestNode['reviewDecision']): ReviewDecision | null {
+  if (decision === 'APPROVED') return 'approved';
+  if (decision === 'CHANGES_REQUESTED') return 'changes_requested';
+  if (decision === 'REVIEW_REQUIRED') return 'review_required';
+
+  return null;
 }
 
 function isCursorState(state: unknown): state is CursorState {

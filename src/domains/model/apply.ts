@@ -175,13 +175,14 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       head_sha: change.headSha,
       auto_merge: change.autoMerge,
       draft: change.draft,
+      attempts: change.attempts,
     };
 
     const existing = changeByKey.get(change.key);
     const row = existing
       ? await trx
           .selectFrom('changes')
-          .select(['id', 'work_id', 'branch', 'state', 'head_sha', 'auto_merge', 'draft'])
+          .select(['id', 'work_id', 'branch', 'state', 'head_sha', 'auto_merge', 'draft', 'attempts'])
           .where('id', '=', existing)
           .executeTakeFirst()
       : undefined;

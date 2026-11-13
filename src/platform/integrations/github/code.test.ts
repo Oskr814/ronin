@@ -102,6 +102,8 @@ function harness(opts: SetupOptions = {}): () => Promise<CodeHarness> {
       world: {
         push: async (branch) => sim.push(REPO, branch),
         approve: async (ref, by) => void sim.approve(REPO, numberOf(ref), by.login!),
+        requestChanges: async (ref, by) => void sim.requestChanges(REPO, numberOf(ref), by.login!),
+        requireApprovals: async (base, count) => sim.protect(REPO, base, { requiredApprovals: count }),
         commentCount: async (ref) => {
           const pull = sim.pull(REPO, numberOf(ref));
 

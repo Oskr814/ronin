@@ -98,6 +98,7 @@ export interface MappedChange {
   headSha: string | null;
   autoMerge: boolean;
   draft: boolean;
+  attempts: number;
   workNumber: number | null;
   blocks: MappedBlock[];
   createdAt: string;
@@ -295,6 +296,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       headSha: pr.headRefOid,
       autoMerge: pr.labels.includes(LABEL_AUTO_MERGE),
       draft: pr.isDraft,
+      attempts: attemptsOf(pr.labels),
       workNumber,
       blocks: pr.state === 'OPEN' && pr.labels.includes(LABEL_STATES.blocked) ? [labeledBlock(ctx.blocks[String(pr.number)])] : [],
       createdAt: pr.createdAt,

@@ -26,6 +26,7 @@ import * as m0024 from './0024_quotas.js';
 import * as m0025 from './0025_drop_api_budgets.js';
 import * as m0026 from './0026_external_ref_kinds.js';
 import * as m0027 from './0027_change_draft.js';
+import * as m0028 from './0028_change_attempts.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -59,4 +60,5 @@ export const migrations: Record<string, Migration> = {
   '0025_drop_api_budgets': m0025,
   '0026_external_ref_kinds': m0026,
   '0027_change_draft': m0027,
+  '0028_change_attempts': m0028,
 };
