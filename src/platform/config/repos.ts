@@ -6,8 +6,10 @@ import { log } from '../logger.js';
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
 export const MAX_REPO_CONCURRENCY = 10;
 
-// The steps of the own model a repo has on (#501, §8): import, write.
+// The steps of the own model a repo has on (#501, §8): import, write, and
+// decide, which is false or "shadow" (true comes with the planner acting).
 const MODEL_FLAGS = ['import', 'write'];
+const DECIDE_VALUES: unknown[] = [undefined, false, 'shadow'];
 
 export async function loadRepos(): Promise<RepoEntry[]> {
   let raw: string;
@@ -118,9 +120,15 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     (typeof model !== 'object' ||
       model === null ||
       Array.isArray(model) ||
-      Object.entries(model).some(([k, v]) => !MODEL_FLAGS.includes(k) || (v !== undefined && typeof v !== 'boolean')))
+      Object.entries(model).some(([k, v]) =>
+        k === 'decide' ? !DECIDE_VALUES.includes(v) : !MODEL_FLAGS.includes(k) || (v !== undefined && typeof v !== 'boolean'),
+      ))
   ) {
-    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false, "write": true | false }`);
+    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false, "write": true | false, "decide": false | "shadow" }`);
+  }
+  // The planner decides with what the double write keeps up to date.
+  if ((model as { decide?: unknown } | undefined)?.decide && (model as { write?: unknown }).write !== true) {
+    throw new Error(`${config.reposConfigPath}[${index}].model.decide pide "write": true: el planificador decide con lo que anota la doble escritura`);
   }
 
   return {

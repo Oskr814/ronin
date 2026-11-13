@@ -9,3 +9,7 @@ export const importOn = (entry: RepoEntry) => entry.model?.import === true;
 // write): `"model": { "write": true }`. It still writes the labels and the
 // checklist as before; the import keeps comparing.
 export const writeOn = (entry: RepoEntry) => entry.model?.write === true;
+
+// Whether the planner decides next to the tick, without acting, and
+// compares (#501, §8 step 2, its second half): `"model": { "decide": "shadow" }`.
+export const shadowOn = (entry: RepoEntry) => writeOn(entry) && entry.model?.decide === 'shadow';

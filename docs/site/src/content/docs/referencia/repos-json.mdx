@@ -42,7 +42,7 @@ import { Aside } from '@astrojs/starlight/components';
 | `linear` | `apiKeyEnv`: el nombre de la variable de `.env` con la key de Linear del workspace. `explorationProject`: app → proyecto donde van los issues de su exploración. Ver [Linear](/ronin/operar/linear/). |
 | `portal` | El repo en el [portal de pedidos](/ronin/operar/portal/): `name` (como lo ve la gente), `apps` (las claves son las de `ronin.app.json`, con `name` y `description`) y `notifyTo` (correos de respaldo del equipo). |
 | `deploy` | Que se pueda [desplegar](/ronin/guias/desplegar/) desde el tablero: `prerelease`, `selective` y `auto` (los pedidos del portal se despliegan solos, con el patrón de su tag: `{ "tag": "v{major}.{minor}.{patch+1}" }`). |
-| `model` | El [modelo propio de ronin](https://github.com/Oskr814/ronin/blob/main/docs/INTEGRATIONS.md) ([#501](https://github.com/Oskr814/ronin/issues/501)): `{ "import": true }` prende la importación desde los labels y su comparación con GitHub, una vez por hora; `"write": true` hace que el tick también escriba el modelo a medida que decide. Ninguna de las dos cambia lo que ronin hace en GitHub. Ver [El modelo propio](#el-modelo-propio). Se escribe a mano en el archivo. |
+| `model` | El [modelo propio de ronin](https://github.com/Oskr814/ronin/blob/main/docs/INTEGRATIONS.md) ([#501](https://github.com/Oskr814/ronin/issues/501)): `{ "import": true }` prende la importación desde los labels y su comparación con GitHub, una vez por hora; `"write": true` hace que el tick también escriba el modelo a medida que decide; `"decide": "shadow"` (con `write`) hace que el planificador nuevo decida al lado del tick, sin actuar, y anote en qué difieren. Ninguna cambia lo que ronin hace en GitHub. Ver [El modelo propio](#el-modelo-propio). Se escribe a mano en el archivo. |
 
 <Aside type="note">
 Agregar o quitar un repo, y cambiar sus rutas, se hace en el archivo. Después de agregar uno, corré `pnpm init-labels` y, con el servidor, `pnpm init-webhooks <url>`.
@@ -83,4 +83,16 @@ El segundo paso es la **doble escritura**: con `"write": true`, cada vez que el 
 ```
 
 Algo que el modelo no dejaría hacer (por ejemplo, pasar a hecho un issue que nunca arrancó) no se escribe: queda anotado como `model.mismatch` en los eventos, para mirarlo.
+
+El tercer paso es que ronin **decida con el modelo**. Antes de darle el control, el planificador nuevo decide **en sombra**: con `"decide": "shadow"`, en cada pasada por un issue en curso lee el modelo y el estado de sus PRs y decide qué haría (arrancar una slice, esperar la review, correr `fix-e2e`, bloquear), sin hacerlo. ronin sigue actuando como siempre. Si lo que hizo difiere de lo que el planificador habría hecho, queda anotado como `planner.diff` en los eventos, con las dos decisiones y lo que el planificador leyó. No se comparan las pasadas que atendieron menciones o comandos en un PR, ni las que cortó un error. Pide `"write": true`, porque el planificador decide con lo que anota la doble escritura.
+
+```json
+{ "productRepo": "acme/tienda", "productRepoPath": "/srv/repos/tienda", "model": { "import": true, "write": true, "decide": "shadow" } }
+```
+
+Las diferencias se leen en la base:
+
+```sql
+select at, payload->'expected' as tick, payload->'found' as planificador from events where kind = 'planner.diff' order by at desc;
+```
 
