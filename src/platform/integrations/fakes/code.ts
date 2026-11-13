@@ -13,6 +13,7 @@ import type {
   OpenChange,
   ProjectRef,
   Review,
+  ReviewDecision,
 } from '../contract/code.js';
 import { IntegrationError } from '../contract/errors.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
@@ -73,6 +74,8 @@ export class FakeCode implements CodeIntegration {
   private nextSha = 1;
   // Until when the API's limit is out (world.rateLimitNext).
   /** @internal */ limitedUntil: Date | null = null;
+  // repo → base → approvals its rules require (world.requireApprovals).
+  /** @internal */ readonly requiredApprovals = new Map<string, Map<string, number>>();
 
   constructor(opts: FakeCodeOptions = {}) {
     this.connectionId = opts.connectionId ?? 'conn-code';
@@ -247,6 +250,18 @@ export class FakeCode implements CodeIntegration {
     return `https://code.example.com/${change.repo}/pull/${change.number}`;
   }
 
+  // Each person's latest approval or request for changes, under the
+  // base's rules; null without a rule.
+  private reviewDecision(change: StoredChange): ReviewDecision | null {
+    const required = this.requiredApprovals.get(change.repo)?.get(change.base) ?? 0;
+    if (required === 0) return null;
+
+    const standing = [...latestReviews(change.reviews.filter((r) => r.state !== 'commented')).values()].map((r) => r.state);
+    if (standing.includes('changes_requested')) return 'changes_requested';
+
+    return standing.filter((state) => state === 'approved').length >= required ? 'approved' : 'review_required';
+  }
+
   private view(change: StoredChange): ExternalChange {
     const headSha = this.headOf(change.repo, change.branch)!;
 
@@ -262,7 +277,8 @@ export class FakeCode implements CodeIntegration {
       state: change.state,
       draft: change.draft,
       checks: [...(this.checks.get(headSha)?.values() ?? [])].map((c) => ({ ...c })),
-      reviews: change.reviews.map((r) => ({ ...r })),
+      reviews: [...latestReviews(change.reviews).values()].map((r) => ({ ...r })),
+      reviewDecision: this.reviewDecision(change),
       mergeable: change.state === 'open' ? change.mergeable : null,
       autoMerge: change.autoMergeBy !== null,
       author: change.author,
@@ -367,8 +383,24 @@ export class FakeCodeWorld {
     return resetAt;
   }
 
+  // The base's rules ask for this many approvals; 0 takes the rule away.
+  requireApprovals(project: ProjectRef, base: string, count: number): void {
+    const repo = this.fake.requiredApprovals.get(project.repo) ?? new Map<string, number>();
+    repo.set(base, count);
+    this.fake.requiredApprovals.set(project.repo, repo);
+  }
+
   private review(ref: ExternalRef, by: IdentityRef, state: Review['state'], body: string): void {
     const change = this.fake.find(ref);
-    this.fake.touch(change, () => change.reviews.push({ author: by, state, body, at: this.fake.clock.now() }));
+    const commitSha = this.fake.headOf(change.repo, change.branch)!;
+    this.fake.touch(change, () => change.reviews.push({ author: by, state, body, at: this.fake.clock.now(), commitSha }));
   }
+}
+
+// The latest review of each person, by their id.
+function latestReviews(reviews: Review[]): Map<string, Review> {
+  const latest = new Map<string, Review>();
+  for (const review of reviews) latest.set(review.author.id, review);
+
+  return latest;
 }

@@ -12,6 +12,10 @@ export interface CodeWorld {
   push(branch: string): Promise<string>;
   // A person approves the change.
   approve(ref: ExternalRef, by: IdentityRef): Promise<void>;
+  // A person asks for changes.
+  requestChanges(ref: ExternalRef, by: IdentityRef): Promise<void>;
+  // The base's rules ask for this many approvals; 0, no rule about reviews.
+  requireApprovals(base: string, count: number): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
   // How many changes the branch has, whatever their state.
   changeCount(branch: string): Promise<number>;
@@ -219,6 +223,27 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
       await expectIntegrationError(code.merge(ref, h.person, { expectedHeadSha: sha }), 'conflict');
 
       expect((await code.getChange(ref)).state).toBe('open');
+    });
+
+    it('says what the reviews decide under the base rules, and the commit each review was left on', async () => {
+      const { ref, sha, branch } = await open();
+      await h.world.requireApprovals(h.base, 0);
+      const unruled = (await code.getChange(ref)).reviewDecision;
+      await h.world.requireApprovals(h.base, 1);
+      const required = (await code.getChange(ref)).reviewDecision;
+      await h.world.approve(ref, h.person);
+      const approved = (await code.getChange(ref)).reviewDecision;
+      const pushed = await h.world.push(branch);
+
+      await h.world.requestChanges(ref, h.person);
+
+      const change = await code.getChange(ref);
+      expect([unruled, required, approved]).toEqual([null, 'review_required', 'approved']);
+      expect(change.reviewDecision).toBe('changes_requested');
+      expect(change.reviews).toEqual([
+        expect.objectContaining({ author: expect.objectContaining({ login: h.person.login }), state: 'changes_requested', commitSha: pushed }),
+      ]);
+      expect(pushed).not.toBe(sha);
     });
 
     it('dice rate_limited con cuándo se reinicia, y se reintenta', async () => {

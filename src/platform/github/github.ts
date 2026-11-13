@@ -221,16 +221,18 @@ export async function incrementAttemptCount(prNumber: number): Promise<number> {
   return next;
 }
 
-// One back: an attempt that didn't get to run (claude out of quota) doesn't count.
-export async function decrementAttemptCount(prNumber: number): Promise<void> {
+// One back: an attempt that didn't get to run (claude out of quota) doesn't
+// count. Returns the attempts left.
+export async function decrementAttemptCount(prNumber: number): Promise<number> {
   const current = await getAttemptCount(prNumber);
-  if (current === 0) return;
+  if (current === 0) return 0;
   const args = ['issue', 'edit', String(prNumber), '--remove-label', `ronin:attempts-${current}`];
   if (current > 1) {
     await ensureLabel(`ronin:attempts-${current - 1}`);
     args.push('--add-label', `ronin:attempts-${current - 1}`);
   }
   await gh(args);
+  return current - 1;
 }
 
 export interface TrackingIssue {

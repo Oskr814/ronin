@@ -28,7 +28,14 @@ export interface Review {
   state: 'approved' | 'changes_requested' | 'commented';
   body: string;
   at: Date;
+  // The commit it was left on: a request for changes on an older one was
+  // already answered by a push, and waits for the person to look again.
+  commitSha: string;
 }
+
+// What the integration decides from the reviews under the base's rules.
+// null when the base has no rule about reviews.
+export type ReviewDecision = 'approved' | 'changes_requested' | 'review_required';
 
 export interface ExternalChange {
   ref: ExternalRef;
@@ -44,7 +51,9 @@ export interface ExternalChange {
   draft: boolean;
   // Those of the head commit: a push starts them over.
   checks: Check[];
+  // The latest of each person.
   reviews: Review[];
+  reviewDecision: ReviewDecision | null;
   // null while the integration is still working it out.
   mergeable: boolean | null;
   autoMerge: boolean;

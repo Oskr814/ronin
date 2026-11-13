@@ -25,8 +25,9 @@ import { BLOCK_LABELED, refKey } from './keys.js';
 // - A slice's open PR: its change (created if the model doesn't have it,
 //   with its draft and head, which the code integration says, §6) and the
 //   task in review; merged, both merged.
-// - The attempts, the runner that holds it, and the block of ronin:blocked
-//   (reason `labeled`, as the import writes it) and its unblocking.
+// - The attempts (the issue's and each PR's), the runner that holds it, and
+//   the block of ronin:blocked (reason `labeled`, as the import writes it)
+//   and its unblocking.
 //
 // It never fails the tick: an error is logged and the import catches up.
 // A move the state machine doesn't allow is written as a model.mismatch
@@ -158,6 +159,24 @@ export class DoubleWrite {
         .executeTakeFirst();
       if (updated.numUpdatedRows > 0n)
         await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.attempts', payload: { attempts: count } });
+    });
+  }
+
+  // The attempts of a slice's PR (its ronin:attempts-N): fix-review,
+  // fix-e2e and the wait for its base count there.
+  async changeAttempts(issue: number, prNumber: number, count: number): Promise<void> {
+    await this.on(issue, `intentos del PR #${prNumber}`, async (trx) => {
+      const changeId = await this.changeId(trx, prNumber);
+      if (!changeId) return;
+
+      const updated = await trx
+        .updateTable('changes')
+        .set({ attempts: count, updated_at: new Date().toISOString() })
+        .where('id', '=', changeId)
+        .where('attempts', '!=', count)
+        .executeTakeFirst();
+      if (updated.numUpdatedRows > 0n)
+        await recordEvent(trx, this.ctx, { entity: { type: 'change', id: changeId }, kind: 'change.attempts', payload: { attempts: count } });
     });
   }
 

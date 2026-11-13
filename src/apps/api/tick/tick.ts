@@ -145,6 +145,20 @@ async function setState(issueNumber: number, state: SpecStatus): Promise<void> {
   await model.state(issueNumber, state);
 }
 
+// One more attempt on a slice's PR (its ronin:attempts-N), and the same in
+// the model; returns the attempts.
+async function countAttempt(issueNumber: number, prNumber: number): Promise<number> {
+  const attempts = await incrementAttemptCount(prNumber);
+  await doubleWrite().changeAttempts(issueNumber, prNumber, attempts);
+  return attempts;
+}
+
+// One attempt back: it didn't get to run (claude out of quota).
+async function uncountAttempt(issueNumber: number, prNumber: number): Promise<void> {
+  const attempts = await decrementAttemptCount(prNumber);
+  await doubleWrite().changeAttempts(issueNumber, prNumber, attempts);
+}
+
 // Claims the issue for this runner, and says so in the model.
 async function claim(issueNumber: number): Promise<boolean> {
   const claimed = await tryClaim(issueNumber);
@@ -379,7 +393,7 @@ async function blockOnAttemptLimit(
   pr: PullRequestStatus,
   limit: number,
   reason: string,
-  countFn: (prNumber: number) => Promise<number> = incrementAttemptCount,
+  countFn: (prNumber: number) => Promise<number> = (prNumber) => countAttempt(issue.number, prNumber),
 ): Promise<boolean> {
   const attempts = await countFn(pr.number);
   if (attempts <= limit) return false;
@@ -422,7 +436,7 @@ async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus)
       : { blocked: false };
   }
 
-  const attempts = await incrementAttemptCount(pr.number);
+  const attempts = await countAttempt(issue.number, pr.number);
   const seen = await recordFailureSignature(pr.number, signature.hash);
   log.info(`PR #${pr.number}: falla ${signature.hash} vista ${seen} ${seen === 1 ? 'vez' : 'veces'}, intento ${attempts} — ${signature.sample}`);
   let reason: string | undefined;
@@ -673,7 +687,7 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     } catch (error) {
       // Cut by the quota, the attempt counted above doesn't count (#508).
       if (isQuotaWait(error)) {
-        await decrementAttemptCount(pr.number).catch((e) =>
+        await uncountAttempt(issue.number, pr.number).catch((e) =>
           log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
         );
       }
@@ -747,7 +761,7 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
       // Out of quota, fix-e2e didn't get to try: this attempt doesn't count
       // towards blocking on the same failure.
       if (isQuotaWait(error)) {
-        await decrementAttemptCount(pr.number).catch((e) =>
+        await uncountAttempt(issue.number, pr.number).catch((e) =>
           log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
         );
         if (failing.counted) await forgetFailureSignature(pr.number, failing.counted);

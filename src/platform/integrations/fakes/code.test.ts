@@ -25,6 +25,8 @@ function harness(opts: FakeCodeOptions = {}): () => Promise<CodeHarness> {
       world: {
         push: async (branch) => fake.world.push(project, branch),
         approve: async (ref, by) => fake.world.approve(ref, by),
+        requestChanges: async (ref, by) => fake.world.requestChanges(ref, by, 'Falta el test'),
+        requireApprovals: async (base, count) => fake.world.requireApprovals(project, base, count),
         commentCount: async (ref) => fake.world.comments(ref).length,
         changeCount: async (branch) => fake.world.changesOf(project, branch).length,
         rateLimitNext: async () => fake.world.rateLimitNext(),

@@ -623,6 +623,27 @@ export class GithubSimulator {
     this.settleAutoMerge(fullName);
   }
 
+  // GitHub's reviewDecision: what the reviews say under the base's rules,
+  // from each person's latest approval or request for changes. null when
+  // the base doesn't require reviews.
+  reviewDecision(item: SimItem & { pull: SimPull }): 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null {
+    const rules = this.repo(item.repo).protection.get(item.pull.base);
+    if (!rules || rules.requiredApprovals === 0) return null;
+
+    const states = [...this.standingReviews(item.pull).values()];
+    if (states.includes('CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
+
+    return states.filter((s) => s === 'APPROVED').length >= rules.requiredApprovals ? 'APPROVED' : 'REVIEW_REQUIRED';
+  }
+
+  // Each person's latest review that isn't just a comment.
+  private standingReviews(pull: SimPull): Map<string, SimReviewState> {
+    const latest = new Map<string, SimReviewState>();
+    for (const r of pull.reviews) if (r.state !== 'COMMENTED') latest.set(r.user.login, r.state);
+
+    return latest;
+  }
+
   // Why it can't be merged now, in GitHub's words; null when it can.
   mergeBlocker(item: SimItem & { pull: SimPull }): string | null {
     const { pull } = item;
@@ -634,10 +655,7 @@ export class GithubSimulator {
     if (pull.mergeable === false) return 'Pull Request is not mergeable';
     if (!rules) return null;
 
-    const latest = new Map<string, SimReviewState>();
-    for (const r of pull.reviews) if (r.state !== 'COMMENTED') latest.set(r.user.login, r.state);
-
-    const states = [...latest.values()];
+    const states = [...this.standingReviews(pull).values()];
     if (states.includes('CHANGES_REQUESTED')) return 'Changes requested by a reviewer with write access.';
 
     const approvals = states.filter((s) => s === 'APPROVED').length;
