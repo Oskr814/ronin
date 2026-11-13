@@ -12,7 +12,7 @@ import { forgetGithubMemo, ghWrites, inGithubMemo, memoized, remember } from './
 import { parseRepo } from './rest.js';
 import { apiRequestOf, callGithubApi, GithubApiError } from './gh-api.js';
 import { noteGhRateLimit, PRIMARY_RATE_LIMIT_RE } from './rate-limit.js';
-import { recordActionsExhausted } from '../quotas/quotas.js';
+import { recordActionsExhausted } from '../integrations/github/quota.js';
 
 const execFileAsync = promisify(execFile);
 

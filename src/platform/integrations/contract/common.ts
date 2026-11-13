@@ -55,6 +55,16 @@ export function actorOf(profile: ActorProfile, identity: IdentityRef | null = nu
   return { profile, distinctActor: profile !== 'personal', identity };
 }
 
+// A connection's quota, as its integration works it out (#508): an agent's
+// subscription, a code host's API calls. The registry keeps it
+// (platform/quotas/quotas.ts) without knowing whose it is.
+export interface QuotaView {
+  exhausted: boolean;
+  // How much of the window is used, 0 to 1, when the integration says.
+  used: number | null;
+  resetAt: Date | null;
+}
+
 // What every connection of every role exposes.
 export interface Connection<Caps> {
   readonly connectionId: string;

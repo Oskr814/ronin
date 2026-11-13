@@ -6,7 +6,7 @@ import { githubFetch } from '@platform/github/rest.js';
 import { OUT_OF_MINUTES } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { getCiHosting, setCiHosting, type CiHostingState } from '@platform/state/local-state.js';
-import { recordActionsExhausted } from '@platform/quotas/quotas.js';
+import { recordActionsExhausted } from '@platform/integrations/github/quota.js';
 import { ciTurnsDir } from './turns.js';
 
 // When a repo's Actions minutes run out (#474), GitHub fails its CI jobs

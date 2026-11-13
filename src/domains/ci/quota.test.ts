@@ -18,7 +18,8 @@ vi.mock('@platform/github/rest.js', () => ({
 }));
 const { followCiQuota } = await import('./quota.js');
 const { getCiHosting } = await import('@platform/state/local-state.js');
-const { actionsQuotaKey, quotaFor } = await import('@platform/quotas/quotas.js');
+const { quotaFor } = await import('@platform/quotas/quotas.js');
+const { actionsQuotaKey } = await import('@platform/integrations/github/quota.js');
 
 const REPO = 'acme/app';
 const inRepo = <T>(fn: () => Promise<T>) => withActiveRepo({ productRepo: REPO, productRepoPath: '/nope' }, fn);

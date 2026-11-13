@@ -23,6 +23,7 @@ vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
 const { readSettingsLog } = await import('./settings.js');
 const { accountsView, removeAccountToken, setAccountPlan, setAccountToken } = await import('./claude-accounts.js');
 const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
+const { recordClaudeQuota } = await import('@platform/integrations/claude/quota.js');
 
 const ENTRIES = [
   { productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' },
@@ -66,17 +67,18 @@ describe('accountsView', () => {
 
   // #508: with its state in the quota registry.
   it("gives each account's quota: out until the window that ran out resets", async () => {
+    process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-cuentas-logs-'));
     const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
-    usage.list = [
-      {
-        account: 'northwind',
-        claudeConfigDir: '/home/x/.claude-northwind',
-        measuredAt: new Date().toISOString(),
-        limitHitAt: new Date().toISOString(),
-        limitResetAt: resetsAt,
-        limitWindow: 'seven_day',
-      },
-    ];
+    const northwind = {
+      account: 'northwind',
+      claudeConfigDir: '/home/x/.claude-northwind',
+      measuredAt: new Date().toISOString(),
+      limitHitAt: new Date().toISOString(),
+      limitResetAt: resetsAt,
+      limitWindow: 'seven_day' as const,
+    };
+    usage.list = [northwind];
+    await recordClaudeQuota(northwind);
 
     const { cuentas } = await accountsView(ENTRIES);
 

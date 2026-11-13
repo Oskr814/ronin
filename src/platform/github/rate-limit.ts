@@ -1,5 +1,6 @@
 import { config } from '../config/config.js';
-import { githubApiQuotaKey, recordQuota } from '../quotas/quotas.js';
+import { recordQuota } from '../quotas/quotas.js';
+import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, type RateLimitReading } from './rate-limit-headers.js';
 
 export { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type RateLimitReading } from './rate-limit-headers.js';

@@ -1,5 +1,5 @@
-import type { Actor } from '../contract/common.js';
-import type { AgentCapabilities, AgentIntegration, AgentResult, AgentTask, AgentWorkspace, QuotaView } from '../contract/agent.js';
+import type { Actor, QuotaView } from '../contract/common.js';
+import type { AgentCapabilities, AgentIntegration, AgentResult, AgentTask, AgentWorkspace } from '../contract/agent.js';
 import { IntegrationError } from '../contract/errors.js';
 import { Failures, FakeClock, fakeActor, type FakeOptions } from './common.js';
 

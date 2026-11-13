@@ -2,10 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setDb, type Db } from '../db/db.js';
 import { TEST_DATABASE_URL, testDb } from '../db/testing.js';
 import { recordRateLimit, recordUsageLimitHit } from '../claude/claude-usage.js';
-import { actionsQuotaKey, claudeQuotaKey, githubApiQuotaKey, listQuotas, noticeOnce, quotaFor, recordActionsExhausted, recordQuota } from './quotas.js';
+import { claudeQuotaKey } from '../integrations/claude/quota.js';
+import { actionsQuotaKey, githubApiQuotaKey, recordActionsExhausted } from '../integrations/github/quota.js';
+import { listQuotas, noticeOnce, quotaFor, recordQuota } from './quotas.js';
 
-// The quota registry in Postgres (#508): Claude's from claude_usage, the
-// rest from quotas.
+// The quota registry in Postgres (#508), in the table quotas.
 describe.skipIf(!TEST_DATABASE_URL)('the quota registry', () => {
   let db: Db;
   let drop: () => Promise<void>;
@@ -55,8 +56,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the quota registry', () => {
     const quotas = await listQuotas(new Date('2026-10-26T00:00:00Z'));
 
     expect(quotas.map((q) => [q.resource, q.state, q.remaining ?? q.resetAt])).toEqual([
-      ['github-api:ronin', 'available', 4999],
       ['actions:acme/app', 'exhausted', '2026-11-01T00:00:00.000Z'],
+      ['github-api:ronin', 'available', 4999],
     ]);
     expect(await quotaFor(actionsQuotaKey('acme/app'), new Date('2026-11-02T00:00:00Z'))).toMatchObject({ state: 'available' });
   });

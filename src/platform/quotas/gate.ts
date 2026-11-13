@@ -5,7 +5,9 @@ import { accountName, UNKNOWN_LIMIT_RETRY_MS } from '../claude/claude-usage.js';
 import { ClaudeUsageLimitError } from '../claude/claude-runner.js';
 import { log } from '../logger.js';
 import { setReviewStatus } from '../github/github.js';
-import { claudeQuotaKey, githubApiQuotaKey, noticeOnce, quotaFor, type Quota } from './quotas.js';
+import { claudeQuotaKey, type ClaudeQuota } from '../integrations/claude/quota.js';
+import { githubApiQuotaKey } from '../integrations/github/quota.js';
+import { noticeOnce, quotaFor, type Quota } from './quotas.js';
 
 // The quota gate (#508): what everything that launches an agent asks first.
 // An exhausted quota means the work doesn't start, costs no attempt, and
@@ -31,7 +33,7 @@ export async function canLaunch(resource: string, now = new Date()): Promise<Lau
     return { ok: quota.state !== 'exhausted', quota };
   } catch (error) {
     log.error(`no se pudo leer la cuota de ${resource}; se lanza igual`, error);
-    return { ok: true, quota: { resource, kind: 'claude', name: resource, state: 'unknown', source: 'none' } };
+    return { ok: true, quota: { resource, kind: resource.split(':')[0], name: resource, state: 'unknown', source: 'none' } };
   }
 }
 
@@ -53,8 +55,10 @@ export function claudeResourceOf(entry: Pick<RepoEntry, 'claudeConfigDir'> | nul
 // or null while it has quota. Said in the log once per reset, not on every
 // task that finds it.
 export async function quotaWait(now = new Date()): Promise<ClaudeUsageLimitError | null> {
-  const { ok, quota } = await canLaunch(claudeResourceOf(), now);
+  const { ok, quota: found } = await canLaunch(claudeResourceOf(), now);
   if (ok) return null;
+
+  const quota = found as ClaudeQuota;
 
   const resetAt = quota.resetAt!;
   if (await noticeOnce(quota.resource, resetAt, now)) {
