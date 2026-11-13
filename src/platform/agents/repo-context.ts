@@ -52,9 +52,10 @@ export interface RepoEntry {
   // ronin's own model (#501, docs/INTEGRATIONS.md §8): `import` turns on
   // the hourly import from the labels and its comparison against GitHub
   // (domains/model/); `write`, the double write; `decide: "shadow"`, the
-  // planner deciding next to the tick without acting (domains/planner/).
-  // Absent: nothing of the model runs for this repo.
-  model?: { import?: boolean; write?: boolean; decide?: false | 'shadow' };
+  // planner deciding next to the tick without acting (domains/planner/),
+  // and `decide: true`, the planner deciding and acting instead of the
+  // tick's own issue path. Absent: nothing of the model runs for this repo.
+  model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow' };
 }
 
 export interface DeployConfig {

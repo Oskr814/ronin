@@ -98,7 +98,9 @@ export type Action =
   | { kind: 'start_task'; position: number }
   | { kind: 'plan' }
   | { kind: 'finish' }
-  | { kind: 'block'; reason: BlockReason; change?: string }
+  // What it counts before blocking, as the tick does: the attempt that
+  // went over the limit, and the failure that came back.
+  | { kind: 'block'; reason: BlockReason; change?: string; count?: Count; signature?: string }
   | { kind: 'wait'; reason: WaitReason; change?: string; count?: Count }
   | { kind: 'internal_review'; change: string }
   | { kind: 'fix_review'; change: string }
@@ -151,7 +153,7 @@ function decideChange(work: WorkSnapshot, change: ChangeView, isBottom: boolean,
     // Its base is still a merged slice's branch: the retarget didn't run yet.
     if (change.base !== work.rootBranch) {
       return change.attempts + 1 > limits.retarget
-        ? { kind: 'block', reason: 'base_not_root', change: key }
+        ? { kind: 'block', reason: 'base_not_root', change: key, count: 'attempts' }
         : { kind: 'wait', reason: 'base', change: key, count: 'attempts' };
     }
 
@@ -170,7 +172,9 @@ function decideChange(work: WorkSnapshot, change: ChangeView, isBottom: boolean,
     if (!change.changesOnHead) return { kind: 'wait', reason: 'old_review', change: key };
     if (!work.quota) return { kind: 'wait', reason: 'quota', change: key };
 
-    return change.attempts + 1 > limits.slice ? { kind: 'block', reason: 'review_not_converging', change: key } : { kind: 'fix_review', change: key };
+    return change.attempts + 1 > limits.slice
+      ? { kind: 'block', reason: 'review_not_converging', change: key, count: 'attempts' }
+      : { kind: 'fix_review', change: key };
   }
 
   // Only the bottom change runs CI against the root branch.
@@ -178,7 +182,7 @@ function decideChange(work: WorkSnapshot, change: ChangeView, isBottom: boolean,
 
   if (change.checks === 'pending') {
     return change.checksPendingCount + 1 > limits.checksPending
-      ? { kind: 'block', reason: 'checks_never_reported', change: key }
+      ? { kind: 'block', reason: 'checks_never_reported', change: key, count: 'checks_pending' }
       : { kind: 'wait', reason: 'checks_running', change: key, count: 'checks_pending' };
   }
 
@@ -198,11 +202,13 @@ function failingChecks(work: WorkSnapshot, change: ChangeView, limits: Limits): 
   const attempts = change.attempts + 1;
   const { signature } = change.failure;
   if (signature === null) {
-    return attempts > limits.e2eRetries ? { kind: 'block', reason: 'checks_failing', change: key } : { kind: 'fix_checks', change: key, signature };
+    return attempts > limits.e2eRetries
+      ? { kind: 'block', reason: 'checks_failing', change: key, count: 'attempts' }
+      : { kind: 'fix_checks', change: key, signature };
   }
 
-  if (change.failure.seen + 1 > limits.e2eRetries) return { kind: 'block', reason: 'same_failure', change: key };
-  if (attempts > limits.e2eHard) return { kind: 'block', reason: 'not_converging', change: key };
+  if (change.failure.seen + 1 > limits.e2eRetries) return { kind: 'block', reason: 'same_failure', change: key, count: 'attempts', signature };
+  if (attempts > limits.e2eHard) return { kind: 'block', reason: 'not_converging', change: key, count: 'attempts', signature };
 
   return { kind: 'fix_checks', change: key, signature };
 }

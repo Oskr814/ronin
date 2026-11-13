@@ -298,7 +298,18 @@ from events where kind = 'import.diff' and payload->>'class' = 'mismatch' order 
    - **Decidir** (`decide.ts`): una función pura que devuelve las acciones, con los mismos casos y en el mismo orden que `processIssue` y `processSlicePr`.
    - **Ejecutarlas.**
 
-   En sombra solo lee y decide. El tick sigue actuando, y cada paso que da se observa en las mismas palabras (`apps/api/tick/planner-shadow.ts`). Al final de la pasada por un issue, si difieren se anota un evento `planner.diff` en el trabajo, con `expected` (lo que hizo el tick), `found` (lo que habría hecho el planificador) y la foto. No se compara una pasada que atendió menciones o comandos en un PR (el planificador se los deja al tick hasta el paso 4), ni una que cortó un error. Por qué fallan los checks (los logs de los jobs y su firma) se lee solo cuando decidir lo necesita. Con `decide: true` decidirá y ejecutará el planificador, y el tick dejará ese proyecto (PR 4b).
+   En sombra solo lee y decide. El tick sigue actuando, y cada paso que da se observa en las mismas palabras (`apps/api/tick/planner-shadow.ts`). Al final de la pasada por un issue, si difieren se anota un evento `planner.diff` en el trabajo, con `expected` (lo que hizo el tick), `found` (lo que habría hecho el planificador) y la foto. No se compara una pasada que atendió menciones o comandos en un PR (el planificador se los deja al tick hasta el paso 4), ni una que cortó un error. Por qué fallan los checks (los logs de los jobs y su firma) se lee solo cuando decidir lo necesita. 
+
+   **Con `decide: true` decide y ejecuta el planificador** (`domains/planner/execute.ts`, `planIssue` en el tick); el camino viejo de issues del tick deja ese proyecto. La pasada por un issue en curso:
+   1. Se pone al día: las slices mergeadas, los PRs del stack anotados en el checklist y en el modelo, y sus menciones y comandos, que sigue atendiendo el tick hasta el paso 4.
+   2. Lee la foto y decide.
+   3. Ejecuta con la misma contabilidad del tick: lo que cuenta una espera, el intento (y la falla) que se cuentan antes de `fix-review` o `fix-e2e` y se devuelven si la cuota los cortó, y el contador de checks pendientes que se limpia cuando terminan.
+
+   Cada efecto es la misma escritura que hace hoy el tick (el label de estado, el checklist, los intentos, el aviso de bloqueo con su motivo), así que GitHub se ve igual y el modelo lo sigue anotando la doble escritura. Que los labels salgan del modelo por el outbox, como reflejo, es el paso 3.
+
+   Hasta entonces, el planificador sigue estas reglas:
+   - Toma los issues que tienen `ronin:in-progress`, como el tick, y no mira los bloqueos del modelo. Destrabar a mano sacando `ronin:blocked` deja abierto el bloqueo `labeled` en el modelo hasta la importación siguiente; destrabar desde el tablero lo resuelve en el momento.
+   - Un issue que se cerró afuera lo sigue terminando `finishClosedIssues`.
 3. **Los labels como reflejo:** la integración de GitHub Issues refleja el estado con los labels, configurable (`GithubIssues.reflectState`, §10). Un proyecto con Linear deja de usar los issues de GitHub para el tracking.
 4. **Sin órdenes por comentario:** el tablero ya tiene todas las acciones. Se deja de leer `@ronin-agent` en comentarios y menciones, con un aviso en el repo antes. Las reviews de personas se siguen atendiendo.
 5. **De `ronin-agent` a la GitHub App:** con ronin reconociéndose por sus tablas y no por el login (§5), es cambiar el perfil de credencial de `service_account` a `app`. Se instala la App, los PRs nuevos salen como `ronin[bot]`, el login del tablero pasa a la App, y al final se retiran la OAuth App y la cuenta `ronin-agent` con su token. Los PRs abiertos por `ronin-agent` se terminan con la cuenta vieja o se reabren con la App, según cuántos queden.
