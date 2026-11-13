@@ -97,6 +97,7 @@ export interface MappedChange {
   state: ChangeState;
   headSha: string | null;
   autoMerge: boolean;
+  draft: boolean;
   workNumber: number | null;
   blocks: MappedBlock[];
   createdAt: string;
@@ -131,11 +132,9 @@ export interface MappingContext {
   requestNumbers: Set<number>;
 }
 
-// The reasons the import opens and resolves: ronin:blocked, with the reason
-// repo_state kept (detail), and a work no person is responsible for (§5).
-export const BLOCK_LABELED = 'labeled';
-export const BLOCK_MISSING_RESPONSIBLE = 'missing_responsible';
-export const IMPORT_BLOCK_REASONS = [BLOCK_LABELED, BLOCK_MISSING_RESPONSIBLE];
+import { BLOCK_LABELED, BLOCK_MISSING_RESPONSIBLE, refKey } from './keys.js';
+
+export { BLOCK_LABELED, BLOCK_MISSING_RESPONSIBLE, IMPORT_BLOCK_REASONS, refKey } from './keys.js';
 
 const ATTEMPTS = /^ronin:attempts-(\d+)$/;
 const RUNNER = /^ronin:runner-(.+)$/;
@@ -157,7 +156,6 @@ const PORTAL_MARKER = /<!-- ronin:portal P-(\d+) -->/;
 // What a spec PR says once its work started (apps/api/tick/tick.ts): `🚀 Started: tracked in <issue url>`.
 const SPEC_STARTED = /Started: tracked in https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/(\d+)/;
 
-export const refKey = (repo: string, number: number) => `${repo}#${number}`;
 const later = (a: string, b: string) => (Date.parse(b) > Date.parse(a) ? b : a);
 
 export function attemptsOf(labels: string[]): number {
@@ -296,6 +294,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       state: changeStateOf(pr),
       headSha: pr.headRefOid,
       autoMerge: pr.labels.includes(LABEL_AUTO_MERGE),
+      draft: pr.isDraft,
       workNumber,
       blocks: pr.state === 'OPEN' && pr.labels.includes(LABEL_STATES.blocked) ? [labeledBlock(ctx.blocks[String(pr.number)])] : [],
       createdAt: pr.createdAt,

@@ -9,8 +9,8 @@ import { recordEvent, type EventContext, type Querier } from './events.js';
 //
 // Whoever opens a block says its reason: the import's (`labeled`,
 // `missing_responsible`), the outbox's (`write_failed`, `write_expired`),
-// the core's. A block whose `unblock.at` says when resolves itself then
-// (resolveDueBlocks): a quota that comes back.
+// the core's. A block whose `unblock.resolveAt` says when resolves itself
+// then (resolveDueBlocks): a quota that comes back.
 
 export interface BlockedThing {
   type: 'work' | 'change';
@@ -102,7 +102,7 @@ export async function openBlocksOf(trx: Querier, on: BlockedThing): Promise<Open
   return rows.map((r) => ({ id: r.id, reason: r.reason, detail: r.detail, unblock: r.unblock, createdAt: r.created_at }));
 }
 
-// The blocks whose `unblock.at` has come resolve themselves, nobody's doing:
+// The blocks whose `unblock.resolveAt` has come resolve themselves, nobody's doing:
 // a quota that's back. Returns how many.
 export async function resolveDueBlocks(trx: Querier, ctx: EventContext): Promise<number> {
   const at = ctx.at ?? new Date();
@@ -110,7 +110,7 @@ export async function resolveDueBlocks(trx: Querier, ctx: EventContext): Promise
     .updateTable('blocks')
     .set({ resolved_at: at })
     .where('resolved_at', 'is', null)
-    .where(sql<boolean>`(unblock->>'at') is not null and (unblock->>'at')::timestamptz <= ${at}`)
+    .where(sql<boolean>`(unblock->>'resolveAt') is not null and (unblock->>'resolveAt')::timestamptz <= ${at}`)
     .returning(['id', 'entity_type', 'entity_id', 'reason'])
     .execute();
 

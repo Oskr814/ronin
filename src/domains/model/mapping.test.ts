@@ -98,6 +98,14 @@ describe('the state of a work', () => {
     expect(draft.works[0].state).toBe('in_progress');
   });
 
+  it('keeps whether each change is a draft', () => {
+    const body = checklist('- [ ] Slice 1: Pantalla — PR: #21');
+
+    const { changes } = map([issue(10, { labels: ['ronin', 'ronin:in-progress'], body })], [pr(21, { isDraft: true })]);
+
+    expect(changes.map((c) => [c.number, c.draft])).toEqual([[21, true]]);
+  });
+
   it("turns ronin:blocked into an open block with repo_state's reason, keeping the state its slices say", () => {
     const body = checklist('- [ ] Slice 1: Arreglo — PR: _pendiente_');
     const blocks = { 10: { reason: 'El agente pidió más información', url: 'https://example.invalid/10', at: '2026-10-21T08:00:00.000Z' } };

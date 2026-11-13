@@ -6,6 +6,9 @@ import { log } from '../logger.js';
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
 export const MAX_REPO_CONCURRENCY = 10;
 
+// The steps of the own model a repo has on (#501, §8): import, write.
+const MODEL_FLAGS = ['import', 'write'];
+
 export async function loadRepos(): Promise<RepoEntry[]> {
   let raw: string;
   try {
@@ -115,10 +118,9 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     (typeof model !== 'object' ||
       model === null ||
       Array.isArray(model) ||
-      Object.keys(model).some((k) => k !== 'import') ||
-      ((model as { import?: unknown }).import !== undefined && typeof (model as { import?: unknown }).import !== 'boolean'))
+      Object.entries(model).some(([k, v]) => !MODEL_FLAGS.includes(k) || (v !== undefined && typeof v !== 'boolean')))
   ) {
-    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false }`);
+    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "import": true | false, "write": true | false }`);
   }
 
   return {
