@@ -49,6 +49,9 @@ export class GithubClient {
   private readonly timeoutMs: number;
   private readonly onRateLimit?: GithubClientOptions['onRateLimit'];
   private readonly now: () => Date;
+  // The last reading of each limit (core for REST, graphql) this client's
+  // answers told: what the token has left, for the adapters' quota().
+  private readonly limits = new Map<string, RateLimitReading>();
 
   constructor(opts: GithubClientOptions) {
     this.token = opts.token;
@@ -66,7 +69,7 @@ export class GithubClient {
     const response = await this.send(method, this.urlOf(path), label, body);
     const text = await this.textOf(response, label);
 
-    await this.noteRateLimit(readRateLimit(response.headers, response.status, this.now()));
+    await this.noteRateLimit(readRateLimit(response.headers, response.status, this.now()), bucketOf(response.headers, 'core'));
     if (!response.ok) throw this.errorOf(label, response, text);
 
     return { status: response.status, data: this.parse<T>(text, label), headers: response.headers };
@@ -96,9 +99,10 @@ export class GithubClient {
     const response = await this.send('POST', this.graphqlUrl, label, { query, variables });
     const text = await this.textOf(response, label);
     const reading = readRateLimit(response.headers, response.status, this.now());
+    const bucket = bucketOf(response.headers, 'graphql');
 
     if (!response.ok) {
-      await this.noteRateLimit(reading);
+      await this.noteRateLimit(reading, bucket);
       throw this.errorOf(label, response, text);
     }
 
@@ -108,12 +112,12 @@ export class GithubClient {
 
     if (limited) {
       const resetAt = reading?.resetAt ? new Date(reading.resetAt) : new Date(this.now().getTime() + UNKNOWN_GITHUB_RESET_MS);
-      await this.noteRateLimit({ ...reading, exhausted: true, resetAt: resetAt.toISOString() });
+      await this.noteRateLimit({ ...reading, exhausted: true, resetAt: resetAt.toISOString() }, bucket);
 
       throw new IntegrationError('rate_limited', `GitHub ${label}: ${limited.message} (RATE_LIMITED)`, { resetAt });
     }
 
-    await this.noteRateLimit(reading);
+    await this.noteRateLimit(reading, bucket);
     if (errors.length > 0) {
       const first = errors[0]!;
       const message = `GitHub ${label}: ${errors.map((e) => `${e.message}${e.type ? ` (${e.type})` : ''}`).join('; ')}`;
@@ -185,8 +189,16 @@ export class GithubClient {
     return new IntegrationError(restCodeOf(status, alreadyExists), full);
   }
 
-  private async noteRateLimit(reading: RateLimitReading | null): Promise<void> {
-    if (!reading || !this.onRateLimit) return;
+  // The last reading of each limit this client has seen; none before its first answer.
+  rateLimits(): RateLimitReading[] {
+    return [...this.limits.values()];
+  }
+
+  private async noteRateLimit(reading: RateLimitReading | null, bucket: string): Promise<void> {
+    if (!reading) return;
+
+    this.limits.set(bucket, reading);
+    if (!this.onRateLimit) return;
 
     try {
       await this.onRateLimit(reading);
@@ -194,6 +206,11 @@ export class GithubClient {
       // The quotas are a side note: the call's result stands.
     }
   }
+}
+
+// Which limit an answer counts against, as GitHub names it.
+function bucketOf(headers: Headers, fallback: string): string {
+  return headers.get('x-ratelimit-resource') ?? fallback;
 }
 
 // When a refused answer is a rate limit, when it resets; null otherwise.

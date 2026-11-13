@@ -1,5 +1,5 @@
 import type { ChangeState } from '@platform/db/schema.js';
-import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
+import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView } from '../contract/common.js';
 import { sameIdentity } from '../contract/common.js';
 import type {
   ChangePatch,
@@ -71,6 +71,8 @@ export class FakeCode implements CodeIntegration {
   private readonly pageSize: number;
   private nextNumber = 1;
   private nextSha = 1;
+  // Until when the API's limit is out (world.rateLimitNext).
+  /** @internal */ limitedUntil: Date | null = null;
 
   constructor(opts: FakeCodeOptions = {}) {
     this.connectionId = opts.connectionId ?? 'conn-code';
@@ -176,6 +178,15 @@ export class FakeCode implements CodeIntegration {
 
     this.touch(change, () => (change.autoMergeBy = as));
     this.world.settle(change);
+  }
+
+  async quota(): Promise<QuotaView> {
+    this.failures.check('quota');
+
+    const until = this.limitedUntil;
+    if (until && until > this.clock.now()) return { exhausted: true, used: 1, resetAt: until };
+
+    return { exhausted: false, used: 0, resetAt: null };
   }
 
   private mustBePerson(as: IdentityRef): void {
@@ -345,6 +356,15 @@ export class FakeCodeWorld {
     if (checks.length === 0 || !checks.every((c) => c.state === 'success' || c.state === 'skipped')) return;
 
     this.fake.mergeAs(stored, stored.autoMergeBy);
+  }
+
+  // The next call is refused with the API's limit, out until resetAt (a
+  // minute from now by default); the one after goes through.
+  rateLimitNext(resetAt = new Date(this.fake.clock.now().getTime() + 60_000)): Date {
+    this.fake.failures.failNext('*', new IntegrationError('rate_limited', 'límite de la API', { resetAt }));
+    this.fake.limitedUntil = resetAt;
+
+    return resetAt;
   }
 
   private review(ref: ExternalRef, by: IdentityRef, state: Review['state'], body: string): void {

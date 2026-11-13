@@ -1,5 +1,5 @@
 import type { ChangeState } from '@platform/db/schema.js';
-import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from './common.js';
+import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView } from './common.js';
 
 // The code role (#501, §4): repos, branches, changes (PRs), checks, reviews
 // and merge. GitHub; later, GitLab.
@@ -107,4 +107,6 @@ export interface CodeIntegration extends Connection<CodeCapabilities> {
   // the integration when the change is ready. null turns it off. Same rule
   // as merge for `as`.
   setAutoMerge?(ref: ExternalRef, as: IdentityRef | null): Promise<void>;
+  // The API calls its credential has left (#508); null if it can't say.
+  quota(): Promise<QuotaView | null>;
 }

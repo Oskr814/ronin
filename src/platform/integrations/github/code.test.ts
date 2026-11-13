@@ -73,6 +73,7 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
     profile,
     capabilities: opts.capabilities,
     pageSize: opts.pageSize ?? 2,
+    now: () => sim.clock.now(),
     clientFor: async (as: IdentityRef) => {
       const token = tokens.get(as.id);
       if (!token) throw new IntegrationError('unauthorized', `no hay un token de ${as.login ?? as.id}`);
@@ -309,6 +310,47 @@ describe('GithubCode', () => {
     const error = await expectIntegrationError(s.code.openChange({ project, branch: 'feature/a', base: 'main', title: 'A', body: '' }), 'rate_limited');
 
     expect(error.resetAt?.getTime()).toBe(resetAt.getTime());
+  });
+
+  describe('quota', () => {
+    it('before any call, asks GET /rate_limit, which spends nothing', async () => {
+      const s = await setup();
+
+      const quota = await s.code.quota();
+      const again = await s.code.quota();
+
+      expect(quota).toEqual({ exhausted: false, used: 0, resetAt: null });
+      expect(again).toEqual(quota);
+      expect(s.sim.requests.filter((r) => r.path === '/rate_limit')).toHaveLength(1);
+    });
+
+    it("after calls, says the fuller limit's use from the last answers, without asking", async () => {
+      const s = await setup();
+      s.sim.push(REPO, 'feature/a');
+      const ref = await s.code.openChange({ project, branch: 'feature/a', base: 'main', title: 'A', body: '' });
+      await s.code.getChange(ref);
+      const before = s.sim.requests.length;
+
+      const quota = await s.code.quota();
+
+      expect(quota.exhausted).toBe(false);
+      expect(quota.used).toBeGreaterThan(0);
+      expect(s.sim.requests.length).toBe(before);
+    });
+
+    it('is out until the reset, and back once it has passed', async () => {
+      const s = await setup();
+      s.sim.push(REPO, 'feature/a');
+      const resetAt = s.sim.rateLimitNext();
+      await expectIntegrationError(s.code.openChange({ project, branch: 'feature/a', base: 'main', title: 'A', body: '' }), 'rate_limited');
+
+      const out = await s.code.quota();
+      s.sim.clock.advance(resetAt.getTime() - s.sim.clock.now().getTime() + 1000);
+      const back = await s.code.quota();
+
+      expect(out).toEqual({ exhausted: true, used: 1, resetAt });
+      expect(back.exhausted).toBe(false);
+    });
   });
 
   it('un ref de otra conexión dice not_found sin llamar a GitHub', async () => {

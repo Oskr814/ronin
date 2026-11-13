@@ -86,6 +86,15 @@ function handle(
     return;
   }
 
+  // What's left of each limit, without spending any, like GitHub's.
+  if (method === 'GET' && url.pathname === '/rate_limit' && !fault) {
+    const core = rateLimitHeaders(sim, usage, viewer, 'core', false);
+    const graphql = rateLimitHeaders(sim, usage, viewer, 'graphql', false);
+
+    send(res, 200, { resources: { core: core.body, graphql: graphql.body }, rate: core.body }, core.headers);
+    return;
+  }
+
   const limit = rateLimitHeaders(sim, usage, viewer, isGraphql ? 'graphql' : 'core');
   if (fault || limit.exhausted) {
     sendFault(res, fault ?? { kind: 'rate_limit' }, isGraphql, viewer, limit);
@@ -142,7 +151,13 @@ function sendGraphql(
 }
 
 // The hour's limit per token and resource, as GitHub tells it in each answer.
-function rateLimitHeaders(sim: GithubSimulator, usage: Map<string, { used: number; resetAt: number }>, viewer: SimUser, resource: 'core' | 'graphql') {
+function rateLimitHeaders(
+  sim: GithubSimulator,
+  usage: Map<string, { used: number; resetAt: number }>,
+  viewer: SimUser,
+  resource: 'core' | 'graphql',
+  spend = true,
+) {
   const now = Math.floor(sim.now().getTime() / 1000);
   const key = `${viewer.login}:${resource}`;
   let entry = usage.get(key);
@@ -153,11 +168,12 @@ function rateLimitHeaders(sim: GithubSimulator, usage: Map<string, { used: numbe
   }
 
   const exhausted = entry.used >= sim.rateLimit;
-  if (!exhausted) entry.used += 1;
+  if (!exhausted && spend) entry.used += 1;
 
   return {
     exhausted,
     resetAt: entry.resetAt,
+    body: { limit: sim.rateLimit, used: entry.used, remaining: sim.rateLimit - entry.used, reset: entry.resetAt },
     headers: {
       'x-ratelimit-limit': String(sim.rateLimit),
       'x-ratelimit-remaining': String(sim.rateLimit - entry.used),
