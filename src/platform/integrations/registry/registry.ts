@@ -10,6 +10,7 @@ import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { NotifyIntegration } from '@platform/integrations/contract/notify.js';
+import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
 import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/client.js';
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
 import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubStateMapping, type GithubStateReflection } from '@platform/integrations/github/issues.js';
@@ -24,8 +25,8 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 // read.
 //
 // From the row:
-// - The integration is the `integration` column. Only GitHub has an adapter
-//   for now; the rest say unsupported.
+// - The integration is the `integration` column: GitHub (issues, code) and
+//   Claude (agent) have adapters; the rest say unsupported.
 // - The credential: `credential_sealed` if there is one, opened with the
 //   registry's `credentialSecret`; else, with `credential_kind` 'token',
 //   the environment variable that `config.tokenEnv` names (the value never
@@ -39,8 +40,15 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 //   `config.issues.repos`, the issues cover the repos of the projects of
 //   the workspaces that use this connection for their issues.
 //
-// The agent and notify roles come with their adapters (Claude, mail): for
-// now they say unsupported.
+// A Claude connection is an account of a subscription (`credential_kind`
+// 'subscription', `config.account` and `config.claudeConfigDir`): its
+// agent is a ClaudeAgent, a workspace's service account unless the row
+// says `personal`. Its token is the account's own, sealed per account
+// (platform/claude/claude-tokens.ts): nothing of it is in the row. There's
+// no API key fallback (§4).
+//
+// The notify role comes with its adapter (mail): for now it says
+// unsupported.
 
 export interface RoleIntegrations {
   issues: IssuesIntegration;
@@ -85,12 +93,16 @@ const MERGE_METHODS: ReadonlySet<string> = new Set<GithubMergeMethod>(['merge', 
 
 const WORK_STATES = Object.keys(DEFAULT_STATE_MAPPING) as WorkState[];
 
-// What a connection's roles share: the row, its own client and the account it writes as.
-interface Built {
-  row: ConnectionRow;
+// What a GitHub connection's roles share: its own client and the account it writes as.
+interface GithubParts {
   client: GithubClient;
   profile: ActorProfile;
   identity: IdentityRef;
+}
+
+interface Built {
+  row: ConnectionRow;
+  github: GithubParts | null;
   roles: Map<RegistryRole, Promise<unknown>>;
 }
 
@@ -127,6 +139,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     const row = /^\d+$/.test(connectionId) ? await opts.store.connection(connectionId) : null;
     if (!row) throw new IntegrationError('not_found', `no hay una conexión ${connectionId}`);
     if (row.disabled_at) throw new IntegrationError('unauthorized', `la conexión ${row.name} está desactivada`);
+    if (row.integration === 'claude') return { row, github: null, roles: new Map() };
     if (row.integration !== 'github')
       throw new IntegrationError('unsupported', `la conexión ${row.name} es de ${row.integration}, que todavía no tiene adaptador`);
     if (!row.actor_profile) throw new IntegrationError('invalid', `la conexión ${row.name} no tiene perfil de actor (actor_profile)`);
@@ -135,7 +148,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     const client = clientWith(token, true);
     const identity = await identityOf(row, client);
 
-    return { row, client, profile: row.actor_profile, identity, roles: new Map() };
+    return { row, github: { client, profile: row.actor_profile, identity }, roles: new Map() };
   }
 
   function credentialOf(row: ConnectionRow): string {
@@ -179,11 +192,11 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
 
   // A person's own client, to merge as them: theirs from the dashboard's
   // session; with `personal`, the dev is the connection's own account.
-  async function clientFor(built: Built, as: IdentityRef): Promise<GithubClient> {
-    if (built.profile === 'personal' && sameIdentity(as, built.identity)) return built.client;
+  async function clientFor(row: ConnectionRow, github: GithubParts, as: IdentityRef): Promise<GithubClient> {
+    if (github.profile === 'personal' && sameIdentity(as, github.identity)) return github.client;
 
     const who = as.login ?? as.id;
-    const person = await opts.store.person(built.row.integration, siteOf(built.row), as);
+    const person = await opts.store.person(row.integration, siteOf(row), as);
     if (!person) throw new IntegrationError('unauthorized', `${who} no tiene una cuenta de ronin enlazada: tiene que entrar al tablero para mergear`);
 
     const token = await opts.personTokens.tokenOf(person);
@@ -193,10 +206,11 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
   }
 
   async function buildRole(built: Built, role: RegistryRole): Promise<unknown> {
-    const { row } = built;
+    const { row, github } = built;
     if (!row.roles.includes(role as IntegrationRole)) throw new IntegrationError('unsupported', `la conexión ${row.name} no tiene el rol ${role}`);
+    if (!github) return claudeRole(row, role);
 
-    const base = { connectionId: row.id, client: built.client, profile: built.profile, identity: built.identity };
+    const base = { connectionId: row.id, client: github.client, profile: github.profile, identity: github.identity };
 
     if (role === 'issues') {
       const conf = objectOf(row.config.issues);
@@ -218,12 +232,24 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
         ...base,
         capabilities: { ...(nativeAutoMerge !== undefined ? { nativeAutoMerge } : {}), ...(webhooks !== undefined ? { webhooks } : {}) },
         ...(mergeMethod ? { mergeMethod: mergeMethod as GithubMergeMethod } : {}),
-        clientFor: (as) => clientFor(built, as),
+        clientFor: (as) => clientFor(row, github, as),
       });
     }
 
-    const comes = role === 'agent' ? 'con el adaptador de Claude' : 'con su adaptador';
-    throw new IntegrationError('unsupported', `el rol ${role} todavía no se resuelve por el registro: llega ${comes}`);
+    throw new IntegrationError('unsupported', `${row.name}: GitHub no tiene el rol ${role}`);
+  }
+
+  function claudeRole(row: ConnectionRow, role: RegistryRole): ClaudeAgent {
+    if (role !== 'agent') throw new IntegrationError('unsupported', `${row.name}: Claude no tiene el rol ${role}`);
+    if (row.credential_kind !== 'subscription')
+      throw new IntegrationError('unsupported', `${row.name}: Claude corre con una suscripción, no con una credencial ${row.credential_kind ?? 'sin tipo'}`);
+
+    const account = stringOf(row.config.account);
+    if (!account) throw new IntegrationError('invalid', `${row.name}: falta config.account, la cuenta de Claude`);
+
+    const claudeConfigDir = typeof row.config.claudeConfigDir === 'string' ? row.config.claudeConfigDir : '';
+
+    return new ClaudeAgent({ connectionId: row.id, account, claudeConfigDir, profile: row.actor_profile ?? 'service_account' });
   }
 
   return {

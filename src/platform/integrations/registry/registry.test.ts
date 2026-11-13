@@ -4,6 +4,7 @@ import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { expectIntegrationError } from '@platform/integrations/contract-tests/common.js';
+import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
 import { startGithubSimulator, type RunningSimulator } from '@platform/integrations/github/simulator/server.js';
 import { CONNECTION_CREDENTIAL_PURPOSE, createConnectionRegistry, type ConnectionRegistry, type RegistryOptions } from './registry.js';
 import type { ConnectionRow, ConnectionStore, Person, PersonTokens } from './store.js';
@@ -268,6 +269,55 @@ describe('the connection registry', () => {
 
       expect(s.gh.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('beto');
     });
+  });
+});
+
+describe('Claude connections', () => {
+  function claudeRow(patch: Partial<ConnectionRow> = {}): ConnectionRow {
+    return rowOf({
+      id: '7',
+      integration: 'claude',
+      name: 'Claude · default',
+      roles: ['agent'],
+      actor_profile: null,
+      credential_kind: 'subscription',
+      config: { account: 'default', claudeConfigDir: '' },
+      ...patch,
+    });
+  }
+
+  it('builds a ClaudeAgent for the account, as a service account, without calling GitHub', async () => {
+    const s = await setup([claudeRow()]);
+
+    const agent = await s.registry.resolve('7', 'agent');
+    const again = await s.registry.resolve('7', 'agent');
+
+    expect(agent).toBeInstanceOf(ClaudeAgent);
+    expect(again).toBe(agent);
+    expect(agent.connectionId).toBe('7');
+    expect(agent.actor).toEqual({ profile: 'service_account', distinctActor: true, identity: { id: 'default', login: 'default' } });
+    expect(s.gh.sim.requests).toHaveLength(0);
+  });
+
+  it("a dev's own account goes as the dev", async () => {
+    const s = await setup([claudeRow({ actor_profile: 'personal', config: { account: 'ana', claudeConfigDir: '/home/ana/.claude' } })]);
+
+    const agent = await s.registry.resolve('7', 'agent');
+
+    expect(agent.actor).toMatchObject({ profile: 'personal', distinctActor: false, identity: { id: 'ana' } });
+  });
+
+  it('says what it cannot build: another role, an API key, no account', async () => {
+    const s = await setup([
+      claudeRow({ id: '7', roles: ['agent', 'issues'] }),
+      claudeRow({ id: '8', credential_kind: 'api_key' }),
+      claudeRow({ id: '9', config: { claudeConfigDir: '' } }),
+    ]);
+
+    await expectIntegrationError(s.registry.resolve('7', 'issues'), 'unsupported');
+    await expectIntegrationError(s.registry.resolve('7', 'code'), 'unsupported');
+    await expectIntegrationError(s.registry.resolve('8', 'agent'), 'unsupported');
+    await expectIntegrationError(s.registry.resolve('9', 'agent'), 'invalid');
   });
 });
 

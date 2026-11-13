@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { IdentityRef } from '../contract/common.js';
-import { IntegrationError } from '../contract/errors.js';
 import { describeCodeContract, type CodeHarness } from '../contract-tests/code.js';
 import { FakeClock } from './common.js';
 import { FakeCode, type FakeCodeOptions } from './code.js';
@@ -28,12 +27,7 @@ function harness(opts: FakeCodeOptions = {}): () => Promise<CodeHarness> {
         approve: async (ref, by) => fake.world.approve(ref, by),
         commentCount: async (ref) => fake.world.comments(ref).length,
         changeCount: async (branch) => fake.world.changesOf(project, branch).length,
-        rateLimitNext: async () => {
-          const resetAt = new Date(clock.now().getTime() + 60_000);
-          fake.failures.failNext('*', new IntegrationError('rate_limited', 'límite de la API', { resetAt }));
-
-          return resetAt;
-        },
+        rateLimitNext: async () => fake.world.rateLimitNext(),
       },
     };
   };

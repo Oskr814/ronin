@@ -231,5 +231,25 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
       expect(error.retryable).toBe(true);
       expect((await code.getChange(ref)).state).toBe('open');
     });
+
+    it('quota() says the API limit ran out, with when it resets, if it can say', async (ctx) => {
+      const { ref } = await open();
+      const resetAt = await h.world.rateLimitNext();
+      await expectIntegrationError(code.getChange(ref), 'rate_limited');
+
+      const quota = await code.quota();
+      if (quota === null) return ctx.skip();
+
+      expect(quota.exhausted).toBe(true);
+      expect(quota.resetAt?.getTime()).toBe(resetAt.getTime());
+    });
+
+    it('quota() of a fresh connection is not exhausted, if it can say', async (ctx) => {
+      const quota = await code.quota();
+      if (quota === null) return ctx.skip();
+
+      expect(quota.exhausted).toBe(false);
+      expect(quota.resetAt).toBeNull();
+    });
   });
 }

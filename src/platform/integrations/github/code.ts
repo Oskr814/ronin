@@ -1,5 +1,15 @@
 import type { ActorProfile, ChangeState } from '@platform/db/schema.js';
-import { actorOf, sameIdentity, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
+import {
+  actorOf,
+  sameIdentity,
+  type Actor,
+  type Cursor,
+  type ExternalRef,
+  type IdempotencyKey,
+  type IdentityRef,
+  type Page,
+  type QuotaView,
+} from '../contract/common.js';
 import type {
   ChangePatch,
   ChangeStatus,
@@ -15,6 +25,7 @@ import type {
 } from '../contract/code.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { GithubClient } from './client.js';
+import { apiQuotaView } from './quota.js';
 import {
   commentOnce,
   commentRef,
@@ -57,6 +68,7 @@ export interface GithubCodeOptions {
   mergeMethod?: GithubMergeMethod;
   // Items per REST page when reading what changed.
   pageSize?: number;
+  now?: () => Date;
 }
 
 const DEFAULT_CAPS: CodeCapabilities = { nativeAutoMerge: true, requiredChecks: true, webhooks: true };
@@ -170,6 +182,7 @@ export class GithubCode implements CodeIntegration {
   private readonly clientFor: GithubCodeOptions['clientFor'];
   private readonly mergeMethod: GithubMergeMethod;
   private readonly pageSize: number;
+  private readonly now: () => Date;
 
   constructor(opts: GithubCodeOptions) {
     this.connectionId = opts.connectionId;
@@ -179,6 +192,7 @@ export class GithubCode implements CodeIntegration {
     this.capabilities = { ...DEFAULT_CAPS, ...opts.capabilities };
     this.mergeMethod = opts.mergeMethod ?? 'merge';
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+    this.now = opts.now ?? (() => new Date());
     if (this.capabilities.nativeAutoMerge) this.setAutoMerge = (ref, as) => this.doSetAutoMerge(ref, as);
   }
 
@@ -339,6 +353,16 @@ export class GithubCode implements CodeIntegration {
       }
       throw error;
     }
+  }
+
+  // The API calls the connection's token has left (#508), from its
+  // client's last answers; before the first one, GET /rate_limit, which
+  // doesn't spend any. A repo's Actions minutes aren't the connection's:
+  // they stay per repo in the quota registry (quota.ts).
+  async quota(): Promise<QuotaView> {
+    if (this.client.rateLimits().length === 0) await this.client.rest('GET', '/rate_limit');
+
+    return apiQuotaView(this.client.rateLimits(), this.now());
   }
 
   private mustBePerson(as: IdentityRef): void {
