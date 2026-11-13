@@ -88,6 +88,12 @@ nuevo ──► listo ──► en curso ──► en revisión ──► hecho
 
 Una tarea va `pending → in_progress → in_review → merged | discarded`. Cada cambio de estado de un trabajo o una tarea es un evento, y solo el núcleo lo escribe: las integraciones proponen (llegó un merge, cerraron el issue) y el núcleo decide.
 
+**El núcleo ya existe** (S3, paso 3), en [`src/domains/work/`](../src/domains/work/), aunque todavía nadie lo llama fuera de los tests:
+
+- **Mover** (`work.ts`): `moveWork`, `moveTask` y `moveChange` cambian el estado dentro de la transacción de quien llama y dejan su evento (`work.state`, `task.state`, `change.state`, con `from` y `to`). Ir al estado en que ya está no escribe nada; un movimiento que la máquina de estados no deja (`states.ts`) es un `InvalidMoveError`. Además del diagrama: un trabajo pasa de `new` a `in_progress` sin plan (un arreglo de una sola slice) y de `in_progress` a `done` si la última tarea se mergea mientras otra seguía en curso; una tarea vuelve a `pending` si su corrida se rinde y salta de `pending` a `in_review` si el PR se abrió a mano; un cambio cerrado se puede reabrir. `done` y `discarded` cierran el trabajo (`closed_at`). La importación no pasa por acá: copia lo que dicen los labels.
+- **Bloquear** (`blocks.ts`): `openBlock` abre el bloqueo de un motivo o pone al día el que está abierto (`block.opened` o `block.updated`), y con `append` suma a una lista de `unblock` en vez de reemplazarla (las filas fallidas del outbox). `resolveBlock` lo resuelve con quién lo hizo (`block.resolved`). Un bloqueo con `unblock.at` se resuelve solo cuando llega esa hora (`resolveDueBlocks`): es como vuelve la cuota de un agente. La importación y el outbox abren y cierran sus bloqueos con esto.
+- **Los eventos** (`events.ts`): `recordEvent`, con de dónde vino (`source`), a nombre de quién y con qué perfil.
+
 ## 4. Los roles y el contrato
 
 Cada integración declara qué roles cumple. Una puede cumplir varios: GitHub es código y, en un repo sin Linear, también issues.
@@ -223,7 +229,7 @@ Hoy la cuenta `ronin-agent` junta tres cosas, y ronin se reconoce a sí mismo po
   - **En orden por cosa:** las escrituras sobre el mismo trabajo o cambio, por la misma conexión, salen en el orden en que se anotaron; una espera mientras haya otra más vieja sin terminar, así un título reintentado no pisa uno más nuevo. Las que no son de un trabajo o un cambio no esperan a nadie.
   - **Si sale:** `done` con `done_at`, un evento `write.sent` (con `on_behalf_of`, el perfil con que salió de verdad y la clave como `dedupe_key`) y, si la escritura devolvió una referencia (un comentario, un PR, un aviso), se guarda en `external_refs` sobre su trabajo o cambio, con el `kind` que dio la integración: así ronin reconoce el comentario como suyo (§5).
   - **Si falla y reintentar puede servir** (`rate_limited`, `transient`, o un error que no es de integración): vuelve a `pending` con la misma clave, espera 1 minuto, 2, 4… hasta una hora, o hasta el `resetAt` de la integración si es más tarde, y anota `last_error`.
-  - **Si no** (`unauthorized`, `forbidden`, `not_found`, `conflict`, `no_transition`, `quota_exhausted`, `unsupported`, `invalid`): `failed`, un evento `write.failed` y un bloqueo `write_failed` en su trabajo o cambio, con la operación y el error en `detail`. Un segundo fallo sobre la misma cosa se suma al bloqueo abierto (uno por cosa y motivo): `unblock.outbox` lista las filas.
+  - **Si no** (`unauthorized`, `forbidden`, `not_found`, `conflict`, `no_transition`, `quota_exhausted`, `unsupported`, `invalid`): `failed`, un evento `write.failed` y un bloqueo `write_failed` en su trabajo o cambio, con la operación y el error en `detail`. Un segundo fallo sobre la misma cosa se suma al bloqueo abierto (uno por cosa y motivo): `unblock.outbox` lista las filas. El bloqueo lo abre el núcleo (`domains/work/blocks.ts`).
   - **Un día sin salir:** al tomarla, una escritura anotada hace un día o más no se manda: `failed`, `write.expired` y un bloqueo `write_expired` con el último error. Ninguna espera llega más allá de ese día.
 - **Polling sin servidor:** el mismo cursor, cada pocos minutos (#503).
 - **El planificador** decide con el modelo, no leyendo labels: la conciliación de hoy (el tick) pasa a ser «traer lo que cambió, aplicarlo y decidir».

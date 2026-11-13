@@ -1,4 +1,6 @@
 import { sql, type Kysely, type Selectable } from 'kysely';
+import { openBlock as openModelBlock } from '@domains/work/blocks.js';
+import { recordEvent } from '@domains/work/events.js';
 import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
 import type { Actor, ExternalRef, IdempotencyKey } from '@platform/integrations/contract/common.js';
@@ -314,20 +316,31 @@ async function fail(db: Db, row: OutboxRow, now: Date, reason: string, code: str
 }
 
 // One open block per thing and reason (blocks_open): a second write that
-// fails on the same work joins the block that's there, with its detail.
+// fails on the same work joins the block that's there, with its detail,
+// and adds its row to the block's `unblock.outbox`.
 async function openBlock(trx: Querier, row: OutboxRow, now: Date, reason: string, code: string, message: string): Promise<void> {
-  const detail = `${row.operation}: ${message}`;
-  const unblock = JSON.stringify({ outbox: [{ id: row.id, operation: row.operation, code }] });
-  const block = await sql<{ id: string; created: boolean }>`
-    insert into blocks (entity_type, entity_id, reason, detail, unblock, created_at)
-    values (${row.entity_type}, ${row.entity_id}, ${reason}, ${detail}, ${unblock}::jsonb, ${now})
-    on conflict (entity_type, entity_id, reason) where resolved_at is null
-    do update set detail = excluded.detail,
-      unblock = jsonb_set(blocks.unblock, '{outbox}', coalesce(blocks.unblock->'outbox', '[]'::jsonb) || (excluded.unblock->'outbox'))
-    returning id, (xmax = 0) as created`.execute(trx);
-  const { id, created } = block.rows[0];
+  await openModelBlock(trx, eventContext(row, now, row.acting_as), {
+    on: { type: row.entity_type as 'work' | 'change', id: row.entity_id! },
+    reason,
+    detail: `${row.operation}: ${message}`,
+    unblock: { outbox: [{ id: row.id, operation: row.operation, code }] },
+    append: 'outbox',
+    payload: eventPayload(row, row.acting_as),
+  });
+}
 
-  await writeEvent(trx, row, now, created ? 'block.opened' : 'block.updated', { block: id, reason }, row.acting_as, null);
+function eventContext(row: OutboxRow, now: Date, actingAs: ActorProfile) {
+  return { source: 'outbox', at: now, connectionId: row.connection_id, onBehalfOf: row.on_behalf_of_user_id, actingAs };
+}
+
+function eventPayload(row: OutboxRow, actingAs: ActorProfile): Record<string, unknown> {
+  return {
+    operation: row.operation,
+    key: row.idempotency_key,
+    outbox: row.id,
+    attempts: row.attempts,
+    ...(actingAs !== row.acting_as ? { enqueuedAs: row.acting_as } : {}),
+  };
 }
 
 async function writeEvent(
@@ -339,26 +352,7 @@ async function writeEvent(
   actingAs: ActorProfile,
   dedupeKey: string | null,
 ): Promise<void> {
-  const payload = {
-    operation: row.operation,
-    key: row.idempotency_key,
-    outbox: row.id,
-    attempts: row.attempts,
-    ...(actingAs !== row.acting_as ? { enqueuedAs: row.acting_as } : {}),
-    ...extra,
-  };
-  const insert = trx.insertInto('events').values({
-    at: now.toISOString(),
-    source: 'outbox',
-    connection_id: row.connection_id,
-    entity_type: row.entity_type,
-    entity_id: row.entity_id,
-    kind,
-    payload: JSON.stringify(payload),
-    on_behalf_of_user_id: row.on_behalf_of_user_id,
-    acting_as: actingAs,
-    dedupe_key: dedupeKey,
-  });
+  const entity = row.entity_type && row.entity_id ? { type: row.entity_type, id: row.entity_id } : null;
 
-  await (dedupeKey ? insert.onConflict((oc) => oc.column('dedupe_key').doNothing()) : insert).execute();
+  await recordEvent(trx, eventContext(row, now, actingAs), { entity, kind, payload: { ...eventPayload(row, actingAs), ...extra }, dedupeKey });
 }

@@ -1,4 +1,5 @@
 import type { WorkOrigin, WorkState } from '@platform/db/schema.js';
+import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import { IMPORT_BLOCK_REASONS, type MappedBlock, type MappedRepo } from './mapping.js';
 import { canonical, changedFields, same, type Recorder } from './recorder.js';
 
@@ -386,6 +387,9 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
   return diffs;
 }
 
+// The import's events about blocks: the same as Recorder.event writes.
+const IMPORT_EVENTS = { source: 'import' };
+
 // The open blocks the import manages (ronin:blocked, no responsible): opened,
 // brought up to date or resolved to say what GitHub says. A block of another
 // reason (one the core opens, later) is left alone.
@@ -415,32 +419,22 @@ async function syncBlocks(
     diffs.push({ what: `${entityType}.blocks`, ref: key, class: cls, expected: sort(want), found: sort(open), entityType, entityId });
   }
 
+  const on = { type: entityType, id: entityId };
   for (const b of want) {
     const current = open.find((o) => o.reason === b.reason);
-    if (!current) {
-      const { id } = await rec.trx
-        .insertInto('blocks')
-        .values({ entity_type: entityType, entity_id: entityId, reason: b.reason, detail: b.detail, unblock: JSON.stringify(b.unblock) })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+    if (current && current.detail === b.detail && same(current.unblock, b.unblock)) {
+      rec.count('blocks', 'unchanged');
+      continue;
+    }
 
-      rec.count('blocks', 'created');
-      await rec.event(entityType, entityId, 'block.opened', { ref: key, block: id, reason: b.reason });
-    } else if (current.detail !== b.detail || !same(current.unblock, b.unblock)) {
-      await rec.trx
-        .updateTable('blocks')
-        .set({ detail: b.detail, unblock: JSON.stringify(b.unblock) })
-        .where('id', '=', current.id)
-        .execute();
-
-      rec.count('blocks', 'updated');
-      await rec.event(entityType, entityId, 'block.updated', { ref: key, block: current.id, reason: b.reason });
-    } else rec.count('blocks', 'unchanged');
+    await openBlock(rec.trx, IMPORT_EVENTS, { on, reason: b.reason, detail: b.detail, unblock: b.unblock, payload: { ref: key } });
+    rec.count('blocks', current ? 'updated' : 'created');
+    rec.count('events', 'created');
   }
 
   for (const gone of open.filter((o) => !want.some((b) => b.reason === o.reason))) {
-    await rec.trx.updateTable('blocks').set({ resolved_at: new Date() }).where('id', '=', gone.id).execute();
+    await resolveBlock(rec.trx, IMPORT_EVENTS, on, gone.reason, { payload: { ref: key } });
     rec.count('blocks', 'updated');
-    await rec.event(entityType, entityId, 'block.resolved', { ref: key, block: gone.id, reason: gone.reason });
+    rec.count('events', 'created');
   }
 }
