@@ -1,5 +1,5 @@
 import { sql, type Kysely, type Selectable } from 'kysely';
-import { openBlock as openModelBlock } from '@domains/work/blocks.js';
+import { openBlock as openModelBlock, resolveBlock, type BlockedThing } from '@domains/work/blocks.js';
 import { recordEvent } from '@domains/work/events.js';
 import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
@@ -153,7 +153,9 @@ export async function dispatchOutbox(db: Db, opts: DispatchOptions): Promise<Dis
 // Takes the due rows for this dispatcher: pending ones whose time came, and
 // sending ones whose lease ran out. `skip locked` leaves the rows another
 // dispatcher is claiming right now to it, and a row with an older
-// unfinished write about the same thing waits for it. Each claim counts as
+// unfinished write about the same thing waits for it. So does one behind an
+// older write that failed while its block is open: a person says whether
+// it goes again or not (unblockWrites), and the newer go after. Each claim counts as
 // an attempt, and the attempt number is the claim's token: a dispatcher
 // whose lease ran out can't finish a row another one took since.
 async function claimDue(db: Db, limit: number, opts: DispatchOptions): Promise<OutboxRow[]> {
@@ -172,6 +174,16 @@ async function claimDue(db: Db, limit: number, opts: DispatchOptions): Promise<O
             and older.entity_id = o.entity_id
             and older.id < o.id
         )
+        and not exists (
+          select 1 from outbox older
+          join blocks b on b.entity_type = older.entity_type and b.entity_id = older.entity_id
+            and b.reason in (${BLOCK_WRITE_FAILED}, ${BLOCK_WRITE_EXPIRED}) and b.resolved_at is null
+          where older.state = 'failed'
+            and older.connection_id = o.connection_id
+            and older.entity_type = o.entity_type
+            and older.entity_id = o.entity_id
+            and older.id < o.id
+        )
       order by o.next_attempt_at, o.id
       limit ${limit}
       for update skip locked
@@ -179,6 +191,66 @@ async function claimDue(db: Db, limit: number, opts: DispatchOptions): Promise<O
     returning *`.execute(db);
 
   return rows.sort((a, b) => Number(a.id) - Number(b.id));
+}
+
+// Whether any write is due now: what the scheduler asks before queuing a
+// dispatch (apps/api/jobs/scheduler.ts).
+export async function hasDueWrites(db: Querier, now = new Date()): Promise<boolean> {
+  const row = await db
+    .selectFrom('outbox')
+    .select('id')
+    .where('state', 'in', ['pending', 'sending'])
+    .where('next_attempt_at', '<=', now)
+    .limit(1)
+    .executeTakeFirst();
+
+  return row !== undefined;
+}
+
+export type UnblockAction = 'retry' | 'discard';
+
+// A person unblocks the writes about a thing that failed or expired: with
+// 'retry' its rows go back to pending, due now; with 'discard' they stay
+// failed and won't go. Either way the block resolves, with who did and an
+// event per row (write.retried or write.discarded), and the writes that
+// waited behind them go next. The day of §7 counts again from now for
+// all of them, so the ones that waited don't expire as soon as they're
+// claimed. Returns the rows it handled; null without that open block.
+export async function unblockWrites(
+  trx: Querier,
+  on: BlockedThing,
+  reason: typeof BLOCK_WRITE_FAILED | typeof BLOCK_WRITE_EXPIRED,
+  action: UnblockAction,
+  opts: { by: string | null; clock?: Clock },
+): Promise<string[] | null> {
+  const now = (opts.clock ?? systemClock).now();
+  const block = await trx
+    .selectFrom('blocks')
+    .select('unblock')
+    .where('entity_type', '=', on.type)
+    .where('entity_id', '=', on.id)
+    .where('reason', '=', reason)
+    .where('resolved_at', 'is', null)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!block) return null;
+
+  const listed = ((block.unblock.outbox ?? []) as Array<{ id: string }>).map((r) => r.id);
+  const rows = listed.length ? await trx.selectFrom('outbox').selectAll().where('id', 'in', listed).where('state', '=', 'failed').orderBy('id').execute() : [];
+
+  for (const row of rows) {
+    if (action === 'retry') {
+      await sql`update outbox set state = 'pending', next_attempt_at = ${now}, created_at = ${now} where id = ${row.id}`.execute(trx);
+    }
+
+    await writeEvent(trx, row, now, action === 'retry' ? 'write.retried' : 'write.discarded', { by: opts.by }, row.acting_as, null);
+  }
+
+  await sql`update outbox set created_at = ${now}
+    where state = 'pending' and entity_type = ${on.type} and entity_id = ${on.id}`.execute(trx);
+  await resolveBlock(trx, { source: 'outbox', at: now, onBehalfOf: opts.by }, on, reason, { by: opts.by, payload: { action, outbox: rows.map((r) => r.id) } });
+
+  return rows.map((r) => r.id);
 }
 
 type Outcome = 'sent' | 'retried' | 'failed' | 'expired' | 'lost';
