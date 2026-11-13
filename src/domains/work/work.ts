@@ -73,3 +73,23 @@ export async function moveChange(trx: Querier, ctx: EventContext, changeId: stri
 
   return { from: row.state, to, moved: true };
 }
+
+// A work being worked on is in review when every task still to merge has
+// its change open and out of draft, waiting on people; otherwise in
+// progress (§3). Moves it if that changed; a work in any other state is
+// left alone. Returns the move, or null when it wasn't in progress or review.
+export async function settleProgress(trx: Querier, ctx: EventContext, workId: string, opts: MoveOptions = {}): Promise<Moved<WorkState> | null> {
+  const work = await trx.selectFrom('works').select('state').where('id', '=', workId).executeTakeFirst();
+  if (work?.state !== 'in_progress' && work?.state !== 'in_review') return null;
+
+  const left = await trx
+    .selectFrom('tasks')
+    .leftJoin('changes', 'changes.id', 'tasks.change_id')
+    .select(['changes.state as changeState', 'changes.draft as draft'])
+    .where('tasks.work_id', '=', workId)
+    .where('tasks.state', 'not in', ['merged', 'discarded'])
+    .execute();
+  const waiting = left.length > 0 && left.every((t) => t.changeState === 'open' && t.draft === false);
+
+  return moveWork(trx, ctx, workId, waiting ? 'in_review' : 'in_progress', opts);
+}

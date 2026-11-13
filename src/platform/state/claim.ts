@@ -55,9 +55,10 @@ export async function tryClaim(issueNumber: number): Promise<boolean> {
 // Only actually releases once the issue has left `in-progress` (blocked or
 // done) — while it's still in progress, this runner keeps the claim so
 // every later tick hits the local-state fast path instead of re-contending.
-export async function releaseIfNoLongerInProgress(issueNumber: number): Promise<void> {
+// Says whether it released it.
+export async function releaseIfNoLongerInProgress(issueNumber: number): Promise<boolean> {
   const labels = await getIssueLabels(issueNumber);
-  if (labels.includes(LABEL_STATES['in-progress'])) return;
+  if (labels.includes(LABEL_STATES['in-progress'])) return false;
 
   // See the note in tryClaim above on why this is locked too.
   await withLocalStateLock(async () => {
@@ -66,4 +67,5 @@ export async function releaseIfNoLongerInProgress(issueNumber: number): Promise<
     await writeLocalState(state);
   });
   await removeIssueLabel(issueNumber, runnerLabel()).catch(() => {});
+  return true;
 }

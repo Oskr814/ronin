@@ -1,6 +1,7 @@
 import { appsTouched } from '../product-app/manifest.js';
 import { config, LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { setIssueState } from '@platform/github/github.js';
+import { doubleWrite } from '@domains/model/double-write.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
@@ -308,6 +309,16 @@ export class ActionError extends DomainError {
   }
 }
 
+// Back in the pipeline, as when someone moves the label by hand; with the
+// double write on (#501, §8 step 2), the model's block resolves too, with
+// who did it.
+async function unblockIssue(issue: number, login: string): Promise<void> {
+  await setIssueState(issue, 'in-progress');
+  const model = doubleWrite('dashboard');
+  await model.unblock(issue, login);
+  await model.state(issue, 'in-progress');
+}
+
 export async function runAction(
   entry: RepoEntry,
   ref: ItemRef,
@@ -355,7 +366,7 @@ export async function runAction(
     return closed;
   }
   if (action.id === 'unblock' && !text) {
-    await withActiveRepo(entry, () => setIssueState(action.target, 'in-progress'));
+    await withActiveRepo(entry, () => unblockIssue(action.target, session.login));
     log.info(`tablero: ${session.login} destrabó ${entry.productRepo}#${action.target}, sin respuesta`);
     return {};
   }
@@ -363,7 +374,7 @@ export async function runAction(
   log.info(`tablero: ${session.login} pidió ${action.id} en ${entry.productRepo}#${action.target} (${posted.url})`);
   // The answer is all the person writes; putting the issue back in the
   // pipeline is ronin's, as when someone moves the label by hand.
-  if (action.id === 'unblock') await withActiveRepo(entry, () => setIssueState(action.target, 'in-progress'));
+  if (action.id === 'unblock') await withActiveRepo(entry, () => unblockIssue(action.target, session.login));
   return { url: posted.url };
 }
 
@@ -408,7 +419,7 @@ async function askRonin(
       args: text ? { text } : {},
       requestedBy: login,
     });
-    await withActiveRepo(entry, () => setIssueState(action.target, 'in-progress'));
+    await withActiveRepo(entry, () => unblockIssue(action.target, login));
     await noteCommand(db, command.id, text ? 'Destrabado: retomo el issue con tu respuesta.' : 'Destrabado: retomo el issue.');
     const done = (await finishCommand(db, command.id))!;
     await woken(['issues']);

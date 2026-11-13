@@ -107,7 +107,8 @@ import { sweepPortalRequests } from '@domains/portal/launch.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge } from '@domains/commands/index.js';
-import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES } from '@platform/config/config.js';
+import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
+import { doubleWrite } from '@domains/model/double-write.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { log } from '@platform/logger.js';
@@ -132,6 +133,23 @@ async function currentCommit(): Promise<string> {
 
 function prUrl(prNumber: number): string {
   return `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
+}
+
+// The state label, and the same in ronin's model when the repo has the
+// double write on (#501, §8 step 2): blocked opens the block notifyBlocker
+// just recorded.
+async function setState(issueNumber: number, state: SpecStatus): Promise<void> {
+  await setIssueState(issueNumber, state);
+  const model = doubleWrite();
+  if (state === 'blocked') await model.blocked(issueNumber);
+  await model.state(issueNumber, state);
+}
+
+// Claims the issue for this runner, and says so in the model.
+async function claim(issueNumber: number): Promise<boolean> {
+  const claimed = await tryClaim(issueNumber);
+  if (claimed) await doubleWrite().runner(issueNumber, config.runnerId);
+  return claimed;
 }
 
 // Exported for direct unit testing — otherwise only reachable through
@@ -238,8 +256,8 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
       }
       // Without this, the issue stays labeled ronin:ready forever and
       // listTrackingIssues('in-progress') would never find it again.
-      await setIssueState(issue.number, 'in-progress');
-      await tryClaim(issue.number);
+      await setState(issue.number, 'in-progress');
+      await claim(issue.number);
       await setPrState(pr.number, 'done');
       // The spec PR itself is merged and mostly done at this point — this
       // is the one place a human watching that PR (not the tracking issue)
@@ -279,6 +297,7 @@ async function runPlan(issueNumber: number, specPaths: string[], keepBody: boole
   const locked = await tryLockResource(issueResource(issueNumber));
   try {
     await runAgentTask(sliceTask({ type: 'plan', issueNumber, specPaths, keepBody }));
+    await doubleWrite().tasks(issueNumber, () => getSlices(issueNumber));
   } finally {
     await removeWorktree(planBranch(issueNumber));
     if (locked) await unlockResource(issueResource(issueNumber));
@@ -336,7 +355,8 @@ export async function discoverAssignedIssues(): Promise<TrackingIssue[]> {
       await addIssueLabel(issue.number, LABEL_MANAGED);
       await addIssueLabel(issue.number, LABEL_DIRECT_ISSUE);
       await seedSingleSlice(issue.number, `Fix — ${issue.title}`);
-      await setIssueState(issue.number, 'in-progress');
+      await doubleWrite().tasks(issue.number, () => getSlices(issue.number));
+      await setState(issue.number, 'in-progress');
       started.push({
         number: issue.number,
         title: issue.title,
@@ -348,7 +368,7 @@ export async function discoverAssignedIssues(): Promise<TrackingIssue[]> {
         issueUrl: issueUrl(issue.number),
         reason: `Excepción no manejada procesando el issue asignado: ${(error as Error).message}`,
       });
-      await setIssueState(issue.number, 'blocked').catch(() => {});
+      await setState(issue.number, 'blocked').catch(() => {});
     }
   }
   return started;
@@ -370,7 +390,7 @@ async function blockOnAttemptLimit(
     reason,
     excerpt: `PR #${pr.number}, ${attempts} intentos (límite ${limit})`,
   });
-  await setIssueState(issue.number, 'blocked');
+  await setState(issue.number, 'blocked');
   return true;
 }
 
@@ -417,7 +437,7 @@ async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus)
   if (!reason) return { blocked: false, counted: signature.hash };
 
   await notifyBlocker({ issueUrl: issue.url, prUrl: prUrl(pr.number), reason, excerpt });
-  await setIssueState(issue.number, 'blocked');
+  await setState(issue.number, 'blocked');
   return { blocked: true };
 }
 
@@ -474,6 +494,13 @@ async function withLinearLinkFor(issue: TrackingIssue, pr: StackedPr): Promise<s
 
 export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBottom: boolean, waitingTurnPrs?: number[]): Promise<boolean> {
   await recordSlicePr(issue.number, pr.sliceIndex, pr.number);
+  await doubleWrite().slicePr(issue.number, pr.sliceIndex, {
+    number: pr.number,
+    url: prUrl(pr.number),
+    branch: pr.headRefName,
+    draft: pr.isDraft,
+    headSha: pr.headRefOid,
+  });
 
   // Cheat sheet of commands at the bottom of every PR ronin opens — see
   // help.ts — and the line that links it to the issue's Linear issue, if it
@@ -762,6 +789,7 @@ async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[
     const merged = await getPullRequestStatus(slice.prNumber);
     if (merged.state !== 'MERGED') continue;
     await markSliceMerged(issue.number, slice.index);
+    await doubleWrite().sliceMerged(issue.number, slice.index, merged.number);
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
     log.info(`issue #${issue.number}: slice ${slice.index + 1} mergeada (PR #${merged.number})`);
@@ -800,7 +828,7 @@ export async function processIssue(issue: TrackingIssue, openPrs: PullRequestSta
         issueUrl: issue.url,
         reason: 'El checklist de slices está vacío — el seed/plan inicial nunca llegó a escribirse',
       });
-      await setIssueState(issue.number, 'blocked');
+      await setState(issue.number, 'blocked');
       return null;
     }
     // Ningún PR abierto y ninguna slice sin arrancar: o todo mergeó, o algún
@@ -814,12 +842,12 @@ export async function processIssue(issue: TrackingIssue, openPrs: PullRequestSta
         issueUrl: issue.url,
         reason: 'Hay slices sin PR abierto ni mergear — probablemente una PR se cerró sin mergear',
       });
-      await setIssueState(issue.number, 'blocked');
+      await setState(issue.number, 'blocked');
       return null;
     }
     log.info(`issue #${issue.number}: todas las slices mergeadas, done`);
     // Done first: closed while still in-progress, finishClosedIssues would take it too.
-    await setIssueState(issue.number, 'done');
+    await setState(issue.number, 'done');
     await closeIssueCompleted(issue.number).catch((error) => log.error(`issue #${issue.number}: no se pudo cerrar`, error));
     return null;
   }
@@ -860,9 +888,9 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     await step();
     const attempts = attemptCountFromLabels(issue.labels);
     if (attempts > 0) {
-      await resetAttemptCount(issue.number, attempts).catch((error) =>
-        log.info(`issue #${issue.number}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`),
-      );
+      await resetAttemptCount(issue.number, attempts)
+        .then(() => doubleWrite().attempts(issue.number, 0))
+        .catch((error) => log.info(`issue #${issue.number}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
     }
   } catch (error) {
     // A monthly spend/usage cap is transient and resolves on its own —
@@ -889,11 +917,12 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       // re-run step() from scratch, so this issue isn't stuck either way.
       try {
         const attempts = await incrementAttemptCount(issue.number);
+        await doubleWrite().attempts(issue.number, attempts);
         if (attempts <= config.issueErrorRetryLimit) {
           log.info(`issue #${issue.number}: ${reason} (intento ${attempts}/${config.issueErrorRetryLimit}, reintentando en un tick posterior)`);
         } else {
           await notifyBlocker({ issueUrl: issue.url, reason });
-          await setIssueState(issue.number, 'blocked');
+          await setState(issue.number, 'blocked');
         }
       } catch (escalationError) {
         log.info(
@@ -902,7 +931,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       }
     }
   }
-  await releaseIfNoLongerInProgress(issue.number);
+  if (await releaseIfNoLongerInProgress(issue.number)) await doubleWrite().runner(issue.number, null);
 }
 
 // One PR's review is fully independent of every other's and of the
@@ -1292,7 +1321,7 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
     lock: issueResource(issue.number),
     resources: [issueResource(issue.number), ...prsForIssue(allPrs, issue.number).map((pr) => prResource(pr.number))],
     run: async () => {
-      if (!(await tryClaim(issue.number))) return; // another runner already owns this one
+      if (!(await claim(issue.number))) return; // another runner already owns this one
       await runIssueStep(issue, async () => {
         const next = await processIssue(issue, allPrs);
         if (!next) return;
@@ -1306,7 +1335,7 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
         // labeled ronin:in-progress forever and get retried, unattended,
         // every single tick — see the discoverAssignedIssues design note.
         if (task.type === 'fix-issue' && needsMoreInfo(result)) {
-          await setIssueState(next.issue.number, 'blocked');
+          await setState(next.issue.number, 'blocked');
           // What it needs is on the issue: its questions, or what it reported when it
           // stopped without asking (agent-task.ts's needsInfoWithoutQuestions).
           await notifyBlocker({
@@ -1371,7 +1400,7 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
     await syncMergedSlices(issue, openPrs);
     const pending = (await getSlices(issue.number)).filter((slice) => !slice.checked);
     if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;
-    await setIssueState(issue.number, 'done');
+    await setState(issue.number, 'done');
     log.info(
       pending.length
         ? `issue #${issue.number}: cerrado a mano con ${pending.length} slice(s) sin mergear y ningún PR abierto, done`

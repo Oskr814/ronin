@@ -144,16 +144,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the core of the model', () => {
       expect((await events()).at(-1)).toMatchObject({ kind: 'block.resolved', payload: { block: id, reason: 'needs_info' } });
     });
 
-    it('a block with unblock.at resolves itself once that time comes', async () => {
-      await openBlock(db, ctx, { on: on(), reason: 'quota_exhausted', detail: null, unblock: { at: '2026-11-13T15:00:00.000Z' } });
-      await openBlock(db, ctx, { on: on(), reason: 'needs_info', detail: null, unblock: {} });
+    it('a block with unblock.resolveAt resolves itself once that time comes', async () => {
+      await openBlock(db, ctx, { on: on(), reason: 'quota_exhausted', detail: null, unblock: { resolveAt: '2026-11-13T15:00:00.000Z' } });
+      await openBlock(db, ctx, { on: on(), reason: 'labeled', detail: null, unblock: { source: 'repo_state', at: '2026-11-13T10:00:00.000Z' } });
 
       const early = await resolveDueBlocks(db, { source: 'planner', at: new Date('2026-11-13T14:59:59Z') });
       const due = await resolveDueBlocks(db, { source: 'planner', at: new Date('2026-11-13T15:00:00Z') });
 
       expect(early).toBe(0);
       expect(due).toBe(1);
-      expect((await openBlocksOf(db, on())).map((b) => b.reason)).toEqual(['needs_info']);
+      expect((await openBlocksOf(db, on())).map((b) => b.reason)).toEqual(['labeled']);
       expect((await events()).at(-1)).toMatchObject({ kind: 'block.resolved', payload: { reason: 'quota_exhausted', due: true } });
     });
   });

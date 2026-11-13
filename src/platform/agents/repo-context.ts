@@ -52,7 +52,7 @@ export interface RepoEntry {
   // ronin's own model (#501, docs/INTEGRATIONS.md §8 step 1): `import` turns
   // on the hourly import from the labels and its comparison against GitHub
   // (domains/model/). Absent: nothing of the model runs for this repo.
-  model?: { import?: boolean };
+  model?: { import?: boolean; write?: boolean };
 }
 
 export interface DeployConfig {
