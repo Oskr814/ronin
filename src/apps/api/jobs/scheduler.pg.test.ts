@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { resetModelImportCheck, scheduleModelImport } from './scheduler.js';
+import { resetModelImportCheck, scheduleModelImport, scheduleOutbox } from './scheduler.js';
 
 // The model import's job (#501): queued once an hour, only for the repos with the flag.
 describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
@@ -38,5 +38,52 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
 
     expect(queued).toEqual([]);
     expect(await db.selectFrom('jobs').selectAll().execute()).toEqual([]);
+  });
+});
+
+// The outbox's dispatch (#501, §7): queued when a write is due, once.
+describe.skipIf(!TEST_DATABASE_URL)('scheduleOutbox', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await testDb()));
+
+  beforeEach(async () => {
+    await db.deleteFrom('jobs').execute();
+    await db.deleteFrom('outbox').execute();
+    await db.deleteFrom('connections').execute();
+  });
+
+  afterAll(async () => drop());
+
+  const noteWrite = async (at: string) => {
+    const conn = await db
+      .insertInto('connections')
+      .values({ integration: 'github', name: 'GitHub', roles: ['issues'], actor_profile: 'app', config: '{}' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('outbox')
+      .values({ connection_id: conn.id, operation: 'issues.comment', payload: '{}', idempotency_key: 'k', acting_as: 'app', next_attempt_at: at })
+      .execute();
+  };
+
+  it('queues nothing while no write is due', async () => {
+    await noteWrite('2026-11-13T12:05:00Z');
+
+    const queued = await scheduleOutbox(db, new Date('2026-11-13T12:00:00Z'));
+
+    expect(queued).toBe(false);
+    expect(await db.selectFrom('jobs').selectAll().execute()).toEqual([]);
+  });
+
+  it('queues one pass when a write is due, and not a second while it waits', async () => {
+    await noteWrite('2026-11-13T12:00:00Z');
+
+    const first = await scheduleOutbox(db, new Date('2026-11-13T12:00:00Z'));
+    const again = await scheduleOutbox(db, new Date('2026-11-13T12:00:20Z'));
+
+    expect(first).toBe(true);
+    expect(again).toBe(false);
+    expect(await db.selectFrom('jobs').select('kind').execute()).toEqual([{ kind: 'outbox' }]);
   });
 });

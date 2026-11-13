@@ -7,6 +7,7 @@ import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { importOn } from '@domains/model/flag.js';
+import { hasDueWrites } from '@domains/outbox/outbox.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
@@ -76,6 +77,19 @@ export async function scheduleModelImport(db: Db, now = new Date(), repos: () =>
   return queued;
 }
 
+// The outbox's dispatcher (#501, §7): a pass whenever a write is due,
+// checked on every round of the scheduler. One queued is enough (dedupe);
+// with nothing due, nothing is queued, so a server whose model nobody
+// writes yet runs no pass.
+export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean> {
+  if (!(await hasDueWrites(db, now))) return false;
+
+  const id = await enqueue(db, 'outbox', { dedupeKey: 'outbox' });
+  if (id) log.info(`planificador: despacho del outbox en cola (${id})`);
+
+  return id !== null;
+}
+
 // For tests: as if no hour had been checked yet.
 export function resetModelImportCheck(): void {
   modelImportChecked = 0;
@@ -111,6 +125,7 @@ export function startScheduler(db: Db): () => void {
     try {
       await scheduleTick(db);
       await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
+      await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);

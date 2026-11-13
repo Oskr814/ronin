@@ -7,7 +7,7 @@ import { FakeCode } from '@platform/integrations/fakes/code.js';
 import { FakeClock } from '@platform/integrations/fakes/common.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import type { Roles, WriteRole } from './operations.js';
-import { BACKOFF_BASE_MS, EXPIRE_MS, LEASE_MS, dispatchOutbox, enqueueWrite, type IntegrationRegistry } from './outbox.js';
+import { BACKOFF_BASE_MS, EXPIRE_MS, LEASE_MS, dispatchOutbox, enqueueWrite, hasDueWrites, unblockWrites, type IntegrationRegistry } from './outbox.js';
 
 // The outbox (#501, §7) against a real Postgres, with the in-memory fakes of
 // the integrations and a clock the test moves: no sleeps.
@@ -206,11 +206,12 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
     ]);
   });
 
-  it('keeps one open block per work when a second write about it fails', async () => {
+  it('keeps one open block per work when a second write about it fails, by another connection', async () => {
+    const personalIssue = personalIssues.world.createWork({ title: 'El total' });
     await comment('work-1:a');
-    await comment('work-1:b');
+    await comment('work-1:b', 'Listo el plan', { connectionId: personalConn, payload: { ref: personalIssue, body: 'Listo el plan' } });
     issues.failures.failNext('comment', new IntegrationError('not_found', 'el issue no existe'));
-    issues.failures.failNext('comment', new IntegrationError('forbidden', 'sin permiso'));
+    personalIssues.failures.failNext('comment', new IntegrationError('forbidden', 'sin permiso'));
 
     await dispatch();
 
@@ -325,6 +326,88 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
     expect(first).toMatchObject({ retried: 1, sent: 0 });
     expect(second.sent).toBe(2);
     expect((await code.getChange(ref)).title).toBe('Segundo');
+  });
+
+  describe('unblocking the writes that failed', () => {
+    const blockedComment = async () => {
+      await comment('work-1:a', 'primero');
+      issues.failures.failNext('comment', new IntegrationError('forbidden', 'sin permiso'));
+      await dispatch();
+    };
+    const unblock = (action: 'retry' | 'discard', reason: 'write_failed' | 'write_expired' = 'write_failed') =>
+      db.transaction().execute((trx) => unblockWrites(trx, { type: 'work', id: work }, reason, action, { by: beto, clock }));
+
+    it('holds a newer write about the same thing while the failed one has its block open', async () => {
+      await blockedComment();
+      await comment('work-1:b', 'segundo');
+
+      const held = await dispatch();
+
+      expect(held.sent).toBe(0);
+      expect((await row('work-1:b')).state).toBe('pending');
+    });
+
+    it('retry sends the failed write again, then the one that waited, and resolves the block saying who did', async () => {
+      await blockedComment();
+      await comment('work-1:b', 'segundo');
+
+      const rows = await unblock('retry');
+      const summary = await dispatch();
+
+      expect(rows).toEqual([(await row('work-1:a')).id]);
+      expect(summary.sent).toBe(2);
+      expect(issues.world.comments(issue).map((c) => c.body)).toEqual(['primero', 'segundo']);
+      expect(await openBlocks()).toEqual([]);
+      const resolved = await db.selectFrom('blocks').select(['resolved_by_user_id']).where('reason', '=', 'write_failed').executeTakeFirstOrThrow();
+      expect(resolved.resolved_by_user_id).toBe(beto);
+      const kinds = (await db.selectFrom('events').select('kind').orderBy('id').execute()).map((e) => e.kind);
+      expect(kinds).toEqual(['write.failed', 'block.opened', 'write.retried', 'block.resolved', 'write.sent', 'write.sent']);
+    });
+
+    it('discard leaves the failed write out, and the one that waited goes', async () => {
+      await blockedComment();
+      await comment('work-1:b', 'segundo');
+
+      await unblock('discard');
+      await dispatch();
+
+      expect((await row('work-1:a')).state).toBe('failed');
+      expect(issues.world.comments(issue).map((c) => c.body)).toEqual(['segundo']);
+      expect(await openBlocks()).toEqual([]);
+      expect(await db.selectFrom('events').select('kind').where('kind', '=', 'write.discarded').execute()).toHaveLength(1);
+    });
+
+    it('counts the day again for the writes that waited, so they do not expire as soon as they go', async () => {
+      await blockedComment();
+      await comment('work-1:b', 'segundo');
+      clock.advance(2 * EXPIRE_MS);
+
+      await unblock('discard');
+      const summary = await dispatch();
+
+      expect(summary).toMatchObject({ sent: 1, expired: 0 });
+    });
+
+    it('does nothing without that block open', async () => {
+      await comment('work-1:a');
+
+      const rows = await unblock('retry');
+
+      expect(rows).toBeNull();
+      expect((await row('work-1:a')).state).toBe('pending');
+    });
+  });
+
+  it('says whether a write is due, for the scheduler', async () => {
+    const none = await hasDueWrites(db, clock.now());
+    await comment('work-1:plan');
+
+    const due = await hasDueWrites(db, clock.now());
+    const before = await hasDueWrites(db, new Date(clock.now().getTime() - 1000));
+
+    expect(none).toBe(false);
+    expect(due).toBe(true);
+    expect(before).toBe(false);
   });
 
   it('fails an operation the connection does not support without calling it, as a block', async () => {
