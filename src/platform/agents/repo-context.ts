@@ -49,10 +49,12 @@ export interface RepoEntry {
   // each repo has its own queue, so one with a lot assigned never holds
   // another back. Absent: TICK_CONCURRENCY (Ajustes → Agentes).
   concurrency?: number;
-  // ronin's own model (#501, docs/INTEGRATIONS.md §8 step 1): `import` turns
-  // on the hourly import from the labels and its comparison against GitHub
-  // (domains/model/). Absent: nothing of the model runs for this repo.
-  model?: { import?: boolean; write?: boolean };
+  // ronin's own model (#501, docs/INTEGRATIONS.md §8): `import` turns on
+  // the hourly import from the labels and its comparison against GitHub
+  // (domains/model/); `write`, the double write; `decide: "shadow"`, the
+  // planner deciding next to the tick without acting (domains/planner/).
+  // Absent: nothing of the model runs for this repo.
+  model?: { import?: boolean; write?: boolean; decide?: false | 'shadow' };
 }
 
 export interface DeployConfig {
