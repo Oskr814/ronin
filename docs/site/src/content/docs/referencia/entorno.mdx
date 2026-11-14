@@ -40,7 +40,9 @@ Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin
 - **El modelo propio, siempre:** como si cada repo tuviera `"model": { "import": true, "write": true, "decide": true, "reflect": true }` ([repos.json](/ronin/referencia/repos-json/)).
 - **Sin** reviews de PRs de otros, specs, exploraciones, portal, despliegues ni Linear.
 
-El modo personal todavía se está construyendo ([#503](https://github.com/Oskr814/ronin/issues/503)): falta enterarse de los cambios sin webhooks. Hasta entonces, ronin mira GitHub cada `TICK_INTERVAL_MINUTES`, salvo lo que delegás, que toma en el momento.
+- **Sin webhooks, una sonda:** ronin pregunta a GitHub si algo cambió en cada repo, cada minuto mientras un trabajo de ese repo está en curso o en revisión y cada 10 si no. Cuando algo cambió, hace una pasada de ese repo. La pasada completa de todos sigue cada `TICK_INTERVAL_MINUTES`. Lo que delegás lo toma en el momento.
+
+  La sonda es barata: la primera página de issues de cada repo con su `ETag`, que si nada cambió GitHub responde con un 304 que no cuenta en tu límite de la API. Solo cuando un trabajo espera algo, suma una consulta GraphQL con los checks, las reviews y los conflictos de los PRs abiertos de ronin, que no cambian la fecha del PR.
 
 ## Los agentes
 

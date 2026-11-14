@@ -7,7 +7,10 @@ import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { importOn } from '@domains/model/flag.js';
+import { workingIssues } from '@domains/model/ingest.js';
 import { hasDueWrites } from '@domains/outbox/outbox.js';
+import { GithubClient } from '@platform/integrations/github/client.js';
+import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
@@ -39,7 +42,7 @@ export function tickDue(now: Date, intervalMinutes: number, last: Date | null): 
 }
 
 export async function scheduleTick(db: Db, now = new Date()): Promise<boolean> {
-  if (!tickDue(now, config.tickIntervalMinutes, await lastQueuedOrStarted(db, 'tick'))) return false;
+  if (!tickDue(now, config.tickIntervalMinutes, await lastQueuedOrStarted(db, 'tick', { whole: true }))) return false;
   const id = await enqueue(db, 'tick', { dedupeKey: 'tick' });
   if (id) log.info(`planificador: tick en cola (${id})`);
   return true;
@@ -90,6 +93,65 @@ export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean>
   return id !== null;
 }
 
+// Without webhooks (personal mode, #503), what tells the planner something
+// changed outside: a probe of each repo (platform/integrations/github/
+// probe.ts), every minute while a work of the repo waits for something (in
+// progress or in review in the model), every 10 when none does. When it
+// changed, a tick of that repo only. The tick every TICK_INTERVAL_MINUTES
+// stays, over every repo: it's the reconciliation.
+export const PROBE_WAITING_MS = 60_000;
+export const PROBE_IDLE_MS = 10 * 60_000;
+
+export interface ProbeDeps {
+  repos: () => Promise<RepoEntry[]>;
+  // Whether a work of the repo waits for something outside.
+  waiting: (repo: string) => Promise<boolean>;
+  probe: (repo: string, last: ProbeState, opts: { prs: boolean }) => Promise<Probed>;
+}
+
+const probes = new Map<string, { state: ProbeState; nextAt: number }>();
+
+export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps = probeDeps(db)): Promise<string[]> {
+  const ticked: string[] = [];
+  for (const entry of await deps.repos()) {
+    const repo = entry.productRepo;
+    const known = probes.get(repo) ?? { state: NO_PROBE, nextAt: 0 };
+    if (now < known.nextAt) continue;
+
+    const waiting = await deps.waiting(repo);
+    try {
+      const { changed, next } = await deps.probe(repo, known.state, { prs: waiting });
+      probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS) });
+      if (!changed) continue;
+
+      const id = await enqueue(db, 'tick', { repo, dedupeKey: `tick:${repo}` });
+      if (id) {
+        ticked.push(repo);
+        log.info(`planificador: algo cambió en ${repo}, tick en cola (${id})`);
+      }
+    } catch (error) {
+      probes.set(repo, { state: known.state, nextAt: now + PROBE_WAITING_MS });
+      log.error(`planificador: no se pudo ver si cambió algo en ${repo}`, error);
+    }
+  }
+
+  return ticked;
+}
+
+function probeDeps(db: Db): ProbeDeps {
+  const client = new GithubClient({ token: config.githubToken });
+  return {
+    repos: loadRepos,
+    waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
+    probe: (repo, last, opts) => probeRepo(client, repo, last, opts),
+  };
+}
+
+// For tests: as if no repo had been probed yet.
+export function resetProbes(): void {
+  probes.clear();
+}
+
 // For tests: as if no hour had been checked yet.
 export function resetModelImportCheck(): void {
   modelImportChecked = 0;
@@ -126,6 +188,7 @@ export function startScheduler(db: Db): () => void {
       await scheduleTick(db);
       await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
       await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
+      if (config.mode === 'personal') await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repos', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
@@ -140,6 +203,8 @@ export function startScheduler(db: Db): () => void {
   const timer = setInterval(pass, CHECK_MS);
   timer.unref();
   void pass();
-  log.info(`planificador: un tick cada ${config.tickIntervalMinutes} min`);
+  log.info(
+    `planificador: un tick cada ${config.tickIntervalMinutes} min${config.mode === 'personal' ? ', y una sonda de cada repo cada 1 a 10 min, sin webhooks' : ''}`,
+  );
   return () => clearInterval(timer);
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { operationOf } from '../client.js';
@@ -48,6 +49,21 @@ export async function startGithubSimulator(opts: SimulatorOptions & { sim?: Gith
   };
 }
 
+// A weak ETag of what a GET answers, like GitHub's: the same body, the same tag.
+function etagOf(body: unknown): string {
+  return `W/"${createHash('sha1')
+    .update(JSON.stringify(body ?? null))
+    .digest('hex')}"`;
+}
+
+function tryRoute<T>(run: () => T): T | null {
+  try {
+    return run();
+  } catch {
+    return null;
+  }
+}
+
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve) => {
     let raw = '';
@@ -95,6 +111,18 @@ function handle(
     return;
   }
 
+  // A GET asked only if it changed (If-None-Match): GitHub answers 304
+  // without counting it against the limit.
+  const asked = req.headers['if-none-match'];
+  if (method === 'GET' && !isGraphql && !fault && asked) {
+    const route = matchRoute(method, url.pathname);
+    const result = route ? tryRoute(() => route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api })) : null;
+    if (result && (result.status ?? 200) === 200 && etagOf(result.body) === asked) {
+      res.writeHead(304, { ...rateLimitHeaders(sim, usage, viewer, 'core', false).headers, etag: asked }).end();
+      return;
+    }
+  }
+
   const limit = rateLimitHeaders(sim, usage, viewer, isGraphql ? 'graphql' : 'core');
   if (fault || limit.exhausted) {
     sendFault(res, fault ?? { kind: 'rate_limit' }, isGraphql, viewer, limit);
@@ -116,7 +144,8 @@ function handle(
     const result = route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api });
     const link = result.page ? linkOf(api, url, result.page) : null;
 
-    send(res, result.status ?? 200, result.body, { ...limit.headers, ...(link ? { link } : {}) });
+    const etag: Record<string, string> = method === 'GET' && (result.status ?? 200) === 200 ? { etag: etagOf(result.body) } : {};
+    send(res, result.status ?? 200, result.body, { ...limit.headers, ...(link ? { link } : {}), ...etag });
   } catch (error) {
     sendError(res, error, limit.headers);
   }

@@ -75,6 +75,21 @@ export class GithubClient {
     return { status: response.status, data: this.parse<T>(text, label), headers: response.headers };
   }
 
+  // A GET asked only if it changed since `etag` (If-None-Match): a 304,
+  // which GitHub doesn't count against the limit, comes back as null. The
+  // answer carries the ETag to ask with next time.
+  async conditional<T = unknown>(path: string, etag: string | null): Promise<(GithubResponse<T> & { etag: string | null }) | null> {
+    const label = `GET ${path}`;
+    const response = await this.send('GET', this.urlOf(path), label, undefined, etag ? { 'If-None-Match': etag } : {});
+    const text = await this.textOf(response, label);
+
+    await this.noteRateLimit(readRateLimit(response.headers, response.status, this.now()), bucketOf(response.headers, 'core'));
+    if (response.status === 304) return null;
+    if (!response.ok) throw this.errorOf(label, response, text);
+
+    return { status: response.status, data: this.parse<T>(text, label), headers: response.headers, etag: response.headers.get('etag') };
+  }
+
   // Every page of a list, following Link's next. 100 per page unless the
   // path says otherwise.
   async paginate<T>(path: string): Promise<T[]> {
@@ -139,7 +154,7 @@ export class GithubClient {
     return `${this.baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
   }
 
-  private async send(method: string, url: string, label: string, body: unknown): Promise<Response> {
+  private async send(method: string, url: string, label: string, body: unknown, extra: Record<string, string> = {}): Promise<Response> {
     try {
       return await fetch(url, {
         method,
@@ -149,6 +164,7 @@ export class GithubClient {
           'User-Agent': 'ronin',
           Authorization: `Bearer ${this.token}`,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...extra,
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(this.timeoutMs),

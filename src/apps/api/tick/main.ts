@@ -10,7 +10,10 @@ import { runWorker } from '@platform/workers/run.js';
 
 // Started by the job queue's runner (apps/api/jobs/runner.ts), it renews its job's
 // lease and marks how it ended; by cron, it just runs.
+// Its argument, when there's one: `{ "repo": "owner/name" }`, the only repo to tick.
+const only = (JSON.parse(process.argv[2] ?? '{}') as { repo?: string }).repo;
+
 runWorker('tick', async () => {
-  await runAsJob(tick);
+  await runAsJob(() => tick(only ? { repo: only } : {}));
   log.info('tick complete');
 });

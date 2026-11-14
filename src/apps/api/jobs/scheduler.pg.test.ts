@@ -2,7 +2,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { resetModelImportCheck, scheduleModelImport, scheduleOutbox } from './scheduler.js';
+import {
+  PROBE_IDLE_MS,
+  PROBE_WAITING_MS,
+  resetModelImportCheck,
+  resetProbes,
+  scheduleModelImport,
+  scheduleOutbox,
+  scheduleProbes,
+  scheduleTick,
+  type ProbeDeps,
+} from './scheduler.js';
+import { NO_PROBE } from '@platform/integrations/github/probe.js';
 
 // The model import's job (#501): queued once an hour, only for the repos with the flag.
 describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
@@ -85,5 +96,61 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleOutbox', () => {
     expect(first).toBe(true);
     expect(again).toBe(false);
     expect(await db.selectFrom('jobs').select('kind').execute()).toEqual([{ kind: 'outbox' }]);
+  });
+});
+
+// Without webhooks (#503): a probe of each repo, and a tick of the one that changed.
+describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await testDb()));
+
+  beforeEach(async () => {
+    await db.deleteFrom('jobs').execute();
+    resetProbes();
+  });
+
+  afterAll(async () => drop());
+
+  const T0 = Date.parse('2026-11-14T12:00:00Z');
+  const ENTRIES: RepoEntry[] = [
+    { productRepo: 'contoso/contoso', productRepoPath: '/r/contoso' },
+    { productRepo: 'northwind/shoppingcart', productRepoPath: '/r/shoppingcart' },
+  ];
+
+  // contoso has a work waiting; the probe says `changed` for the repos in it.
+  const deps = (changed: string[], probed: string[] = []): ProbeDeps => ({
+    repos: async () => ENTRIES,
+    waiting: async (repo) => repo === 'contoso/contoso',
+    probe: async (repo, _last, opts) => {
+      probed.push(`${repo}${opts.prs ? ' +prs' : ''}`);
+      return { changed: changed.includes(repo), next: { ...NO_PROBE, etag: 'W/"1"' } };
+    },
+  });
+
+  it('queues a tick of the repo that changed, and only of it', async () => {
+    const ticked = await scheduleProbes(db, T0, deps(['contoso/contoso']));
+
+    const jobs = await db.selectFrom('jobs').select(['kind', 'repo']).execute();
+    expect(ticked).toEqual(['contoso/contoso']);
+    expect(jobs).toEqual([{ kind: 'tick', repo: 'contoso/contoso' }]);
+  });
+
+  it('looks every minute where a work waits, every ten where none does, and at the PRs only there', async () => {
+    const probed: string[] = [];
+    await scheduleProbes(db, T0, deps([], probed));
+
+    await scheduleProbes(db, T0 + PROBE_WAITING_MS, deps([], probed));
+    await scheduleProbes(db, T0 + PROBE_IDLE_MS, deps([], probed));
+
+    expect(probed).toEqual(['contoso/contoso +prs', 'northwind/shoppingcart', 'contoso/contoso +prs', 'contoso/contoso +prs', 'northwind/shoppingcart']);
+  });
+
+  it("doesn't count a repo's tick as the reconciliation of every repo", async () => {
+    await scheduleProbes(db, T0, deps(['contoso/contoso']));
+
+    const whole = await scheduleTick(db, new Date(T0 + 60_000));
+
+    expect(whole).toBe(true);
   });
 });
