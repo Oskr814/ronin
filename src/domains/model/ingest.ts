@@ -1,0 +1,234 @@
+import type { Db } from '@platform/db/db.js';
+import type { WorkState } from '@platform/db/schema.js';
+import type { ExternalWork, IssuesIntegration, WorkReflection } from '@platform/integrations/contract/issues.js';
+import { log } from '@platform/logger.js';
+import { openBlock, resolveBlock } from '@domains/work/blocks.js';
+import type { EventContext, Querier } from '@domains/work/events.js';
+import { moveWork } from '@domains/work/work.js';
+import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS } from './keys.js';
+import { reflectWork } from './reflect.js';
+
+// What happened outside, in the tracker, to the works of a repo whose
+// labels are the model's reflection (#501, §8 step 3, `"model": {
+// "reflect": true }`), read with the issues connection's cursor
+// (changedSince, sync_cursors) and applied to the model:
+// - A person took ronin:blocked off, or put it: the `labeled` block
+//   resolves or opens, as when the labels were the state.
+// - The issue was closed while being worked: a `closed_outside` block,
+//   which stops the planner. The tick finishes it as it always did, once
+//   no PR of its is open (finishClosedOutside): done, or discarded when it
+//   was closed as not planned. Reopened before that, the block resolves.
+// What ronin itself wrote comes back too: a change is a person's only when
+// the tracker differs from the last reflection that went out, and none is
+// waiting to go (that one wins: §6).
+//
+// From here the planner also takes its works: the ones in progress or in
+// review without a block that stops it (workingIssues).
+
+const CTX: EventContext = { source: 'ingest' };
+const WORKING: WorkState[] = ['in_progress', 'in_review'];
+
+export const ingestScope = (repo: string) => `ingest:${repo}`;
+
+// The issues the planner takes in a repo: their works are in progress or
+// in review, without an open block other than the quota's or a missing
+// responsible.
+export async function workingIssues(db: Querier, repo: string): Promise<Set<number>> {
+  const rows = await db
+    .selectFrom('works')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('external_refs', (join) =>
+      join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
+    )
+    .select('external_refs.external_id')
+    .where('projects.repo', '=', repo)
+    .where('works.state', 'in', WORKING)
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('blocks')
+            .select('blocks.id')
+            .whereRef('blocks.entity_id', '=', 'works.id')
+            .where('blocks.entity_type', '=', 'work')
+            .where('blocks.resolved_at', 'is', null)
+            .where('blocks.reason', 'not in', NON_STOPPING_BLOCK_REASONS),
+        ),
+      ),
+    )
+    .execute();
+
+  return new Set(rows.map((r) => numberOf(r.external_id)).filter((n): n is number => n !== null));
+}
+
+// The issues closed outside that wait for a PR of theirs.
+export async function closedOutsideIssues(db: Querier, repo: string): Promise<number[]> {
+  const rows = await workRefs(db, repo)
+    .innerJoin('blocks', (join) => join.onRef('blocks.entity_id', '=', 'works.id').on('blocks.entity_type', '=', 'work'))
+    .where('blocks.reason', '=', BLOCK_CLOSED_OUTSIDE)
+    .where('blocks.resolved_at', 'is', null)
+    .execute();
+
+  return rows.map((r) => numberOf(r.external_id)).filter((n): n is number => n !== null);
+}
+
+// The connection a repo's works come from, for its cursor; null before the import.
+export async function issuesConnectionOf(db: Querier, repo: string): Promise<string | null> {
+  const row = await workRefs(db, repo).select('external_refs.connection_id').executeTakeFirst();
+  return row?.connection_id ?? null;
+}
+
+export interface IngestOptions {
+  db: Db;
+  repo: string;
+  issues: IssuesIntegration;
+  // Pages read per pass: a first read of a repo with years of issues goes on in the next ones.
+  maxPages?: number;
+}
+
+export interface IngestSummary {
+  read: number;
+  applied: number;
+}
+
+export async function ingestTracker(opts: IngestOptions): Promise<IngestSummary> {
+  const { db, repo, issues } = opts;
+  const scope = ingestScope(repo);
+  const saved = await db
+    .selectFrom('sync_cursors')
+    .select('cursor')
+    .where('connection_id', '=', issues.connectionId)
+    .where('scope', '=', scope)
+    .executeTakeFirst();
+  let cursor = saved?.cursor ?? null;
+  const summary: IngestSummary = { read: 0, applied: 0 };
+
+  for (let page = 0; page < (opts.maxPages ?? 5); page++) {
+    const read = await issues.changedSince(cursor);
+    for (const work of read.items) {
+      summary.read++;
+      if (await db.transaction().execute((trx) => apply(trx, repo, issues.connectionId, work))) summary.applied++;
+    }
+
+    const next = read.next;
+    cursor = next;
+    await db
+      .insertInto('sync_cursors')
+      .values({ connection_id: issues.connectionId, scope, cursor: next })
+      .onConflict((oc) => oc.columns(['connection_id', 'scope']).doUpdateSet({ cursor: next, updated_at: new Date().toISOString() }))
+      .execute();
+    if (!read.hasMore) break;
+  }
+
+  return summary;
+}
+
+// Done or discarded, as it was closed; its block resolves. Returns whether it moved.
+export async function finishClosedOutside(db: Db, repo: string, issue: number): Promise<boolean> {
+  return db.transaction().execute(async (trx) => {
+    const work = await workRefs(trx, repo)
+      .select(['works.state', 'external_refs.connection_id'])
+      .where('external_refs.external_id', '=', `${repo}#${issue}`)
+      .executeTakeFirst();
+    if (!work) return false;
+
+    const block = await trx
+      .selectFrom('blocks')
+      .select('unblock')
+      .where('entity_type', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .where('reason', '=', BLOCK_CLOSED_OUTSIDE)
+      .where('resolved_at', 'is', null)
+      .executeTakeFirst();
+    const to: WorkState = block?.unblock.closedReason === 'not_planned' ? 'discarded' : 'done';
+
+    await resolveBlock(trx, CTX, { type: 'work', id: work.id }, BLOCK_CLOSED_OUTSIDE);
+    const { moved } = await moveWork(trx, CTX, work.id, to, { payload: { closedOutside: true } });
+    await reflectWork(trx, { id: work.id, connectionId: work.connection_id, externalId: work.external_id });
+
+    return moved;
+  });
+}
+
+// One work of the repo as the tracker has it now (one of another repo of
+// the connection, or one the model doesn't have, is left alone). Returns
+// whether the model changed.
+async function apply(trx: Querier, repo: string, connectionId: string, ext: ExternalWork): Promise<boolean> {
+  const work = await workRefs(trx, repo)
+    .select('works.state')
+    .where('external_refs.connection_id', '=', connectionId)
+    .where('external_refs.external_id', '=', ext.ref.id)
+    .executeTakeFirst();
+  if (!work) return false;
+
+  const reflections = await trx
+    .selectFrom('outbox')
+    .select(['state', 'payload'])
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('operation', '=', 'issues.reflectState')
+    .orderBy('id', 'desc')
+    .execute();
+  // Ronin's reflection goes out next: it wins.
+  if (reflections.some((r) => r.state === 'pending' || r.state === 'sending')) return false;
+
+  const blocks = await trx
+    .selectFrom('blocks')
+    .select('reason')
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('resolved_at', 'is', null)
+    .execute();
+  const has = (reason: string) => blocks.some((b) => b.reason === reason);
+  const sent = (reflections.find((r) => r.state === 'done')?.payload as { reflection?: WorkReflection } | undefined)?.reflection;
+  const shown = sent?.blocked ?? has(BLOCK_LABELED);
+  const on = { type: 'work' as const, id: work.id };
+  const where = ext.ref.id;
+  let changed = false;
+
+  if (ext.status === 'open') {
+    if (ext.blocked !== shown && ext.blocked && !has(BLOCK_LABELED)) {
+      log.info(`modelo: ${where}: una persona le puso ronin:blocked, queda bloqueado`);
+      await openBlock(trx, CTX, { on, reason: BLOCK_LABELED, detail: null, unblock: { source: 'tracker' } });
+      changed = true;
+    }
+    if (ext.blocked !== shown && !ext.blocked && has(BLOCK_LABELED)) {
+      log.info(`modelo: ${where}: una persona le sacó ronin:blocked, se destraba`);
+      await resolveBlock(trx, CTX, on, BLOCK_LABELED, { payload: { source: 'tracker' } });
+      changed = true;
+    }
+    if (has(BLOCK_CLOSED_OUTSIDE)) {
+      log.info(`modelo: ${where}: se reabrió, sigue`);
+      await resolveBlock(trx, CTX, on, BLOCK_CLOSED_OUTSIDE, { payload: { reopened: true } });
+      changed = true;
+    }
+  } else if (WORKING.includes(work.state) && !has(BLOCK_CLOSED_OUTSIDE)) {
+    log.info(`modelo: ${where}: se cerró afuera; termina cuando no le quede un PR abierto`);
+    await openBlock(trx, CTX, {
+      on,
+      reason: BLOCK_CLOSED_OUTSIDE,
+      detail: 'El issue se cerró afuera mientras estaba en curso',
+      unblock: { closedReason: ext.closedReason ?? 'completed' },
+    });
+    changed = true;
+  }
+
+  if (changed) await reflectWork(trx, { id: work.id, connectionId, externalId: ext.ref.id });
+
+  return changed;
+}
+
+function workRefs(db: Querier, repo: string) {
+  return db
+    .selectFrom('works')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('external_refs', (join) =>
+      join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
+    )
+    .select(['works.id', 'external_refs.external_id'])
+    .where('projects.repo', '=', repo);
+}
+
+function numberOf(key: string): number | null {
+  const n = Number(key.slice(key.lastIndexOf('#') + 1));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}

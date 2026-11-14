@@ -1,0 +1,203 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { WorkState } from '@platform/db/schema.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { WorkReflection } from '@platform/integrations/contract/issues.js';
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+import { openBlock } from '@domains/work/blocks.js';
+import { closedOutsideIssues, finishClosedOutside, ingestTracker, workingIssues } from './ingest.js';
+
+// What a person does in the tracker, read back into the model (#501, §8
+// step 3), against a real Postgres and the fake tracker.
+describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let conn: string;
+  let project: string;
+  let tracker: FakeIssues;
+  const REPO = 'contoso/contoso';
+
+  beforeAll(async () => ({ db, drop } = await testDb()));
+  afterAll(async () => drop());
+
+  beforeEach(async () => {
+    for (const table of [
+      'outbox',
+      'sync_cursors',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'changes',
+      'works',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const) {
+      await db.deleteFrom(table).execute();
+    }
+
+    conn = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'github', name: 'GitHub', roles: ['issues', 'code'], actor_profile: 'service_account', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const workspace = (
+      await db.insertInto('workspaces').values({ slug: 'tienda', name: 'Tienda', issues_scope: '{}' }).returning('id').executeTakeFirstOrThrow()
+    ).id;
+    project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
+    tracker = new FakeIssues({ connectionId: conn, capabilities: { subtasks: false, customStates: false } });
+  });
+
+  // A work in the model, its issue in the tracker, and the reflection that went out last.
+  async function addWork(state: WorkState, sent: WorkReflection | null = { state, blocked: false }): Promise<{ id: string; ref: ExternalRef }> {
+    const ref = tracker.world.createWork({ title: 'El total' });
+    if (sent) await tracker.reflectState(ref, sent);
+
+    const { id } = await db
+      .insertInto('works')
+      .values({
+        workspace_id: (await db.selectFrom('workspaces').select('id').executeTakeFirstOrThrow()).id,
+        project_id: project,
+        title: 'El total',
+        origin: 'assigned',
+        state,
+        options: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db.insertInto('external_refs').values({ entity_type: 'work', entity_id: id, connection_id: conn, kind: 'work', external_id: ref.id }).execute();
+    if (sent) await queueReflection(id, ref, sent, 'done');
+
+    return { id, ref };
+  }
+
+  async function queueReflection(work: string, ref: ExternalRef, reflection: WorkReflection, state: 'pending' | 'done') {
+    await db
+      .insertInto('outbox')
+      .values({
+        connection_id: conn,
+        operation: 'issues.reflectState',
+        payload: JSON.stringify({ ref, reflection }),
+        idempotency_key: `reflect:${work}:${Math.random()}`,
+        on_behalf_of_user_id: null,
+        acting_as: 'service_account',
+        state,
+        entity_type: 'work',
+        entity_id: work,
+      })
+      .execute();
+  }
+
+  const ingest = () => ingestTracker({ db, repo: REPO, issues: tracker });
+  const openBlocks = async (work: string) =>
+    (await db.selectFrom('blocks').select('reason').where('entity_id', '=', work).where('resolved_at', 'is', null).execute()).map((b) => b.reason);
+  const pendingReflections = async (work: string) =>
+    (await db.selectFrom('outbox').select('payload').where('entity_id', '=', work).where('state', '=', 'pending').execute()).map(
+      (r) => (r.payload as { reflection: WorkReflection }).reflection,
+    );
+
+  it('a person taking ronin:blocked off unblocks the work, and its reflection puts the state back', async () => {
+    const { id, ref } = await addWork('in_progress', { state: 'in_progress', blocked: true });
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Los checks fallan', unblock: {} });
+    tracker.world.setBlocked(ref, false);
+
+    const summary = await ingest();
+
+    expect(summary.applied).toBe(1);
+    expect(await openBlocks(id)).toEqual([]);
+    expect(await pendingReflections(id)).toEqual([{ state: 'in_progress', blocked: false }]);
+  });
+
+  it('a person putting ronin:blocked blocks the work', async () => {
+    const { id, ref } = await addWork('in_progress');
+    tracker.world.setBlocked(ref, true);
+
+    await ingest();
+
+    expect(await openBlocks(id)).toEqual(['labeled']);
+    expect(await workingIssues(db, REPO)).toEqual(new Set());
+  });
+
+  it('what ronin reflected comes back without changing anything', async () => {
+    const { id } = await addWork('in_progress', { state: 'in_progress', blocked: true });
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: null, unblock: {} });
+
+    const summary = await ingest();
+
+    expect(summary).toEqual({ read: 1, applied: 0 });
+    expect(await openBlocks(id)).toEqual(['labeled']);
+  });
+
+  it("leaves a person's change to the reflection still waiting to go out: ronin's wins", async () => {
+    const { id, ref } = await addWork('in_progress');
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: null, unblock: {} });
+    await queueReflection(id, ref, { state: 'in_progress', blocked: true }, 'pending');
+    tracker.world.setBlocked(ref, false);
+
+    const summary = await ingest();
+
+    expect(summary.applied).toBe(0);
+    expect(await openBlocks(id)).toEqual(['labeled']);
+  });
+
+  it('closed outside, the work stops waiting for its PR and then ends as it was closed', async () => {
+    const { id, ref } = await addWork('in_review');
+    tracker.world.close(ref, 'not_planned');
+
+    await ingest();
+    const waiting = { blocks: await openBlocks(id), closed: await closedOutsideIssues(db, REPO), working: await workingIssues(db, REPO) };
+    const number = Number(ref.id);
+    // The tick finishes it by its issue's key on GitHub, owner/repo#N.
+    await db
+      .updateTable('external_refs')
+      .set({ external_id: `${REPO}#${number}` })
+      .where('entity_id', '=', id)
+      .execute();
+    const finished = await finishClosedOutside(db, REPO, number);
+
+    expect(waiting).toEqual({ blocks: ['closed_outside'], closed: [number], working: new Set() });
+    expect(finished).toBe(true);
+    expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
+    expect(await openBlocks(id)).toEqual([]);
+    expect(await pendingReflections(id)).toEqual([{ state: 'discarded', blocked: false }]);
+  });
+
+  it('reopened before it ended, the work goes on', async () => {
+    const { id, ref } = await addWork('in_progress');
+    tracker.world.close(ref);
+    await ingest();
+
+    tracker.world.move(ref, 'open');
+    await ingest();
+
+    expect(await openBlocks(id)).toEqual([]);
+  });
+
+  it('takes the works in progress or in review, unless a block other than the quota or a missing responsible stops them', async () => {
+    const working = await addWork('in_progress');
+    const quota = await addWork('in_review');
+    const blocked = await addWork('in_progress');
+    await addWork('ready');
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id: quota.id }, reason: 'quota_exhausted', detail: null, unblock: {} });
+    await openBlock(db, { source: 'import' }, { on: { type: 'work', id: quota.id }, reason: 'missing_responsible', detail: null, unblock: {} });
+    await openBlock(db, { source: 'outbox' }, { on: { type: 'work', id: blocked.id }, reason: 'write_failed', detail: null, unblock: {} });
+
+    const taken = await workingIssues(db, REPO);
+
+    expect(taken).toEqual(new Set([Number(working.ref.id), Number(quota.ref.id)]));
+  });
+
+  it('keeps its cursor: a second read with nothing new reads nothing', async () => {
+    const { ref } = await addWork('in_progress');
+    tracker.world.setBlocked(ref, true);
+    await ingest();
+
+    const again = await ingest();
+
+    expect(again).toEqual({ read: 0, applied: 0 });
+  });
+});

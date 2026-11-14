@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   createTrackingIssue,
+  listManagedIssues,
   listTrackingIssues,
   listAssignedSpecPrs,
   listAssignedIssues,
@@ -60,6 +61,7 @@ import { reviewTask } from '@domains/review/index.js';
 import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
 import { getDb } from '@platform/db/db.js';
+import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { canLaunch, githubWait, isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import {
   toStackedPrs,
@@ -113,7 +115,8 @@ import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_
 import { doubleWrite } from '@domains/model/double-write.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { inShadow, observe, observeOn, observeQuotaCut, plannerDeps, shadowDecide, skipShadow } from './planner-shadow.js';
-import { decideOn } from '@domains/model/flag.js';
+import { decideOn, reflectOn } from '@domains/model/flag.js';
+import { closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionOf, workingIssues } from '@domains/model/ingest.js';
 import type { BlockReason } from '@domains/planner/decide.js';
 import { execute } from '@domains/planner/execute.js';
 import { planWork } from '@domains/planner/planner.js';
@@ -1609,6 +1612,37 @@ function safeDecideOn(): boolean {
   }
 }
 
+// The labels are the model's reflection (#501, §8 step 3).
+function safeReflectOn(): boolean {
+  try {
+    return reflectOn(activeRepo());
+  } catch {
+    return false;
+  }
+}
+
+// What a person did in the tracker since the last pass (domains/model/ingest.ts).
+async function ingestOutside(): Promise<void> {
+  const db = getDb();
+  const repo = activeRepo().productRepo;
+  const connectionId = db ? await issuesConnectionOf(db, repo) : null;
+  if (!db || !connectionId) return;
+
+  const issues = await connectionRegistry().resolve(connectionId, 'issues');
+  const { read, applied } = await ingestTracker({ db, repo, issues });
+  if (applied > 0) log.info(`modelo: ${applied} de ${read} issue(s) cambiados afuera, anotados`);
+}
+
+// The issues in progress: from the model when the labels are its
+// reflection, with their labels (issue-fix, stack-prs) from GitHub.
+async function inProgressIssues(): Promise<TrackingIssue[]> {
+  const db = getDb();
+  if (!safeReflectOn() || !db) return listTrackingIssues('in-progress');
+
+  const working = await workingIssues(db, activeRepo().productRepo);
+  return (await listManagedIssues()).filter((issue) => working.has(issue.number));
+}
+
 // A slice PR is only processed while its issue is in progress, and that's
 // where its mentions are read. Once the issue is blocked (or done with a PR
 // left open), nothing read them: a /preview on Contoso/contoso#367, whose
@@ -1655,6 +1689,8 @@ function commandJob(prNumber: number): TickJob {
 // northwind/shoppingcart 15 s a tick. One with a slice PR still open waits
 // for that PR.
 export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<void> {
+  if (safeReflectOn()) return finishClosedWorks(openPrs);
+
   const open = new Set(openPrs.map((pr) => pr.number));
   for (const issue of await listTrackingIssues('in-progress', 'closed')) {
     await syncMergedSlices(issue, openPrs);
@@ -1666,6 +1702,23 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
         ? `issue #${issue.number}: cerrado a mano con ${pending.length} slice(s) sin mergear y ningún PR abierto, done`
         : `issue #${issue.number}: cerrado con todas sus slices mergeadas, done`,
     );
+  }
+}
+
+// With reflect (#501, §8 step 3), the same from the model: the works whose
+// issue was closed outside (their closed_outside block), finished once no
+// PR of theirs is open: done, or discarded when closed as not planned.
+async function finishClosedWorks(openPrs: PullRequestStatus[]): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  const repo = activeRepo().productRepo;
+  const open = new Set(openPrs.map((pr) => pr.number));
+  for (const number of await closedOutsideIssues(db, repo)) {
+    await syncMergedSlices({ number, title: '', url: issueUrl(number), labels: [] }, openPrs);
+    const pending = (await getSlices(number)).filter((slice) => !slice.checked);
+    if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;
+    if (await finishClosedOutside(db, repo, number)) log.info(`issue #${number}: cerrado afuera y sin PRs abiertos, termina`);
   }
 }
 
@@ -1839,7 +1892,9 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   try {
     const discoveryStart = performance.now();
     if (runs('issues') || runs('idle-commands')) {
-      inProgress = await listTrackingIssues('in-progress');
+      // What a person did in the tracker, before deciding with the model.
+      if (safeReflectOn()) await ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error));
+      inProgress = await inProgressIssues();
       // Merge in whatever this same run just moved to in-progress — GitHub's
       // issue-list-by-label query can lag a few seconds behind a label applied
       // moments earlier by discoverAssignedSpecs/discoverAssignedIssues above,

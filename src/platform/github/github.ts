@@ -249,6 +249,14 @@ export async function listTrackingIssues(state: SpecStatus, issueState: 'open' |
   return issues.filter((issue) => issue.labels.includes(LABEL_MANAGED)).map(({ number, title, url, labels }) => ({ number, title, url, labels }));
 }
 
+// Every open issue ronin manages, whatever its state label: the planner
+// takes the ones in progress from the model (#501, §8 step 3), and their
+// labels (issue-fix, stack-prs) from here.
+export async function listManagedIssues(): Promise<TrackingIssue[]> {
+  const issues = await issuesByLabel(LABEL_MANAGED, 'open');
+  return issues.map(({ number, title, url, labels }) => ({ number, title, url, labels }));
+}
+
 export async function createTrackingIssue(title: string, body: string): Promise<{ number: number; url: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
   const bodyFile = join(dir, 'body.md');
