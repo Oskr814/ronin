@@ -2,6 +2,7 @@ import { appsTouched } from '../product-app/manifest.js';
 import { config, LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { setIssueState } from '@platform/github/github.js';
 import { doubleWrite } from '@domains/model/double-write.js';
+import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
@@ -50,7 +51,9 @@ export type ActionId =
   | 'explore'
   | 'close-issue'
   | 'rerun-checks'
-  | 'internal-review';
+  | 'internal-review'
+  | 'retry-writes'
+  | 'discard-writes';
 
 export interface ActionView {
   id: ActionId;
@@ -89,6 +92,8 @@ const DIRECT: ReadonlySet<ActionId> = new Set([
   'prototype',
   'explore',
   'internal-review',
+  'retry-writes',
+  'discard-writes',
 ]);
 const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
 
@@ -246,6 +251,29 @@ export function listActions(
     }
     actions.unshift(...before);
   }
+  // Writes about it that didn't go out (#501, §7): nothing after them goes
+  // until a person decides.
+  const stuck = detail?.stuckWrites?.flatMap((s) => s.writes) ?? [];
+  if (stuck.length) {
+    const them = stuck.length === 1 ? 'la escritura' : `las ${stuck.length} escrituras`;
+    actions.unshift(
+      {
+        id: 'retry-writes',
+        label: `Reintentar ${them} a GitHub`,
+        command: 'outbox retry',
+        target: ref.number,
+        primary: true,
+        help: 'ronin las vuelve a mandar ya, y después las que esperaban detrás. Para cuando lo que falló ya se arregló: un permiso, un token, un label borrado.',
+      },
+      {
+        id: 'discard-writes',
+        label: `Descartar ${them} a GitHub`,
+        command: 'outbox discard',
+        target: ref.number,
+        help: 'No se mandan: GitHub queda como está. Las que esperaban detrás salen. Para cuando ya no hace falta, o alguien lo hizo a mano.',
+      },
+    );
+  }
   if (issue?.status === 'blocked') {
     actions.unshift({
       id: 'unblock',
@@ -295,7 +323,7 @@ export function listActions(
 // "Nuevo issue" writes them.
 export function actionComment(action: Pick<ActionView, 'id' | 'command'>, text?: string, app?: string): string {
   if (action.id === 'unblock' || action.id === 'assign' || action.id === 'close-issue') return text ?? '';
-  if (action.id === 'rerun-checks') return '';
+  if (action.id === 'rerun-checks' || action.id === 'retry-writes' || action.id === 'discard-writes') return '';
   // A preview keeps what to prepare below, on its own lines.
   if (app && action.id === 'preview') return `@${config.githubLogin} ${action.command} ${app}${text ? `\n\n${text}` : ''}`;
   if (app) return `@${config.githubLogin} ${action.command} ${app}${text ? ` ${text}` : ''}`;
@@ -409,6 +437,24 @@ async function askRonin(
     const issue = ref?.kind === 'issue' ? ref.number : ref?.issue;
     await woken(['issues'], [...(issue !== undefined ? [issueResource(issue)] : []), prResource(action.target)]);
     log.info(`tablero: ${login} pidió la review interna de ${entry.productRepo}#${action.target} (comando ${command.id})`);
+    return { command: done, existing: false };
+  }
+  // Writes that didn't go out (#501, §7), sent again or discarded as the
+  // person, with what waited behind them going next.
+  if (action.id === 'retry-writes' || action.id === 'discard-writes') {
+    const retry = action.id === 'retry-writes';
+    const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, requestedBy: login });
+    const numbers = [action.target, ...(ref?.pr !== undefined ? [ref.pr] : []), ...(ref?.issue !== undefined ? [ref.issue] : [])];
+    const handled = await unblockStuckWrites(db, entry.productRepo, numbers, retry ? 'retry' : 'discard', login);
+    const them = handled === 1 ? 'La escritura' : `Las ${handled} escrituras`;
+    await noteCommand(
+      db,
+      command.id,
+      retry ? `${them} a GitHub vuelve${handled === 1 ? '' : 'n'} a salir ya.` : `${them} a GitHub no se manda${handled === 1 ? '' : 'n'}.`,
+    );
+    const done = (await finishCommand(db, command.id))!;
+    await woken(['issues']);
+    log.info(`tablero: ${login} ${retry ? 'reintentó' : 'descartó'} ${handled} escritura(s) de ${entry.productRepo}#${action.target} (comando ${command.id})`);
     return { command: done, existing: false };
   }
   // The answer that unblocks an issue: kept for the agent that takes it up

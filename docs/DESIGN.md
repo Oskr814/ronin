@@ -962,6 +962,7 @@ Desde la ficha se le piden a ronin los comandos que hoy se piden comentando en G
 | Bajar la preview | `/preview stop` | Hay una preview arriba |
 | Activar o desactivar el auto-merge | `/auto-merge`, `/auto-merge off` | Según si el PR tiene `ronin:auto-merge` |
 | Destrabar | Volver a `ronin:in-progress`, con la respuesta si hay | Issue con `ronin:blocked`, en cualquier pestaña. El texto, la respuesta, es opcional |
+| Reintentar o Descartar las escrituras | No hay (`unblockWrites`, #501) | Issue o PR con un bloqueo `write_failed` o `write_expired` en el modelo, en cualquier pestaña y en la franja *No salió a GitHub* (`stuckWrites` en el detalle, `domains/model/stuck-writes.ts`). Directas: quedan como comando, a nombre de la persona |
 | Asignar a ronin | Asignarle el issue a `@ronin-agent` | Issue abierto que ronin no gestiona (sin el label `ronin`). Se destaca. Lleva un contexto opcional |
 | Investigar (spike) | `/spike <app> <qué investigar>` | Igual que *Asignar*, en un repo con `ronin.app.json`. Se elige la app y lleva un texto opcional |
 | Cerrar el issue | *Close as not planned* | Cualquier issue abierto, al final de la lista. Lleva un motivo opcional |

@@ -31,6 +31,8 @@ const NAME: Record<string, (c: ItemCommand) => string> = {
   explore: (c) => `Exploración${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} con el foco de #${c.number}`,
   answer: (c) => `Respuestas a sus preguntas en #${c.number}`,
   'internal-review': (c) => `La review interna de #${c.number}`,
+  'retry-writes': (c) => `Reintentar las escrituras de #${c.number}`,
+  'discard-writes': (c) => `Descartar las escrituras de #${c.number}`,
 };
 const STATE: Record<string, [string, string]> = {
   queued: ['open', 'en cola'],
@@ -60,9 +62,10 @@ export function showCommand(id: string, command: ItemCommand | undefined): void 
 }
 
 // The rows shown: the ones going on, and the last few that ended in the last day.
-export const shownCommands = (list: ItemCommand[], now = Date.now()) => latestOfEach(list)
-  .filter((c, i) => c.status === 'queued' || c.status === 'running' || (i < SHOWN && now - Date.parse(c.finishedAt ?? c.createdAt) < RECENT_MS))
-  .slice(0, SHOWN);
+export const shownCommands = (list: ItemCommand[], now = Date.now()) =>
+  latestOfEach(list)
+    .filter((c, i) => c.status === 'queued' || c.status === 'running' || (i < SHOWN && now - Date.parse(c.finishedAt ?? c.createdAt) < RECENT_MS))
+    .slice(0, SHOWN);
 
 export function Commands({ v }: { v: ItemView }) {
   const id = v.item.id;
@@ -70,13 +73,33 @@ export function Commands({ v }: { v: ItemView }) {
   const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
   const commands = shownCommands(data ?? []);
   if (!commands.length) return null;
-  return <div className="cmds" aria-label="Pedidos a ronin">{commands.map((c, i) => <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />)}</div>;
+  return (
+    <div className="cmds" aria-label="Pedidos a ronin">
+      {commands.map((c, i) => (
+        <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />
+      ))}
+    </div>
+  );
 }
 
 // `run`: where its run is among the item's, -1 when it has none (or it's
 // older than what the item lists).
 // `still`: under its run, which is the one that spins (#519).
-export function CommandRow({ c, first, repo, run, item, still = false }: { c: ItemCommand; first: boolean; repo: string; run: number; item: string; still?: boolean }) {
+export function CommandRow({
+  c,
+  first,
+  repo,
+  run,
+  item,
+  still = false,
+}: {
+  c: ItemCommand;
+  first: boolean;
+  repo: string;
+  run: number;
+  item: string;
+  still?: boolean;
+}) {
   const going = c.status === 'queued' || c.status === 'running';
   const [open, setOpen] = useState(false);
   // Whether the answer shown closed is cut: a preview's runs long, and
@@ -96,13 +119,23 @@ export function CommandRow({ c, first, repo, run, item, still = false }: { c: It
     <div className={`cmd ${c.status}`} data-command={c.id}>
       <div className="cmd-head">
         <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!more}>
-          <RunDot state={state} still={still} /><b>{commandName(c)}</b><span className="m">{label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}</span>
+          <RunDot state={state} still={still} />
+          <b>{commandName(c)}</b>
+          <span className="m">
+            {label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}
+          </span>
           {more && <span className="n">{more}</span>}
         </button>
-        {run >= 0 && <button className="link cmd-tx" onClick={() => showRun(item, run, 'tx')}>Ver transcripción →</button>}
+        {run >= 0 && (
+          <button className="link cmd-tx" onClick={() => showRun(item, run, 'tx')}>
+            Ver transcripción →
+          </button>
+        )}
       </div>
       {typeof c.args.text === 'string' && c.args.text && (open || going || first) && <div className="cmd-ask m">«{c.args.text}»</div>}
-      {said.map((m, i) => <Said key={i} text={m.text} repo={repo} clip={open ? undefined : clip} cut={cut} />)}
+      {said.map((m, i) => (
+        <Said key={i} text={m.text} repo={repo} clip={open ? undefined : clip} cut={cut} />
+      ))}
       {!c.messages.length && going && <div className="cmd-say m">{c.status === 'queued' ? 'Esperando a que el runner lo tome…' : 'Arrancando…'}</div>}
     </div>
   );

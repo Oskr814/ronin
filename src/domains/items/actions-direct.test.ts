@@ -12,16 +12,41 @@ const setIssueState = vi.fn();
 vi.mock('@platform/github/github.js', () => ({ setIssueState: (...args: unknown[]) => setIssueState(...args) }));
 const launchConflictsWorker = vi.fn();
 const setAutoMerge = vi.fn();
-vi.mock('../commands/index.js', () => ({ launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args), setAutoMerge: (...args: unknown[]) => setAutoMerge(...args) }));
+vi.mock('../commands/index.js', () => ({
+  launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args),
+  setAutoMerge: (...args: unknown[]) => setAutoMerge(...args),
+}));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
 const clearInternalReviewFailure = vi.fn(async () => {});
 vi.mock('@platform/state/local-state.js', () => ({ clearInternalReviewFailure: (...args: unknown[]) => clearInternalReviewFailure(...(args as [])) }));
 
+const unblockStuckWrites = vi.fn(async (..._args: unknown[]) => 2);
+vi.mock('@domains/model/stuck-writes.js', () => ({ unblockStuckWrites: (...args: unknown[]) => unblockStuckWrites(...args) }));
+
 const { listActions, runAction } = await import('./actions.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
-const pr = { number: 849, title: '', url: '', author: 'ronin-agent', isDraft: false, headRefName: 'ronin/844/slice-1', baseRefName: 'main', reviewDecision: '' as const, checks: [] };
-const gh = (previews: Array<{ prNumber: number; appName: string; url: string; sha: string }> = []) => ({ repo: 'acme/product', fetchedAt: '', blocks: {}, previews, openIssues: [], prIssue: {}, issues: [], prs: [pr] });
+const pr = {
+  number: 849,
+  title: '',
+  url: '',
+  author: 'ronin-agent',
+  isDraft: false,
+  headRefName: 'ronin/844/slice-1',
+  baseRefName: 'main',
+  reviewDecision: '' as const,
+  checks: [],
+};
+const gh = (previews: Array<{ prNumber: number; appName: string; url: string; sha: string }> = []) => ({
+  repo: 'acme/product',
+  fetchedAt: '',
+  blocks: {},
+  previews,
+  openIssues: [],
+  prIssue: {},
+  issues: [],
+  prs: [pr],
+});
 const REF = { kind: 'pr' as const, number: 849 };
 const DETAIL = { fetchedAt: '', pr: { number: 849, title: '', body: '', author: '', createdAt: '', url: '', state: 'OPEN', labels: [], comments: [] } };
 
@@ -47,17 +72,53 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
 
   it('keeps the command and launches its worker with it, writing nothing on GitHub; asked again, gives the first', async () => {
     const post = vi.fn();
-    const first = await runAction(ENTRY, REF, gh(), DETAIL, { login: 'ana-dev', token: 't' }, 'preview', 'un cliente con 10 pedidos', post, ['webapp', 'backoffice'], 'webapp');
+    const first = await runAction(
+      ENTRY,
+      REF,
+      gh(),
+      DETAIL,
+      { login: 'ana-dev', token: 't' },
+      'preview',
+      'un cliente con 10 pedidos',
+      post,
+      ['webapp', 'backoffice'],
+      'webapp',
+    );
     expect(post).not.toHaveBeenCalled();
-    expect(first).toMatchObject({ existing: false, command: { repo: 'acme/product', number: 849, kind: 'preview', requestedBy: 'ana-dev', status: 'queued', args: { app: 'webapp', text: 'un cliente con 10 pedidos' } } });
-    expect(launchPreviewWorker).toHaveBeenCalledWith({ repo: 'acme/product', prNumber: 849, action: 'up', args: 'webapp\n\nun cliente con 10 pedidos', command: first.command!.id });
+    expect(first).toMatchObject({
+      existing: false,
+      command: {
+        repo: 'acme/product',
+        number: 849,
+        kind: 'preview',
+        requestedBy: 'ana-dev',
+        status: 'queued',
+        args: { app: 'webapp', text: 'un cliente con 10 pedidos' },
+      },
+    });
+    expect(launchPreviewWorker).toHaveBeenCalledWith({
+      repo: 'acme/product',
+      prNumber: 849,
+      action: 'up',
+      args: 'webapp\n\nun cliente con 10 pedidos',
+      command: first.command!.id,
+    });
     const again = await runAction(ENTRY, REF, gh(), DETAIL, { login: 'beto-dev', token: 't' }, 'preview', '', post, ['webapp', 'backoffice'], 'backoffice');
     expect(again).toMatchObject({ existing: true, command: { id: first.command!.id, requestedBy: 'ana-dev' } });
     expect(launchPreviewWorker).toHaveBeenCalledTimes(1);
   });
 
   it('takes a preview down the same way', async () => {
-    const done = await runAction(ENTRY, REF, gh([{ prNumber: 849, appName: 'webapp', url: '', sha: 'abc' }]), DETAIL, { login: 'ana-dev', token: 't' }, 'preview-stop', undefined, vi.fn());
+    const done = await runAction(
+      ENTRY,
+      REF,
+      gh([{ prNumber: 849, appName: 'webapp', url: '', sha: 'abc' }]),
+      DETAIL,
+      { login: 'ana-dev', token: 't' },
+      'preview-stop',
+      undefined,
+      vi.fn(),
+    );
     expect(launchPreviewWorker).toHaveBeenCalledWith({ repo: 'acme/product', prNumber: 849, action: 'stop', command: done.command!.id });
   });
 
@@ -78,7 +139,21 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
   it('asks for the internal review again: due again on its head, and the issue woken (#491)', async () => {
     const wake = vi.fn(async () => {});
 
-    const asked = await runAction(ENTRY, { kind: 'pr', number: 849, issue: 844 }, gh(), { ...DETAIL, internalReviewFailed: true }, SESSION, 'internal-review', undefined, vi.fn(), [], undefined, undefined, undefined, wake);
+    const asked = await runAction(
+      ENTRY,
+      { kind: 'pr', number: 849, issue: 844 },
+      gh(),
+      { ...DETAIL, internalReviewFailed: true },
+      SESSION,
+      'internal-review',
+      undefined,
+      vi.fn(),
+      [],
+      undefined,
+      undefined,
+      undefined,
+      wake,
+    );
 
     expect(clearInternalReviewFailure).toHaveBeenCalledWith(849);
     expect(asked.command).toMatchObject({ kind: 'internal-review', status: 'done' });
@@ -89,22 +164,104 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     const wake = vi.fn(async () => {});
     const post = vi.fn();
     const ISSUE = { kind: 'issue' as const, number: 844 };
-    const unblocked = await runAction(ENTRY, ISSUE, BLOCKED, undefined, SESSION, 'unblock', 'Usá la tabla de clientes', post, [], undefined, undefined, undefined, wake);
+    const unblocked = await runAction(
+      ENTRY,
+      ISSUE,
+      BLOCKED,
+      undefined,
+      SESSION,
+      'unblock',
+      'Usá la tabla de clientes',
+      post,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      wake,
+    );
     expect(post).not.toHaveBeenCalled();
     expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
     expect(unblocked.command).toMatchObject({ kind: 'unblock', status: 'done', args: { text: 'Usá la tabla de clientes' } });
     expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-844'], ['issues']);
-    const spike = await runAction(ENTRY, { kind: 'issue', number: 901 }, UNMANAGED, undefined, SESSION, 'spike', 'cómo se calcula el total', post, ['webapp', 'backoffice'], 'webapp', undefined, undefined, wake);
+    const spike = await runAction(
+      ENTRY,
+      { kind: 'issue', number: 901 },
+      UNMANAGED,
+      undefined,
+      SESSION,
+      'spike',
+      'cómo se calcula el total',
+      post,
+      ['webapp', 'backoffice'],
+      'webapp',
+      undefined,
+      undefined,
+      wake,
+    );
     expect(spike.command).toMatchObject({ kind: 'spike', status: 'queued', args: { app: 'webapp', text: 'cómo se calcula el total' } });
     expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-901'], ['issue-commands']);
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("offers sending again or discarding an issue's writes that didn't go out, straight to ronin", () => {
+    const stuck = {
+      stuckWrites: [
+        { number: 844, expired: false, writes: [{ operation: 'issues.reflectState', what: 'el estado del issue', error: 'forbidden: sin permiso' }] },
+      ],
+    };
+
+    const actions = listActions({ kind: 'issue', number: 844, pr: 849 }, gh(), { ...DETAIL, ...stuck }, 'ana-dev');
+
+    expect(actions.filter((a) => a.id.endsWith('-writes')).map((a) => [a.id, a.label, a.direct, a.target])).toEqual([
+      ['retry-writes', 'Reintentar la escritura a GitHub', true, 844],
+      ['discard-writes', 'Descartar la escritura a GitHub', true, 844],
+    ]);
+  });
+
+  it("sends an issue's and its PR's stuck writes again as the person, kept as a command, waking the issue", async () => {
+    const wake = vi.fn(async () => {});
+    const stuck = { stuckWrites: [{ number: 849, expired: true, writes: [{ operation: 'code.comment', what: 'un comentario en el PR', error: null }] }] };
+
+    const asked = await runAction(
+      ENTRY,
+      { kind: 'issue', number: 844, pr: 849 },
+      gh(),
+      { ...DETAIL, ...stuck },
+      SESSION,
+      'retry-writes',
+      undefined,
+      vi.fn(),
+      [],
+      undefined,
+      undefined,
+      undefined,
+      wake,
+    );
+
+    expect(unblockStuckWrites).toHaveBeenCalledWith(expect.anything(), 'acme/product', [844, 849], 'retry', SESSION.login);
+    expect(asked.command).toMatchObject({ kind: 'retry-writes', status: 'done', requestedBy: SESSION.login });
+    expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-844'], ['issues']);
   });
 
   it('asks for a prototype straight to ronin, read by the issue commands as a /prototype', async () => {
     const wake = vi.fn(async () => {});
     const post = vi.fn();
 
-    const asked = await runAction(ENTRY, { kind: 'issue', number: 901 }, UNMANAGED, undefined, SESSION, 'prototype', 'el modal más ancho', post, ['webapp', 'backoffice'], 'backoffice', undefined, undefined, wake);
+    const asked = await runAction(
+      ENTRY,
+      { kind: 'issue', number: 901 },
+      UNMANAGED,
+      undefined,
+      SESSION,
+      'prototype',
+      'el modal más ancho',
+      post,
+      ['webapp', 'backoffice'],
+      'backoffice',
+      undefined,
+      undefined,
+      wake,
+    );
 
     expect(asked.command).toMatchObject({ kind: 'prototype', status: 'queued', args: { app: 'backoffice', text: 'el modal más ancho' } });
     expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-901'], ['issue-commands']);
