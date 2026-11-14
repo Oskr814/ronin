@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { host } from '@platform/host/host.js';
+import { withResourceLock } from '@platform/locks/locks.js';
 
 
 // Screenshots for the team — the exploration's before/after, the mockup of a
@@ -56,16 +57,29 @@ async function commitOnTop(repoDir: string, files: EvidenceFile[], message: stri
 }
 
 // Commits the files to the evidence branch and pushes; returns the commit's
-// sha for evidenceUrl. Retries once if someone else pushed in between.
+// sha for evidenceUrl. One publish at a time per repo on this runner: every
+// worker of a tick can publish at once (a dozen portal requests did, freed
+// together), and GitHub turns away a push to a ref that moved since its
+// fetch. A push from somewhere else can still land in between, so a rejected
+// one goes again on top of the latest, a little later each time.
+const EVIDENCE_PUSH_ATTEMPTS = 3;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function publishEvidence(repoDir: string, files: EvidenceFile[], message: string): Promise<string> {
-  for (let attempt = 1; ; attempt++) {
-    const commit = await commitOnTop(repoDir, files, message);
-    try {
-      await git(repoDir, ['push', 'origin', `${commit}:refs/heads/${EVIDENCE_BRANCH}`]);
-      return commit;
-    } catch (error) {
-      if (attempt >= 2) throw error;
-      log.info(`evidencia: el push a ${EVIDENCE_BRANCH} fue rechazado, reintento sobre lo último`);
+  let sha = '';
+  await withResourceLock('evidence-branch', 'wait', async () => {
+    for (let attempt = 1; ; attempt++) {
+      const commit = await commitOnTop(repoDir, files, message);
+      try {
+        await git(repoDir, ['push', 'origin', `${commit}:refs/heads/${EVIDENCE_BRANCH}`]);
+        sha = commit;
+        return;
+      } catch (error) {
+        if (attempt >= EVIDENCE_PUSH_ATTEMPTS) throw error;
+        log.info(`evidencia: el push a ${EVIDENCE_BRANCH} fue rechazado, reintento sobre lo último`);
+        await sleep(1000 * attempt);
+      }
     }
-  }
+  });
+  return sha;
 }
