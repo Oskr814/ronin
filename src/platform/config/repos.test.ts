@@ -85,7 +85,19 @@ describe('loadRepos', () => {
     const [entry] = await loadRepos();
 
     expect(entry.model).toEqual({ import: true, write: true, decide: 'shadow' });
-    for (const bad of [true, { import: 'si' }, { write: 1 }, { importar: true }, [], { write: true, decide: 'yes' }, { decide: 'shadow' }, { decide: true }]) {
+    const bads = [
+      true,
+      { import: 'si' },
+      { write: 1 },
+      { importar: true },
+      [],
+      { write: true, decide: 'yes' },
+      { decide: 'shadow' },
+      { decide: true },
+      { write: true, decide: 'shadow', reflect: true },
+      { write: true, decide: true, reflect: 'si' },
+    ];
+    for (const bad of bads) {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
 
       const loaded = await loadRepos().then(
@@ -95,6 +107,17 @@ describe('loadRepos', () => {
 
       expect(loaded).toContain('model');
     }
+  });
+
+  it('keeps reflect with the planner deciding', async () => {
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true, write: true, decide: true, reflect: true } }]),
+    );
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ import: true, write: true, decide: true, reflect: true });
   });
 
   it('throws when worktreeBaseRef is present but not a string', async () => {

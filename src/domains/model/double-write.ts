@@ -9,9 +9,10 @@ import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
 import { InvalidMoveError } from '@domains/work/states.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
-import { writeOn } from './flag.js';
+import { reflectOn, writeOn } from './flag.js';
 import { BLOCK_LABELED, refKey } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
+import { reflectWork } from './reflect.js';
 
 // The double write (#501, docs/INTEGRATIONS.md §8 step 2): with
 // `"model": { "write": true }`, each decision the tick writes to GitHub
@@ -35,6 +36,12 @@ import { blockOnQuota } from './quota-blocks.js';
 //   quota-blocks.ts): only in the model, since the tick waits without
 //   blocking on GitHub.
 //
+// With `"model": { "reflect": true }` (§8 step 3), each write also queues
+// the work's reflection in the outbox, in its transaction (reflect.ts):
+// the state labels and ronin:blocked go out from the model, and the tick
+// stops writing them. A write says whether it was written, so the tick
+// writes the labels itself when it wasn't.
+//
 // It never fails the tick: an error is logged and the import catches up.
 // A move the state machine doesn't allow is written as a model.mismatch
 // event instead of a move. A work the model doesn't have yet (an issue the
@@ -47,6 +54,8 @@ export interface DoubleWriteDeps {
   source: string;
   // Runs the import of the repo, for a work the model doesn't have yet.
   importRepo?: (repo: string) => Promise<void>;
+  // The state labels are the model's reflection (§8 step 3).
+  reflect?: boolean;
 }
 
 export interface SlicePr {
@@ -75,13 +84,19 @@ const imported = new Set<string>();
 export class DoubleWrite {
   constructor(private readonly deps: DoubleWriteDeps) {}
 
+  // Whether the labels go out from the model: then the tick doesn't write them.
+  get reflects(): boolean {
+    return this.deps.reflect === true;
+  }
+
   private get ctx(): EventContext {
     return { source: this.deps.source };
   }
 
-  // The state label the tick just put on the issue.
-  async state(issue: number, label: SpecStatus): Promise<void> {
-    await this.on(issue, `estado ${label}`, async (trx, work) => {
+  // The state label the tick just put on the issue (with reflect, the one
+  // it would put).
+  async state(issue: number, label: SpecStatus): Promise<boolean> {
+    return this.on(issue, `estado ${label}`, async (trx, work) => {
       if (label === 'blocked') return;
       if (label === 'ready') return this.move(trx, work, 'ready', label);
       if (label === 'done') return this.move(trx, work, 'done', label);
@@ -201,24 +216,24 @@ export class DoubleWrite {
   }
 
   // ronin:blocked, with the record notifyBlocker kept (repo_state): the
-  // block the import would write for it.
-  async blocked(issue: number): Promise<void> {
-    await this.on(issue, 'bloqueo', async (trx, work) => {
+  // block the import would write for it, with no reason when there's no
+  // record (as the import writes it then).
+  async blocked(issue: number): Promise<boolean> {
+    return this.on(issue, 'bloqueo', async (trx, work) => {
       const record = (await getBlocks())[issue];
-      if (!record) return;
 
       await openBlock(trx, this.ctx, {
         on: { type: 'work', id: work.id },
         reason: BLOCK_LABELED,
-        detail: record.reason,
-        unblock: { source: 'repo_state', at: record.at, ...(record.prUrl ? { prUrl: record.prUrl } : {}) },
+        detail: record?.reason ?? null,
+        unblock: record ? { source: 'repo_state', at: record.at, ...(record.prUrl ? { prUrl: record.prUrl } : {}) } : {},
       });
     });
   }
 
   // A person put it back in the pipeline: by is their login.
-  async unblock(issue: number, by: string | null): Promise<void> {
-    await this.on(issue, 'destrabe', async (trx, work) => {
+  async unblock(issue: number, by: string | null): Promise<boolean> {
+    return this.on(issue, 'destrabe', async (trx, work) => {
       const user = by ? await this.userOf(trx, by) : null;
       await resolveBlock(trx, { ...this.ctx, onBehalfOf: user }, { type: 'work', id: work.id }, BLOCK_LABELED, { by: user });
     });
@@ -242,17 +257,24 @@ export class DoubleWrite {
     });
   }
 
-  private async on(issue: number, what: string, write: (trx: Querier, work: WorkRef) => Promise<void>): Promise<void> {
+  // Whether it was written: false for a work the model doesn't have, or an error.
+  private async on(issue: number, what: string, write: (trx: Querier, work: WorkRef) => Promise<void>): Promise<boolean> {
     try {
       const work = await this.work(issue);
       if (!work) {
         log.info(`modelo: ${this.deps.repo}#${issue} no está en el modelo; no anoto ${what}`);
-        return;
+        return false;
       }
 
-      await this.deps.db.transaction().execute((trx) => write(trx, work));
+      await this.deps.db.transaction().execute(async (trx) => {
+        await write(trx, work);
+        if (this.deps.reflect) await reflectWork(trx, { id: work.id, connectionId: work.connectionId, externalId: refKey(this.deps.repo, issue) });
+      });
+
+      return true;
     } catch (error) {
       log.error(`modelo: no se pudo anotar ${what} de ${this.deps.repo}#${issue}; lo corrige la importación`, error);
+      return false;
     }
   }
 
@@ -370,7 +392,8 @@ export class DoubleWrite {
   }
 }
 
-const NONE = new Proxy({} as DoubleWrite, { get: () => async () => {} });
+// Writes nothing, says nothing was written, and doesn't reflect.
+const NONE = new Proxy({} as DoubleWrite, { get: (_, name) => (name === 'reflects' ? false : name === 'then' ? undefined : async () => false) });
 
 // The double write of the active repo, or one that does nothing when its
 // flag is off or there's no database.
@@ -385,6 +408,7 @@ export function doubleWrite(source = 'tick'): DoubleWrite {
     db,
     repo: entry.productRepo,
     source,
+    reflect: reflectOn(entry),
     // Loaded only then: the import reads GitHub and the whole configuration.
     importRepo: async (repo) => {
       const { runModelImport } = await import('./run.js');

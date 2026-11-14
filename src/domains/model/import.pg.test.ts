@@ -252,6 +252,23 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(open).toEqual([{ reason: 'quota_exhausted' }]);
   });
 
+  it('with reflect, notes but does not undo the state and the ronin:blocked the model decided', async () => {
+    const reflecting = repos.map((r) => (r.productRepo === REPO ? { ...r, model: { import: true, write: true, decide: true as const, reflect: true } } : r));
+    await run(snapshot(), '2026-10-21T00:00:00Z', { repos: reflecting });
+    const { id, state } = await db.selectFrom('works').select(['id', 'state']).where('title', '=', 'Issue 10').executeTakeFirstOrThrow();
+    await db.updateTable('works').set({ state: 'done' }).where('id', '=', id).execute();
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Los checks fallan', unblock: {} });
+
+    const result = await run(snapshot(), '2026-10-21T01:00:00Z', { repos: reflecting });
+
+    const after = await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
+    const open = await db.selectFrom('blocks').select('reason').where('entity_id', '=', id).where('resolved_at', 'is', null).execute();
+    expect(state).toBe('in_review');
+    expect(after.state).toBe('done');
+    expect(open).toEqual([{ reason: 'labeled' }]);
+    expect(result.diffs.filter((d) => d.ref.endsWith('#10')).map((d) => d.what)).toEqual(expect.arrayContaining(['work.state', 'work.blocks']));
+  });
+
   it('blocks a work with no person responsible', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
 

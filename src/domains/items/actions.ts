@@ -311,12 +311,15 @@ export class ActionError extends DomainError {
 
 // Back in the pipeline, as when someone moves the label by hand; with the
 // double write on (#501, §8 step 2), the model's block resolves too, with
-// who did it.
+// who did it. With reflect (§8 step 3) the labels go out from the model;
+// if it couldn't be written, they're moved here as before.
 async function unblockIssue(issue: number, login: string): Promise<void> {
-  await setIssueState(issue, 'in-progress');
   const model = doubleWrite('dashboard');
-  await model.unblock(issue, login);
-  await model.state(issue, 'in-progress');
+  if (!model.reflects) await setIssueState(issue, 'in-progress');
+
+  const unblocked = await model.unblock(issue, login);
+  const moved = await model.state(issue, 'in-progress');
+  if (model.reflects && !(unblocked && moved)) await setIssueState(issue, 'in-progress');
 }
 
 export async function runAction(

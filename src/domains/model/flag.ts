@@ -17,3 +17,7 @@ export const shadowOn = (entry: RepoEntry) => writeOn(entry) && entry.model?.dec
 // Whether the planner decides and acts (#501, §8 step 2): `"model": { "decide": true }`.
 // The tick's own issue path stays out of the repo.
 export const decideOn = (entry: RepoEntry) => writeOn(entry) && entry.model?.decide === true;
+
+// Whether the state labels and ronin:blocked go out from the model, by the
+// outbox, as its reflection (#501, §8 step 3): `"model": { "reflect": true }`.
+export const reflectOn = (entry: RepoEntry) => decideOn(entry) && entry.model?.reflect === true;

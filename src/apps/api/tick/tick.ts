@@ -146,12 +146,32 @@ function prUrl(prNumber: number): string {
 
 // The state label, and the same in ronin's model when the repo has the
 // double write on (#501, §8 step 2): blocked opens the block notifyBlocker
-// just recorded.
-async function setState(issueNumber: number, state: SpecStatus): Promise<void> {
-  await setIssueState(issueNumber, state);
+// just recorded. With reflect (§8 step 3) only the model is written, and
+// the labels go out from it by the outbox; if the model couldn't be
+// written, the labels as before, so GitHub doesn't fall behind. Returns
+// whether they go out from the model.
+async function setState(issueNumber: number, state: SpecStatus): Promise<boolean> {
   const model = doubleWrite();
+  if (model.reflects) {
+    const written = state === 'blocked' ? await model.blocked(issueNumber) : await model.state(issueNumber, state);
+    if (written) return true;
+    log.info(`issue #${issueNumber}: el modelo no anotó el estado ${state}; pongo el label`);
+    await setIssueState(issueNumber, state);
+    return false;
+  }
+
+  await setIssueState(issueNumber, state);
   if (state === 'blocked') await model.blocked(issueNumber);
   await model.state(issueNumber, state);
+  return false;
+}
+
+// Done, and the issue closed: by the reflection of done when the labels go
+// out from the model, by ronin otherwise.
+async function finish(issueNumber: number): Promise<void> {
+  // Done first: closed while still in-progress, finishClosedIssues would take it too.
+  if (await setState(issueNumber, 'done')) return;
+  await closeIssueCompleted(issueNumber).catch((error) => log.error(`issue #${issueNumber}: no se pudo cerrar`, error));
 }
 
 // One more attempt on a slice's PR (its ronin:attempts-N), and the same in
@@ -923,9 +943,7 @@ export async function processIssue(issue: TrackingIssue, openPrs: PullRequestSta
     }
     log.info(`issue #${issue.number}: todas las slices mergeadas, done`);
     observe({ kind: 'finish' });
-    // Done first: closed while still in-progress, finishClosedIssues would take it too.
-    await setState(issue.number, 'done');
-    await closeIssueCompleted(issue.number).catch((error) => log.error(`issue #${issue.number}: no se pudo cerrar`, error));
+    await finish(issue.number);
     return null;
   }
 
@@ -1029,9 +1047,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     },
     finish: async () => {
       log.info(`issue #${issue.number}: todas las slices mergeadas, done`);
-      // Done first: closed while still in-progress, finishClosedIssues would take it too.
-      await setState(issue.number, 'done');
-      await closeIssueCompleted(issue.number).catch((error) => log.error(`issue #${issue.number}: no se pudo cerrar`, error));
+      await finish(issue.number);
     },
     block: async (reason, change) => {
       const pr = change ? await prOf(change) : null;
@@ -1573,14 +1589,16 @@ async function startSlice(issue: TrackingIssue, index: number, title: string): P
   const result = await runAgentTask(task);
   if (task.type !== 'fix-issue' || !needsMoreInfo(result)) return;
 
-  await setState(issue.number, 'blocked');
   // What it needs is on the issue: its questions, or what it reported when it
-  // stopped without asking (agent-task.ts's needsInfoWithoutQuestions).
+  // stopped without asking (agent-task.ts's needsInfoWithoutQuestions). The
+  // notice first, as every block: its record is the block's reason in the
+  // model (#501).
   await notifyBlocker({
     issueUrl: issue.url,
     reason: 'ronin necesita información para seguir con este issue',
     excerpt: 'Lo que falta está en el issue: respóndelo ahí.',
   });
+  await setState(issue.number, 'blocked');
 }
 
 function safeDecideOn(): boolean {

@@ -54,8 +54,10 @@ export interface RepoEntry {
   // (domains/model/); `write`, the double write; `decide: "shadow"`, the
   // planner deciding next to the tick without acting (domains/planner/),
   // and `decide: true`, the planner deciding and acting instead of the
-  // tick's own issue path. Absent: nothing of the model runs for this repo.
-  model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow' };
+  // tick's own issue path; `reflect` (with decide: true), the state labels
+  // and ronin:blocked out from the model by the outbox. Absent: nothing of
+  // the model runs for this repo.
+  model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean };
 }
 
 export interface DeployConfig {

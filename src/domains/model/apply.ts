@@ -1,6 +1,6 @@
 import type { WorkOrigin, WorkState } from '@platform/db/schema.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
-import { IMPORT_BLOCK_REASONS, type MappedBlock, type MappedRepo } from './mapping.js';
+import { BLOCK_LABELED, IMPORT_BLOCK_REASONS, type MappedBlock, type MappedRepo } from './mapping.js';
 import { canonical, changedFields, same, type Recorder } from './recorder.js';
 
 // The comparison and the import of one project (#501, §8 step 1): what
@@ -40,6 +40,11 @@ export interface ApplyContext {
   requestByNumber: Map<number, string>;
   // When the last pass read GitHub; null on the first one.
   lastPassAt: string | null;
+  // Whether the model follows what the labels say of a work's state and its
+  // ronin:blocked. Not with reflect (§8 step 3): the labels are the model's
+  // reflection, and one still in the outbox would undo what the model
+  // decided. The difference is still noted.
+  follow: boolean;
 }
 
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
@@ -137,13 +142,16 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       continue;
     }
 
-    await trx
-      .updateTable('works')
-      .set({ ...want, options: JSON.stringify(want.options), closed_at: date(want.closed_at), updated_at: new Date().toISOString() })
-      .where('id', '=', row.id)
-      .execute();
+    const set = ctx.follow ? want : { ...want, state: row.state, closed_at: iso(row.closed_at) };
+    if (changedFields(set, { ...row, closed_at: iso(row.closed_at) })) {
+      await trx
+        .updateTable('works')
+        .set({ ...set, options: JSON.stringify(set.options), closed_at: date(set.closed_at), updated_at: new Date().toISOString() })
+        .where('id', '=', row.id)
+        .execute();
 
-    rec.count('works', 'updated');
+      rec.count('works', 'updated');
+    } else rec.count('works', 'unchanged');
 
     const { state: stateTo, ...rest } = diff.expected;
     if (stateTo !== undefined) {
@@ -398,7 +406,8 @@ const IMPORT_EVENTS = { source: 'import' };
 
 // The open blocks the import manages (ronin:blocked, no responsible): opened,
 // brought up to date or resolved to say what GitHub says. A block of another
-// reason (one the core opens, later) is left alone.
+// reason (one the core opens, later) is left alone, and so is a work's
+// ronin:blocked when the model doesn't follow the labels (ctx.follow).
 async function syncBlocks(
   ctx: ApplyContext,
   entityType: 'work' | 'change',
@@ -426,7 +435,8 @@ async function syncBlocks(
   }
 
   const on = { type: entityType, id: entityId };
-  for (const b of want) {
+  const writes = (reason: string) => ctx.follow || entityType !== 'work' || reason !== BLOCK_LABELED;
+  for (const b of want.filter((b) => writes(b.reason))) {
     const current = open.find((o) => o.reason === b.reason);
     if (current && current.detail === b.detail && same(current.unblock, b.unblock)) {
       rec.count('blocks', 'unchanged');
@@ -438,7 +448,7 @@ async function syncBlocks(
     rec.count('events', 'created');
   }
 
-  for (const gone of open.filter((o) => !want.some((b) => b.reason === o.reason))) {
+  for (const gone of open.filter((o) => writes(o.reason) && !want.some((b) => b.reason === o.reason))) {
     await resolveBlock(rec.trx, IMPORT_EVENTS, on, gone.reason, { payload: { ref: key } });
     rec.count('blocks', 'updated');
     rec.count('events', 'created');
