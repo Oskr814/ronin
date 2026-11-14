@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Deliberate, narrow exception to this repo's "github.ts has no test file"
 // convention: isExternalReviewable is pure logic with no `gh` shelling, and
@@ -13,7 +16,9 @@ import { describe, it, expect, vi } from 'vitest';
 // who the dashboard says approved a PR, and reviewBodyComments — pure too,
 // and which review texts get read for mentions, and rawReviewOf — pure too,
 // and what those review texts are read from in a tick (#370), and
-// specPrsToStart — pure too, and what starts a spec.
+// specPrsToStart — pure too, and what starts a spec, and listIssuesWithLabel
+// — against a fake gh on the PATH, because a list bigger than the 1 MB
+// default stopped every portal request of a busy repo.
 vi.mock('../config/config.js', () => ({
   config: { githubLogin: 'ronin' },
   LABEL_MANAGED: 'ronin',
@@ -25,7 +30,7 @@ vi.mock('../agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
 }));
 
-const { attemptCountFromLabels, isTransientGhError, isExternalReviewable, lastMarkedReviewSha, threadOf, changesRequestedOn, checksStatus, reviewerDecisions, reviewBodyComments, rawReviewOf, specPrsToStart } = await import('./github.js');
+const { attemptCountFromLabels, isTransientGhError, isExternalReviewable, lastMarkedReviewSha, threadOf, changesRequestedOn, checksStatus, reviewerDecisions, reviewBodyComments, rawReviewOf, specPrsToStart, listIssuesWithLabel } = await import('./github.js');
 const { GithubApiError } = await import('./gh-api.js');
 
 describe('changesRequestedOn', () => {
@@ -267,5 +272,20 @@ describe('specPrsToStart', () => {
 
   it('never one already taken', () => {
     expect(specPrsToStart([spec(10, 'ronin/9/spec', { reviews: ['APPROVED'], labels: ['ronin:in-progress'] }), spec(14, 'specs/carrito', { labels: ['ronin:done'] })])).toEqual([]);
+  });
+});
+
+describe('listIssuesWithLabel', () => {
+  it('reads a list bigger than the 1 MB default of execFile', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'fake-gh-'));
+    const body = 'x'.repeat(2 * 1024 * 1024);
+    await writeFile(join(dir, 'gh'), `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify([{ number: 7, body: '${body}', state: 'OPEN' }]));\n`);
+    await chmod(join(dir, 'gh'), 0o755);
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`);
+
+    const issues = await listIssuesWithLabel('ronin:portal').finally(() => rm(dir, { recursive: true, force: true }));
+
+    vi.unstubAllEnvs();
+    expect(issues).toEqual([{ number: 7, body, state: 'OPEN' }]);
   });
 });
