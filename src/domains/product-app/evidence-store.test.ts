@@ -6,6 +6,23 @@ import { join } from 'node:path';
 
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 
+// The lock is locks.ts's, shared by every process of the runner; here, one
+// turn at a time inside the test, to see publishEvidence take it.
+const lock = vi.hoisted(() => {
+  let last: Promise<unknown> = Promise.resolve();
+  const taken: string[] = [];
+  return {
+    taken,
+    withResourceLock: (resource: string, _mode: string, fn: () => Promise<void>) => {
+      taken.push(resource);
+      const run = last.then(fn);
+      last = run.catch(() => undefined);
+      return run.then(() => true);
+    },
+  };
+});
+vi.mock('@platform/locks/locks.js', () => ({ withResourceLock: lock.withResourceLock }));
+
 import { EVIDENCE_BRANCH, evidenceUrl, publishEvidence } from './evidence-store.js';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -43,6 +60,25 @@ describe('publishEvidence', () => {
     // Unrelated to main, and the checkout is as it was.
     expect(() => git(remote, 'merge-base', 'main', second)).toThrow();
     expect(git(clone, 'status', '--porcelain')).toBe('');
+  });
+
+  it('publishes every one of many workers at once, each on top of the others, one turn at a time', async () => {
+    const workers = Array.from({ length: 10 }, (_, i) => i);
+    const clones = workers.map((i) => join(base, `worker-${i}`));
+    for (const [i, dir] of clones.entries()) {
+      git(base, 'clone', '-q', remote, dir);
+      git(dir, 'config', 'user.email', 'r@x');
+      git(dir, 'config', 'user.name', 'r');
+      await writeFile(join(base, `${i}.png`), String(i));
+    }
+    lock.taken.length = 0;
+
+    const shas = await Promise.all(clones.map((dir, i) => publishEvidence(dir, [{ src: join(base, `${i}.png`), path: `pedido-${i}/antes.png` }], `pedido ${i}`)));
+
+    expect(lock.taken).toEqual(workers.map(() => 'evidence-branch'));
+    expect(new Set(shas).size).toBe(workers.length);
+    expect(git(remote, 'rev-list', '--count', EVIDENCE_BRANCH)).toBe(String(workers.length));
+    expect(git(remote, 'ls-tree', '-r', '--name-only', EVIDENCE_BRANCH).split('\n').sort()).toEqual(workers.map((i) => `pedido-${i}/antes.png`).sort());
   });
 });
 

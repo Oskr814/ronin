@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/product' }) }));
+vi.mock('@platform/locks/locks.js', () => ({ withResourceLock: async (_resource: string, _mode: string, fn: () => Promise<void>) => (await fn(), true) }));
 
 import { publishEvidence } from '../product-app/evidence-store.js';
 import { readEvidence } from './evidence.js';
