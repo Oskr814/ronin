@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { openBlock } from '@domains/work/blocks.js';
 import type { GithubIssue, GithubPr, Snapshot } from './mapping.js';
 import { runModelImport, type ImportOptions } from './run.js';
 
@@ -233,6 +234,22 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(state).toBe('in_review');
     expect(after).toHaveLength(1);
     expect(after[0].resolved_at).not.toBeNull();
+  });
+
+  it("leaves alone a block GitHub doesn't show, the quota's, without a difference", async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    const { id } = await db.selectFrom('works').select('id').where('title', '=', 'Issue 10').executeTakeFirstOrThrow();
+    await openBlock(
+      db,
+      { source: 'tick' },
+      { on: { type: 'work', id }, reason: 'quota_exhausted', detail: null, unblock: { resolveAt: '2026-10-21T05:00:00.000Z' } },
+    );
+
+    const result = await run(snapshot(), '2026-10-21T01:00:00Z');
+
+    const open = await db.selectFrom('blocks').select('reason').where('entity_id', '=', id).where('resolved_at', 'is', null).execute();
+    expect(result.diffs.filter((d) => d.what === 'work.blocks')).toEqual([]);
+    expect(open).toEqual([{ reason: 'quota_exhausted' }]);
   });
 
   it('blocks a work with no person responsible', async () => {

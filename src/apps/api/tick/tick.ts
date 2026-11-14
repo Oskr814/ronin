@@ -59,7 +59,8 @@ import { sliceTask } from '@domains/slices/index.js';
 import { reviewTask } from '@domains/review/index.js';
 import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
-import { githubWait, isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import { getDb } from '@platform/db/db.js';
+import { canLaunch, githubWait, isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import {
   toStackedPrs,
   pickBottomPr,
@@ -110,6 +111,7 @@ import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge } from '@domains/commands/index.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
 import { doubleWrite } from '@domains/model/double-write.js';
+import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { inShadow, observe, observeOn, observeQuotaCut, plannerDeps, shadowDecide, skipShadow } from './planner-shadow.js';
 import { decideOn } from '@domains/model/flag.js';
 import type { BlockReason } from '@domains/planner/decide.js';
@@ -679,6 +681,7 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
       } catch (error) {
         if (isQuotaWait(error)) {
           observeQuotaCut();
+          await doubleWrite().quotaWait(issue.number, error, pr.number);
           logQuotaWait(`review interna PR #${pr.number}`, error);
         } else log.error(`review interna PR #${pr.number}: falló`, error);
         return true;
@@ -709,7 +712,9 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
     }
 
     // Without quota, no attempt is counted: it waits (#508).
-    if (await quotaWait()) {
+    const waiting = await quotaWait();
+    if (waiting) {
+      await doubleWrite().quotaWait(issue.number, waiting, pr.number);
       observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'quota', change }));
       logSliceOutcome(issue, pr, isBottom, 'changes requested, esperando cuota de Claude');
       return true;
@@ -731,6 +736,7 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
         await uncountAttempt(issue.number, pr.number).catch((e) =>
           log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
         );
+        await doubleWrite().quotaWait(issue.number, error, pr.number);
       }
       throw error;
     }
@@ -788,7 +794,9 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
   if (!pr.checksPassing) {
     // Without quota, nothing is counted, not even the failure's signature:
     // it waits (#508). Minutes of Actions are another matter (below).
-    if (await quotaWait()) {
+    const waiting = await quotaWait();
+    if (waiting) {
+      await doubleWrite().quotaWait(issue.number, waiting, pr.number);
       observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'quota', change }));
       logSliceOutcome(issue, pr, isBottom, 'checks fallando, esperando cuota de Claude');
       return true;
@@ -813,6 +821,7 @@ export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBott
           log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
         );
         if (failing.counted) await forgetFailureSignature(pr.number, failing.counted);
+        await doubleWrite().quotaWait(issue.number, error, pr.number);
       }
       throw error;
     }
@@ -1038,8 +1047,10 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       try {
         await runInternalReview(issue.number, pr);
       } catch (error) {
-        if (isQuotaWait(error)) logQuotaWait(`review interna PR #${pr.number}`, error);
-        else log.error(`review interna PR #${pr.number}: falló`, error);
+        if (isQuotaWait(error)) {
+          await doubleWrite().quotaWait(issue.number, error, pr.number);
+          logQuotaWait(`review interna PR #${pr.number}`, error);
+        } else log.error(`review interna PR #${pr.number}: falló`, error);
         return;
       }
       await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
@@ -1047,10 +1058,11 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     fixReview: async (change) => {
       const number = numberOf(change);
       const openThreads = await listExternalOpenReviewThreads(number, config.githubLogin);
-      await runAgentTask(reviewTask({ type: 'fix-review', issueNumber: issue.number, prNumber: number, openThreads }));
+      await onPr(issue.number, number, () => runAgentTask(reviewTask({ type: 'fix-review', issueNumber: issue.number, prNumber: number, openThreads })));
     },
     fixChecks: async (change) => {
-      await runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: numberOf(change) }));
+      const number = numberOf(change);
+      await onPr(issue.number, number, () => runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: number })));
     },
     count: async (change, what) => {
       if (what === 'attempts') await countAttempt(issue.number, numberOf(change));
@@ -1064,8 +1076,23 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     recordFailure: async (change, signature) => void (await recordFailureSignature(numberOf(change), signature)),
     forgetFailure: (change, signature) => forgetFailureSignature(numberOf(change), signature),
     resetChecksPending: (change) => resetChecksPendingCount(numberOf(change)),
+    waitQuota: async (change) => {
+      const waiting = await quotaWait();
+      if (waiting) await doubleWrite().quotaWait(issue.number, waiting, change ? numberOf(change) : undefined);
+    },
     isQuotaCut: isQuotaWait,
   });
+}
+
+// An agent's run on a PR of the issue: cut by the quota, the work's block
+// in the model names the PR. The error goes on to the caller.
+async function onPr(issueNumber: number, prNumber: number, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    if (isQuotaWait(error)) await doubleWrite().quotaWait(issueNumber, error, prNumber);
+    throw error;
+  }
 }
 
 // Shared error handling for a unit of per-issue work: transient Claude quota
@@ -1090,6 +1117,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     // quota comes back and a later tick picks up where this left off.
     if (isQuotaWait(error)) {
       observeQuotaCut();
+      await doubleWrite().quotaWait(issue.number, error);
       logQuotaWait(`issue #${issue.number}`, error);
     } else if (isTransientGhError(error)) {
       skipShadow('GitHub falló a mitad de camino');
@@ -1886,6 +1914,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
 // whose tick throws is logged and skipped for this run; it never stops the
 // rest of repos.json from ticking.
 export async function tick(): Promise<void> {
+  // The model's blocks of a quota that came back (#501): across every repo, once.
+  await settleModelQuotas().catch((error) => log.error('modelo: no se pudieron resolver los bloqueos de cuota', error));
   // Portal requests (#114) whose worker died: across every repo, once.
   await sweepPortalRequests().catch((error) => log.error('portal: no se pudieron revisar los pedidos en curso', error));
   // Those waiting on the person (#404): a reminder, or cancelled.
@@ -1902,6 +1932,14 @@ export async function tick(): Promise<void> {
       }
     }),
   );
+}
+
+async function settleModelQuotas(): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  const resolved = await settleQuotaBlocks(db, { source: 'tick' }, async (resource) => (await canLaunch(resource)).ok);
+  if (resolved > 0) log.info(`modelo: ${resolved} bloqueo(s) de cuota resueltos, la cuota volvió`);
 }
 
 // One event's run, in its own process (apps/api/webhooks/handler.ts) inside

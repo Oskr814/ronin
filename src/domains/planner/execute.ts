@@ -4,7 +4,8 @@ import type { Action, BlockReason, Count, WorkSnapshot } from './decide.js';
 // `"model": { "decide": true }`). The order and the bookkeeping are the
 // tick's: what a wait counts, the attempt and the failure counted before
 // fix-review or fix-e2e (and taken back if the quota cut it before it ran),
-// the counter of checks still running cleared once they concluded. Each
+// the counter of checks still running cleared once they concluded, the
+// block of a wait for the quota in the model. Each
 // effect is the caller's: today the same GitHub writes the tick makes, which
 // also write the model through the double write.
 
@@ -21,6 +22,8 @@ export interface Effects {
   recordFailure(change: string, signature: string): Promise<void>;
   forgetFailure(change: string, signature: string): Promise<void>;
   resetChecksPending(change: string): Promise<void>;
+  // It waits for the agent's quota: its block in the model (quota-blocks.ts).
+  waitQuota(change: string | null): Promise<void>;
   // The agent didn't get to run: out of quota (#508).
   isQuotaCut(error: unknown): boolean;
 }
@@ -36,6 +39,7 @@ export async function execute(work: WorkSnapshot, actions: Action[], effects: Ef
     switch (action.kind) {
       case 'wait':
         if (action.count && action.change) await effects.count(action.change, action.count);
+        if (action.reason === 'quota') await effects.waitQuota(action.change ?? null);
         break;
       case 'block':
         if (action.count && action.change) await effects.count(action.change, action.count);

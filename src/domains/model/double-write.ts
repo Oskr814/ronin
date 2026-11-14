@@ -1,3 +1,5 @@
+import type { AgentQuotaError } from '@platform/agents/errors.js';
+import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { activeRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
@@ -9,6 +11,7 @@ import { InvalidMoveError } from '@domains/work/states.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
 import { writeOn } from './flag.js';
 import { BLOCK_LABELED, refKey } from './keys.js';
+import { blockOnQuota } from './quota-blocks.js';
 
 // The double write (#501, docs/INTEGRATIONS.md §8 step 2): with
 // `"model": { "write": true }`, each decision the tick writes to GitHub
@@ -28,6 +31,9 @@ import { BLOCK_LABELED, refKey } from './keys.js';
 // - The attempts (the issue's and each PR's), the runner that holds it, and
 //   the block of ronin:blocked (reason `labeled`, as the import writes it)
 //   and its unblocking.
+// - The block of a work whose agent had no quota (`quota_exhausted`,
+//   quota-blocks.ts): only in the model, since the tick waits without
+//   blocking on GitHub.
 //
 // It never fails the tick: an error is logged and the import catches up.
 // A move the state machine doesn't allow is written as a model.mismatch
@@ -215,6 +221,24 @@ export class DoubleWrite {
     await this.on(issue, 'destrabe', async (trx, work) => {
       const user = by ? await this.userOf(trx, by) : null;
       await resolveBlock(trx, { ...this.ctx, onBehalfOf: user }, { type: 'work', id: work.id }, BLOCK_LABELED, { by: user });
+    });
+  }
+
+  // The work's agent ran out of quota: the gate didn't let it start, or the
+  // limit cut it halfway. prNumber: the PR whose run it was.
+  async quotaWait(issue: number, error: AgentQuotaError, prNumber?: number): Promise<void> {
+    await this.on(issue, 'la espera de cuota', async (trx, work) => {
+      await blockOnQuota(
+        trx,
+        this.ctx,
+        { type: 'work', id: work.id },
+        {
+          account: repoAccount().account,
+          resource: repoAgentResource(),
+          error,
+          ...(prNumber !== undefined ? { change: refKey(this.deps.repo, prNumber) } : {}),
+        },
+      );
     });
   }
 

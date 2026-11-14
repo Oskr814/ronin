@@ -227,6 +227,22 @@ vi.mock('@domains/commands/spike.js', () => ({
 
 // The planner deciding (#501, decide: true): what it decides comes from the test.
 const planWork = vi.fn();
+// The double write (#501): only what the quota leaves in the model is looked at.
+const quotaWaits = vi.hoisted(() => [] as unknown[][]);
+vi.mock('@domains/model/double-write.js', () => ({
+  doubleWrite: () =>
+    new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          name === 'then'
+            ? undefined
+            : async (...args: unknown[]) => {
+                if (name === 'quotaWait') quotaWaits.push(args);
+              },
+      },
+    ),
+}));
 vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
 vi.mock('./planner-shadow.js', async (importOriginal) => ({ ...(await importOriginal<object>()), plannerDeps: () => ({}) }));
 
@@ -283,6 +299,7 @@ beforeEach(() => {
   gate.wait = null;
   gate.github = null;
   gate.posted = [];
+  quotaWaits.length = 0;
   recordSlicePr.mockResolvedValue(undefined);
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
@@ -718,6 +735,7 @@ describe('processSlicePr — failing checks, by failure signature', () => {
 
     expect(decrementAttemptCount).toHaveBeenCalledWith(229);
     expect(forgetFailureSignature).toHaveBeenCalledWith(229, recordFailureSignature.mock.calls[0][1]);
+    expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 229]]);
   });
 
   it('falls back to counting attempts against E2E_RETRY_LIMIT when the checks cannot be read', async () => {
@@ -1630,6 +1648,7 @@ describe('without Claude quota', () => {
     expect(incrementAttemptCount).not.toHaveBeenCalled();
     expect(recordFailureSignature).not.toHaveBeenCalled();
     expect(runAgentTask).not.toHaveBeenCalled();
+    expect(quotaWaits).toEqual([[228, gate.wait, 229]]);
   });
 
   it('fix-review counts no attempt while the quota is out (bug 2)', async () => {
@@ -1650,15 +1669,19 @@ describe('without Claude quota', () => {
 
     expect(incrementAttemptCount).toHaveBeenCalledWith(230);
     expect(decrementAttemptCount).toHaveBeenCalledWith(230);
+    expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
   });
 
-  it('an issue step counts no attempt and does not block', async () => {
+  it('an issue step counts no attempt and does not block: the work waits, blocked only in the model', async () => {
+    const error = cut();
+
     await runIssueStep(issue(), async () => {
-      throw cut();
+      throw error;
     });
 
     expect(incrementAttemptCount).not.toHaveBeenCalled();
     expect(notifyBlocker).not.toHaveBeenCalled();
+    expect(quotaWaits).toEqual([[228, error]]);
   });
 
   it('the internal review is no failure: the slice goes on and auto-merge is not swept (bug 3)', async () => {
@@ -1671,6 +1694,7 @@ describe('without Claude quota', () => {
       expect(stillInProgress).toBe(true);
       expect(sweepAutoMerge).not.toHaveBeenCalled();
       expect(setIssueState).not.toHaveBeenCalled();
+      expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 229]]);
     } finally {
       internalReviewDue.mockResolvedValue(false);
     }
@@ -1865,6 +1889,17 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(recordFailureSignature).toHaveBeenCalledWith(230, 'abc');
     expect(decrementAttemptCount).toHaveBeenCalledWith(230);
     expect(forgetFailureSignature).toHaveBeenCalledWith(230, 'abc');
+    expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
+  });
+
+  it("writes in the model the planner's wait for the quota, on the PR it names", async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'quota', change: KEY }]));
+    gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(quotaWaits).toEqual([[228, gate.wait, 230]]);
   });
 
   it('finishes the work: done first, then closes the issue', async () => {
