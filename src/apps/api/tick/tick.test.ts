@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
 import type { StackedPr } from '@domains/slices/stack.js';
 import { HELP_FOOTER_MARKER } from '@domains/commands/help.js';
@@ -250,6 +250,16 @@ vi.mock('@domains/model/double-write.js', () => ({
     ),
 }));
 vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
+// The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
+const ingest = vi.hoisted(() => ({ db: null as object | null, closedOutside: [] as number[], finished: [] as number[] }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
+vi.mock('@domains/model/ingest.js', () => ({
+  closedOutsideIssues: async () => ingest.closedOutside,
+  finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
+  ingestTracker: async () => ({ read: 0, applied: 0 }),
+  issuesConnectionOf: async () => null,
+  workingIssues: async () => new Set<number>(),
+}));
 vi.mock('./planner-shadow.js', async (importOriginal) => ({ ...(await importOriginal<object>()), plannerDeps: () => ({}) }));
 
 const {
@@ -999,6 +1009,27 @@ describe('finishClosedIssues — closed issues still labeled in-progress', () =>
     await finishClosedIssues([pr({ number: 229 })]);
     expect(setIssueState).not.toHaveBeenCalled();
     expect(getPullRequestStatus).not.toHaveBeenCalled();
+  });
+
+  describe('with reflect, from the model', () => {
+    beforeEach(() => {
+      activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', model: { write: true, decide: true, reflect: true } });
+      Object.assign(ingest, { db: {}, closedOutside: [228, 240], finished: [] });
+    });
+
+    afterEach(() => {
+      ingest.db = null;
+    });
+
+    it('finishes the works closed outside once no PR of theirs is open, without reading the labels', async () => {
+      getSlices.mockImplementation(async (n: number) => (n === 228 ? [slice(0, true, 229)] : [slice(0, false, 241)]));
+
+      await finishClosedIssues([pr({ number: 241 })]);
+
+      expect(ingest.finished).toEqual([228]);
+      expect(listTrackingIssues).not.toHaveBeenCalledWith('in-progress', 'closed');
+      expect(setIssueState).not.toHaveBeenCalled();
+    });
   });
 });
 
