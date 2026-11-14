@@ -78,7 +78,7 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
 
     it('dice not_found por lo que no existe', async () => {
       await expectIntegrationError(issues.get(h.missingRef), 'not_found');
-      await expectIntegrationError(issues.reflectState(h.missingRef, 'in_progress'), 'not_found');
+      await expectIntegrationError(issues.reflectState(h.missingRef, { state: 'in_progress', blocked: false }), 'not_found');
       await expectIntegrationError(issues.comment(h.missingRef, 'Hola', 'k-missing'), 'not_found');
       await expectIntegrationError(issues.assign(h.missingRef, h.person), 'not_found');
     });
@@ -107,21 +107,38 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
 
     it('refleja el estado, y reflejarlo otra vez no escribe nada', async () => {
       const ref = await h.world.createWork({ title: 'Mover' });
-      await issues.reflectState(ref, 'in_progress');
+      await issues.reflectState(ref, { state: 'in_progress', blocked: false });
       const cursor = await cursorNow();
 
-      await issues.reflectState(ref, 'in_progress');
+      await issues.reflectState(ref, { state: 'in_progress', blocked: false });
 
       expect((await issues.get(ref)).status).toBe('open');
       await nothingNewSince(cursor);
+    });
+
+    it('muestra el bloqueo y lo saca sin mover el estado, y reflejarlo otra vez no escribe nada', async () => {
+      const ref = await h.world.createWork({ title: 'Trabar' });
+      await issues.reflectState(ref, { state: 'in_progress', blocked: false });
+      const before = await issues.get(ref);
+
+      await issues.reflectState(ref, { state: 'in_progress', blocked: true });
+      const blocked = await issues.get(ref);
+      const cursor = await cursorNow();
+      await issues.reflectState(ref, { state: 'in_progress', blocked: true });
+      await nothingNewSince(cursor);
+      await issues.reflectState(ref, { state: 'in_progress', blocked: false });
+
+      expect(before.blocked).toBe(false);
+      expect(blocked).toMatchObject({ blocked: true, status: 'open', stateName: before.stateName });
+      expect(await issues.get(ref)).toMatchObject({ blocked: false, stateName: before.stateName });
     });
 
     it('cierra como hecho o como descartado', async () => {
       const done = await h.world.createWork({ title: 'Hecho' });
       const discarded = await h.world.createWork({ title: 'Descartado' });
 
-      await issues.reflectState(done, 'done');
-      await issues.reflectState(discarded, 'discarded');
+      await issues.reflectState(done, { state: 'done', blocked: false });
+      await issues.reflectState(discarded, { state: 'discarded', blocked: false });
 
       expect(await issues.get(done)).toMatchObject({ status: 'closed', closedReason: 'completed' });
       expect(await issues.get(discarded)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
@@ -134,7 +151,7 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       const { ref, state } = await h.world.noTransition();
       const before = await issues.get(ref);
 
-      await expectIntegrationError(issues.reflectState(ref, state), 'no_transition');
+      await expectIntegrationError(issues.reflectState(ref, { state, blocked: false }), 'no_transition');
 
       expect((await issues.get(ref)).stateName).toBe(before.stateName);
     });

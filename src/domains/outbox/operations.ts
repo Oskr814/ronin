@@ -1,8 +1,7 @@
-import type { WorkState } from '@platform/db/schema.js';
 import type { ExternalRef, IdempotencyKey, IdentityRef } from '@platform/integrations/contract/common.js';
 import type { ChangePatch, ChangeStatus, CodeIntegration, LineRef, OpenChange } from '@platform/integrations/contract/code.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
-import type { IssuesIntegration, TaskView } from '@platform/integrations/contract/issues.js';
+import type { IssuesIntegration, TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
 import type { Notification, NotifyIntegration } from '@platform/integrations/contract/notify.js';
 
 // The writes the outbox sends (#501, §7), one entry per operation: the role
@@ -16,7 +15,7 @@ import type { Notification, NotifyIntegration } from '@platform/integrations/con
 
 export interface OperationPayloads {
   'issues.comment': { ref: ExternalRef; body: string };
-  'issues.reflectState': { ref: ExternalRef; state: WorkState };
+  'issues.reflectState': { ref: ExternalRef; reflection: WorkReflection };
   'issues.assign': { ref: ExternalRef; who: IdentityRef | null };
   // Iff capabilities.subtasks.
   'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
@@ -57,7 +56,7 @@ export const OPERATIONS: OperationTable = {
   },
   'issues.reflectState': {
     role: 'issues',
-    run: (issues, p) => issues.reflectState(p.ref, p.state),
+    run: (issues, p) => issues.reflectState(p.ref, p.reflection),
   },
   'issues.assign': {
     role: 'issues',

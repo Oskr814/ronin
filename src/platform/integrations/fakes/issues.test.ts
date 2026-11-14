@@ -84,9 +84,30 @@ describe('FakeIssues', () => {
     const fake = new FakeIssues({ capabilities: { transitions: true }, transitions: { Backlog: ['Todo'], Todo: ['In Progress'] } });
     const ref = fake.world.createWork({ title: 'Uno' });
 
-    const skipping = fake.reflectState(ref, 'in_progress');
+    const skipping = fake.reflectState(ref, { state: 'in_progress', blocked: false });
 
     await expect(skipping).rejects.toMatchObject({ code: 'no_transition' });
+  });
+
+  it('shows a block a person put or took off by hand', async () => {
+    const fake = new FakeIssues();
+    const ref = fake.world.createWork({ title: 'Uno' });
+
+    fake.world.setBlocked(ref, true);
+    const blocked = (await fake.get(ref)).blocked;
+    fake.world.setBlocked(ref, false);
+
+    expect(blocked).toBe(true);
+    expect((await fake.get(ref)).blocked).toBe(false);
+  });
+
+  it('with transitions, shows a block without moving the state, so it needs none', async () => {
+    const fake = new FakeIssues({ capabilities: { transitions: true }, transitions: { Backlog: [] } });
+    const ref = fake.world.createWork({ title: 'Uno' });
+
+    await fake.reflectState(ref, { state: 'new', blocked: true });
+
+    expect(await fake.get(ref)).toMatchObject({ stateName: 'Backlog', blocked: true });
   });
 
   it('no encuentra una referencia de otra conexión', async () => {

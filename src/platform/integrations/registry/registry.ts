@@ -35,7 +35,7 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 // - The actor: `actor_profile`, and the account from `config.userId` and
 //   `config.login`; without the id, GET /user once with the connection's
 //   token (not written back to the row).
-// - Per role, `config.issues` ({ repos, states, webhooks }) and
+// - Per role, `config.issues` ({ repos, states, blockedLabels, webhooks }) and
 //   `config.code` ({ nativeAutoMerge, mergeMethod, webhooks }). Without
 //   `config.issues.repos`, the issues cover the repos of the projects of
 //   the workspaces that use this connection for their issues.
@@ -217,7 +217,17 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       const repos = stringsOf(conf.repos) ?? (await opts.store.repos(row.id, 'issues'));
       const webhooks = booleanOf(conf.webhooks);
 
-      return new GithubIssues({ ...base, repos, states: statesOf(row, conf.states), ...(webhooks !== undefined ? { webhooks } : {}) });
+      const blockedLabels = conf.blockedLabels === undefined ? undefined : stringsOf(conf.blockedLabels);
+      if (conf.blockedLabels !== undefined && !blockedLabels)
+        throw new IntegrationError('invalid', `${row.name}: config.issues.blockedLabels no es una lista de labels`);
+
+      return new GithubIssues({
+        ...base,
+        repos,
+        states: statesOf(row, conf.states),
+        ...(blockedLabels ? { blockedLabels } : {}),
+        ...(webhooks !== undefined ? { webhooks } : {}),
+      });
     }
 
     if (role === 'code') {
