@@ -37,6 +37,14 @@ Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el di�
 - **Reintentar** vuelve a mandar ya lo que no salió, y después lo que esperaba detrás: mientras una escritura sobre un issue no sale, las que vienen después sobre el mismo issue esperan, y ronin no lo atiende. Sirve cuando lo que falló ya se arregló (un permiso, un token). **Descartar** no la manda: GitHub queda como está y sale lo que esperaba. Las dos quedan en el historial del ítem a tu nombre. Una escritura que no salió en un día también aparece acá.
 - **Cerrar el issue** deja el motivo, si escribiste uno, como un comentario común, y después lo cierra como no planeado. Si es el issue de un pedido del portal, el motivo también le llega a quien lo pidió, en la conversación y por correo. Si el issue tiene un PR abierto, el PR queda abierto: para cerrar los dos, usá **Cerrar** en el PR con *Cerrar también el issue* (ver [Decidir un PR](/ronin/guias/decidir-un-pr/)). Si ronin lo estaba trabajando, lo pasa a `ronin:done` en el próximo tick, salvo que siga abierto el PR de una de sus slices.
 
+## En modo personal
+
+Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) la cuenta de ronin es la tuya, así que asignarle un issue no dice nada:
+
+- **Delegar a ronin** reemplaza a *Asignar a ronin*. Deja tu contexto como comentario, le pone `ronin` y `ronin:issue-fix` al issue y lo anota en el modelo como listo para ronin. ronin lo toma enseguida, como un issue asignado.
+- **No aparecen** las previews, *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. Las tres primeras necesitan un servidor, un spec sigue su conversación en comentarios y por asignación, y el auto-merge espera una aprobación que GitHub no te deja dar en un PR tuyo. Los PRs de ronin los mergeás vos.
+- **Nada se pide por comentario:** ronin no lee menciones ni comandos en GitHub, porque cualquiera que te mencione le estaría pidiendo algo. Todo se pide desde el tablero.
+
 ## Comentar
 
 Al pie de la conversación de las pestañas **Issue** y **PR** hay un cuadro para comentar, como el de GitHub, sin diálogo: escribís, `Ctrl ↵` (o **Comentar**) y el comentario aparece en la conversación al instante, con *enviando…* hasta que GitHub lo publica a tu nombre. El cuadro queda libre para el siguiente. Si GitHub no lo toma, sale de la conversación y tu texto vuelve al cuadro. `c` lleva el foco al cuadro y `Esc` lo saca. Lo que estabas escribiendo queda en el cuadro si te vas a otra ficha y volvés.

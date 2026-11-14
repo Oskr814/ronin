@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@platform/config/config.js', () => ({
-  config: { githubLogin: 'ronin' },
-}));
+const config = vi.hoisted(() => ({ githubLogin: 'ronin', mode: 'team' }));
+vi.mock('@platform/config/config.js', () => ({ config }));
+const tablero = vi.hoisted(() => ({ mentions: [] as unknown[] }));
+vi.mock('@platform/commands/mentions.js', () => ({ tableroMentions: async () => tablero.mentions, tableroIssueCommands: async () => [] }));
 
 const issueComments = vi.fn();
 const reviewComments = vi.fn();
@@ -68,6 +69,8 @@ import {
 } from './mentions.js';
 
 beforeEach(() => {
+  config.mode = 'team';
+  tablero.mentions = [];
   issueComments.mockReset().mockResolvedValue([]);
   reviewComments.mockReset().mockResolvedValue([]);
   botReaction.mockReset().mockResolvedValue(false);
@@ -82,8 +85,10 @@ describe('parsePreviewCommand', () => {
   it('keeps everything after the command, other lines included, as its arguments', () => {
     expect(parsePreviewCommand('@ronin /preview', 'ronin')).toEqual({ action: 'up' });
     expect(parsePreviewCommand('@ronin /preview backoffice', 'ronin')).toEqual({ action: 'up', args: 'backoffice' });
-    expect(parsePreviewCommand('@Ronin /PREVIEW backoffice\nun cliente con 40 catálogos', 'ronin'))
-      .toEqual({ action: 'up', args: 'backoffice\nun cliente con 40 catálogos' });
+    expect(parsePreviewCommand('@Ronin /PREVIEW backoffice\nun cliente con 40 catálogos', 'ronin')).toEqual({
+      action: 'up',
+      args: 'backoffice\nun cliente con 40 catálogos',
+    });
   });
 
   it('reads stop and its synonyms, only on their own', () => {
@@ -117,7 +122,11 @@ describe('findUnprocessedMentions with /preview', () => {
     const result = await findUnprocessedMentions(42);
     expect(result.map((c) => c.id)).toEqual([2]);
     expect(launchPreviewWorker).toHaveBeenCalledWith({
-      repo: 'acme/product', prNumber: 42, action: 'up', args: 'backoffice', comment: { id: 1, kind: 'issue' },
+      repo: 'acme/product',
+      prNumber: 42,
+      action: 'up',
+      args: 'backoffice',
+      comment: { id: 1, kind: 'issue' },
     });
     expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
   });
@@ -131,7 +140,9 @@ describe('findUnprocessedMentions with /preview', () => {
 
   it('does not react when the worker could not be launched, so the next tick retries', async () => {
     issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /preview', reactionsEyes: 0, authorLogin: 'ana' }]);
-    launchPreviewWorker.mockImplementation(() => { throw new Error('spawn failed'); });
+    launchPreviewWorker.mockImplementation(() => {
+      throw new Error('spawn failed');
+    });
 
     expect(await findUnprocessedMentions(42)).toEqual([]);
     expect(addReaction).not.toHaveBeenCalled();
@@ -170,7 +181,9 @@ describe('findUnprocessedMentions with /resolve-conflicts', () => {
 
   it('does not react when the worker could not be launched, so the next tick retries', async () => {
     issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /resolve-conflicts', reactionsEyes: 0, authorLogin: 'ana' }]);
-    launchConflictsWorker.mockImplementation(() => { throw new Error('spawn failed'); });
+    launchConflictsWorker.mockImplementation(() => {
+      throw new Error('spawn failed');
+    });
 
     expect(await findUnprocessedMentions(42)).toEqual([]);
     expect(addReaction).not.toHaveBeenCalled();
@@ -253,7 +266,11 @@ describe('meta-commands (/help, typos, wrong place)', () => {
     const result = await findUnprocessedMentions(42);
 
     expect(result).toEqual([]);
-    expect(replyToComment).toHaveBeenCalledWith(42, expect.objectContaining({ id: 5, kind: 'review' }), expect.stringContaining('¿Quisiste decir `/fix-comments`?'));
+    expect(replyToComment).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ id: 5, kind: 'review' }),
+      expect.stringContaining('¿Quisiste decir `/fix-comments`?'),
+    );
   });
 
   it('treats /spike on a PR as a command in the wrong place', async () => {
@@ -297,9 +314,7 @@ describe('meta-commands (/help, typos, wrong place)', () => {
   });
 
   it("ignores ronin's own comments, even when they mention it", async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: 'Podés usar `@ronin /fix-comments`', reactionsEyes: 0, authorLogin: 'Ronin' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: 'Podés usar `@ronin /fix-comments`', reactionsEyes: 0, authorLogin: 'Ronin' }]);
 
     const result = await findUnprocessedMentions(42);
 
@@ -388,36 +403,28 @@ describe('isFixCommentsCommand', () => {
 
 describe('findTrustedFixCommentsCommand', () => {
   it('returns a /fix-comments issue comment from any author with a real login', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
 
     const result = await findTrustedFixCommentsCommand(42);
     expect(result).toEqual([{ id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
   });
 
   it('excludes a comment that does not carry the command', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin can you take a look?', reactionsEyes: 0, authorLogin: 'someone' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin can you take a look?', reactionsEyes: 0, authorLogin: 'someone' }]);
 
     const result = await findTrustedFixCommentsCommand(42);
     expect(result).toEqual([]);
   });
 
   it('includes an inline review comment carrying the command', async () => {
-    reviewComments.mockResolvedValue([
-      { id: 5, kind: 'review', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' },
-    ]);
+    reviewComments.mockResolvedValue([{ id: 5, kind: 'review', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
 
     const result = await findTrustedFixCommentsCommand(42);
     expect(result).toEqual([{ id: 5, kind: 'review', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
   });
 
   it('excludes a command already reacted to by the bot', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 1, authorLogin: 'someone' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 1, authorLogin: 'someone' }]);
     botReaction.mockResolvedValue(true);
 
     const result = await findTrustedFixCommentsCommand(42);
@@ -425,9 +432,7 @@ describe('findTrustedFixCommentsCommand', () => {
   });
 
   it('excludes a comment with no author (deleted/ghost account)', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: '' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: '' }]);
 
     const result = await findTrustedFixCommentsCommand(42);
     expect(result).toEqual([]);
@@ -478,9 +483,7 @@ describe('parseSpikeCommand', () => {
 
 describe('findUnprocessedIssueMentions', () => {
   it('returns an issue comment that mentions the handle and has no reactions yet', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0 },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0 }]);
 
     const result = await findUnprocessedIssueMentions(500);
     expect(result).toEqual([{ id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0 }]);
@@ -504,27 +507,21 @@ describe('findUnprocessedIssueMentions', () => {
 
 describe('findTrustedSpikeCommand', () => {
   it('returns a /spike issue comment from any author with a real login', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0, authorLogin: 'someone' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0, authorLogin: 'someone' }]);
 
     const result = await findTrustedSpikeCommand(500);
     expect(result).toEqual([{ id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0, authorLogin: 'someone' }]);
   });
 
   it('excludes a comment that does not carry the command', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin can you take a look?', reactionsEyes: 0, authorLogin: 'someone' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin can you take a look?', reactionsEyes: 0, authorLogin: 'someone' }]);
 
     const result = await findTrustedSpikeCommand(500);
     expect(result).toEqual([]);
   });
 
   it('excludes a comment with no author (deleted/ghost account)', async () => {
-    issueComments.mockResolvedValue([
-      { id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0, authorLogin: '' },
-    ]);
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /spike backoffice', reactionsEyes: 0, authorLogin: '' }]);
 
     const result = await findTrustedSpikeCommand(500);
     expect(result).toEqual([]);
@@ -553,13 +550,15 @@ describe('parseSpecCommand', () => {
   });
 });
 
-
 describe('parsePrototypeCommand', () => {
   it('reads the app and what to show, and is told apart from other commands', async () => {
     const { parsePrototypeCommand, isPrototypeCommand } = await import('./mentions.js');
 
     expect(parsePrototypeCommand('@ronin /prototype backoffice')).toEqual({ appName: 'backoffice', instruction: undefined });
-    expect(parsePrototypeCommand('@ronin /prototype backoffice el botón arriba\ny en el teléfono')).toEqual({ appName: 'backoffice', instruction: 'el botón arriba\ny en el teléfono' });
+    expect(parsePrototypeCommand('@ronin /prototype backoffice el botón arriba\ny en el teléfono')).toEqual({
+      appName: 'backoffice',
+      instruction: 'el botón arriba\ny en el teléfono',
+    });
     expect(parsePrototypeCommand('@ronin /prototype')).toBeNull();
     expect(isPrototypeCommand('@ronin /prototypes')).toBe(false);
   });
@@ -602,7 +601,7 @@ describe('findTrustedIssueCommands', () => {
 
 // #370: in a tick's run, the mentions come from the repo's recent comments,
 // read once for the whole repo, not from three calls per PR.
-describe('findUnprocessedMentions in a tick\'s run', () => {
+describe("findUnprocessedMentions in a tick's run", () => {
   beforeEach(() => {
     issueComments.mockReset().mockResolvedValue([]);
     reviewComments.mockReset().mockResolvedValue([]);
@@ -623,8 +622,18 @@ describe('findUnprocessedMentions in a tick\'s run', () => {
   });
 
   it('takes the whole thread of an inline mention still to answer from the PR', async () => {
-    const partial = { id: 9, kind: 'review', body: '@ronin ¿y esto?', reactionsEyes: 0, authorLogin: 'ana', thread: { path: 'a.ts', line: 3, diffHunk: '', comments: [{ id: 9, authorLogin: 'ana', body: '@ronin ¿y esto?' }] } };
-    const whole = { ...partial, thread: { ...partial.thread, comments: [{ id: 5, authorLogin: 'luis', body: 'Esto falla con 0' }, ...partial.thread.comments] } };
+    const partial = {
+      id: 9,
+      kind: 'review',
+      body: '@ronin ¿y esto?',
+      reactionsEyes: 0,
+      authorLogin: 'ana',
+      thread: { path: 'a.ts', line: 3, diffHunk: '', comments: [{ id: 9, authorLogin: 'ana', body: '@ronin ¿y esto?' }] },
+    };
+    const whole = {
+      ...partial,
+      thread: { ...partial.thread, comments: [{ id: 5, authorLogin: 'luis', body: 'Esto falla con 0' }, ...partial.thread.comments] },
+    };
     recentPrComments.mockResolvedValue([partial]);
     reviewComments.mockResolvedValue([whole]);
 
@@ -680,7 +689,10 @@ describe('findUnprocessedMentions in the run of an event', () => {
   it('takes the whole thread of an inline comment it brought from the PR', async () => {
     const thread = (ids: number[]) => ({ path: 'a.ts', line: 3, diffHunk: '', comments: ids.map((id) => ({ id, authorLogin: 'ana', body: 'x' })) });
     reviewComments.mockResolvedValue([{ id: 9, kind: 'review', body: '@ronin ¿y esto?', reactionsEyes: 0, authorLogin: 'ana', thread: thread([5, 9]) }]);
-    const [mention] = await withGithubMemo(() => findUnprocessedMentions(42), brought(42, { id: 9, kind: 'review', body: '@ronin ¿y esto?', thread: thread([9]) }));
+    const [mention] = await withGithubMemo(
+      () => findUnprocessedMentions(42),
+      brought(42, { id: 9, kind: 'review', body: '@ronin ¿y esto?', thread: thread([9]) }),
+    );
     expect(mention.thread?.comments.map((c) => c.id)).toEqual([5, 9]);
   });
 
@@ -691,3 +703,27 @@ describe('findUnprocessedMentions in the run of an event', () => {
   });
 });
 
+describe('in personal mode, without orders in comments (#503)', () => {
+  const asked = { id: 9, kind: 'command', body: 'Que el total redondee', reactionsEyes: 0, authorLogin: 'ana', createdAt: '' };
+
+  it("takes on a PR only what was asked from the dashboard, without reading GitHub's comments", async () => {
+    config.mode = 'personal';
+    tablero.mentions = [asked];
+
+    const found = await findUnprocessedMentions(42);
+
+    expect(found).toEqual([asked]);
+    expect(issueComments).not.toHaveBeenCalled();
+    expect(reviewComments).not.toHaveBeenCalled();
+  });
+
+  it('reads no order on an issue, whoever mentions the account', async () => {
+    config.mode = 'personal';
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /spike webapp', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+
+    const found = await findUnprocessedIssueMentions(7);
+
+    expect(found).toEqual([]);
+    expect(issueComments).not.toHaveBeenCalled();
+  });
+});

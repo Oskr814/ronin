@@ -124,7 +124,12 @@ export interface MappedRepo {
 
 export interface MappingContext {
   repo: string;
+  // ronin's account, whose assignment and comments aren't a person's; empty
+  // in personal mode (#503), where the account is the dev's.
   roninLogin: string;
+  // Who is responsible for a work nobody else is assigned to: the dev, in
+  // personal mode.
+  defaultResponsible?: string;
   // repo_state's blocks: issue or PR number → why ronin blocked it.
   blocks: Record<string, BlockRecord>;
   // The portal requests of the repo: issue number → request number.
@@ -341,7 +346,8 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       }
     }
 
-    const responsible = responsibleOf(issue.assignees, ctx.roninLogin);
+    const responsible = responsibleOf(issue.assignees, ctx.roninLogin) ?? ctx.defaultResponsible?.toLowerCase() ?? null;
+    if (ctx.defaultResponsible) people.add(ctx.defaultResponsible.toLowerCase());
     for (const a of issue.assignees) if (a.toLowerCase() !== ctx.roninLogin.toLowerCase()) people.add(a.toLowerCase());
 
     const open = issue.state === 'OPEN';

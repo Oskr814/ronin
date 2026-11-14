@@ -81,6 +81,9 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
   if (!entry) throw new Error(`${opts.repo} no está en repos.json`);
 
   const roninLogin = (opts.roninLogin ?? config.githubLogin).toLowerCase();
+  // In personal mode (#503) that login is the dev's: a person, the
+  // responsible of every work, and no login is ronin's.
+  const personal = opts.personal ?? config.mode === 'personal';
   const startedAt = (opts.now ?? (() => new Date()))();
   const since = new Date(startedAt.getTime() - (opts.days ?? DEFAULT_DAYS) * 24 * 60 * 60_000);
 
@@ -94,7 +97,14 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
     if (typeof issue === 'number') requestOfIssue.set(issue, r.number);
   }
 
-  const mapped = mapRepo(snapshot, { repo: opts.repo, roninLogin, blocks: state.blocks, requestOfIssue, requestNumbers: new Set(portal.map((r) => r.number)) });
+  const mapped = mapRepo(snapshot, {
+    repo: opts.repo,
+    roninLogin: personal ? '' : roninLogin,
+    ...(personal ? { defaultResponsible: roninLogin } : {}),
+    blocks: state.blocks,
+    requestOfIssue,
+    requestNumbers: new Set(portal.map((r) => r.number)),
+  });
   const ordered = await db.selectFrom('commands').select('requested_by').distinct().execute();
 
   let result: ImportResult | undefined;
@@ -112,7 +122,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
         people: [...mapped.people, ...ordered.map((c) => c.requested_by)],
         accounts: claudeAccounts(repos),
         githubApp: Boolean(config.githubApp.appId),
-        personal: opts.personal ?? config.mode === 'personal',
+        personal,
       });
 
       const projectId = boot.projectByRepo.get(opts.repo)!;

@@ -6,7 +6,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkReflection } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import { openBlock } from '@domains/work/blocks.js';
-import { closedOutsideIssues, finishClosedOutside, ingestTracker, workingIssues } from './ingest.js';
+import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, workingIssues } from './ingest.js';
 
 // What a person does in the tracker, read back into the model (#501, §8
 // step 3), against a real Postgres and the fake tracker.
@@ -189,6 +189,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     const taken = await workingIssues(db, REPO);
 
     expect(taken).toEqual(new Set([Number(working.ref.id), Number(quota.ref.id)]));
+  });
+
+  it('gives the delegated works not started yet, oldest first, unless a block stops them (#503)', async () => {
+    const first = await addWork('ready');
+    const second = await addWork('ready');
+    const stopped = await addWork('ready');
+    await addWork('in_progress');
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id: stopped.id }, reason: 'labeled', detail: null, unblock: {} });
+
+    const delegated = await delegatedIssues(db, REPO);
+
+    expect(delegated).toEqual([
+      { number: Number(first.ref.id), title: 'El total' },
+      { number: Number(second.ref.id), title: 'El total' },
+    ]);
   });
 
   it('keeps its cursor: a second read with nothing new reads nothing', async () => {
