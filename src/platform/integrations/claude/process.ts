@@ -14,8 +14,7 @@ import { makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-confi
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import type { RunResult, RunSink, RunStep } from '@platform/agents/run-record.js';
 
-// One `claude -p` run, start to end (#501, S3): what ronin's runner
-// (platform/claude/claude-runner.ts) and the Claude agent (agent.ts) share.
+// One `claude -p` run, start to end (#501, S3), for the Claude agent (agent.ts).
 // Everything comes in explicit — the command, the account, the environment,
 // the timeout —, nothing from ronin's config or the active repo, and the run
 // ends in an outcome instead of an error: each caller says it its own way.

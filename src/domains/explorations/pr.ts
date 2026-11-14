@@ -1,11 +1,12 @@
 import { join, relative } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { config } from '@platform/config/config.js';
+import { config, defaultAgentEffort } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConvention } from '@platform/git/commit-style.js';
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import { runClaudeHeadless } from '@platform/claude/claude-runner.js';
+import { runOn } from '@platform/agents/agent-task.js';
+import { repoAgent } from '@platform/agents/repo-agent.js';
 import { createIssue, createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
 import {
   EXPLORATION_DIR,
@@ -123,7 +124,12 @@ export async function explorationCommitSubject(dir: string, change: CommitChange
   const convention = await repoCommitConvention(dir, baseRef());
   const prefix = subjectPrefix(convention);
   try {
-    const raw = await runClaudeHeadless(dir, commitSubjectPrompt(prefix, convention, change.description), 'commit', { model: 'haiku', noTools: true });
+    const prompt = commitSubjectPrompt(prefix, convention, change.description);
+    const raw = await runOn(
+      repoAgent(),
+      { runId: 'commit', label: 'commit', prompt, model: 'haiku', effort: defaultAgentEffort(), tools: 'none' },
+      { path: dir },
+    );
     const subject = acceptSubject(raw, prefix);
     if (subject) return subject;
     log.info(`exploración: el asunto propuesto no sirve (${raw.trim().slice(0, 120)}), uso el de respaldo`);

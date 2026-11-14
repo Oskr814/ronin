@@ -13,7 +13,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   // PEM private keys, whole block.
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, REDACTED],
   // JWTs: "eyJ" is the base64 of `{"`. Also a cut one — agent output is
-  // truncated before it gets here (claude-runner.ts), dots and all.
+  // truncated before it gets here (integrations/claude/process.ts), dots and all.
   [/\beyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]*)*/g, REDACTED],
   // GitHub tokens: personal, OAuth, app, refresh, fine-grained.
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],

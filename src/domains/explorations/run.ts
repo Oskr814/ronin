@@ -1,6 +1,6 @@
 import { dirname, extname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
+import { AgentQuotaError } from '@platform/agents/errors.js';
 import { explorationTask, type ExistingFindingSummary } from './prompts.js';
 import { appDown, appUp, checkoutAgent, checkoutGit } from '../product-app/index.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -314,7 +314,7 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
           );
           outcomes.push({ planned, status: 'explorada', tareas: result.tareas });
         } catch (error) {
-          limited = error instanceof ClaudeUsageLimitError;
+          limited = error instanceof AgentQuotaError;
           log.error(`exploración ${appName}: ${fn.id} falló${limited ? ', sin cuota de Claude: no arranco más funciones' : ''}`, error);
           outcomes.push({ planned, status: 'fallo', tareas: [], error: limited ? NO_QUOTA : (error as Error).message.slice(0, 300) });
         } finally {
@@ -383,7 +383,7 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
     } catch (error) {
       // Without the evaluator nothing is published: it is the gate. For
       // lack of quota, what it didn't see waits for the next run.
-      if (error instanceof ClaudeUsageLimitError) {
+      if (error instanceof AgentQuotaError) {
         log.error(`exploración ${appName}: el evaluador se quedó sin cuota de Claude, los candidatos esperan a la próxima corrida`, error);
         deferred = fresh;
       } else {

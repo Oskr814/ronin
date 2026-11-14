@@ -35,11 +35,14 @@ vi.mock('@platform/git/worktree.js', () => ({
   removeTrustedFixWorktree: (...args: unknown[]) => removeTrustedFixWorktree(...args),
 }));
 
-const runClaudeHeadless = vi.fn();
-vi.mock('@platform/claude/claude-runner.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/claude/claude-runner.js')>()),
-  runClaudeHeadless: (...args: unknown[]) => runClaudeHeadless(...args),
-}));
+const runAgent = vi.fn();
+vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
+  const { agentOf } = await import('@platform/agents/testing.js');
+  return {
+    ...(await importOriginal<typeof import('@platform/agents/repo-agent.js')>()),
+    repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)),
+  };
+});
 
 const getPullRequestStatus = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
@@ -72,7 +75,7 @@ beforeEach(() => {
   removeExternalReviewWorktree.mockResolvedValue(undefined);
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
-  runClaudeHeadless.mockResolvedValue(undefined);
+  runAgent.mockResolvedValue(undefined);
   getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);

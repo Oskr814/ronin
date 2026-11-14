@@ -290,7 +290,7 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —
       // never a reason to block on a human. Leave state as-is and retry on
-      // a later tick. See ClaudeUsageLimitError.
+      // a later tick. See AgentQuotaError.
       // Cut halfway, the spec is already merged and its issue has no slices:
       // processIssue plans it again once the quota is back (#508).
       if (isQuotaWait(error)) {
@@ -1108,7 +1108,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       // escaped the uncaught `for` loop in tick() below — aborting the
       // entire tick (every other in-progress issue skipped that cycle) over
       // one transient network hiccup. Discovered live. Same treatment as
-      // ClaudeUsageLimitError above: log and let the next tick retry: it'll
+      // AgentQuotaError above: log and let the next tick retry: it'll
       // re-run step() from scratch, so this issue isn't stuck either way.
       try {
         const attempts = await incrementAttemptCount(issue.number);
@@ -1811,7 +1811,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // docs/superpowers/specs/2026-08-01-pr-list-batching-design.md. Without
       // it no issue job is built: that failure is shared by every issue (not
       // attributable to any one of them), so it gets the same treatment as
-      // ClaudeUsageLimitError: log and retry next run, never escalate.
+      // AgentQuotaError: log and retry next run, never escalate.
       try {
         allPrs = await listAllOpenRoninPrs();
       } catch (error) {

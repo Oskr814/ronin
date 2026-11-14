@@ -198,11 +198,11 @@ vi.mock('@platform/agents/agent-task.js', () => ({
 // The quota gate (#508): open unless a test closes it.
 const gate = vi.hoisted(() => ({ wait: null as unknown, github: null as unknown, posted: [] as unknown[][] }));
 vi.mock('@platform/quotas/gate.js', async () => {
-  const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+  const { AgentQuotaError } = await import('@platform/agents/errors.js');
   return {
     quotaWait: async () => gate.wait,
     githubWait: async () => gate.github,
-    isQuotaWait: (error: unknown) => error instanceof ClaudeUsageLimitError,
+    isQuotaWait: (error: unknown) => error instanceof AgentQuotaError,
     logQuotaWait: () => {},
     postQuotaWait: async (...args: unknown[]) => {
       gate.posted.push(args);
@@ -252,7 +252,7 @@ const {
   renderTrackingIssueBody,
   cycleFirst,
 } = await import('./tick.js');
-const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+const { AgentQuotaError } = await import('@platform/agents/errors.js');
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
   return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', labels: [], ...overrides };
@@ -711,10 +711,10 @@ describe('processSlicePr — failing checks, by failure signature', () => {
 
   it('takes the attempt back when fix-e2e runs out of Claude quota before trying (#491)', async () => {
     recordFailureSignature.mockResolvedValue(1);
-    runAgentTask.mockRejectedValueOnce(new ClaudeUsageLimitError('limit'));
+    runAgentTask.mockRejectedValueOnce(new AgentQuotaError('limit'));
     decrementAttemptCount.mockResolvedValue(undefined);
 
-    await expect(processSlicePr(issue(), failingBottom(), true)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    await expect(processSlicePr(issue(), failingBottom(), true)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(decrementAttemptCount).toHaveBeenCalledWith(229);
     expect(forgetFailureSignature).toHaveBeenCalledWith(229, recordFailureSignature.mock.calls[0][1]);
@@ -1616,8 +1616,8 @@ describe('adoptSpecOrigin — the issue a /spec came from', () => {
 // #508: without quota nothing starts and nothing counts; a run the limit
 // cuts waits the same way.
 describe('without Claude quota', () => {
-  const out = () => new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
-  const cut = () => new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
+  const out = () => new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+  const cut = () => new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
   const failingBottom = () =>
     pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: false });
 
@@ -1646,7 +1646,7 @@ describe('without Claude quota', () => {
     runAgentTask.mockRejectedValueOnce(cut());
     decrementAttemptCount.mockResolvedValue(undefined);
 
-    await expect(processSlicePr(issue(), pr({ reviewDecision: 'CHANGES_REQUESTED' }), false)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    await expect(processSlicePr(issue(), pr({ reviewDecision: 'CHANGES_REQUESTED' }), false)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(incrementAttemptCount).toHaveBeenCalledWith(230);
     expect(decrementAttemptCount).toHaveBeenCalledWith(230);
@@ -1856,11 +1856,11 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
 
   it('runs fix-e2e counting the attempt and the failure, and takes both back when the quota cut it', async () => {
     planWork.mockResolvedValue(planned([{ kind: 'fix_checks', change: KEY, signature: 'abc' }]));
-    runAgentTask.mockRejectedValue(new ClaudeUsageLimitError('sin cuota'));
+    runAgentTask.mockRejectedValue(new AgentQuotaError('sin cuota'));
 
     const run = planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
-    await expect(run).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    await expect(run).rejects.toBeInstanceOf(AgentQuotaError);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', prNumber: 230 }));
     expect(recordFailureSignature).toHaveBeenCalledWith(230, 'abc');
     expect(decrementAttemptCount).toHaveBeenCalledWith(230);

@@ -83,7 +83,7 @@ const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));
 
 import { runExploration } from './run.js';
-import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
+import { AgentQuotaError } from '@platform/agents/errors.js';
 import { loadMemory, saveInventory, writeFinding, ensureMemoryDir } from './memory.js';
 
 function candidate(overrides: Record<string, unknown> = {}) {
@@ -143,7 +143,7 @@ describe('runExploration out of Claude quota (#382)', () => {
 
   it('starts no more functions and keeps what was found for the next run, which evaluates it', async () => {
     await saveInventory(memoryDir, { funciones: [fnFixture('pedidos.confirmar'), fnFixture('pedidos.surtir'), fnFixture('pedidos.anular')] as any });
-    agentBehaviour({ 'pedidos.confirmar': found, 'pedidos.surtir': new ClaudeUsageLimitError('limit') }, keep);
+    agentBehaviour({ 'pedidos.confirmar': found, 'pedidos.surtir': new AgentQuotaError('limit') }, keep);
     const first = await runExploration({
       appName: 'backoffice',
       codeDir: '/code',
@@ -185,7 +185,7 @@ describe('runExploration out of Claude quota (#382)', () => {
 
   it('keeps the candidates when it is the evaluator that runs out', async () => {
     agentBehaviour({ 'pedidos.confirmar': found, 'pedidos.surtir': { tareas: [], candidatos: [] } }, () => {
-      throw new ClaudeUsageLimitError('limit');
+      throw new AgentQuotaError('limit');
     });
     const run = await runExploration({ appName: 'backoffice', codeDir: '/code', memoryDir, today: '2026-10-12', seed: 7, maxFunctions: 2 });
     expect(run.deferred).toHaveLength(1);

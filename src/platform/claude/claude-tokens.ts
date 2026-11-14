@@ -7,7 +7,8 @@ import { seal, unseal } from '../crypto/sealed.js';
 // The token each Claude account runs with: the one `claude setup-token` gives
 // (a long-lived OAuth token), pasted in Ajustes → Cuentas de Claude. A run as
 // an agent's user gets it in CLAUDE_CODE_OAUTH_TOKEN, with a Claude config of
-// its own (claude-runner.ts): the account's directory is never lent to it.
+// its own (integrations/claude/process.ts): the account's directory is
+// never lent to it.
 //
 // Sealed at rest with the dashboard's session secret, under its own purpose,
 // as the other secrets ronin keeps (crypto/sealed.ts). By account name

@@ -14,7 +14,7 @@ import {
   type AppStep,
   type TemplateContext,
 } from './manifest.js';
-import { AGENT_ENV_KEYS } from '@platform/claude/claude-runner.js';
+import { AGENT_ENV_KEYS } from '@platform/integrations/claude/process.js';
 import { confineCompose, stackCommand } from './confine.js';
 import { agentUsersOn, asAgent, checkoutLease, releaseCheckout, type AgentUser } from '@platform/agents/agent-user.js';
 import { host } from '@platform/host/host.js';

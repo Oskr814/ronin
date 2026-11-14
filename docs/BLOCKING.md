@@ -25,7 +25,7 @@ Los límites se cuentan por PR (con el label `ronin:attempts-N`, salvo el de CI 
 - PR aprobado y en verde esperando que un humano lo mergee.
 - CI corriendo o en cola.
 - Comentarios de review mecánicos/accionables (el agente los resuelve y sigue).
-- Cuota de Claude agotada — nunca bloquea. Antes de lanzar, ronin pregunta si la cuenta del repo tiene cuota: si no, la tarea no arranca, no gasta un intento y espera hasta el reset, que el tablero y el estado del PR muestran. Si la cuota se acaba a mitad de una corrida (`ClaudeUsageLimitError`), pasa lo mismo. Solo cuenta lo que dice Claude Code, no el texto del agente (`docs/DESIGN.md` §15.6 y §15.6.1).
+- Cuota de Claude agotada — nunca bloquea. Antes de lanzar, ronin pregunta si la cuenta del repo tiene cuota: si no, la tarea no arranca, no gasta un intento y espera hasta el reset, que el tablero y el estado del PR muestran. Si la cuota se acaba a mitad de una corrida (`AgentQuotaError`), pasa lo mismo. Solo cuenta lo que dice Claude Code, no el texto del agente (`docs/DESIGN.md` §15.6 y §15.6.1).
 - Límite de la API de GitHub agotado (403 «API rate limit exceeded», o `RATE_LIMITED` en GraphQL) — es un error pasajero de GitHub, como un 5xx: un paso de un issue que choca con él no gasta un intento (`isTransientGhError`), y mientras dure el tick del repo no recorre nada.
 - CI que falló solo porque el repo se quedó sin minutos de Actions (los jobs que GitHub no llegó a correr): no cuenta como falla ni dispara `fix-e2e`. ronin vuelve a correr esos jobs (#474) y espera.
 

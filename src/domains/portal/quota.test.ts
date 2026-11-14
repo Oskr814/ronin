@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
+import { AgentQuotaError } from '@platform/agents/errors.js';
 import { createUser, setMailPrefs } from './accounts.js';
 import { createRequest, getRequest, updateRequest } from './requests.js';
 
@@ -28,7 +28,7 @@ describe('a portal request without Claude quota', () => {
       r.status = 'thinking';
       r.worker = { pid: 1, since: '2026-10-16T01:00:00Z' };
     });
-    const error = new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+    const error = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
     const inRepo = () => withActiveRepo({ productRepo: 'acme/tienda', productRepoPath: '/nope' }, () => waitForQuota(n, error));
 
     await inRepo();

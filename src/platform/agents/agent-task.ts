@@ -15,8 +15,10 @@ import {
   ensureAgentBranchClone,
 } from '../git/worktree.js';
 import { requireClaudeQuota } from '../quotas/gate.js';
-import { runClaudeHeadless, ClaudeTimeoutError, ClaudeUsageLimitError, type HeadlessRunOptions } from '../claude/claude-runner.js';
-import { accountName } from '../claude/claude-usage.js';
+import { AgentTimeoutError, AgentQuotaError } from './errors.js';
+import { repoAccount, repoAgent } from './repo-agent.js';
+import type { AgentIntegration, AgentTask as ContractTask, AgentWorkspace } from '../integrations/contract/agent.js';
+import { isIntegrationError } from '../integrations/contract/errors.js';
 import { RunRecord, type RunContext, type RunOutcome } from './run-record.js';
 import { config, agentModelFor, agentEffortFor } from '../config/config.js';
 import { activeRepo, withActiveRepo } from './repo-context.js';
@@ -105,8 +107,7 @@ export interface PreparedTask {
   mcpConfigFile?: string;
   // A run that works through ronin's actions and skills (#257): what it may
   // do — the commit it starts from is the checkout's HEAD, taken once the
-  // checkout exists. It runs sealed (claude-runner.ts's sealedEnv) and
-  // reaches the actions with `ronin-act`.
+  // checkout exists. It reaches the actions with `ronin-act`.
   actions?: Omit<RunScope, 'startSha' | 'push'> & { push?: PushRule };
   // What the services.* actions run (domains/product-app/services.ts):
   // made once the checkout exists, closed when the run ends.
@@ -153,8 +154,8 @@ async function tableroContext(task: Pick<AgentTask, 'issueNumber' | 'prNumber'>,
 }
 
 function runOutcome(error: unknown): RunOutcome {
-  if (error instanceof ClaudeUsageLimitError) return 'usage_limit';
-  if (error instanceof ClaudeTimeoutError) return 'timeout';
+  if (error instanceof AgentQuotaError) return 'usage_limit';
+  if (error instanceof AgentTimeoutError) return 'timeout';
   return 'error';
 }
 
@@ -254,7 +255,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   // Known follow-up, deliberately NOT attempted here: running this task type
   // under a restricted permission mode / explicit tool allowlist instead of
   // bypassPermissions, which needs a new parameter plumbed through
-  // runClaudeHeadless (shared by every other task type).
+  // the agent's run (shared by every other task type).
   if (checkout.kind === 'untrusted-pr-head') {
     // In the agent's own clone, as its user: root never touches what the
     // PR's author controls.
@@ -292,7 +293,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     ...(group ? { group } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
-    account: accountName(activeRepo().claudeConfigDir ?? config.claudeConfigDir ?? ''),
+    account: repoAccount().account,
     worktree: worktreeDir,
   };
   const record = RunRecord.start(context);
@@ -319,27 +320,40 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         `${task.type} #${tag}`,
       );
     }
-    const runOpts: HeadlessRunOptions = {
-      model,
-      effort,
-      ...(agentsFile ? { agentsFile } : {}),
-      ...(mcpConfigFile ? { mcpConfigFile } : {}),
-      // ronin's skills, in every run: each task's behavior is its skill
-      // (#257), sealed or not, with actions or without.
-      pluginDir: PLUGIN_DIR,
-      ...(server || sealed
-        ? {
-            ...(server ? { onSpawn: server.bind } : {}),
-            sealedEnv: {
-              ...(server ? { PATH: `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}`, RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token } : {}),
-              ...(readToken ? { GH_TOKEN: readToken } : {}),
-              ...(as ? { HOME: as.home } : {}),
-            },
-            ...(as ? { runAs: as } : {}),
-          }
-        : {}),
+    // Every run is sealed (#257): the variables below and the little its
+    // tools need of ronin's environment, none of its secrets. GH_TOKEN, so
+    // the agent's own `gh` goes as ronin's account: the read token when
+    // ronin has its App, the write one otherwise.
+    const workspace: AgentWorkspace = {
+      path: worktreeDir,
+      env: {
+        ...(config.githubToken ? { GH_TOKEN: config.githubToken } : {}),
+        ...(server ? { PATH: `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}`, RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token } : {}),
+        ...(readToken ? { GH_TOKEN: readToken } : {}),
+        ...(as ? { HOME: as.home } : {}),
+      },
+      ...(as ? { runAs: as } : {}),
+      ...(server ? { onSpawn: server.bind } : {}),
     };
-    const result = await runClaudeHeadless(worktreeDir, prompt, `${task.type} #${tag}`, runOpts, record);
+    const result = await runOn(
+      repoAgent(),
+      {
+        runId: record.runId,
+        prompt,
+        label: `${task.type} #${tag}`,
+        needs: { sealed: true, actions: server !== null, plugins: true },
+        model,
+        effort,
+        ...(agentsFile ? { subagentsFile: agentsFile } : {}),
+        ...(mcpConfigFile ? { mcpConfigFile } : {}),
+        // ronin's skills, in every run: each task's behavior is its skill
+        // (#257), with actions or without.
+        pluginDir: PLUGIN_DIR,
+        onStep: (step) => record.step(step),
+        onStats: (stats) => record.result(stats),
+      },
+      workspace,
+    );
     if (sealed && as) await reclaimOutput(sealed.outputDir);
     // The status a run reports with result.report goes where the tasks that
     // ask for one already read it: the run's last line (RONIN_STATUS).
@@ -397,6 +411,24 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         log.error(`${task.type} cleanup falló para PR #${prNumber}`, cleanupError),
       );
     }
+  }
+}
+
+// A run on the agent, as the tasks' callers know it: its answer, or the
+// error they already react to. Out of quota, before or halfway, is
+// AgentQuotaError; past its time, AgentTimeoutError; a run that went badly
+// (or an agent that can't run here), an Error with why.
+export async function runOn(agent: AgentIntegration, task: ContractTask, workspace: AgentWorkspace): Promise<string> {
+  try {
+    const result = await agent.run(task, workspace);
+    if (result.status === 'succeeded') return result.output;
+    if (result.status === 'timed_out') throw new AgentTimeoutError(result.error ?? `${task.label ?? task.runId} pasó su tiempo`);
+
+    throw new Error(result.error ?? `${task.label ?? task.runId} falló`);
+  } catch (error) {
+    if (!isIntegrationError(error, 'quota_exhausted')) throw error;
+
+    throw new AgentQuotaError(error.message, error.resetAt ? { resetAt: error.resetAt.toISOString() } : {});
   }
 }
 

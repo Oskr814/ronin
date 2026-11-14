@@ -4,7 +4,7 @@ import { listCommands, type Command } from '@platform/commands/store.js';
 import type { Db } from '@platform/db/db.js';
 import { accountName, listUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas, type Quota } from '@platform/quotas/quotas.js';
-import { claudeResourceOf } from '@platform/quotas/gate.js';
+import { repoAgentResource } from '@platform/agents/repo-agent.js';
 import { itemKindOf } from '@platform/github/github.js';
 import { getInternalReviews } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
@@ -106,7 +106,7 @@ export async function snapshot(access: Access, login: string) {
     quotas: visibleQuotas(quotas, entries),
     // The repos whose agents wait for their account's quota, and until when (#508).
     quotaWaits: entries.flatMap((entry) => {
-      const quota = quotas.find((q) => q.resource === claudeResourceOf(entry) && q.state === 'exhausted');
+      const quota = quotas.find((q) => q.resource === repoAgentResource(entry) && q.state === 'exhausted');
       return quota?.resetAt
         ? [
             {

@@ -38,10 +38,10 @@ vi.mock('./prompts.js', () => ({ reviewTask: (task: unknown) => task }));
 
 const gate = vi.hoisted(() => ({ wait: null as unknown, posted: [] as unknown[][] }));
 vi.mock('@platform/quotas/gate.js', async () => {
-  const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+  const { AgentQuotaError } = await import('@platform/agents/errors.js');
   return {
     quotaWait: async () => gate.wait,
-    isQuotaWait: (error: unknown) => error instanceof ClaudeUsageLimitError,
+    isQuotaWait: (error: unknown) => error instanceof AgentQuotaError,
     postQuotaWait: async (...args: unknown[]) => {
       gate.posted.push(args);
     },
@@ -49,7 +49,7 @@ vi.mock('@platform/quotas/gate.js', async () => {
 });
 
 const { internalReviewDue, runInternalReview } = await import('./internal.js');
-const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+const { AgentQuotaError } = await import('@platform/agents/errors.js');
 
 const pr = { number: 40, headRefName: 'ronin/7/slice-1', headRefOid: 'head1', baseRefName: 'main' } as PullRequestStatus;
 
@@ -166,9 +166,9 @@ describe('runInternalReview', () => {
 // status says until when.
 describe('runInternalReview without Claude quota', () => {
   it("doesn't start, marks nothing, and leaves a pending status with the reset", async () => {
-    gate.wait = new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+    gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
 
-    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(reviewPr).not.toHaveBeenCalled();
     expect(setInternalReview).not.toHaveBeenCalled();
@@ -178,9 +178,9 @@ describe('runInternalReview without Claude quota', () => {
   });
 
   it('cut by the limit, stays due instead of failed, with no green "no corrió"', async () => {
-    reviewPr.mockRejectedValueOnce(new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
+    reviewPr.mockRejectedValueOnce(new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
 
-    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(setInternalReview).not.toHaveBeenCalled();
     expect(setReviewStatus).not.toHaveBeenCalledWith(40, 'success', expect.anything(), expect.anything());

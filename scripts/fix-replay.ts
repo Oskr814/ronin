@@ -21,7 +21,7 @@ import { config, agentModelFor, agentEffortFor } from '@platform/config/config.j
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { reviewTask } from '@domains/review/index.js';
-import { claudeHeadlessArgs } from '@platform/claude/claude-runner.js';
+import { claudeArgs } from '@platform/integrations/claude/process.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -138,7 +138,7 @@ await withActiveRepo(repo, async () => {
   const result = await new Promise<string>((resolve, reject) => {
     const child = spawn(
       config.claudeCommand,
-      claudeHeadlessArgs(replayPrompt, { model: agentModelFor('fix-comments-external'), effort: agentEffortFor('fix-comments-external') }),
+      claudeArgs(replayPrompt, { model: agentModelFor('fix-comments-external'), effort: agentEffortFor('fix-comments-external') }),
       {
         cwd: clone,
         env,

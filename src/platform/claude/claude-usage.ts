@@ -39,7 +39,7 @@ export interface AccountUsage {
   status?: string;
   fiveHour?: UsageWindow;
   sevenDay?: UsageWindow;
-  // Set when a run ended on ClaudeUsageLimitError, or a rate_limit_event
+  // Set when a run ended on AgentQuotaError, or a rate_limit_event
   // said 'rejected': the account has no quota until limitResetAt, when the
   // window that ran out (limitWindow) resets (#508). Cleared by the next
   // measurement that isn't rejected.
@@ -107,7 +107,7 @@ function rejectedLimit(info: any): LimitHint | null {
 }
 
 // What a rate_limit_event's status says of the limit, for the run that
-// reads it (claude-runner.ts): null while there's quota.
+// reads it (integrations/claude/process.ts): null while there's quota.
 export function rateLimitHint(info: any): LimitHint | null {
   const rejected = rejectedLimit(info);
   if (!rejected) return null;
