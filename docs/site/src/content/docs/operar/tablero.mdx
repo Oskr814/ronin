@@ -48,6 +48,16 @@ Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub 
 - Si alguien sale de la lista, deja de entrar en el momento, aunque tenga la sesión abierta. Si pierde en GitHub el acceso a todos los repos, en 10 minutos como mucho.
 - Si en la pantalla de GitHub aparece **Request access** junto a una organización, pedilo y que un admin lo apruebe: sin eso, el tablero no puede comentar en sus repos.
 
+### En modo personal
+
+Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) no hay OAuth App ni tailnet: el tablero es tuyo, en tu máquina, y trabaja con tu token.
+
+- Se abre en `http://ronin.localhost:3940`. Los navegadores mandan `ronin.localhost` a tu máquina y le guardan las cookies aparte de las de `localhost`, donde corren tus otros servidores. Si tu navegador no lo abre, cambiá `ronin.localhost` por `localhost` en el enlace.
+- **Para entrar**, abrí el enlace que ronin imprime al arrancar, o pedí uno nuevo con `pnpm ronin:open` (en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior.
+- La sesión dura `DASHBOARD_SESSION_DAYS`, como con servidor, y sos administrador.
+- **Salir** cierra la sesión y nada más: el token es el de tu `gh`, y ronin no lo revoca.
+- El tablero solo atiende pedidos hechos a su propio nombre y puerto, y no acepta cambios que vengan de otra página.
+
 ## Quién lo ve en la red
 
 Para llegar al tablero, una persona necesita acceso por Tailscale al nodo del tablero. Las previews van en [otro nodo](/ronin/operar/docker/#el-nodo-de-las-previews), y la política de la tailnet les abre a usuarios externos solo ese, así que el tablero solo lo ve el equipo. Para sumar a alguien de afuera, hay que abrirle también el nodo del tablero en la política.
