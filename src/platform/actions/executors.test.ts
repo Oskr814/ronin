@@ -105,6 +105,22 @@ describe('executeAction', () => {
     expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(amended);
   });
 
+  it('in personal mode, refuses a commit without its Ronin-Run trailer and takes it with one (#503)', async () => {
+    const { origin, clone, scope, startSha, checkout } = await setup();
+    const signed = { ...scope, trailer: 'Ronin-Run: 20261114-fix-issue-10' };
+    await writeFile(join(clone, 'a.txt'), 'base\nfeat arreglado\n');
+    await git(clone, 'commit', '-q', '-a', '--amend', '-m', 'fix: el total');
+
+    const bare = executeAction(signed, checkout, { name: 'git.push', input: {} });
+    await expect(bare).rejects.toThrow('Ronin-Run: 20261114-fix-issue-10');
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(startSha);
+
+    await git(clone, 'commit', '-q', '--amend', '-m', 'fix: el total\n\nRonin-Run: 20261114-fix-issue-10');
+    const pushed = await executeAction(signed, checkout, { name: 'git.push', input: {} });
+
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(pushed.sha);
+  });
+
   it('refuses a new commit on top, even after the action was validated', async () => {
     const { origin, clone, scope, startSha, checkout } = await setup();
     await writeFile(join(clone, 'b.txt'), 'otro\n');

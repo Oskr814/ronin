@@ -1,4 +1,5 @@
 import type { ExternalRef, IdempotencyKey, IdentityRef } from '@platform/integrations/contract/common.js';
+import { signature, withFooter } from '@platform/integrations/contract/signature.js';
 import type { ChangePatch, ChangeStatus, CodeIntegration, LineRef, OpenChange } from '@platform/integrations/contract/code.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { IssuesIntegration, TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
@@ -101,23 +102,8 @@ export function isOperation(name: string): name is OperationName {
   return Object.hasOwn(OPERATIONS, name);
 }
 
-// The visible signature (§5): who asked for what ronin writes, as the
-// person's account in that integration (@ana) or, without one linked, their
-// name. Without a person behind it, just ronin.
-export function signature(person: { login: string | null; name: string } | null): string {
-  if (!person) return '🤖 ronin';
-
-  return `🤖 ronin, a pedido de ${person.login ? `@${person.login}` : person.name}`;
-}
-
-const FOOTER_RULE = '\n\n---\n';
-
-// The text with the footer under a rule; already signed with it, as it is.
-export function withFooter(text: string, footer: string): string {
-  if (text.endsWith(`${FOOTER_RULE}${footer}`)) return text;
-
-  return `${text}${FOOTER_RULE}${footer}`;
-}
+// Where they live now, for whoever imports them from here.
+export { signature, withFooter };
 
 function actionsAsText(message: Notification): Notification {
   if (!message.actions?.length) return message;
