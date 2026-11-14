@@ -16,6 +16,10 @@ DATA_DIR="${RONIN_DATA_DIR:-/data}"
 # commits is that account's, as on a runner installed by hand.
 setup_git() {
   export GH_TOKEN="${GH_TOKEN:-${RONIN_GITHUB_TOKEN:-}}"
+  # Personal mode (#503): the token is the dev's, and so is the login.
+  if [ "${RONIN_MODE:-}" = personal ] && [ -z "${RONIN_GITHUB_LOGIN:-}" ]; then
+    RONIN_GITHUB_LOGIN="$(gh api user -q .login 2>/dev/null || true)"
+  fi
   git config --global credential.https://github.com.helper '!gh auth git-credential'
   # The volumes' checkouts were made by other containers; git refuses to
   # work in a repo owned by someone else unless told to.
@@ -24,6 +28,21 @@ setup_git() {
     git config --global user.name >/dev/null || git config --global user.name "$RONIN_GITHUB_LOGIN"
     git config --global user.email >/dev/null || git config --global user.email "$RONIN_GITHUB_LOGIN@users.noreply.github.com"
   fi
+}
+
+# Personal mode (#503): the repos scripts/local.sh was told
+# (RONIN_PERSONAL_REPOS, comma-separated owner/name), added to repos.json if
+# they aren't there yet. What's there stays.
+personal_repos() {
+  [ "${RONIN_MODE:-}" = personal ] && [ -n "${RONIN_PERSONAL_REPOS:-}" ] || return 0
+  local args=()
+  IFS=',' read -ra wanted <<< "$RONIN_PERSONAL_REPOS"
+  for repo in "${wanted[@]}"; do
+    repo="$(echo "$repo" | tr -d '[:space:]')"
+    [ -n "$repo" ] && args+=(--repo "$repo")
+  done
+  [ ${#args[@]} -gt 0 ] || return 0
+  node dist/apps/cli/init.js --steps repos --yes --repos-file "${REPOS_CONFIG_PATH:-$DATA_DIR/repos.json}" --repos-dir "${RONIN_REPOS_DIR:-/repos}" "${args[@]}"
 }
 
 # Every repo of repos.json cloned where its entry
@@ -82,6 +101,7 @@ case "${1:-server}" in
     mkdir -p "$DATA_DIR/logs" "$DATA_DIR/.ronin-slots" "${CLAUDE_CONFIG_DIR:-/claude/default}"
     setup_git
     lock_down
+    personal_repos
     clone_missing
     publish_dashboard &
     exec node dist/apps/api/main.js

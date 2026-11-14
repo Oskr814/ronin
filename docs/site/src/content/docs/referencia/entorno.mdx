@@ -27,7 +27,7 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 
 ### En modo personal
 
-Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor:
+Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor. Se instala con `scripts/local.sh` ([Modo personal](/ronin/operar/modo-personal/)), que pone esto solo:
 
 - **El usuario** sale del token (`GET /user`), y `RUNNER_ID` es ese mismo si no se pone.
 - **El secreto de sesión** (`DASHBOARD_SESSION_SECRET`), que también sella los tokens de Claude, se genera una vez.
