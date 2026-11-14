@@ -270,7 +270,8 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     }
   }
 
-  const ronin = input.roninLogin.toLowerCase();
+  // In personal mode the account is the dev's, a person like any other.
+  const ronin = input.personal ? '' : input.roninLogin.toLowerCase();
   const admins = new Set(input.admins.map((a) => a.toLowerCase()).filter((a) => a !== ronin));
   const logins = [...new Set([...admins, ...input.people.map((p) => p.toLowerCase())])].filter((l) => l && l !== ronin).sort();
   const userByLogin = new Map<string, string>();

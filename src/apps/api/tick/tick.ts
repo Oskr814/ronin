@@ -116,7 +116,7 @@ import { doubleWrite } from '@domains/model/double-write.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { inShadow, observe, observeOn, observeQuotaCut, plannerDeps, shadowDecide, skipShadow } from './planner-shadow.js';
 import { decideOn, reflectOn } from '@domains/model/flag.js';
-import { closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionOf, workingIssues } from '@domains/model/ingest.js';
+import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, issuesConnectionOf, workingIssues } from '@domains/model/ingest.js';
 import type { BlockReason } from '@domains/planner/decide.js';
 import { execute } from '@domains/planner/execute.js';
 import { planWork } from '@domains/planner/planner.js';
@@ -391,33 +391,55 @@ function issueUrl(issueNumber: number): string {
 // was widened (see README.md's Webhooks section) and the gap became visible.
 export async function discoverAssignedIssues(): Promise<TrackingIssue[]> {
   const started: TrackingIssue[] = [];
-  const issues = await listAssignedIssues();
-  for (const issue of issues) {
-    try {
-      // Added first, before anything else can fail, so a partial failure
-      // still leaves the issue ronin-managed (and therefore reachable via
-      // listTrackingIssues once set to blocked below) instead of retried
-      // forever as "not yet picked up".
-      await addIssueLabel(issue.number, LABEL_MANAGED);
-      await addIssueLabel(issue.number, LABEL_DIRECT_ISSUE);
-      await seedSingleSlice(issue.number, `Fix — ${issue.title}`);
-      await doubleWrite().tasks(issue.number, () => getSlices(issue.number));
-      await setState(issue.number, 'in-progress');
-      started.push({
-        number: issue.number,
-        title: issue.title,
-        url: issueUrl(issue.number),
-        labels: [LABEL_MANAGED, LABEL_DIRECT_ISSUE, LABEL_STATES['in-progress']],
-      });
-    } catch (error) {
-      await notifyBlocker({
-        issueUrl: issueUrl(issue.number),
-        reason: `Excepción no manejada procesando el issue asignado: ${(error as Error).message}`,
-      });
-      await setState(issue.number, 'blocked').catch(() => {});
-    }
+  for (const issue of await listAssignedIssues()) {
+    const one = await startIssue(issue);
+    if (one) started.push(one);
   }
   return started;
+}
+
+// In personal mode (#503) ronin's account is the dev's, so an issue assigned
+// to it is just the dev's: what ronin takes is what the dev delegated from
+// the dashboard, a work ready in the model (items/actions.ts, Delegar).
+export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
+  const db = getDb();
+  if (!db) return [];
+
+  const started: TrackingIssue[] = [];
+  for (const issue of await delegatedIssues(db, activeRepo().productRepo)) {
+    const one = await startIssue(issue);
+    if (one) started.push(one);
+  }
+  return started;
+}
+
+// An issue handed to ronin, as the single slice of its own fix. Null when
+// it couldn't start: it's blocked, with the reason.
+async function startIssue(issue: { number: number; title: string }): Promise<TrackingIssue | null> {
+  try {
+    // Added first, before anything else can fail, so a partial failure
+    // still leaves the issue ronin-managed (and therefore reachable via
+    // listTrackingIssues once set to blocked below) instead of retried
+    // forever as "not yet picked up".
+    await addIssueLabel(issue.number, LABEL_MANAGED);
+    await addIssueLabel(issue.number, LABEL_DIRECT_ISSUE);
+    await seedSingleSlice(issue.number, `Fix — ${issue.title}`);
+    await doubleWrite().tasks(issue.number, () => getSlices(issue.number));
+    await setState(issue.number, 'in-progress');
+    return {
+      number: issue.number,
+      title: issue.title,
+      url: issueUrl(issue.number),
+      labels: [LABEL_MANAGED, LABEL_DIRECT_ISSUE, LABEL_STATES['in-progress']],
+    };
+  } catch (error) {
+    await notifyBlocker({
+      issueUrl: issueUrl(issue.number),
+      reason: `Excepción no manejada procesando el issue asignado: ${(error as Error).message}`,
+    });
+    await setState(issue.number, 'blocked').catch(() => {});
+    return null;
+  }
 }
 
 async function blockOnAttemptLimit(
@@ -1807,11 +1829,18 @@ function tickOneRepo(scope?: Scope): Promise<void> {
   return withGithubMemo(() => measure((measurement) => tickRepo(scope, measurement)), scope?.comments);
 }
 
+// What personal mode doesn't run (#503): reviews of other people's PRs and
+// of spec PRs, explorations, and the entries in Novedades of the deploys.
+const PERSONAL_OFF: ReadonlySet<Flow> = new Set<Flow>(['review', 'exploration', 'updates']);
+
 async function tickRepo(scope: Scope | undefined, measurement: Measurement): Promise<void> {
   const start = Date.now();
   const steps: Record<string, number> = {};
   resetTickMetrics();
-  const runs = (flow: Flow) => !scope || scope.flows.includes(flow);
+  // In personal mode (#503) ronin works only on what the dev delegated: no
+  // review of other people's PRs, no specs, explorations, portal or deploys.
+  const personal = config.mode === 'personal';
+  const runs = (flow: Flow) => (!scope || scope.flows.includes(flow)) && !(personal && PERSONAL_OFF.has(flow));
   if (scope) log.info(`evento en ${activeRepo().productRepo}: ${scope.flows.join(', ')} sobre ${scope.resources.join(', ')}`);
   else log.info(`tick start (commit ${await currentCommit()}, repo ${activeRepo().productRepo})`);
   // Out of GitHub API calls, every step would fail one by one: the pass
@@ -1823,13 +1852,13 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     scope,
     'assign',
     async () => {
-      justStarted = [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())];
+      justStarted = personal ? await discoverDelegatedIssues() : [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())];
     },
     steps,
   );
   // The Linear projects and cycles still owed to issues ronin opened (#101);
   // a failure is only logged, and retried next tick.
-  if (!scope) await processLinearAssignments().catch((error) => log.error('Linear: no se pudieron aplicar los proyectos pendientes', error));
+  if (!scope && !personal) await processLinearAssignments().catch((error) => log.error('Linear: no se pudieron aplicar los proyectos pendientes', error));
 
   // What closed PRs leave behind: issues a merge finished, previews, and
   // the worktrees of slices no longer open — sweepOrphanedWorktrees skips
@@ -1863,24 +1892,26 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     steps,
   );
   // A repo out of Actions minutes runs its CI on ronin's runner (#474).
-  await repoStep(
-    scope,
-    'ci-quota',
-    () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)),
-    steps,
-  );
-  await repoStep(
-    scope,
-    'portal',
-    () => followPortalIssues().catch((error) => log.error('portal: no se pudieron seguir los issues de los pedidos', error)),
-    steps,
-  );
+  if (!personal)
+    await repoStep(
+      scope,
+      'ci-quota',
+      () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)),
+      steps,
+    );
+  if (!personal)
+    await repoStep(
+      scope,
+      'portal',
+      () => followPortalIssues().catch((error) => log.error('portal: no se pudieron seguir los issues de los pedidos', error)),
+      steps,
+    );
   // The releases published from the dashboard (#158): how their workflow ended.
-  if (activeRepo().deploy)
+  if (activeRepo().deploy && !personal)
     await repoStep(scope, 'deploys', () => followDeploys().catch((error) => log.error('deploy: no se pudieron seguir los despliegues', error)), steps);
   // The portal requests' merged PRs, out on their own (#353): on the cron
   // pass only, so what merged meanwhile goes out together.
-  if (!scope && activeRepo().deploy?.auto) await repoStep(scope, 'deploys', () => autoDeploy(), steps);
+  if (!scope && !personal && activeRepo().deploy?.auto) await repoStep(scope, 'deploys', () => autoDeploy(), steps);
 
   // What this run's jobs are narrowed to — the event's resources, plus any
   // issue its assignment just started.
@@ -1921,12 +1952,13 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     }
     // Only starts a separate process (see domains/explorations/schedule.ts), so it
     // never holds this tick up; a failure here is logged, never escalated.
-    await repoStep(
-      scope,
-      'nightly',
-      () => maybeLaunchNightlyExploration().catch((error) => log.error('exploración nocturna: no se pudo lanzar', error)),
-      steps,
-    );
+    if (!personal)
+      await repoStep(
+        scope,
+        'nightly',
+        () => maybeLaunchNightlyExploration().catch((error) => log.error('exploración nocturna: no se pudo lanzar', error)),
+        steps,
+      );
 
     // Every flow's discovery at once, then all of their work in one pool:
     // a long external review no longer holds back an issue's quick fix, a

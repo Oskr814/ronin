@@ -205,6 +205,16 @@ describe('the responsible and the people', () => {
     expect(works[0].blocks).toEqual([{ reason: 'missing_responsible', detail: null, unblock: {} }]);
     expect(works[1].blocks).toEqual([]);
   });
+
+  it('in personal mode, the dev is a person and the responsible of a work nobody else has (#503)', () => {
+    const personal = { ...ctx(), roninLogin: '', defaultResponsible: 'Ana' };
+
+    const { works, people } = map([issue(10, { assignees: ['ana'] }), issue(11, { assignees: [] }), issue(12, { assignees: ['beto'] })], [], personal);
+
+    expect(works.map((w) => w.responsible)).toEqual(['ana', 'ana', 'beto']);
+    expect(works.flatMap((w) => w.blocks)).toEqual([]);
+    expect(people).toEqual(['ana', 'beto']);
+  });
 });
 
 describe('the rest of what an issue says', () => {

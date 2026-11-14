@@ -1,6 +1,6 @@
 import { appsTouched } from '../product-app/manifest.js';
-import { config, LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
-import { setIssueState } from '@platform/github/github.js';
+import { config, LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
+import { addIssueLabel, setIssueState } from '@platform/github/github.js';
 import { doubleWrite } from '@domains/model/double-write.js';
 import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
@@ -96,6 +96,13 @@ const DIRECT: ReadonlySet<ActionId> = new Set([
   'discard-writes',
 ]);
 const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
+
+// What personal mode (#503) doesn't offer: what needs a server (previews,
+// explorations, prototypes), a spec, which goes on in comments and by
+// assignment, and auto-merge, which waits for an approval the dev can't give
+// their own PR.
+const NOT_PERSONAL: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'spec', 'prototype', 'explore', 'auto-merge-on', 'auto-merge-off']);
+const personal = () => config.mode === 'personal';
 
 const MAX_TEXT = 4000;
 
@@ -195,14 +202,15 @@ export function listActions(
     const before: Array<Omit<ActionView, 'preview'>> = [
       {
         id: 'assign',
-        label: 'Asignar a ronin',
-        command: `assignee @${config.githubLogin}`,
+        // In personal mode the account is the dev's: delegated in ronin, not assigned on GitHub.
+        label: personal() ? 'Delegar a ronin' : 'Asignar a ronin',
+        command: personal() ? 'delegar' : `assignee @${config.githubLogin}`,
         target: ref.number,
         primary: true,
         help: 'Lo toma en el próximo tick: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un PR.',
         text: {
           required: false,
-          label: 'Contexto para ronin (opcional): queda como comentario tuyo antes de asignarlo',
+          label: `Contexto para ronin (opcional): queda como comentario tuyo antes de ${personal() ? 'delegarlo' : 'asignarlo'}`,
           placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
         },
       },
@@ -307,11 +315,13 @@ export function listActions(
       },
     });
   }
-  return actions.map((a) => ({
-    ...a,
-    preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined),
-    ...(isDirect(a.id) ? { direct: true } : {}),
-  }));
+  return actions
+    .filter((a) => !(personal() && NOT_PERSONAL.has(a.id)))
+    .map((a) => ({
+      ...a,
+      preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined),
+      ...(isDirect(a.id) ? { direct: true } : {}),
+    }));
 }
 
 // The comment written as the person, which the page also shows before it's
@@ -376,6 +386,14 @@ export async function runAction(
   if (action.apps && action.id !== 'preview') text = text.replace(/\s+/g, ' ');
 
   if (action.direct) return askRonin(entry, action, session.login, text, app, wake, ref);
+  if (action.id === 'assign' && personal()) {
+    if (text) await post(session.token, entry.productRepo, action.target, text);
+    await delegateIssue(entry, action.target, session.login);
+    await (wake ?? (async () => {}))(entry.productRepo, [issueResource(action.target)], ['assign', 'issues']).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${action.target}; lo toma el próximo tick`, error),
+    );
+    return {};
+  }
   if (action.id === 'assign') {
     // The context first, so it's on the issue when ronin reads it.
     if (text) await post(session.token, entry.productRepo, action.target, text);
@@ -407,6 +425,27 @@ export async function runAction(
   // pipeline is ronin's, as when someone moves the label by hand.
   if (action.id === 'unblock') await withActiveRepo(entry, () => unblockIssue(action.target, session.login));
   return { url: posted.url };
+}
+
+// Delegated to ronin in personal mode (#503): ronin's account is the dev's,
+// so assigning it means nothing. The issue gets `ronin` (what the import and
+// the dashboard read as ronin's) and `ronin:issue-fix` (a work of its own
+// fix, as an assigned issue), the import brings it into the model, and
+// its work goes to ready: the next pass starts it (discoverDelegatedIssues),
+// and its reflection puts ronin:ready.
+export async function delegateIssue(entry: RepoEntry, issue: number, login: string): Promise<void> {
+  const db = getDb();
+  if (!db) throw new ActionError('Para delegar en modo personal hace falta la base de datos.');
+
+  await withActiveRepo(entry, async () => {
+    await addIssueLabel(issue, LABEL_MANAGED);
+    await addIssueLabel(issue, LABEL_DIRECT_ISSUE);
+    // Loaded only then: the import reads GitHub and the whole configuration.
+    const { runModelImport } = await import('@domains/model/run.js');
+    await runModelImport(db, { repo: entry.productRepo });
+    if (!(await doubleWrite('dashboard').state(issue, 'ready'))) throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Probá de nuevo.`);
+  });
+  log.info(`tablero: ${login} le delegó ${entry.productRepo}#${issue} a ronin`);
 }
 
 // Asked straight to ronin: the command, and what answers it started with

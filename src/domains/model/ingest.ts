@@ -60,6 +60,34 @@ export async function workingIssues(db: Querier, repo: string): Promise<Set<numb
   return new Set(rows.map((r) => numberOf(r.external_id)).filter((n): n is number => n !== null));
 }
 
+// The issues delegated to ronin and not started yet (#503, personal mode):
+// their works are ready, without a block that stops them. Their title too,
+// for the tick to start them.
+export async function delegatedIssues(db: Querier, repo: string): Promise<Array<{ number: number; title: string }>> {
+  const rows = await workRefs(db, repo)
+    .select('works.title')
+    .where('works.state', '=', 'ready')
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('blocks')
+            .select('blocks.id')
+            .whereRef('blocks.entity_id', '=', 'works.id')
+            .where('blocks.entity_type', '=', 'work')
+            .where('blocks.resolved_at', 'is', null)
+            .where('blocks.reason', 'not in', NON_STOPPING_BLOCK_REASONS),
+        ),
+      ),
+    )
+    .orderBy('works.created_at')
+    .execute();
+
+  return rows.flatMap((r) => {
+    const number = numberOf(r.external_id);
+    return number === null ? [] : [{ number, title: r.title }];
+  });
+}
+
 // The issues closed outside that wait for a PR of theirs.
 export async function closedOutsideIssues(db: Querier, repo: string): Promise<number[]> {
   const rows = await workRefs(db, repo)

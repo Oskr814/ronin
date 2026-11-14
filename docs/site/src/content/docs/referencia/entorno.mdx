@@ -36,7 +36,11 @@ Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin
 - **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
 - **El tablero**, sin OAuth App: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
 
-El modo personal todavía se está construyendo ([#503](https://github.com/Oskr814/ronin/issues/503)): faltan delegar desde ronin y enterarse de los cambios sin webhooks.
+- **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y vos sos el responsable de cada trabajo.
+- **El modelo propio, siempre:** como si cada repo tuviera `"model": { "import": true, "write": true, "decide": true, "reflect": true }` ([repos.json](/ronin/referencia/repos-json/)).
+- **Sin** reviews de PRs de otros, specs, exploraciones, portal, despliegues ni Linear.
+
+El modo personal todavía se está construyendo ([#503](https://github.com/Oskr814/ronin/issues/503)): falta enterarse de los cambios sin webhooks. Hasta entonces, ronin mira GitHub cada `TICK_INTERVAL_MINUTES`, salvo lo que delegás, que toma en el momento.
 
 ## Los agentes
 
