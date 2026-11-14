@@ -24,32 +24,35 @@ beforeEach(() => {
   posted = [];
   clicks = [];
   asked = [];
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    const url = String(input);
-    if (!init?.method || init.method === 'GET') {
-      asked.push(url);
-      // Archivos, read again after a review; the item and the snapshot, after writing.
-      if (url.endsWith('/files/mine')) return json({ viewed: [], review: null });
-      if (url.endsWith('/files')) return json({ pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] });
-      if (url.endsWith('/detail')) return json(detail());
-      if (url === '/api/snapshot') return json(snap);
-      return json({});
-    }
-    // The time of a click (#368), apart from what the page writes.
-    if (url === '/api/timings') {
-      clicks.push(JSON.parse(String(init?.body ?? 'null')) as { what: string; ms: number });
-      return json({});
-    }
-    posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
-    if (gate) await gate;
-    if (failNext) {
-      const error = failNext;
-      failNext = null;
-      return new Response(JSON.stringify({ error }), { status: 502, headers: { 'Content-Type': 'application/json' } });
-    }
-    return json({ url: 'https://github.com/acme/tienda/pull/42#issuecomment-1' });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      const url = String(input);
+      if (!init?.method || init.method === 'GET') {
+        asked.push(url);
+        // Archivos, read again after a review; the item and the snapshot, after writing.
+        if (url.endsWith('/files/mine')) return json({ viewed: [], review: null });
+        if (url.endsWith('/files')) return json({ pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] });
+        if (url.endsWith('/detail')) return json(detail());
+        if (url === '/api/snapshot') return json(snap);
+        return json({});
+      }
+      // The time of a click (#368), apart from what the page writes.
+      if (url === '/api/timings') {
+        clicks.push(JSON.parse(String(init?.body ?? 'null')) as { what: string; ms: number });
+        return json({});
+      }
+      posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
+      if (gate) await gate;
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        return new Response(JSON.stringify({ error }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+      }
+      return json({ url: 'https://github.com/acme/tienda/pull/42#issuecomment-1' });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -60,16 +63,43 @@ afterEach(() => {
 function show(read: ItemRead = {}, files?: FilesRead) {
   const shown = itemRead(read);
   snap = shown.snap;
-  const page = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, ...(files ? [[filesKey(shown.id), files] as [string[], unknown]] : [])] });
+  const page = showPage(<Item id={shown.id} />, {
+    shell: testShell(),
+    snap: shown.snap,
+    data: [...shown.data, ...(files ? [[filesKey(shown.id), files] as [string[], unknown]] : [])],
+  });
   return page;
 }
 // The tab the page shows.
 const tab = () => document.querySelector('.doctab[aria-selected="true"]')?.textContent;
 // A person's PR on its issue: reviewed here, not decided.
-const person = detail({ pr: doc({ number: 42, title: 'Teléfono en la ficha', author: 'beto-dev', url: 'https://github.com/acme/tienda/pull/42', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'telefono', isDraft: true, reviewDecision: '', decisions: [] }) });
+const person = detail({
+  pr: doc({
+    number: 42,
+    title: 'Teléfono en la ficha',
+    author: 'beto-dev',
+    url: 'https://github.com/acme/tienda/pull/42',
+    mergeable: 'MERGEABLE',
+    baseRefName: 'main',
+    headRefName: 'telefono',
+    isDraft: true,
+    reviewDecision: '',
+    decisions: [],
+  }),
+});
 
 const actions = [
-  { id: 'preview' as const, label: 'Levantar una preview', command: '/preview', help: 'Levanta la app.', target: 42, text: { required: false, label: 'Qué preparar', placeholder: '' }, apps: ['backoffice', 'tienda'], app: 'tienda', preview: '@ronin-bot /preview {app} …' },
+  {
+    id: 'preview' as const,
+    label: 'Levantar una preview',
+    command: '/preview',
+    help: 'Levanta la app.',
+    target: 42,
+    text: { required: false, label: 'Qué preparar', placeholder: '' },
+    apps: ['backoffice', 'tienda'],
+    app: 'tienda',
+    preview: '@ronin-bot /preview {app} …',
+  },
 ];
 
 describe('an item’s page', () => {
@@ -84,12 +114,31 @@ describe('an item’s page', () => {
   // #194: what ronin's internal review asks a person stands out too.
   it('shows the questions of ronin’s PR as a section of their own, standing out', () => {
     const body = '## Qué se pidió\nEl teléfono.\n\n## Preguntas\n1. ¿Va también en el listado?';
-    const { container } = show({ detail: detail({ pr: doc({ number: 42, title: 'Teléfono en la ficha', author: 'ronin-bot', url: 'https://github.com/acme/tienda/pull/42', body, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'ronin/41/slice-1', isDraft: false, reviewDecision: '', decisions: [] }) }) });
+    const { container } = show({
+      detail: detail({
+        pr: doc({
+          number: 42,
+          title: 'Teléfono en la ficha',
+          author: 'ronin-bot',
+          url: 'https://github.com/acme/tienda/pull/42',
+          body,
+          mergeable: 'MERGEABLE',
+          baseRefName: 'main',
+          headRefName: 'ronin/41/slice-1',
+          isDraft: false,
+          reviewDecision: '',
+          decisions: [],
+        }),
+      }),
+    });
     expect(container.querySelector('.psec.decis h3')?.textContent).toBe('Preguntas');
   });
 
   it('puts the questions under the head, answered with their options or in words, and warns on approving', async () => {
-    const questions = [{ text: '¿Va también en el listado?', options: ['Sí, en las dos', 'No, solo en la ficha'] }, { text: '¿Con código de país?', options: [] }];
+    const questions = [
+      { text: '¿Va también en el listado?', options: ['Sí, en las dos', 'No, solo en la ficha'] },
+      { text: '¿Con código de país?', options: [] },
+    ];
     const { container } = show({ detail: { ...detail(), questions } });
     expect(container.querySelector('.pqs h3')?.textContent).toContain('2 preguntas para vos');
     fireEvent.click(screen.getByRole('button', { name: 'No, solo en la ficha' }));
@@ -100,12 +149,32 @@ describe('an item’s page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mandar 2 respuestas' }));
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/decision', { decision: 'answer', text: 'Respuestas a las preguntas de la descripción:\n\n1. ¿Va también en el listado?\n   Respuesta: No, solo en la ficha\n2. ¿Con código de país?\n   Respuesta: Sí, +504' }]);
+    expect(posted[0]).toEqual([
+      '/api/items/acme%2Ftienda%2341/decision',
+      {
+        decision: 'answer',
+        text: 'Respuestas a las preguntas de la descripción:\n\n1. ¿Va también en el listado?\n   Respuesta: No, solo en la ficha\n2. ¿Con código de país?\n   Respuesta: Sí, +504',
+      },
+    ]);
     await waitFor(() => expect(container.querySelector('.pqs-sent')).not.toBeNull());
   });
 
   it('approves a spec ronin wrote with A, a draft too: the approval is what starts it', async () => {
-    const spec = detail({ pr: doc({ number: 42, title: 'Spec: varias direcciones', author: 'ronin-bot', url: 'https://github.com/acme/tienda/pull/42', body: 'Refs #41', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'ronin/41/spec', isDraft: true, reviewDecision: '', decisions: [] }) });
+    const spec = detail({
+      pr: doc({
+        number: 42,
+        title: 'Spec: varias direcciones',
+        author: 'ronin-bot',
+        url: 'https://github.com/acme/tienda/pull/42',
+        body: 'Refs #41',
+        mergeable: 'MERGEABLE',
+        baseRefName: 'main',
+        headRefName: 'ronin/41/spec',
+        isDraft: true,
+        reviewDecision: '',
+        decisions: [],
+      }),
+    });
     const { shell } = show({ detail: spec });
     fireEvent.keyDown(document, { key: 'a' });
     expect(screen.getByRole('dialog', { name: 'Aprobar el spec' }).textContent).toContain('lo saca de draft antes');
@@ -116,7 +185,20 @@ describe('an item’s page', () => {
   });
 
   it('asks for an adjustment to a spec without the suggestions about code', () => {
-    show({ detail: detail({ pr: doc({ number: 42, author: 'ronin-bot', headRefName: 'ronin/41/spec', isDraft: false, mergeable: 'MERGEABLE', baseRefName: 'main', reviewDecision: '', decisions: [] }) }) });
+    show({
+      detail: detail({
+        pr: doc({
+          number: 42,
+          author: 'ronin-bot',
+          headRefName: 'ronin/41/spec',
+          isDraft: false,
+          mergeable: 'MERGEABLE',
+          baseRefName: 'main',
+          reviewDecision: '',
+          decisions: [],
+        }),
+      }),
+    });
     fireEvent.keyDown(document, { key: 'p' });
     expect(document.querySelector('.drop .quick')).toBeNull();
     // Closing it drops the spec; the issue stays unless asked.
@@ -133,14 +215,31 @@ describe('an item’s page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Agregá un test/ }));
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/decision', { decision: 'adjust', text: 'Mové el teléfono\nAgregá un test para este caso.', closeIssue: true }]);
+    expect(posted[0]).toEqual([
+      '/api/items/acme%2Ftienda%2341/decision',
+      { decision: 'adjust', text: 'Mové el teléfono\nAgregá un test para este caso.', closeIssue: true },
+    ]);
     // The item and the snapshot, read again.
     await waitFor(() => expect(asked).toEqual(expect.arrayContaining(['/api/items/acme%2Ftienda%2341/detail', '/api/snapshot'])));
     expect(screen.getByText(/Le pediste un ajuste a ronin/)).toBeTruthy();
   });
 
-  it('asks ronin for an adjustment straight, without GitHub (#446): on the tabs\' row, its answer in the history (#518)', async () => {
-    const command = { id: '31', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Mové el teléfono' }, requestedBy: 'ana-dev', status: 'queued', messages: [], runId: null, error: null, createdAt: new Date(NOW).toISOString(), startedAt: null, finishedAt: null };
+  it("asks ronin for an adjustment straight, without GitHub (#446): on the tabs' row, its answer in the history (#518)", async () => {
+    const command = {
+      id: '31',
+      repo: 'acme/tienda',
+      number: 42,
+      kind: 'adjust',
+      args: { text: 'Mové el teléfono' },
+      requestedBy: 'ana-dev',
+      status: 'queued',
+      messages: [],
+      runId: null,
+      error: null,
+      createdAt: new Date(NOW).toISOString(),
+      startedAt: null,
+      finishedAt: null,
+    };
     const fetch = vi.mocked(globalThis.fetch);
     const answer = fetch.getMockImplementation()!;
     fetch.mockImplementation(async (input, init) => {
@@ -179,7 +278,16 @@ describe('an item’s page', () => {
   });
 
   it('offers Destrabar on every tab of a blocked issue, in a bar under its head (#491)', () => {
-    const unblock = { id: 'unblock' as const, label: 'Destrabar', command: 'ronin:in-progress', help: '', target: 41, primary: true, text: { required: false, label: 'Tu respuesta', placeholder: '' }, preview: '…' };
+    const unblock = {
+      id: 'unblock' as const,
+      label: 'Destrabar',
+      command: 'ronin:in-progress',
+      help: '',
+      target: 41,
+      primary: true,
+      text: { required: false, label: 'Tu respuesta', placeholder: '' },
+      preview: '…',
+    };
 
     const { container } = show({ detail: { ...person, actions: [...actions, unblock] }, doc: 'pr' });
     fireEvent.click(screen.getByRole('button', { name: 'Destrabar' }));
@@ -188,7 +296,24 @@ describe('an item’s page', () => {
     expect(document.getElementById('dlg-text')).not.toBeNull();
   });
 
-  it('says when ronin\'s internal review did not run on the PR (#491)', () => {
+  it("offers, on every tab, sending again or discarding the writes that didn't go out to GitHub", () => {
+    const write = (id: 'retry-writes' | 'discard-writes', label: string) => ({ id, label, command: 'outbox', help: '', target: 41, preview: '', direct: true });
+    const stuckWrites = [
+      { number: 41, expired: false, writes: [{ operation: 'issues.reflectState', what: 'el estado del issue (sus labels)', error: 'forbidden: sin permiso' }] },
+    ];
+
+    const { container } = show({
+      detail: { ...person, stuckWrites, actions: [...actions, write('retry-writes', 'Reintentar'), write('discard-writes', 'Descartar')] },
+      doc: 'pr',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(container.querySelector('.blockbar')?.textContent).toContain('No salió a GitHub. el estado del issue (sus labels): forbidden: sin permiso.');
+    expect(screen.getByRole('button', { name: 'Descartar' })).not.toBeNull();
+    expect(document.getElementById('dlg-yes')?.textContent).toBe('Reintentar');
+  });
+
+  it("says when ronin's internal review did not run on the PR (#491)", () => {
     const { container } = show({ detail: { ...person, internalReviewFailed: true }, doc: 'pr' });
 
     expect(container.querySelector('.head .state')?.textContent).toContain('la review interna no corrió');
@@ -211,14 +336,32 @@ describe('an item’s page', () => {
 
   it('asks a preview straight to ronin (#446): its tab at once, nothing in the conversation', async () => {
     const direct = [{ ...actions[0], direct: true }];
-    const command = { id: '7', repo: 'acme/tienda', number: 42, kind: 'preview', args: { app: 'tienda' }, requestedBy: 'ana-dev', status: 'queued', messages: [], runId: null, error: null, createdAt: new Date(NOW).toISOString(), startedAt: null, finishedAt: null };
+    const command = {
+      id: '7',
+      repo: 'acme/tienda',
+      number: 42,
+      kind: 'preview',
+      args: { app: 'tienda' },
+      requestedBy: 'ana-dev',
+      status: 'queued',
+      messages: [],
+      runId: null,
+      error: null,
+      createdAt: new Date(NOW).toISOString(),
+      startedAt: null,
+      finishedAt: null,
+    };
     const fetch = vi.mocked(globalThis.fetch);
     const answer = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) => (init?.method === 'POST' && String(input).endsWith('/actions')
-      ? (posted.push([String(input), JSON.parse(String(init.body))]), new Response(JSON.stringify({ command, existing: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-      // Its runs read again: the command among them, as the server keeps it.
-      : String(input) === '/api/items/acme%2Ftienda%2341' ? new Response(JSON.stringify({ runs: [], commands: [command] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      : answer(input, init)));
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'POST' && String(input).endsWith('/actions')
+        ? (posted.push([String(input), JSON.parse(String(init.body))]),
+          new Response(JSON.stringify({ command, existing: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+        : // Its runs read again: the command among them, as the server keeps it.
+          String(input) === '/api/items/acme%2Ftienda%2341'
+          ? new Response(JSON.stringify({ runs: [], commands: [command] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+          : answer(input, init),
+    );
     const { container, shell } = show({ detail: { ...person, actions: direct }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
     fireEvent.keyDown(document, { key: '1' });
@@ -263,7 +406,7 @@ describe('an item’s page', () => {
     expect(posted[1]).toEqual(['/api/items/acme%2Ftienda%2341/comment', { on: 'pr', text: 'Se ve bien' }]);
   });
 
-  it('decides a PR a person opened the same as one of ronin\'s: Cerrar, Ajustar, Aprobar', () => {
+  it("decides a PR a person opened the same as one of ronin's: Cerrar, Ajustar, Aprobar", () => {
     show({ detail: { ...person, pr: { ...person.pr!, isDraft: false } } });
     expect(screen.getByRole('button', { name: /^Ajustar/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Aprobar/ })).toBeTruthy();
@@ -274,7 +417,22 @@ describe('an item’s page', () => {
     const files: FilesRead = {
       data: { pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] },
       viewed: [],
-      review: { id: 'R1', threads: [{ id: 'PT1', path: 'a/b.ts', subject: 'line', side: 'RIGHT', line: 3, startLine: null, originalLine: 3, isNew: true, comments: [{ nodeId: 'N1', id: 1, body: 'Esto sobra.', createdAt: '2026-10-21T14:00:00Z' }] }] },
+      review: {
+        id: 'R1',
+        threads: [
+          {
+            id: 'PT1',
+            path: 'a/b.ts',
+            subject: 'line',
+            side: 'RIGHT',
+            line: 3,
+            startLine: null,
+            originalLine: 3,
+            isNew: true,
+            comments: [{ nodeId: 'N1', id: 1, body: 'Esto sobra.', createdAt: '2026-10-21T14:00:00Z' }],
+          },
+        ],
+      },
     };
     const { container } = show({ detail: person }, files);
     fireEvent.click(screen.getByRole('button', { name: /Terminar revisión/ }));
@@ -283,17 +441,47 @@ describe('an item’s page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mandar revisión' }));
     await waitFor(() => expect(posted).toHaveLength(1));
     // A draft (the review panel's PR, #452): approving it doesn't merge it.
-    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/files/actions', { action: 'submit', event: 'APPROVE', text: 'Bien.', commitId: 'abc', fixComments: false, autoMerge: false }]);
+    expect(posted[0]).toEqual([
+      '/api/items/acme%2Ftienda%2341/files/actions',
+      { action: 'submit', event: 'APPROVE', text: 'Bien.', commitId: 'abc', fixComments: false, autoMerge: false },
+    ]);
     // The PR shows approved at once.
     await waitFor(() => expect(container.querySelector('.state')?.textContent).toContain('aprobado'));
   });
 
-  it('says the run going on on the tabs\' row, which opens it live, and the last one if it failed (#518)', () => {
-    vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
+  it("says the run going on on the tabs' row, which opens it live, and the last one if it failed (#518)", () => {
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        close() {}
+        addEventListener() {}
+      },
+    );
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-issue', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
-    const failed = { ...live, runId: 'r0', taskType: 'internal-review', state: 'error' as const, endedAt: '2026-10-21T14:55:00Z', error: 'el modelo no respondió' };
-    const { container } = show({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }] } });
+    const live = {
+      runId: 'r1',
+      repo: 'acme/tienda',
+      taskType: 'fix-issue',
+      label: '',
+      account: 'a',
+      worktree: '/w',
+      startedAt: '2026-10-21T14:50:00Z',
+      state: 'running' as const,
+      steps: 3,
+    };
+    const failed = {
+      ...live,
+      runId: 'r0',
+      taskType: 'internal-review',
+      state: 'error' as const,
+      endedAt: '2026-10-21T14:55:00Z',
+      error: 'el modelo no respondió',
+    };
+    const { container } = show({
+      item: { status: 'running' },
+      runs: [live],
+      run: { runId: 'r1', summary: live, lines: [{ type: 'text', text: 'Busco el total.' }] },
+    });
 
     expect(container.querySelector('.activity')).toBeNull();
     expect(container.querySelector('.doctabs .run-l')?.textContent).toMatch(/^Resolver issue/);
@@ -309,12 +497,49 @@ describe('an item’s page', () => {
   });
 
   it('puts what was asked of ronin in the history, under its run with what ronin answered, or on a row of its own (#518)', () => {
-    const done = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-comments', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', endedAt: '2026-10-21T14:51:00Z', state: 'ok' as const, steps: 3 };
+    const done = {
+      runId: 'r1',
+      repo: 'acme/tienda',
+      taskType: 'fix-comments',
+      label: '',
+      account: 'a',
+      worktree: '/w',
+      startedAt: '2026-10-21T14:50:00Z',
+      endedAt: '2026-10-21T14:51:00Z',
+      state: 'ok' as const,
+      steps: 3,
+    };
     const shown = itemRead({ runs: [done] });
     const at = '2026-10-21T14:49:00Z';
-    const adjust = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'done', messages: [{ text: '✅ Agregué el test', createdAt: at }], runId: 'r1', error: null, createdAt: at, startedAt: at, finishedAt: at };
-    const autoMerge = { ...adjust, id: '8', kind: 'auto-merge-on', args: {}, messages: [{ text: 'Le puse el auto-merge.', createdAt: at }], runId: null, createdAt: '2026-10-21T14:30:00Z' };
-    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [adjust, autoMerge]]] });
+    const adjust = {
+      id: '7',
+      repo: 'acme/tienda',
+      number: 42,
+      kind: 'adjust',
+      args: { text: 'Agregá un test' },
+      requestedBy: 'ana-dev',
+      status: 'done',
+      messages: [{ text: '✅ Agregué el test', createdAt: at }],
+      runId: 'r1',
+      error: null,
+      createdAt: at,
+      startedAt: at,
+      finishedAt: at,
+    };
+    const autoMerge = {
+      ...adjust,
+      id: '8',
+      kind: 'auto-merge-on',
+      args: {},
+      messages: [{ text: 'Le puse el auto-merge.', createdAt: at }],
+      runId: null,
+      createdAt: '2026-10-21T14:30:00Z',
+    };
+    const { container } = showPage(<Item id={shown.id} />, {
+      shell: testShell(),
+      snap: shown.snap,
+      data: [...shown.data, [commandsKey(shown.id), [adjust, autoMerge]]],
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
 
@@ -327,10 +552,40 @@ describe('an item’s page', () => {
   });
 
   it('spins once for a run going on, on the page and in the history (#519)', () => {
-    vi.stubGlobal('EventSource', class { close() {} addEventListener() {} });
-    const live = { runId: 'r1', repo: 'acme/tienda', taskType: 'fix-comments', label: '', account: 'a', worktree: '/w', startedAt: '2026-10-21T14:50:00Z', state: 'running' as const, steps: 3 };
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        close() {}
+        addEventListener() {}
+      },
+    );
+    const live = {
+      runId: 'r1',
+      repo: 'acme/tienda',
+      taskType: 'fix-comments',
+      label: '',
+      account: 'a',
+      worktree: '/w',
+      startedAt: '2026-10-21T14:50:00Z',
+      state: 'running' as const,
+      steps: 3,
+    };
     const shown = itemRead({ item: { status: 'running' }, runs: [live], run: { runId: 'r1', summary: live, lines: [] } });
-    const adjust = { id: '7', repo: 'acme/tienda', number: 42, kind: 'adjust', args: { text: 'Agregá un test' }, requestedBy: 'ana-dev', status: 'running', messages: [], runId: 'r1', error: null, createdAt: '2026-10-21T14:49:00Z', startedAt: '2026-10-21T14:49:30Z', finishedAt: null };
+    const adjust = {
+      id: '7',
+      repo: 'acme/tienda',
+      number: 42,
+      kind: 'adjust',
+      args: { text: 'Agregá un test' },
+      requestedBy: 'ana-dev',
+      status: 'running',
+      messages: [],
+      runId: 'r1',
+      error: null,
+      createdAt: '2026-10-21T14:49:00Z',
+      startedAt: '2026-10-21T14:49:30Z',
+      finishedAt: null,
+    };
     const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [adjust]]] });
 
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
@@ -342,8 +597,20 @@ describe('an item’s page', () => {
   });
 
   describe('the Preview tab (#518)', () => {
-    const up = { prNumber: 42, appName: 'tienda', url: 'https://runner.ejemplo.ts.net:20031', sha: 'a41c9e2f0', startedAt: '2026-10-21T14:35:00Z', expiresAt: '2026-10-21T18:35:00Z' };
-    const preview = { prNumber: 42, users: [{ role: 'Administrador', username: 'admin@ejemplo.test', password: 'clave-de-prueba' }], data: { preparado: ['Un pedido de cada estado'], noPreparado: ['Pedidos en otra zona horaria'] }, args: 'con un pedido vencido' };
+    const up = {
+      prNumber: 42,
+      appName: 'tienda',
+      url: 'https://runner.ejemplo.ts.net:20031',
+      sha: 'a41c9e2f0',
+      startedAt: '2026-10-21T14:35:00Z',
+      expiresAt: '2026-10-21T18:35:00Z',
+    };
+    const preview = {
+      prNumber: 42,
+      users: [{ role: 'Administrador', username: 'admin@ejemplo.test', password: 'clave-de-prueba' }],
+      data: { preparado: ['Un pedido de cada estado'], noPreparado: ['Pedidos en otra zona horaria'] },
+      args: 'con un pedido vencido',
+    };
 
     it('is the last tab while the PR has a preview, and none without one', () => {
       const { container } = show({ item: { preview: up }, detail: detail({ preview }) });
@@ -371,10 +638,28 @@ describe('an item’s page', () => {
 
     it('says what ronin answered when it could not bring it up, and offers it again', () => {
       const at = new Date(NOW - 10 * 60e3).toISOString();
-      const failed = { id: '9', repo: 'acme/tienda', number: 42, kind: 'preview', args: {}, requestedBy: 'ana-dev', status: 'failed', messages: [{ text: '❌ No pude levantar la app: falló la migración', createdAt: at }], runId: null, error: null, createdAt: at, startedAt: at, finishedAt: at };
+      const failed = {
+        id: '9',
+        repo: 'acme/tienda',
+        number: 42,
+        kind: 'preview',
+        args: {},
+        requestedBy: 'ana-dev',
+        status: 'failed',
+        messages: [{ text: '❌ No pude levantar la app: falló la migración', createdAt: at }],
+        runId: null,
+        error: null,
+        createdAt: at,
+        startedAt: at,
+        finishedAt: at,
+      };
       vi.setSystemTime(NOW);
       const shown = itemRead({ detail: detail({ actions }), doc: 'preview' });
-      const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [failed]]] });
+      const { container } = showPage(<Item id={shown.id} />, {
+        shell: testShell(),
+        snap: shown.snap,
+        data: [...shown.data, [commandsKey(shown.id), [failed]]],
+      });
 
       expect(container.querySelector('.pvt .chip')?.textContent).toBe('no se pudo');
       expect(container.querySelector('.pvt-err')?.textContent).toContain('falló la migración');
@@ -384,8 +669,16 @@ describe('an item’s page', () => {
   });
 
   it("says which slice a slice's PR is, and goes back to its issue", () => {
-    const shown = itemRead({ item: { id: 'acme/tienda#43', number: 43, kind: 'pr', title: 'Columnas', pr: undefined }, detail: detail({ ref: { kind: 'pr', number: 43, issue: 41 } as ItemDetail['ref'] }) });
-    const spec = item({ slices: [{ index: 0, title: 'Columnas', prNumber: 43, status: 'merged' }, { index: 1, title: 'Endpoint', prNumber: 42, status: 'open' }] as SnapshotItem['slices'] });
+    const shown = itemRead({
+      item: { id: 'acme/tienda#43', number: 43, kind: 'pr', title: 'Columnas', pr: undefined },
+      detail: detail({ ref: { kind: 'pr', number: 43, issue: 41 } as ItemDetail['ref'] }),
+    });
+    const spec = item({
+      slices: [
+        { index: 0, title: 'Columnas', prNumber: 43, status: 'merged' },
+        { index: 1, title: 'Endpoint', prNumber: 42, status: 'open' },
+      ] as SnapshotItem['slices'],
+    });
     const snapshot = { ...shown.snap, items: [...shown.snap.items, spec] } as typeof shown.snap;
     snap = snapshot;
     const shell = testShell();
@@ -400,11 +693,34 @@ describe('an item’s page', () => {
   // the history.
   const many = () => {
     const at = (min: number) => new Date(NOW - min * 60e3).toISOString();
-    const run = (i: number, over: Partial<ItemRun> = {}) => ({ runId: `r${i}`, repo: 'acme/tienda', taskType: 'review-pr', label: '', account: 'a', worktree: '/w', startedAt: at(i * 60), endedAt: at(i * 60 - 5), state: 'ok', steps: 4, durationMs: 300_000, costUsd: 0.5, ...over }) as ItemRun;
-    return [run(0), run(1, { taskType: 'fix-comments', state: 'error', error: 'falló' }), run(2), run(3), run(4), run(5, { group: 'preview:41', taskType: 'preview' }), run(6, { group: 'preview:41', taskType: 'preview-data' })];
+    const run = (i: number, over: Partial<ItemRun> = {}) =>
+      ({
+        runId: `r${i}`,
+        repo: 'acme/tienda',
+        taskType: 'review-pr',
+        label: '',
+        account: 'a',
+        worktree: '/w',
+        startedAt: at(i * 60),
+        endedAt: at(i * 60 - 5),
+        state: 'ok',
+        steps: 4,
+        durationMs: 300_000,
+        costUsd: 0.5,
+        ...over,
+      }) as ItemRun;
+    return [
+      run(0),
+      run(1, { taskType: 'fix-comments', state: 'error', error: 'falló' }),
+      run(2),
+      run(3),
+      run(4),
+      run(5, { group: 'preview:41', taskType: 'preview' }),
+      run(6, { group: 'preview:41', taskType: 'preview-data' }),
+    ];
   };
 
-  it('shows all the runs in the history, and the last three on the transcript\'s row', () => {
+  it("shows all the runs in the history, and the last three on the transcript's row", () => {
     vi.setSystemTime(NOW);
     const { container } = show({ runs: many() });
     fireEvent.click(screen.getByRole('button', { name: 'Historial (6) →' }));
@@ -426,7 +742,9 @@ describe('an item’s page', () => {
   describe('optimistic', () => {
     const hold = () => {
       let release = () => {};
-      gate = new Promise<void>((resolve) => { release = resolve; });
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
       return () => release();
     };
 
@@ -482,7 +800,7 @@ describe('an item’s page', () => {
       expect(shell.toast).toHaveBeenCalledWith('No se mandó el ajuste: el PR tiene conflictos');
     });
 
-    it('closes an action\'s dialog at once and shows its comment as it is sent', async () => {
+    it("closes an action's dialog at once and shows its comment as it is sent", async () => {
       const release = hold();
       const { container } = show({ detail: { ...person, actions }, doc: 'pr' });
       fireEvent.keyDown(document, { key: 'm' });

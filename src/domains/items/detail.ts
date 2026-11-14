@@ -1,4 +1,5 @@
 import { config } from '@platform/config/config.js';
+import type { StuckWrites } from '@domains/model/stuck-writes.js';
 import { getItemDiscussions, type Discussion } from '@platform/github/github.js';
 import { prQuestions, type PrQuestion } from '@platform/github/pr-body.js';
 import { linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
@@ -41,6 +42,10 @@ export interface ItemDetail {
   // try it. Read apart (service.ts), with the item, to whoever can see it:
   // never in the snapshot everyone gets.
   preview?: PreviewDetail;
+  // The writes about the issue or its PR that didn't go out (#501, §7):
+  // the page says which and offers sending them again or discarding them.
+  // Read apart (service.ts), from the model.
+  stuckWrites?: StuckWrites[];
   error?: string;
 }
 
@@ -59,11 +64,14 @@ const SLICE_BRANCH = /^ronin\/(\d+)\//;
 // the one the snapshot shows on its row (list.ts).
 export function previewPrOf(ref: ItemRef, gh: RepoGithub | undefined): number | undefined {
   if (!gh) return undefined;
-  const prs = ref.kind === 'pr' ? [ref.number] : [
-    ...(ref.pr !== undefined ? [ref.pr] : []),
-    ...(gh.issues.find((i) => i.number === ref.number)?.slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])) ?? []),
-    ...Object.entries(gh.prIssue).flatMap(([pr, issue]) => (issue === ref.number ? [Number(pr)] : [])),
-  ];
+  const prs =
+    ref.kind === 'pr'
+      ? [ref.number]
+      : [
+          ...(ref.pr !== undefined ? [ref.pr] : []),
+          ...(gh.issues.find((i) => i.number === ref.number)?.slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])) ?? []),
+          ...Object.entries(gh.prIssue).flatMap(([pr, issue]) => (issue === ref.number ? [Number(pr)] : [])),
+        ];
   return gh.previews.find((p) => prs.includes(p.prNumber))?.prNumber;
 }
 

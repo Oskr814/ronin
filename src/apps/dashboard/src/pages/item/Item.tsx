@@ -42,31 +42,117 @@ function DocBar({ v }: { v: ItemPage }) {
   };
   // The conversation's size; how many findings or files, once read.
   const counter = (k: string) => {
-    const n = k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? v.files.data?.count ?? null : null;
+    const n = k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? null) : null;
     return n === null ? null : <span className="c">{n}</span>;
   };
-  const hint = cur === 'fichas' ? <><kbd>j</kbd> <kbd>k</kbd> otra ficha</>
-    : cur === 'files' ? <><kbd>j</kbd> <kbd>k</kbd> otro archivo · <kbd>v</kbd> visto{v.decidable ? '' : <> · <kbd>r</kbd> revisión</>}</>
-      : <><kbd>j</kbd> <kbd>k</kbd> sección o comentario{session.can(v.item.repo, 'acciones') && <> · <kbd>c</kbd> comentar</>}</>;
+  const hint =
+    cur === 'fichas' ? (
+      <>
+        <kbd>j</kbd> <kbd>k</kbd> otra ficha
+      </>
+    ) : cur === 'files' ? (
+      <>
+        <kbd>j</kbd> <kbd>k</kbd> otro archivo · <kbd>v</kbd> visto
+        {v.decidable ? (
+          ''
+        ) : (
+          <>
+            {' '}
+            · <kbd>r</kbd> revisión
+          </>
+        )}
+      </>
+    ) : (
+      <>
+        <kbd>j</kbd> <kbd>k</kbd> sección o comentario
+        {session.can(v.item.repo, 'acciones') && (
+          <>
+            {' '}
+            · <kbd>c</kbd> comentar
+          </>
+        )}
+      </>
+    );
   return (
-    <div className="doctabs" role="tablist">{v.tabs.map(([k, label]) => <button key={k} className="doctab" role="tab" aria-selected={k === cur} onClick={() => showDoc(v.item.id, k)}>{label}{counter(k)}</button>)}
-      <span className="keys"><kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint} <button className="kh" title="Atajos (?)" aria-label="Atajos" onClick={() => shell.keysHelp()}>?</button></span><span className="src">{d.error && <><span className="bad">GitHub no respondió: {d.error}</span>, </>}{d.fetchedAt ? `leído hace ${short(Date.now() - Date.parse(d.fetchedAt))}` : ''}</span><RunsLink v={v} /></div>
+    <div className="doctabs" role="tablist">
+      {v.tabs.map(([k, label]) => (
+        <button key={k} className="doctab" role="tab" aria-selected={k === cur} onClick={() => showDoc(v.item.id, k)}>
+          {label}
+          {counter(k)}
+        </button>
+      ))}
+      <span className="keys">
+        <kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint}{' '}
+        <button className="kh" title="Atajos (?)" aria-label="Atajos" onClick={() => shell.keysHelp()}>
+          ?
+        </button>
+      </span>
+      <span className="src">
+        {d.error && (
+          <>
+            <span className="bad">GitHub no respondió: {d.error}</span>,{' '}
+          </>
+        )}
+        {d.fetchedAt ? `leído hace ${short(Date.now() - Date.parse(d.fetchedAt))}` : ''}
+      </span>
+      <RunsLink v={v} />
+    </div>
   );
 }
 
-function Tab({ v, files, review, keys, ask, fichaKeys, pick }: { v: ItemPage; files: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null>; ask: (asked: FichaAsked) => void; fichaKeys: FichaKeys; pick: (action: Action) => void }) {
+function Tab({
+  v,
+  files,
+  review,
+  keys,
+  ask,
+  fichaKeys,
+  pick,
+}: {
+  v: ItemPage;
+  files: UseQueryResult<FilesRead>;
+  review: Review;
+  keys: MutableRefObject<FilesKeys | null>;
+  ask: (asked: FichaAsked) => void;
+  fichaKeys: FichaKeys;
+  pick: (action: Action) => void;
+}) {
   const d = v.detail?.data;
-  if (!d) return <div className="doc" id="doc">{v.detail?.error ? <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div> : <Skeleton kind="ficha" label="Cargando de GitHub…" />}</div>;
+  if (!d)
+    return (
+      <div className="doc" id="doc">
+        {v.detail?.error ? <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div> : <Skeleton kind="ficha" label="Cargando de GitHub…" />}
+      </div>
+    );
   const cur = v.doc!;
   let body;
   if (cur === 'files') body = <Files key={cur} v={v} q={files} review={review} keys={keys} />;
   else if (cur === 'fichas') body = <Fichas key={cur} v={v} ask={ask} keys={fichaKeys} />;
-  else if (cur === 'preview') body = <div className="doc" id="doc" key={cur}><Preview v={v} pick={pick} /></div>;
+  else if (cur === 'preview')
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        <Preview v={v} pick={pick} />
+      </div>
+    );
   else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {
     const { repo, app } = v.exploration;
-    body = <div className="doc" id="doc" key={cur}><div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div></div>;
-  } else body = <div className="doc" id="doc" key={cur}><DocPage item={v.item} d={d} tab={cur === 'issue' ? 'issue' : 'pr'} /></div>;
-  return <><DocBar v={v} />{body}</>;
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        <div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div>
+      </div>
+    );
+  } else
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        <DocPage item={v.item} d={d} tab={cur === 'issue' ? 'issue' : 'pr'} />
+      </div>
+    );
+  return (
+    <>
+      <DocBar v={v} />
+      {body}
+    </>
+  );
 }
 
 export function Item({ id }: { id: string }) {
@@ -124,7 +210,9 @@ export function Item({ id }: { id: string }) {
       }
       const wait = (key: string) => {
         seq.current.key = key;
-        seq.current.timer = window.setTimeout(() => { seq.current.key = null; }, KEY_SEQ_MS);
+        seq.current.timer = window.setTimeout(() => {
+          seq.current.key = null;
+        }, KEY_SEQ_MS);
         return true;
       };
       if (event.key === ']' || event.key === '[') return wait(event.key);
@@ -184,10 +272,19 @@ export function Item({ id }: { id: string }) {
       if (!asked && decideKey(event, decide)) return taken();
       // The Actions menu: M opens it, and while it's open its keys come first.
       const free = !typing && !asked && !decide.p && !review.p;
-      if (free && menu && menuKey(event, (action) => {
-        const found = v.detail?.data?.actions?.find((a) => a.id === action);
-        if (found) pick(found);
-      }, toggleMenu)) return taken();
+      if (
+        free &&
+        menu &&
+        menuKey(
+          event,
+          (action) => {
+            const found = v.detail?.data?.actions?.find((a) => a.id === action);
+            if (found) pick(found);
+          },
+          toggleMenu,
+        )
+      )
+        return taken();
       if (free && !menu && event.key.toLowerCase() === 'm' && document.getElementById('act')) {
         event.preventDefault();
         toggleMenu();
@@ -203,7 +300,17 @@ export function Item({ id }: { id: string }) {
       }
       // Presenting the PR (#479): ← and → go through it, Escape leaves it.
       const fk = filesKeys.current;
-      if (!typing && !asked && !decide.p && !review.p && !menu && inFiles && fk?.presenting() && !fk.composing() && ['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) {
+      if (
+        !typing &&
+        !asked &&
+        !decide.p &&
+        !review.p &&
+        !menu &&
+        inFiles &&
+        fk?.presenting() &&
+        !fk.composing() &&
+        ['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)
+      ) {
         event.preventDefault();
         if (event.key === 'Escape') fk.stopPresenting();
         else fk.step(event.key === 'ArrowRight' ? 1 : -1);
@@ -294,23 +401,70 @@ export function Item({ id }: { id: string }) {
   // An issue with its PR: the PR's tabs offer what's asked on the PR, the
   // Issue tab what's asked on the issue. Both at once were too many.
   const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
-  // Destrabar goes with every tab: a blocked issue opens on its PR's.
-  const actions = v.detail?.data?.actions?.filter((a) => a.id === 'unblock' || hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
+  // Destrabar goes with every tab: a blocked issue opens on its PR's. So do
+  // the writes that didn't go out, the issue's and its PR's.
+  const everyTab = (id: string) => id === 'unblock' || id === 'retry-writes' || id === 'discard-writes';
+  const actions = v.detail?.data?.actions?.filter((a) => everyTab(a.id) || hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
   const unblock = can ? actions?.find((a) => a.id === 'unblock') : undefined;
-  return <>
-    <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} />
-    {unblock && <div className="blockbar" role="status"><span className="why"><b>Bloqueado.</b> {v.item.block?.reason ?? 'ronin espera a una persona.'}</span><button className="btn-s primary" onClick={() => pick(unblock)}>Destrabar</button></div>}
-    {/* What has no tabs (a release's entry) keeps its activity line; the
+  const retry = can ? actions?.find((a) => a.id === 'retry-writes') : undefined;
+  const discard = can ? actions?.find((a) => a.id === 'discard-writes') : undefined;
+  const stuck = v.detail?.data?.stuckWrites ?? [];
+  return (
+    <>
+      <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} />
+      {retry && stuck.length > 0 && (
+        <div className="blockbar" role="status">
+          <span className="why">
+            <b>No salió a GitHub.</b> {stuckText(stuck)}
+          </span>
+          {discard && (
+            <button className="btn-s" onClick={() => pick(discard)}>
+              Descartar
+            </button>
+          )}
+          <button className="btn-s primary" onClick={() => pick(retry)}>
+            Reintentar
+          </button>
+        </div>
+      )}
+      {unblock && (
+        <div className="blockbar" role="status">
+          <span className="why">
+            <b>Bloqueado.</b> {v.item.block?.reason ?? 'ronin espera a una persona.'}
+          </span>
+          <button className="btn-s primary" onClick={() => pick(unblock)}>
+            Destrabar
+          </button>
+        </div>
+      )}
+      {/* What has no tabs (a release's entry) keeps its activity line; the
         rest say it on the tabs' row, with the history (#518). */}
-    {v.item.kind === 'other' && <Activity v={v} />}
-    <Questions key={id} v={v} />
-    {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} pick={pick} />}
-    {asked && <ActionDialog key={asked.retry ? `retry:${asked.retry.error}` : 'ask'} v={v} asked={asked} busy={dialogBusy} close={() => setAsked(null)} reopen={(again) => {
-      // Only on the item it was about: elsewhere, the toast says it.
-      if (live.current.v?.item.id === again.item) setAsked(again);
-    }} />}
-    {fasked && <FichaDialog key={`${fasked.action}:${fasked.ficha?.key ?? ''}`} v={v} asked={fasked} busy={fichaBusy} close={() => setFasked(null)} />}
-  </>;
+      {v.item.kind === 'other' && <Activity v={v} />}
+      <Questions key={id} v={v} />
+      {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} pick={pick} />}
+      {asked && (
+        <ActionDialog
+          key={asked.retry ? `retry:${asked.retry.error}` : 'ask'}
+          v={v}
+          asked={asked}
+          busy={dialogBusy}
+          close={() => setAsked(null)}
+          reopen={(again) => {
+            // Only on the item it was about: elsewhere, the toast says it.
+            if (live.current.v?.item.id === again.item) setAsked(again);
+          }}
+        />
+      )}
+      {fasked && <FichaDialog key={`${fasked.action}:${fasked.ficha?.key ?? ''}`} v={v} asked={fasked} busy={fichaBusy} close={() => setFasked(null)} />}
+    </>
+  );
+}
+
+// The writes about the item that didn't go out (#501, §7), and why: what
+// waits behind them waits for a person.
+function stuckText(stuck: Array<{ expired: boolean; writes: Array<{ what: string; error: string | null }> }>): string {
+  const writes = stuck.flatMap((s) => s.writes.map((w) => `${w.what}${s.expired ? ' (no salió en un día)' : ''}${w.error ? `: ${w.error}` : ''}`));
+  return `${writes.join('; ')}. Lo que venía después espera a que decidas.`;
 }

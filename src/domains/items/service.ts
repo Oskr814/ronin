@@ -20,6 +20,7 @@ import { listRequests } from '../portal/requests.js';
 import { sees, type Access } from '../access/access.js';
 import { listActions } from './actions.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
+import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
 import { itemDetail, previewPrOf, resolveItem, type ItemRef, type PreviewDetail } from './detail.js';
 import { readPreviewOf } from '../previews/index.js';
 import { explorationReview, isExplorationPr, type ExplorationReview } from '../explorations/review.js';
@@ -226,12 +227,35 @@ async function itemRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internalReviewFailed, preview] = await Promise.all([
+  const [read, internalReviewFailed, preview, stuckWrites] = await Promise.all([
     itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
     internalReviewFailedOn(ctx),
     previewOn(ctx),
+    stuckWritesOn(ctx),
   ]);
-  return { ...ctx, detail: { ...read, ...(internalReviewFailed ? { internalReviewFailed } : {}), ...(preview ? { preview } : {}) } };
+  return {
+    ...ctx,
+    detail: {
+      ...read,
+      ...(internalReviewFailed ? { internalReviewFailed } : {}),
+      ...(preview ? { preview } : {}),
+      ...(stuckWrites.length ? { stuckWrites } : {}),
+    },
+  };
+}
+
+// The issue's and its PR's (or the PR's and its issue's) writes that didn't
+// go out, from the model (#501, §7).
+async function stuckWritesOn(ctx: { entry: RepoEntry; ref: ItemRef }): Promise<StuckWrites[]> {
+  const db = getDb();
+  if (!db) return [];
+  const numbers = [ctx.ref.number, ...(ctx.ref.pr !== undefined ? [ctx.ref.pr] : []), ...(ctx.ref.issue !== undefined ? [ctx.ref.issue] : [])];
+  try {
+    return await stuckWritesOf(db, ctx.entry.productRepo, numbers);
+  } catch (error) {
+    log.error(`tablero: no se pudieron leer las escrituras trabadas de ${ctx.entry.productRepo}#${ctx.ref.number}`, error);
+    return [];
+  }
 }
 
 // The preview of the item's PR (#518), with who to log in as and what was

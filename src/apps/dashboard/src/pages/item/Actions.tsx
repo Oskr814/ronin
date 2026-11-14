@@ -13,18 +13,60 @@ import { commandName } from './Commands.js';
 // there. The menu opens with M; in it a digit picks one, j/k or the arrows
 // move, Enter asks for it.
 
-export function ActionsMenu({ actions, open, setOpen, pick }: { actions: Action[]; open: boolean; setOpen: (open: boolean) => void; pick: (action: Action) => void }) {
+export function ActionsMenu({
+  actions,
+  open,
+  setOpen,
+  pick,
+}: {
+  actions: Action[];
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  pick: (action: Action) => void;
+}) {
   return (
-    <div className="actions"><button className="act-btn" id="act" aria-haspopup="menu" aria-expanded={open} title="Acciones (M)" onClick={(e) => {
-      e.stopPropagation();
-      setOpen(!open);
-    }}>Acciones <kbd>M</kbd> ▾</button>
-    {open && <div className="menu" role="menu">{actions.map((a, i) => (
-      <button key={a.id} role="menuitem" data-action={a.id} className={a.primary ? 'primary' : ''} onClick={(e) => {
-        e.stopPropagation();
-        pick(a);
-      }}><b>{i < 9 && <><kbd>{i + 1}</kbd> </>}{a.label}</b><span className="k">{a.command}</span><small>{a.help}</small></button>
-    ))}</div>}</div>
+    <div className="actions">
+      <button
+        className="act-btn"
+        id="act"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Acciones (M)"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        }}
+      >
+        Acciones <kbd>M</kbd> ▾
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {actions.map((a, i) => (
+            <button
+              key={a.id}
+              role="menuitem"
+              data-action={a.id}
+              className={a.primary ? 'primary' : ''}
+              onClick={(e) => {
+                e.stopPropagation();
+                pick(a);
+              }}
+            >
+              <b>
+                {i < 9 && (
+                  <>
+                    <kbd>{i + 1}</kbd>{' '}
+                  </>
+                )}
+                {a.label}
+              </b>
+              <span className="k">{a.command}</span>
+              <small>{a.help}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -68,7 +110,19 @@ export interface Asked {
 // `busy`: what the page's Escape waits on; this dialog closes as it sends, so it never holds it.
 // `reopen`: back with what was written and the error, if the page is still
 // on the item.
-export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; asked: Asked; close: () => void; reopen: (asked: Asked) => void; busy: MutableRefObject<boolean> }) {
+export function ActionDialog({
+  v,
+  asked,
+  close,
+  reopen,
+  busy,
+}: {
+  v: ItemView;
+  asked: Asked;
+  close: () => void;
+  reopen: (asked: Asked) => void;
+  busy: MutableRefObject<boolean>;
+}) {
   const shell = useShell();
   const session = useSession();
   const markdown = useMarkdown();
@@ -85,15 +139,36 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
   // `…` stands for the text: filled as it's typed, left out when the text is optional and empty.
   // `{app}`, for the app picked. On one line, as the server writes it.
   const typed = action.apps && action.id !== 'preview' ? text.trim().replace(/\s+/g, ' ') : text.trim();
-  const preview = (!action.text ? action.preview : typed ? action.preview.replace('…', typed) : action.text.required ? action.preview : action.preview.replace(/(\n\n| )?…$/, '')).replace('{app}', app);
+  const preview = (
+    !action.text
+      ? action.preview
+      : typed
+        ? action.preview.replace('…', typed)
+        : action.text.required
+          ? action.preview
+          : action.preview.replace(/(\n\n| )?…$/, '')
+  ).replace('{app}', app);
   const me = session.me;
   const bot = v.detail?.data?.ronin ?? 'ronin';
   // Assigning and closing comment only when there's something to say.
-  const said = action.id === 'assign' ? (typed ? `Comentás en #${action.target} y se lo asignás a @${bot}, como ${me}` : `Se lo asignás a @${bot} como ${me}, sin comentario`)
-    : action.id === 'close-issue' ? (typed ? `Comentás en #${action.target} y lo cerrás como no planeado, como ${me}` : `Lo cerrás como no planeado, como ${me}, sin comentario`)
-    : action.id === 'rerun-checks' ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
-    : action.direct ? `Se lo pedís a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
-    : `Comentás en #${action.target} como ${me}`;
+  const said =
+    action.id === 'assign'
+      ? typed
+        ? `Comentás en #${action.target} y se lo asignás a @${bot}, como ${me}`
+        : `Se lo asignás a @${bot} como ${me}, sin comentario`
+      : action.id === 'close-issue'
+        ? typed
+          ? `Comentás en #${action.target} y lo cerrás como no planeado, como ${me}`
+          : `Lo cerrás como no planeado, como ${me}, sin comentario`
+        : action.id === 'rerun-checks'
+          ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
+          : action.id === 'retry-writes'
+            ? `Se lo pedís a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
+            : action.id === 'discard-writes'
+              ? `Se lo pedís a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
+              : action.direct
+                ? `Se lo pedís a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
+                : `Comentás en #${action.target} como ${me}`;
   const disabled = Boolean(action.text?.required && !text.trim());
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
@@ -112,7 +187,16 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
       number: action.target,
       author: me,
       body: comments ? preview : '',
-      ...(comments ? {} : { note: action.id === 'assign' ? `Se lo asignás a @${bot}.` : action.id === 'rerun-checks' ? 'Relanzás los checks que fallaron.' : 'Lo cerrás como no planeado.' }),
+      ...(comments
+        ? {}
+        : {
+            note:
+              action.id === 'assign'
+                ? `Se lo asignás a @${bot}.`
+                : action.id === 'rerun-checks'
+                  ? 'Relanzás los checks que fallaron.'
+                  : 'Lo cerrás como no planeado.',
+          }),
     });
     close();
     // Its comment is where the answer will come: the tab of what it was on (the issue or its PR).
@@ -120,8 +204,19 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
     if (d) showDoc(asked.item, d.pr?.number === action.target ? 'pr' : 'issue');
     try {
       // A refusal makes the client's type of the answer {} (Explorar ahora's too): it's written here.
-      const { url } = (await ok(client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }))) as { url?: string };
-      shell.toast(action.id === 'assign' ? `Listo: se lo asignaste a ronin. Lo toma en el próximo tick.` : action.id === 'close-issue' ? `Listo: cerraste #${action.target}.` : action.id === 'rerun-checks' ? `Listo: GitHub vuelve a correr los checks que fallaron en #${action.target}.` : `Listo: comentaste en #${action.target}.`, url);
+      const { url } = (await ok(
+        client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }),
+      )) as { url?: string };
+      shell.toast(
+        action.id === 'assign'
+          ? `Listo: se lo asignaste a ronin. Lo toma en el próximo tick.`
+          : action.id === 'close-issue'
+            ? `Listo: cerraste #${action.target}.`
+            : action.id === 'rerun-checks'
+              ? `Listo: GitHub vuelve a correr los checks que fallaron en #${action.target}.`
+              : `Listo: comentaste en #${action.target}.`,
+        url,
+      );
       if (comments) {
         sentPending(pending, url);
         shown(reread(asked.item));
@@ -142,7 +237,9 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
         ? 'No llegó la respuesta del servidor. El comentario puede haberse publicado igual: mira la conversación del ítem antes de volver a intentar.'
         : `No se pudo: ${err.message}`;
       if (lost) void reread(asked.item);
-      shell.toast(`No se pudo ${action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} en #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
+      shell.toast(
+        `No se pudo ${action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} en #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
+      );
       reopen({ ...asked, retry: { text, app, error } });
     }
   };
@@ -151,17 +248,35 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
   const askRonin = async (body: { action: string; text?: string; app?: string }) => {
     const shown = clickTimer('pedir');
     const key = commandsKey(asked.item);
-    const pending: ItemCommand = { id: `pending-${Date.now()}`, repo: v.item.repo, number: action.target, kind: action.id, args: { ...(body.app ? { app: body.app } : {}), ...(body.text ? { text: body.text } : {}) }, requestedBy: me, status: 'queued', messages: [], runId: null, error: null, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null };
+    const pending: ItemCommand = {
+      id: `pending-${Date.now()}`,
+      repo: v.item.repo,
+      number: action.target,
+      kind: action.id,
+      args: { ...(body.app ? { app: body.app } : {}), ...(body.text ? { text: body.text } : {}) },
+      requestedBy: me,
+      status: 'queued',
+      messages: [],
+      runId: null,
+      error: null,
+      createdAt: new Date().toISOString(),
+      startedAt: null,
+      finishedAt: null,
+    };
     const without = (list: ItemCommand[] | undefined) => (list ?? []).filter((c) => c.id !== pending.id);
     queryClient.setQueryData<ItemCommand[]>(key, (list) => [pending, ...(list ?? [])]);
     close();
     try {
-      const done = (await ok(client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }))) as { command?: ItemCommand; existing?: boolean };
+      const done = (await ok(
+        client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }),
+      )) as { command?: ItemCommand; existing?: boolean };
       const command = done.command;
       queryClient.setQueryData<ItemCommand[]>(key, (list) => (command ? [command, ...without(list).filter((c) => c.id !== command.id)] : without(list)));
-      shell.toast(command && done.existing
-        ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: ronin está en eso.`
-        : `Listo: le pediste a ronin ${command ? commandName(command).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en el Historial.`);
+      shell.toast(
+        command && done.existing
+          ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: ronin está en eso.`
+          : `Listo: le pediste a ronin ${command ? commandName(command).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en el Historial.`,
+      );
       shown(loadRuns(asked.item));
     } catch (e) {
       queryClient.setQueryData<ItemCommand[]>(key, without);
@@ -169,7 +284,9 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
       const err = e as Error;
       const lost = err.name === 'TimeoutError' || err.name === 'AbortError' || err instanceof TypeError;
       if (lost) void loadRuns(asked.item);
-      const error = lost ? 'No llegó la respuesta del servidor. Puede haberse pedido igual: mira los pedidos del ítem antes de volver a intentar.' : `No se pudo: ${err.message}`;
+      const error = lost
+        ? 'No llegó la respuesta del servidor. Puede haberse pedido igual: mira los pedidos del ítem antes de volver a intentar.'
+        : `No se pudo: ${err.message}`;
       shell.toast(`No se pudo pedir: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
       reopen({ ...asked, retry: { text, app, error } });
     }
@@ -179,23 +296,109 @@ export function ActionDialog({ v, asked, close, reopen, busy }: { v: ItemView; a
   };
 
   return createPortal(
-    <div id="layer"><div className="scrim" onClick={(e) => {
-      if ((e.target as HTMLElement).classList.contains('scrim')) cancel();
-    }}><div className="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t" onKeyDown={(e) => {
-      // Anywhere in the dialog, as long as the button could be pressed.
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !disabled) {
-        e.preventDefault();
-        void send();
-      }
-    }}>
-      <h2 id="dlg-t">{action.label}</h2>
-      <p className="help">{action.help}</p>
-      {action.apps && <label className="field"><span>App</span><select id="dlg-app" value={app} onChange={(e) => setApp(e.target.value)}>{action.apps.map((a) => <option key={a} value={a}>{a}{a === action.app && action.appNote ? ` · ${action.appNote}` : ''}</option>)}</select></label>}
-      {action.text && <label className="field"><span>{action.text.label}</span><textarea id="dlg-text" ref={first} rows={4} maxLength={4000} placeholder={action.text.placeholder} value={text} onChange={(e) => setText(e.target.value)} /></label>}
-      <div className="prev"><div className="lbl" id="dlg-said">{said}</div><div className="md" id="dlg-prev" hidden={!preview || action.direct} dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }} /></div>
-      <p className="bad" id="dlg-err" hidden={!error}>{error ?? ''}</p>
-      <div className="foot-d"><span className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Enter</kbd> para {action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar' : action.direct ? 'pedir' : 'comentar'}</span><button className="btn-s" id="dlg-no" onClick={cancel}>Cancelar</button>
-        <button className={`btn-s ${action.id === 'close-issue' ? 'danger-solid' : 'primary'}`} id="dlg-yes" ref={action.text ? undefined : first} disabled={disabled} onClick={() => void send()}>{action.id === 'assign' ? 'Asignar a ronin' : action.id === 'close-issue' ? 'Cerrar el issue' : action.id === 'rerun-checks' ? 'Relanzar' : action.id === 'unblock' ? (action.direct ? 'Destrabar' : 'Comentar y destrabar') : action.direct ? 'Pedir' : 'Comentar'}</button></div></div></div></div>,
+    <div id="layer">
+      <div
+        className="scrim"
+        onClick={(e) => {
+          if ((e.target as HTMLElement).classList.contains('scrim')) cancel();
+        }}
+      >
+        <div
+          className="dlg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dlg-t"
+          onKeyDown={(e) => {
+            // Anywhere in the dialog, as long as the button could be pressed.
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !disabled) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+        >
+          <h2 id="dlg-t">{action.label}</h2>
+          <p className="help">{action.help}</p>
+          {action.apps && (
+            <label className="field">
+              <span>App</span>
+              <select id="dlg-app" value={app} onChange={(e) => setApp(e.target.value)}>
+                {action.apps.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                    {a === action.app && action.appNote ? ` · ${action.appNote}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {action.text && (
+            <label className="field">
+              <span>{action.text.label}</span>
+              <textarea
+                id="dlg-text"
+                ref={first}
+                rows={4}
+                maxLength={4000}
+                placeholder={action.text.placeholder}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </label>
+          )}
+          <div className="prev">
+            <div className="lbl" id="dlg-said">
+              {said}
+            </div>
+            <div className="md" id="dlg-prev" hidden={!preview || action.direct} dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }} />
+          </div>
+          <p className="bad" id="dlg-err" hidden={!error}>
+            {error ?? ''}
+          </p>
+          <div className="foot-d">
+            <span className="kbd-hint">
+              <kbd>Ctrl</kbd> <kbd>Enter</kbd> para{' '}
+              {action.id === 'assign'
+                ? 'asignar'
+                : action.id === 'close-issue'
+                  ? 'cerrar'
+                  : action.id === 'rerun-checks'
+                    ? 'relanzar'
+                    : action.direct
+                      ? 'pedir'
+                      : 'comentar'}
+            </span>
+            <button className="btn-s" id="dlg-no" onClick={cancel}>
+              Cancelar
+            </button>
+            <button
+              className={`btn-s ${action.id === 'close-issue' ? 'danger-solid' : 'primary'}`}
+              id="dlg-yes"
+              ref={action.text ? undefined : first}
+              disabled={disabled}
+              onClick={() => void send()}
+            >
+              {action.id === 'assign'
+                ? 'Asignar a ronin'
+                : action.id === 'close-issue'
+                  ? 'Cerrar el issue'
+                  : action.id === 'rerun-checks'
+                    ? 'Relanzar'
+                    : action.id === 'unblock'
+                      ? action.direct
+                        ? 'Destrabar'
+                        : 'Comentar y destrabar'
+                      : action.id === 'retry-writes'
+                        ? 'Reintentar'
+                        : action.id === 'discard-writes'
+                          ? 'Descartar'
+                          : action.direct
+                            ? 'Pedir'
+                            : 'Comentar'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
     document.body,
   );
 }
