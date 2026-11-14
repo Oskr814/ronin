@@ -63,11 +63,20 @@ export async function setClaudeAccountToken(account: string, token: string, by: 
   await onStore({
     db: async (db) => {
       const row = { token: sealed, updated_by: by, updated_at: updatedAt };
-      await db.insertInto('claude_account_tokens').values({ account, ...row }).onConflict((oc) => oc.column('account').doUpdateSet(row)).execute();
+      await db
+        .insertInto('claude_account_tokens')
+        .values({ account, ...row })
+        .onConflict((oc) => oc.column('account').doUpdateSet(row))
+        .execute();
     },
-    files: () => withJson<TokenFile, void>(tokensPath(), () => ({}), (file) => {
-      file[account] = { token: sealed, updatedBy: by, updatedAt };
-    }),
+    files: () =>
+      withJson<TokenFile, void>(
+        tokensPath(),
+        () => ({}),
+        (file) => {
+          file[account] = { token: sealed, updatedBy: by, updatedAt };
+        },
+      ),
   });
 }
 
@@ -76,8 +85,13 @@ export async function removeClaudeAccountToken(account: string): Promise<void> {
     db: async (db) => {
       await db.deleteFrom('claude_account_tokens').where('account', '=', account).execute();
     },
-    files: () => withJson<TokenFile, void>(tokensPath(), () => ({}), (file) => {
-      delete file[account];
-    }),
+    files: () =>
+      withJson<TokenFile, void>(
+        tokensPath(),
+        () => ({}),
+        (file) => {
+          delete file[account];
+        },
+      ),
   });
 }

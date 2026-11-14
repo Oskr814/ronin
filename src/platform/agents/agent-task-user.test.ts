@@ -46,7 +46,16 @@ vi.mock('../host/host.js', () => ({
 }));
 
 const lease = { name: 'agent-3', uid: 6503, gid: 11700, home: '/home/agent-3', id: 'l3', slot: 3, purpose: 'external-review #305' };
-const preview = { name: 'agent-9', uid: 6509, gid: 11700, home: '/home/agent-9', id: 'l9', slot: 9, purpose: 'preview PR #12', checkout: '/tmp/worktrees/preview-pr-12' };
+const preview = {
+  name: 'agent-9',
+  uid: 6509,
+  gid: 11700,
+  home: '/home/agent-9',
+  id: 'l9',
+  slot: 9,
+  purpose: 'preview PR #12',
+  checkout: '/tmp/worktrees/preview-pr-12',
+};
 const leaseAgentUser = vi.fn();
 const releaseAgentUser = vi.fn();
 const checkoutLease = vi.fn();
@@ -96,7 +105,7 @@ describe("runAgentTask — the run's user", () => {
     expect(releaseAgentUser.mock.calls).toEqual([[lease], [lease]]);
   });
 
-  it("goes as the user of the checkout it runs in, and leaves it to the checkout", async () => {
+  it('goes as the user of the checkout it runs in, and leaves it to the checkout', async () => {
     checkoutLease.mockResolvedValue(preview);
 
     await runAgentTask(task({ checkout: { kind: 'dir', dir: async () => preview.checkout }, sealed: { outputDir: '/tmp/out' } }));

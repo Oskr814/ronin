@@ -78,7 +78,12 @@ beforeEach(() => {
 
 describe('sliceTask — implementing with the skill (#257)', () => {
   it("builds slice 0 on the active repo's own worktreeBaseRef, and opens its PR there", async () => {
-    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/develop' });
+    activeRepo.mockReturnValue({
+      productRepo: 'contoso/contoso',
+      productRepoPath: '/tmp/repo',
+      worktreeBasePath: '/tmp/worktrees',
+      worktreeBaseRef: 'origin/develop',
+    });
     const task = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
 
     expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/develop' });
@@ -103,7 +108,12 @@ describe('sliceTask — implementing with the skill (#257)', () => {
   });
 
   it('lets fix-issue ask on its issue, closes it from the PR and asks for a status', async () => {
-    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees', worktreeBaseRef: 'origin/develop' });
+    activeRepo.mockReturnValue({
+      productRepo: 'contoso/contoso',
+      productRepoPath: '/tmp/repo',
+      worktreeBasePath: '/tmp/worktrees',
+      worktreeBaseRef: 'origin/develop',
+    });
     const task = await buildTask({ type: 'fix-issue', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Fix foo' });
 
     expect(task.actions).toMatchObject({
@@ -143,7 +153,12 @@ describe('sliceTask — fix-e2e (#257)', () => {
     const { checkout, actions, prompt } = await buildTask({ type: 'fix-e2e', issueNumber: 228, prNumber: 229 });
 
     expect(checkout).toEqual({ kind: 'pr-branch' });
-    expect(actions).toMatchObject({ prNumber: 229, headRef: 'ronin/228/slice-1', push: { mode: 'amend' }, allowed: ['git.push', 'services.up', 'services.run', 'result.report'] });
+    expect(actions).toMatchObject({
+      prNumber: 229,
+      headRef: 'ronin/228/slice-1',
+      push: { mode: 'amend' },
+      allowed: ['git.push', 'services.up', 'services.run', 'result.report'],
+    });
     expect(prompt).toContain('ronin:fix-ci');
     expect(prompt).not.toContain('git push');
   });
@@ -170,7 +185,7 @@ describe('sliceTask — plan (#257)', () => {
 describe('sliceTask — revise-spec (#241, #257)', () => {
   const mention = { id: 77, kind: 'review' as const, body: '@ronin-agent sumá al alcance separar los clientes', reactionsEyes: 0, authorLogin: 'persona' };
 
-  it("works on the spec branch as origin has it, with the mention fenced as data", async () => {
+  it('works on the spec branch as origin has it, with the mention fenced as data', async () => {
     const task = await buildTask({ type: 'revise-spec', issueNumber: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
     expect(task.branch).toBe('ronin/1026/spec');
     expect(task.checkout).toEqual({ kind: 'pr-branch' });
@@ -197,7 +212,13 @@ describe('sliceTask — revise-spec (#241, #257)', () => {
 
 describe('sliceTask — write-spec (#257)', () => {
   it('opens a PR assigned to ronin from its own branch, not a draft (approving it is the go), or asks on the issue', async () => {
-    const task = await buildTask({ type: 'write-spec', issueNumber: 900, appName: 'backoffice', trigger: [{ id: 5, kind: 'issue', body: '/spec backoffice', reactionsEyes: 0, authorLogin: 'persona' }], outDir: '/tmp/spec-out' });
+    const task = await buildTask({
+      type: 'write-spec',
+      issueNumber: 900,
+      appName: 'backoffice',
+      trigger: [{ id: 5, kind: 'issue', body: '/spec backoffice', reactionsEyes: 0, authorLogin: 'persona' }],
+      outDir: '/tmp/spec-out',
+    });
     expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/main' });
     expect(task.actions).toMatchObject({
       headRef: 'ronin/900/spec',

@@ -29,7 +29,10 @@ const PATTERNS: Array<[RegExp, string]> = [
   // Not a value that's an object or a list (a metric's "mintReadToken":
   // {"ms":…}, #370): it's no secret itself, whatever is inside is redacted
   // by its own key, and redacting its first character broke the line's JSON.
-  [/(["']?\b[\w-]*(?:token|api_?key|client_?secret|secret|password|passwd|pwd|cookie|session_?id|private_?key)["']?\s*[:=]\s*["']?)(?![{[])[^\s"',;&}]+/gi, `$1${REDACTED}`],
+  [
+    /(["']?\b[\w-]*(?:token|api_?key|client_?secret|secret|password|passwd|pwd|cookie|session_?id|private_?key)["']?\s*[:=]\s*["']?)(?![{[])[^\s"',;&}]+/gi,
+    `$1${REDACTED}`,
+  ],
 ];
 
 // Logs are read by people and, with the dashboard (#65), shown on a page:

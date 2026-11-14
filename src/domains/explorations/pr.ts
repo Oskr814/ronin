@@ -6,14 +6,7 @@ import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConvention } from '@platform/git/commit-style.js';
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { runClaudeHeadless } from '@platform/claude/claude-runner.js';
-import {
-  createIssue,
-  createPullRequest,
-  findOpenPrByHead,
-  listIssuesWithLabel,
-  listOpenPrsByHeadPrefix,
-  setPullRequestBody,
-} from '@platform/github/github.js';
+import { createIssue, createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
 import {
   EXPLORATION_DIR,
   findingFileName,
@@ -25,7 +18,6 @@ import {
   type FindingMeta,
 } from './memory.js';
 import { host } from '@platform/host/host.js';
-
 
 // The rolling exploration PR of docs/DESIGN.md §11.7: one open at a time per
 // repo, ready for review as soon as a run lands. Each run commits its memory
@@ -64,7 +56,10 @@ async function git(dir: string, args: string[]): Promise<string> {
 }
 
 async function remoteBranchExists(branch: string): Promise<boolean> {
-  return git(activeRepo().productRepoPath, ['ls-remote', '--exit-code', '--heads', 'origin', branch]).then(() => true, () => false);
+  return git(activeRepo().productRepoPath, ['ls-remote', '--exit-code', '--heads', 'origin', branch]).then(
+    () => true,
+    () => false,
+  );
 }
 
 // The batch the next run goes to: the open exploration PR's (the oldest, if
@@ -90,7 +85,12 @@ export async function ensureBatchWorktree(batch: string): Promise<string> {
   await git(repo, ['fetch', 'origin']);
   const remote = await remoteBranchExists(branch);
   const start = remote ? `origin/${branch}` : baseRef();
-  const live = (await host().fs.exists(dir)) && (await git(dir, ['rev-parse', '--is-inside-work-tree']).then((o) => o === 'true', () => false));
+  const live =
+    (await host().fs.exists(dir)) &&
+    (await git(dir, ['rev-parse', '--is-inside-work-tree']).then(
+      (o) => o === 'true',
+      () => false,
+    ));
   if (live) {
     await git(dir, ['checkout', '-B', branch, start]);
   } else {
@@ -224,7 +224,14 @@ export async function approveFindings(memoryDir: string, select: (f: FindingMeta
   for (const meta of memory.findings.filter((f) => f.estado === 'propuesto')) {
     if (!(await select(meta))) continue;
     const path = findingPath(memoryDir, meta);
-    await host().fs.writeFile(path, serializeFinding({ ...parseFinding(await host().fs.readFile(path, 'utf8')), estado: 'aprobado', ...(revisor ? { revisor, revisado: new Date().toISOString() } : {}) }));
+    await host().fs.writeFile(
+      path,
+      serializeFinding({
+        ...parseFinding(await host().fs.readFile(path, 'utf8')),
+        estado: 'aprobado',
+        ...(revisor ? { revisor, revisado: new Date().toISOString() } : {}),
+      }),
+    );
     changed.push(meta.id);
   }
   return changed;
@@ -236,7 +243,11 @@ export async function approveFindings(memoryDir: string, select: (f: FindingMeta
 // base branch. ronin's own merge already marked them before merging (see
 // domains/explorations/flow.ts's approveAndMerge); this covers a PR a human merged.
 export async function reconcileApproved(appName: string, memoryDir: string, checkoutDir: string): Promise<string[]> {
-  const onBase = (meta: FindingMeta) => git(checkoutDir, ['cat-file', '-e', `${baseRef()}:${relative(checkoutDir, findingPath(memoryDir, meta))}`]).then(() => true, () => false);
+  const onBase = (meta: FindingMeta) =>
+    git(checkoutDir, ['cat-file', '-e', `${baseRef()}:${relative(checkoutDir, findingPath(memoryDir, meta))}`]).then(
+      () => true,
+      () => false,
+    );
   const changed = await approveFindings(memoryDir, onBase);
   if (changed.length > 0) log.info(`exploración ${appName}: aprobadas por el merge del PR de exploración: ${changed.join(', ')}`);
   await openFindingIssues(appName, memoryDir, checkoutDir, baseBranchName(), (f) => changed.includes(f.id));
@@ -279,12 +290,17 @@ export function renderDigest(opts: { since: string; branch: string; repo: string
       for (const f of mine) {
         const file = `https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/findings/${findingFileName(f)}`;
         const state = f.estado === 'rechazado' ? `rechazada${f.motivo ? `: ${f.motivo}` : ''}` : f.issue ? `issue #${f.issue}` : f.estado;
-        lines.push(`| [${f.id}](${file}) | ${f.tipo} | \`${f.gravedad}\` | ${f.titulo.replace(/\|/g, '/')}${f.entorno ? ' _(entorno de dev)_' : ''} | \`${f.funcion}\` | ${state.replace(/\|/g, '/')} |`);
+        lines.push(
+          `| [${f.id}](${file}) | ${f.tipo} | \`${f.gravedad}\` | ${f.titulo.replace(/\|/g, '/')}${f.entorno ? ' _(entorno de dev)_' : ''} | \`${f.funcion}\` | ${state.replace(/\|/g, '/')} |`,
+        );
       }
       lines.push('');
     }
     if (runs.length > 0) {
-      lines.push(`Corridas: ${runs.map((r) => `[${r}](https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/runs/${r}.md)`).join(', ')}`, '');
+      lines.push(
+        `Corridas: ${runs.map((r) => `[${r}](https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/runs/${r}.md)`).join(', ')}`,
+        '',
+      );
     }
   }
   return lines.join('\n');
@@ -316,8 +332,13 @@ async function addedByBranch(dir: string, appName: string): Promise<{ findingIds
 }
 
 export async function appsWithMemory(checkoutDir: string): Promise<string[]> {
-  const entries = await host().fs.readdir(join(checkoutDir, EXPLORATION_DIR), { withFileTypes: true }).catch(() => []);
-  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  const entries = await host()
+    .fs.readdir(join(checkoutDir, EXPLORATION_DIR), { withFileTypes: true })
+    .catch(() => []);
+  return entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
 }
 
 export async function renderDigestFor(batch: string, batchDir: string): Promise<string> {
