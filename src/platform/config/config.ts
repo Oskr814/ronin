@@ -206,7 +206,14 @@ export const config = {
     tailnetPort: Number(process.env.SERVER_TAILNET_PORT ?? 3940),
     // Where people open it, e.g. https://media.<tailnet>.ts.net:8443 — the
     // OAuth callback is built from it.
-    url: (process.env.DASHBOARD_URL ?? '').replace(/\/+$/, ''),
+    // In personal mode, the machine itself (#503), by a name of its own:
+    // browsers send ronin.localhost to the machine, and keep its cookies
+    // apart from the ones of localhost, where the dev's own servers run.
+    url: (process.env.DASHBOARD_URL || (personal ? `http://ronin.localhost:${Number(process.env.SERVER_TAILNET_PORT ?? 3940)}` : '')).replace(/\/+$/, ''),
+    // Where it listens: 127.0.0.1, what `tailscale serve` or, in personal
+    // mode, the machine's browser reaches. In a container whose port the
+    // host publishes on its own 127.0.0.1, 0.0.0.0.
+    listenHost: process.env.DASHBOARD_LISTEN_HOST || '127.0.0.1',
     githubClientId: process.env.DASHBOARD_GITHUB_CLIENT_ID ?? '',
     githubClientSecret: process.env.DASHBOARD_GITHUB_CLIENT_SECRET ?? '',
     // Also seals the Claude tokens and the person tokens. In personal mode,
@@ -214,7 +221,8 @@ export const config = {
     sessionSecret: process.env.DASHBOARD_SESSION_SECRET || personal?.sessionSecret || '',
     // Who sees every repo (#106), comma-separated GitHub logins. Unset, no
     // one: being let in (DASHBOARD_ALLOWED_USERS) never makes an admin.
-    admins: logins(process.env.DASHBOARD_ADMINS),
+    // In personal mode, the dev is.
+    admins: [...new Set([...logins(process.env.DASHBOARD_ADMINS), ...(personal ? [personal.login.toLowerCase()] : [])])] as string[],
     // Optional: only these logins get in at all (admins always do). Empty,
     // anyone who can triage a repo of repos.json on GitHub gets in, and sees
     // just those repos (domains/access/access.ts).

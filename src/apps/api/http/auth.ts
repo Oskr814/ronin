@@ -67,8 +67,11 @@ const PREVIOUS_SESSION_VERSION = 'v2';
 // A session as the dashboard sees it, with the id that names it on the server.
 export type AuthSession = Session & { sid: string };
 
-// What's missing for the dashboard to run; empty means it can.
-export function missingAuthConfig(config: AuthConfig): string[] {
+// What's missing for the dashboard to run; empty means it can. In personal
+// mode (#503) there's no OAuth App: only the secret, which personal.ts makes.
+export function missingAuthConfig(config: AuthConfig, opts: { personal?: boolean } = {}): string[] {
+  if (opts.personal) return config.sessionSecret.length < 32 ? ['DASHBOARD_SESSION_SECRET (32+ caracteres)'] : [];
+
   const missing: string[] = [];
   if (!config.url) missing.push('DASHBOARD_URL');
   if (!config.githubClientId) missing.push('DASHBOARD_GITHUB_CLIENT_ID');
@@ -76,7 +79,6 @@ export function missingAuthConfig(config: AuthConfig): string[] {
   if (config.sessionSecret.length < 32) missing.push('DASHBOARD_SESSION_SECRET (32+ caracteres)');
   return missing;
 }
-
 
 function sessionKey(secret: string): Buffer {
   return Buffer.from(hkdfSync('sha256', secret, '', 'ronin-dashboard-session', 32));
@@ -158,14 +160,22 @@ export interface GithubOAuth {
 
 export const githubOAuth: GithubOAuth = {
   async exchangeCode(code, config) {
-    const response = await timedGithub(() => fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: config.githubClientId, client_secret: config.githubClientSecret, code, redirect_uri: callbackUrl(config) }),
-    }));
+    const response = await timedGithub(() =>
+      fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: config.githubClientId, client_secret: config.githubClientSecret, code, redirect_uri: callbackUrl(config) }),
+      }),
+    );
     const body = (await response.json()) as { access_token?: string; scope?: string; error?: string };
     if (!body.access_token) throw new Error(`GitHub no devolvió un token: ${body.error ?? response.status}`);
-    return { token: body.access_token, scopes: (body.scope ?? '').split(',').map((s) => s.trim()).filter(Boolean) };
+    return {
+      token: body.access_token,
+      scopes: (body.scope ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
   },
   async userLogin(token) {
     const response = await githubFetch('/user', { token });
@@ -176,7 +186,11 @@ export const githubOAuth: GithubOAuth = {
   },
   async revokeToken(token, config) {
     const basic = Buffer.from(`${config.githubClientId}:${config.githubClientSecret}`).toString('base64');
-    const response = await githubFetch(`/applications/${config.githubClientId}/token`, { method: 'DELETE', authorization: `Basic ${basic}`, body: { access_token: token } });
+    const response = await githubFetch(`/applications/${config.githubClientId}/token`, {
+      method: 'DELETE',
+      authorization: `Basic ${basic}`,
+      body: { access_token: token },
+    });
     // 404: GitHub no longer knows it (revoked from the account settings).
     if (!response.ok && response.status !== 404) throw new Error(`GitHub respondió ${response.status} al revocar el token`);
   },
@@ -201,12 +215,30 @@ const NO_LEDGER: TokenLedger = { issued: async () => {}, revoked: async () => {}
 // lists alone.
 export type CanEnter = (login: string, token: string) => Promise<boolean>;
 
-export async function handleAuth(req: IncomingMessage, res: ServerResponse, path: string, config: AuthConfig, github: GithubOAuth = githubOAuth, canEnter: CanEnter = async (login) => config.admins.includes(login), ledger: TokenLedger = NO_LEDGER, sessions: SessionStore = sessionStore): Promise<boolean> {
+export async function handleAuth(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  config: AuthConfig,
+  github: GithubOAuth = githubOAuth,
+  canEnter: CanEnter = async (login) => config.admins.includes(login),
+  ledger: TokenLedger = NO_LEDGER,
+  sessions: SessionStore = sessionStore,
+): Promise<boolean> {
   if (path === '/api/auth/login' && req.method === 'GET') {
     const state = randomBytes(16).toString('base64url');
-    const params = new URLSearchParams({ client_id: config.githubClientId, redirect_uri: callbackUrl(config), scope: OAUTH_SCOPE, state, allow_signup: 'false' });
+    const params = new URLSearchParams({
+      client_id: config.githubClientId,
+      redirect_uri: callbackUrl(config),
+      scope: OAUTH_SCOPE,
+      state,
+      allow_signup: 'false',
+    });
     const next = safeNext(new URL(req.url ?? '/', 'http://localhost').searchParams.get('next'));
-    redirect(res, `https://github.com/login/oauth/authorize?${params}`, [cookie(STATE_COOKIE, state, STATE_MAX_AGE_S, '/api/auth'), cookie(NEXT_COOKIE, next, STATE_MAX_AGE_S, '/api/auth')]);
+    redirect(res, `https://github.com/login/oauth/authorize?${params}`, [
+      cookie(STATE_COOKIE, state, STATE_MAX_AGE_S, '/api/auth'),
+      cookie(NEXT_COOKIE, next, STATE_MAX_AGE_S, '/api/auth'),
+    ]);
     return true;
   }
 
@@ -246,7 +278,9 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
     if (!enters) {
       authLog(`login rechazado para ${login}: no es admin ni puede ver ningún repo`);
       await drop();
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`${login} no tiene acceso a este tablero: hace falta poder gestionar issues (triage) en alguno de sus repos de GitHub.`);
+      res
+        .writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] })
+        .end(`${login} no tiene acceso a este tablero: hace falta poder gestionar issues (triage) en alguno de sus repos de GitHub.`);
       return true;
     }
     // The person can uncheck the scope on GitHub's page; without it the
@@ -254,7 +288,9 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
     if (!granted.scopes.includes(OAUTH_SCOPE)) {
       log.info(`tablero: ${login} no dio el permiso ${OAUTH_SCOPE}`);
       await drop();
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Volvé a entrar y aceptalo.`);
+      res
+        .writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] })
+        .end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Volvé a entrar y aceptalo.`);
       return true;
     }
     // The new session on the server, and none of theirs from before: a
@@ -281,10 +317,18 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
     void (async () => {
       await ledger.issued(login, granted.token).catch((error) => log.error(`tablero: no se pudo guardar el token de ${login}`, error));
       if (!old) return;
-      await github.revokeToken(old, config).then(() => ledger.revoked(old)).catch((error) => log.error(`tablero: no se pudo revocar el token anterior de ${login}`, error));
+      await github
+        .revokeToken(old, config)
+        .then(() => ledger.revoked(old))
+        .catch((error) => log.error(`tablero: no se pudo revocar el token anterior de ${login}`, error));
     })();
     const clearLegacy = cookies[LEGACY_SESSION_COOKIE] !== undefined ? [cookie(LEGACY_SESSION_COOKIE, '', 0)] : [];
-    redirect(res, safeNext(cookies[NEXT_COOKIE]), [clearState, clearNext, ...clearLegacy, cookie(SESSION_COOKIE, sealSession({ login, token: granted.token, sid }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60)]);
+    redirect(res, safeNext(cookies[NEXT_COOKIE]), [
+      clearState,
+      clearNext,
+      ...clearLegacy,
+      cookie(SESSION_COOKIE, sealSession({ login, token: granted.token, sid }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60),
+    ]);
     return true;
   }
 
@@ -298,9 +342,11 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, path
     const opened = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     const sid = opened ? openSession(opened, config.sessionSecret)?.sid : undefined;
     if (typeof sid === 'string' && sid) await sessions.remove(sid).catch((error) => log.error('tablero: no se pudo borrar la sesión al salir', error));
-    if (session && (await ledger.needed(session.login, session.token).catch(() => false))) authLog(`${session.login} salió; su token queda para una decisión de despliegue pendiente`);
+    if (session && (await ledger.needed(session.login, session.token).catch(() => false)))
+      authLog(`${session.login} salió; su token queda para una decisión de despliegue pendiente`);
     else if (session) {
-      await github.revokeToken(session.token, config)
+      await github
+        .revokeToken(session.token, config)
         .then(async () => {
           await ledger.revoked(session.token);
           authLog(`${session.login} salió`);

@@ -10,9 +10,11 @@
 // whole API, behind a GitHub login (tailnet.ts). The second one only starts
 // once the dashboard is configured.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { resolve } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { missingAuthConfig } from './http/auth.js';
+import { issueLoginLink } from './http/local-login.js';
 import { createPortalHandler } from './http/portal.js';
 import { missingPortalConfig } from '@domains/portal/http.js';
 import { createPublicHandler } from './http/public.js';
@@ -94,17 +96,27 @@ if (personal) {
   });
 }
 
-const missing = missingAuthConfig(config.dashboard);
+const missing = missingAuthConfig(config.dashboard, { personal });
 if (missing.length > 0) {
   log.info(`tablero desactivado: falta ${missing.join(', ')} en .env`);
 } else {
   // The team's admins and who gets in (#174) on top of .env's, before the first request.
   await loadTeam();
-  // 127.0.0.1 only: what reaches it is `tailscale serve`, never the LAN.
-  serve(timedRequests('tablero', createTailnetHandler(config.dashboard))).listen(config.dashboard.tailnetPort, '127.0.0.1', () => {
-    log.info(
-      `tablero escuchando en 127.0.0.1:${config.dashboard.tailnetPort}, publicado en la tailnet como ${config.dashboard.url} (administradores: ${config.dashboard.admins.join(', ') || 'ninguno'})`,
-    );
+  // In personal mode (#503), the dev with their token, by a link of one use (local-login.ts).
+  const local = personal ? { login: config.githubLogin, token: config.githubToken, dataDir: resolve(process.env.RONIN_DATA_DIR || '.') } : undefined;
+  // 127.0.0.1: what reaches it is `tailscale serve`, or the machine's browser, never the LAN.
+  const { listenHost, tailnetPort } = config.dashboard;
+  serve(timedRequests('tablero', createTailnetHandler(config.dashboard, { personal: local }))).listen(tailnetPort, listenHost, () => {
+    if (!local) {
+      log.info(
+        `tablero escuchando en ${listenHost}:${tailnetPort}, publicado en la tailnet como ${config.dashboard.url} (administradores: ${config.dashboard.admins.join(', ') || 'ninguno'})`,
+      );
+      return;
+    }
+
+    issueLoginLink(config.dashboard, local)
+      .then((link) => log.info(`tablero en ${config.dashboard.url}. Para entrar, abrí (vale 10 minutos y una sola vez): ${link}`))
+      .catch((error) => log.error('tablero: no se pudo hacer el enlace para entrar', error));
   });
   // Read before anyone asks (see warmDashboard).
   warmDashboard().catch((error) => log.error('tablero: no se pudo leer GitHub al arrancar', error));

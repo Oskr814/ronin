@@ -13,6 +13,7 @@ import { handleDashboard } from './dashboard.js';
 import { handleGithubWebhook } from '../webhooks/github.js';
 import { GITHUB_WEBHOOK_PATHS } from './public.js';
 import { serveStatic, WEB_ROOT } from './static.js';
+import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAuth } from './local-login.js';
 
 // What the tailnet listener serves (#65): the whole API under /api and the
 // web app (src/apps/dashboard/public/) everywhere else. Only the tailnet reaches it — it
@@ -22,7 +23,8 @@ import { serveStatic, WEB_ROOT } from './static.js';
 // Inline style attributes are allowed (the app sets widths and colors with
 // them); scripts only from the app's own files.
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
 };
@@ -34,13 +36,24 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 // The repos a session sees (access/access.ts), from repos.json.
 type AccessOf = (session: Session) => Promise<Access>;
 
-export function createTailnetHandler(auth: AuthConfig, options: { github?: GithubOAuth; webRoot?: string; access?: AccessOf; ledger?: TokenLedger; sessions?: SessionStore } = {}): Handler {
+export interface TailnetOptions {
+  github?: GithubOAuth;
+  webRoot?: string;
+  access?: AccessOf;
+  ledger?: TokenLedger;
+  sessions?: SessionStore;
+  // Personal mode (#503): only this machine, and a link instead of the OAuth App (local-login.ts).
+  personal?: PersonalAuth;
+}
+
+export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions = {}): Handler {
   const root = options.webRoot ?? WEB_ROOT;
   // The sessions on the server (sessions.ts), each read at most every few
   // seconds: a page makes several requests at once.
   const sessions = cachedSessions(options.sessions ?? sessionStore);
   // The tokens handed out, in the database (tokens.ts).
-  const ledger = options.ledger ?? dbLedger(auth, options.github ?? githubOAuth);
+  const ledger = options.ledger ?? (options.personal ? undefined : dbLedger(auth, options.github ?? githubOAuth));
+  const personal = options.personal;
   // A dead token fails every request the page makes until they log in: logged once an hour.
   const rejectedAt = new Map<string, number>();
   // The team in Ajustes (#174, access/team.ts) on top of GitHub's answer: its admins, hidden repos and permissions.
@@ -55,6 +68,11 @@ export function createTailnetHandler(auth: AuthConfig, options: { github?: Githu
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     const method = req.method ?? 'GET';
 
+    if (personal && !localHostAllowed(req, auth)) {
+      res.writeHead(403).end();
+      return;
+    }
+
     // GitHub's deliveries work here too: the same handler, its own signature.
     if (method === 'POST' && GITHUB_WEBHOOK_PATHS.includes(path)) {
       await handleGithubWebhook(req, res);
@@ -63,15 +81,20 @@ export function createTailnetHandler(auth: AuthConfig, options: { github?: Githu
 
     // A change asked from another site never goes through, whatever its cookies.
     const origin = req.headers.origin;
-    if (method !== 'GET' && method !== 'HEAD' && origin !== undefined && origin !== auth.url) {
+    const foreign = personal ? !localOriginAllowed(req) : origin !== undefined && origin !== auth.url;
+    if (method !== 'GET' && method !== 'HEAD' && foreign) {
       res.writeHead(403).end();
       return;
     }
 
     if (path.startsWith('/api/')) {
-      if (await handleAuth(req, res, path, auth, options.github, canEnter, ledger, sessions)) return;
+      const authed = personal
+        ? await handleLocalAuth(req, res, path, auth, personal, sessions)
+        : await handleAuth(req, res, path, auth, options.github, canEnter, ledger, sessions);
+      if (authed) return;
       const session = await readSession(req, auth, sessions);
-      const unauthorized = (error: string) => res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
+      const unauthorized = (error: string) =>
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
       if (!session) {
         unauthorized('sin sesión');
         return;

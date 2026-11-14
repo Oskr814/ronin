@@ -28,6 +28,7 @@
     "server:setup": "bash scripts/setup-server-service.sh",
     "server:remove": "bash scripts/setup-server-service.sh --remove",
     "ronin:init": "tsx src/apps/cli/init.ts",
+    "ronin:open": "tsx --env-file=.env src/apps/cli/open.ts",
     "docker:init": "bash scripts/init.sh",
     "backup": "bash scripts/backup.sh",
     "restore": "bash scripts/restore.sh",

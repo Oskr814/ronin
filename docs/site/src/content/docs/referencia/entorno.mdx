@@ -34,8 +34,9 @@ Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin
 - Los dos quedan en `personal.json`, en `RONIN_DATA_DIR`, que solo lee el usuario de ronin y nunca guarda el token. El usuario se vuelve a leer solo cuando cambia el token.
 - **Sin webhooks ni portal:** no hay listener público, así que `WEBHOOK_SECRET` no hace falta.
 - **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
+- **El tablero**, sin OAuth App: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
 
-El modo personal todavía se está construyendo ([#503](https://github.com/Oskr814/ronin/issues/503)): faltan entrar al tablero sin OAuth App, delegar desde ronin y enterarse de los cambios sin webhooks.
+El modo personal todavía se está construyendo ([#503](https://github.com/Oskr814/ronin/issues/503)): faltan delegar desde ronin y enterarse de los cambios sin webhooks.
 
 ## Los agentes
 
@@ -78,7 +79,8 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `SLOW_REQUEST_MS` | `500` | Desde cuántos ms un request de la API queda en el log como lento. |
 | `DASHBOARD_GITHUB_CLIENT_ID`, `DASHBOARD_GITHUB_CLIENT_SECRET` | — | La OAuth App del tablero. |
 | `DASHBOARD_SESSION_SECRET` | — | Firma las sesiones. Cambiarlo las cierra todas. |
-| `DASHBOARD_URL` | — | Dónde se abre el tablero. |
+| `DASHBOARD_URL` | — | Dónde se abre el tablero. En modo personal, `http://ronin.localhost:<SERVER_TAILNET_PORT>`. |
+| `DASHBOARD_LISTEN_HOST` | `127.0.0.1` | Dónde escucha el tablero. En un contenedor cuyo puerto el host publica en su propio `127.0.0.1`, `0.0.0.0`. |
 | `DASHBOARD_ADMINS` | — | Los administradores de respaldo. |
 | `DASHBOARD_ALLOWED_USERS` | — | Si tiene logins, solo ellos entran, hasta que se elija la Entrada en Ajustes. |
 | `DASHBOARD_SESSION_DAYS` | `7` | Cuánto dura una sesión. |
