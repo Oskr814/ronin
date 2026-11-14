@@ -26,6 +26,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
 
   beforeEach(async () => {
     for (const table of [
+      'outbox',
       'events',
       'blocks',
       'external_refs',
@@ -253,6 +254,61 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
         expect.objectContaining({ reason: 'quota_exhausted', due: true }),
         expect.objectContaining({ reason: 'quota_exhausted', back: true }),
       ]);
+    });
+  });
+
+  describe('with the labels as the reflection of the model (reflect)', () => {
+    const reflections = async () =>
+      (await db.selectFrom('outbox').select(['operation', 'payload', 'connection_id', 'entity_type', 'entity_id', 'state']).orderBy('id').execute()).map(
+        (r) => ({ ...r, payload: r.payload as { ref: { id: string }; reflection: unknown } }),
+      );
+    let reflecting: DoubleWrite;
+
+    beforeEach(() => {
+      reflecting = new DoubleWrite({ db, repo: REPO, source: 'tick', reflect: true });
+    });
+
+    it('queues the reflection of each move to the outbox, once, and nothing for a write that changes neither', async () => {
+      await reflecting.state(12, 'ready');
+      await reflecting.state(12, 'in-progress');
+      await reflecting.attempts(12, 1);
+      await reflecting.state(12, 'in-progress');
+
+      const queued = await reflections();
+      expect(queued.map((r) => r.payload.reflection)).toEqual([
+        { state: 'ready', blocked: false },
+        { state: 'in_progress', blocked: false },
+      ]);
+      expect(queued[0]).toMatchObject({
+        operation: 'issues.reflectState',
+        connection_id: conn,
+        entity_type: 'work',
+        entity_id: work,
+        state: 'pending',
+        payload: { ref: { connectionId: conn, kind: 'work', id: `${REPO}#12` } },
+      });
+    });
+
+    it("shows ronin:blocked and takes it off when a person resolves it, but not the quota's block", async () => {
+      await reflecting.state(12, 'in-progress');
+
+      await reflecting.blocked(12);
+      await reflecting.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: '2026-11-14T18:00:00.000Z' }));
+      await reflecting.unblock(12, null);
+
+      expect((await reflections()).map((r) => r.payload.reflection)).toEqual([
+        { state: 'in_progress', blocked: false },
+        { state: 'in_progress', blocked: true },
+        { state: 'in_progress', blocked: false },
+      ]);
+    });
+
+    it('says whether it wrote: a work the model does not have is not written', async () => {
+      const written = await reflecting.state(12, 'ready');
+
+      const missing = await reflecting.state(99, 'ready');
+
+      expect([written, missing]).toEqual([true, false]);
     });
   });
 

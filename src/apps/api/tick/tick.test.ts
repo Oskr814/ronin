@@ -227,8 +227,10 @@ vi.mock('@domains/commands/spike.js', () => ({
 
 // The planner deciding (#501, decide: true): what it decides comes from the test.
 const planWork = vi.fn();
-// The double write (#501): only what the quota leaves in the model is looked at.
+// The double write (#501): what the quota leaves in the model, and the
+// model's writes when the labels are its reflection (model.reflect, model.written).
 const quotaWaits = vi.hoisted(() => [] as unknown[][]);
+const model = vi.hoisted(() => ({ reflect: false, written: true, writes: [] as string[] }));
 vi.mock('@domains/model/double-write.js', () => ({
   doubleWrite: () =>
     new Proxy(
@@ -237,9 +239,13 @@ vi.mock('@domains/model/double-write.js', () => ({
         get: (_, name) =>
           name === 'then'
             ? undefined
-            : async (...args: unknown[]) => {
-                if (name === 'quotaWait') quotaWaits.push(args);
-              },
+            : name === 'reflects'
+              ? model.reflect
+              : async (...args: unknown[]) => {
+                  if (name === 'quotaWait') quotaWaits.push(args);
+                  model.writes.push([String(name), ...args].join(' '));
+                  return model.written;
+                },
       },
     ),
 }));
@@ -300,6 +306,7 @@ beforeEach(() => {
   gate.github = null;
   gate.posted = [];
   quotaWaits.length = 0;
+  Object.assign(model, { reflect: false, written: true, writes: [] });
   recordSlicePr.mockResolvedValue(undefined);
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
@@ -1052,6 +1059,33 @@ describe('processIssue — slices merged by a human', () => {
     expect(setIssueState.mock.invocationCallOrder[0]).toBeLessThan(closeIssueCompleted.mock.invocationCallOrder[0]);
   });
 
+  it('with reflect, writes done in the model and leaves the labels and the close to its reflection', async () => {
+    getSlices.mockResolvedValue([{ index: 0, title: 'Slice 1', checked: false, prNumber: 229 }]);
+    getPullRequestStatus.mockResolvedValue(merged);
+    nextUnstartedSlice.mockResolvedValue(null);
+    hasRemainingSlices.mockResolvedValue(false);
+    model.reflect = true;
+
+    await processIssue(issue(), []);
+
+    expect(model.writes).toContain('state 228 done');
+    expect(setIssueState).not.toHaveBeenCalled();
+    expect(closeIssueCompleted).not.toHaveBeenCalled();
+  });
+
+  it('with reflect, puts the label and closes the issue itself when the model could not write it', async () => {
+    getSlices.mockResolvedValue([{ index: 0, title: 'Slice 1', checked: false, prNumber: 229 }]);
+    getPullRequestStatus.mockResolvedValue(merged);
+    nextUnstartedSlice.mockResolvedValue(null);
+    hasRemainingSlices.mockResolvedValue(false);
+    Object.assign(model, { reflect: true, written: false });
+
+    await processIssue(issue(), []);
+
+    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
+    expect(closeIssueCompleted).toHaveBeenCalledWith(228);
+  });
+
   it('hands the next slice its new base in the same tick', async () => {
     getSlices.mockResolvedValue([
       { index: 0, title: 'Slice 1', checked: false, prNumber: 229 },
@@ -1782,6 +1816,19 @@ describe('without Claude quota', () => {
     expect(runAgentTask).not.toHaveBeenCalled();
     expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
   });
+
+  it("with reflect, a block is the model's: ronin:blocked goes out as its reflection", async () => {
+    getSlices.mockResolvedValue([]);
+    nextUnstartedSlice.mockResolvedValue(null);
+    model.reflect = true;
+
+    await processIssue(issue({ labels: ['ronin:issue-fix'] }), []);
+
+    expect(notifyBlocker).toHaveBeenCalled();
+    expect(model.writes).toEqual(expect.arrayContaining(['blocked 228']));
+    expect(model.writes).not.toContain('state 228 blocked');
+    expect(setIssueState).not.toHaveBeenCalled();
+  });
 });
 
 describe('specPathsOf', () => {
@@ -1863,6 +1910,18 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(findUnprocessedMentions).toHaveBeenCalledWith(230);
     expect(findUnprocessedMentions.mock.invocationCallOrder[0]).toBeLessThan(planWork.mock.invocationCallOrder[0]);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
+  });
+
+  it('blocks a fix-issue that asks for more, the notice first so the block has its reason', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
+    getSlices.mockResolvedValue([{ index: 0, title: 'Fix — el total', checked: false, prNumber: null }]);
+    runAgentTask.mockResolvedValue('Pregunté en el issue.\nRONIN_STATUS: needs-info');
+
+    await planIssue(issue({ labels: ['ronin:issue-fix'] }), []);
+
+    expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ronin necesita información para seguir con este issue' }));
+    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
+    expect(notifyBlocker.mock.invocationCallOrder[0]).toBeLessThan(setIssueState.mock.invocationCallOrder[0]);
   });
 
   it("blocks in the tick's words, after counting the attempt that went over", async () => {
