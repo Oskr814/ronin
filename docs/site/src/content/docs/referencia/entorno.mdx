@@ -15,14 +15,27 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria.** |
-| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin. **Obligatoria.** |
-| `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria.** |
+| `RONIN_MODE` | `team` | Cómo corre ronin: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). |
+| `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
+| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** |
+| `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Sin ellas, los agentes leen con `RONIN_GITHUB_TOKEN`. |
 | `REPOS_CONFIG_PATH` | `./repos.json` | Dónde está [`repos.json`](/ronin/referencia/repos-json/). |
 | `WORKTREE_BASE_PATH` | junto a cada repo | Dónde viven los worktrees. Con más de un repo, dejalo vacío. |
 | `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repo no trae la suya en `repos.json`. |
 | `LOCAL_STATE_PATH` | `.ronin-state.json` | El estado local del runner. |
+
+### En modo personal
+
+Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor:
+
+- **El usuario** sale del token (`GET /user`), y `RUNNER_ID` es ese mismo si no se pone.
+- **El secreto de sesión** (`DASHBOARD_SESSION_SECRET`), que también sella los tokens de Claude, se genera una vez.
+- Los dos quedan en `personal.json`, en `RONIN_DATA_DIR`, que solo lee el usuario de ronin y nunca guarda el token. El usuario se vuelve a leer solo cuando cambia el token.
+- **Sin webhooks ni portal:** no hay listener público, así que `WEBHOOK_SECRET` no hace falta.
+- **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
+
+El modo personal todavía se está construyendo ([#503](https://github.com/Oskr814/ronin/issues/503)): faltan entrar al tablero sin OAuth App, delegar desde ronin y enterarse de los cambios sin webhooks.
 
 ## Los agentes
 
@@ -42,7 +55,7 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una app password. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una app password. Opcionales en modo personal. |
 | `NOTIFY_TO` | — | Respaldo: a quién va lo que nadie eligió recibir en Ajustes. |
 | `E2E_RETRY_LIMIT` | `2` | Veces que se repite una misma falla de CI antes de bloquear. |
 | `E2E_ATTEMPT_HARD_LIMIT` | `5` | Tope de intentos aunque cada falla sea distinta. |
@@ -57,7 +70,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `WEBHOOK_SECRET` | — | El secreto de los webhooks de GitHub. Sin él, no hay servidor. |
+| `WEBHOOK_SECRET` | — | El secreto de los webhooks de GitHub. Sin él, no hay servidor, salvo en modo personal, que no recibe webhooks. |
 | `SERVER_PORT` | `3939` | El listener público, el de los webhooks y el portal. |
 | `WEBHOOK_DEBOUNCE_MS` | `1000` | Cuánto esperar para juntar una ráfaga de eventos sobre el mismo issue o PR: un comentario, un comando, una aprobación. |
 | `WEBHOOK_BURST_DEBOUNCE_MS` | `15000` | Lo mismo para los eventos que llegan en ráfaga (`check_suite`, `workflow_run`). Si llega un comentario sobre el mismo PR, se lanza con la espera corta. |

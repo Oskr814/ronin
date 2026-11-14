@@ -391,7 +391,7 @@ Los adaptadores de GitHub (código e issues) corren la batería contra el simula
 - **El trabajo se delega desde ronin.**
 - **Linear refleja el estado** moviendo el suyo, con un mapeo configurable.
 - **Un trabajo cerrado en la integración de issues con su PR abierto** se descarta y se avisa; ronin nunca cierra un PR por su cuenta.
-- **Postgres en todos lados.** El modo sin servidor usa PGlite o Postgres en Docker; se elige en S3.
+- **Postgres en todos lados.** El modo sin servidor usa Postgres en Docker (decidido en S3, [#503](https://github.com/Oskr814/ronin/issues/503)): PGlite es una conexión dentro de un proceso, y en ronin el tick, los handlers y los workers son procesos aparte; juntarlos sobre esa conexión entrelaza sus transacciones, y los locks de la cola y del outbox dejan de proteger. PGlite puede volver con la app nativa (#500), si corre en un solo proceso.
 - **El primer conjunto:** Linear (issues) + GitHub (código) + Claude (agente).
 
 Del 27 oct, revisando el diseño con JIRA en mente:
@@ -410,7 +410,6 @@ Del 27 oct, revisando el diseño con JIRA en mente:
 
 ## 12. Lo que queda para después
 
-- **PGlite o Postgres en Docker** para el modo sin servidor: S3, con #503.
 - **El orden de la implementación.** La propuesta: el modelo y la importación (§8, paso 1) sin integraciones nuevas; las falsas y los tests de contrato; GitHub y Claude detrás de su contrato (GitHub con doble escritura; Claude con lo que hoy hace el runner: `claude -p`, el plugin y las cuotas de #508); Linear con OAuth; después la GitHub App y el fin de las órdenes por comentario; JIRA enseguida, como prueba del contrato (§10).
 - **La instalación local en un workspace del servidor:** cómo se enlaza (la persona entra con su usuario y la autoriza), cómo toma sus tareas sin abrir puertos (sale ella hacia el servidor, como el polling de §7), qué recibe para trabajar (el repo, la tarea y acciones por `ronin-act`, nunca las credenciales del workspace) y cuánto espera una tarea con la máquina apagada antes de volverse un bloqueo. Para que una corrida no se corte, la instalación local puede tener un ajuste opcional, «No suspender mientras corre algo», que pide al sistema no suspender por inactividad solo mientras haya una corrida en curso (`caffeinate -i` en macOS, `systemd-inhibit --what=idle:sleep` en Linux, `SetThreadExecutionState` en Windows). No evita la suspensión que pide la persona, como cerrar la tapa. Se diseña con el modo personal (#503).
 - **Delegar desde el tracker.** Las órdenes salen de ronin (§11), pero en un equipo que vive en JIRA salir del tracker para delegar es fricción. Un campo estructurado (asignar a la app, un label, un estado) no es texto libre, así que podría entrar como *propuesta* que el núcleo acepta según la configuración del proyecto, sin abrir la puerta a órdenes por comentario. Falta decidir si se hace y con qué campo.

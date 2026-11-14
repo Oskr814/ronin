@@ -3,6 +3,7 @@ import { assertTimezone } from './timezone.js';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
 import { readSettings } from './settings-store.js';
+import { personalIdentity, roninMode } from './personal.js';
 
 const logins = (value: string | undefined) =>
   (value ?? '')
@@ -16,7 +17,18 @@ function requireEnv(name: string): string {
   return value;
 }
 
+// Personal mode (#503) derives what the server asks for: the login from the
+// dev's token, the session secret made once (personal.ts).
+const mode = roninMode();
+const personal =
+  mode === 'personal' ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.') }) : null;
+
+// Required on a server; in personal mode, empty when unset.
+const serverEnv = (name: string): string => (personal ? (process.env[name] ?? '') : requireEnv(name));
+
 export const config = {
+  // team or personal (personal.ts).
+  mode,
   // Fine-grained PAT de la cuenta de GitHub dedicada `ronin`, invitada como
   // colaboradora en cada repo de repos.json — reemplaza al GitHub App (ver
   // docs/superpowers/specs/2026-08-19-multi-repo-pat-auth-design.md). Token
@@ -24,8 +36,9 @@ export const config = {
   // nada que refrescar ni cachear.
   githubToken: requireEnv('RONIN_GITHUB_TOKEN'),
   // Username real de esa cuenta (sin sufijo "[bot]", no es un App). Usado
-  // para detectar @menciones dirigidas al agente (mentions.ts).
-  githubLogin: requireEnv('RONIN_GITHUB_LOGIN'),
+  // para detectar @menciones dirigidas al agente (mentions.ts). In personal
+  // mode the token is the dev's, and so is the login.
+  githubLogin: personal?.login ?? requireEnv('RONIN_GITHUB_LOGIN'),
   // ronin's GitHub App, only for the agents' read-only token (#257,
   // github/read-token.ts): its id and the path of its private key. Both
   // empty means no App, and agents read with githubToken.
@@ -86,13 +99,14 @@ export const config = {
   // Where a spec PR brings its .md files in the product repo (#219), fixed:
   // write-spec writes under specs/, and a spec PR is read from here.
   specDir: 'docs/ronin',
-  // Required, not optional: per docs/BLOCKING.md, every blocker always
-  // includes an email — a missing value here used to fail lazily, mid
+  // Required on a server, not optional: per docs/BLOCKING.md, every blocker
+  // always includes an email — a missing value here used to fail lazily, mid
   // incident, inside notifier.ts's transport()/notifyBlocker instead of at
-  // startup where a human would actually notice it.
-  gmailUser: requireEnv('GMAIL_USER'),
-  gmailAppPassword: requireEnv('GMAIL_APP_PASSWORD'),
-  notifyTo: requireEnv('NOTIFY_TO'),
+  // startup where a human would actually notice it. In personal mode the dev
+  // sees blockers in the dashboard; without these, no email goes out.
+  gmailUser: serverEnv('GMAIL_USER'),
+  gmailAppPassword: serverEnv('GMAIL_APP_PASSWORD'),
+  notifyTo: serverEnv('NOTIFY_TO'),
   e2eRetryLimit: Number(process.env.E2E_RETRY_LIMIT ?? 2),
   // fix-e2e runs on failures that keep changing (progress, per
   // failure-signature.ts) still stop here — see docs/BLOCKING.md.
@@ -161,7 +175,8 @@ export const config = {
   // A person's GitHub username, e.g. "oskr814" — not a machine hostname.
   // Same RUNNER_ID across every repo in repos.json (confirmed requirement:
   // one operator, not one runner per repo) — see docs/DESIGN.md §1 and §9.
-  runnerId: requireEnv('RUNNER_ID'),
+  // In personal mode, the dev's login unless set.
+  runnerId: process.env.RUNNER_ID || personal?.login || requireEnv('RUNNER_ID'),
   // Base path for the per-machine claim/checks-pending cache — namespaced
   // per active repo by local-state.ts, never read directly as a file path
   // here anymore.
@@ -194,7 +209,9 @@ export const config = {
     url: (process.env.DASHBOARD_URL ?? '').replace(/\/+$/, ''),
     githubClientId: process.env.DASHBOARD_GITHUB_CLIENT_ID ?? '',
     githubClientSecret: process.env.DASHBOARD_GITHUB_CLIENT_SECRET ?? '',
-    sessionSecret: process.env.DASHBOARD_SESSION_SECRET ?? '',
+    // Also seals the Claude tokens and the person tokens. In personal mode,
+    // the one made once in the data directory unless set.
+    sessionSecret: process.env.DASHBOARD_SESSION_SECRET || personal?.sessionSecret || '',
     // Who sees every repo (#106), comma-separated GitHub logins. Unset, no
     // one: being let in (DASHBOARD_ALLOWED_USERS) never makes an admin.
     admins: logins(process.env.DASHBOARD_ADMINS),
