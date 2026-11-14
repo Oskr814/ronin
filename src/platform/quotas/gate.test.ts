@@ -10,11 +10,12 @@ vi.mock('../logger.js', () => ({ log: { info, error: vi.fn(), metric: vi.fn() } 
 
 const { withActiveRepo } = await import('../agents/repo-context.js');
 const { recordUsageLimitHit, recordRateLimit } = await import('../claude/claude-usage.js');
-const { ClaudeUsageLimitError } = await import('../claude/claude-runner.js');
+const { AgentQuotaError } = await import('../agents/errors.js');
 const { config } = await import('../config/config.js');
 const { recordQuota } = await import('./quotas.js');
 const { githubApiQuotaKey } = await import('../integrations/github/quota.js');
-const { claudeResourceOf, githubWait, postQuotaWait, quotaWait, requireClaudeQuota, resumeText } = await import('./gate.js');
+const { repoAgentResource } = await import('../agents/repo-agent.js');
+const { githubWait, postQuotaWait, quotaWait, requireClaudeQuota, resumeText } = await import('./gate.js');
 
 // The quota gate (#508), on the files.
 beforeEach(() => {
@@ -38,7 +39,7 @@ describe('the gate of a Claude account', () => {
 
     expect(never).toBeNull();
     expect(measured).toBeNull();
-    await expect(inRepo(async () => claudeResourceOf())).resolves.toBe('claude:acme');
+    await expect(inRepo(async () => repoAgentResource())).resolves.toBe('claude:acme');
   });
 
   it('closes with the gated error, until when and which window, and says so once', async () => {
@@ -47,11 +48,11 @@ describe('the gate of a Claude account', () => {
     const first = await inRepo(() => quotaWait(now));
     const second = await inRepo(() => quotaWait(now));
 
-    expect(first).toBeInstanceOf(ClaudeUsageLimitError);
+    expect(first).toBeInstanceOf(AgentQuotaError);
     expect(first).toMatchObject({ gated: true, resetAt: '2026-10-16T05:00:00.000Z', window: 'five_hour' });
     expect(second).toMatchObject({ gated: true });
     expect(info.mock.calls.filter(([line]) => String(line).includes('no tiene cuota hasta'))).toHaveLength(1);
-    await expect(inRepo(() => requireClaudeQuota(now))).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    await expect(inRepo(() => requireClaudeQuota(now))).rejects.toBeInstanceOf(AgentQuotaError);
   });
 
   it('opens again on its own once the reset passes', async () => {
@@ -85,7 +86,7 @@ describe('the GitHub API', () => {
 
 describe('postQuotaWait', () => {
   it('puts a pending status that says until when, once per head and reset', async () => {
-    const error = new ClaudeUsageLimitError('x', { resetAt: '2026-10-16T05:00:00.000Z', gated: true });
+    const error = new AgentQuotaError('x', { resetAt: '2026-10-16T05:00:00.000Z', gated: true });
 
     await inRepo(() => postQuotaWait(7, error, { sha: 'abc' }, now));
     await inRepo(() => postQuotaWait(7, error, { sha: 'abc' }, now));

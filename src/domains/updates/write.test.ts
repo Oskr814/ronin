@@ -19,12 +19,12 @@ vi.mock('../deploys/deploy.js', () => ({ recordFoundReleases: (...args: unknown[
 
 const gate = vi.hoisted(() => ({ wait: null as unknown }));
 vi.mock('@platform/quotas/gate.js', async () => {
-  const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
-  return { quotaWait: async () => gate.wait, isQuotaWait: (e: unknown) => e instanceof ClaudeUsageLimitError, logQuotaWait: () => {} };
+  const { AgentQuotaError } = await import('@platform/agents/errors.js');
+  return { quotaWait: async () => gate.wait, isQuotaWait: (e: unknown) => e instanceof AgentQuotaError, logQuotaWait: () => {} };
 });
 
 const { parseUpdate, updatesToWrite, writeUpdate } = await import('./write.js');
-const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+const { AgentQuotaError } = await import('@platform/agents/errors.js');
 const { getUpdate, saveUpdate, updateMediaDir } = await import('./store.js');
 const { addDeploy } = await import('../deploys/store.js');
 import type { DeployRecord } from '../deploys/store.js';
@@ -160,13 +160,13 @@ describe('a release’s entry in Novedades (#462)', () => {
 describe('a release’s entry without Claude quota', () => {
   it('is not claimed while the quota is out', async () => {
     await addDeploy(record());
-    gate.wait = new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+    gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
 
     expect(await inRepo(() => updatesToWrite())).toEqual([]);
   });
 
   it('cut by the limit, gives the try back and tells no one', async () => {
-    runAgentTask.mockRejectedValue(new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
+    runAgentTask.mockRejectedValue(new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
     await addDeploy(record());
 
     await inRepo(() => writeUpdate(record()));

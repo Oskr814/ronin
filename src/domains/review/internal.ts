@@ -44,7 +44,7 @@ async function previousReviewed(prNumber: number): Promise<string | undefined> {
 // Without quota it doesn't start, and cut by the quota it isn't a failure
 // (#508): the commit stays unreviewed, its status says until when, it runs
 // once the quota is back, and auto-merge waits for it. Either way it throws
-// the ClaudeUsageLimitError.
+// the AgentQuotaError.
 export async function runInternalReview(issueNumber: number, pr: PullRequestStatus): Promise<void> {
   const head = pr.headRefOid;
   const waiting = await quotaWait();

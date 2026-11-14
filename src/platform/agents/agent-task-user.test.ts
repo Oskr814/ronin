@@ -24,11 +24,11 @@ vi.mock('../git/worktree.js', () => ({
   removeExternalReviewWorktree: vi.fn(async () => {}),
 }));
 
-const runClaudeHeadless = vi.fn();
-vi.mock('../claude/claude-runner.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../claude/claude-runner.js')>()),
-  runClaudeHeadless: (...args: unknown[]) => runClaudeHeadless(...args),
-}));
+const runAgent = vi.fn();
+vi.mock('./repo-agent.js', async (importOriginal) => {
+  const { agentOf } = await import('./testing.js');
+  return { ...(await importOriginal<typeof import('./repo-agent.js')>()), repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)) };
+});
 vi.mock('../github/read-token.js', () => ({ mintReadToken: async () => null }));
 
 const exec = vi.fn();
@@ -46,7 +46,16 @@ vi.mock('../host/host.js', () => ({
 }));
 
 const lease = { name: 'agent-3', uid: 6503, gid: 11700, home: '/home/agent-3', id: 'l3', slot: 3, purpose: 'external-review #305' };
-const preview = { name: 'agent-9', uid: 6509, gid: 11700, home: '/home/agent-9', id: 'l9', slot: 9, purpose: 'preview PR #12', checkout: '/tmp/worktrees/preview-pr-12' };
+const preview = {
+  name: 'agent-9',
+  uid: 6509,
+  gid: 11700,
+  home: '/home/agent-9',
+  id: 'l9',
+  slot: 9,
+  purpose: 'preview PR #12',
+  checkout: '/tmp/worktrees/preview-pr-12',
+};
 const leaseAgentUser = vi.fn();
 const releaseAgentUser = vi.fn();
 const checkoutLease = vi.fn();
@@ -73,7 +82,7 @@ beforeEach(() => {
   ensureAgentPrClone.mockResolvedValue('/tmp/worktrees/agent-external-pr-305');
   removeAgentPrClone.mockResolvedValue(undefined);
   exec.mockResolvedValue({ stdout: '', stderr: '' });
-  runClaudeHeadless.mockResolvedValue('ok');
+  runAgent.mockResolvedValue('ok');
 });
 
 describe("runAgentTask — the run's user", () => {
@@ -81,13 +90,13 @@ describe("runAgentTask — the run's user", () => {
     await runAgentTask(review);
 
     expect(ensureAgentPrClone).toHaveBeenCalledWith(305, 'abc123', lease, undefined);
-    expect(runClaudeHeadless.mock.calls[0][3]).toMatchObject({ runAs: lease, sealedEnv: { HOME: '/home/agent-3' } });
+    expect(runAgent.mock.calls[0][1]).toMatchObject({ runAs: lease, env: { HOME: '/home/agent-3' } });
     expect(releaseAgentUser).toHaveBeenCalledWith(lease);
     expect(releaseAgentUser.mock.invocationCallOrder[0]).toBeGreaterThan(removeAgentPrClone.mock.invocationCallOrder[0]);
   });
 
   it('releases it when the run fails, and when its clone does', async () => {
-    runClaudeHeadless.mockRejectedValueOnce(new Error('boom'));
+    runAgent.mockRejectedValueOnce(new Error('boom'));
     await expect(runAgentTask(review)).rejects.toThrow('boom');
     ensureAgentPrClone.mockRejectedValueOnce(new Error('sin red'));
 
@@ -96,15 +105,15 @@ describe("runAgentTask — the run's user", () => {
     expect(releaseAgentUser.mock.calls).toEqual([[lease], [lease]]);
   });
 
-  it("goes as the user of the checkout it runs in, and leaves it to the checkout", async () => {
+  it('goes as the user of the checkout it runs in, and leaves it to the checkout', async () => {
     checkoutLease.mockResolvedValue(preview);
 
     await runAgentTask(task({ checkout: { kind: 'dir', dir: async () => preview.checkout }, sealed: { outputDir: '/tmp/out' } }));
 
     expect(checkoutLease).toHaveBeenCalledWith(preview.checkout);
     expect(leaseAgentUser).not.toHaveBeenCalled();
-    expect(runClaudeHeadless.mock.calls[0][0]).toBe(preview.checkout);
-    expect(runClaudeHeadless.mock.calls[0][3].runAs).toBe(preview);
+    expect(runAgent.mock.calls[0][1].path).toBe(preview.checkout);
+    expect(runAgent.mock.calls[0][1].runAs).toBe(preview);
     expect(releaseAgentUser).toHaveBeenCalledWith(null);
   });
 
@@ -116,7 +125,7 @@ describe("runAgentTask — the run's user", () => {
     await runAgentTask(task({ checkout: { kind: 'dir', dir: '/tmp/novedades' } }));
 
     expect(ensureExternalReviewWorktree).toHaveBeenCalledWith(305, 'abc123');
-    expect(runClaudeHeadless.mock.calls.every(([, , , opts]) => opts.runAs === undefined)).toBe(true);
+    expect(runAgent.mock.calls.every(([, workspace]) => workspace.runAs === undefined)).toBe(true);
     expect(leaseAgentUser).toHaveBeenCalledTimes(1);
     expect(checkoutLease).not.toHaveBeenCalled();
   });

@@ -204,9 +204,9 @@ describe('readMeeting', () => {
 
   // #508: without quota it isn't a failure: back to wait for the tick.
   it('goes back to wait, not failed, when the Claude quota is out', async () => {
-    const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+    const { AgentQuotaError } = await import('@platform/agents/errors.js');
     const m = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) });
-    runAgentTask.mockRejectedValueOnce(new ClaudeUsageLimitError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true }));
+    runAgentTask.mockRejectedValueOnce(new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true }));
 
     await read(m.number);
 

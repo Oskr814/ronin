@@ -21,7 +21,7 @@ import { config, agentModelFor, agentEffortFor } from '@platform/config/config.j
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { reviewTask } from '@domains/review/index.js';
-import { claudeHeadlessArgs } from '@platform/claude/claude-runner.js';
+import { claudeArgs } from '@platform/integrations/claude/process.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -87,7 +87,15 @@ await withActiveRepo(repo, async () => {
   await writeFile(
     commentsFile,
     JSON.stringify(
-      before.map((c) => ({ id: c.id, author: c.user?.login, created_at: c.created_at, path: c.path, line: c.line ?? c.original_line, in_reply_to_id: c.in_reply_to_id, body: c.body })),
+      before.map((c) => ({
+        id: c.id,
+        author: c.user?.login,
+        created_at: c.created_at,
+        path: c.path,
+        line: c.line ?? c.original_line,
+        in_reply_to_id: c.in_reply_to_id,
+        body: c.body,
+      })),
       null,
       2,
     ),
@@ -128,11 +136,15 @@ await withActiveRepo(repo, async () => {
   if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
 
   const result = await new Promise<string>((resolve, reject) => {
-    const child = spawn(config.claudeCommand, claudeHeadlessArgs(replayPrompt, { model: agentModelFor('fix-comments-external'), effort: agentEffortFor('fix-comments-external') }), {
-      cwd: clone,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      config.claudeCommand,
+      claudeArgs(replayPrompt, { model: agentModelFor('fix-comments-external'), effort: agentEffortFor('fix-comments-external') }),
+      {
+        cwd: clone,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     let final = '';
     let buffer = '';
     const log: string[] = [];

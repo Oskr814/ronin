@@ -230,10 +230,10 @@ describe('portal prototype', () => {
 describe('portal prototype without Claude quota', () => {
   it('stays where it was, tells the person when it resumes once, and goes to nobody', async () => {
     const { withActiveRepo } = await import('@platform/agents/repo-context.js');
-    const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+    const { AgentQuotaError } = await import('@platform/agents/errors.js');
     const { quotaReply } = await import('./quota.js');
     const n = await minorRequest();
-    const error = new ClaudeUsageLimitError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
+    const error = new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
     makePrototype.mockRejectedValue(error);
     const inRepo = () => withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/nope' }, () => prototypeRequest(n));
 

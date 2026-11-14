@@ -5,8 +5,8 @@ import { config } from '../config/config.js';
 import { host } from '../host/host.js';
 import type { AgentUser } from '../agents/agent-user.js';
 
-// The Claude config of a run as an agent's user (claude-runner.ts): a
-// directory of its own, empty, made by root for the run and handed to its
+// The Claude config of a run as an agent's user
+// (integrations/claude/process.ts): a directory of its own, empty, made by root for the run and handed to its
 // user (700), with the account's token in the environment instead of the
 // account's files. Nothing a run writes there (settings, hooks, CLAUDE.md,
 // its sessions) reaches another run: it's deleted when the run ends.

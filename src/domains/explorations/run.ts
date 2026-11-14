@@ -1,6 +1,6 @@
 import { dirname, extname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { ClaudeUsageLimitError } from '@platform/claude/claude-runner.js';
+import { AgentQuotaError } from '@platform/agents/errors.js';
 import { explorationTask, type ExistingFindingSummary } from './prompts.js';
 import { appDown, appUp, checkoutAgent, checkoutGit } from '../product-app/index.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -40,7 +40,6 @@ import {
 } from './plan.js';
 import { capCandidates, parseFunctionResult, parseVerdicts, renderFindingBody, type Candidate, type FindingImage, type TriedTask } from './output.js';
 import { host } from '@platform/host/host.js';
-
 
 // One exploration run end to end — docs/DESIGN.md §11.3–11.6: refresh the
 // inventory, plan, bring the app up, explore each planned function in its
@@ -110,7 +109,9 @@ interface PendingCandidate extends Candidate {
 const deferredFile = (appName: string) => join(explorationOutDir(), `pending-${appName}.json`);
 
 async function loadDeferred(appName: string): Promise<PendingCandidate[]> {
-  const raw = await host().fs.readFile(deferredFile(appName), 'utf8').catch(() => '');
+  const raw = await host()
+    .fs.readFile(deferredFile(appName), 'utf8')
+    .catch(() => '');
   if (!raw) return [];
   try {
     const list = JSON.parse(raw) as unknown;
@@ -134,14 +135,18 @@ export function mcpServer(app: AppDefinition, viewport: 'desktop' | 'mobile', st
     // Playwright's own Chromium (installed with `npx playwright install
     // chromium`); the server's default is the Google Chrome channel, which
     // a runner host usually doesn't have.
-    '--browser', 'chromium',
+    '--browser',
+    'chromium',
     '--headless',
     '--isolated',
-    '--storage-state', storageState,
+    '--storage-state',
+    storageState,
     ...(vp.isMobile ? ['--device', 'iPhone 13', '--viewport-size', `${vp.width}x${vp.height}`] : ['--viewport-size', `${vp.width}x${vp.height}`]),
-    '--output-dir', outputDir,
+    '--output-dir',
+    outputDir,
     // The explorer's browsers only reach the app and its own services.
-    '--allowed-origins', origins.join(';'),
+    '--allowed-origins',
+    origins.join(';'),
   ]);
 }
 
@@ -174,7 +179,14 @@ export async function loginIn(outDir: string, storageState: string, role: string
 }
 
 function summarizeExisting(memory: ExplorationMemory): ExistingFindingSummary[] {
-  return memory.findings.map((f) => ({ id: f.id, funcion: f.funcion, titulo: f.titulo, estado: f.estado, huella: f.huella, ...(f.motivo ? { motivo: f.motivo } : {}) }));
+  return memory.findings.map((f) => ({
+    id: f.id,
+    funcion: f.funcion,
+    titulo: f.titulo,
+    estado: f.estado,
+    huella: f.huella,
+    ...(f.motivo ? { motivo: f.motivo } : {}),
+  }));
 }
 
 function runFileName(dir: string, runId: string): string {
@@ -236,63 +248,82 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
   const as: AgentUser | null = plan.functions.length > 0 ? await checkoutAgent(codeDir) : null;
   // A focus no function fits: nothing to bring the app up for.
   const session = plan.functions.length > 0 ? await appUp(codeDir, appName, as ? { as } : {}) : null;
-  if (session) try {
-    const authStates = await loginAllUsers(session);
-    const origins = originsOf(session.baseUrl, session.ctx.ports, session.ctx.port);
-    for (const planned of plan.functions) {
-      if (limited || (opts.shouldContinue && !(await opts.shouldContinue()))) {
-        outcomes.push({ planned, status: 'omitida', tareas: [] });
-        continue;
-      }
-      const fn = inventory.funciones.find((f) => f.id === planned.functionId)!;
-      const fnOut = join(outRoot, fn.id);
-      await host().fs.mkdir(join(fnOut, 'despues'), { recursive: true });
-      await host().fs.mkdir(join(fnOut, 'patches'), { recursive: true });
-      const mcpConfigPath = join(fnOut, 'mcp.json');
-      const login = await loginIn(fnOut, authStates[planned.role], planned.role);
-      await host().fs.writeFile(mcpConfigPath, JSON.stringify({
-        mcpServers: {
-          desktop: mcpServer(app, 'desktop', login, join(fnOut, 'desktop'), origins),
-          mobile: mcpServer(app, 'mobile', login, join(fnOut, 'mobile'), origins),
-        },
-      }, null, 2));
-      const outputPath = join(fnOut, 'result.json');
-      try {
-        await runAgentTask(explorationTask({
-          type: 'explore-function',
-          appName,
-          appPath: app.path,
-          checkoutDir: codeDir,
-          outDir: fnOut,
-          outputPath,
+  if (session)
+    try {
+      const authStates = await loginAllUsers(session);
+      const origins = originsOf(session.baseUrl, session.ctx.ports, session.ctx.port);
+      for (const planned of plan.functions) {
+        if (limited || (opts.shouldContinue && !(await opts.shouldContinue()))) {
+          outcomes.push({ planned, status: 'omitida', tareas: [] });
+          continue;
+        }
+        const fn = inventory.funciones.find((f) => f.id === planned.functionId)!;
+        const fnOut = join(outRoot, fn.id);
+        await host().fs.mkdir(join(fnOut, 'despues'), { recursive: true });
+        await host().fs.mkdir(join(fnOut, 'patches'), { recursive: true });
+        const mcpConfigPath = join(fnOut, 'mcp.json');
+        const login = await loginIn(fnOut, authStates[planned.role], planned.role);
+        await host().fs.writeFile(
           mcpConfigPath,
-          baseUrl: session.baseUrl,
-          homePath: app.homePath ?? '/',
-          fn: { id: fn.id, nombre: fn.nombre, rutas: fn.rutas, ...(fn.notas ? { notas: fn.notas } : {}) },
-          charter: planned.charter,
-          ...(focus?.text?.trim() && planned.encargo ? { focus: { request: focus.text.trim(), encargo: planned.encargo } } : {}),
-          role: planned.role,
-          roleNotes: app.users.find((u) => u.role === planned.role)?.notes,
-          seed,
-          knowledge: memory.knowledge,
-          existing,
-          maxIdeas: config.exploreIdeasPerRun,
-        }));
-        const { result, dropped } = parseFunctionResult(await host().fs.readFile(outputPath, 'utf8'), fn.id, fnOut);
-        for (const d of dropped) discarded.push({ titulo: d, funcion: fn.id, motivo: 'no cumple el contrato' });
-        pending.push(...result.candidatos.map((c) => ({ ...c, functionId: fn.id, functionName: fn.nombre, planned, seed, ...(focus?.issue ? { origen: focus.issue } : {}) })));
-        outcomes.push({ planned, status: 'explorada', tareas: result.tareas });
-      } catch (error) {
-        limited = error instanceof ClaudeUsageLimitError;
-        log.error(`exploración ${appName}: ${fn.id} falló${limited ? ', sin cuota de Claude: no arranco más funciones' : ''}`, error);
-        outcomes.push({ planned, status: 'fallo', tareas: [], error: limited ? NO_QUOTA : (error as Error).message.slice(0, 300) });
-      } finally {
-        await ensureCleanCheckout(codeDir, app.path).catch((error) => log.error('exploración: no se pudo limpiar el checkout', error));
+          JSON.stringify(
+            {
+              mcpServers: {
+                desktop: mcpServer(app, 'desktop', login, join(fnOut, 'desktop'), origins),
+                mobile: mcpServer(app, 'mobile', login, join(fnOut, 'mobile'), origins),
+              },
+            },
+            null,
+            2,
+          ),
+        );
+        const outputPath = join(fnOut, 'result.json');
+        try {
+          await runAgentTask(
+            explorationTask({
+              type: 'explore-function',
+              appName,
+              appPath: app.path,
+              checkoutDir: codeDir,
+              outDir: fnOut,
+              outputPath,
+              mcpConfigPath,
+              baseUrl: session.baseUrl,
+              homePath: app.homePath ?? '/',
+              fn: { id: fn.id, nombre: fn.nombre, rutas: fn.rutas, ...(fn.notas ? { notas: fn.notas } : {}) },
+              charter: planned.charter,
+              ...(focus?.text?.trim() && planned.encargo ? { focus: { request: focus.text.trim(), encargo: planned.encargo } } : {}),
+              role: planned.role,
+              roleNotes: app.users.find((u) => u.role === planned.role)?.notes,
+              seed,
+              knowledge: memory.knowledge,
+              existing,
+              maxIdeas: config.exploreIdeasPerRun,
+            }),
+          );
+          const { result, dropped } = parseFunctionResult(await host().fs.readFile(outputPath, 'utf8'), fn.id, fnOut);
+          for (const d of dropped) discarded.push({ titulo: d, funcion: fn.id, motivo: 'no cumple el contrato' });
+          pending.push(
+            ...result.candidatos.map((c) => ({
+              ...c,
+              functionId: fn.id,
+              functionName: fn.nombre,
+              planned,
+              seed,
+              ...(focus?.issue ? { origen: focus.issue } : {}),
+            })),
+          );
+          outcomes.push({ planned, status: 'explorada', tareas: result.tareas });
+        } catch (error) {
+          limited = error instanceof AgentQuotaError;
+          log.error(`exploración ${appName}: ${fn.id} falló${limited ? ', sin cuota de Claude: no arranco más funciones' : ''}`, error);
+          outcomes.push({ planned, status: 'fallo', tareas: [], error: limited ? NO_QUOTA : (error as Error).message.slice(0, 300) });
+        } finally {
+          await ensureCleanCheckout(codeDir, app.path).catch((error) => log.error('exploración: no se pudo limpiar el checkout', error));
+        }
       }
+    } finally {
+      await appDown(codeDir);
     }
-  } finally {
-    await appDown(codeDir);
-  }
 
   // Repeats of what the memory already has (rejected included), and of each
   // other within this run, never reach the evaluator.
@@ -315,19 +346,44 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
     // In a directory of its own: the evaluator writes only there (sealed).
     const verdictsPath = join(outRoot, 'evaluate', 'verdicts.json');
     await host().fs.mkdir(dirname(verdictsPath), { recursive: true });
-    await host().fs.writeFile(candidatesPath, JSON.stringify(fresh.map(({ planned, ...c }, index) => ({ index, funcion: c.functionId, nombreFuncion: c.functionName, charter: planned.charter, rol: planned.role, ...c })), null, 2));
+    await host().fs.writeFile(
+      candidatesPath,
+      JSON.stringify(
+        fresh.map(({ planned, ...c }, index) => ({
+          index,
+          funcion: c.functionId,
+          nombreFuncion: c.functionName,
+          charter: planned.charter,
+          rol: planned.role,
+          ...c,
+        })),
+        null,
+        2,
+      ),
+    );
     try {
-      await runAgentTask(explorationTask({ type: 'explore-evaluate', appName, checkoutDir: codeDir, candidatesPath, outputPath: verdictsPath, knowledge: memory.knowledge, existing }));
+      await runAgentTask(
+        explorationTask({
+          type: 'explore-evaluate',
+          appName,
+          checkoutDir: codeDir,
+          candidatesPath,
+          outputPath: verdictsPath,
+          knowledge: memory.knowledge,
+          existing,
+        }),
+      );
       const verdicts = parseVerdicts(await host().fs.readFile(verdictsPath, 'utf8'), fresh.length);
       for (const v of verdicts) {
         const c = fresh[v.index];
-        if (v.veredicto === 'mantener') kept.push({ ...c, ...(v.gravedad && c.tipo === 'hallazgo' ? { gravedad: v.gravedad } : {}), ...(v.entorno ? { entorno: true } : {}) });
+        if (v.veredicto === 'mantener')
+          kept.push({ ...c, ...(v.gravedad && c.tipo === 'hallazgo' ? { gravedad: v.gravedad } : {}), ...(v.entorno ? { entorno: true } : {}) });
         else discarded.push({ titulo: c.titulo, funcion: c.functionId, motivo: `evaluador: ${v.motivo}` });
       }
     } catch (error) {
       // Without the evaluator nothing is published: it is the gate. For
       // lack of quota, what it didn't see waits for the next run.
-      if (error instanceof ClaudeUsageLimitError) {
+      if (error instanceof AgentQuotaError) {
         log.error(`exploración ${appName}: el evaluador se quedó sin cuota de Claude, los candidatos esperan a la próxima corrida`, error);
         deferred = fresh;
       } else {
@@ -358,7 +414,11 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
   const findings: Finding[] = [];
   for (const [i, c] of kept.entries()) {
     const id = ids[i];
-    const patch = c.parche ? await host().fs.readFile(c.parche, 'utf8').catch(() => undefined) : undefined;
+    const patch = c.parche
+      ? await host()
+          .fs.readFile(c.parche, 'utf8')
+          .catch(() => undefined)
+      : undefined;
     const finding: Finding = {
       id,
       tipo: c.tipo,
@@ -394,7 +454,13 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
 
   const runFile = runFileName(memoryDir, runId);
   const summary: RunSummary = {
-    runId, seed, plan, outcomes, findings, discarded, runFile,
+    runId,
+    seed,
+    plan,
+    outcomes,
+    findings,
+    discarded,
+    runFile,
     deferred: deferred.map((c) => ({ titulo: c.titulo, funcion: c.functionId })),
     inventory: { added: refreshed.added, retired: refreshed.retired, refreshed: refreshed.refreshed },
     ...(focus ? { focus } : {}),
@@ -428,19 +494,21 @@ async function planFocus(opts: {
   // A directory of its own: the agent writes only there (sealed, #257).
   const outputPath = join(opts.outRoot, 'focus', 'focus.json');
   await host().fs.mkdir(dirname(outputPath), { recursive: true });
-  await runAgentTask(explorationTask({
-    type: 'explore-focus',
-    appName: opts.appName,
-    appPath: opts.app.path,
-    checkoutDir: opts.codeDir,
-    outputPath,
-    request: opts.focus.text!.trim(),
-    functions: picked.map((f) => ({ id: f.id, nombre: f.nombre, rutas: f.rutas, roles: f.roles })),
-    allowNew,
-    roles: opts.roles,
-    max,
-    knowledge: opts.memory.knowledge,
-  }));
+  await runAgentTask(
+    explorationTask({
+      type: 'explore-focus',
+      appName: opts.appName,
+      appPath: opts.app.path,
+      checkoutDir: opts.codeDir,
+      outputPath,
+      request: opts.focus.text!.trim(),
+      functions: picked.map((f) => ({ id: f.id, nombre: f.nombre, rutas: f.rutas, roles: f.roles })),
+      allowNew,
+      roles: opts.roles,
+      max,
+      knowledge: opts.memory.knowledge,
+    }),
+  );
   let raw: string;
   try {
     raw = await host().fs.readFile(outputPath, 'utf8');
@@ -449,7 +517,7 @@ async function planFocus(opts: {
   }
   const parsed = parseFocusPlan(raw, { inventory: opts.inventory, pool: picked.map((f) => f.id), allowNew, roles: opts.roles, max, seed: opts.seed });
   for (const d of parsed.dropped) log.info(`exploración ${opts.appName}: el foco nombró algo que no se explora (${d})`);
-  return { ...parsed, motivo: parsed.plan.functions.length === 0 ? parsed.motivo ?? 'ninguna función de la app encaja con el pedido' : undefined };
+  return { ...parsed, motivo: parsed.plan.functions.length === 0 ? (parsed.motivo ?? 'ninguna función de la app encaja con el pedido') : undefined };
 }
 
 // At most this many "before" screenshots per finding reach the team.
@@ -487,10 +555,13 @@ async function publishImages(opts: {
       let src = c.despues.imagen;
       if (/\.html?$/i.test(src)) {
         const png = join(opts.outRoot, `${id}-despues.png`);
-        src = await renderHtmlToPng(src, png, opts.app.viewports[c.viewport]).then(() => png, (error) => {
-          log.error(`exploración: no se pudo renderizar el después de ${id}`, error);
-          return '';
-        });
+        src = await renderHtmlToPng(src, png, opts.app.viewports[c.viewport]).then(
+          () => png,
+          (error) => {
+            log.error(`exploración: no se pudo renderizar el después de ${id}`, error);
+            return '';
+          },
+        );
       }
       if (src) {
         const path = `${prefix}/despues${extname(src).toLowerCase()}`;
@@ -536,7 +607,10 @@ export function renderRunFile(appName: string, s: RunSummary, inventory: Invento
     '',
     '| Función | Motivo | Charter | Rol | Resultado |',
     '|---|---|---|---|---|',
-    ...s.outcomes.map((o) => `| ${name(o.planned.functionId)} (\`${o.planned.functionId}\`) | ${o.planned.reason} | ${o.planned.charter} | ${o.planned.role} | ${o.status}${o.error ? `: ${o.error.replace(/\|/g, '/')}` : ''} |`),
+    ...s.outcomes.map(
+      (o) =>
+        `| ${name(o.planned.functionId)} (\`${o.planned.functionId}\`) | ${o.planned.reason} | ${o.planned.charter} | ${o.planned.role} | ${o.status}${o.error ? `: ${o.error.replace(/\|/g, '/')}` : ''} |`,
+    ),
     '',
   ];
   const tasks = s.outcomes.flatMap((o) => o.tareas.map((t) => ({ ...t, fn: o.planned.functionId })));
@@ -546,11 +620,17 @@ export function renderRunFile(appName: string, s: RunSummary, inventory: Invento
     lines.push('');
   }
   lines.push('## Propuestas', '');
-  if (s.findings.length === 0) lines.push(s.deferred.length > 0 ? 'Ninguna todavía: lo encontrado espera al evaluador (abajo).' : 'Ninguna: nada de lo encontrado pasó el filtro.', '');
+  if (s.findings.length === 0)
+    lines.push(s.deferred.length > 0 ? 'Ninguna todavía: lo encontrado espera al evaluador (abajo).' : 'Ninguna: nada de lo encontrado pasó el filtro.', '');
   for (const f of s.findings) lines.push(`- **${f.id}** (${f.tipo}, \`${f.gravedad}\`) ${f.titulo} — \`${f.funcion}\``);
   if (s.findings.length > 0) lines.push('');
   if (s.deferred.length > 0) {
-    lines.push('## Esperan a la próxima corrida', '', `El evaluador no los vio: la cuenta de Claude se quedó sin cuota. La próxima corrida de ${appName} los evalúa con los suyos.`, '');
+    lines.push(
+      '## Esperan a la próxima corrida',
+      '',
+      `El evaluador no los vio: la cuenta de Claude se quedó sin cuota. La próxima corrida de ${appName} los evalúa con los suyos.`,
+      '',
+    );
     for (const d of s.deferred) lines.push(`- ${d.titulo} (\`${d.funcion}\`)`);
     lines.push('');
   }

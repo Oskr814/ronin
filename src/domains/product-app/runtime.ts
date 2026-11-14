@@ -3,13 +3,22 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { getFreePort, leasedCloneAt, removeWorktreeDir } from '@platform/git/worktree.js';
 import { log } from '@platform/logger.js';
-import { loadAppDefinition, namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose, type AppDefinition, type AppStep, type TemplateContext } from './manifest.js';
-import { AGENT_ENV_KEYS } from '@platform/claude/claude-runner.js';
+import {
+  loadAppDefinition,
+  namedPortsIn,
+  publicizeTemplate,
+  publicPortsIn,
+  renderTemplate,
+  usesCompose,
+  type AppDefinition,
+  type AppStep,
+  type TemplateContext,
+} from './manifest.js';
+import { AGENT_ENV_KEYS } from '@platform/integrations/claude/process.js';
 import { confineCompose, stackCommand } from './confine.js';
 import { agentUsersOn, asAgent, checkoutLease, releaseCheckout, type AgentUser } from '@platform/agents/agent-user.js';
 import { host } from '@platform/host/host.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-
 
 // Brings an app of the product repo up in a checkout, from its
 // ronin.app.json — see docs/DESIGN.md §11.2. Everything it starts is
@@ -70,7 +79,11 @@ export function appEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 // keeps them cached between runs. One instance of each app at a time, unless
 // the caller names its own (a /preview runs one per PR, next to exploration).
 export function appProjectName(appName: string, instance?: string): string {
-  const slug = [activeRepo().productRepo, appName, instance].filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const slug = [activeRepo().productRepo, appName, instance]
+    .filter(Boolean)
+    .join('-')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
   return `ronin-app-${slug}`;
 }
 
@@ -302,7 +315,11 @@ async function runStep(step: AppStep, run: StepRun): Promise<void> {
     } else {
       log.info(`app ${appName}: arrancando ${step.name}`);
     }
-    const pid = host().startLogged(renderTemplate(step.start, ctx), { cwd: join(dir, step.cwd ?? '.'), ...stepProcess(state, env), logFile: join(await stateDirOf(dir), `${step.name}.log`) });
+    const pid = host().startLogged(renderTemplate(step.start, ctx), {
+      cwd: join(dir, step.cwd ?? '.'),
+      ...stepProcess(state, env),
+      logFile: join(await stateDirOf(dir), `${step.name}.log`),
+    });
     state.processes.push({ name: step.name, pid });
     await writeState(dir, state);
   } else {
@@ -416,7 +433,8 @@ export async function appDown(dir: string): Promise<void> {
   if (!state) return;
   for (const p of state.processes) await host().stopGroup(p.pid);
   if (state.composeFile && (await host().fs.exists(state.composeFile))) {
-    await host().exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans'], { cwd: dir, env: appEnv() })
+    await host()
+      .exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans'], { cwd: dir, env: appEnv() })
       .catch((error) => log.error(`appDown: 'docker compose down' falló para ${state.project}`, error));
   }
   await host().fs.rm(join(await stateDirOf(dir), 'state.json'), { force: true });
@@ -427,7 +445,9 @@ async function excludeFromGit(dir: string): Promise<void> {
     const { stdout } = await host().exec('git', ['rev-parse', '--git-common-dir'], { cwd: dir });
     const commonDir = stdout.trim();
     const excludeFile = join(commonDir.startsWith('/') ? commonDir : join(dir, commonDir), 'info', 'exclude');
-    const current = await host().fs.readFile(excludeFile, 'utf8').catch(() => '');
+    const current = await host()
+      .fs.readFile(excludeFile, 'utf8')
+      .catch(() => '');
     if (!current.split('\n').includes(`${APP_STATE_DIR}/`)) {
       await host().fs.mkdir(join(excludeFile, '..'), { recursive: true });
       await host().fs.appendFile(excludeFile, `${current.endsWith('\n') || current === '' ? '' : '\n'}${APP_STATE_DIR}/\n`);
@@ -473,8 +493,14 @@ export async function ensureAppWorktree(appName: string, ref = activeRepo().work
     await leasedCloneAt(dir, sha, `app ${appName}`);
     return dir;
   }
-  const isLive = (await host().fs.exists(dir)) &&
-    (await host().exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir }).then(({ stdout }) => stdout.trim() === 'true', () => false));
+  const isLive =
+    (await host().fs.exists(dir)) &&
+    (await host()
+      .exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
+      .then(
+        ({ stdout }) => stdout.trim() === 'true',
+        () => false,
+      ));
   if (isLive) {
     await appDown(dir);
     await host().exec('git', ['checkout', '--detach', '--force', ref], { cwd: dir });

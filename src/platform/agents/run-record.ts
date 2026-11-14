@@ -43,7 +43,7 @@ export interface RunContext {
   worktree: string;
 }
 
-// What claude-runner.ts makes of a stream-json event, already truncated the
+// What a run (integrations/claude/process.ts) makes of a stream-json event, already truncated the
 // way the log truncates it.
 export type RunStep = { kind: 'text'; text: string } | { kind: 'tool'; name: string; summary: string } | { kind: 'tool_error'; text: string };
 
@@ -104,7 +104,7 @@ export function stepText(line: RunLine): string {
   return String(line.text ?? '');
 }
 
-// What runClaudeHeadless reports to while a run streams.
+// What a run reports to while a run streams.
 export interface RunSink {
   step(step: RunStep): void;
   result(result: RunResult): void;
