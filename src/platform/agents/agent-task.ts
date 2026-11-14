@@ -301,6 +301,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const answering = [...currentCommands(), ...(actions?.triggers ?? []).filter((t) => t.kind === 'command').map((t) => String(t.id))];
   if (answering.length) await linkRun(answering, record.runId);
   await task.onRun?.(record.runId).catch((error) => log.error(`${task.type}: no se pudo anotar la corrida ${record.runId}`, error));
+  // In personal mode (#503) the account is the dev's: each commit of the run
+  // says it's ronin's with a trailer, which its push checks.
+  const trailer = config.mode === 'personal' ? `Ronin-Run: ${record.runId}` : undefined;
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
   try {
@@ -318,6 +321,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         runCheckout,
         { ...(services ? { services } : {}), ...(app ? { app } : {}), ...(knowledge ? { knowledge } : {}) },
         `${task.type} #${tag}`,
+        trailer,
       );
     }
     // Every run is sealed (#257): the variables below and the little its
@@ -339,7 +343,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       repoAgent(),
       {
         runId: record.runId,
-        prompt,
+        prompt: trailer ? `${prompt}\n\n${runTrailerRule(trailer)}` : prompt,
         label: `${task.type} #${tag}`,
         needs: { sealed: true, actions: server !== null, plugins: true },
         model,
@@ -434,9 +438,20 @@ export async function runOn(agent: AgentIntegration, task: ContractTask, workspa
 
 // The run's actions server, scoped to it: every action runs as ronin, in
 // the run's repo, whatever async context the request arrives in.
-async function startRunActions(scope: NonNullable<PreparedTask['actions']>, checkout: RunCheckout, tools: RunTools, label: string): Promise<ActionsServer> {
+// What the agent is told about the trailer, in personal mode.
+export function runTrailerRule(trailer: string): string {
+  return `Every commit you make ends its message with this line, as a git trailer after a blank line: "${trailer}". It tells your commits from the developer's, who works with the same GitHub account; a push of a commit without it is refused.`;
+}
+
+async function startRunActions(
+  scope: NonNullable<PreparedTask['actions']>,
+  checkout: RunCheckout,
+  tools: RunTools,
+  label: string,
+  trailer?: string,
+): Promise<ActionsServer> {
   const { push, ...rest } = scope;
-  const runScope: RunScope = { ...rest, startSha: await checkout.git(['rev-parse', 'HEAD']) };
+  const runScope: RunScope = { ...rest, startSha: await checkout.git(['rev-parse', 'HEAD']), ...(trailer ? { trailer } : {}) };
   if (push?.mode === 'branch') {
     // Its base as a commit, and what its branch had on origin, if anything:
     // a push may replace only that.

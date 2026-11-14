@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config, LABEL_MANAGED, LABEL_STATES, type SpecStatus } from '../config/config.js';
+import { signature, withSignature } from '../integrations/contract/signature.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
 import type { FailedCheck } from '../agents/failure-signature.js';
@@ -93,6 +94,18 @@ async function ghApiPages<T>(path: string): Promise<T[]> {
 // A GraphQL query with its variables, for callers that name the repo
 // themselves (metrics/, #222). Strings go with -f and numbers with -F, so
 // `first: Int` stays a number.
+
+// What ronin writes here as an account that is also a person's (personal
+// mode, #503) carries the visible signature, as what the outbox sends
+// (docs/INTEGRATIONS.md §5): comments, replies, reviews, the body of a PR
+// it opens or edits, an issue it opens. There every write is the dev's
+// asking. A person's own words from the dashboard (github-as-user.ts) don't.
+export function signed(body: string): string {
+  if (config.mode !== 'personal') return body;
+
+  return withSignature(body, signature({ login: config.githubLogin, name: config.githubLogin }));
+}
+
 export async function ghGraphql<T>(query: string, variables: Record<string, string | number | undefined>): Promise<T> {
   const args = ['api', 'graphql', '-f', `query=${query}`];
   for (const [name, value] of Object.entries(variables)) {
@@ -265,7 +278,7 @@ export async function createTrackingIssue(title: string, body: string): Promise<
   const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
   const bodyFile = join(dir, 'body.md');
   try {
-    await writeFile(bodyFile, body, 'utf8');
+    await writeFile(bodyFile, signed(body), 'utf8');
     await ensureLabel(LABEL_MANAGED);
     await ensureLabel(LABEL_STATES.ready);
     const stdout = await gh(['issue', 'create', '--title', title, '--body-file', bodyFile, '--label', LABEL_MANAGED, '--label', LABEL_STATES.ready]);
@@ -1464,7 +1477,7 @@ export async function commentOnSpecPr(prNumber: number, body: string): Promise<v
   const dir = await mkdtemp(join(tmpdir(), 'ronin-spec-pr-comment-'));
   const bodyFile = join(dir, 'body.md');
   try {
-    await writeFile(bodyFile, body, 'utf8');
+    await writeFile(bodyFile, signed(body), 'utf8');
     await gh(['pr', 'comment', String(prNumber), '--body-file', bodyFile]);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -1800,14 +1813,14 @@ export async function replyToComment(number: number, comment: Pick<Comment, 'id'
     comment.kind === 'review'
       ? `repos/${activeRepo().productRepo}/pulls/${number}/comments/${comment.id}/replies`
       : `repos/${activeRepo().productRepo}/issues/${number}/comments`;
-  await ghApi(['api', path, '-f', `body=${body}`]);
+  await ghApi(['api', path, '-f', `body=${signed(body)}`]);
 }
 
 // A general comment on an issue or PR, as ronin, returning it: what a
 // dashboard action (#85) leaves as the record of who asked for what, and the
 // comment its worker then answers.
 export async function postIssueComment(number: number, body: string): Promise<{ id: number; url: string }> {
-  const created = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${number}/comments`, '-f', `body=${body}`])) as {
+  const created = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${number}/comments`, '-f', `body=${signed(body)}`])) as {
     id: number;
     html_url: string;
   };
@@ -1818,7 +1831,7 @@ export async function postIssueComment(number: number, body: string): Promise<{ 
 // GraphQL error from a deprecated Projects (classic) field it queries
 // internally — see the note on setPrState.
 export async function setPullRequestBody(prNumber: number, body: string): Promise<void> {
-  await ghApi(['api', '-X', 'PATCH', `repos/${activeRepo().productRepo}/pulls/${prNumber}`, '-f', `body=${body}`]);
+  await ghApi(['api', '-X', 'PATCH', `repos/${activeRepo().productRepo}/pulls/${prNumber}`, '-f', `body=${signed(body)}`]);
 }
 
 const REVIEW_THREADS_PAGE_SIZE = 100;
@@ -2052,13 +2065,13 @@ export async function postReview(prNumber: number, review: { commitId: string; b
   const payload = {
     commit_id: review.commitId,
     event: 'COMMENT',
-    body: review.body,
+    body: signed(review.body),
     comments: review.comments.map((c) => ({
       path: c.path,
       line: c.line,
       side: 'RIGHT',
       ...(c.startLine != null && c.startLine < c.line ? { start_line: c.startLine, start_side: 'RIGHT' } : {}),
-      body: c.body,
+      body: signed(c.body),
     })),
   };
   const dir = await mkdtemp(join(tmpdir(), 'ronin-review-'));
@@ -2225,7 +2238,7 @@ export async function createPullRequest(opts: { head: string; base: string; titl
     '-f',
     `title=${opts.title}`,
     '-f',
-    `body=${opts.body}`,
+    `body=${signed(opts.body)}`,
     '-F',
     `draft=${opts.draft}`,
   ]);
@@ -2277,7 +2290,7 @@ export async function closeIssueNotPlanned(issueNumber: number, comment: string)
   const path = `repos/${activeRepo().productRepo}/issues/${issueNumber}`;
   const { state } = JSON.parse(await ghApi(['api', path])) as { state: string };
   if (state !== 'open') return false;
-  await ghApi(['api', '--method', 'POST', `${path}/comments`, '-f', `body=${comment}`]);
+  await ghApi(['api', '--method', 'POST', `${path}/comments`, '-f', `body=${signed(comment)}`]);
   await ghApi(['api', '--method', 'PATCH', path, '-f', 'state=closed', '-f', 'state_reason=not_planned']);
   return true;
 }
@@ -2286,7 +2299,7 @@ export async function createIssue(title: string, body: string, labels: string[],
   const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
   const bodyFile = join(dir, 'body.md');
   try {
-    await writeFile(bodyFile, body, 'utf8');
+    await writeFile(bodyFile, signed(body), 'utf8');
     for (const label of labels) await ensureLabel(label);
     const stdout = await gh([
       'issue',
@@ -2319,5 +2332,5 @@ export async function closeIssueCompleted(issueNumber: number): Promise<void> {
 }
 
 export async function commentOnIssue(issueNumber: number, body: string): Promise<void> {
-  await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${issueNumber}/comments`, '-f', `body=${body}`]);
+  await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${issueNumber}/comments`, '-f', `body=${signed(body)}`]);
 }

@@ -34,6 +34,10 @@ export interface RunScope {
   //   fast-forward  new commits on top of the one it started from, never
   //                 rewriting what people already review
   push?: { mode: 'amend' } | { mode: 'branch'; baseSha: string; remoteSha: string | null } | { mode: 'fast-forward' };
+  // The trailer every commit it pushes carries, `Ronin-Run: <id>`: in
+  // personal mode (#503), where the account is the dev's, it's what tells
+  // ronin's commits from the dev's (docs/INTEGRATIONS.md §5).
+  trailer?: string;
   // The PR a run may open (pr.create), with what ronin decides about it:
   // its base, whether it's a draft, who it's assigned to, and the issue its
   // body has to close.
@@ -95,13 +99,33 @@ export const ACTIONS = {
   },
   'pr.update-body': {
     summary: 'Reemplaza la descripción del PR. Tiene que conservar igual la primera línea "Closes #N" y todo desde la línea "<!-- ronin:help -->".',
-    input: z.object({ body: z.string().trim().min(1).max(60_000).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' }).describe('La descripción completa, en Markdown') }),
+    input: z.object({
+      body: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60_000)
+        .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' })
+        .describe('La descripción completa, en Markdown'),
+    }),
   },
   'pr.create': {
     summary: 'Abre el PR de la rama que subiste con git.push. La base, si es borrador y a quién se asigna los decide ronin.',
     input: z.object({
-      title: z.string().trim().min(1).max(256).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }).describe('El título del PR'),
-      body: z.string().trim().min(1).max(60_000).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' }).describe('La descripción, en Markdown'),
+      title: z
+        .string()
+        .trim()
+        .min(1)
+        .max(256)
+        .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
+        .describe('El título del PR'),
+      body: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60_000)
+        .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' })
+        .describe('La descripción, en Markdown'),
     }),
   },
   'issue.comment': {
@@ -110,34 +134,59 @@ export const ACTIONS = {
   },
   'issue.update-body': {
     summary: 'Cambia la descripción del issue de esta corrida: la reemplaza entera o le agrega texto al final, según lo que la corrida permita.',
-    input: z.object({ body: z.string().trim().min(1).max(60_000).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' }).describe('La descripción entera, o lo que se agrega al final') }),
+    input: z.object({
+      body: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60_000)
+        .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' })
+        .describe('La descripción entera, o lo que se agrega al final'),
+    }),
   },
   'issue.create': {
-    summary: 'Abre un issue nuevo que una persona pidió en una mención o un comentario de esta corrida. ronin le agrega al final de qué PR y de qué comentario salió.',
+    summary:
+      'Abre un issue nuevo que una persona pidió en una mención o un comentario de esta corrida. ronin le agrega al final de qué PR y de qué comentario salió.',
     input: z.object({
-      title: z.string().trim().min(1).max(256).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }).describe('El título del issue'),
-      body: z.string().trim().min(1).max(60_000).refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' }).describe('La descripción, en Markdown'),
+      title: z
+        .string()
+        .trim()
+        .min(1)
+        .max(256)
+        .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
+        .describe('El título del issue'),
+      body: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60_000)
+        .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' })
+        .describe('La descripción, en Markdown'),
       fromCommentId: commentId.optional().describe('El id del comentario que lo pidió; si la corrida atiende uno solo, no hace falta'),
       assignRonin: z.boolean().default(false).describe('Asignarlo a ronin, que empieza a trabajarlo: solo si el pedido lo dice explícitamente'),
     }),
   },
   'git.push': {
-    summary: 'Sube el checkout a la rama de la corrida, sin cambios sin commitear. Según la corrida: un amend del commit con el que empezaste, tu propia rama sobre su base, o commits nuevos encima del que empezaste.',
+    summary:
+      'Sube el checkout a la rama de la corrida, sin cambios sin commitear. Según la corrida: un amend del commit con el que empezaste, tu propia rama sobre su base, o commits nuevos encima del que empezaste.',
     input: z.object({}),
   },
   'services.up': {
-    summary: 'Levanta servicios del compose del repo (el de la rama base) para tus tests, como una base de datos: devuelve en qué puerto de localhost quedó cada puerto de cada servicio. Siguen arriba hasta que termina la corrida.',
+    summary:
+      'Levanta servicios del compose del repo (el de la rama base) para tus tests, como una base de datos: devuelve en qué puerto de localhost quedó cada puerto de cada servicio. Siguen arriba hasta que termina la corrida.',
     input: z.object({ services: z.array(z.string().min(1)).min(1).describe('Los nombres de los servicios, como en el compose') }),
   },
   'services.run': {
-    summary: 'Corre un comando dentro de un servicio del compose del repo (el de la rama base), con tu checkout montado donde el compose monta el repo: para tests que necesitan las herramientas de ese contenedor. Devuelve el código de salida y el final de la salida. Corta a los 9 minutos.',
+    summary:
+      'Corre un comando dentro de un servicio del compose del repo (el de la rama base), con tu checkout montado donde el compose monta el repo: para tests que necesitan las herramientas de ese contenedor. Devuelve el código de salida y el final de la salida. Corta a los 9 minutos.',
     input: z.object({
       service: z.string().min(1).describe('El servicio, como en el compose'),
       command: z.string().min(1).max(4_000).describe('El comando, para sh -c'),
     }),
   },
   'app.exec': {
-    summary: 'Corre un comando en un servicio del stack de la app que ronin levantó para esta corrida, como psql en su base de datos: en el contenedor que ya corre, o con oneOff en uno nuevo del servicio (compose run --rm), para tests que necesitan sus herramientas. Devuelve el código de salida y el final de la salida. Corta a los 9 minutos.',
+    summary:
+      'Corre un comando en un servicio del stack de la app que ronin levantó para esta corrida, como psql en su base de datos: en el contenedor que ya corre, o con oneOff en uno nuevo del servicio (compose run --rm), para tests que necesitan sus herramientas. Devuelve el código de salida y el final de la salida. Corta a los 9 minutos.',
     input: z.object({
       service: z.string().min(1).describe('El servicio, como en el compose de la app'),
       command: z.string().min(1).max(4_000).describe('El comando, para sh -c'),
@@ -145,7 +194,8 @@ export const ACTIONS = {
     }),
   },
   'knowledge.show': {
-    summary: 'Muestra la bitácora: sin argumentos, el índice de la del repo y de las apps que toca el PR, y qué otras hay; con bitacora, el índice de esa; con bitacora e ids, el detalle de esas entradas.',
+    summary:
+      'Muestra la bitácora: sin argumentos, el índice de la del repo y de las apps que toca el PR, y qué otras hay; con bitacora, el índice de esa; con bitacora e ids, el detalle de esas entradas.',
     input: z.object({
       bitacora: z.string().trim().min(1).max(80).optional().describe('"repo", o el nombre de una app'),
       ids: z.array(z.string().trim().min(1).max(10)).max(40).default([]).describe('Las entradas de las que quieres el detalle, p. ej. ["Z2", "T1"]'),
@@ -156,8 +206,16 @@ export const ACTIONS = {
     input: z.object({
       bitacora: z.string().trim().min(1).max(80).describe('"repo" para lo que no es de una app, o el nombre de la app'),
       usadas: z.array(z.string()).max(40).default([]).describe('Los ids de las entradas que te sirvieron'),
-      zonas: z.array(z.record(z.string(), z.unknown())).max(10).default([]).describe('{"id"?, "nombre", "resumen", "archivos": [...], "conecta": [...], "tests"?}'),
-      pantallas: z.array(z.record(z.string(), z.unknown())).max(10).default([]).describe('Solo en la de una app: {"id"?, "ruta", "nombre", "componentes", "endpoints", "entidades", "archivos"}'),
+      zonas: z
+        .array(z.record(z.string(), z.unknown()))
+        .max(10)
+        .default([])
+        .describe('{"id"?, "nombre", "resumen", "archivos": [...], "conecta": [...], "tests"?}'),
+      pantallas: z
+        .array(z.record(z.string(), z.unknown()))
+        .max(10)
+        .default([])
+        .describe('Solo en la de una app: {"id"?, "ruta", "nombre", "componentes", "endpoints", "entidades", "archivos"}'),
       trampas: z.array(z.record(z.string(), z.unknown())).max(10).default([]).describe('{"id"?, "texto", "archivos": [...]}'),
       borrar: z.array(z.string()).max(20).default([]).describe('Los ids de las entradas que resultaron estar mal'),
     }),
@@ -166,11 +224,13 @@ export const ACTIONS = {
     summary: 'Reporta el resultado de la corrida. Es lo último que haces.',
     input: z.object({
       threads: z
-        .array(z.object({
-          commentId,
-          changed: z.boolean().describe('Si cambiaste código por este hilo'),
-          reply: z.string().trim().min(1).max(4_000).describe('Lo que respondiste en el hilo'),
-        }))
+        .array(
+          z.object({
+            commentId,
+            changed: z.boolean().describe('Si cambiaste código por este hilo'),
+            reply: z.string().trim().min(1).max(4_000).describe('Lo que respondiste en el hilo'),
+          }),
+        )
         .default([])
         .describe('Uno por hilo listado, si la corrida atiende hilos'),
       summary: z.string().trim().min(1).max(2_000).describe('Una o dos líneas, en español'),
@@ -207,12 +267,7 @@ export type ValidAction = { [A in ActionName]: { name: A; input: ActionInput<A> 
 
 // Throws ActionRefused with the reason the agent gets back. Pure but for
 // `checkout`, which only git.push needs.
-export async function validateAction(
-  scope: RunScope,
-  name: string,
-  raw: unknown,
-  checkout?: () => Promise<CheckoutState>,
-): Promise<ValidAction> {
+export async function validateAction(scope: RunScope, name: string, raw: unknown, checkout?: () => Promise<CheckoutState>): Promise<ValidAction> {
   if (!isActionName(name)) throw new ActionRefused(`no existe la acción "${name}"`);
   if (!scope.allowed.includes(name)) throw new ActionRefused(`esta corrida no puede usar "${name}"`);
   const parsed = ACTIONS[name].input.safeParse(raw ?? {});
@@ -233,9 +288,11 @@ export async function validateAction(
     if (!scope.headRef || !scope.startSha || !checkout) throw new ActionRefused('esta corrida no tiene rama a la que subir');
     const state = await checkout();
     const mode = scope.push?.mode ?? 'amend';
-    if (state.dirty) throw new ActionRefused(mode === 'amend' ? 'hay cambios sin commitear: haz el amend primero' : 'hay cambios sin commitear: haz el commit primero');
+    if (state.dirty)
+      throw new ActionRefused(mode === 'amend' ? 'hay cambios sin commitear: haz el amend primero' : 'hay cambios sin commitear: haz el commit primero');
     if (state.head === scope.startSha) throw new ActionRefused('no hay nada que subir: el commit es el mismo con el que empezaste');
-    if (mode === 'amend' && state.parentOfHead !== state.parentOfStart) throw new ActionRefused('el commit tiene que ser un amend del commit con el que empezaste (git commit --amend), no uno nuevo');
+    if (mode === 'amend' && state.parentOfHead !== state.parentOfStart)
+      throw new ActionRefused('el commit tiene que ser un amend del commit con el que empezaste (git commit --amend), no uno nuevo');
     if (mode === 'branch' && !state.onBase) throw new ActionRefused('la rama tiene que salir de su base: no la rebases sobre otra cosa');
     if (mode === 'fast-forward' && !state.onStart) throw new ActionRefused('solo commits nuevos encima del que empezaste: nunca amend, rebase ni force-push');
   }
@@ -249,17 +306,21 @@ export async function validateAction(
     // issue once the last slice merges.
     const other = closingRefs(action.input.body).filter((ref) => ref !== `#${closes}`);
     if (other.length > 0) {
-      throw new ActionRefused(closes === undefined
-        ? `este PR no cierra ningún issue: saca "${other.join('", "')}" (para enlazarlo, "Parte de #N")`
-        : `este PR solo cierra #${closes}: saca "${other.join('", "')}"`);
+      throw new ActionRefused(
+        closes === undefined
+          ? `este PR no cierra ningún issue: saca "${other.join('", "')}" (para enlazarlo, "Parte de #N")`
+          : `este PR solo cierra #${closes}: saca "${other.join('", "')}"`,
+      );
     }
   }
   if ((action.name === 'issue.comment' || action.name === 'issue.update-body') && !scope.issue) throw new ActionRefused('esta corrida no tiene un issue');
   if (action.name === 'issue.create') {
     if (!scope.newIssues) throw new ActionRefused('esta corrida no abre issues');
     const from = action.input.fromCommentId;
-    if (from !== undefined && !scope.triggers.some((t) => t.id === from)) throw new ActionRefused(`el comentario ${from} no es de los que pidieron esta corrida`);
-    if (from === undefined && scope.triggers.length > 1) throw new ActionRefused(`di con fromCommentId qué comentario lo pidió: ${scope.triggers.map((t) => t.id).join(', ')}`);
+    if (from !== undefined && !scope.triggers.some((t) => t.id === from))
+      throw new ActionRefused(`el comentario ${from} no es de los que pidieron esta corrida`);
+    if (from === undefined && scope.triggers.length > 1)
+      throw new ActionRefused(`di con fromCommentId qué comentario lo pidió: ${scope.triggers.map((t) => t.id).join(', ')}`);
   }
   if (action.name === 'issue.update-body' && !scope.issue?.body) throw new ActionRefused('esta corrida no puede cambiar la descripción del issue');
   return action;
