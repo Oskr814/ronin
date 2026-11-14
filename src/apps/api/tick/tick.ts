@@ -2018,7 +2018,9 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
 // (locks.ts): a repo with a lot of work never holds another's back. A repo
 // whose tick throws is logged and skipped for this run; it never stops the
 // rest of repos.json from ticking.
-export async function tick(): Promise<void> {
+// `repo`: only that one (a probe saw it change, #503); the sweeps across
+// every repo run anyway, they read only the database.
+export async function tick(opts: { repo?: string } = {}): Promise<void> {
   // The model's blocks of a quota that came back (#501): across every repo, once.
   await settleModelQuotas().catch((error) => log.error('modelo: no se pudieron resolver los bloqueos de cuota', error));
   // Portal requests (#114) whose worker died: across every repo, once.
@@ -2027,7 +2029,7 @@ export async function tick(): Promise<void> {
   await expirePortalRequests().catch((error) => log.error('portal: no se pudieron revisar los pedidos en espera', error));
   // Meetings (#62) still to read whose worker died, likewise.
   await sweepMeetings().catch((error) => log.error('reuniones: no se pudieron revisar las reuniones por leer', error));
-  const repos = await loadRepos();
+  const repos = (await loadRepos()).filter((r) => !opts.repo || r.productRepo === opts.repo);
   await Promise.all(
     repos.map(async (repo) => {
       try {

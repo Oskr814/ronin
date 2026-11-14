@@ -23,7 +23,8 @@ export interface WorkerJob {
 }
 
 const SCRIPTS: Record<JobKind, (job: Job) => [string, string[]]> = {
-  tick: () => ['apps/api/tick/main', []],
+  // A tick of one repo (a probe saw it change, #503), or of every one.
+  tick: (job) => ['apps/api/tick/main', job.repo ? [JSON.stringify({ repo: job.repo })] : []],
   event: (job) => ['apps/api/webhooks/handler', [JSON.stringify(job.payload)]],
   worker: (job) => [(job.payload as WorkerJob).name, [JSON.stringify((job.payload as WorkerJob).request)]],
   'model-import': (job) => ['apps/api/jobs/model-import', [JSON.stringify({ repo: job.repo })]],
