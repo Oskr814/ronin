@@ -15,6 +15,7 @@ import { noteGhRateLimit, PRIMARY_RATE_LIMIT_RE } from './rate-limit.js';
 import { recordActionsExhausted } from '../integrations/github/quota.js';
 
 const execFileAsync = promisify(execFile);
+const GH_MAX_BUFFER = 64 * 1024 * 1024;
 
 // All gh invocations use execFile with an argv array (never a shell string) so
 // issue/PR titles and bodies coming from spec content can't be interpreted as
@@ -27,6 +28,9 @@ async function gh(args: string[]): Promise<string> {
     const { stdout } = await timedGithub(() =>
       execFileAsync('gh', [...args, '--repo', activeRepo().productRepo], {
         env: { ...process.env, GH_TOKEN: config.githubToken },
+        // Lists with bodies grow past the 1 MB default: every ronin:portal issue
+        // of a busy repo (listIssuesWithLabel) already does.
+        maxBuffer: GH_MAX_BUFFER,
       }),
     );
     return stdout;
@@ -59,7 +63,7 @@ async function ghApi(args: string[]): Promise<string> {
         execFileAsync('gh', args, {
           env: { ...process.env, GH_TOKEN: config.githubToken },
           // A big PR's files with their patches (getPrFiles) are well over the 1 MB default.
-          maxBuffer: 64 * 1024 * 1024,
+          maxBuffer: GH_MAX_BUFFER,
         }),
       operation,
     ).catch(async (error: unknown) => {
