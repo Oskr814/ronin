@@ -29,6 +29,7 @@ function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
     recordFailure: step('recordFailure'),
     forgetFailure: step('forgetFailure'),
     resetChecksPending: step('resetChecksPending'),
+    waitQuota: step('waitQuota'),
     isQuotaCut: (error) => error instanceof QuotaCut,
   };
 
@@ -66,6 +67,16 @@ describe('execute', () => {
     await execute(work([change()]), actions, effects);
 
     expect(calls).toEqual([`count ${KEY} checks_pending`]);
+  });
+
+  it('writes the wait for the quota, on the change or on the work', async () => {
+    const { calls, effects } = recorder();
+    const actions: Action[] = [{ kind: 'wait', reason: 'quota', change: KEY }];
+
+    await execute(work([change({ checks: 'failing' })]), actions, effects);
+    await execute(work(), [{ kind: 'wait', reason: 'quota' }], effects);
+
+    expect(calls).toEqual([`waitQuota ${KEY}`, 'waitQuota ']);
   });
 
   it('counts the attempt and the failure before fix-e2e', async () => {

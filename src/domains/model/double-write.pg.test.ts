@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { AgentQuotaError } from '@platform/agents/errors.js';
+import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { DoubleWrite, doubleWrite, forgetImports } from './double-write.js';
+import { settleQuotaBlocks } from './quota-blocks.js';
 
 const blocks = vi.hoisted(() => ({ value: {} as Record<string, { reason: string; url: string; at: string; prUrl?: string }> }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => blocks.value }));
@@ -188,6 +191,69 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     const resolved = await db.selectFrom('blocks').select(['resolved_by_user_id']).executeTakeFirstOrThrow();
     expect(resolved.resolved_by_user_id).toBe(ana);
     expect(await kinds()).toEqual(['tick:block.opened', 'dashboard:block.resolved']);
+  });
+
+  describe('a work whose agent ran out of quota', () => {
+    const RESET = '2026-11-14T18:00:00.000Z';
+    const quotaBlocks = () => db.selectFrom('blocks').select(['reason', 'detail', 'unblock', 'resolved_at']).where('reason', '=', 'quota_exhausted').execute();
+    const events = () => db.selectFrom('events').select(['kind', 'source', 'payload']).orderBy('id').execute();
+
+    it('opens its block with the account and the reset, naming the PR whose run waited', async () => {
+      const gated = new AgentQuotaError('sin cuota', { resetAt: RESET, window: 'five_hour', gated: true });
+
+      await model.quotaWait(12, gated, 40);
+
+      expect(await quotaBlocks()).toEqual([
+        {
+          reason: 'quota_exhausted',
+          detail: `La cuenta de Claude ${repoAccount().account} se quedó sin cuota`,
+          unblock: { resolveAt: RESET, resource: repoAgentResource(), window: 'five_hour' },
+          resolved_at: null,
+        },
+      ]);
+      expect((await events()).map((e) => [e.kind, e.payload])).toEqual([
+        ['block.opened', expect.objectContaining({ reason: 'quota_exhausted', change: `${REPO}#40`, cut: false })],
+      ]);
+    });
+
+    it('writes nothing for a wait on the same reset, and moves a later one', async () => {
+      await model.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: RESET, gated: true }));
+
+      await model.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: RESET }));
+      await model.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: '2026-11-15T09:00:00.000Z' }));
+
+      expect((await quotaBlocks()).map((b) => b.unblock.resolveAt)).toEqual(['2026-11-15T09:00:00.000Z']);
+      expect(await kinds()).toEqual(['tick:block.opened', 'tick:block.updated']);
+    });
+
+    it('waits an hour, as estimated, when nothing said until when', async () => {
+      const at = new Date('2026-11-14T12:00:00.000Z');
+      vi.useFakeTimers({ now: at, toFake: ['Date'] });
+
+      await model.quotaWait(12, new AgentQuotaError('sin cuota'));
+      vi.useRealTimers();
+
+      expect((await quotaBlocks())[0]!.unblock).toMatchObject({ resolveAt: '2026-11-14T13:00:00.000Z', estimated: true });
+    });
+
+    it('resolves itself once its reset comes, or before when the account has quota again', async () => {
+      await addWork(13, 'in_progress');
+      await model.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: RESET }));
+      await new DoubleWrite({ db, repo: REPO, source: 'tick' }).quotaWait(13, new AgentQuotaError('sin cuota', { resetAt: '2026-11-15T09:00:00.000Z' }));
+      const exhausted = async () => false;
+      const back = async () => true;
+
+      const early = await settleQuotaBlocks(db, { source: 'tick', at: new Date('2026-11-14T17:59:59Z') }, exhausted);
+      const due = await settleQuotaBlocks(db, { source: 'tick', at: new Date('2026-11-14T18:00:00Z') }, exhausted);
+      const returned = await settleQuotaBlocks(db, { source: 'tick', at: new Date('2026-11-14T18:30:00Z') }, back);
+
+      expect([early, due, returned]).toEqual([0, 1, 1]);
+      expect(await db.selectFrom('blocks').select('entity_id').where('resolved_at', 'is', null).execute()).toEqual([]);
+      expect((await events()).filter((e) => e.kind === 'block.resolved').map((e) => e.payload)).toEqual([
+        expect.objectContaining({ reason: 'quota_exhausted', due: true }),
+        expect.objectContaining({ reason: 'quota_exhausted', back: true }),
+      ]);
+    });
   });
 
   it('imports the repo once when the model does not have the work yet, and writes nothing without it', async () => {
