@@ -189,13 +189,13 @@ describe('the connection registry', () => {
 
   it("reflects states and blocks with the connection's mapping", async () => {
     const states = { ready: { labels: ['ronin', 'listo'], state: 'open' } };
-    const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { repos: [REPO], states, blockedLabels: ['trabado'] } } })]);
+    const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { repos: [REPO], states, blockedLabels: ['ronin', 'trabado'] } } })]);
     const item = s.gh.sim.createIssue(REPO, { title: 'Un pedido', labels: ['ronin'] });
     const issues = await s.registry.resolve('1', 'issues');
 
     await issues.reflectState({ connectionId: '1', kind: 'work', id: `${REPO}#${item.number}` }, { state: 'ready', blocked: true });
 
-    expect(s.gh.sim.item(REPO, item.number).labels).toEqual(['ronin', 'listo', 'trabado']);
+    expect(s.gh.sim.item(REPO, item.number).labels).toEqual(['ronin', 'trabado']);
   });
 
   it('a role config it cannot parse is invalid', async () => {

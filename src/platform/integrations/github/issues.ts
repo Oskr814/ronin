@@ -29,7 +29,7 @@ import {
 // GithubCode. GitHub has no states of its own beyond open and closed: ronin's
 // state is reflected with labels and with closing or reopening the issue,
 // through a mapping per connection (DEFAULT_STATE_MAPPING reproduces today's
-// labels), and a block with labels of its own (ronin:blocked by default).
+// labels), and a block with labels of its own (today's ronin:blocked).
 
 // What one WorkState looks like on GitHub: the labels the issue has, open or
 // closed, and why it was closed. Every label some state maps to is the
@@ -56,8 +56,10 @@ export const DEFAULT_STATE_MAPPING: GithubStateMapping = {
   discarded: { labels: ['ronin'], state: 'closed', reason: 'not_planned' },
 };
 
-// The labels that show a work blocked, whatever its state: today's.
-export const DEFAULT_BLOCKED_LABELS = ['ronin:blocked'];
+// The labels of a blocked work that is still open: they take the place of
+// its state's, as today, where ronin:blocked replaces ronin:in-progress. A
+// closed work shows its state's: a block doesn't reopen it.
+export const DEFAULT_BLOCKED_LABELS = ['ronin', 'ronin:blocked'];
 
 export interface GithubIssuesOptions {
   connectionId: string;
@@ -153,7 +155,7 @@ export class GithubIssues implements IssuesIntegration {
   async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
     const { repo, number } = this.parseRef(ref);
     const want = this.states[state];
-    const labels = [...want.labels, ...(blocked ? this.blockedLabels : [])];
+    const labels = blocked && want.state === 'open' ? [...this.blockedLabels] : want.labels;
     const issue = await this.readIssue(repo, number);
     const has = labelsOf(issue);
     const add = labels.filter((l) => !has.includes(l));
@@ -223,7 +225,7 @@ export class GithubIssues implements IssuesIntegration {
       stateName: issue.state,
       closedReason: issue.state === 'closed' ? reasonOf(issue) : null,
       assignee: first ? { id: String(first.id), login: first.login } : null,
-      blocked: labelsOf(issue).some((l) => this.blockedLabels.includes(l)),
+      blocked: this.blockedLabels.every((l) => labelsOf(issue).includes(l)),
       url: issue.html_url,
       updatedAt: new Date(issue.updated_at),
     };
