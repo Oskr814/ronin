@@ -56,6 +56,8 @@ export interface ImportOptions {
   repos?: RepoEntry[];
   admins?: string[];
   roninLogin?: string;
+  // Personal mode (#503): GitHub writes with the dev's token.
+  personal?: boolean;
 }
 
 export const cursorScope = (repo: string) => `model-import:${repo}`;
@@ -110,6 +112,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
         people: [...mapped.people, ...ordered.map((c) => c.requested_by)],
         accounts: claudeAccounts(repos),
         githubApp: Boolean(config.githubApp.appId),
+        personal: opts.personal ?? config.mode === 'personal',
       });
 
       const projectId = boot.projectByRepo.get(opts.repo)!;

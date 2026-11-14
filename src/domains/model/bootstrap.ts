@@ -32,6 +32,8 @@ export interface BootstrapInput {
   accounts: ClaudeAccount[];
   // Whether ronin's GitHub App is set (only for the agents' read token).
   githubApp: boolean;
+  // Personal mode (#503): the token is the dev's, not ronin's own account.
+  personal?: boolean;
 }
 
 export interface Bootstrapped {
@@ -144,9 +146,10 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     integration: 'github',
     name: 'GitHub',
     roles: ['issues', 'code'],
-    // ronin writes with the PAT of its own account; the App, when there is
-    // one, only gives the agents a read token (github/read-token.ts).
-    actor_profile: 'service_account',
+    // ronin writes with the PAT of its own account, or in personal mode with
+    // the dev's token; the App, when there is one, only gives the agents a
+    // read token (github/read-token.ts).
+    actor_profile: input.personal ? 'personal' : 'service_account',
     credential_kind: 'token',
     config: { tokenEnv: 'RONIN_GITHUB_TOKEN', login: input.roninLogin, ...(input.githubApp ? { readTokenApp: true } : {}) },
   });

@@ -42,6 +42,8 @@ export interface Mail {
 // account as the blockers. Unlike notifyBlocker it throws: the caller says
 // whether the email went out.
 export async function sendMail(mail: Mail, fromName = 'ronin'): Promise<void> {
+  if (!config.gmailUser) throw new Error('no hay correo configurado (GMAIL_USER)');
+
   await transport().sendMail({ from: `"${fromName}" <${config.gmailUser}>`, ...mail });
 }
 
@@ -77,18 +79,23 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
   // the email: a failed send must not lose it. Never throws either.
   const itemNumber = blockedItemNumber(notification.issueUrl);
   if (itemNumber !== null) {
-    await recordBlock(itemNumber, {
-      reason: notification.reason,
-      url: notification.issueUrl,
-      ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
-      ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
-      at: new Date().toISOString(),
-    }, BLOCK_MAX_AGE_MS).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
+    await recordBlock(
+      itemNumber,
+      {
+        reason: notification.reason,
+        url: notification.issueUrl,
+        ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
+        ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
+        at: new Date().toISOString(),
+      },
+      BLOCK_MAX_AGE_MS,
+    ).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
     // And in the record Métricas reads (#222), which doesn't forget it.
     const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(notification.issueUrl)?.[1];
     if (repo) {
-      await recordBlockEvent({ repo, item: itemNumber, reason: notification.reason, at: new Date().toISOString() })
-        .catch((error) => log.error('notifyBlocker: no se pudo guardar el bloqueo para las métricas', error));
+      await recordBlockEvent({ repo, item: itemNumber, reason: notification.reason, at: new Date().toISOString() }).catch((error) =>
+        log.error('notifyBlocker: no se pudo guardar el bloqueo para las métricas', error),
+      );
     }
   }
 
@@ -98,6 +105,9 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
     notification.prUrl ? `PR: ${notification.prUrl}` : null,
     notification.excerpt ? `\n${notification.excerpt}` : null,
   ].filter((line): line is string => line !== null);
+
+  // Personal mode without email (#503): the dashboard shows the block.
+  if (!config.gmailUser) return;
 
   try {
     await transport().sendMail({

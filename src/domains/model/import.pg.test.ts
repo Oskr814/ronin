@@ -149,6 +149,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect((await db.selectFrom('projects').select('repo').orderBy('repo').execute()).map((p) => p.repo)).toEqual(['acme/tienda', 'acme/web']);
   });
 
+  it("in personal mode, GitHub's connection writes as the dev (#503)", async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z', { personal: true });
+
+    const github = await db.selectFrom('connections').select('actor_profile').where('integration', '=', 'github').executeTakeFirstOrThrow();
+
+    expect(github.actor_profile).toBe('personal');
+  });
+
   it('imports the works with their tasks, changes and refs, and a second pass writes nothing', async () => {
     const first = await run(snapshot(), '2026-10-21T00:00:00Z');
     const events = await count('events');

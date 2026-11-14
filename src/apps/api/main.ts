@@ -27,7 +27,10 @@ import { startRunner, type WorkerJob } from './jobs/runner.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
 
-if (!config.webhookSecret) {
+// Personal mode (#503) has no public listener: no webhooks, no portal.
+const personal = config.mode === 'personal';
+
+if (!personal && !config.webhookSecret) {
   throw new Error('WEBHOOK_SECRET no está seteado — ver .env.example. El servidor no puede arrancar sin validar las firmas de GitHub.');
 }
 
@@ -53,7 +56,9 @@ if (db) {
     handWorkersTo((name, request) => {
       const job: WorkerJob = { name, request };
       const repo = (request as { repo?: unknown } | null)?.repo;
-      enqueue(db, 'worker', { payload: job, ...(typeof repo === 'string' ? { repo } : {}) }).catch((error) => log.error(`no se pudo encolar el worker ${name}`, error));
+      enqueue(db, 'worker', { payload: job, ...(typeof repo === 'string' ? { repo } : {}) }).catch((error) =>
+        log.error(`no se pudo encolar el worker ${name}`, error),
+      );
     });
     log.info('cola: el runner es un proceso aparte, este solo encola');
   } else {
@@ -75,13 +80,19 @@ function serve(handle: (req: IncomingMessage, res: ServerResponse) => Promise<vo
 }
 
 // The request portal (#114) shares the public listener, only once configured.
-const missingPortal = missingPortalConfig(config.portal);
-if (missingPortal.length > 0) log.info(`portal de pedidos desactivado: falta ${missingPortal.join(', ')} en .env`);
-const portal = missingPortal.length === 0 ? createPortalHandler(config.portal) : undefined;
+if (personal) {
+  log.info(`modo personal: ronin trabaja como ${config.githubLogin}, sin webhooks ni portal`);
+} else {
+  const missingPortal = missingPortalConfig(config.portal);
+  if (missingPortal.length > 0) log.info(`portal de pedidos desactivado: falta ${missingPortal.join(', ')} en .env`);
+  const portal = missingPortal.length === 0 ? createPortalHandler(config.portal) : undefined;
 
-serve(timedRequests('público', createPublicHandler(undefined, portal))).listen(config.serverPort, () => {
-  log.info(`ronin-server escuchando en :${config.serverPort} (público: los webhooks de GitHub${portal ? ` y el portal de pedidos, ${config.portal.url}` : ''})`);
-});
+  serve(timedRequests('público', createPublicHandler(undefined, portal))).listen(config.serverPort, () => {
+    log.info(
+      `ronin-server escuchando en :${config.serverPort} (público: los webhooks de GitHub${portal ? ` y el portal de pedidos, ${config.portal.url}` : ''})`,
+    );
+  });
+}
 
 const missing = missingAuthConfig(config.dashboard);
 if (missing.length > 0) {
@@ -91,7 +102,9 @@ if (missing.length > 0) {
   await loadTeam();
   // 127.0.0.1 only: what reaches it is `tailscale serve`, never the LAN.
   serve(timedRequests('tablero', createTailnetHandler(config.dashboard))).listen(config.dashboard.tailnetPort, '127.0.0.1', () => {
-    log.info(`tablero escuchando en 127.0.0.1:${config.dashboard.tailnetPort}, publicado en la tailnet como ${config.dashboard.url} (administradores: ${config.dashboard.admins.join(', ') || 'ninguno'})`);
+    log.info(
+      `tablero escuchando en 127.0.0.1:${config.dashboard.tailnetPort}, publicado en la tailnet como ${config.dashboard.url} (administradores: ${config.dashboard.admins.join(', ') || 'ninguno'})`,
+    );
   });
   // Read before anyone asks (see warmDashboard).
   warmDashboard().catch((error) => log.error('tablero: no se pudo leer GitHub al arrancar', error));

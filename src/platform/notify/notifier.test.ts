@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../config/config.js', () => ({
-  config: {
-    gmailUser: 'ronin@example.com',
-    gmailAppPassword: 'app-password',
-    notifyTo: 'human@example.com',
-  },
+const config = vi.hoisted(() => ({
+  gmailUser: 'ronin@example.com',
+  gmailAppPassword: 'app-password',
+  notifyTo: 'human@example.com',
 }));
+vi.mock('../config/config.js', () => ({ config }));
 
 const sendMail = vi.fn();
 const createTransport = vi.fn(() => ({ sendMail }));
@@ -19,10 +18,11 @@ vi.mock('../state/local-state.js', () => ({ recordBlock: (...args: unknown[]) =>
 const recordBlockEvent = vi.fn();
 vi.mock('./block-log.js', () => ({ recordBlockEvent: (...args: unknown[]) => recordBlockEvent(...args) }));
 
-const { notifyBlocker, blockedItemNumber } = await import('./notifier.js');
+const { notifyBlocker, blockedItemNumber, sendMail: sendOther } = await import('./notifier.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  config.gmailUser = 'ronin@example.com';
   sendMail.mockResolvedValue(undefined);
   recordBlock.mockResolvedValue(undefined);
   recordBlockEvent.mockResolvedValue(undefined);
@@ -32,9 +32,7 @@ describe('notifyBlocker', () => {
   it('sends an email with the blocker details', async () => {
     await notifyBlocker({ issueUrl: 'https://x/issues/1', prUrl: 'https://x/pull/2', reason: 'algo se rompió' });
 
-    expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'human@example.com', subject: expect.stringContaining('algo se rompió') }),
-    );
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'human@example.com', subject: expect.stringContaining('algo se rompió') }));
   });
 
   // Regression: an earlier version let a transport failure here propagate,
@@ -46,18 +44,44 @@ describe('notifyBlocker', () => {
 
     await expect(notifyBlocker({ issueUrl: 'https://x/issues/1', reason: 'algo se rompió' })).resolves.toBeUndefined();
   });
+
+  it('keeps the block but sends nothing without an email account, as in personal mode (#503)', async () => {
+    config.gmailUser = '';
+
+    await notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/7', reason: 'falta información' });
+
+    expect(recordBlock).toHaveBeenCalledWith(7, expect.objectContaining({ reason: 'falta información' }), expect.any(Number));
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('tells whoever sends any other email that there is no account', async () => {
+    config.gmailUser = '';
+
+    const sending = sendOther({ to: 'persona@gmail.com', subject: 'Hola', text: 'Hola' });
+
+    await expect(sending).rejects.toThrow(/no hay correo configurado/);
+  });
 });
 
 describe('notifyBlocker — reason kept for the dashboard', () => {
   it('keeps the reason under the blocked issue', async () => {
-    await notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/401', prUrl: 'https://github.com/a/b/pull/409', reason: 'e2e falla 3 veces', excerpt: 'PR #409, 3 intentos' });
-    expect(recordBlock).toHaveBeenCalledWith(401, {
-      reason: 'e2e falla 3 veces',
-      url: 'https://github.com/a/b/issues/401',
+    await notifyBlocker({
+      issueUrl: 'https://github.com/a/b/issues/401',
       prUrl: 'https://github.com/a/b/pull/409',
+      reason: 'e2e falla 3 veces',
       excerpt: 'PR #409, 3 intentos',
-      at: expect.any(String),
-    }, expect.any(Number));
+    });
+    expect(recordBlock).toHaveBeenCalledWith(
+      401,
+      {
+        reason: 'e2e falla 3 veces',
+        url: 'https://github.com/a/b/issues/401',
+        prUrl: 'https://github.com/a/b/pull/409',
+        excerpt: 'PR #409, 3 intentos',
+        at: expect.any(String),
+      },
+      expect.any(Number),
+    );
   });
 
   it('also records it for the metrics, with its repo (#222)', async () => {
@@ -97,4 +121,3 @@ describe('blockedItemNumber', () => {
     expect(blockedItemNumber('https://github.com/a/b/issues/12abc')).toBeNull();
   });
 });
-
