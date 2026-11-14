@@ -187,25 +187,27 @@ describe('the connection registry', () => {
     expect((await issues.changedSince(null)).items.map((w) => w.title)).toEqual(['Falta el envío']);
   });
 
-  it("reflects states with the connection's mapping", async () => {
+  it("reflects states and blocks with the connection's mapping", async () => {
     const states = { ready: { labels: ['ronin', 'listo'], state: 'open' } };
-    const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { repos: [REPO], states } } })]);
+    const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { repos: [REPO], states, blockedLabels: ['ronin', 'trabado'] } } })]);
     const item = s.gh.sim.createIssue(REPO, { title: 'Un pedido', labels: ['ronin'] });
     const issues = await s.registry.resolve('1', 'issues');
 
-    await issues.reflectState({ connectionId: '1', kind: 'work', id: `${REPO}#${item.number}` }, 'ready');
+    await issues.reflectState({ connectionId: '1', kind: 'work', id: `${REPO}#${item.number}` }, { state: 'ready', blocked: true });
 
-    expect(s.gh.sim.item(REPO, item.number).labels).toEqual(['ronin', 'listo']);
+    expect(s.gh.sim.item(REPO, item.number).labels).toEqual(['ronin', 'trabado']);
   });
 
   it('a role config it cannot parse is invalid', async () => {
     const s = await setup([
       rowOf({ id: '1', config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { states: { ready: { labels: 'ronin' } } } } }),
       rowOf({ id: '2', config: { tokenEnv: 'RONIN_GITHUB_TOKEN', code: { mergeMethod: 'fast-forward' } } }),
+      rowOf({ id: '3', config: { tokenEnv: 'RONIN_GITHUB_TOKEN', issues: { blockedLabels: 'trabado' } } }),
     ]);
 
     await expectIntegrationError(s.registry.resolve('1', 'issues'), 'invalid');
     await expectIntegrationError(s.registry.resolve('2', 'code'), 'invalid');
+    await expectIntegrationError(s.registry.resolve('3', 'issues'), 'invalid');
   });
 
   it("carries the connection's code capabilities", async () => {

@@ -34,7 +34,7 @@ interface Setup {
   writes: () => () => string[];
 }
 
-interface SetupOptions extends Partial<Pick<GithubIssuesOptions, 'repos' | 'states' | 'pageSize' | 'webhooks'>> {
+interface SetupOptions extends Partial<Pick<GithubIssuesOptions, 'repos' | 'states' | 'blockedLabels' | 'pageSize' | 'webhooks'>> {
   profile?: ActorProfile;
 }
 
@@ -61,6 +61,7 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
     profile,
     repos,
     states: opts.states,
+    blockedLabels: opts.blockedLabels,
     webhooks: opts.webhooks,
     pageSize: opts.pageSize ?? 2,
   };
@@ -216,21 +217,21 @@ describe('GithubIssues', () => {
   });
 
   describe('reflectState with the default mapping', () => {
-    // From an issue in progress and blocked, with a label of a person's.
+    // From an issue in progress, with a label of a person's.
     const cases: [WorkState, string[], string, string | null][] = [
-      ['new', ['bug', 'ronin', 'ronin:blocked'], 'open', null],
-      ['ready', ['bug', 'ronin', 'ronin:blocked', 'ronin:ready'], 'open', null],
-      ['in_progress', ['bug', 'ronin', 'ronin:blocked', 'ronin:in-progress'], 'open', null],
-      ['in_review', ['bug', 'ronin', 'ronin:blocked', 'ronin:in-progress'], 'open', null],
-      ['done', ['bug', 'ronin', 'ronin:blocked', 'ronin:done'], 'closed', 'completed'],
-      ['discarded', ['bug', 'ronin', 'ronin:blocked'], 'closed', 'not_planned'],
+      ['new', ['bug', 'ronin'], 'open', null],
+      ['ready', ['bug', 'ronin', 'ronin:ready'], 'open', null],
+      ['in_progress', ['bug', 'ronin', 'ronin:in-progress'], 'open', null],
+      ['in_review', ['bug', 'ronin', 'ronin:in-progress'], 'open', null],
+      ['done', ['bug', 'ronin', 'ronin:done'], 'closed', 'completed'],
+      ['discarded', ['bug', 'ronin'], 'closed', 'not_planned'],
     ];
 
     it.each(cases)('%s → %j, %s', async (state, labels, status, reason) => {
       const s = await setup();
-      const ref = s.open('Mover', { labels: ['ronin', 'ronin:in-progress', 'ronin:blocked', 'bug'] });
+      const ref = s.open('Mover', { labels: ['ronin', 'ronin:in-progress', 'bug'] });
 
-      await s.issues.reflectState(ref, state);
+      await s.issues.reflectState(ref, { state, blocked: false });
 
       const item = s.sim.item(REPO, numberOf(ref));
       expect(labelsOf(s, ref)).toEqual(labels);
@@ -243,7 +244,7 @@ describe('GithubIssues', () => {
       const ref = s.open('Cerrar', { labels: ['ronin', 'ronin:in-progress'] });
       const writes = s.writes();
 
-      await s.issues.reflectState(ref, 'done');
+      await s.issues.reflectState(ref, { state: 'done', blocked: false });
 
       const path = `/repos/${REPO}/issues/${numberOf(ref)}`;
       expect(writes()).toEqual([`POST ${path}/labels`, `DELETE ${path}/labels/ronin%3Ain-progress`, `PATCH ${path}`]);
@@ -252,10 +253,10 @@ describe('GithubIssues', () => {
     it('reopens before setting the labels when going back to an open state', async () => {
       const s = await setup();
       const ref = s.open('Reabrir', { labels: ['ronin'] });
-      await s.issues.reflectState(ref, 'done');
+      await s.issues.reflectState(ref, { state: 'done', blocked: false });
       const writes = s.writes();
 
-      await s.issues.reflectState(ref, 'in_progress');
+      await s.issues.reflectState(ref, { state: 'in_progress', blocked: false });
 
       const path = `/repos/${REPO}/issues/${numberOf(ref)}`;
       expect(writes()).toEqual([`PATCH ${path}`, `POST ${path}/labels`, `DELETE ${path}/labels/ronin%3Adone`]);
@@ -266,9 +267,9 @@ describe('GithubIssues', () => {
     it('closed as done and discarded later, changes the reason', async () => {
       const s = await setup();
       const ref = s.open('Cambiar de idea', { labels: ['ronin'] });
-      await s.issues.reflectState(ref, 'done');
+      await s.issues.reflectState(ref, { state: 'done', blocked: false });
 
-      await s.issues.reflectState(ref, 'discarded');
+      await s.issues.reflectState(ref, { state: 'discarded', blocked: false });
 
       expect(await s.issues.get(ref)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
       expect(labelsOf(s, ref)).toEqual(['ronin']);
@@ -279,10 +280,10 @@ describe('GithubIssues', () => {
       const ref = s.open('Quieto', { labels: ['ronin', 'ronin:ready'] });
       const writes = s.writes();
 
-      await s.issues.reflectState(ref, 'ready');
-      await s.issues.reflectState(ref, 'done');
+      await s.issues.reflectState(ref, { state: 'ready', blocked: false });
+      await s.issues.reflectState(ref, { state: 'done', blocked: false });
       const afterDone = writes().length;
-      await s.issues.reflectState(ref, 'done');
+      await s.issues.reflectState(ref, { state: 'done', blocked: false });
 
       expect(writes()).toHaveLength(afterDone);
     });
@@ -292,10 +293,52 @@ describe('GithubIssues', () => {
       const ref = s.open('Carrera', { labels: ['ronin', 'ronin:ready'] });
       s.sim.failNext({ kind: 'status', status: 404, message: 'Label does not exist' }, { method: 'DELETE' });
 
-      await s.issues.reflectState(ref, 'in_progress');
+      await s.issues.reflectState(ref, { state: 'in_progress', blocked: false });
 
       expect(labelsOf(s, ref)).toContain('ronin:in-progress');
     });
+  });
+
+  it('shows the block in place of the state label, as today, and puts it back once resolved', async () => {
+    const s = await setup();
+    const ref = s.open('Trabar', { labels: ['ronin', 'ronin:in-progress', 'bug'] });
+
+    await s.issues.reflectState(ref, { state: 'in_progress', blocked: true });
+    const blocked = { labels: labelsOf(s, ref), seen: (await s.issues.get(ref)).blocked };
+    await s.issues.reflectState(ref, { state: 'in_progress', blocked: false });
+
+    expect(blocked).toEqual({ labels: ['bug', 'ronin', 'ronin:blocked'], seen: true });
+    expect(labelsOf(s, ref)).toEqual(['bug', 'ronin', 'ronin:in-progress']);
+    expect((await s.issues.get(ref)).blocked).toBe(false);
+  });
+
+  it("a closed work shows its state's labels even if blocked: a block doesn't reopen it", async () => {
+    const s = await setup();
+    const ref = s.open('Cerrar trabado', { labels: ['ronin', 'ronin:blocked'] });
+
+    await s.issues.reflectState(ref, { state: 'done', blocked: true });
+
+    expect(labelsOf(s, ref)).toEqual(['ronin', 'ronin:done']);
+    expect(s.sim.item(REPO, numberOf(ref)).state).toBe('closed');
+  });
+
+  it('reads as blocked an issue a person labeled by hand', async () => {
+    const s = await setup();
+    const ref = s.open('A mano', { labels: ['ronin', 'ronin:blocked'] });
+
+    const work = await s.issues.get(ref);
+
+    expect(work.blocked).toBe(true);
+  });
+
+  it('with labels of its own for the block, uses them in place of the state labels', async () => {
+    const s = await setup({ blockedLabels: ['ronin', 'estado: trabado'] });
+    const ref = s.open('Propio', { labels: ['ronin', 'ronin:in-progress', 'bug'] });
+
+    await s.issues.reflectState(ref, { state: 'in_progress', blocked: true });
+
+    expect(labelsOf(s, ref)).toEqual(['bug', 'estado: trabado', 'ronin']);
+    expect((await s.issues.get(ref)).blocked).toBe(true);
   });
 
   it('with a custom mapping, uses its labels and leaves the ronin ones alone', async () => {
@@ -311,9 +354,9 @@ describe('GithubIssues', () => {
     });
     const ref = s.open('Propio', { labels: ['triage', 'ronin:ready'] });
 
-    await s.issues.reflectState(ref, 'in_review');
+    await s.issues.reflectState(ref, { state: 'in_review', blocked: false });
     const inReview = labelsOf(s, ref);
-    await s.issues.reflectState(ref, 'done');
+    await s.issues.reflectState(ref, { state: 'done', blocked: false });
 
     expect(inReview).toEqual(['estado: en revisión', 'ronin:ready']);
     expect(labelsOf(s, ref)).toEqual(['ronin:ready']);

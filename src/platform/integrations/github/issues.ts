@@ -1,7 +1,7 @@
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, WorkReflection } from '../contract/issues.js';
 import type { GithubClient } from './client.js';
 import {
   commentOnce,
@@ -29,12 +29,12 @@ import {
 // GithubCode. GitHub has no states of its own beyond open and closed: ronin's
 // state is reflected with labels and with closing or reopening the issue,
 // through a mapping per connection (DEFAULT_STATE_MAPPING reproduces today's
-// labels).
+// labels), and a block with labels of its own (today's ronin:blocked).
 
 // What one WorkState looks like on GitHub: the labels the issue has, open or
 // closed, and why it was closed. Every label some state maps to is the
 // mapping's: moving to a state takes off the ones it doesn't have. Any other
-// label (ronin:blocked, a person's) is left alone.
+// label (a person's) is left alone.
 export interface GithubStateReflection {
   labels: string[];
   state: 'open' | 'closed';
@@ -56,6 +56,11 @@ export const DEFAULT_STATE_MAPPING: GithubStateMapping = {
   discarded: { labels: ['ronin'], state: 'closed', reason: 'not_planned' },
 };
 
+// The labels of a blocked work that is still open: they take the place of
+// its state's, as today, where ronin:blocked replaces ronin:in-progress. A
+// closed work shows its state's: a block doesn't reopen it.
+export const DEFAULT_BLOCKED_LABELS = ['ronin', 'ronin:blocked'];
+
 export interface GithubIssuesOptions {
   connectionId: string;
   // The connection's own credential: an installation token, the bot's or the dev's.
@@ -66,6 +71,7 @@ export interface GithubIssuesOptions {
   // The repos it covers, `owner/repo`: all their issues.
   repos: string[];
   states?: GithubStateMapping;
+  blockedLabels?: string[];
   // Whether the core gets the repos' webhooks; on by default.
   webhooks?: boolean;
   // Items per REST page when reading what changed.
@@ -90,7 +96,8 @@ export class GithubIssues implements IssuesIntegration {
   private readonly client: GithubClient;
   private readonly repos: Repo[];
   private readonly states: GithubStateMapping;
-  // Every label of the mapping.
+  private readonly blockedLabels: readonly string[];
+  // Every label of the mapping, the block's too.
   private readonly mappedLabels: ReadonlySet<string>;
   private readonly pageSize: number;
 
@@ -101,7 +108,8 @@ export class GithubIssues implements IssuesIntegration {
     this.capabilities = { subtasks: false, customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false };
     this.repos = opts.repos.map(repoOf);
     this.states = opts.states ?? DEFAULT_STATE_MAPPING;
-    this.mappedLabels = new Set(Object.values(this.states).flatMap((s) => s.labels));
+    this.blockedLabels = opts.blockedLabels ?? DEFAULT_BLOCKED_LABELS;
+    this.mappedLabels = new Set([...Object.values(this.states).flatMap((s) => s.labels), ...this.blockedLabels]);
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
   }
 
@@ -144,13 +152,14 @@ export class GithubIssues implements IssuesIntegration {
   // goes after the labels and reopening before them, so the issue is never
   // closed with an open state's label, which today's tick would read as
   // finished.
-  async reflectState(ref: ExternalRef, state: WorkState): Promise<void> {
+  async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
     const { repo, number } = this.parseRef(ref);
     const want = this.states[state];
+    const labels = blocked && want.state === 'open' ? [...this.blockedLabels] : want.labels;
     const issue = await this.readIssue(repo, number);
     const has = labelsOf(issue);
-    const add = want.labels.filter((l) => !has.includes(l));
-    const remove = has.filter((l) => this.mappedLabels.has(l) && !want.labels.includes(l));
+    const add = labels.filter((l) => !has.includes(l));
+    const remove = has.filter((l) => this.mappedLabels.has(l) && !labels.includes(l));
     const reason = want.reason ?? 'completed';
     const close = want.state === 'closed' && (issue.state !== 'closed' || reasonOf(issue) !== reason);
     const reopen = want.state === 'open' && issue.state === 'closed';
@@ -216,6 +225,7 @@ export class GithubIssues implements IssuesIntegration {
       stateName: issue.state,
       closedReason: issue.state === 'closed' ? reasonOf(issue) : null,
       assignee: first ? { id: String(first.id), login: first.login } : null,
+      blocked: this.blockedLabels.every((l) => labelsOf(issue).includes(l)),
       url: issue.html_url,
       updatedAt: new Date(issue.updated_at),
     };

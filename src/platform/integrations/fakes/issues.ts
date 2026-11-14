@@ -1,7 +1,7 @@
 import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView, WorkReflection } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 
 // An in-memory tracker that keeps the issues contract (#501, §10). The core's
@@ -36,6 +36,7 @@ interface StoredWork {
   title: string;
   body: string;
   stateName: string;
+  blocked: boolean;
   assignee: IdentityRef | null;
   comments: StoredComment[];
   subtasks: TaskView[];
@@ -112,18 +113,19 @@ export class FakeIssues implements IssuesIntegration {
     return this.log.page(items, cursor, this.pageSize);
   }
 
-  async reflectState(ref: ExternalRef, state: WorkState): Promise<void> {
+  async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
     this.failures.check('reflectState');
 
     const work = this.find(ref);
     const target = this.stateMap[state];
-    if (work.stateName === target) return;
+    const moves = work.stateName !== target;
+    if (!moves && work.blocked === blocked) return;
 
-    if (this.transitions && !(this.transitions[work.stateName] ?? []).includes(target)) {
+    if (moves && this.transitions && !(this.transitions[work.stateName] ?? []).includes(target)) {
       throw new IntegrationError('no_transition', `no hay transición de «${work.stateName}» a «${target}» en ${work.key}`);
     }
 
-    this.touch(work, () => (work.stateName = target));
+    this.touch(work, () => Object.assign(work, { stateName: target, blocked }));
   }
 
   async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
@@ -185,6 +187,7 @@ export class FakeIssues implements IssuesIntegration {
       title: input.title,
       body: input.body ?? '',
       stateName: input.stateName ?? this.initialState,
+      blocked: false,
       assignee: input.assignee ?? null,
       comments: [],
       subtasks: [],
@@ -229,6 +232,7 @@ export class FakeIssues implements IssuesIntegration {
       stateName: work.stateName,
       closedReason,
       assignee: work.assignee,
+      blocked: work.blocked,
       url: this.urlOf(work),
       updatedAt: work.updatedAt,
     };
@@ -268,6 +272,12 @@ export class FakeIssuesWorld {
   assign(ref: ExternalRef, who: IdentityRef | null): void {
     const work = this.fake.find(ref);
     this.fake.touch(work, () => (work.assignee = who));
+  }
+
+  // Someone shows it blocked, or takes the block off, by hand.
+  setBlocked(ref: ExternalRef, blocked: boolean): void {
+    const work = this.fake.find(ref);
+    this.fake.touch(work, () => (work.blocked = blocked));
   }
 
   comment(ref: ExternalRef, body: string, author: IdentityRef): ExternalRef {

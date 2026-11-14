@@ -29,8 +29,19 @@ export interface ExternalWork {
   // Only when closed: done, or closed without doing it.
   closedReason: 'completed' | 'not_planned' | null;
   assignee: IdentityRef | null;
+  // Whether it shows as blocked: what ronin reflected, or what a person put
+  // or took off by hand.
+  blocked: boolean;
   url: string;
   updatedAt: Date;
+}
+
+// What the tracker shows of a work (§6): its state, and whether it's
+// blocked (§3: an open block a person has to act on). How it shows the
+// block is each integration's: GitHub with a label.
+export interface WorkReflection {
+  state: WorkState;
+  blocked: boolean;
 }
 
 export interface TaskView {
@@ -51,8 +62,9 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // Works of the connection's scope (a Linear team, a JQL) changed after the cursor.
   changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>>;
   // Moves the tracker's state to the one mapped for `state` (configured per
-  // connection). Already there: nothing. No way there: no_transition.
-  reflectState(ref: ExternalRef, state: WorkState): Promise<void>;
+  // connection), and shows the block or takes it off. Already like that:
+  // nothing. No way to the state: no_transition.
+  reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void>;
   // Returns the comment's ref. The key goes where the integration can keep
   // it (a hidden marker) and is looked for before writing.
   comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
