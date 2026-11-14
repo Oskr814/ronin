@@ -76,7 +76,7 @@ describe('loadRepos', () => {
     }
   });
 
-  it("keeps the model's flags (#501), and rejects anything but { import, write: boolean, decide: false | 'shadow' }", async () => {
+  it("keeps the model's flags (#501), and rejects anything but { import, write: boolean, decide: boolean | 'shadow' }", async () => {
     await writeFile(
       reposConfigPath,
       JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true, write: true, decide: 'shadow' } }]),
@@ -85,16 +85,7 @@ describe('loadRepos', () => {
     const [entry] = await loadRepos();
 
     expect(entry.model).toEqual({ import: true, write: true, decide: 'shadow' });
-    for (const bad of [
-      true,
-      { import: 'si' },
-      { write: 1 },
-      { importar: true },
-      [],
-      { write: true, decide: true },
-      { write: true, decide: 'yes' },
-      { decide: 'shadow' },
-    ]) {
+    for (const bad of [true, { import: 'si' }, { write: 1 }, { importar: true }, [], { write: true, decide: 'yes' }, { decide: 'shadow' }, { decide: true }]) {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
 
       const loaded = await loadRepos().then(

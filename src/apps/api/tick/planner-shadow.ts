@@ -117,7 +117,8 @@ async function settle(pass: Pass): Promise<void> {
   await recordDiff(db, { workId: planned.workId, expected: pass.seen, found: planned.actions, snapshot: planned.snapshot });
 }
 
-function plannerDeps(hasSpec: () => Promise<boolean>): PlannerDeps {
+// What the planner reads with, in the active repo.
+export function plannerDeps(hasSpec: () => Promise<boolean>): PlannerDeps {
   const db = getDb();
   if (!db) throw new Error('sin base');
 

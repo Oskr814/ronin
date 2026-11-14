@@ -225,7 +225,13 @@ vi.mock('@domains/commands/spike.js', () => ({
   findIssuesNeedingSpike: (...args: unknown[]) => findIssuesNeedingSpike(...args),
 }));
 
+// The planner deciding (#501, decide: true): what it decides comes from the test.
+const planWork = vi.fn();
+vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
+vi.mock('./planner-shadow.js', async (importOriginal) => ({ ...(await importOriginal<object>()), plannerDeps: () => ({}) }));
+
 const {
+  planIssue,
   discoverAssignedSpecs,
   specPathsOf,
   runScoped,
@@ -1807,5 +1813,75 @@ describe('the order of the pool', () => {
       ['issue', 40],
       ['external-review', 30],
     ]);
+  });
+});
+
+describe('planIssue — the planner deciding and acting (#501, decide: true)', () => {
+  const KEY = 'contoso/contoso#230';
+  const planned = (actions: unknown[], changes: unknown[] = []) => ({
+    workId: 'w1',
+    numbers: new Map([[KEY, 230]]),
+    snapshot: { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes, rootBranch: 'main', quota: true },
+    actions,
+  });
+
+  it('records the stack and answers its mentions before deciding, then starts the slice the planner names', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 2 }]));
+    getSlices.mockResolvedValue([
+      { index: 0, title: 'Slice 1', checked: true, prNumber: 229 },
+      { index: 1, title: 'Fix — el total', checked: false, prNumber: null },
+    ]);
+    runAgentTask.mockResolvedValue('Abrí el PR');
+
+    await planIssue(issue({ labels: ['ronin:issue-fix'] }), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(recordSlicePr).toHaveBeenCalledWith(228, 0, 230);
+    expect(findUnprocessedMentions).toHaveBeenCalledWith(230);
+    expect(findUnprocessedMentions.mock.invocationCallOrder[0]).toBeLessThan(planWork.mock.invocationCallOrder[0]);
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
+  });
+
+  it("blocks in the tick's words, after counting the attempt that went over", async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'block', reason: 'review_not_converging', change: KEY, count: 'attempts' }]));
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(incrementAttemptCount).toHaveBeenCalledWith(230);
+    expect(notifyBlocker).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'Feedback de review sin converger tras el límite de intentos', excerpt: 'PR #230' }),
+    );
+    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
+    expect(incrementAttemptCount.mock.invocationCallOrder[0]).toBeLessThan(notifyBlocker.mock.invocationCallOrder[0]);
+  });
+
+  it('runs fix-e2e counting the attempt and the failure, and takes both back when the quota cut it', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'fix_checks', change: KEY, signature: 'abc' }]));
+    runAgentTask.mockRejectedValue(new ClaudeUsageLimitError('sin cuota'));
+
+    const run = planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    await expect(run).rejects.toBeInstanceOf(ClaudeUsageLimitError);
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', prNumber: 230 }));
+    expect(recordFailureSignature).toHaveBeenCalledWith(230, 'abc');
+    expect(decrementAttemptCount).toHaveBeenCalledWith(230);
+    expect(forgetFailureSignature).toHaveBeenCalledWith(230, 'abc');
+  });
+
+  it('finishes the work: done first, then closes the issue', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'finish' }]));
+
+    await planIssue(issue(), []);
+
+    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
+    expect(closeIssueCompleted).toHaveBeenCalledWith(228);
+  });
+
+  it('does nothing with an issue the model does not have yet', async () => {
+    planWork.mockResolvedValue(null);
+
+    await planIssue(issue(), []);
+
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(setIssueState).not.toHaveBeenCalled();
   });
 });

@@ -67,7 +67,12 @@ describe('decide, on the bottom change', () => {
       { kind: 'wait', reason: 'draft', change: KEY },
     ],
     ['waits for the retarget, counting an attempt', { base: 'ronin/12/slice-1' }, {}, { kind: 'wait', reason: 'base', change: KEY, count: 'attempts' }],
-    ['blocks when the retarget never comes', { base: 'ronin/12/slice-1', attempts: 3 }, {}, { kind: 'block', reason: 'base_not_root', change: KEY }],
+    [
+      'blocks when the retarget never comes',
+      { base: 'ronin/12/slice-1', attempts: 3 },
+      {},
+      { kind: 'block', reason: 'base_not_root', change: KEY, count: 'attempts' },
+    ],
     [
       'runs the internal review once CI is green on the head',
       { internalReviewDue: true, reviewDecision: 'approved' },
@@ -98,7 +103,7 @@ describe('decide, on the bottom change', () => {
       'blocks when the review feedback does not converge',
       { reviewDecision: 'changes_requested', changesOnHead: true, attempts: 3 },
       {},
-      { kind: 'block', reason: 'review_not_converging', change: KEY },
+      { kind: 'block', reason: 'review_not_converging', change: KEY, count: 'attempts' },
     ],
     [
       'waits while the checks run, counting the pass',
@@ -106,7 +111,12 @@ describe('decide, on the bottom change', () => {
       {},
       { kind: 'wait', reason: 'checks_running', change: KEY, count: 'checks_pending' },
     ],
-    ['blocks when the checks never report', { checks: 'pending', checksPendingCount: 30 }, {}, { kind: 'block', reason: 'checks_never_reported', change: KEY }],
+    [
+      'blocks when the checks never report',
+      { checks: 'pending', checksPendingCount: 30 },
+      {},
+      { kind: 'block', reason: 'checks_never_reported', change: KEY, count: 'checks_pending' },
+    ],
     ['waits for a review, green and not approved yet', {}, {}, { kind: 'wait', reason: 'review', change: KEY }],
   ])('%s', (_, over, snapshot, expected) => {
     const actions = decide(work({ tasks: [inReview], changes: [change(over)], ...snapshot }), LIMITS);
@@ -134,12 +144,12 @@ describe('decide, with failing checks', () => {
     [
       'blocks when the same failure comes back',
       failing({ outOfMinutes: false, signature: 'abc', seen: 2 }, 2),
-      { kind: 'block', reason: 'same_failure', change: KEY },
+      { kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' },
     ],
     [
       'blocks when every attempt fails differently past the hard limit',
       failing({ outOfMinutes: false, signature: 'xyz', seen: 0 }, 5),
-      { kind: 'block', reason: 'not_converging', change: KEY },
+      { kind: 'block', reason: 'not_converging', change: KEY, count: 'attempts', signature: 'xyz' },
     ],
     [
       'counts attempts alone when the checks cannot say why',
@@ -149,7 +159,7 @@ describe('decide, with failing checks', () => {
     [
       'blocks on attempts alone when the checks cannot say why',
       failing({ outOfMinutes: false, signature: null, seen: 0 }, 2),
-      { kind: 'block', reason: 'checks_failing', change: KEY },
+      { kind: 'block', reason: 'checks_failing', change: KEY, count: 'attempts' },
     ],
   ])('%s', (_, snapshot, expected) => {
     const actions = decide(snapshot, LIMITS);
@@ -188,7 +198,7 @@ describe('decide, on a stack', () => {
 
     const actions = decide(snapshot, LIMITS);
 
-    expect(actions).toEqual([{ kind: 'block', reason: 'checks_never_reported', change: KEY }]);
+    expect(actions).toEqual([{ kind: 'block', reason: 'checks_never_reported', change: KEY, count: 'checks_pending' }]);
   });
 
   it('starts the next task while the stack is open only with stackPrs', () => {
