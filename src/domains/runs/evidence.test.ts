@@ -35,7 +35,14 @@ beforeAll(async () => {
   mainSha = git(clone, 'rev-parse', 'HEAD');
   await writeFile(join(base, 'shot.png'), 'PNG');
   await writeFile(join(base, 'notes.txt'), 'txt');
-  sha = await publishEvidence(clone, [{ src: join(base, 'shot.png'), path: 'backoffice/run-1/F-0001/antes 1.png' }, { src: join(base, 'notes.txt'), path: 'backoffice/notes.txt' }], 'run 1');
+  sha = await publishEvidence(
+    clone,
+    [
+      { src: join(base, 'shot.png'), path: 'backoffice/run-1/F-0001/antes 1.png' },
+      { src: join(base, 'notes.txt'), path: 'backoffice/notes.txt' },
+    ],
+    'run 1',
+  );
   // A clone that never published anything: it only has the branch after a fetch.
   git(base, 'clone', '-q', remote, other);
 });
