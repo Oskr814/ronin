@@ -27,6 +27,7 @@ import { migrateToLatest } from '@platform/db/migrate.js';
 import { enqueue } from './jobs/store.js';
 import { startRunner, type WorkerJob } from './jobs/runner.js';
 import { startScheduler } from './jobs/scheduler.js';
+import { drainOnSignals } from './jobs/stop.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
 
 // Personal mode (#503) has no public listener: no webhooks, no portal.
@@ -64,8 +65,14 @@ if (db) {
     });
     log.info('cola: el runner es un proceso aparte, este solo encola');
   } else {
-    startScheduler(db);
-    startRunner(db);
+    // Here the queue is this process's (personal mode, #503): stopping it
+    // waits for what's running, as the runner's own process does.
+    const stopScheduler = startScheduler(db);
+    const stopRunner = startRunner(db);
+    drainOnSignals('ronin', async () => {
+      stopScheduler();
+      await stopRunner();
+    });
   }
 }
 

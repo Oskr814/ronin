@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'ronin-team-'));
-const config = vi.hoisted(() => ({ settings: { dataDir: '' }, dashboard: { admins: [] as string[], allowedUsers: [] as string[] } }));
+const config = vi.hoisted(() => ({
+  mode: 'team' as string,
+  githubLogin: 'ronin-bot',
+  settings: { dataDir: '' },
+  dashboard: { admins: [] as string[], allowedUsers: [] as string[] },
+}));
 config.settings.dataDir = dir;
 vi.mock('@platform/config/config.js', () => ({
   config,
@@ -29,6 +34,8 @@ beforeEach(() => {
   rmSync(dir, { recursive: true, force: true });
   process.env.DASHBOARD_ADMINS = 'jefa';
   delete process.env.DASHBOARD_ALLOWED_USERS;
+  config.mode = 'team';
+  config.githubLogin = 'ronin-bot';
   sessionAccess.mockReset();
 });
 
@@ -83,6 +90,27 @@ describe('teamAccess', () => {
     expect(can(access, SC, 'acciones')).toBe(false);
     expect(can(access, BM, 'notas')).toBe(false);
     expect(sessionAccess.mock.calls[0][2]).toEqual(['jefa']);
+  });
+
+  // #503: the dashboard is the dev's own, and Cuentas de Claude, where its token goes, an admin's.
+  it('makes the dev admin of their own dashboard in personal mode', async () => {
+    config.mode = 'personal';
+    config.githubLogin = 'Ana-Dev';
+    delete process.env.DASHBOARD_ADMINS;
+    sessionAccess.mockResolvedValue({ admin: true, repos: [{ repo: SC, permission: 'admin-del-tablero' }] });
+
+    await teamAccess({ login: 'ana-dev', token: 't' }, []);
+
+    expect(sessionAccess.mock.calls[0][2]).toEqual(['ana-dev']);
+  });
+
+  it("makes no admin of ronin's account on a team's", async () => {
+    delete process.env.DASHBOARD_ADMINS;
+    sessionAccess.mockResolvedValue({ admin: false, repos: [] });
+
+    await teamAccess({ login: 'ronin-bot', token: 't' }, []);
+
+    expect(sessionAccess.mock.calls[0][2]).toEqual([]);
   });
 
   it("asks GitHub with the team's admins too", async () => {

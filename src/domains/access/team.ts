@@ -86,8 +86,13 @@ const envLogins = (value: string | undefined) =>
     .map((u) => u.trim().toLowerCase())
     .filter(Boolean);
 // Read again from the environment: config.dashboard's lists are rewritten
-// below, so they can't be where the .env values come from.
-export const envAdmins = () => envLogins(process.env.DASHBOARD_ADMINS);
+// below, so they can't be where the .env values come from. In personal mode
+// (#503) the dashboard is the dev's own, and the dev is its admin: Cuentas de
+// Claude, where its token goes, is an admin's.
+export const envAdmins = () => [
+  ...envLogins(process.env.DASHBOARD_ADMINS),
+  ...(config.mode === 'personal' && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
+];
 const envAllowed = () => envLogins(process.env.DASHBOARD_ALLOWED_USERS);
 
 export const isAdmin = (team: TeamFile, login: string) => envAdmins().includes(login) || team.people[login]?.role === 'admin';

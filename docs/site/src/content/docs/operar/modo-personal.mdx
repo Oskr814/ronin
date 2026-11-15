@@ -45,7 +45,7 @@ Los demás comandos del asistente:
 | `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
 | `scripts/local.sh repos owner/nombre` | Suma repos. Los clona al arrancar. |
 | `scripts/local.sh logs` | Sigue su log. |
-| `scripts/local.sh stop` | Lo para. Lo que sabe queda en sus volúmenes. |
+| `scripts/local.sh stop` | Lo para. Antes espera a que terminen las corridas en curso, hasta 30 minutos: no las corta. Lo que sabe queda en sus volúmenes, y lo que esté en cola sigue cuando lo levantes. |
 
 ## Qué levanta
 
@@ -63,7 +63,21 @@ Lo que guarda:
 - **`.env.personal`**, en la carpeta de ronin, que solo leés vos: tu token de `gh` (se actualiza cada vez que lo levantás), la contraseña de la base y tus repos.
 - **Los volúmenes:** la base, los datos (con `personal.json`: tu usuario y el secreto de la sesión), los clones de tus repos y la cuenta de Claude.
 
-Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`).
+Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` se da una vez (`RONIN_PORT=3941 scripts/local.sh`) y queda en `.env.personal`.
+
+## Desde otra máquina
+
+El tablero escucha solo en el `127.0.0.1` de la máquina donde corre ronin. Si entrás a esa máquina solo por SSH, abrí un túnel desde la tuya:
+
+```bash
+ssh -N -L 3940:127.0.0.1:3940 usuario@<máquina-de-ronin>
+```
+
+Con el túnel abierto, abrí en tu navegador el enlace que imprime `scripts/local.sh` (o `scripts/local.sh open`, en la otra máquina). El puerto tiene que ser el mismo en las dos puntas: el tablero solo acepta `ronin.localhost`, `localhost` o `127.0.0.1` con su puerto. Con Chrome o Firefox, que guardan la sesión en `localhost` aunque sea http.
+
+<Aside type="caution">
+No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajaría tu sesión. Por el túnel va cifrado.
+</Aside>
 
 ## Cómo trabaja
 
@@ -72,6 +86,7 @@ Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tabl
 - **Mergeás vos:** GitHub no deja aprobar un PR propio, así que no hay auto-merge. Si la rama exige una review, la aprueba otra persona.
 - **Sin webhooks:** ronin le pregunta a GitHub si algo cambió, cada minuto mientras un trabajo está en curso y cada 10 si no. Si nada cambió, la pregunta no cuenta en tu límite de la API. Ver [el entorno](/ronin/referencia/entorno/#en-modo-personal).
 - **Los bloqueos** se ven en el tablero. No hay correo.
+- **Sos el administrador** de tu tablero: ves todo Ajustes, también Cuentas de Claude, sin configurar nada.
 
 ## Qué no hace
 

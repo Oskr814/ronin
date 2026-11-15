@@ -49,6 +49,9 @@ services:
     image: ronin:${RONIN_IMAGE_TAG:-personal}
     restart: unless-stopped
     command: ["server"]
+    # Its PID 1 (#503): forwards the stop to the server, which waits for the
+    # runs going on (apps/api/jobs/stop.ts), and reaps what they leave.
+    init: true
     network_mode: service:net
     # To tell which process calls a run's actions server (#257, peer.ts).
     cap_add: [SYS_PTRACE]
