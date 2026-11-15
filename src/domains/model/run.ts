@@ -1,4 +1,6 @@
 import { sql } from 'kysely';
+import { migrateCredentials } from '@platform/integrations/registry/credentials.js';
+import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { config } from '@platform/config/config.js';
@@ -197,6 +199,17 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
     });
   } catch (error) {
     if (!(error instanceof DryRun)) throw error;
+  }
+
+  // The connections it just made, with the credentials that still lived
+  // elsewhere (#501): on a new installation, its first pass.
+  if (!opts.dryRun && config.connectionsKey) {
+    await migrateCredentials(db, {
+      key: config.connectionsKey,
+      env: process.env,
+      sessionSecret: config.dashboard.sessionSecret,
+      claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
+    });
   }
 
   return result!;

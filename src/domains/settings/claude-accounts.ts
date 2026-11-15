@@ -117,7 +117,10 @@ export async function setAccountToken(login: string, account: string, body: Reco
   if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
   const token = normalizeClaudeToken(body.token);
   if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
-  await setClaudeAccountToken(account, token, login);
+  // Without its connection yet, or without RONIN_CONNECTIONS_KEY: said as it is.
+  await setClaudeAccountToken(account, token, login).catch((error: unknown) => {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  });
   await record({
     login,
     what: `Cuentas de Claude · ${account} · token`,
@@ -133,7 +136,7 @@ export async function setAccountToken(login: string, account: string, body: Reco
 export async function removeAccountToken(login: string, account: string, entries: RepoEntry[]): Promise<{ cuenta: AccountView }> {
   const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
   if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
-  await removeClaudeAccountToken(account);
+  await removeClaudeAccountToken(account, login);
   if (before.tokenSet) {
     await record({ login, what: `Cuentas de Claude · ${account} · token`, from: 'conectada', to: 'sin token' });
     log.info(`ajustes: ${login} quitó el token de la cuenta ${account}`);

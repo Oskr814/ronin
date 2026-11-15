@@ -61,7 +61,7 @@ export function generateSecret(bytes = 32): string {
 }
 
 // The secrets init fills in on its own when they're missing.
-export const GENERATED_SECRETS = ['WEBHOOK_SECRET', 'DASHBOARD_SESSION_SECRET', 'PORTAL_SESSION_SECRET', 'RONIN_PG_PASSWORD'] as const;
+export const GENERATED_SECRETS = ['WEBHOOK_SECRET', 'DASHBOARD_SESSION_SECRET', 'PORTAL_SESSION_SECRET', 'RONIN_PG_PASSWORD', 'RONIN_CONNECTIONS_KEY'] as const;
 
 export interface Question {
   key: string;

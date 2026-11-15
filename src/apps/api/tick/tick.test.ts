@@ -257,6 +257,11 @@ vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) =
 // The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
 const ingest = vi.hoisted(() => ({ db: null as object | null, closedOutside: [] as number[], finished: [] as number[] }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
+// The workspace's integrations (#501): ready, unless a test says what's missing.
+const integrations = vi.hoisted(() => ({ missing: [] as string[] }));
+vi.mock('@platform/integrations/registry/credentials.js', () => ({
+  readiness: async () => ({ ready: integrations.missing.length === 0, missing: integrations.missing }),
+}));
 vi.mock('@domains/model/ingest.js', () => ({
   closedOutsideIssues: async () => ingest.closedOutside,
   finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
@@ -1416,6 +1421,23 @@ describe('runScoped', () => {
     runExternalReview.mockReset().mockResolvedValue(undefined);
     listTrackingIssues.mockReset();
     findPrsNeedingReview.mockReset();
+  });
+
+  // #501: until the workspace has issues, code and an agent, nothing of its repos runs.
+  it('runs nothing of a repo whose workspace still needs its integrations', async () => {
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [candidate(41)], trustedFixCandidates: [], threadMentionCandidates: [] });
+    ingest.db = {};
+    integrations.missing = ['issues', 'agent'];
+
+    try {
+      await runScoped({ flows: ['review'], resources: ['pr-41'] });
+    } finally {
+      ingest.db = null;
+      integrations.missing = [];
+    }
+
+    expect(findPrsNeedingReview).not.toHaveBeenCalled();
+    expect(runExternalReview).not.toHaveBeenCalled();
   });
 
   it("runs only the event's flows, narrowed to its resources", async () => {

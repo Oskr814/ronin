@@ -17,7 +17,7 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 |---|---|---|
 | `RONIN_MODE` | `team` | Cómo corre ronin: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). |
 | `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
-| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** |
+| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo acá ya no lo cambia (ver [Integraciones](#las-integraciones)). En modo personal, el que trae `local.sh` en cada arranque reemplaza al guardado. |
 | `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Sin ellas, los agentes leen con `RONIN_GITHUB_TOKEN`. |
 | `REPOS_CONFIG_PATH` | `./repos.json` | Dónde está [`repos.json`](/ronin/referencia/repos-json/). |
@@ -30,7 +30,8 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor. Se instala con `scripts/local.sh` ([Modo personal](/ronin/operar/modo-personal/)), que pone esto solo:
 
 - **El usuario** sale del token (`GET /user`), y `RUNNER_ID` es ese mismo si no se pone.
-- **El secreto de sesión** (`DASHBOARD_SESSION_SECRET`), que también sella los tokens de Claude, se genera una vez.
+- **El secreto de sesión** (`DASHBOARD_SESSION_SECRET`) se genera una vez.
+- **La clave de las conexiones** (`RONIN_CONNECTIONS_KEY`), que cifra tus credenciales en la base, la genera `local.sh` en `.env.personal`.
 - Los dos quedan en `personal.json`, en `RONIN_DATA_DIR`, que solo lee el usuario de ronin y nunca guarda el token. El usuario se vuelve a leer solo cuando cambia el token.
 - **Sin webhooks ni portal:** no hay listener público, así que `WEBHOOK_SECRET` no hace falta.
 - **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
@@ -86,6 +87,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `SLOW_REQUEST_MS` | `500` | Desde cuántos ms un request de la API queda en el log como lento. |
 | `DASHBOARD_GITHUB_CLIENT_ID`, `DASHBOARD_GITHUB_CLIENT_SECRET` | — | La OAuth App del tablero. |
 | `DASHBOARD_SESSION_SECRET` | — | Firma las sesiones. Cambiarlo las cierra todas. |
+| `RONIN_CONNECTIONS_KEY` | — | Abre las credenciales de las integraciones, guardadas cifradas en la base. La generan `init` y `local.sh`. Sin ella, ronin no toma trabajo; si se pierde, hay que volver a conectar GitHub y Claude. |
 | `DASHBOARD_URL` | — | Dónde se abre el tablero. En modo personal, `http://ronin.localhost:<SERVER_TAILNET_PORT>`. |
 | `DASHBOARD_LISTEN_HOST` | `127.0.0.1` | Dónde escucha el tablero. En un contenedor cuyo puerto el host publica en su propio `127.0.0.1`, `0.0.0.0`. |
 | `DASHBOARD_ADMINS` | — | Los administradores de respaldo. |
@@ -157,3 +159,13 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 | Variable | Qué es |
 |---|---|
 | `LINEAR_API_KEY_<WORKSPACE>` | Una key por workspace, con el nombre que diga `linear.apiKeyEnv` en `repos.json`. Ver [Linear](/ronin/operar/linear/). |
+
+## Las integraciones
+
+ronin trabaja en un repo cuando su workspace tiene sus tres integraciones ([#501](https://github.com/Oskr814/ronin/issues/501)):
+
+- **Código:** GitHub, con su token guardado.
+- **Issues:** elegida a mano. Por ahora, GitHub Issues: `pnpm connections use-github-issues` (en la imagen, `docker compose exec ronin node dist/apps/cli/connections.js use-github-issues`; en modo personal, `scripts/local.sh connections use-github-issues`). Ni la importación ni una actualización la eligen.
+- **Un agente:** una cuenta de Claude con su token ([Ajustes → Cuentas de Claude](/ronin/operar/ajustes/#administración)).
+
+Hasta tenerlas, ronin no toma trabajo en esos repos, y el log del tick dice qué falta. `pnpm connections` dice qué está conectado. Las credenciales van cifradas en la base, con `RONIN_CONNECTIONS_KEY`.

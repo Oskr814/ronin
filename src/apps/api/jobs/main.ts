@@ -7,6 +7,7 @@
 // queue keeps what arrives meanwhile for the runner that comes next.
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
+import { bootCredentials } from '@platform/integrations/registry/boot.js';
 import { log } from '@platform/logger.js';
 import { drainOnSignals } from './stop.js';
 import { startRunner } from './runner.js';
@@ -24,6 +25,8 @@ try {
 } catch (error) {
   log.error('base de datos: no se pudo migrar', error);
 }
+// The integrations' credentials (#501): what every job it starts inherits.
+await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
 
 const stopScheduler = startScheduler(db);
 const stopRunner = startRunner(db);

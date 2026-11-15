@@ -1,5 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { unseal } from '@platform/crypto/sealed.js';
+import { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import type { ActorProfile, IntegrationRole, WorkState } from '@platform/db/schema.js';
 import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
@@ -84,8 +85,7 @@ export interface RegistryOptions {
   timeoutMs?: number;
 }
 
-// What sealed credentials are sealed for (platform/crypto/sealed.ts).
-export const CONNECTION_CREDENTIAL_PURPOSE = 'connection-credential';
+export { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
 
 const ROLES: ReadonlySet<string> = new Set<RegistryRole>(['issues', 'code', 'agent', 'notify']);
 
@@ -335,14 +335,19 @@ export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions> & { 
 let shared: ConnectionRegistry | undefined;
 
 // The process's registry, over getDb(), with the dashboard's secret to open
-// people's tokens. Without DATABASE_URL there are no connections.
+// people's tokens and RONIN_CONNECTIONS_KEY to open the connections'.
+// Without DATABASE_URL there are no connections.
 export function connectionRegistry(): ConnectionRegistry {
   if (shared) return shared;
 
   const db = getDb();
   if (!db) throw new IntegrationError('unsupported', 'sin DATABASE_URL no hay conexiones');
 
-  shared = dbConnectionRegistry(db, { sessionSecret: config.dashboard.sessionSecret, sessionDays: config.dashboard.sessionDays });
+  shared = dbConnectionRegistry(db, {
+    sessionSecret: config.dashboard.sessionSecret,
+    sessionDays: config.dashboard.sessionDays,
+    credentialSecret: config.connectionsKey,
+  });
 
   return shared;
 }

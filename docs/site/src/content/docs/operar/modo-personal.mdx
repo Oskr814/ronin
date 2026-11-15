@@ -33,7 +33,9 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
 3. La primera vez, sumá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en **Ajustes → Cuentas de Claude**, en la cuenta `default`.
 
-4. Para darle trabajo, abrí un issue en el tablero y elegí **Delegar a ronin** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)).
+4. Elegí GitHub Issues como la integración de issues: `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta.
+
+5. Para darle trabajo, abrí un issue en el tablero y elegí **Delegar a ronin** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)).
 
 </Steps>
 
@@ -45,6 +47,7 @@ Los demás comandos del asistente:
 | `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
 | `scripts/local.sh repos owner/nombre` | Suma repos. Los clona al arrancar. |
 | `scripts/local.sh logs` | Sigue su log. |
+| `scripts/local.sh connections` | Sus integraciones y qué le falta para trabajar; con `use-github-issues`, elige GitHub Issues. |
 | `scripts/local.sh stop` | Lo para. Antes espera a que terminen las corridas en curso, hasta 30 minutos: no las corta. Lo que sabe queda en sus volúmenes, y lo que esté en cola sigue cuando lo levantes. |
 
 ## Qué levanta
@@ -60,7 +63,7 @@ Los demás comandos del asistente:
 
 Lo que guarda:
 
-- **`.env.personal`**, en la carpeta de ronin, que solo leés vos: tu token de `gh` (se actualiza cada vez que lo levantás), la contraseña de la base y tus repos.
+- **`.env.personal`**, en la carpeta de ronin, que solo leés vos: tu token de `gh` (se actualiza cada vez que lo levantás), la contraseña de la base, la clave que cifra tus credenciales en la base (`RONIN_CONNECTIONS_KEY`) y tus repos.
 - **Los volúmenes:** la base, los datos (con `personal.json`: tu usuario y el secreto de la sesión), los clones de tus repos y la cuenta de Claude.
 
 Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` se da una vez (`RONIN_PORT=3941 scripts/local.sh`) y queda en `.env.personal`.
