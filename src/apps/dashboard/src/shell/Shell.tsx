@@ -10,8 +10,23 @@ import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './Sidebar.js';
 import { StatusBar } from './StatusBar.js';
 import {
-  boot, changed, closeNewIssue, EXPLORATIONS_KEY, followPath, loginHref, movePr, queryClient, readExplorations, readSnapshot, S, SNAPSHOT_EVERY_MS, SNAPSHOT_KEY,
-  toggleKeysHelp, XPL_EVERY_MS, XPL_PAGE_EVERY_MS, xplRows,
+  boot,
+  changed,
+  closeNewIssue,
+  EXPLORATIONS_KEY,
+  followPath,
+  loginHref,
+  movePr,
+  queryClient,
+  readExplorations,
+  readSnapshot,
+  S,
+  SNAPSHOT_EVERY_MS,
+  SNAPSHOT_KEY,
+  toggleKeysHelp,
+  XPL_EVERY_MS,
+  XPL_PAGE_EVERY_MS,
+  xplRows,
 } from './state.js';
 
 // The dashboard (#65): the login, or the shell (the sidebar, the page, the
@@ -36,7 +51,9 @@ function nextPrKey(event: KeyboardEvent) {
   }
   if (event.key === ']' || event.key === '[') {
     seq.key = event.key;
-    seq.timer = window.setTimeout(() => { seq.key = null; }, KEY_SEQ_MS);
+    seq.timer = window.setTimeout(() => {
+      seq.key = null;
+    }, KEY_SEQ_MS);
     return true;
   }
   return false;
@@ -61,18 +78,25 @@ function onKey(event: KeyboardEvent) {
 function onError(event: Event) {
   const img = event.target;
   if (img instanceof HTMLImageElement && img.classList.contains('ev')) img.replaceWith(img.dataset.label ?? '[imagen]');
-  if (img instanceof HTMLImageElement && img.classList.contains('mt-av')) img.replaceWith(Object.assign(document.createElement('span'), { className: 'mt-av' }));
+  if (img instanceof HTMLImageElement && img.classList.contains('mt-av'))
+    img.replaceWith(Object.assign(document.createElement('span'), { className: 'mt-av' }));
 }
 
 function Login() {
   return (
     <div id="login" className="login" hidden={!S.login}>
       <div className="login-card">
-        <span className="seal seal-lg" aria-hidden="true">浪人</span>
+        <span className="seal seal-lg" aria-hidden="true">
+          浪人
+        </span>
         <h1>ronin</h1>
         <p>Entrá con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde acá, GitHub lo muestra a tu nombre.</p>
-        <p className="bad" id="login-why" hidden={!S.login?.why}>{S.login?.why ?? ''}</p>
-        <a className="btn" href={loginHref()}>Entrar con GitHub</a>
+        <p className="bad" id="login-why" hidden={!S.login?.why}>
+          {S.login?.why ?? ''}
+        </p>
+        <a className="btn" href={loginHref()}>
+          Entrar con GitHub
+        </a>
       </div>
     </div>
   );
@@ -94,7 +118,11 @@ function Announcer() {
       clearTimeout(timer);
     };
   }, []);
-  return <div className="sr" aria-live="polite">{text}</div>;
+  return (
+    <div className="sr" aria-live="polite">
+      {text}
+    </div>
+  );
 }
 
 // The queries whose answers the shell shows.
@@ -107,7 +135,13 @@ export function Shell() {
   useQuery({ queryKey: SNAPSHOT_KEY, queryFn: readSnapshot, refetchInterval: SNAPSHOT_EVERY_MS, refetchOnMount: false, enabled: live });
   // The apps' findings, more often while their pages are open: the sidebar counts them too.
   const xplPage = S.page === 'exploraciones' || S.page === 'exploracion';
-  useQuery({ queryKey: EXPLORATIONS_KEY, queryFn: readExplorations, refetchInterval: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS, staleTime: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS, enabled: live && xplRows().length > 0 });
+  useQuery({
+    queryKey: EXPLORATIONS_KEY,
+    queryFn: readExplorations,
+    refetchInterval: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS,
+    staleTime: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS,
+    enabled: live && xplRows().length > 0,
+  });
   useEffect(() => {
     void boot();
     document.addEventListener('error', onError, true);
@@ -134,9 +168,22 @@ export function Shell() {
     <ShellContext.Provider value={shellActions}>
       <Login />
       <div className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}`} id="shell" data-m={S.m} hidden={!at || Boolean(S.login)}>
-        {at ? <><Sidebar /><Center at={at} /><Context /><StatusBar /></> : null}
+        {at ? (
+          <>
+            <Sidebar />
+            <Center at={at} />
+            <Context />
+            <StatusBar />
+          </>
+        ) : null}
       </div>
-      {at ? <><NewIssue /><KeysHelp /><ExploreNowLayer /></> : null}
+      {at ? (
+        <>
+          <NewIssue />
+          <KeysHelp />
+          <ExploreNowLayer />
+        </>
+      ) : null}
       <Toast />
       <Relogin />
       <Announcer />
