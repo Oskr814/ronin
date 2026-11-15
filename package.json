@@ -41,7 +41,8 @@
     "db:import-local-state": "tsx --env-file=.env scripts/db-import-local-state.ts",
     "db:import-runs": "tsx --env-file=.env scripts/db-import-runs.ts",
     "db:import-usage": "tsx --env-file=.env scripts/db-import-usage.ts",
-    "model:import": "tsx --env-file=.env src/apps/cli/model-import.ts"
+    "model:import": "tsx --env-file=.env src/apps/cli/model-import.ts",
+    "connections": "tsx --env-file=.env src/apps/cli/connections.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.3",

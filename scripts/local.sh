@@ -8,6 +8,8 @@
 #   scripts/local.sh open        a new link to enter the dashboard
 #   scripts/local.sh repos a/b   adds repos (owner/name, comma-separated)
 #   scripts/local.sh logs        follows its log
+#   scripts/local.sh connections [status | use-github-issues]
+#                                its integrations, and choosing GitHub Issues
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
 # RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
@@ -84,6 +86,9 @@ up() {
   # compose reads it from the file every time after.
   [ -z "${RONIN_PORT:-}" ] || set_env RONIN_PORT "$RONIN_PORT"
   [ -n "$(get_env RONIN_PG_PASSWORD)" ] || set_env RONIN_PG_PASSWORD "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  # What opens the integrations' credentials in the base (#501): kept here,
+  # never shown. Losing it is connecting GitHub and Claude again.
+  [ -n "$(get_env RONIN_CONNECTIONS_KEY)" ] || set_env RONIN_CONNECTIONS_KEY "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
   if [ -z "$(get_env RONIN_PERSONAL_REPOS)" ]; then
     local here repos
@@ -117,6 +122,7 @@ case "${1:-up}" in
     echo "ronin: repos sumados. Los clona al arrancar."
     ;;
   logs) compose logs -f ronin ;;
+  connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;
   stop)
     echo "ronin: espera a que terminen las corridas en curso (hasta 30 minutos). Lo que esté en cola sigue cuando lo levantes."
     compose stop

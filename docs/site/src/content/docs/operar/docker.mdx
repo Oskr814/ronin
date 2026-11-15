@@ -62,7 +62,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    scripts/init.sh
    ```
 
-   Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
+   Genera los secretos que faltan, también `RONIN_CONNECTIONS_KEY`, con la que ronin cifra en la base las credenciales de las integraciones. Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
 
    ```bash
    scripts/init.sh --yes --repo owner/nombre --set RUNNER_ID=persona --set TS_AUTHKEY=tskey-auth-…
@@ -103,7 +103,15 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose run --rm -e GH_TOKEN="$(gh auth token)" --entrypoint bash init /install/scripts/init-webhooks.sh https://<tu-dominio>/api/webhooks/github
    ```
 
-6. **Exponé el listener público** (`SERVER_PORT`, 3939 por defecto) con tu proxy o túnel, como en [el servidor](/ronin/operar/servidor/#qué-tiene-que-ser-alcanzable). El compose lo publica en `127.0.0.1` de la máquina; `RONIN_PUBLIC_BIND` lo cambia. Si el proxy no corre en la máquina misma, sino en otro contenedor o en otra máquina, llega por la IP de la red y no por `127.0.0.1`: poné `RONIN_PUBLIC_BIND=0.0.0.0` (o esa IP).
+6. **Elegí la integración de issues.** ronin trabaja en un repo cuando su workspace tiene código, issues y un agente ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). El código es GitHub, y el agente, la cuenta del paso 4. Los issues se eligen a mano:
+
+   ```bash
+   docker compose exec ronin node dist/apps/cli/connections.js use-github-issues
+   ```
+
+   Hasta entonces ronin no toma trabajo, y el log del tick dice qué falta. `connections.js` solo, sin nada más, dice qué está conectado.
+
+7. **Exponé el listener público** (`SERVER_PORT`, 3939 por defecto) con tu proxy o túnel, como en [el servidor](/ronin/operar/servidor/#qué-tiene-que-ser-alcanzable). El compose lo publica en `127.0.0.1` de la máquina; `RONIN_PUBLIC_BIND` lo cambia. Si el proxy no corre en la máquina misma, sino en otro contenedor o en otra máquina, llega por la IP de la red y no por `127.0.0.1`: poné `RONIN_PUBLIC_BIND=0.0.0.0` (o esa IP).
 
 </Steps>
 

@@ -1,0 +1,57 @@
+import { config } from '@platform/config/config.js';
+import { log } from '@platform/logger.js';
+import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
+import { codeCredential, connectionRow, migrateCredentials, openCredential, setConnectionCredential, workspaceOf, type Querier } from './credentials.js';
+
+// At the start of the processes that start the rest (the server and the
+// runner, #501): what still lives elsewhere moves into its connection once,
+// and the GitHub token ronin works with is its code connection's. It's left
+// where gh, git and every process started from here read it
+// (RONIN_GITHUB_TOKEN, GH_TOKEN, config.githubToken), so they keep working
+// as before. After the move, a team's .env token isn't read: the
+// connection's is the one, and it's changed in Ajustes → Integraciones.
+//
+// In personal mode (#503) scripts/local.sh puts the dev's `gh auth token` in
+// .env.personal on every start, the one gh has now: if it changed, it's
+// sealed again, so a new gh login works as before.
+export async function bootCredentials(db: Querier): Promise<void> {
+  const key = config.connectionsKey;
+  if (!key) {
+    log.error('integraciones: falta RONIN_CONNECTIONS_KEY en .env: las credenciales no se pueden guardar ni abrir, y ronin no toma trabajo');
+    return;
+  }
+
+  const moved = await migrateCredentials(db, {
+    key,
+    env: process.env,
+    sessionSecret: config.dashboard.sessionSecret,
+    claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
+  });
+  if (moved.length) log.info(`integraciones: credenciales guardadas en la base: ${moved.join(', ')}`);
+
+  if (config.mode === 'personal') await resealPersonalToken(db, key);
+
+  const token = await codeCredential(db, key);
+  if (!token) return;
+  if (process.env.RONIN_GITHUB_TOKEN && process.env.RONIN_GITHUB_TOKEN !== token) {
+    log.info('integraciones: RONIN_GITHUB_TOKEN de .env no es el de la conexión de código: se usa el de la conexión');
+  }
+  applyGithubToken(token);
+}
+
+// The token every GitHub call of this process and its children goes with.
+// config is read-only for everyone else; this is where its token is set.
+export function applyGithubToken(token: string): void {
+  (config as { githubToken: string }).githubToken = token;
+  process.env.RONIN_GITHUB_TOKEN = token;
+  process.env.GH_TOKEN = token;
+}
+
+async function resealPersonalToken(db: Querier, key: string): Promise<void> {
+  const fresh = process.env.RONIN_GITHUB_TOKEN;
+  const workspace = await workspaceOf(db);
+  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
+  if (!fresh || !code || code.integration !== 'github') return;
+  if (openCredential(code.credential_sealed, key) === fresh) return;
+  await setConnectionCredential(db, code.id, fresh, key, 'gh auth token (modo personal)');
+}

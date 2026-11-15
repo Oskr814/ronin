@@ -4,6 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { openBlock } from '@domains/work/blocks.js';
 import type { GithubIssue, GithubPr, Snapshot } from './mapping.js';
+import { useGithubIssues } from './connections.js';
 import { runModelImport, type ImportOptions } from './run.js';
 
 // The import to the model (#501, §8 step 1) against a real Postgres, with
@@ -147,6 +148,33 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(workspace.slug).toBe('default');
     expect(workspace.default_agent_connection_id).not.toBeNull();
     expect((await db.selectFrom('projects').select('repo').orderBy('repo').execute()).map((p) => p.repo)).toEqual(['acme/tienda', 'acme/web']);
+  });
+
+  // #501: the workspace's issues are chosen by hand, in Ajustes → Integraciones.
+  it("leaves the workspace's issues for someone to choose, and keeps the one chosen", async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    const before = await db.selectFrom('workspaces').select(['issues_connection_id', 'code_connection_id']).executeTakeFirstOrThrow();
+    await useGithubIssues(db, 'carla');
+
+    await run(snapshot(), '2026-10-21T01:00:00Z');
+
+    const after = await db.selectFrom('workspaces').select(['issues_connection_id', 'code_connection_id']).executeTakeFirstOrThrow();
+    const chosen = await db.selectFrom('events').select(['kind', 'payload']).where('kind', '=', 'workspace.issues_chosen').execute();
+    expect(before.issues_connection_id).toBeNull();
+    expect(before.code_connection_id).not.toBeNull();
+    expect(after.issues_connection_id).toBe(before.code_connection_id);
+    expect(chosen).toEqual([{ kind: 'workspace.issues_chosen', payload: { by: 'carla', integration: 'github' } }]);
+  });
+
+  it('does not use GitHub Issues without a workspace, or when its code is not GitHub', async () => {
+    const without = await useGithubIssues(db, 'carla').catch((error: Error) => error.message);
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    await db.updateTable('connections').set({ integration: 'gitlab' }).where('integration', '=', 'github').execute();
+
+    const notGithub = await useGithubIssues(db, 'carla').catch((error: Error) => error.message);
+
+    expect(without).toContain('todavía no hay un workspace');
+    expect(notGithub).toContain('no es de GitHub');
   });
 
   it("in personal mode, GitHub's connection writes as the dev (#503)", async () => {
