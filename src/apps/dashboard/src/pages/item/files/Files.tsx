@@ -1,10 +1,10 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
 import { useMarkdown, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { landOn } from '@apps/dashboard/src/lib/motion.js';
-import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
+import { keepView, useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { itemParam, oneOr, type ItemPage } from '../model.js';
 import { showCommand } from '../Commands.js';
 import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
@@ -129,7 +129,37 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     presenting
       ? file.path !== tourPath && !tourOpen[file.path]
       : (fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES));
+  // The file in view as the list scrolls (#504): marked in the tree on the
+  // page itself, not by drawing everything again on every file that goes by.
+  const inView = useRef<string | null>(null);
+  const scrollFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
+  // What the cards call, the same functions on every drawing and always
+  // acting with what's true now (#504): a card is drawn again only when
+  // something of its own changed, and one left as it was would act with
+  // what was true when it was drawn.
+  const latest = useRef<Latest | null>(null);
+  const calls = useMemo<CardCalls>(() => {
+    const now = () => latest.current!;
+    return {
+      setComp: (c) => now().ctx.setComp(c),
+      openComposer: (spot) => now().ctx.openComposer(spot),
+      focus: () => now().ctx.focus(),
+      send: (how) => now().ctx.send(how),
+      askRonin: async () => now().ctx.askRonin?.(),
+      resolve: (id, resolved) => now().ctx.resolve(id, resolved),
+      deletePending: (id) => now().ctx.deletePending(id),
+      showMore: (path, at, more) => now().ctx.showMore(path, at, more),
+      suggest: () => now().ctx.suggest(),
+      toggle: (file) => now().toggle(file),
+      setViewed: (path, on) => now().setViewed(path, on),
+    };
+  }, []);
+  const markInView = (path: string | null) => {
+    for (const row of document.querySelectorAll<HTMLElement>('#ftrows .ffile')) row.setAttribute('aria-current', String(row.dataset.path === path));
+  };
   const go = (path: string, comment?: string) => {
+    inView.current = path;
     setCur(path);
     setTree(false);
     const file = data?.files.find((f) => f.path === path);
@@ -484,21 +514,29 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const files = presenting
     ? [...pres!.files.flatMap((f) => listed.filter((x) => x.path === f.path)), ...listed.filter((x) => !pres!.files.some((f) => f.path === x.path))]
     : listed;
-  const shown = cur ?? files[0]?.path;
+  const drawnAt = cur ?? files[0]?.path;
+  // Where it is now: scrolled to, or gone to.
+  const shown = inView.current ?? drawnAt;
+  // The same, when a key is pressed: the list may have scrolled since this was drawn.
+  const now = () => inView.current ?? drawnAt;
+  // React sets the tree's mark against what it drew last, not against what
+  // scrolling left on the page: after each drawing, the mark where it is now.
+  useLayoutEffect(() => markInView(now() ?? null));
   keys.current = {
     // j/k: the next file or the one before.
     move(step) {
       if (!files.length) return;
-      const i = files.findIndex((f) => f.path === shown);
+      const i = files.findIndex((f) => f.path === now());
       go(files[Math.max(0, Math.min(files.length - 1, i + step))].path);
     },
     // v: the file in view goes viewed (or back), and the next one not viewed comes up.
     viewed() {
-      if (!files.length || !shown) return;
-      const now = !viewed.has(shown);
-      void setViewed(shown, now);
-      if (now) viewed.add(shown);
-      const next = now && files.find((f) => !viewed.has(f.path));
+      const at = now();
+      if (!files.length || !at) return;
+      const on = !viewed.has(at);
+      void setViewed(at, on);
+      if (on) viewed.add(at);
+      const next = on && files.find((f) => !viewed.has(f.path));
       if (next) go(next.path);
     },
     composing: () => Boolean(comp),
@@ -551,7 +589,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
         const seen = viewed.has(f.path);
         const pd = pendingIn(f.path);
         return (
-          <button key={f.path} className={`ffile${seen ? ' seen' : ''}`} aria-current={f.path === shown} onClick={() => go(f.path)}>
+          <button key={f.path} className={`ffile${seen ? ' seen' : ''}`} data-path={f.path} aria-current={f.path === shown} onClick={() => go(f.path)}>
             <span className={`fst ${f.status}`} title={f.status}>
               {FILE_STATUS[f.status] ?? '?'}
             </span>
@@ -623,7 +661,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             Revisar ▾
           </button>,
         );
-  const ctx: FilesCtx = {
+  const live: FilesCtx = {
     item: v.item,
     data,
     ronin: v.detail?.data?.ronin,
@@ -659,13 +697,30 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       focusBox.current = true;
     },
   };
-  // The file in view is the one marked in the tree.
+  latest.current = {
+    ctx: live,
+    toggle: (f) => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) })),
+    setViewed: (path, on) => void setViewed(path, on),
+  };
+  const ctx: FilesCtx = { ...live, ...calls, askRonin: live.askRonin ? calls.askRonin : null };
+  // The file in view is the one marked in the tree: read once a frame, as
+  // scrolling sends many events in one.
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const diffs = e.currentTarget;
+    if (scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0;
+      followView(diffs);
+    });
+  };
+  const followView = (diffs: HTMLElement) => {
     const top = diffs.getBoundingClientRect().top + 48;
     let at: string | null = null;
     for (const card of diffs.querySelectorAll<HTMLElement>('.fcard')) if (card.getBoundingClientRect().top <= top) at = card.dataset.file ?? null;
-    if (at && at !== shown) setCur(at);
+    if (!at || at === inView.current) return;
+    inView.current = at;
+    keepView(`files:${key}:cur`, at);
+    markInView(at);
   };
   const canAsk = canDo(v.item.repo, 'acciones');
   // A part's questions and "Me convence" (#479).
@@ -817,8 +872,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               seen={viewed.has(f.path)}
               explicit={fold[f.path] !== undefined}
               tour={tourOf(f)}
-              toggle={() => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) }))}
-              setViewed={(on) => void setViewed(f.path, on)}
+              eager={f.path === shown || f.path === tourPath || f.path === comp?.path}
+              content={contentState(contents.get(`${key}|${f.path}`))}
+              calls={calls}
             />
           ))}
           {talk && tourMode === 'bubble' && (
@@ -844,25 +900,77 @@ export interface CardTour {
   uncovered: Set<string>;
 }
 
-function FileCard({
-  ctx,
-  file,
-  folded,
-  seen,
-  explicit,
-  tour,
-  toggle,
-  setViewed,
-}: {
+// `eager`: its diff is drawn now, without waiting to be near the view: the
+// file gone to (j/k, the tree, a comment), the stop of the walk, the one
+// being commented.
+interface CardProps {
   ctx: FilesCtx;
   file: PrFile;
   folded: boolean;
   seen: boolean;
   explicit: boolean;
   tour?: CardTour;
-  toggle: () => void;
-  setViewed: (on: boolean) => void;
-}) {
+  eager: boolean;
+  // What was read of the whole file, for "show more lines": the map is the tab's, and changes in place.
+  content: string;
+  calls: CardCalls;
+}
+
+// What a card calls: the tab's, plus its own fold and "viewed".
+type CardCalls = Pick<FilesCtx, 'setComp' | 'openComposer' | 'focus' | 'send' | 'resolve' | 'deletePending' | 'showMore' | 'suggest'> & {
+  askRonin: () => Promise<void>;
+  toggle(file: PrFile): void;
+  setViewed(path: string, on: boolean): void;
+};
+
+interface Latest {
+  ctx: FilesCtx;
+  toggle(file: PrFile): void;
+  setViewed(path: string, on: boolean): void;
+}
+
+const contentState = (c: Content | undefined) => (c ? `${c.lines ? c.lines.length : '-'}:${c.loading ? 1 : 0}:${c.error ?? ''}` : '');
+
+// A card is drawn again only when something of its own changed (#504): with
+// hundreds of files, every "viewed", comment or reading of the PR drew all
+// of them. Presenting, every one is, as the walk lights and dims them.
+const FileCard = memo(FileCardView, (prev, next) => {
+  if (prev.tour || next.tour) return false;
+  const p = prev.ctx;
+  const n = next.ctx;
+  const path = next.file.path;
+  return (
+    prev.file === next.file &&
+    prev.folded === next.folded &&
+    prev.seen === next.seen &&
+    prev.explicit === next.explicit &&
+    prev.eager === next.eager &&
+    prev.content === next.content &&
+    p.item === n.item &&
+    p.data.threads === n.data.threads &&
+    p.data.headSha === n.data.headSha &&
+    p.review === n.review &&
+    p.ronin === n.ronin &&
+    p.split === n.split &&
+    Boolean(p.askRonin) === Boolean(n.askRonin) &&
+    p.exp[path] === n.exp[path] &&
+    [...p.busy].join() === [...n.busy].join() &&
+    sameComposer(p.comp, n.comp, path)
+  );
+});
+
+// Whether what's being written changed for this file: every one carries
+// its file, a reply or an edit its thread's; one without, for all of them.
+function sameComposer(a: Composing | null, b: Composing | null, path: string): boolean {
+  if (a === b) return true;
+  const here = (c: Composing | null) => Boolean(c && (!c.path || c.path === path));
+  return !here(a) && !here(b);
+}
+
+function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }: CardProps) {
+  const toggle = () => calls.toggle(file);
+  const setViewed = (on: boolean) => calls.setViewed(file.path, on);
+  const [card, near] = useNear(eager || folded);
   const parts = file.path.split('/');
   const name = parts.pop();
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
@@ -897,7 +1005,7 @@ function FileCard({
   if (folded) {
     const big = !seen && file.additions + file.deletions > BIG_DIFF_LINES && !explicit;
     return (
-      <section className={`fcard folded${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>
+      <section className={`fcard folded${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path} style={sized(HEADER_PX)}>
         {header}
         {comp && <div className="ftop-threads">{comp}</div>}
         {big && (
@@ -908,12 +1016,32 @@ function FileCard({
       </section>
     );
   }
+  // Far from the view: as tall as its lines, without them (#504).
+  if (!near)
+    return (
+      <section
+        className={`fcard${tour && !tour.here ? ' off' : ''}`}
+        id={fileAnchor(file.path)}
+        data-file={file.path}
+        ref={card}
+        style={sized(HEADER_PX + estimatedHeight(file))}
+      >
+        {header}
+        <div className="fpend" style={{ height: estimatedHeight(file) }} aria-hidden="true" />
+      </section>
+    );
   const body = file.patch ? diffRows(ctx, file, own) : null;
   // On top: what's about the whole file, and what's on lines no longer in the diff.
   const top = own.filter((t) => !body?.placed.has(t));
   const above = top.length > 0 || comp;
   return (
-    <section className={`fcard${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>
+    <section
+      className={`fcard${tour && !tour.here ? ' off' : ''}`}
+      id={fileAnchor(file.path)}
+      data-file={file.path}
+      ref={card}
+      style={sized(HEADER_PX + estimatedHeight(file))}
+    >
       {header}
       {above && (
         <div className="ftop-threads">
@@ -933,6 +1061,49 @@ function FileCard({
       )}
     </section>
   );
+}
+
+// Whether a card's diff is drawn (#504): once it comes near the view, and
+// from then on, so what was read stays as it was. A PR with hundreds of
+// files drew every line at once: 17.400 rows, and the page stuck for
+// seconds. The view is the list of diffs when it scrolls on its own, or
+// the page (a phone); without an IntersectionObserver (the tests), all at once.
+function useNear(eager: boolean): [RefObject<HTMLElement | null>, boolean] {
+  const ref = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (near || eager || !el) return;
+    const list = el.closest<HTMLElement>('#fdiffs');
+    const root = list && getComputedStyle(list).overflowY !== 'visible' ? list : null;
+    const io = new IntersectionObserver(
+      (seen) => {
+        if (seen.some((e) => e.isIntersecting)) setNear(true);
+      },
+      { root, rootMargin: `${NEAR_PX}px 0px` },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near, eager]);
+  // Drawn once, it stays: going to it and back doesn't hide it again.
+  useEffect(() => {
+    if (eager && !near) setNear(true);
+  }, [eager, near]);
+  return [ref, near || eager];
+}
+
+// How far ahead of the view a card is drawn: a few screens.
+const NEAR_PX = 1500;
+// table.fdiff's line: 12px at 1.55; a card's header.
+const ROW_PX = 18.6;
+const HEADER_PX = 34;
+
+// The size a card out of view stands for (content-visibility, app.css),
+// until the browser lays it out once and keeps the real one.
+const sized = (px: number) => ({ containIntrinsicSize: `auto ${px}px` });
+
+function estimatedHeight(file: PrFile): number {
+  return Math.round((file.patch ? file.patch.split('\n').length : 1) * ROW_PX);
 }
 
 // Writing a comment: on a line or a range, on the file, a reply, or editing a pending one.

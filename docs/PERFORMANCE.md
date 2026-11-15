@@ -5,7 +5,7 @@ Los números objetivo de ronin y cómo está hoy ([#504](https://github.com/Oskr
 ## Cómo se mide
 
 - **El servidor y el tick:** `pnpm timings [días]` resume lo que guarda la instalación: cada ruta de la API con sus percentiles y su tiempo en GitHub, cada clic del tablero hasta ver su resultado (`CLIC …`, #368) y cada tick con sus pasos y sus llamadas a GitHub (#370). Ver [Medir el servidor](https://oskr814.github.io/ronin/operar/servidor/). Los percentiles son por tramo: «≤ 250 ms» quiere decir que cayó en el tramo de 100 a 250 ms.
-- **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, con un navegador nuevo y sin caché en cada corrida, y mide desde el clic hasta ver el resultado. Suma el servidor, GitHub y el trabajo de la página. También cuenta las tareas del navegador de más de 50 ms, que son las que traban la página. `--cpu 4` corre la página con la CPU cuatro veces más lenta, más cerca de una notebook común que de una máquina de desarrollo.
+- **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, con un navegador nuevo y sin caché en cada corrida, y mide desde el clic hasta ver el resultado. También recorre Archivos hasta el final, de a una pantalla. Suma el servidor, GitHub y el trabajo de la página. También cuenta las tareas del navegador de más de 50 ms, que son las que traban la página. `--cpu 4` corre la página con la CPU cuatro veces más lenta, más cerca de una notebook común que de una máquina de desarrollo.
 - **El peso del tablero:** `pnpm perf --bundle`, después de `pnpm build`.
 
 ```bash
@@ -25,7 +25,8 @@ En el navegador, con `--cpu 4`. En el servidor, sobre el uso real.
 | Abrir el tablero, con caché | ≤ 300 ms | 215 ms | ✅ |
 | Abrir un ítem desde la barra, o un PR por su enlace | ≤ 500 ms | 289 ms y 356 ms | ✅ |
 | Archivos de un PR común (2 archivos) | ≤ 500 ms | 171 ms | ✅ |
-| Archivos de un PR grande (300 archivos, 17.400 líneas) | ≤ 1 s, sin tareas de más de 200 ms | 5,7 s, con una tarea de 4,1 s | ❌ |
+| Archivos de un PR grande (300 archivos, 17.400 líneas) | ≤ 1 s, sin tareas de más de 200 ms | 536 ms, la mayor tarea de 168 ms (era 5,7 s, con una de 4,1 s) | ✅ |
+| Recorrer Archivos de un PR grande hasta el final | sin tareas de más de 200 ms | la mayor, 95 ms | ✅ |
 | Una acción: lo que se pidió se ve en la página | ≤ 100 ms (optimista, #396) | — | sin medir |
 | Una acción: confirmada (`CLIC`), p90 | ≤ 2,5 s | pedir ≤ 1 s, comentar ≤ 2,5 s, acción ≤ 5 s, decisión ≤ 5 s | ❌ en acción y decisión |
 | Las lecturas del tablero (`GET`), p90 | ≤ 250 ms | ver abajo | ❌ en Archivos y despliegues |
@@ -53,9 +54,22 @@ Del 15 de noviembre de 2026.
 
 El primer contenido aparece a los 200 ms (500 ms con CPU 4×).
 
-**Lo que más falta:** Archivos dibuja todos los archivos y todas sus líneas de una vez. En el PR grande son 17.400 filas, y la página queda trabada en una sola tarea de 1 s (4 s con CPU 4×). Es la idea de virtualizar los diffs largos de #504.
+**Lo que más faltaba:** Archivos dibujaba todos los archivos y todas sus líneas de una vez. En el PR grande eran 17.400 filas, y la página quedaba trabada en una sola tarea de 1 s (4 s con CPU 4×). Ver [Archivos, después](#archivos-después).
 
 **El peso:** el tablero es un solo archivo de JS, de 782 KB (232 KB gzip), más 153 KB de CSS (29 KB gzip). Una ficha o Archivos no se cargan aparte.
+
+### Archivos, después
+
+Cada archivo se dibuja cuando se acerca a la vista, unas pantallas antes, y queda dibujado. Mientras tanto ocupa lo que ocuparían sus líneas. Un archivo al que se salta (`j`/`k`, el árbol, un comentario), el de la parada de la presentación y el que se está comentando se dibujan enseguida. El navegador no calcula el layout de los que no se ven (`content-visibility`). Seguir el archivo a la vista en el árbol ya no dibuja de nuevo la pestaña, y un archivo se vuelve a dibujar solo cuando cambia algo suyo.
+
+| PR de 300 archivos | CPU 1× | | CPU 4× | |
+|---|---|---|---|---|
+| | mediana | la mayor tarea | mediana | la mayor tarea |
+| Archivos, antes | 1,46 s | 999 ms | 5,70 s | 4,13 s |
+| Archivos, ahora | 202 ms | — | 536 ms | 168 ms |
+| Recorrerlo hasta el final, ahora | — | — | — | 95 ms |
+
+Recorrerlo es de a una pantalla, unas 440, con una pausa de 50 ms entre cada una. Antes no se medía. Con la CPU 4×, dibujar cada archivo que llega lleva de 60 a 90 ms. Ctrl+F encuentra un archivo recién cuando se dibujó; para buscar uno por su nombre está el filtro del árbol.
 
 ### En el servidor
 
@@ -103,7 +117,6 @@ Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo
 
 ## Lo que sigue
 
-- **Archivos de un PR grande:** dibujar solo los archivos y las líneas que se ven.
 - **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
 - **Las escrituras a GitHub de una decisión y un comentario:** mostrar el resultado antes de que GitHub confirme, como ya hacen las acciones directas, y no leer de nuevo lo que se acaba de escribir.
 - **Los despliegues y Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.

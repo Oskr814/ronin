@@ -3307,6 +3307,11 @@ details.sec li {
   background: var(--panel);
   scroll-margin-top: 48px;
 }
+/* Out of view, the browser neither lays out nor paints a card (#504): a PR with hundreds of files laid out all of them on every card drawn. Its last size stands for it. */
+.fcards > .fcard {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
+}
 .fcard > header {
   position: sticky;
   top: 41px;

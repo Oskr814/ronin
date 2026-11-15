@@ -38,6 +38,7 @@ interface Run {
   item: Phase;
   link: Phase;
   files: Phase & { files: number; rows: number };
+  scroll: Phase & { rows: number };
 }
 
 if (args.includes('--bundle')) bundle();
@@ -121,7 +122,21 @@ async function measure(page: Page, entry: string, issue: string, pr: string): Pr
     rows: document.querySelectorAll('section.fcard tr[data-k]').length,
   }));
 
-  return { open: { ...opened, ...nav }, reload, item, link, files: { ...files, ...dom } };
+  // All of it, a screen at a time, as someone reading it: what drawing each file as it comes costs.
+  const scroll = await phase(page, async () => {
+    for (let i = 0; i < 2000; i++) {
+      const done = await page.evaluate(() => {
+        const list = document.getElementById('fdiffs')!;
+        list.scrollBy(0, list.clientHeight);
+        return list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+      });
+      await page.waitForTimeout(50);
+      if (done) break;
+    }
+  });
+  const rows = await page.evaluate(() => document.querySelectorAll('section.fcard tr[data-k]').length);
+
+  return { open: { ...opened, ...nav }, reload, item, link, files: { ...files, ...dom }, scroll: { ...scroll, rows } };
 
   async function titleOf(ref: string): Promise<string> {
     // From GitHub, as the dashboard shows it; the page isn't open yet.
@@ -193,8 +208,14 @@ function report(runs: Run[], cpu: number): void {
     'Archivos del PR',
     runs.map((r) => r.files),
   );
+  row(
+    'Recorrer Archivos hasta el final',
+    runs.map((r) => r.scroll),
+  );
   console.log(`\n  HTML del tablero: ${ms(med(runs.map((r) => r.open.ttfbMs)))} · primer contenido: ${ms(med(runs.map((r) => r.open.fcpMs)))}`);
-  console.log(`  Archivos: ${runs[0]?.files.files ?? 0} archivos, ${runs[0]?.files.rows ?? 0} líneas en la página`);
+  console.log(
+    `  Archivos: ${runs[0]?.files.files ?? 0} archivos, ${runs[0]?.files.rows ?? 0} líneas en la página al abrir y ${runs[0]?.scroll.rows ?? 0} al final`,
+  );
   console.log('  «tareas»: el tiempo en tareas de más de 50 ms del navegador, que lo traban.\n');
 }
 

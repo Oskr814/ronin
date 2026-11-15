@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '../Item.js';
@@ -67,6 +67,8 @@ beforeEach(() => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       const url = String(input);
       if (url.endsWith('/files/mine')) return json(mine);
+      // The whole file at the head, for "show more lines".
+      if (url.includes('/files/content')) return json({ sha: 'def5678', text: WHOLE[new URL(url, 'http://x').searchParams.get('path') ?? ''] ?? '' });
       if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET'))
         return json({ headSha: 'def5678', presentation, questions: [], reviewed: [] });
       if (url.endsWith('/files/presentation/questions')) {
@@ -122,6 +124,12 @@ afterEach(() => {
   resetShell();
   vi.unstubAllGlobals();
 });
+
+// The files at the PR's head, with lines past what the diff shows.
+const WHOLE: Record<string, string> = {
+  'web/src/Lista.tsx': 'const a = 1;\nconst b = 3;\nconst c = 4;\nconst d = 5;\nconst e = 6;\nconst f = 7;\n',
+  'web/src/total.ts': 'const t = 1;\nconst u = 2;\n',
+};
 
 // A person's PR, without an issue, on its Archivos tab; carla-dev looks.
 const PR = detail({
@@ -348,6 +356,29 @@ describe('Archivos', () => {
     await waitFor(() => expect(document.querySelector('.dthread summary')?.textContent).not.toContain('resuelto'));
   });
 
+  it('opens more lines of one file and then of another, and both stay open (#504)', async () => {
+    const total = { path: 'web/src/total.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1,1 +1,1 @@\n-const t = 0;\n+const t = 1;' };
+    files.files.push(total);
+    try {
+      show(person());
+      await screen.findByText('0 de 3 vistos');
+      const card = (path: string) => document.querySelector(`.fcard[data-file="${path}"]`)!;
+      const more = (path: string) => [...card(path).querySelectorAll<HTMLButtonElement>('tr.fgap button')].at(-1)!;
+      const lines = (path: string) => card(path).querySelectorAll('tr.ln').length;
+      const before = lines('web/src/Lista.tsx');
+
+      fireEvent.click(more('web/src/Lista.tsx'));
+      await waitFor(() => expect(lines('web/src/Lista.tsx')).toBeGreaterThan(before));
+      const opened = lines('web/src/Lista.tsx');
+      fireEvent.click(more('web/src/total.ts'));
+
+      await waitFor(() => expect(lines('web/src/total.ts')).toBe(3));
+      expect(lines('web/src/Lista.tsx')).toBe(opened);
+    } finally {
+      files.files.pop();
+    }
+  });
+
   it('marks a file as viewed with v, and goes on to the next one not viewed', async () => {
     show(person());
     await screen.findByText('0 de 2 vistos');
@@ -488,5 +519,69 @@ describe('Archivos', () => {
     );
     expect(await screen.findByRole('button', { name: '✓ Me convence' })).toBeTruthy();
     expect(document.querySelector('.tour-rail')!.textContent).toContain('Te convencen 1 de 2 partes');
+  });
+});
+
+// A PR with hundreds of files (#504): each file's lines, once it comes near the view.
+describe('Archivos, with the files far from the view', () => {
+  // What the page watches, and how to bring one into view.
+  let near: Map<Element, () => void>;
+  beforeEach(() => {
+    near = new Map();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private seen: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+        observe(el: Element) {
+          near.set(el, () => this.seen([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+  });
+
+  const lines = (card: number) => document.querySelectorAll('.fcard')[card].querySelectorAll('tr.ln').length;
+
+  it('draws the first file, and the rest as tall as their lines without them', async () => {
+    show(person());
+
+    await screen.findByText('0 de 2 vistos');
+
+    expect(lines(0)).toBe(5);
+    expect(lines(1)).toBe(0);
+    expect((document.querySelectorAll('.fcard')[1].querySelector('.fpend') as HTMLElement).style.height).toBe('37px');
+  });
+
+  it('draws a file once it comes near the view, and keeps it', async () => {
+    show(person());
+    await screen.findByText('0 de 2 vistos');
+    const far = document.querySelectorAll('.fcard')[1];
+
+    act(() => near.get(far)!());
+
+    await waitFor(() => expect(lines(1)).toBe(1));
+  });
+
+  it('marks the file in view in the tree as the list scrolls, and k goes on from there', async () => {
+    show(person());
+    await screen.findByText('0 de 2 vistos');
+    const current = () => document.querySelector('.ffile[aria-current="true"] .nm')?.textContent;
+
+    // Without a layout every card is at the top: the last one is in view, on the next frame.
+    fireEvent.scroll(document.getElementById('fdiffs')!);
+    await waitFor(() => expect(current()).toBe('orden.ts'));
+
+    fireEvent.keyDown(document, { key: 'k' });
+
+    await waitFor(() => expect(current()).toBe('Lista.tsx'));
+  });
+
+  it('draws a file gone to from the tree at once, without waiting for the view', async () => {
+    show(person());
+    await screen.findByText('0 de 2 vistos');
+
+    fireEvent.click(screen.getByRole('button', { name: /orden\.ts/ }));
+
+    await waitFor(() => expect(lines(1)).toBe(1));
   });
 });
