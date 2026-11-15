@@ -1,5 +1,5 @@
 import { sql } from 'kysely';
-import { migrateCredentials } from '@platform/integrations/registry/credentials.js';
+import { migrateCredentials, PERSONAL_TOKEN_SOURCE } from '@platform/integrations/registry/credentials.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName } from '@platform/claude/claude-usage.js';
@@ -207,6 +207,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
     await migrateCredentials(db, {
       key: config.connectionsKey,
       env: process.env,
+      ...(config.mode === 'personal' ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
       sessionSecret: config.dashboard.sessionSecret,
       claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
     });

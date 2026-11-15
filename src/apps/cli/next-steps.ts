@@ -1,0 +1,37 @@
+import type { Missing } from '@platform/integrations/registry/credentials.js';
+
+// What's left for ronin to take work (#501), as steps to follow, for
+// `connections next` and what scripts/local.sh prints when it's done
+// starting. In personal mode (#503) the steps say how with local.sh; on a
+// team installation, with the image's CLI.
+export interface Situation {
+  // Whether the workspace is there: the first import makes it.
+  workspace: boolean;
+  missing: Missing[];
+  personal: boolean;
+}
+
+export function nextSteps({ workspace, missing, personal }: Situation): string[] {
+  if (!workspace)
+    return [
+      'ronin está importando tus repos por primera vez: el workspace sale de ahí. Cuando termine, ' +
+        (personal ? '`scripts/local.sh connections` dice qué falta.' : '`node dist/apps/cli/connections.js` dice qué falta.'),
+    ];
+
+  const cli = personal ? 'scripts/local.sh connections' : 'node dist/apps/cli/connections.js';
+  const step: Record<Missing, string> = {
+    key:
+      'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, volvé a correrlo.' : ': la genera scripts/docker.sh init.'),
+    code: personal
+      ? 'Tu token de gh no quedó en la conexión de código: mirá `scripts/local.sh logs`, y volvé a correr scripts/local.sh.'
+      : `Conectá GitHub: en el tablero, Ajustes → Integraciones → Código, o \`… | ${cli} set-github-token\`.`,
+    issues: `Elegí la integración de issues: en el tablero, Ajustes → Integraciones → Usar GitHub Issues, o \`${cli} use-github-issues\`.`,
+    agent: personal
+      ? 'Conectá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en Ajustes → Integraciones → Agentes (la cuenta default).'
+      : 'Conectá un agente: el token de una cuenta de Claude en Ajustes → Integraciones → Agentes.',
+  };
+
+  if (!missing.length)
+    return [personal ? 'Listo: ronin toma trabajo. Para trabajar, abrí un issue en el tablero y elegí Delegar a ronin.' : 'Listo: ronin toma trabajo.'];
+  return missing.map((m) => step[m]);
+}

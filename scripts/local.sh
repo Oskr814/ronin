@@ -8,8 +8,9 @@
 #   scripts/local.sh open        a new link to enter the dashboard
 #   scripts/local.sh repos a/b   adds repos (owner/name, comma-separated)
 #   scripts/local.sh logs        follows its log
-#   scripts/local.sh connections [status | use-github-issues]
-#                                its integrations, and choosing GitHub Issues
+#   scripts/local.sh connections [status | use-github-issues | next]
+#                                its integrations, choosing GitHub Issues, and
+#                                the steps left for it to take work
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
 # RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
@@ -18,6 +19,8 @@
 #
 # What it keeps: .env.personal in this checkout (readable only by you), and
 # the volumes of the compose project ronin-personal (compose.local.yml).
+# Your gh token isn't written there (#501): each start hands it to the
+# container, and ronin keeps it sealed in its code connection.
 # The guide: https://oskr814.github.io/ronin/operar/modo-personal/
 set -euo pipefail
 # Where it was run from: a product repo's checkout, offered as the first repo.
@@ -40,6 +43,23 @@ set_env() {
   { [ -f "$ENV_FILE" ] && grep -v "^$1=" "$ENV_FILE" || true; echo "$1=$2"; } > "$tmp"
   chmod 600 "$tmp"
   mv "$tmp" "$ENV_FILE"
+}
+
+unset_env() {
+  [ -f "$ENV_FILE" ] && grep -q "^$1=" "$ENV_FILE" || return 0
+  local tmp
+  tmp="$(mktemp "$ENV_FILE.XXXXXX")"
+  grep -v "^$1=" "$ENV_FILE" > "$tmp" || true
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
+}
+
+# The token gh has now, for compose to hand to the container
+# (compose.local.yml): in the environment of this run, never in a file.
+gh_token() {
+  RONIN_GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)"
+  [ -n "$RONIN_GITHUB_TOKEN" ] || { echo "ronin: gh no tiene una sesión. Entrá con: gh auth login" >&2; exit 1; }
+  export RONIN_GITHUB_TOKEN
 }
 
 valid_repos() {
@@ -68,20 +88,38 @@ print_link() {
   echo "  $link"
 }
 
+# What's left for it to take work (#501): issues, code and an agent. On a
+# first start the workspace comes out of the first import of the repos, so
+# it waits for it a while (exit 3 until then).
+print_next() {
+  local out="" code=0
+  for _ in $(seq 1 60); do
+    code=0
+    out="$(compose exec -T ronin node dist/apps/cli/connections.js next 2>/dev/null)" || code=$?
+    [ "$code" = 3 ] || break
+    sleep 3
+  done
+  echo
+  if [ "$code" != 0 ] && [ "$code" != 3 ]; then
+    echo "ronin: no pude ver qué le falta. Mirá: scripts/local.sh connections"
+    return
+  fi
+  echo "$out" | sed 's/^/- /'
+}
+
 up() {
   need docker "Instalá Docker: https://docs.docker.com/get-docker/"
   need gh "Instalá la CLI de GitHub (https://cli.github.com) y entrá con: gh auth login"
   docker compose version >/dev/null 2>&1 || { echo "ronin: falta Docker Compose v2 (docker compose)." >&2; exit 1; }
 
-  local token login
-  token="$(gh auth token 2>/dev/null || true)"
-  [ -n "$token" ] || { echo "ronin: gh no tiene una sesión. Entrá con: gh auth login" >&2; exit 1; }
+  local login
+  gh_token
   login="$(gh api user -q .login)"
   echo "ronin: vas a trabajar como $login (el token de tu gh)."
 
   [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo lees vos)."; }
-  # Every start: the token gh has now, in case it changed.
-  set_env RONIN_GITHUB_TOKEN "$token"
+  # Before #501 the token was kept here: now it goes sealed in the base.
+  unset_env RONIN_GITHUB_TOKEN
   # Another port, given once (RONIN_PORT=3941 scripts/local.sh): kept, as
   # compose reads it from the file every time after.
   [ -z "${RONIN_PORT:-}" ] || set_env RONIN_PORT "$RONIN_PORT"
@@ -104,9 +142,7 @@ up() {
   echo "ronin: si ya estaba corriendo, espera a que terminen las corridas en curso antes de cambiar (hasta 30 minutos)."
   compose up -d --build
   print_link
-  echo
-  echo "Si es la primera vez, falta tu cuenta de Claude: corré \`claude setup-token\` y pegá el token en el tablero, en Ajustes → Integraciones (la cuenta default)."
-  echo "Para trabajar, abrí un issue en el tablero y elegí Delegar a ronin."
+  print_next
 }
 
 case "${1:-up}" in
@@ -117,6 +153,7 @@ case "${1:-up}" in
     valid_repos "$2"
     current="$(get_env RONIN_PERSONAL_REPOS)"
     set_env RONIN_PERSONAL_REPOS "${current:+$current,}$2"
+    gh_token
     echo "ronin: espera a que terminen las corridas en curso antes de arrancar de nuevo (hasta 30 minutos)."
     compose up -d ronin
     echo "ronin: repos sumados. Los clona al arrancar."

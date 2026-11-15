@@ -1,7 +1,7 @@
 # ronin in personal mode (#503): one dev, on their machine, with their own
 # `gh auth token` and Claude account. No server: no tailnet, no webhooks, no
 # portal, no previews. Started and stopped by scripts/local.sh, which writes
-# .env.personal; the guide: https://oskr814.github.io/ronin/operar/modo-personal/
+# .env.personal and hands it your gh token; the guide: https://oskr814.github.io/ronin/operar/modo-personal/
 #
 #   net       holds the network the others share, and publishes the
 #             dashboard on the host's 127.0.0.1 only.
@@ -15,6 +15,9 @@ name: ronin-personal
 
 x-ronin-env: &ronin-env
   RONIN_MODE: personal
+  # Your gh token, handed by scripts/local.sh on every start, never written
+  # to .env.personal (#501): ronin seals it in its code connection.
+  RONIN_GITHUB_TOKEN: ${RONIN_GITHUB_TOKEN:-}
   DATABASE_URL: postgres://ronin:${RONIN_PG_PASSWORD:-}@postgres:5432/ronin
   RONIN_DATA_DIR: /data
   RONIN_REPOS_DIR: /repos

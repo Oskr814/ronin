@@ -119,6 +119,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the integrations of a workspace', () => {
       expect(openCredential((await claudeConnectionOf(db, 'default'))!.credential_sealed, KEY)).toBe('sk-ant-oat-viejo');
     });
 
+    it('names who handed the token, when it is not .env', async () => {
+      await migrateCredentials(db, {
+        key: KEY,
+        env: { RONIN_GITHUB_TOKEN: 'gho_del_dev' },
+        envSource: 'gh auth token (modo personal)',
+        sessionSecret: SESSION,
+        claudeTokenPurpose: CLAUDE_PURPOSE,
+      });
+
+      const events = await db.selectFrom('events').select('payload').where('connection_id', '=', github).execute();
+      expect(events).toEqual([{ payload: { by: 'gh auth token (modo personal)' } }]);
+    });
+
     it('moves nothing without the key, nor a token that is not there', async () => {
       const withoutKey = await migrateCredentials(db, {
         key: '',

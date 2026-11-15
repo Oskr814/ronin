@@ -98,6 +98,12 @@ lock_down() {
 
 case "${1:-server}" in
   server)
+    # Personal mode (#503): the token is the dev's gh, which scripts/local.sh
+    # hands it on every start (#501); without it there's nothing to work as.
+    if [ "${RONIN_MODE:-}" = personal ] && [ -z "${RONIN_GITHUB_TOKEN:-}" ]; then
+      echo "ronin: falta el token de tu gh. En modo personal se levanta con scripts/local.sh, que se lo pasa." >&2
+      exit 1
+    fi
     mkdir -p "$DATA_DIR/logs" "$DATA_DIR/.ronin-slots" "${CLAUDE_CONFIG_DIR:-/claude/default}"
     setup_git
     lock_down
