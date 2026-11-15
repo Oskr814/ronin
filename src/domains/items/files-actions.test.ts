@@ -35,15 +35,60 @@ const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const SESSION = { login: 'oskr814', token: 'gho_user' };
 const SHA = 'b'.repeat(40);
 const FILES = {
-  fetchedAt: '', prId: 'PR_1', author: 'ronin-agent', headSha: SHA, baseSha: 'c'.repeat(40),
+  fetchedAt: '',
+  prId: 'PR_1',
+  author: 'ronin-agent',
+  headSha: SHA,
+  baseSha: 'c'.repeat(40),
   files: [{ path: 'src/a.ts', status: 'modified' as const, additions: 1, deletions: 1, patch: '' }],
-  threads: [{ id: 'PRRT_1', path: 'src/a.ts', subject: 'line' as const, side: 'RIGHT' as const, line: 3, startLine: null, originalLine: 3, isResolved: false, isOutdated: false, url: '', comments: [{ id: 77, author: 'ana', body: 'x', createdAt: '', url: '' }] }],
+  threads: [
+    {
+      id: 'PRRT_1',
+      path: 'src/a.ts',
+      subject: 'line' as const,
+      side: 'RIGHT' as const,
+      line: 3,
+      startLine: null,
+      originalLine: 3,
+      isResolved: false,
+      isOutdated: false,
+      url: '',
+      comments: [{ id: 77, author: 'ana', body: 'x', createdAt: '', url: '' }],
+    },
+  ],
 };
 const run = (body: Record<string, unknown>, files = FILES) => runFilesAction(ENTRY, 904, files, SESSION, body, 'ronin-agent');
-const PENDING = { id: 'PRR_1', threads: [{ id: 'PRRT_9', path: 'src/a.ts', subject: 'line', side: 'RIGHT', line: 4, startLine: null, originalLine: 4, isNew: true, comments: [{ nodeId: 'PRRC_1', id: 9, body: 'b', createdAt: '' }] }] };
+const PENDING = {
+  id: 'PRR_1',
+  threads: [
+    {
+      id: 'PRRT_9',
+      path: 'src/a.ts',
+      subject: 'line',
+      side: 'RIGHT',
+      line: 4,
+      startLine: null,
+      originalLine: 4,
+      isNew: true,
+      comments: [{ nodeId: 'PRRC_1', id: 9, body: 'b', createdAt: '' }],
+    },
+  ],
+};
 
 beforeEach(() => {
-  for (const mock of [commentOnDiff, replyToReviewComment, setThreadResolved, setFileViewed, addReviewThread, addReviewReply, editReviewComment, deleteReviewComment, discardReview, commentOnIssue]) mock.mockReset().mockResolvedValue({ id: 1, url: 'u' });
+  for (const mock of [
+    commentOnDiff,
+    replyToReviewComment,
+    setThreadResolved,
+    setFileViewed,
+    addReviewThread,
+    addReviewReply,
+    editReviewComment,
+    deleteReviewComment,
+    discardReview,
+    commentOnIssue,
+  ])
+    mock.mockReset().mockResolvedValue({ id: 1, url: 'u' });
   pendingReview.mockReset().mockResolvedValue(null);
   startReview.mockReset().mockResolvedValue('PRR_new');
   submitReview.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1' });
@@ -52,7 +97,13 @@ beforeEach(() => {
 describe('runFilesAction', () => {
   it('comments a line, a range or the file, as the person', async () => {
     await run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 5, startLine: 3, text: ' ok ' });
-    expect(commentOnDiff).toHaveBeenCalledWith('gho_user', 'acme/product', 904, { path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 5, startLine: 3 }, 'ok');
+    expect(commentOnDiff).toHaveBeenCalledWith(
+      'gho_user',
+      'acme/product',
+      904,
+      { path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 5, startLine: 3 },
+      'ok',
+    );
     await run({ action: 'comment', path: 'src/a.ts', commitId: SHA, subject: 'file', text: 'todo el archivo' });
     expect(commentOnDiff).toHaveBeenLastCalledWith('gho_user', 'acme/product', 904, { path: 'src/a.ts', commitId: SHA, subject: 'file' }, 'todo el archivo');
   });
@@ -74,7 +125,10 @@ describe('runFilesAction', () => {
     expect(replyToReviewComment).toHaveBeenCalledWith('gho_user', 'acme/product', 904, 77, 'dale');
     await run({ action: 'resolve', threadId: 'PRRT_1' });
     await run({ action: 'resolve', threadId: 'PRRT_1', resolved: false });
-    expect(setThreadResolved.mock.calls).toEqual([['gho_user', 'acme/product', 'PRRT_1', true], ['gho_user', 'acme/product', 'PRRT_1', false]]);
+    expect(setThreadResolved.mock.calls).toEqual([
+      ['gho_user', 'acme/product', 'PRRT_1', true],
+      ['gho_user', 'acme/product', 'PRRT_1', false],
+    ]);
     await run({ action: 'viewed', path: 'src/a.ts', viewed: true });
     expect(setFileViewed).toHaveBeenCalledWith('gho_user', 'acme/product', 'PR_1', 'src/a.ts', true);
   });
@@ -82,7 +136,13 @@ describe('runFilesAction', () => {
   it('starts the pending review on the commit in view, or adds to the one there is', async () => {
     await run({ action: 'comment', review: true, path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 5, text: 'uno' });
     expect(startReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PR_1', SHA);
-    expect(addReviewThread).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_new', { path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 5 }, 'uno');
+    expect(addReviewThread).toHaveBeenCalledWith(
+      'gho_user',
+      'acme/product',
+      'PRR_new',
+      { path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 5 },
+      'uno',
+    );
     pendingReview.mockResolvedValue(PENDING);
     await run({ action: 'reply', review: true, commentId: 77, text: 'dos' });
     expect(startReview).toHaveBeenCalledTimes(1);
@@ -106,7 +166,13 @@ describe('runFilesAction', () => {
   it('sends the pending review, and asks ronin for /fix-comments after when told to', async () => {
     pendingReview.mockResolvedValue(PENDING);
     const sent = await run({ action: 'submit', event: 'REQUEST_CHANGES', text: ' dos cosas ', commitId: SHA, fixComments: true });
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_1', event: 'REQUEST_CHANGES', body: 'dos cosas' });
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', {
+      prId: 'PR_1',
+      commitId: SHA,
+      pendingId: 'PRR_1',
+      event: 'REQUEST_CHANGES',
+      body: 'dos cosas',
+    });
     expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 904, '@ronin-agent /fix-comments');
     expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', fixUrl: 'u' });
   });

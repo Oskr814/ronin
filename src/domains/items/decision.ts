@@ -67,14 +67,21 @@ export type Wake = (repo: string, resources: string[], flows?: string[]) => Prom
 
 // A PR ronin didn't open is taken by the review's flow (fix-comments-external,
 // domains/review/external.ts), its own by the issues'.
-async function askRonin(repo: string, target: DecisionTarget, login: string, kind: 'adjust' | 'answer', text: string, wake: Wake, botLogin: string): Promise<{ command: Command }> {
+async function askRonin(
+  repo: string,
+  target: DecisionTarget,
+  login: string,
+  kind: 'adjust' | 'answer',
+  text: string,
+  wake: Wake,
+  botLogin: string,
+): Promise<{ command: Command }> {
   const db = getDb()!;
   const { command } = await createCommand(db, { repo, number: target.prNumber, kind, args: { text }, requestedBy: login });
   const woken = same(target.pr.author, botLogin)
     ? wake(repo, [prResource(target.prNumber), ...(target.issueNumber !== undefined ? [issueResource(target.issueNumber)] : [])])
     : wake(repo, [prResource(target.prNumber)], ['review']);
-  await woken
-    .catch((error) => log.error(`tablero: no se pudo despertar el PR #${target.prNumber}; lo toma el próximo tick`, error));
+  await woken.catch((error) => log.error(`tablero: no se pudo despertar el PR #${target.prNumber}; lo toma el próximo tick`, error));
   log.info(`tablero: ${login} pidió ${kind} en ${repo}#${target.prNumber} (comando ${command.id})`);
   return { command };
 }
@@ -96,7 +103,14 @@ export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefNam
   return pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
 }
 
-export async function runDecision(entry: RepoEntry, target: DecisionTarget, session: Session, body: Record<string, unknown>, botLogin: string, wake?: Wake): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
+export async function runDecision(
+  entry: RepoEntry,
+  target: DecisionTarget,
+  session: Session,
+  body: Record<string, unknown>,
+  botLogin: string,
+  wake?: Wake,
+): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
   if (!decidable(pr)) throw new DecisionError('esto es solo para los PRs abiertos que no son borrador');
@@ -105,7 +119,13 @@ export async function runDecision(entry: RepoEntry, target: DecisionTarget, sess
     case 'approve': {
       // The person's pending comments go along with the approval; ronin
       // doesn't act on them (that's what an adjustment is for).
-      const sent = await submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, ...(pending ? { pendingId: pending.id } : {}), event: 'APPROVE', body: '' });
+      const sent = await submitReview(session.token, repo, {
+        prId: files.prId,
+        commitId: files.headSha,
+        ...(pending ? { pendingId: pending.id } : {}),
+        event: 'APPROVE',
+        body: '',
+      });
       // A spec: the approval is the go — ronin merges it and starts its
       // slices (discoverAssignedSpecs), no /auto-merge.
       if (isSpecPr(pr)) return sent;
@@ -127,7 +147,13 @@ export async function runDecision(entry: RepoEntry, target: DecisionTarget, sess
       // A spec's comments go to ronin as a review that mentions it: the spec
       // conversation (revise-spec) answers mentions, not /fix-comments.
       if (pending && isSpecPr(pr)) {
-        return submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: `@${botLogin} ${text || 'atendé los comentarios de esta revisión.'}` });
+        return submitReview(session.token, repo, {
+          prId: files.prId,
+          commitId: files.headSha,
+          pendingId: pending.id,
+          event: 'COMMENT',
+          body: `@${botLogin} ${text || 'atendé los comentarios de esta revisión.'}`,
+        });
       }
       if (pending) {
         await submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' });

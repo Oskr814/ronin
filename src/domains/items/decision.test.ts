@@ -23,7 +23,19 @@ const SHA = 'b'.repeat(40);
 const FILES = { fetchedAt: '', prId: 'PR_1', author: 'ronin-agent', headSha: SHA, baseSha: 'c'.repeat(40), files: [], threads: [] };
 import type { Discussion } from '@platform/github/github.js';
 
-const PR: Discussion = { number: 918, title: 't', body: '', author: 'ronin-agent', createdAt: '', url: '', state: 'OPEN', isDraft: false, labels: [], comments: [], mergeable: 'MERGEABLE' };
+const PR: Discussion = {
+  number: 918,
+  title: 't',
+  body: '',
+  author: 'ronin-agent',
+  createdAt: '',
+  url: '',
+  state: 'OPEN',
+  isDraft: false,
+  labels: [],
+  comments: [],
+  mergeable: 'MERGEABLE',
+};
 const target = (pr: Partial<Discussion> = {}) => ({ prNumber: 918, issueNumber: 912, files: FILES, pr: { ...PR, ...pr } });
 const run = (body: Record<string, unknown>, pr: Partial<Discussion> = {}) => runDecision(ENTRY, target(pr), SESSION, body, 'ronin-agent');
 const PENDING = { id: 'PRR_1', threads: [] };
@@ -63,10 +75,20 @@ describe('runDecision on a spec ronin wrote', () => {
   it('sends the line comments as a review that mentions ronin, which the spec conversation answers', async () => {
     pendingReview.mockResolvedValue(PENDING);
     await run({ decision: 'adjust', text: 'sumá los clientes sin pedidos' }, SPEC);
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_1', event: 'COMMENT', body: '@ronin-agent sumá los clientes sin pedidos' });
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', {
+      prId: 'PR_1',
+      commitId: SHA,
+      pendingId: 'PRR_1',
+      event: 'COMMENT',
+      body: '@ronin-agent sumá los clientes sin pedidos',
+    });
     expect(commentOnIssue).not.toHaveBeenCalled();
     await run({ decision: 'adjust', text: '' }, SPEC);
-    expect(submitReview).toHaveBeenLastCalledWith('gho_user', 'acme/product', expect.objectContaining({ body: '@ronin-agent atendé los comentarios de esta revisión.' }));
+    expect(submitReview).toHaveBeenLastCalledWith(
+      'gho_user',
+      'acme/product',
+      expect.objectContaining({ body: '@ronin-agent atendé los comentarios de esta revisión.' }),
+    );
   });
 
   it('asks for an adjustment without line comments with a plain mention, as on any PR', async () => {

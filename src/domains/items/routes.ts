@@ -17,7 +17,19 @@ import { expireGithub, repoGithub, updateGithub } from './github.js';
 import { itemRunKeys } from './list.js';
 import type { Wake } from './decision.js';
 import { getDb } from '@platform/db/db.js';
-import { askQuestion, codeRuns, getPresentation, launchAnswerWorker, launchPresentWorker, latestPresentation, listQuestions, listReviewed, MAX_QUESTION, requestPresentation, setReviewed } from '../presentations/index.js';
+import {
+  askQuestion,
+  codeRuns,
+  getPresentation,
+  launchAnswerWorker,
+  launchPresentWorker,
+  latestPresentation,
+  listQuestions,
+  listReviewed,
+  MAX_QUESTION,
+  requestPresentation,
+  setReviewed,
+} from '../presentations/index.js';
 import { listCommands } from '@platform/commands/store.js';
 import { repoLinear } from './linear.js';
 import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
@@ -70,33 +82,55 @@ function expireItem(repo: string, numbers: number[], { files = true } = {}): voi
 }
 
 export function boardRoutes() {
-  return new Hono<DashboardEnv>()
-    .onError(onError)
-    .get('/snapshot', async (c) => {
-      await touchSeen(c.env.session.login);
-      return c.json(await snapshot(c.env.access, c.env.session.login), 200);
-    })
-    .get('/today', async (c) => c.json(await todayWithCycles(c.env.access), 200))
-    // { what, ms }: only the kinds the page measures, and a sane time.
-    .post('/timings', onlyJson, jsonBody(1024, 'falta el tiempo'), body(z.object({ what: z.enum(CLICK_KINDS), ms: z.number().min(0).max(10 * 60_000) })), (c) => {
-      const { what, ms } = c.req.valid('json');
-      recordClickTiming(what, ms);
-      return c.json({}, 200);
-    })
-    .post('/repos/:owner/:name/issues', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const repo = repoParam(c);
-      const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-      if (!entry) return c.json({ error: 'ese repo no está en repos.json' }, 404);
-      const refused = refusal(c, c.env.access, repo, 'acciones');
-      if (refused) return refused;
-      const linear = await repoLinear(entry, await repoGithub(entry));
-      const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning);
-      const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin);
-      // Listed right away, so it can be opened; the read that follows brings the rest.
-      updateGithub(entry.productRepo, (gh) => ({ ...gh, openIssues: [{ number: created.number, title: issue.title, url: created.url, labels: [] }, ...gh.openIssues.filter((i) => i.number !== created.number)] }));
-      expireGithub(entry.productRepo);
-      return c.json(created, 200);
-    });
+  return (
+    new Hono<DashboardEnv>()
+      .onError(onError)
+      .get('/snapshot', async (c) => {
+        await touchSeen(c.env.session.login);
+        return c.json(await snapshot(c.env.access, c.env.session.login), 200);
+      })
+      .get('/today', async (c) => c.json(await todayWithCycles(c.env.access), 200))
+      // { what, ms }: only the kinds the page measures, and a sane time.
+      .post(
+        '/timings',
+        onlyJson,
+        jsonBody(1024, 'falta el tiempo'),
+        body(
+          z.object({
+            what: z.enum(CLICK_KINDS),
+            ms: z
+              .number()
+              .min(0)
+              .max(10 * 60_000),
+          }),
+        ),
+        (c) => {
+          const { what, ms } = c.req.valid('json');
+          recordClickTiming(what, ms);
+          return c.json({}, 200);
+        },
+      )
+      .post('/repos/:owner/:name/issues', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const repo = repoParam(c);
+        const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
+        if (!entry) return c.json({ error: 'ese repo no está en repos.json' }, 404);
+        const refused = refusal(c, c.env.access, repo, 'acciones');
+        if (refused) return refused;
+        const linear = await repoLinear(entry, await repoGithub(entry));
+        const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning);
+        const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin);
+        // Listed right away, so it can be opened; the read that follows brings the rest.
+        updateGithub(entry.productRepo, (gh) => ({
+          ...gh,
+          openIssues: [
+            { number: created.number, title: issue.title, url: created.url, labels: [] },
+            ...gh.openIssues.filter((i) => i.number !== created.number),
+          ],
+        }));
+        expireGithub(entry.productRepo);
+        return c.json(created, 200);
+      })
+  );
 }
 
 type FilesCtx = NonNullable<Awaited<ReturnType<typeof filesContext>>>;
@@ -116,247 +150,312 @@ async function writtenBy(access: DashboardEnv['Bindings']['access'], ctx: FilesC
 // A part of the PR's presentation, as the tablero names it.
 function partRef(ctx: FilesCtx, given: Record<string, unknown>) {
   const { headSha, path, part } = given;
-  if (typeof headSha !== 'string' || !/^[0-9a-f]{7,40}$/.test(headSha) || typeof path !== 'string' || !Number.isInteger(part) || (part as number) < 0) return null;
+  if (typeof headSha !== 'string' || !/^[0-9a-f]{7,40}$/.test(headSha) || typeof path !== 'string' || !Number.isInteger(part) || (part as number) < 0)
+    return null;
   return { repo: ctx.entry.productRepo, pr: ctx.prNumber, headSha, path, part: part as number };
 }
 
 // `wake`: starts the run of an issue or PR now (the job queue, apps/api/routes.ts).
 export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
-  return new Hono<DashboardEnv>()
-    .onError(onError)
-    // An issue ronin manages can have no runs in that window: an empty list.
-    // Its slices' PR runs are its own too (itemRunKeys), as in the sidebar.
-    .get('/:id', async (c) => {
-      const id = c.req.param('id');
-      const runs = await visibleRuns(c.env.access, HISTORY_DAYS);
-      const entry = (await visibleRepos(c.env.access)).find((repo) => id.startsWith(`${repo.productRepo}#`));
-      if (!entry && !runs.some((run) => itemKey(run) === id)) return c.json({ error: 'no existe ese ítem' }, 404);
-      const keys = itemRunKeys(id, entry ? await repoGithub(entry) : undefined);
-      // What was asked of ronin from the tablero (#446) on its issue and its PR.
-      const db = getDb();
-      const numbers = entry ? keys.flatMap((key) => key.startsWith(`${entry.productRepo}#`) ? [Number(key.slice(entry.productRepo.length + 1))] : []).filter(Number.isInteger) : [];
-      const commands = db && entry ? await listCommands(db, entry.productRepo, numbers) : [];
-      return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands }, 200);
-    })
-    .get('/:id/detail', async (c) => {
-      const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);
-      return found ? c.json(found, 200) : c.json(NO_ITEM, 404);
-    })
-    .get('/:id/files', async (c) => {
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      return ctx ? c.json({ pr: ctx.prNumber, ...ctx.files }, 200) : c.json(NO_PR, 404);
-    })
-    // Only a file the PR changes, so the endpoint can't read just anything from the repo.
-    // The query typed, for the client: the path is checked below.
-    .get('/:id/files/content', zValidator('query', z.object({ path: z.string().optional() })), async (c) => {
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      const path = c.req.valid('query').path ?? '';
-      const file = ctx.files.files.find((f) => f.path === path);
-      if (!file || file.status === 'removed' || !ctx.files.headSha) return c.json({ error: 'el PR no cambia ese archivo' }, 404);
-      try {
-        const text = await fileContent(ctx.entry, ctx.files.headSha, path);
-        if (text === null) return c.json({ error: 'el archivo es demasiado grande para mostrarlo entero' }, 413);
-        return c.json({ sha: ctx.files.headSha, text }, 200);
-      } catch (error) {
-        return c.json({ error: `GitHub no respondió: ${(error as Error).message.split('\n')[0]}` }, 502);
-      }
-    })
-    // Each person's own: read with their token, cached per person (files.ts).
-    .get('/:id/files/mine', async (c) => {
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      const { token, login } = c.env.session;
-      const { viewed, review } = await personFiles(token, login, ctx.entry.productRepo, ctx.prNumber);
-      return c.json({ viewed, review }, 200);
-    })
-    // Its presentation (#479): the head's, or the last one made; null if
-    // none was asked for, or without a database to keep it.
-    .get('/:id/files/presentation', async (c) => {
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      const db = getDb();
-      const repo = ctx.entry.productRepo;
-      const presentation = db && ctx.files.headSha ? await latestPresentation(db, repo, ctx.prNumber, ctx.files.headSha) : null;
-      // What's been asked about its parts, and what this person found convincing.
-      const [questions, reviewed] = db && presentation
-        ? await Promise.all([listQuestions(db, repo, ctx.prNumber, presentation.headSha), listReviewed(db, repo, ctx.prNumber, presentation.headSha, c.env.session.login)])
-        : [[], []];
-      return c.json({ headSha: ctx.files.headSha, presentation, questions, reviewed }, 200);
-    })
-    // { again? }: the head's, made by its worker; again, made over.
-    .post('/:id/files/presentation', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      const db = getDb();
-      if (!db) return c.json({ error: 'presentar un PR necesita la base de datos de ronin' }, 409);
-      if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del PR'}` }, 502);
-      const repo = ctx.entry.productRepo;
-      const { row, existing } = await requestPresentation(db, { repo, pr: ctx.prNumber, headSha: ctx.files.headSha, by: c.env.session.login, again: given.again === true });
-      if (!existing) {
-        const { runIds, issueNumber } = await writtenBy(c.env.access, ctx);
-        launchPresentWorker({ repo, pr: ctx.prNumber, headSha: ctx.files.headSha, runIds, ...(issueNumber !== undefined ? { issueNumber } : {}) });
-        log.info(`tablero: ${c.env.session.login} pidió presentar ${repo}#${ctx.prNumber} (${ctx.files.headSha.slice(0, 7)}, ${runIds.length} corridas)`);
-      }
-      return c.json({ presentation: row }, 200);
-    })
-    // { headSha, path, part, question }: asked about one part of the presentation, answered by ronin.
-    .post('/:id/files/presentation/questions', onlyJson, jsonBody(MAX_BODY, 'falta la pregunta'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      const db = getDb();
-      if (!db) return c.json({ error: 'preguntar necesita la base de datos de ronin' }, 409);
-      const at = partRef(ctx, given);
-      const question = typeof given.question === 'string' ? given.question.trim() : '';
-      if (!at || !question || question.length > MAX_QUESTION) return c.json({ error: !at ? 'falta la parte' : `la pregunta va vacía o pasa de ${MAX_QUESTION} caracteres` }, 400);
-      const presentation = await getPresentation(db, at);
-      if (!presentation?.data?.files.find((f) => f.path === at.path)?.parts[at.part]) return c.json({ error: 'esa parte no está en la presentación' }, 404);
-      const asked = await askQuestion(db, at, question, c.env.session.login);
-      const { runIds, issueNumber } = await writtenBy(c.env.access, ctx);
-      launchAnswerWorker({ repo: at.repo, questionId: asked.id, runIds: presentation.source === 'run' ? runIds : [], ...(issueNumber !== undefined ? { issueNumber } : {}) });
-      log.info(`tablero: ${c.env.session.login} preguntó sobre ${at.repo}#${at.pr} ${at.path} (parte ${at.part + 1})`);
-      return c.json({ question: asked }, 200);
-    })
-    // { headSha, path, part, on }: "Me convence", only the person's.
-    .post('/:id/files/presentation/reviewed', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      const db = getDb();
-      if (!db) return c.json({ error: 'marcar una parte necesita la base de datos de ronin' }, 409);
-      const at = partRef(ctx, given);
-      if (!at) return c.json({ error: 'falta la parte' }, 400);
-      await setReviewed(db, at, c.env.session.login, given.on !== false);
-      return c.json({ reviewed: await listReviewed(db, at.repo, at.pr, at.headSha, c.env.session.login) }, 200);
-    })
-    .get('/:id/exploration', async (c) => {
-      const found = await exploration(c.env.access, c.req.param('id'));
-      return found ? c.json(found, 200) : c.json(NO_EXPLORATION, 404);
-    })
-
-    // { action, text?, app? }
-    .post('/:id/actions', onlyJson, jsonBody(MAX_BODY, 'falta la acción'), body(z.object({ action: z.string({ error: 'falta la acción' }), text: z.unknown().optional(), app: z.unknown().optional() })), async (c) => {
-      const { action, text, app } = c.req.valid('json');
-      const ctx = await itemContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_ITEM, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      // Closing a portal request's issue with a reason: the person gets it
-      // too, as when its PR is closed from the tablero (the decision).
-      const reason = typeof text === 'string' ? text.trim() : '';
-      const noted = action === 'close-issue' && ctx.ref.kind === 'issue' && reason
-        ? await noteClosing(ctx.entry.productRepo, { issue: ctx.ref.number }, reason, c.env.session.login)
-        : null;
-      try {
-        const done = await runAction(ctx.entry, ctx.ref, ctx.gh, ctx.detail, c.env.session, action, text, undefined, await repoApps(ctx.entry), app, undefined, undefined, wake);
-        // The next read shows the comment and whatever the action changed.
-        expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });
-        // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.
-        if (action === 'assign' || action === 'close-issue' || action === 'rerun-checks') expireGithub(ctx.entry.productRepo);
-        return c.json(done, 200);
-      } catch (error) {
-        if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));
-        throw error;
-      }
-    })
-
-    // { on: issue | pr, text }
-    .post('/:id/comment', onlyJson, jsonBody(MAX_BODY, 'falta el comentario'), body(z.object({ on: z.enum(['issue', 'pr'], { error: 'falta dónde comentar' }), text: z.unknown() })), async (c) => {
-      const { on, text } = c.req.valid('json');
-      const ctx = await itemContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_ITEM, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      const { url, comment, number } = await runComment(ctx.entry, ctx.detail, c.env.session, on, text);
-      // In the conversation right away; the read that follows confirms it.
-      addDetailComment(ctx.entry.productRepo, number, comment);
-      expireDetails(ctx.entry.productRepo, number);
-      return c.json({ url }, 200);
-    })
-
-    // { decision: approve | adjust | adjust-line | close | answer, text?, closeIssue?, path?, subject?, side?, line?, startLine? }
-    .post('/:id/decision', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const id = c.req.param('id');
-      const [ctx, files] = await Promise.all([itemContext(c.env.access, id), filesContext(c.env.access, id)]);
-      if (!ctx?.detail.pr || !files) return c.json(NO_PR, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      const issueNumber = ctx.ref.kind === 'issue' ? ctx.ref.number : ctx.ref.issue;
-      // Closing it with its issue: the reason also goes to whoever asked for
-      // it in the portal, kept before GitHub hears of it (follow.ts).
-      const reason = typeof given.text === 'string' ? given.text.trim() : '';
-      const noted = given.decision === 'close' && given.closeIssue === true && reason
-        ? await noteClosing(ctx.entry.productRepo, { issue: issueNumber, pr: files.prNumber }, reason, c.env.session.login)
-        : null;
-      try {
-        const done = await runDecision(ctx.entry, { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr }, c.env.session, given, config.githubLogin, wake);
-        // Its review, its comments, its state: all of it on the page and in the sidebar.
-        expireItem(ctx.entry.productRepo, [...numbersOf(ctx.ref), files.prNumber]);
-        expirePersonFiles(c.env.session.login, ctx.entry.productRepo, files.prNumber);
-        expireGithub(ctx.entry.productRepo);
-        return c.json(done, 200);
-      } catch (error) {
-        if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));
-        throw error;
-      }
-    })
-
-    // { action: comment | reply | resolve | viewed | pending-… | submit, … }
-    .post('/:id/files/actions', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const ctx = await filesContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_PR, 404);
-      // Marking a file as looked at is only the person's own.
-      if (given.action !== 'viewed') {
+  return (
+    new Hono<DashboardEnv>()
+      .onError(onError)
+      // An issue ronin manages can have no runs in that window: an empty list.
+      // Its slices' PR runs are its own too (itemRunKeys), as in the sidebar.
+      .get('/:id', async (c) => {
+        const id = c.req.param('id');
+        const runs = await visibleRuns(c.env.access, HISTORY_DAYS);
+        const entry = (await visibleRepos(c.env.access)).find((repo) => id.startsWith(`${repo.productRepo}#`));
+        if (!entry && !runs.some((run) => itemKey(run) === id)) return c.json({ error: 'no existe ese ítem' }, 404);
+        const keys = itemRunKeys(id, entry ? await repoGithub(entry) : undefined);
+        // What was asked of ronin from the tablero (#446) on its issue and its PR.
+        const db = getDb();
+        const numbers = entry
+          ? keys.flatMap((key) => (key.startsWith(`${entry.productRepo}#`) ? [Number(key.slice(entry.productRepo.length + 1))] : [])).filter(Number.isInteger)
+          : [];
+        const commands = db && entry ? await listCommands(db, entry.productRepo, numbers) : [];
+        return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands }, 200);
+      })
+      .get('/:id/detail', async (c) => {
+        const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);
+        return found ? c.json(found, 200) : c.json(NO_ITEM, 404);
+      })
+      .get('/:id/files', async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        return ctx ? c.json({ pr: ctx.prNumber, ...ctx.files }, 200) : c.json(NO_PR, 404);
+      })
+      // Only a file the PR changes, so the endpoint can't read just anything from the repo.
+      // The query typed, for the client: the path is checked below.
+      .get('/:id/files/content', zValidator('query', z.object({ path: z.string().optional() })), async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const path = c.req.valid('query').path ?? '';
+        const file = ctx.files.files.find((f) => f.path === path);
+        if (!file || file.status === 'removed' || !ctx.files.headSha) return c.json({ error: 'el PR no cambia ese archivo' }, 404);
+        try {
+          const text = await fileContent(ctx.entry, ctx.files.headSha, path);
+          if (text === null) return c.json({ error: 'el archivo es demasiado grande para mostrarlo entero' }, 413);
+          return c.json({ sha: ctx.files.headSha, text }, 200);
+        } catch (error) {
+          return c.json({ error: `GitHub no respondió: ${(error as Error).message.split('\n')[0]}` }, 502);
+        }
+      })
+      // Each person's own: read with their token, cached per person (files.ts).
+      .get('/:id/files/mine', async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const { token, login } = c.env.session;
+        const { viewed, review } = await personFiles(token, login, ctx.entry.productRepo, ctx.prNumber);
+        return c.json({ viewed, review }, 200);
+      })
+      // Its presentation (#479): the head's, or the last one made; null if
+      // none was asked for, or without a database to keep it.
+      .get('/:id/files/presentation', async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const db = getDb();
+        const repo = ctx.entry.productRepo;
+        const presentation = db && ctx.files.headSha ? await latestPresentation(db, repo, ctx.prNumber, ctx.files.headSha) : null;
+        // What's been asked about its parts, and what this person found convincing.
+        const [questions, reviewed] =
+          db && presentation
+            ? await Promise.all([
+                listQuestions(db, repo, ctx.prNumber, presentation.headSha),
+                listReviewed(db, repo, ctx.prNumber, presentation.headSha, c.env.session.login),
+              ])
+            : [[], []];
+        return c.json({ headSha: ctx.files.headSha, presentation, questions, reviewed }, 200);
+      })
+      // { again? }: the head's, made by its worker; again, made over.
+      .post('/:id/files/presentation', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
-      }
-      const done = await runFilesAction(ctx.entry, ctx.prNumber, ctx.files, c.env.session, given, config.githubLogin);
-      // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
-      expirePersonFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
-      // A viewed mark and a pending review are only the person's; the rest changes what everyone reads.
-      if (!(given.action === 'viewed' || given.review || String(given.action).startsWith('pending-'))) expireItem(ctx.entry.productRepo, [ctx.prNumber]);
-      // An approval or a request for changes is on the PR's chips.
-      if (given.action === 'submit') expireGithub(ctx.entry.productRepo);
-      return c.json(done, 200);
-    })
+        const db = getDb();
+        if (!db) return c.json({ error: 'presentar un PR necesita la base de datos de ronin' }, 409);
+        if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del PR'}` }, 502);
+        const repo = ctx.entry.productRepo;
+        const { row, existing } = await requestPresentation(db, {
+          repo,
+          pr: ctx.prNumber,
+          headSha: ctx.files.headSha,
+          by: c.env.session.login,
+          again: given.again === true,
+        });
+        if (!existing) {
+          const { runIds, issueNumber } = await writtenBy(c.env.access, ctx);
+          launchPresentWorker({ repo, pr: ctx.prNumber, headSha: ctx.files.headSha, runIds, ...(issueNumber !== undefined ? { issueNumber } : {}) });
+          log.info(`tablero: ${c.env.session.login} pidió presentar ${repo}#${ctx.prNumber} (${ctx.files.headSha.slice(0, 7)}, ${runIds.length} corridas)`);
+        }
+        return c.json({ presentation: row }, 200);
+      })
+      // { headSha, path, part, question }: asked about one part of the presentation, answered by ronin.
+      .post('/:id/files/presentation/questions', onlyJson, jsonBody(MAX_BODY, 'falta la pregunta'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+        const db = getDb();
+        if (!db) return c.json({ error: 'preguntar necesita la base de datos de ronin' }, 409);
+        const at = partRef(ctx, given);
+        const question = typeof given.question === 'string' ? given.question.trim() : '';
+        if (!at || !question || question.length > MAX_QUESTION)
+          return c.json({ error: !at ? 'falta la parte' : `la pregunta va vacía o pasa de ${MAX_QUESTION} caracteres` }, 400);
+        const presentation = await getPresentation(db, at);
+        if (!presentation?.data?.files.find((f) => f.path === at.path)?.parts[at.part]) return c.json({ error: 'esa parte no está en la presentación' }, 404);
+        const asked = await askQuestion(db, at, question, c.env.session.login);
+        const { runIds, issueNumber } = await writtenBy(c.env.access, ctx);
+        launchAnswerWorker({
+          repo: at.repo,
+          questionId: asked.id,
+          runIds: presentation.source === 'run' ? runIds : [],
+          ...(issueNumber !== undefined ? { issueNumber } : {}),
+        });
+        log.info(`tablero: ${c.env.session.login} preguntó sobre ${at.repo}#${at.pr} ${at.path} (parte ${at.part + 1})`);
+        return c.json({ question: asked }, 200);
+      })
+      // { headSha, path, part, on }: "Me convence", only the person's.
+      .post('/:id/files/presentation/reviewed', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const db = getDb();
+        if (!db) return c.json({ error: 'marcar una parte necesita la base de datos de ronin' }, 409);
+        const at = partRef(ctx, given);
+        if (!at) return c.json({ error: 'falta la parte' }, 400);
+        await setReviewed(db, at, c.env.session.login, given.on !== false);
+        return c.json({ reviewed: await listReviewed(db, at.repo, at.pr, at.headSha, c.env.session.login) }, 200);
+      })
+      .get('/:id/exploration', async (c) => {
+        const found = await exploration(c.env.access, c.req.param('id'));
+        return found ? c.json(found, 200) : c.json(NO_EXPLORATION, 404);
+      })
 
-    // decision { ficha, decision: aprobar | rechazar | null, text? } on a finding (#446)
-    .post('/:id/exploration/decision', onlyJson, jsonBody(MAX_BODY, 'falta la decisión'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const db = getDb();
-      if (!db) return c.json({ error: 'sin base de datos: las decisiones van como comentarios' }, 404);
-      const ctx = await explorationContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_EXPLORATION, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      return c.json(await runFindingDecision(db, ctx.entry, ctx.pr, ctx.review, c.env.session, given), 200);
-    })
-    // actions { action, ficha, text, redo? } on a finding, general { text }, approve { text? }
-    .post('/:id/exploration/:what{actions|general|approve}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const given = c.req.valid('json');
-      const ctx = await explorationContext(c.env.access, c.req.param('id'));
-      if (!ctx) return c.json(NO_EXPLORATION, 404);
-      const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-      if (refused) return refused;
-      const what = c.req.param('what');
-      // Straight to ronin (#446), with a database and a way to wake the PR's pass.
-      const db = getDb();
-      const ask = db && wake ? { db, wake } : undefined;
-      const done = what === 'approve'
-        ? await runApprove(ctx.entry, ctx.pr, ctx.review, c.env.session, given, undefined, db ? await explorationPedidos(db, ctx.entry.productRepo, ctx.pr.number) : [])
-        : what === 'general'
-          ? await runGeneralComment(ctx.entry, ctx.pr, c.env.session, given, undefined, ask)
-          : await runFindingCardAction(ctx.entry, ctx.pr, ctx.review, c.env.session, given, undefined, ask);
-      expireExploration(ctx.entry.productRepo, ctx.pr.number, { wait: true });
-      expireItem(ctx.entry.productRepo, [ctx.pr.number]);
-      return c.json(done, 200);
-    });
+      // { action, text?, app? }
+      .post(
+        '/:id/actions',
+        onlyJson,
+        jsonBody(MAX_BODY, 'falta la acción'),
+        body(z.object({ action: z.string({ error: 'falta la acción' }), text: z.unknown().optional(), app: z.unknown().optional() })),
+        async (c) => {
+          const { action, text, app } = c.req.valid('json');
+          const ctx = await itemContext(c.env.access, c.req.param('id'));
+          if (!ctx) return c.json(NO_ITEM, 404);
+          const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+          if (refused) return refused;
+          // Closing a portal request's issue with a reason: the person gets it
+          // too, as when its PR is closed from the tablero (the decision).
+          const reason = typeof text === 'string' ? text.trim() : '';
+          const noted =
+            action === 'close-issue' && ctx.ref.kind === 'issue' && reason
+              ? await noteClosing(ctx.entry.productRepo, { issue: ctx.ref.number }, reason, c.env.session.login)
+              : null;
+          try {
+            const done = await runAction(
+              ctx.entry,
+              ctx.ref,
+              ctx.gh,
+              ctx.detail,
+              c.env.session,
+              action,
+              text,
+              undefined,
+              await repoApps(ctx.entry),
+              app,
+              undefined,
+              undefined,
+              wake,
+            );
+            // The next read shows the comment and whatever the action changed.
+            expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });
+            // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.
+            if (action === 'assign' || action === 'close-issue' || action === 'rerun-checks') expireGithub(ctx.entry.productRepo);
+            return c.json(done, 200);
+          } catch (error) {
+            if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));
+            throw error;
+          }
+        },
+      )
+
+      // { on: issue | pr, text }
+      .post(
+        '/:id/comment',
+        onlyJson,
+        jsonBody(MAX_BODY, 'falta el comentario'),
+        body(z.object({ on: z.enum(['issue', 'pr'], { error: 'falta dónde comentar' }), text: z.unknown() })),
+        async (c) => {
+          const { on, text } = c.req.valid('json');
+          const ctx = await itemContext(c.env.access, c.req.param('id'));
+          if (!ctx) return c.json(NO_ITEM, 404);
+          const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+          if (refused) return refused;
+          const { url, comment, number } = await runComment(ctx.entry, ctx.detail, c.env.session, on, text);
+          // In the conversation right away; the read that follows confirms it.
+          addDetailComment(ctx.entry.productRepo, number, comment);
+          expireDetails(ctx.entry.productRepo, number);
+          return c.json({ url }, 200);
+        },
+      )
+
+      // { decision: approve | adjust | adjust-line | close | answer, text?, closeIssue?, path?, subject?, side?, line?, startLine? }
+      .post('/:id/decision', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const id = c.req.param('id');
+        const [ctx, files] = await Promise.all([itemContext(c.env.access, id), filesContext(c.env.access, id)]);
+        if (!ctx?.detail.pr || !files) return c.json(NO_PR, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+        const issueNumber = ctx.ref.kind === 'issue' ? ctx.ref.number : ctx.ref.issue;
+        // Closing it with its issue: the reason also goes to whoever asked for
+        // it in the portal, kept before GitHub hears of it (follow.ts).
+        const reason = typeof given.text === 'string' ? given.text.trim() : '';
+        const noted =
+          given.decision === 'close' && given.closeIssue === true && reason
+            ? await noteClosing(ctx.entry.productRepo, { issue: issueNumber, pr: files.prNumber }, reason, c.env.session.login)
+            : null;
+        try {
+          const done = await runDecision(
+            ctx.entry,
+            { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr },
+            c.env.session,
+            given,
+            config.githubLogin,
+            wake,
+          );
+          // Its review, its comments, its state: all of it on the page and in the sidebar.
+          expireItem(ctx.entry.productRepo, [...numbersOf(ctx.ref), files.prNumber]);
+          expirePersonFiles(c.env.session.login, ctx.entry.productRepo, files.prNumber);
+          expireGithub(ctx.entry.productRepo);
+          return c.json(done, 200);
+        } catch (error) {
+          if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));
+          throw error;
+        }
+      })
+
+      // { action: comment | reply | resolve | viewed | pending-… | submit, … }
+      .post('/:id/files/actions', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        // Marking a file as looked at is only the person's own.
+        if (given.action !== 'viewed') {
+          const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+          if (refused) return refused;
+        }
+        const done = await runFilesAction(ctx.entry, ctx.prNumber, ctx.files, c.env.session, given, config.githubLogin);
+        // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
+        expirePersonFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
+        // A viewed mark and a pending review are only the person's; the rest changes what everyone reads.
+        if (!(given.action === 'viewed' || given.review || String(given.action).startsWith('pending-'))) expireItem(ctx.entry.productRepo, [ctx.prNumber]);
+        // An approval or a request for changes is on the PR's chips.
+        if (given.action === 'submit') expireGithub(ctx.entry.productRepo);
+        return c.json(done, 200);
+      })
+
+      // decision { ficha, decision: aprobar | rechazar | null, text? } on a finding (#446)
+      .post('/:id/exploration/decision', onlyJson, jsonBody(MAX_BODY, 'falta la decisión'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const db = getDb();
+        if (!db) return c.json({ error: 'sin base de datos: las decisiones van como comentarios' }, 404);
+        const ctx = await explorationContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_EXPLORATION, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+        return c.json(await runFindingDecision(db, ctx.entry, ctx.pr, ctx.review, c.env.session, given), 200);
+      })
+      // actions { action, ficha, text, redo? } on a finding, general { text }, approve { text? }
+      .post('/:id/exploration/:what{actions|general|approve}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await explorationContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_EXPLORATION, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+        const what = c.req.param('what');
+        // Straight to ronin (#446), with a database and a way to wake the PR's pass.
+        const db = getDb();
+        const ask = db && wake ? { db, wake } : undefined;
+        const done =
+          what === 'approve'
+            ? await runApprove(
+                ctx.entry,
+                ctx.pr,
+                ctx.review,
+                c.env.session,
+                given,
+                undefined,
+                db ? await explorationPedidos(db, ctx.entry.productRepo, ctx.pr.number) : [],
+              )
+            : what === 'general'
+              ? await runGeneralComment(ctx.entry, ctx.pr, c.env.session, given, undefined, ask)
+              : await runFindingCardAction(ctx.entry, ctx.pr, ctx.review, c.env.session, given, undefined, ask);
+        expireExploration(ctx.entry.productRepo, ctx.pr.number, { wait: true });
+        expireItem(ctx.entry.productRepo, [ctx.pr.number]);
+        return c.json(done, 200);
+      })
+  );
 }
