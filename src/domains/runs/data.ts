@@ -44,10 +44,12 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
   const end = lines.find((line) => line.type === 'run_end');
   const steps = lines.filter((line) => line.type === 'text' || line.type === 'tool' || line.type === 'tool_error');
   const last = steps.at(-1);
-  const pick = <T>(key: string) => (start[key] as T | undefined);
+  const pick = <T>(key: string) => start[key] as T | undefined;
   // The portal request it was about (#132): runs from before it was
   // recorded only say so in their label ("pedido P-2", "pedido P-2 (prototipo)").
-  const portalRequest = pick<number>('portalRequest') ?? (/^portal-/.test(String(start.taskType)) ? Number(/^pedido P-(\d+)\b/.exec(String(start.label ?? ''))?.[1]) || undefined : undefined);
+  const portalRequest =
+    pick<number>('portalRequest') ??
+    (/^portal-/.test(String(start.taskType)) ? Number(/^pedido P-(\d+)\b/.exec(String(start.label ?? ''))?.[1]) || undefined : undefined);
   return {
     runId: String(start.runId),
     repo: String(start.repo),
@@ -86,18 +88,20 @@ export async function listRuns(days: number, now = new Date()): Promise<RunSumma
   const wanted = new Set(Array.from({ length: days }, (_, i) => localDay(new Date(now.getTime() - i * 24 * 60 * 60 * 1000))));
   const db = getDb();
   if (!db) return listRunFiles(wanted);
-  return Promise.all((await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
-    if (summary.endedAt) return summary;
-    const path = runPath(summary.runId);
-    const live = path && existsSync(path) ? summarizeRun(readRunLines(path)) : null;
-    if (live?.endedAt) {
-      await putRun(db, live).catch(() => {});
-      return live;
-    }
-    // Only this host can tell whether the process is gone.
-    const state = host !== null && host !== thisHost() ? 'running' : live?.state ?? (pidAlive(pid) ? 'running' : 'cut');
-    return { ...summary, ...(live ? { steps: live.steps, ...(live.lastStep ? { lastStep: live.lastStep } : {}) } : {}), state };
-  }));
+  return Promise.all(
+    (await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
+      if (summary.endedAt) return summary;
+      const path = runPath(summary.runId);
+      const live = path && existsSync(path) ? summarizeRun(readRunLines(path)) : null;
+      if (live?.endedAt) {
+        await putRun(db, live).catch(() => {});
+        return live;
+      }
+      // Only this host can tell whether the process is gone.
+      const state = host !== null && host !== thisHost() ? 'running' : (live?.state ?? (pidAlive(pid) ? 'running' : 'cut'));
+      return { ...summary, ...(live ? { steps: live.steps, ...(live.lastStep ? { lastStep: live.lastStep } : {}) } : {}), state };
+    }),
+  );
 }
 
 function listRunFiles(wanted: Set<string>): RunSummary[] {
@@ -280,5 +284,12 @@ export function hostLoad(now = Date.now(), meminfo?: string): HostLoad {
   lastCpu = { at: now, ...times };
   const total = totalmem();
   const used = Math.max(0, total - memAvailable(meminfo));
-  return { cpu: Math.max(0, Math.min(1, cpu)), ram: total ? used / total : 0, cores, load: load.map((n) => Math.round(n * 100) / 100), memUsedBytes: used, memTotalBytes: total };
+  return {
+    cpu: Math.max(0, Math.min(1, cpu)),
+    ram: total ? used / total : 0,
+    cores,
+    load: load.map((n) => Math.round(n * 100) / 100),
+    memUsedBytes: used,
+    memTotalBytes: total,
+  };
 }

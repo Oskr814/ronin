@@ -47,22 +47,35 @@ export function summarizeRoutes(windows: RouteWindow[]): RouteSummary[] {
     const key = `${w.listener} ${w.method} ${w.route}`;
     byRoute.set(key, [...(byRoute.get(key) ?? []), w]);
   }
-  return [...byRoute.values()].map((ws) => {
-    const count = ws.reduce((n, w) => n + w.count, 0);
-    const buckets = BUCKETS.map(() => 0).concat(0);
-    for (const w of ws) w.buckets.forEach((n, i) => { buckets[i] += n; });
-    const sum = (f: (w: RouteWindow) => number) => ws.reduce((n, w) => n + f(w), 0);
-    return {
-      listener: ws[0].listener, method: ws[0].method, route: ws[0].route, count,
-      errors: sum((w) => w.errors),
-      avgMs: count ? sum((w) => w.totalMs) / count : 0,
-      p50: percentile(buckets, 0.5), p90: percentile(buckets, 0.9), p99: percentile(buckets, 0.99),
-      maxMs: Math.max(...ws.map((w) => w.maxMs)),
-      githubMs: count ? sum((w) => w.githubMs) / count : 0,
-      githubCalls: count ? sum((w) => w.githubCount) / count : 0,
-      githubOps: averageOps(ws.map((w) => w.githubOps), count),
-    };
-  }).sort((a, b) => b.avgMs * b.count - a.avgMs * a.count);
+  return [...byRoute.values()]
+    .map((ws) => {
+      const count = ws.reduce((n, w) => n + w.count, 0);
+      const buckets = BUCKETS.map(() => 0).concat(0);
+      for (const w of ws)
+        w.buckets.forEach((n, i) => {
+          buckets[i] += n;
+        });
+      const sum = (f: (w: RouteWindow) => number) => ws.reduce((n, w) => n + f(w), 0);
+      return {
+        listener: ws[0].listener,
+        method: ws[0].method,
+        route: ws[0].route,
+        count,
+        errors: sum((w) => w.errors),
+        avgMs: count ? sum((w) => w.totalMs) / count : 0,
+        p50: percentile(buckets, 0.5),
+        p90: percentile(buckets, 0.9),
+        p99: percentile(buckets, 0.99),
+        maxMs: Math.max(...ws.map((w) => w.maxMs)),
+        githubMs: count ? sum((w) => w.githubMs) / count : 0,
+        githubCalls: count ? sum((w) => w.githubCount) / count : 0,
+        githubOps: averageOps(
+          ws.map((w) => w.githubOps),
+          count,
+        ),
+      };
+    })
+    .sort((a, b) => b.avgMs * b.count - a.avgMs * a.count);
 }
 
 // A tick_complete line of the tick log (tick.ts), with what stage 1 added.
@@ -107,20 +120,28 @@ const medianOf = (values: Array<number | undefined>): number | null => {
 export function summarizeTicks(metrics: TickMetric[]): TickSummary[] {
   const byRepo = new Map<string, TickMetric[]>();
   for (const m of metrics) byRepo.set(m.repo, [...(byRepo.get(m.repo) ?? []), m]);
-  return [...byRepo.entries()].map(([repo, ms]) => {
-    const durations = ms.map((m) => m.durationMs);
-    const names = [...new Set(ms.flatMap((m) => Object.keys(m.steps ?? {})))];
-    return {
-      repo, ticks: ms.length,
-      p50: quantile(durations, 0.5), p90: quantile(durations, 0.9), max: Math.max(...durations),
-      steps: Object.fromEntries(names.map((name) => [name, medianOf(ms.map((m) => m.steps?.[name]))!])),
-      discoveryMs: medianOf(ms.map((m) => m.discoveryMs)),
-      jobsMs: medianOf(ms.map((m) => m.jobsMs)),
-      githubMs: medianOf(ms.map((m) => m.githubMs)),
-      githubCalls: medianOf(ms.map((m) => m.githubCalls)),
-      githubOps: averageOps(ms.map((m) => m.githubOps), ms.filter((m) => m.githubOps).length),
-    };
-  }).sort((a, b) => a.repo.localeCompare(b.repo));
+  return [...byRepo.entries()]
+    .map(([repo, ms]) => {
+      const durations = ms.map((m) => m.durationMs);
+      const names = [...new Set(ms.flatMap((m) => Object.keys(m.steps ?? {})))];
+      return {
+        repo,
+        ticks: ms.length,
+        p50: quantile(durations, 0.5),
+        p90: quantile(durations, 0.9),
+        max: Math.max(...durations),
+        steps: Object.fromEntries(names.map((name) => [name, medianOf(ms.map((m) => m.steps?.[name]))!])),
+        discoveryMs: medianOf(ms.map((m) => m.discoveryMs)),
+        jobsMs: medianOf(ms.map((m) => m.jobsMs)),
+        githubMs: medianOf(ms.map((m) => m.githubMs)),
+        githubCalls: medianOf(ms.map((m) => m.githubCalls)),
+        githubOps: averageOps(
+          ms.map((m) => m.githubOps),
+          ms.filter((m) => m.githubOps).length,
+        ),
+      };
+    })
+    .sort((a, b) => a.repo.localeCompare(b.repo));
 }
 
 // The tick log's lines are free text and metrics; only tick_complete counts.
@@ -141,4 +162,5 @@ export function tickMetricsOf(text: string): TickMetric[] {
   return metrics;
 }
 
-export const ms = (v: number | null): string => (v === null ? '—' : v === Infinity ? `>${BUCKETS.at(-1)! / 1000} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+export const ms = (v: number | null): string =>
+  v === null ? '—' : v === Infinity ? `>${BUCKETS.at(-1)! / 1000} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`;

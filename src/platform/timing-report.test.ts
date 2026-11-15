@@ -3,8 +3,19 @@ import { averageOps, ms, summarizeRoutes, summarizeTicks, tickMetricsOf } from '
 import type { RouteWindow } from './timing.js';
 
 const window = (over: Partial<RouteWindow>): RouteWindow => ({
-  from: '', to: '', listener: 'tablero', method: 'GET', route: '/api/snapshot', count: 0, errors: 0, totalMs: 0, maxMs: 0,
-  buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], githubMs: 0, githubCount: 0, ...over,
+  from: '',
+  to: '',
+  listener: 'tablero',
+  method: 'GET',
+  route: '/api/snapshot',
+  count: 0,
+  errors: 0,
+  totalMs: 0,
+  maxMs: 0,
+  buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  githubMs: 0,
+  githubCount: 0,
+  ...over,
 });
 
 describe('the timings report', () => {
@@ -28,11 +39,26 @@ describe('the timings report', () => {
     ].join('\n');
     const metrics = tickMetricsOf(log);
     expect(metrics).toHaveLength(2);
-    expect(summarizeTicks(metrics)).toEqual([{ repo: 'acme/app', ticks: 2, p50: 40000, p90: 40000, max: 40000, steps: { assign: 2000, sweeps: 9000 }, discoveryMs: 12000, jobsMs: 3000, githubMs: 25000, githubCalls: 80, githubOps: [] }]);
+    expect(summarizeTicks(metrics)).toEqual([
+      {
+        repo: 'acme/app',
+        ticks: 2,
+        p50: 40000,
+        p90: 40000,
+        max: 40000,
+        steps: { assign: 2000, sweeps: 9000 },
+        discoveryMs: 12000,
+        jobsMs: 3000,
+        githubMs: 25000,
+        githubCalls: 80,
+        githubOps: [],
+      },
+    ]);
   });
 
   it('reads a tick_complete whose operation the logger broke, like mintReadToken (#370)', () => {
-    const broken = '{"event":"tick_complete","ts":"x","durationMs":16000,"repo":"acme/app","githubOps":{"mintReadToken":[redacted]"ms":611,"count":2},"getIssueBody":{"ms":5,"count":1}}}';
+    const broken =
+      '{"event":"tick_complete","ts":"x","durationMs":16000,"repo":"acme/app","githubOps":{"mintReadToken":[redacted]"ms":611,"count":2},"getIssueBody":{"ms":5,"count":1}}}';
     const [metric] = tickMetricsOf(broken);
     expect(metric.githubOps).toEqual({ mintReadToken: { ms: 611, count: 2 }, getIssueBody: { ms: 5, count: 1 } });
   });
@@ -64,4 +90,3 @@ describe('the timings report, GitHub by operation (#370)', () => {
     expect(repo.githubOps).toEqual([{ name: 'listAllOpenRoninPrs', ms: 3000, calls: 2 }]);
   });
 });
-
