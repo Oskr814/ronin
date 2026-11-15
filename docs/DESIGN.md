@@ -1641,7 +1641,7 @@ La tabla `deploys` de Postgres con `DATABASE_URL` (#235: los cambios y los pedid
   - **el proceso que lo publicó** (#462): el tablero (`publishBoardRelease`) y el despliegue automático (`auto.ts`) lanzan `followSoon`, que mira el workflow cada 20 s durante una hora como mucho, sin que nadie lo espere. Así la persona se entera apenas está en la aplicación, no en el tick siguiente. Si el proceso se reinicia o pasa la hora, sigue el tick;
   - **el tick,** con el paso `deploys`, solo en los repos con `deploy`;
   - **el webhook `workflow_run` (`completed`),** de un `push` o un `release`. El CI de un PR no cuenta. `scripts/init-webhooks.sh` suscribe el evento;
-  - **la página *Despliegues*,** al leerla si hay uno en curso.
+  - **la página *Despliegues*,** al leerla si hay uno en curso: en segundo plano y como mucho cada 20 s por repo (`followInBackground`, #504). La página no lo espera; la lectura siguiente, a los 10 s mientras hay uno en curso, ve lo que encontró.
 - **Cómo se decide el estado:** sigue los runs del tag que tienen el sha del release.
   - todos terminaron bien (`success`, `skipped` o `neutral`): *desplegado*;
   - alguno falló: *falló*;
@@ -1676,7 +1676,7 @@ Para los admins, y para quien tenga *Desplegar* en ese repo (Ajustes → Usuario
 
   Mientras se escribe, el servidor planea (`POST …/plan`, con 450 ms de espera): el tag, la prueba del cherry-pick ("✓ se aplica limpio sobre v…", o el PR que choca y el que falta) y las apps que cambian. *Publicar* se habilita solo con un plan vigente y sin problemas, y manda su `fingerprint`.
 - **Se relee cada 30 segundos,** o cada 10 mientras corre un workflow, y no mientras el diálogo está abierto.
-- **Lo que lee de GitHub se guarda en caché:** el `fetch`, los releases y los PRs mergeados (`readRepo`) se vuelven a leer a los `DASHBOARD_GITHUB_TTL_SECONDS` (60) y, mientras tanto, la página sirve la lectura anterior (como 15.8). Publicar la descarta. El plan y la publicación leen siempre de nuevo, y el workflow en curso se sigue en cada lectura.
+- **Lo que lee de GitHub se guarda en caché:** el `fetch`, los releases y los PRs mergeados (`readRepo`) se vuelven a leer a los `DASHBOARD_GITHUB_TTL_SECONDS` (60) y, mientras tanto, la página sirve la lectura anterior (como 15.8). Lo pendiente que sale de cada lectura (`pendingChanges`, con `git log` y `git cherry`) se calcula una vez por lectura (`cachedPending`, #504). Publicar descarta las dos. El plan y la publicación leen siempre de nuevo, y el workflow en curso se sigue en segundo plano (18.6).
 
 #### 18.8 Activarlo
 

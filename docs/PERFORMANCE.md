@@ -123,8 +123,17 @@ Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo
 
 Ahora el tablero lo dice. Si la mediana de los últimos 6 ticks sin agentes de un repo pasa de 15 s o de 20 llamadas a GitHub, la barra de estado muestra *tick lento*. Al pasar el mouse dice cuál y cuánto, y *Runner*, en la columna de contexto, también. Son unas 3 horas de ticks: el salto del 7 de noviembre se hubiera visto esa misma tarde, y un tick lento suelto no lo dispara. `pnpm timings` lo marca con ⚠ debajo del repo. Se calcula con el final del log del tick que el tablero ya leía para el último tick, y solo cuando el log cambió.
 
+### Los despliegues, después
+
+La lectura de GitHub de cada repo (los releases y los PRs mergeados) ya se guardaba un minuto. Lo que tardaba era otra cosa:
+
+- **Seguir un despliegue en curso:** mientras uno corría, cada vista de *Despliegues* esperaba a que ronin le preguntara a GitHub por los runs de su tag (`listTagRuns`, 218 ms por request en promedio). La página pregunta cada 10 s mientras hay uno en curso. Ahora se sigue en segundo plano, como mucho cada 20 s por repo, y la vista no lo espera. Era la causa más probable del máximo de 32,6 s.
+- **Lo pendiente:** `git log` y `git cherry` sobre la rama, en cada vista. Ahora se calcula una vez por lectura de GitHub.
+
+Queda `repoPermission` (152 ms por request): es la relectura del acceso de la persona, que se guarda 10 minutos y la paga el primer request después. Se va a ver en `pnpm timings` cuando se despliegue.
+
 ## Lo que sigue
 
 - **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
-- **Los despliegues y Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.
+- **Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.
 - **Los presupuestos en el CI:** que `pnpm perf` corra en el CI sobre datos fijos.

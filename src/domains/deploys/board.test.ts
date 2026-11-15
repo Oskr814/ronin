@@ -98,13 +98,45 @@ describe('deploysView', () => {
     expect(pendingChanges).toHaveBeenCalledTimes(2);
   });
 
-  it('follows a deploy still going before answering', async () => {
-    await deploysView([entry]);
-    expect(followDeploys).toHaveBeenCalled();
+  // #504: it used to wait for the follow, GitHub's runs of the tag on every ask.
+  it('follows a deploy still going in the background, at most every 20 s', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-20T10:00:00Z'), toFake: ['Date'] });
+    try {
+      let done = () => {};
+      followDeploys.mockReturnValueOnce(new Promise<void>((resolve) => (done = resolve)));
+
+      const [repo] = (await deploysView([entry])) as any[];
+      await vi.waitFor(() => expect(followDeploys).toHaveBeenCalledTimes(1));
+      done();
+      await deploysView([entry]);
+      vi.setSystemTime(Date.parse('2026-10-20T10:00:21Z'));
+      await deploysView([entry]);
+
+      expect(repo.releases[0].deploy.state).toBe('running');
+      await vi.waitFor(() => expect(followDeploys).toHaveBeenCalledTimes(2));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not follow when no deploy is going', async () => {
     listDeploys.mockResolvedValue([record({})]);
-    followDeploys.mockClear();
+
     await deploysView([entry]);
+
     expect(followDeploys).not.toHaveBeenCalled();
+  });
+
+  // #504: git log and cherry over the branch, once per read of GitHub.
+  it('works out what is pending once per read, and again when it fails', async () => {
+    pendingChanges.mockRejectedValueOnce(new Error('fatal: algo'));
+
+    await deploysView([entry]);
+    await deploysView([entry]);
+    await deploysView([entry]);
+
+    // The release's and the pre-release's: the release's twice, since its first failed.
+    expect(pendingChanges).toHaveBeenCalledTimes(3);
   });
 
   it('reads GitHub once while the page keeps asking, and again after a publish', async () => {
