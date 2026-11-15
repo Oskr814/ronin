@@ -44,6 +44,7 @@ Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-perso
 - **Delegar a ronin** reemplaza a *Asignar a ronin*. Deja tu contexto como comentario, le pone `ronin` y `ronin:issue-fix` al issue y lo anota en el modelo como listo para ronin. ronin lo toma enseguida, como un issue asignado.
 - **No aparecen** las previews, *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. Las tres primeras necesitan un servidor, un spec sigue su conversación en comentarios y por asignación, y el auto-merge espera una aprobación que GitHub no te deja dar en un PR tuyo. Los PRs de ronin los mergeás vos.
 - **Nada se pide por comentario:** ronin no lee menciones ni comandos en GitHub, porque cualquiera que te mencione le estaría pidiendo algo. Todo se pide desde el tablero.
+- **Nuevo issue** (el **+** de cada repo) ofrece *Solo crearlo* o *Delegar a ronin*, que lo crea y se lo delega en el mismo paso. No ofrece `/spike` ni `/spec`, que irían en un comentario: el spike se pide después, desde **Acciones** del issue.
 
 ## Comentar
 
@@ -56,7 +57,7 @@ Es un comentario común: ronin lo lee con el resto de la conversación cuando tr
 El botón **+** de cada repo, en la barra lateral, crea un issue en GitHub a tu nombre: título y descripción en Markdown, con vista previa. Después de crearlo, una de cuatro:
 
 - solo crearlo;
-- asignárselo a ronin, que lo toma como cualquier issue asignado;
+- asignárselo a ronin, que lo toma como cualquier issue asignado (en modo personal, *Delegar a ronin*: ver [En modo personal](#en-modo-personal));
 - pedirle `/spike <app>`, `/spec <app>` o `/prototype <app>`, con una instrucción opcional.
 
 Con [Linear](/ronin/operar/linear/) elegís, si querés, el proyecto y el ciclo: el issue se crea en GitHub y ronin se los pone apenas la sincronización lo lleva a Linear.

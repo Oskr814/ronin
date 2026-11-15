@@ -29,13 +29,13 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
    Saca tu usuario y tu token de `gh`, pregunta qué repos atiende (`owner/nombre`, separados por coma), arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero.
 
-2. Abrí el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`.
+2. Abrí el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (`DASHBOARD_SESSION_DAYS`). Si se termina, el tablero no ofrece entrar con GitHub: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
 3. La primera vez, sumá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en **Ajustes → Cuentas de Claude**, en la cuenta `default`.
 
 4. Elegí GitHub Issues como la integración de issues: `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta.
 
-5. Para darle trabajo, abrí un issue en el tablero y elegí **Delegar a ronin** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)).
+5. Para darle trabajo, abrí un issue en el tablero y elegí **Delegar a ronin** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repo en la barra lateral lo crea y, si elegís **Delegar a ronin**, se lo pasa en el mismo paso.
 
 </Steps>
 
@@ -86,8 +86,9 @@ No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajar�
 
 - **Como vos:** los PRs, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @vos» en sus comentarios, reviews, PRs e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
 - **Solo lo que delegás:** ronin no toma los issues asignados a tu cuenta ni lee órdenes en comentarios. Si alguien te menciona, no le está pidiendo nada a ronin. Todo se pide desde el tablero.
-- **Mergeás vos:** GitHub no deja aprobar un PR propio, así que no hay auto-merge. Si la rama exige una review, la aprueba otra persona.
+- **Mergeás vos:** GitHub no deja aprobar un PR propio, así que no hay auto-merge: ronin no les pone `ronin:auto-merge` a sus PRs ni mergea los que lo tengan. Si la rama exige una review, la aprueba otra persona.
 - **Sin webhooks:** ronin le pregunta a GitHub si algo cambió, cada minuto mientras un trabajo está en curso y cada 10 si no. Si nada cambió, la pregunta no cuenta en tu límite de la API. Ver [el entorno](/ronin/referencia/entorno/#en-modo-personal).
+- **El PR aparece en su issue** apenas ronin lo abre: la pestaña **PR** lo toma del PR que cierra el issue, sin esperar a que la pasada siguiente lo anote en la lista de **Slices**.
 - **Los bloqueos** se ven en el tablero. No hay correo.
 - **Sos el administrador** de tu tablero: ves todo Ajustes, también Cuentas de Claude, sin configurar nada.
 

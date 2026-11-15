@@ -67,6 +67,9 @@ export const S = {
   // another tab while something written is on screen.
   login: null as { why: string | null } | null,
   relogin: null as string | null,
+  // How one gets in, as the server's 401 says: with GitHub, or in personal
+  // mode (#503) by the link scripts/local.sh prints.
+  entry: 'github' as 'github' | 'link',
   // Whether the notice's login was opened: only then does an answer that
   // went well mean the person is back (the reads go as ronin, not as them).
   reloginOpened: false,
@@ -103,9 +106,17 @@ export const S = {
   aj: { sec: 'perfil', login: null as string | null, repo: null as string | null, cuenta: null as string | null, f: null as string | null, visits: 0 },
 };
 // The sidebar's Linear filter (#101), remembered per browser.
-try { Object.assign(S, JSON.parse(localStorage.getItem('ronin-scope') ?? '{}')); } catch { /* sin storage */ }
+try {
+  Object.assign(S, JSON.parse(localStorage.getItem('ronin-scope') ?? '{}'));
+} catch {
+  /* sin storage */
+}
 export function saveScope() {
-  try { localStorage.setItem('ronin-scope', JSON.stringify({ scope: S.scope, project: S.project })); } catch { /* sin storage */ }
+  try {
+    localStorage.setItem('ronin-scope', JSON.stringify({ scope: S.scope, project: S.project }));
+  } catch {
+    /* sin storage */
+  }
 }
 
 // ---------- who's told
@@ -129,9 +140,14 @@ export class Unauthorized extends Error {}
 // Why the session ended, in the server's words when it says more than that
 // there's none (a GitHub token revoked).
 async function sessionEnded(response: Response) {
-  const why = ((await response.json().catch(() => null)) as { error?: string } | null)?.error;
+  const body = (await response.json().catch(() => null)) as { error?: string; entry?: string } | null;
+  if (body?.entry === 'link') S.entry = 'link';
+  const why = body?.error;
   return why && why !== 'sin sesión' ? why : 'Tu sesión del tablero venció. Volvé a entrar.';
 }
+
+// Personal mode's way in (#503): there's no button, just the command.
+export const LINK_ENTRY = 'En la carpeta de ronin, corré scripts/local.sh open y abrí el enlace que imprime. Vale 10 minutos y una sola vez.';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
@@ -159,9 +175,13 @@ export const loginHref = () => `/api/auth/login?next=${encodeURIComponent(locati
 // another tab, and what was written is still here to send again. Returns
 // whether the page went to the login (otherwise the caller shows its error).
 export function showLogin(error?: Error): boolean {
-  const writing = document.querySelector('body > div > .scrim, body > .scrim') || [...document.querySelectorAll<HTMLTextAreaElement>('#shell textarea')].some((area) => area.value.trim());
+  const writing =
+    document.querySelector('body > div > .scrim, body > .scrim') ||
+    [...document.querySelectorAll<HTMLTextAreaElement>('#shell textarea')].some((area) => area.value.trim());
   if (error && writing) {
     S.relogin = error.message;
+    // With a link there's no button to open: the next answer that goes well means the person is back.
+    S.reloginOpened = S.entry === 'link';
     changed();
     return false;
   }
@@ -184,12 +204,14 @@ export function canDo(repo: string, perm: string, snap = S.snap): boolean {
 export const repoColor = (repo: string, repos = S.snap?.repos ?? []) => `var(--repo-${Math.max(0, repos.indexOf(repo)) % 4})`;
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
 // An item of the snapshot's, or one opened by its number (S.extra).
-export const itemOf = (snap: Snapshot | null | undefined, id: string | null): Item | undefined => (id ? snap?.items.find((item) => item.id === id) ?? S.extra[id] : undefined);
+export const itemOf = (snap: Snapshot | null | undefined, id: string | null): Item | undefined =>
+  id ? (snap?.items.find((item) => item.id === id) ?? S.extra[id]) : undefined;
 export const itemById = (id: string | null): Item | undefined => itemOf(S.snap, id);
 // Not in the sidebar (a team issue nobody took, a closed one): known by its number.
 export function knowItem(id: string, kind: 'issue' | 'pr') {
   const n = /^(.+)#(\d+)$/.exec(id);
-  if (!itemById(id) && n) S.extra[id] = { id, repo: n[1], number: Number(n[2]), kind, title: `#${n[2]}`, status: 'open', runs: 0, listed: false } as unknown as Item;
+  if (!itemById(id) && n)
+    S.extra[id] = { id, repo: n[1], number: Number(n[2]), kind, title: `#${n[2]}`, status: 'open', runs: 0, listed: false } as unknown as Item;
 }
 export const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
 export const md = (text: string, repo: string) => markdown(text, repo, S.snap?.repos ?? []);
@@ -315,7 +337,19 @@ export function toggleKeysHelp() {
 // `prefill`: what a review thread in Archivos starts it with (#458).
 export function openNewIssue(repo: string, prefill: { title?: string; body?: string } = {}) {
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
-  S.newIssue = { repo, title: prefill.title ?? '', body: prefill.body ?? '', after: 'none', app: apps[0] ?? '', instruction: '', projectId: '', cycleId: '', tab: 'write', sending: false, error: null };
+  S.newIssue = {
+    repo,
+    title: prefill.title ?? '',
+    body: prefill.body ?? '',
+    after: 'none',
+    app: apps[0] ?? '',
+    instruction: '',
+    projectId: '',
+    cycleId: '',
+    tab: 'write',
+    sending: false,
+    error: null,
+  };
   changed();
 }
 
@@ -333,10 +367,23 @@ export async function sendNewIssue() {
   changed();
   try {
     const command = n.after === 'spike' || n.after === 'spec';
-    const created = await api<{ id: string; number: number; url: string }>(`/api/repos/${n.repo}/issues`, { method: 'POST', body: JSON.stringify({ title: n.title, body: n.body, after: n.after, ...(command ? { app: n.app, instruction: n.instruction } : {}), ...(n.projectId ? { projectId: n.projectId } : {}), ...(n.cycleId ? { cycleId: n.cycleId } : {}) }) });
+    const created = await api<{ id: string; number: number; url: string }>(`/api/repos/${n.repo}/issues`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: n.title,
+        body: n.body,
+        after: n.after,
+        ...(command ? { app: n.app, instruction: n.instruction } : {}),
+        ...(n.projectId ? { projectId: n.projectId } : {}),
+        ...(n.cycleId ? { cycleId: n.cycleId } : {}),
+      }),
+    });
     S.newIssue = null;
     changed();
-    toast(`Listo: creaste #${created.number}${n.after === 'assign' ? ' y se lo asignaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allá.' : ''}`, created.url);
+    toast(
+      `Listo: creaste #${created.number}${n.after === 'assign' ? (S.snap?.personal ? ' y se lo delegaste a ronin' : ' y se lo asignaste a ronin') : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allá.' : ''}`,
+      created.url,
+    );
     await refresh();
     void select(created.id);
   } catch (error) {
@@ -526,14 +573,22 @@ export function openMeeting(n: number, run: string | null = null) {
 export const AJ_SECTIONS: Record<string, { name: string; icon: string; admin?: boolean }> = {
   perfil: { name: 'Perfil', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>' },
   notificaciones: { name: 'Notificaciones', icon: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>' },
-  general: { name: 'General', icon: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>', admin: true },
+  general: {
+    name: 'General',
+    icon: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    admin: true,
+  },
   repos: { name: 'Repos', icon: '<path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/>', admin: true },
   agentes: { name: 'Agentes', icon: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/>', admin: true },
   cuentas: { name: 'Cuentas de Claude', icon: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>', admin: true },
   exploracion: { name: 'Exploración', icon: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M14 8l-2 4-4 2 2-4z"/>', admin: true },
   previews: { name: 'Previews', icon: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', admin: true },
   conexiones: { name: 'Conexiones', icon: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', admin: true },
-  usuarios: { name: 'Usuarios', icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.7 5.5"/>', admin: true },
+  usuarios: {
+    name: 'Usuarios',
+    icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.7 5.5"/>',
+    admin: true,
+  },
   registro: { name: 'Registro', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>', admin: true },
 };
 const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin || S.snap?.access.admin);
@@ -551,7 +606,9 @@ export function openSettings(sec = 'perfil', login: string | null = null, f: str
   S.aj.cuenta = S.aj.sec === 'usuarios' ? cuenta : null;
   // Asked for once (Pedidos del portal → Usuarios); the page keeps the last one chosen.
   S.aj.f = f;
-  go(`/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : ''}`);
+  go(
+    `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : ''}`,
+  );
   changed();
   if (sec) shown();
 }
@@ -583,7 +640,18 @@ export function togglePin(id: string) {
 export function openSlice(issue: Item, prNumber: number | null) {
   if (prNumber === null) return select(issue.id);
   const id = `${issue.repo}#${prNumber}`;
-  if (!itemById(id)) S.extra[id] = { id, repo: issue.repo, number: prNumber, kind: 'pr', title: `#${prNumber}`, status: 'open', runs: 0, listed: false, ...(issue.pr?.number === prNumber ? { pr: issue.pr } : {}) } as unknown as Item;
+  if (!itemById(id))
+    S.extra[id] = {
+      id,
+      repo: issue.repo,
+      number: prNumber,
+      kind: 'pr',
+      title: `#${prNumber}`,
+      status: 'open',
+      runs: 0,
+      listed: false,
+      ...(issue.pr?.number === prNumber ? { pr: issue.pr } : {}),
+    } as unknown as Item;
   return select(id);
 }
 
@@ -688,7 +756,11 @@ async function readRuns(id: string): Promise<ItemRun[]> {
     throw error;
   }
   const index = S.runIdx[id] ?? 0;
-  if (before && index > 0) S.runIdx[id] = Math.max(0, runs.findIndex((run) => run.runId === before[index]?.runId));
+  if (before && index > 0)
+    S.runIdx[id] = Math.max(
+      0,
+      runs.findIndex((run) => run.runId === before[index]?.runId),
+    );
   if (S.pendingRun) {
     const at = runs.findIndex((run) => run.runId === S.pendingRun);
     // A run picked on Hoy's timeline opens as its transcript.
@@ -725,7 +797,9 @@ export function follow(id: string, runId: string, from: number) {
   };
   stream.addEventListener('end', () => {
     stream.close();
-    void refresh().then(() => loadRuns(id)).then(() => queryClient.invalidateQueries({ queryKey: runKey(runId) }));
+    void refresh()
+      .then(() => loadRuns(id))
+      .then(() => queryClient.invalidateQueries({ queryKey: runKey(runId) }));
   });
   stream.onerror = () => stream.close();
   return () => stream.close();
@@ -909,7 +983,8 @@ function listenLive() {
     const command = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; status?: string };
     if (S.sel && command.repo && S.sel.startsWith(`${command.repo}#`)) void loadRuns(S.sel);
     // On an exploration PR: what was asked on its findings, and their state.
-    if (S.sel && S.sel === `${command.repo}#${(command as { number?: number }).number}`) void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
+    if (S.sel && S.sel === `${command.repo}#${(command as { number?: number }).number}`)
+      void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
     if (command.status === 'done' || command.status === 'failed') void refresh();
   });
   // A finding decided by someone (#446): the open exploration PR's findings.

@@ -107,6 +107,8 @@ export async function snapshot(access: Access, login: string) {
     access: { admin: access.admin, repos: access.repos },
     // ronin's GitHub login, for the comments the page shows it'll write.
     ronin: config.githubLogin,
+    // Personal mode (#503): issues are delegated, not assigned, and nothing is asked by comment.
+    personal: config.mode === 'personal',
     // Whether it can manage the request portal's accounts (#114).
     portalAdmin: access.admin && missingPortalConfig(config.portal).length === 0,
     // The portal's requests still going, for the sidebar, and how many there are in all (#132).

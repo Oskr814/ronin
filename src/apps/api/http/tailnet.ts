@@ -93,8 +93,11 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
         : await handleAuth(req, res, path, auth, options.github, canEnter, ledger, sessions);
       if (authed) return;
       const session = await readSession(req, auth, sessions);
+      // In personal mode (#503) it says it's entered by a link, not with GitHub.
       const unauthorized = (error: string) =>
-        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
+        res
+          .writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+          .end(JSON.stringify({ error, ...(personal ? { entry: 'link' } : {}) }));
       if (!session) {
         unauthorized('sin sesión');
         return;

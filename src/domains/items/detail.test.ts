@@ -14,19 +14,49 @@ const { addDetailComment, expireDetails, itemDetail, previewPrOf, resetDetailCac
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 
-const pr = (number: number, headRefName: string) => ({ number, title: `PR ${number}`, url: '', author: 'ronin-agent', isDraft: false, headRefName, baseRefName: 'main', reviewDecision: '' as const, checks: [] });
+const pr = (number: number, headRefName: string) => ({
+  number,
+  title: `PR ${number}`,
+  url: '',
+  author: 'ronin-agent',
+  isDraft: false,
+  headRefName,
+  baseRefName: 'main',
+  reviewDecision: '' as const,
+  checks: [],
+});
 const GH = {
-  repo: 'acme/product', fetchedAt: '', previews: [], blocks: {}, openIssues: [], prIssue: {},
-  issues: [{ number: 844, title: 'Pedidos', url: '', status: 'in-progress' as const, direct: false, slices: [
-    { index: 0, title: 'Columnas', checked: true, prNumber: 801 },
-    { index: 1, title: 'Endpoint', checked: false, prNumber: 849 },
-    { index: 2, title: 'Pestaña', checked: false, prNumber: null },
-  ] }],
+  repo: 'acme/product',
+  fetchedAt: '',
+  previews: [],
+  blocks: {},
+  openIssues: [],
+  prIssue: {},
+  issues: [
+    {
+      number: 844,
+      title: 'Pedidos',
+      url: '',
+      status: 'in-progress' as const,
+      direct: false,
+      slices: [
+        { index: 0, title: 'Columnas', checked: true, prNumber: 801 },
+        { index: 1, title: 'Endpoint', checked: false, prNumber: 849 },
+        { index: 2, title: 'Pestaña', checked: false, prNumber: null },
+      ],
+    },
+  ],
   prs: [pr(849, 'ronin/844/slice-2'), pr(860, 'ronin/700/slice-1'), pr(870, 'feature/a-mano')],
 };
 
 const discussion = (number: number, comments = 0) => ({
-  number, title: `#${number}`, body: 'cuerpo', author: 'Oskr814', createdAt: '', url: '', state: 'OPEN',
+  number,
+  title: `#${number}`,
+  body: 'cuerpo',
+  author: 'Oskr814',
+  createdAt: '',
+  url: '',
+  state: 'OPEN',
   comments: Array.from({ length: comments }, (_, i) => ({ author: 'a', body: `c${i}`, createdAt: '', url: '' })),
 });
 
@@ -40,6 +70,14 @@ describe('resolveItem', () => {
     expect(resolveItem(844, GH)).toEqual({ kind: 'issue', number: 844, pr: 849 });
   });
 
+  it("brings a ronin issue's PR before its slices list it, by the PR linked to it (#503)", () => {
+    const gh = { ...GH, issues: [{ ...GH.issues[0], number: 700, slices: [] }], prIssue: { 860: 700 } };
+
+    const ref = resolveItem(700, gh);
+
+    expect(ref).toEqual({ kind: 'issue', number: 700, pr: 860 });
+  });
+
   it("brings a slice PR's tracking issue, from the checklist or else from its branch", () => {
     expect(resolveItem(849, GH)).toEqual({ kind: 'pr', number: 849, issue: 844 });
     expect(resolveItem(860, GH)).toEqual({ kind: 'pr', number: 860, issue: 700 });
@@ -51,7 +89,12 @@ describe('resolveItem', () => {
   });
 
   it("resolves anyone's open issue with its PR, and a PR with the issue it belongs to (#100)", () => {
-    const gh = { ...GH, openIssues: [{ number: 405, title: 'Excel', url: '', labels: [] }], prs: [...GH.prs, pr(920, 'feat/405-excel')], prIssue: { 920: 405 } };
+    const gh = {
+      ...GH,
+      openIssues: [{ number: 405, title: 'Excel', url: '', labels: [] }],
+      prs: [...GH.prs, pr(920, 'feat/405-excel')],
+      prIssue: { 920: 405 },
+    };
     expect(resolveItem(405, gh)).toEqual({ kind: 'issue', number: 405, pr: 920 });
     expect(resolveItem(920, gh)).toEqual({ kind: 'pr', number: 920, issue: 405 });
   });
@@ -100,7 +143,12 @@ describe('itemDetail', () => {
   });
 
   it("brings the issue's Linear issue, also on a PR's page", async () => {
-    const linkback = { author: 'linear-code', body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/red-motos/issue/RED-214/slug">RED-214</a></p>', createdAt: '', url: '' };
+    const linkback = {
+      author: 'linear-code',
+      body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/red-motos/issue/RED-214/slug">RED-214</a></p>',
+      createdAt: '',
+      url: '',
+    };
     getDiscussion.mockImplementation(async (kind: string, number: number) => ({ ...discussion(number), comments: kind === 'issue' ? [linkback] : [] }));
     const detail = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
     expect(detail.linear).toEqual({ id: 'RED-214', url: 'https://linear.app/red-motos/issue/RED-214/slug' });
@@ -119,7 +167,15 @@ describe('itemDetail', () => {
   });
 
   it("keeps a PR's reviews and threads, also on its issue's page", async () => {
-    getDiscussion.mockImplementation(async (kind: string, number: number) => ({ ...discussion(number, 1), ...(kind === 'pr' ? { reviews: [{ author: 'a', body: 'ok', state: 'APPROVED', submittedAt: '' }], threads: [{ path: 'a.ts', line: 1, isResolved: false, isOutdated: false, url: '', comments: [] }] } : {}) }));
+    getDiscussion.mockImplementation(async (kind: string, number: number) => ({
+      ...discussion(number, 1),
+      ...(kind === 'pr'
+        ? {
+            reviews: [{ author: 'a', body: 'ok', state: 'APPROVED', submittedAt: '' }],
+            threads: [{ path: 'a.ts', line: 1, isResolved: false, isOutdated: false, url: '', comments: [] }],
+          }
+        : {}),
+    }));
     const own = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
     expect(own.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'a.ts' }] });
     resetDetailCache();
@@ -137,7 +193,7 @@ describe('itemDetail', () => {
     await vi.waitFor(() => expect(getDiscussion).toHaveBeenCalledTimes(2));
   });
 
-  it("keeps the last read with the error when GitHub fails", async () => {
+  it('keeps the last read with the error when GitHub fails', async () => {
     const now = Date.now();
     await itemDetail(ENTRY, { kind: 'issue', number: 844 }, 0, now);
     getDiscussion.mockRejectedValue(new Error('HTTP 502\nmás detalle'));
@@ -158,7 +214,12 @@ describe('an item page after a write', () => {
     const comment = { author: 'oskr814', body: 'Ya está', createdAt: '2026-10-23T05:00:00Z', url: 'https://github.com/acme/product/pull/849#issuecomment-9' };
     addDetailComment('acme/product', 849, comment);
     let release = () => {};
-    getDiscussion.mockImplementation((_kind: string, number: number) => new Promise((resolve) => { release = () => resolve(discussion(number, 3)); }));
+    getDiscussion.mockImplementation(
+      (_kind: string, number: number) =>
+        new Promise((resolve) => {
+          release = () => resolve(discussion(number, 3));
+        }),
+    );
     expireDetails('acme/product', 849);
     const page = await itemDetail(ENTRY, ref);
     expect(page.pr?.comments.at(-1)).toEqual(comment);
