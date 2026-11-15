@@ -86,7 +86,7 @@ import {
 import { failureSignature, type FailureSignature } from '@platform/agents/failure-signature.js';
 import { tryClaim, releaseIfNoLongerInProgress } from '@platform/state/claim.js';
 import { removeWorktree, sweepOrphanedWorktrees } from '@platform/git/worktree.js';
-import { commentOrders, findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/index.js';
+import { answerPrMentions, commentOrders, findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/index.js';
 import { withHelpFooter } from '@domains/commands/index.js';
 import { findPrsNeedingReview, type ReviewCandidate, type ThreadMentionCandidate, type TrustedFixCandidate } from '@domains/review/index.js';
 import {
@@ -118,7 +118,7 @@ import { inShadow, observe, observeOn, observeQuotaCut, plannerDeps, shadowDecid
 import { decideOn, reflectOn } from '@domains/model/flag.js';
 import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, issuesConnectionOf, workingIssues } from '@domains/model/ingest.js';
 import type { BlockReason } from '@domains/planner/decide.js';
-import { execute } from '@domains/planner/execute.js';
+import { execute, type Effects } from '@domains/planner/execute.js';
 import { planWork } from '@domains/planner/planner.js';
 import { describe as describeAction } from '@domains/planner/shadow.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
@@ -626,8 +626,13 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
     mentions = [];
     commandMentions = [];
   }
-  // The planner leaves mentions and commands to the tick until step 4 of #501.
-  if (mentions.length > 0 || commandMentions.length > 0) skipShadow(`menciones en el PR #${pr.number}`);
+  // Mentions on GitHub are only the tick's: the planner doesn't see them.
+  // Without them (§8 step 4) it sees what was asked from the tablero, and
+  // answering it is one more step to compare.
+  if (mentions.length > 0 || commandMentions.length > 0) {
+    if (commentOrders()) skipShadow(`menciones en el PR #${pr.number}`);
+    else observeOn(pr.number, (change) => ({ kind: 'answer', change }));
+  }
 
   try {
     if (mentions.length > 0) {
@@ -1028,19 +1033,27 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
 
 // The issue's pass with the planner deciding (#501, S3 step 3,
 // `"model": { "decide": true }`). First what happened outside: merged
-// slices, the stack's PRs in the checklist and the model, and their
-// mentions, which the tick still answers (until step 4). Then the planner
+// slices and the stack's PRs in the checklist and the model. With orders
+// in comments, their mentions too, which the tick answers. Then the planner
 // reads the model and decides, and domains/planner/execute.ts carries it
 // out with the same writes the tick makes, which also write the model.
+//
+// Without orders in comments (§8 step 4) what's asked on a PR comes only
+// from the tablero, and the planner sees it: it answers that first, and
+// then reads and decides again, as the tick reads the PR again after
+// answering. A mention on GitHub only gets its answer, here.
 export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus[]): Promise<void> {
+  const orders = commentOrders();
   const allPrs = await syncMergedSlices(issue, openPrs);
   const prs = new Map<number, StackedPr>();
   for (const stacked of toStackedPrs(prsForIssue(allPrs, issue.number))) {
     await recordSlice(issue, stacked);
-    prs.set(stacked.number, stacked.isDraft ? stacked : await answerMentions(issue, stacked));
+    if (!orders && !stacked.isDraft)
+      await answerPrMentions(stacked.number).catch((error) => log.error(`PR #${stacked.number}: no se pudieron contestar las menciones`, error));
+    prs.set(stacked.number, stacked.isDraft || !orders ? stacked : await answerMentions(issue, stacked));
   }
 
-  const planned = await planWork(plannerDeps(hasSpec(issue)), issue.number);
+  let planned = await planWork(plannerDeps(hasSpec(issue), { requests: !orders }), issue.number);
   if (!planned) {
     log.info(`issue #${issue.number}: el modelo todavía no lo tiene; el planificador lo toma en la próxima pasada`);
     return;
@@ -1048,7 +1061,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
   log.info(`issue #${issue.number}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
 
   const numberOf = (change: string) => {
-    const number = planned.numbers.get(change);
+    const number = planned!.numbers.get(change);
     if (number === undefined) throw new Error(`el planificador nombró ${change}, que no está entre los cambios abiertos de #${issue.number}`);
     return number;
   };
@@ -1060,7 +1073,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     return { ...status, sliceIndex: sliceIndexFromBranch(status.headRefName) ?? 0 };
   };
 
-  await execute(planned.snapshot, planned.actions, {
+  const effects: Effects = {
     startTask: async (position) => {
       const slice = (await getSlices(issue.number)).find((s) => s.index === position - 1);
       if (!slice) throw new Error(`issue #${issue.number}: el checklist no tiene la slice ${position}`);
@@ -1106,6 +1119,11 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       const number = numberOf(change);
       await onPr(issue.number, number, () => runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: number })));
     },
+    // As the tick answers them: its status on the PR, the run, and the PR read again.
+    answer: async (change) => {
+      const pr = await prOf(change);
+      prs.set(pr.number, await answerMentions(issue, pr));
+    },
     count: async (change, what) => {
       if (what === 'attempts') await countAttempt(issue.number, numberOf(change));
       else await incrementChecksPendingCount(numberOf(change));
@@ -1123,7 +1141,15 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       if (waiting) await doubleWrite().quotaWait(issue.number, waiting, change ? numberOf(change) : undefined);
     },
     isQuotaCut: isQuotaWait,
-  });
+  };
+  await execute(planned.snapshot, planned.actions, effects);
+  if (!planned.actions.some((a) => a.kind === 'answer')) return;
+
+  // Answered: the rest, with the PRs as they are now.
+  planned = await planWork(plannerDeps(hasSpec(issue), { requests: false }), issue.number);
+  if (!planned) return;
+  log.info(`issue #${issue.number}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
+  await execute(planned.snapshot, planned.actions, effects);
 }
 
 // An agent's run on a PR of the issue: cut by the quota, the work's block

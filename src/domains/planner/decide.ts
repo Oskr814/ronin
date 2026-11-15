@@ -13,6 +13,10 @@ import type { ReviewDecision } from '@platform/integrations/contract/code.js';
 //   the internal review, fix-review or fix-e2e, or block, which stops there.
 // - With stackPrs, also the next task while the stack is open.
 // An agent's run waits instead when the agent has no quota (#508).
+// Before all that, what was asked from the tablero on an open change (an
+// adjustment, the answers to its questions, #446) is answered, and nothing
+// else: the run may push, so the rest is decided again after it, as the
+// tick reads the PR again (§8 step 4).
 
 export interface Limits {
   // fix-review attempts on a change.
@@ -55,6 +59,8 @@ export interface ChangeView {
   checksPendingCount: number;
   internalReviewDue: boolean;
   failure?: Failure;
+  // What was asked from the tablero on it and waits for an answer.
+  requests: number;
 }
 
 export interface TaskView {
@@ -105,10 +111,17 @@ export type Action =
   | { kind: 'internal_review'; change: string }
   | { kind: 'fix_review'; change: string }
   | { kind: 'fix_checks'; change: string; signature: string | null }
+  // Answer what was asked from the tablero on it.
+  | { kind: 'answer'; change: string }
   // Deciding needs why its checks fail: read it and decide again.
   | { kind: 'read_failure'; change: string };
 
 export function decide(work: WorkSnapshot, limits: Limits): Action[] {
+  // From the bottom up, as the tick. Without quota they wait in line, and
+  // the rest is decided as if they weren't there.
+  const asked = work.quota ? work.changes.filter((c) => !c.draft && c.requests > 0) : [];
+  if (asked.length > 0) return asked.map((c) => ({ kind: 'answer', change: c.key }));
+
   if (work.changes.length === 0) return [withoutChanges(work)];
 
   const actions: Action[] = [];

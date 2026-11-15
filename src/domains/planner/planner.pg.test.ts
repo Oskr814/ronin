@@ -6,6 +6,8 @@ import { FakeCode } from '@platform/integrations/fakes/code.js';
 import type { Counters } from './snapshot.js';
 import { planWork, type PlannerDeps } from './planner.js';
 import { recordDiff } from './shadow.js';
+import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
+import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
 
 // The planner against a real Postgres and the fake code host: what it reads
 // of a work and what it decides from it.
@@ -26,7 +28,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['events', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
+    for (const table of ['events', 'commands', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
       await db.deleteFrom(table).execute();
     }
 
@@ -168,6 +170,23 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(started?.actions).toEqual([{ kind: 'start_task', position: 1 }]);
     expect(empty?.actions).toEqual([{ kind: 'block', reason: 'empty_checklist' }]);
     expect(specAsked).toBe(1);
+  });
+
+  it('answers first what waits from the tablero on a change, and not what was already answered (§8 step 4)', async () => {
+    const { ref, id } = await addChange(1);
+    await addTask(1, 'in_review', id);
+    code.world.setCheck(ref, 'ci', 'failure');
+    const pr = Number(ref.id.split('#')[1]);
+    const requests = async (n: number) => (await waitingCommands(db, REPO, n, TABLERO_MENTION_KINDS)).length;
+    const { command } = await createCommand(db, { repo: REPO, number: pr, kind: 'adjust', args: { text: 'Que redondee' }, requestedBy: 'ana' });
+    const asked = await planWork(deps({ requests }), 12);
+    await finishCommand(db, command.id);
+
+    const answered = await planWork(deps({ requests }), 12);
+
+    expect(asked?.actions).toEqual([{ kind: 'answer', change: ref.id }]);
+    expect(asked?.snapshot.changes).toEqual([expect.objectContaining({ requests: 1 })]);
+    expect(answered?.actions).toEqual([{ kind: 'fix_checks', change: ref.id, signature: 'abc' }]);
   });
 
   it('says nothing of an issue the model does not have', async () => {

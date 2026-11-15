@@ -21,6 +21,7 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
     attempts: 0,
     checksPendingCount: 0,
     internalReviewDue: false,
+    requests: 0,
     ...over,
   };
 }
@@ -199,6 +200,36 @@ describe('decide, on a stack', () => {
     const actions = decide(snapshot, LIMITS);
 
     expect(actions).toEqual([{ kind: 'block', reason: 'checks_never_reported', change: KEY, count: 'checks_pending' }]);
+  });
+
+  it('answers what was asked from the tablero first, bottom up, and decides nothing else (§8 step 4)', () => {
+    const snapshot = work({ tasks, changes: [change({ checks: 'failing', requests: 1 }), change({ key: ABOVE, position: 2, requests: 2 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([
+      { kind: 'answer', change: KEY },
+      { kind: 'answer', change: ABOVE },
+    ]);
+  });
+
+  it("doesn't answer on a draft, as the tick", () => {
+    const snapshot = work({ tasks, changes: [change(), change({ key: ABOVE, position: 2, draft: true, requests: 1 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([
+      { kind: 'wait', reason: 'review', change: KEY },
+      { kind: 'wait', reason: 'draft', change: ABOVE },
+    ]);
+  });
+
+  it('leaves them in line without quota, and decides the rest as if they were not there', () => {
+    const snapshot = work({ tasks, quota: false, changes: [change({ requests: 1 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([{ kind: 'wait', reason: 'review', change: KEY }]);
   });
 
   it('starts the next task while the stack is open only with stackPrs', () => {

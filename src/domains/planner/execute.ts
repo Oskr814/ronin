@@ -17,6 +17,8 @@ export interface Effects {
   internalReview(change: string): Promise<void>;
   fixReview(change: string): Promise<void>;
   fixChecks(change: string): Promise<void>;
+  // What was asked from the tablero on the change.
+  answer(change: string): Promise<void>;
   count(change: string, what: Count): Promise<void>;
   uncount(change: string): Promise<void>;
   recordFailure(change: string, signature: string): Promise<void>;
@@ -66,6 +68,9 @@ export async function execute(work: WorkSnapshot, actions: Action[], effects: Ef
         await effects.count(action.change, 'attempts');
         if (action.signature) await effects.recordFailure(action.change, action.signature);
         await counted(effects, action.change, action.signature, () => effects.fixChecks(action.change));
+        break;
+      case 'answer':
+        await effects.answer(action.change);
         break;
       case 'read_failure':
         throw new Error(`el planificador no terminó de decidir: le falta por qué fallan los checks de ${action.change}`);

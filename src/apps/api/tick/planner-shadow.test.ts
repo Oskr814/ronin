@@ -87,6 +87,35 @@ describe('the planner in shadow', () => {
     expect(planner.recordDiff).not.toHaveBeenCalled();
   });
 
+  it('compares a pass with requests from the tablero up to the answers (§8 step 4)', async () => {
+    repo.value = { productRepo: 'contoso/contoso', model: { write: true, decide: 'shadow', commentOrders: false } };
+    plans([{ kind: 'answer', change: KEY }]);
+
+    await inShadow(12, async () => {
+      await shadowDecide(12, stack, noSpec);
+      observeOn(40, (change) => ({ kind: 'answer', change }));
+      observeOn(40, (change) => ({ kind: 'wait', reason: 'review', change }));
+    });
+
+    expect(planner.planWork).toHaveBeenCalledWith(expect.objectContaining({ requests: expect.any(Function) }), 12);
+    expect(planner.recordDiff).not.toHaveBeenCalled();
+  });
+
+  it('records it when the tick answered on another PR than the planner', async () => {
+    repo.value = { productRepo: 'contoso/contoso', model: { write: true, decide: 'shadow', commentOrders: false } };
+    plans([{ kind: 'answer', change: KEY }]);
+
+    await inShadow(12, async () => {
+      await shadowDecide(12, stack, noSpec);
+      observeOn(41, (change) => ({ kind: 'answer', change }));
+    });
+
+    expect(planner.recordDiff).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ expected: [{ kind: 'answer', change: 'contoso/contoso#41' }], found: [{ kind: 'answer', change: KEY }] }),
+    );
+  });
+
   it("never gets in the tick's way when the planner fails", async () => {
     planner.planWork.mockRejectedValue(new Error('GitHub no contesta'));
     const job = vi.fn(async () => {

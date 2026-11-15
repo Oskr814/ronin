@@ -380,12 +380,7 @@ async function handleAutoMergeCommands(prNumber: number, comments: Comment[]): P
 export async function findUnprocessedMentions(prNumber: number): Promise<Comment[]> {
   if (personal()) return tableroMentions(activeRepo().productRepo, prNumber);
 
-  const botLogin = config.githubLogin;
-  const fromEvent = eventCommentsFor(prNumber);
-  const recent = fromEvent !== undefined || inGithubMemo();
-  const comments =
-    fromEvent ?? (recent ? await listRecentPrComments(prNumber) : (await Promise.all([listIssueComments(prNumber), listReviewComments(prNumber)])).flat());
-  const mentioned = await filterUnprocessed(comments.filter((c) => mentionsHandle(c.body, botLogin)));
+  const { mentioned, recent } = await prMentions(prNumber);
   if (!commentOrders()) {
     await answerMoved(prNumber, 'pr', mentioned);
     return tableroMentions(activeRepo().productRepo, prNumber);
@@ -396,6 +391,27 @@ export async function findUnprocessedMentions(prNumber: number): Promise<Comment
   const github = await handleAutoMergeCommands(prNumber, await handleConflictsCommands(prNumber, await handlePreviewCommands(prNumber, rest)));
   // And what was asked from the tablero in words (#446), waiting in ronin.
   return [...github, ...(await tableroMentions(activeRepo().productRepo, prNumber))];
+}
+
+// Without orders in comments, only the answer to each new mention on the
+// PR (answerMoved): what was asked from the tablero is the planner's to
+// answer (tick.ts's planIssue), when it decides to.
+export async function answerPrMentions(prNumber: number): Promise<void> {
+  if (personal() || commentOrders()) return;
+
+  await answerMoved(prNumber, 'pr', (await prMentions(prNumber)).mentioned);
+}
+
+// The PR's mentions of ronin still to answer: in a tick's run, from the
+// repo's recent comments; in an event's, from what it brought.
+async function prMentions(prNumber: number): Promise<{ mentioned: Comment[]; recent: boolean }> {
+  const botLogin = config.githubLogin;
+  const fromEvent = eventCommentsFor(prNumber);
+  const recent = fromEvent !== undefined || inGithubMemo();
+  const comments =
+    fromEvent ?? (recent ? await listRecentPrComments(prNumber) : (await Promise.all([listIssueComments(prNumber), listReviewComments(prNumber)])).flat());
+
+  return { mentioned: await filterUnprocessed(comments.filter((c) => mentionsHandle(c.body, botLogin))), recent };
 }
 
 // An inline mention read from the last days may lack the start of its

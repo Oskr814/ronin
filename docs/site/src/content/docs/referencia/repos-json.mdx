@@ -84,7 +84,7 @@ El segundo paso es la **doble escritura**: con `"write": true`, cada vez que el 
 
 Algo que el modelo no dejaría hacer (por ejemplo, pasar a hecho un issue que nunca arrancó) no se escribe: queda anotado como `model.mismatch` en los eventos, para mirarlo.
 
-El tercer paso es que ronin **decida con el modelo**. Antes de darle el control, el planificador nuevo decide **en sombra**: con `"decide": "shadow"`, en cada pasada por un issue en curso lee el modelo y el estado de sus PRs y decide qué haría (arrancar una slice, esperar la review, correr `fix-e2e`, bloquear), sin hacerlo. ronin sigue actuando como siempre. Si lo que hizo difiere de lo que el planificador habría hecho, queda anotado como `planner.diff` en los eventos, con las dos decisiones y lo que el planificador leyó. No se comparan las pasadas que atendieron menciones o comandos en un PR, ni las que cortó un error. Pide `"write": true`, porque el planificador decide con lo que anota la doble escritura.
+El tercer paso es que ronin **decida con el modelo**. Antes de darle el control, el planificador nuevo decide **en sombra**: con `"decide": "shadow"`, en cada pasada por un issue en curso lee el modelo y el estado de sus PRs y decide qué haría (arrancar una slice, esperar la review, correr `fix-e2e`, bloquear), sin hacerlo. ronin sigue actuando como siempre. Si lo que hizo difiere de lo que el planificador habría hecho, queda anotado como `planner.diff` en los eventos, con las dos decisiones y lo que el planificador leyó. No se comparan las pasadas que atendieron menciones o comandos escritos en GitHub en un PR, ni las que cortó un error. [Sin órdenes por comentario](#sin-órdenes-por-comentario), una pasada con pedidos del tablero se compara hasta ahí: en qué PRs contestarlos. Pide `"write": true`, porque el planificador decide con lo que anota la doble escritura.
 
 ```json
 { "productRepo": "acme/tienda", "productRepoPath": "/srv/repos/tienda", "model": { "import": true, "write": true, "decide": "shadow" } }
@@ -116,7 +116,7 @@ Con `"commentOrders": false`, ronin deja de leer órdenes en los comentarios de 
 - los comentarios en las fichas del PR de una exploración, que son su revisión;
 - sacar o poner `ronin:blocked` a mano, que destraba o bloquea el issue: es su estado, no una orden.
 
-El pie de sus PRs deja de traer la tabla de comandos y solo enlaza el PR en el tablero. Es independiente de las otras marcas, pero necesita la base (`DATABASE_URL`): sin ella no hace nada, porque las acciones del tablero se escriben como comentarios. Antes de prenderla, avisale al equipo. Para volver atrás alcanza con sacarla. En [modo personal](/ronin/operar/modo-personal/) es siempre así, y ahí ni siquiera contesta las menciones, porque son para vos.
+El pie de sus PRs deja de traer la tabla de comandos y solo enlaza el PR en el tablero. Con `"decide": true`, lo que se pide desde el tablero en un PR (*Ajustar*, las respuestas a sus preguntas) lo contesta el planificador antes de decidir el resto, en la misma pasada. Es independiente de las otras marcas, pero necesita la base (`DATABASE_URL`): sin ella no hace nada, porque las acciones del tablero se escriben como comentarios. Antes de prenderla, avisale al equipo. Para volver atrás alcanza con sacarla. En [modo personal](/ronin/operar/modo-personal/) es siempre así, y ahí ni siquiera contesta las menciones, porque son para vos.
 
 ```json
 { "productRepo": "acme/tienda", "productRepoPath": "/srv/repos/tienda", "model": { "commentOrders": false } }
