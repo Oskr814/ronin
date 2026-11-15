@@ -7,8 +7,8 @@ import { log } from '../logger.js';
 export const MAX_REPO_CONCURRENCY = 10;
 
 // The steps of the own model a repo has on (#501, §8): import, write,
-// decide (true, false or "shadow") and reflect.
-const MODEL_FLAGS = ['import', 'write', 'reflect'];
+// decide (true, false or "shadow"), reflect and commentOrders.
+const MODEL_FLAGS = ['import', 'write', 'reflect', 'commentOrders'];
 const DECIDE_VALUES: unknown[] = [undefined, false, true, 'shadow'];
 
 export async function loadRepos(): Promise<RepoEntry[]> {
@@ -125,7 +125,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
       ))
   ) {
     throw new Error(
-      `${config.reposConfigPath}[${index}].model debe ser { "import": true | false, "write": true | false, "decide": true | false | "shadow", "reflect": true | false }`,
+      `${config.reposConfigPath}[${index}].model debe ser { "import": true | false, "write": true | false, "decide": true | false | "shadow", "reflect": true | false, "commentOrders": true | false }`,
     );
   }
   // The planner decides with what the double write keeps up to date.

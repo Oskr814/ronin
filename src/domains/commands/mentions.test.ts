@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const config = vi.hoisted(() => ({ githubLogin: 'ronin', mode: 'team' }));
+const config = vi.hoisted(() => ({ githubLogin: 'ronin', mode: 'team', dashboard: { url: '' } }));
 vi.mock('@platform/config/config.js', () => ({ config }));
 const tablero = vi.hoisted(() => ({ mentions: [] as unknown[] }));
 vi.mock('@platform/commands/mentions.js', () => ({ tableroMentions: async () => tablero.mentions, tableroIssueCommands: async () => [] }));
@@ -38,6 +38,8 @@ vi.mock('@platform/state/processed-comments.js', () => {
 });
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
+const db = vi.hoisted(() => ({ value: {} as unknown }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => db.value }));
 
 // Comments another process is acting on right now (see mentions.ts's claimComment).
 const takenElsewhere = new Set<string>();
@@ -50,7 +52,8 @@ const launchPreviewWorker = vi.fn();
 vi.mock('../previews/preview.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
 const applyAutoMergeCommand = vi.fn();
 vi.mock('./auto-merge.js', () => ({ applyAutoMergeCommand: (...args: unknown[]) => applyAutoMergeCommand(...args) }));
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/product' }) }));
+const repo = vi.hoisted(() => ({ productRepo: 'acme/product', model: {} as { commentOrders?: boolean } }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => repo }));
 const launchConflictsWorker = vi.fn();
 vi.mock('./conflicts.js', () => ({ launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args) }));
 
@@ -70,6 +73,9 @@ import {
 
 beforeEach(() => {
   config.mode = 'team';
+  config.dashboard.url = '';
+  repo.model = {};
+  db.value = {};
   tablero.mentions = [];
   issueComments.mockReset().mockResolvedValue([]);
   reviewComments.mockReset().mockResolvedValue([]);
@@ -725,5 +731,86 @@ describe('in personal mode, without orders in comments (#503)', () => {
 
     expect(found).toEqual([]);
     expect(issueComments).not.toHaveBeenCalled();
+  });
+});
+
+describe('a team project without orders in comments (§8 step 4)', () => {
+  const asked = { id: 9, kind: 'command', body: 'Que el total redondee', reactionsEyes: 0, authorLogin: 'ana', createdAt: '' };
+
+  beforeEach(() => {
+    repo.model = { commentOrders: false };
+    config.dashboard.url = 'https://tablero.example';
+  });
+
+  it('answers a mention on a PR once, with where to ask, and takes only what came from the tablero', async () => {
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /preview webapp', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+    tablero.mentions = [asked];
+
+    const found = await findUnprocessedMentions(42);
+
+    expect(found).toEqual([asked]);
+    expect(launchPreviewWorker).not.toHaveBeenCalled();
+    expect(replyToComment).toHaveBeenCalledTimes(1);
+    expect(replyToComment.mock.calls[0][2]).toContain(
+      'pedilo desde el tablero de ronin, en [la ficha de este PR](https://tablero.example/acme/product/pull/42)',
+    );
+    expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
+  });
+
+  it('answers an inline mention in its thread, as any other', async () => {
+    reviewComments.mockResolvedValue([{ id: 5, kind: 'review', body: '@ronin arreglá esto', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+
+    const found = await findUnprocessedMentions(42);
+
+    expect(found).toEqual([]);
+    expect(replyToComment).toHaveBeenCalledWith(42, expect.objectContaining({ id: 5, kind: 'review' }), expect.stringContaining('Ya no leo pedidos'));
+  });
+
+  it("doesn't answer a mention it already answered", async () => {
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /help', reactionsEyes: 1, authorLogin: 'beto', createdAt: '' }]);
+    botReaction.mockResolvedValue(true);
+
+    await findUnprocessedMentions(42);
+
+    expect(replyToComment).not.toHaveBeenCalled();
+  });
+
+  it("leaves a mention whose answer failed for the next pass, so it's answered then", async () => {
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin /help', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+    replyToComment.mockRejectedValue(new Error('502'));
+
+    await findUnprocessedMentions(42);
+
+    expect(addReaction).not.toHaveBeenCalled();
+  });
+
+  it('reads no order on an issue, and answers with the issue on the tablero', async () => {
+    issueComments.mockResolvedValue([{ id: 3, kind: 'issue', body: '@ronin /spike webapp', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+
+    const found = await findUnprocessedIssueMentions(7);
+
+    expect(found).toEqual([]);
+    expect(replyToComment.mock.calls[0][2]).toContain('(https://tablero.example/acme/product/issues/7)');
+    expect(replyToComment.mock.calls[0][2]).not.toContain('reviews');
+  });
+
+  it('keeps taking them without a database, where the tablero writes its actions as comments', async () => {
+    db.value = null;
+    issueComments.mockResolvedValue([{ id: 3, kind: 'issue', body: '@ronin /spike webapp', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+
+    const found = await findUnprocessedIssueMentions(7);
+
+    expect(found.map((c) => c.id)).toEqual([3]);
+    expect(replyToComment).not.toHaveBeenCalled();
+  });
+
+  it('still takes the orders of a project without the mark', async () => {
+    repo.model = {};
+    issueComments.mockResolvedValue([{ id: 3, kind: 'issue', body: '@ronin /spike webapp', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+
+    const found = await findUnprocessedIssueMentions(7);
+
+    expect(found.map((c) => c.id)).toEqual([3]);
+    expect(replyToComment).not.toHaveBeenCalled();
   });
 });

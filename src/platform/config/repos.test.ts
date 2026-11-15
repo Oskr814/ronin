@@ -96,6 +96,7 @@ describe('loadRepos', () => {
       { decide: true },
       { write: true, decide: 'shadow', reflect: true },
       { write: true, decide: true, reflect: 'si' },
+      { commentOrders: 'no' },
     ];
     for (const bad of bads) {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
@@ -118,6 +119,14 @@ describe('loadRepos', () => {
     const [entry] = await loadRepos();
 
     expect(entry.model).toEqual({ import: true, write: true, decide: true, reflect: true });
+  });
+
+  it('keeps commentOrders on its own, without the other steps (§8 step 4)', async () => {
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { commentOrders: false } }]));
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ commentOrders: false });
   });
 
   it('throws when worktreeBaseRef is present but not a string', async () => {

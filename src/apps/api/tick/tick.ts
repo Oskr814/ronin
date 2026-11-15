@@ -86,7 +86,7 @@ import {
 import { failureSignature, type FailureSignature } from '@platform/agents/failure-signature.js';
 import { tryClaim, releaseIfNoLongerInProgress } from '@platform/state/claim.js';
 import { removeWorktree, sweepOrphanedWorktrees } from '@platform/git/worktree.js';
-import { findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/index.js';
+import { commentOrders, findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/index.js';
 import { withHelpFooter } from '@domains/commands/index.js';
 import { findPrsNeedingReview, type ReviewCandidate, type ThreadMentionCandidate, type TrustedFixCandidate } from '@domains/review/index.js';
 import {
@@ -575,13 +575,14 @@ async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<void> {
   });
 
   // Cheat sheet of commands at the bottom of every PR ronin opens — see
-  // help.ts — and the line that links it to the issue's Linear issue, if it
+  // help.ts; without orders in comments, only the link to the tablero — and the line that links it to the issue's Linear issue, if it
   // has one (linear.ts). Both idempotent, and best-effort: a failed edit only
   // means the PR goes without them until the next tick, never a blocked slice.
   const bodyWithHelp = withHelpFooter(
     await withLinearLinkFor(issue, pr),
     config.githubLogin,
     config.dashboard?.url ? `${config.dashboard.url}/${activeRepo().productRepo}/pull/${pr.number}` : undefined,
+    commentOrders(),
   );
   if (bodyWithHelp !== pr.body) {
     try {

@@ -1,22 +1,31 @@
 import { listIssueComments, listRecentIssueComments, listRecentPrComments, listReviewComments, replyToComment, type Comment } from '@platform/github/github.js';
 import { eventCommentsFor, inGithubMemo } from '@platform/github/run-memo.js';
 import { isProcessed, markProcessed, unprocessed } from '@platform/state/processed-comments.js';
-import { classifyMetaCommand, renderMetaReply, type CommandContext } from './help.js';
+import { classifyMetaCommand, renderMetaReply, renderMovedReply, type CommandContext } from './help.js';
 import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { launchPreviewWorker } from '../previews/index.js';
 import { tableroIssueCommands, tableroMentions } from '@platform/commands/mentions.js';
 import { applyAutoMergeCommand, type AutoMergeAction } from './auto-merge.js';
 import { launchConflictsWorker } from './conflicts.js';
+import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 
 // Whether ronin takes orders written in GitHub comments: a mention of its
 // account, a /command. Not in personal mode (#503): its account is the dev's,
-// so whoever mentions the dev would be giving ronin an order. There, orders
-// come only from ronin (the dashboard, the commands table), as they will for
-// every installation (docs/INTEGRATIONS.md §8, step 4).
-export const commentOrders = (): boolean => config.mode !== 'personal';
+// so whoever mentions the dev would be giving ronin an order. Nor in a
+// project with `"model": { "commentOrders": false }` (docs/INTEGRATIONS.md
+// §8, step 4). In both, orders come only from ronin: the dashboard, the
+// commands table. That one needs the database: without it, the dashboard's
+// actions are written as comments (items/actions.ts), and the mark does nothing.
+export const commentOrders = (): boolean => !personal() && (activeRepo().model?.commentOrders !== false || getDb() === null);
+
+const personal = () => config.mode === 'personal';
+
+// The item on ronin's dashboard, where its orders go now.
+const dashboardItem = (context: CommandContext, number: number): string | undefined =>
+  config.dashboard?.url ? `${config.dashboard.url}/${activeRepo().productRepo}/${context === 'pr' ? 'pull' : 'issues'}/${number}` : undefined;
 
 export function mentionsHandle(body: string, handle: string): boolean {
   // `handle` is not escaped for regex metacharacters on purpose: it comes from
@@ -364,16 +373,25 @@ async function handleAutoMergeCommands(prNumber: number, comments: Comment[]): P
 // PR, only at what the event brought, with no call at all: an older mention
 // still to answer is the next tick's. Anywhere else, at the PR's own, as
 // before.
+//
+// Without orders in comments: only what was asked from the tablero. In a
+// team project, a mention still gets one answer that says where to ask
+// (answerMoved); in personal mode it isn't even read.
 export async function findUnprocessedMentions(prNumber: number): Promise<Comment[]> {
-  if (!commentOrders()) return tableroMentions(activeRepo().productRepo, prNumber);
+  if (personal()) return tableroMentions(activeRepo().productRepo, prNumber);
 
   const botLogin = config.githubLogin;
   const fromEvent = eventCommentsFor(prNumber);
   const recent = fromEvent !== undefined || inGithubMemo();
   const comments =
     fromEvent ?? (recent ? await listRecentPrComments(prNumber) : (await Promise.all([listIssueComments(prNumber), listReviewComments(prNumber)])).flat());
-  const mentioned = comments.filter((c) => mentionsHandle(c.body, botLogin));
-  const pending = await withWholeThreads(prNumber, await filterUnprocessed(mentioned), recent);
+  const mentioned = await filterUnprocessed(comments.filter((c) => mentionsHandle(c.body, botLogin)));
+  if (!commentOrders()) {
+    await answerMoved(prNumber, 'pr', mentioned);
+    return tableroMentions(activeRepo().productRepo, prNumber);
+  }
+
+  const pending = await withWholeThreads(prNumber, mentioned, recent);
   const rest = await handleMetaCommands(prNumber, 'pr', pending);
   const github = await handleAutoMergeCommands(prNumber, await handleConflictsCommands(prNumber, await handlePreviewCommands(prNumber, rest)));
   // And what was asked from the tablero in words (#446), waiting in ronin.
@@ -396,11 +414,34 @@ async function withWholeThreads(prNumber: number, pending: Comment[], recent: bo
 // isn't actually a pull request.
 // In a tick's run, from the repo's recent comments, with no call of its own;
 // in an event's, from the comment it brought.
+// Without orders in comments, none: as on a PR, a mention gets one answer
+// in a team project, and isn't read in personal mode.
 export async function findUnprocessedIssueMentions(issueNumber: number): Promise<Comment[]> {
-  if (!commentOrders()) return [];
+  if (personal()) return [];
 
   const botLogin = config.githubLogin;
   const issueComments = eventCommentsFor(issueNumber) ?? (inGithubMemo() ? await listRecentIssueComments(issueNumber) : await listIssueComments(issueNumber));
-  const mentioned = issueComments.filter((c) => mentionsHandle(c.body, botLogin));
-  return handleMetaCommands(issueNumber, 'issue', await filterUnprocessed(mentioned));
+  const mentioned = await filterUnprocessed(issueComments.filter((c) => mentionsHandle(c.body, botLogin)));
+  if (!commentOrders()) {
+    await answerMoved(issueNumber, 'issue', mentioned);
+    return [];
+  }
+
+  return handleMetaCommands(issueNumber, 'issue', mentioned);
+}
+
+// Once orders go only by the tablero (§8 step 4): each new mention gets one
+// answer where it was written, that says where to ask, and is done. As with
+// a meta-command, one whose answer fails is answered on a later pass.
+async function answerMoved(number: number, context: CommandContext, mentions: Comment[]): Promise<void> {
+  for (const comment of mentions.filter((c) => c.authorLogin !== '')) {
+    try {
+      await claimComment(comment, async () => {
+        await replyToComment(number, comment, renderMovedReply(context, dashboardItem(context, number)));
+        await markProcessed(comment);
+      });
+    } catch (error) {
+      log.error(`no se pudo contestar la mención ${comment.id} en #${number}`, error);
+    }
+  }
 }
