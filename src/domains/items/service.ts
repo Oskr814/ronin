@@ -25,7 +25,7 @@ import { itemDetail, previewPrOf, resolveItem, type ItemRef, type PreviewDetail 
 import { readPreviewOf } from '../previews/index.js';
 import { explorationReview, isExplorationPr, type ExplorationReview } from '../explorations/review.js';
 import { explorationRows, liveRuns, prsOf } from '../explorations/board.js';
-import { prFiles } from './files.js';
+import { prFiles, warmPrFiles } from './files.js';
 import { repoGithub, type RepoGithub } from './github.js';
 import { buildItems, itemRunKeys } from './list.js';
 import { cycleView, repoLinear } from './linear.js';
@@ -287,6 +287,21 @@ export async function filesContext(access: Access, id: string) {
   const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
   if (prNumber === undefined) return null;
   return { entry: ctx.entry, prNumber, files: await prFiles(ctx.entry, prNumber, ctx.changedSince) };
+}
+
+// Opening a PR's page starts reading what Archivos and the decision bar
+// will ask for (#504): its files and threads, with ronin's token, and the
+// person's own (viewed files, pending review), with theirs, into the same
+// caches. The first open of Archivos waited for GitHub, 1 to 1.6 s, and a
+// decision now skips asking for the pending review (knownPending). In the
+// background: the page doesn't wait, and a failure is the next request's
+// to see.
+export function warmFiles(access: Access, id: string, session: { token: string; login: string }): void {
+  void (async () => {
+    const ctx = await itemRef(access, id);
+    const prNumber = ctx?.ref.kind === 'pr' ? ctx.ref.number : ctx?.ref.pr;
+    if (ctx && prNumber !== undefined) await warmPrFiles(ctx.entry, prNumber, session);
+  })().catch(() => undefined);
 }
 
 // The item's actions, with the repo's apps and where each one lives.

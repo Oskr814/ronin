@@ -81,6 +81,19 @@ export function personFiles(token: string, login: string, repo: string, prNumber
   return mine.get(personTag(login, repo, prNumber), read, { tags: [personTag(login, repo, prNumber), `${repo}#${prNumber}`] });
 }
 
+// Opening a PR's page reads ahead what Archivos and the decision bar will
+// ask for (#504, service.ts warmFiles): its files, and the person's own.
+// Only what isn't kept yet: the page asks for its detail every 30 s, and
+// this mustn't keep re-reading a PR nobody opens Archivos on. Once kept,
+// it's read again as always, when someone asks for it.
+export async function warmPrFiles(entry: RepoEntry, prNumber: number, session: { token: string; login: string }): Promise<void> {
+  const key = `${entry.productRepo}#${prNumber}`;
+  await Promise.all([
+    cache.has(key) ? null : prFiles(entry, prNumber),
+    mine.has(personTag(session.login, entry.productRepo, prNumber)) ? null : personFiles(session.token, session.login, entry.productRepo, prNumber),
+  ]);
+}
+
 // Their pending review as it's kept, for a write that goes with it (#504,
 // items/pending.ts): what Archivos read, without asking GitHub again.
 // Undefined when it can't be had: the write reads it itself.

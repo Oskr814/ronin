@@ -37,7 +37,7 @@ import { touchSeen } from '../access/team.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
-import { detail, exploration, explorationContext, explorationPedidos, filesContext, itemContext, snapshot, todayWithCycles } from './service.js';
+import { detail, exploration, explorationContext, explorationPedidos, filesContext, itemContext, snapshot, todayWithCycles, warmFiles } from './service.js';
 
 // The dashboard's heart (#65), in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them:
@@ -178,6 +178,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       })
       .get('/:id/detail', async (c) => {
         const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);
+        if (found) warmFiles(c.env.access, c.req.param('id'), c.env.session);
         return found ? c.json(found, 200) : c.json(NO_ITEM, 404);
       })
       .get('/:id/files', async (c) => {

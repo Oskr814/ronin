@@ -886,6 +886,7 @@ La caché es la misma idea que la de los repos: `DASHBOARD_GITHUB_TTL_SECONDS`, 
 - **Un comentario** entra en la ficha tal como se publicó (`addDetailComment`), y la lectura que lo confirma corre sin que nadie la espere.
 - **El repo** se vuelve a leer en segundo plano, y la barra lateral sirve la lectura anterior mientras tanto. Un issue creado desde el tablero entra antes en la lista (`updateGithub`), así se puede abrir enseguida. Aprobar una reunión espera su lectura, porque crea issues que se abren después.
 - **Lo de cada persona en Archivos** (`/files/mine`: los archivos vistos y su revisión pendiente) se guarda por persona y PR, y se vuelve a leer cuando esa persona escribe algo en el PR. Una decisión y lo que se suma a la revisión escriben con esa revisión guardada, sin pedírsela antes a GitHub (`items/pending.ts`, #504). Si GitHub la rechaza antes de que se haya escrito nada, se lee de nuevo y se intenta una vez más. Una decisión sin revisión pendiente no hace esperar la relectura.
+- **Abrir la ficha de un PR lee por adelantado** (`warmFiles` en `items/service.ts`, `warmPrFiles` en `files.ts`, #504) sus archivos y lo de la persona, en segundo plano y en las mismas cachés: Archivos, la barra de decisión y una decisión (`knownPending`) ya lo encuentran. Solo lee lo que no está guardado: la ficha se vuelve a pedir cada 30 s, y eso no tiene que mantener al día los archivos de un PR en el que nadie abre Archivos.
 
 Una lectura que ya estaba en camino cuando se escribió nunca queda como la última: puede haber empezado antes del cambio.
 
