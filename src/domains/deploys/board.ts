@@ -3,7 +3,22 @@ import { withResourceLock } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { getAutoDeploy } from '@platform/state/local-state.js';
-import { DeployError, followDeploys, listDeploys, pendingChanges, planRelease, problemText, publishRelease, readRepo, type DeployRecord, type RepoRead, type Pending, type PendingChange, type Plan, type ReleaseRequest } from './index.js';
+import {
+  DeployError,
+  followDeploys,
+  listDeploys,
+  pendingChanges,
+  planRelease,
+  problemText,
+  publishRelease,
+  readRepo,
+  type DeployRecord,
+  type RepoRead,
+  type Pending,
+  type PendingChange,
+  type Plan,
+  type ReleaseRequest,
+} from './index.js';
 import { DomainError } from '@platform/errors.js';
 import { followSoon } from './follow.js';
 
@@ -20,7 +35,17 @@ const RELEASES_SHOWN = 8;
 const changeView = (c: PendingChange) => ({ sha: c.sha, subject: c.subject, pr: c.pr, apps: c.apps, pedidos: c.pedidos });
 const pendingView = (p: Pending) => ({ base: p.base?.tag ?? null, head: p.head, changes: p.changes.map(changeView) });
 // An automatic batch of the portal's requests (#353) is published by ronin itself.
-const deployView = (d: DeployRecord) => ({ state: d.state, mode: d.mode, by: d.by, auto: d.by === config.githubLogin, at: d.at, pedidos: d.pedidos, changes: d.changes.length, runs: d.runs ?? [], ...(d.releaseError ? { releaseError: d.releaseError } : {}) });
+const deployView = (d: DeployRecord) => ({
+  state: d.state,
+  mode: d.mode,
+  by: d.by,
+  auto: d.by === config.githubLogin,
+  at: d.at,
+  pedidos: d.pedidos,
+  changes: d.changes.length,
+  runs: d.runs ?? [],
+  ...(d.releaseError ? { releaseError: d.releaseError } : {}),
+});
 
 export function planView(plan: Plan) {
   return {
@@ -88,10 +113,20 @@ async function repoView(entry: RepoEntry) {
     const latest = releases.find((r) => !r.isPrerelease)?.tagName;
     const shown = releases.slice(0, RELEASES_SHOWN).map((r) => {
       const record = records.find((d) => d.tag === r.tagName);
-      return { tag: r.tagName, name: r.name, at: r.publishedAt, prerelease: r.isPrerelease, latest: r.tagName === latest, url: r.url, ...(record ? { deploy: deployView(record) } : {}) };
+      return {
+        tag: r.tagName,
+        name: r.name,
+        at: r.publishedAt,
+        prerelease: r.isPrerelease,
+        latest: r.tagName === latest,
+        url: r.url,
+        ...(record ? { deploy: deployView(record) } : {}),
+      };
     });
     // A tag ronin pushed whose release couldn't be created: GitHub doesn't list it.
-    const orphans = records.filter((d) => d.releaseError && !releases.some((r) => r.tagName === d.tag)).map((d) => ({ tag: d.tag, name: d.tag, at: d.at, prerelease: d.prerelease, latest: false, url: '', deploy: deployView(d) }));
+    const orphans = records
+      .filter((d) => d.releaseError && !releases.some((r) => r.tagName === d.tag))
+      .map((d) => ({ tag: d.tag, name: d.tag, at: d.at, prerelease: d.prerelease, latest: false, url: '', deploy: deployView(d) }));
     return {
       repo: entry.productRepo,
       branch: pending.branch,
@@ -108,10 +143,16 @@ async function repoView(entry: RepoEntry) {
 }
 
 export async function deploysView(entries: RepoEntry[]) {
-  return Promise.all(entries.filter((e) => e.deploy).map((entry) => repoView(entry).catch((error) => {
-    log.error(`tablero: no se pudieron leer los despliegues de ${entry.productRepo}`, error);
-    return { repo: entry.productRepo, error: (error as Error).message.split('\n')[0] };
-  })));
+  return Promise.all(
+    entries
+      .filter((e) => e.deploy)
+      .map((entry) =>
+        repoView(entry).catch((error) => {
+          log.error(`tablero: no se pudieron leer los despliegues de ${entry.productRepo}`, error);
+          return { repo: entry.productRepo, error: (error as Error).message.split('\n')[0] };
+        }),
+      ),
+  );
 }
 
 export interface ReleaseBody extends ReleaseRequest {
@@ -123,7 +164,8 @@ export interface ReleaseBody extends ReleaseRequest {
 export function parseRelease(body: Record<string, unknown>): ReleaseBody {
   const { tag, prs, prerelease, title, notes, fingerprint } = body;
   if (typeof tag !== 'string' || !tag.trim()) throw new DeployBoardError('falta el tag');
-  if (prs !== 'all' && !(Array.isArray(prs) && prs.every((n) => Number.isInteger(n) && n > 0))) throw new DeployBoardError('prs debe ser "all" o una lista de números de PR');
+  if (prs !== 'all' && !(Array.isArray(prs) && prs.every((n) => Number.isInteger(n) && n > 0)))
+    throw new DeployBoardError('prs debe ser "all" o una lista de números de PR');
   if (prerelease !== undefined && typeof prerelease !== 'boolean') throw new DeployBoardError('prerelease debe ser true o false');
   for (const [name, value] of Object.entries({ title, notes, fingerprint })) {
     if (value !== undefined && typeof value !== 'string') throw new DeployBoardError(`${name} debe ser un texto`);
