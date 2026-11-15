@@ -1,0 +1,233 @@
+import { sql } from 'kysely';
+import { recordEvent, type Querier } from '@domains/work/events.js';
+import { accountName } from '@platform/claude/claude-usage.js';
+import { config } from '@platform/config/config.js';
+import { claudeConnectionOf, workspaceBySlug, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+
+// The workspaces of an installation (#501, the plan of 15 Nov): each one
+// with its repos and its integrations by role, so one installation serves
+// teams with different issue sources. The connections (the credentials)
+// are the installation's: two workspaces can share one. `default` is the
+// one the import makes and puts new repos in; it can't be deleted.
+
+const SOURCE = 'workspaces';
+
+export class WorkspaceError extends Error {
+  constructor(
+    message: string,
+    readonly status: 404 | 409 | 422 = 422,
+  ) {
+    super(message);
+  }
+}
+
+export interface WorkspaceView {
+  slug: string;
+  name: string;
+  repos: string[];
+  agents: Array<{ id: string; name: string; default: boolean }>;
+  issues: string | null;
+  code: string | null;
+}
+
+export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
+  const [workspaces, projects, agents, connections] = await Promise.all([
+    db
+      .selectFrom('workspaces')
+      .selectAll()
+      .orderBy(sql`slug <> ${WORKSPACE_SLUG}`)
+      .orderBy('name')
+      .execute(),
+    db.selectFrom('projects').select(['workspace_id', 'repo']).orderBy('repo').execute(),
+    db
+      .selectFrom('workspace_agents')
+      .innerJoin('connections', 'connections.id', 'workspace_agents.connection_id')
+      .select(['workspace_agents.workspace_id', 'connections.id', 'connections.name'])
+      .orderBy('connections.name')
+      .execute(),
+    db.selectFrom('connections').select(['id', 'name']).execute(),
+  ]);
+  const nameOf = (id: string | null) => (id ? (connections.find((c) => c.id === id)?.name ?? null) : null);
+
+  return workspaces.map((w) => ({
+    slug: w.slug,
+    name: w.name,
+    repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
+    agents: agents.filter((a) => a.workspace_id === w.id).map((a) => ({ id: a.id, name: a.name, default: a.id === w.default_agent_connection_id })),
+    issues: nameOf(w.issues_connection_id),
+    code: nameOf(w.code_connection_id),
+  }));
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]{1,39}$/;
+
+const cleanName = (name: unknown): string => {
+  const value = typeof name === 'string' ? name.trim() : '';
+  if (!value || value.length > 80) throw new WorkspaceError('el nombre va de 1 a 80 caracteres');
+  return value;
+};
+
+const need = async (db: Querier, slug: string) => {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new WorkspaceError(`no hay un workspace ${slug}`, 404);
+  return workspace;
+};
+
+// A new workspace, empty: its code is the installation's GitHub, as the
+// default's, and its issues are chosen by hand, as always. Its agents come
+// with its repos (moveRepo).
+export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string): Promise<void> {
+  const name = cleanName(input.name);
+  const slug = typeof input.slug === 'string' ? input.slug.trim() : '';
+  if (!SLUG.test(slug)) throw new WorkspaceError('el slug va en minúsculas, números y guiones, de 2 a 40 caracteres');
+  if (await workspaceBySlug(db, slug)) throw new WorkspaceError(`ya hay un workspace ${slug}`, 409);
+
+  const base = await workspaceBySlug(db);
+  await db.transaction().execute(async (trx) => {
+    const { id } = await trx
+      .insertInto('workspaces')
+      .values({ slug, name, code_connection_id: base?.code_connection_id ?? null, issues_scope: '{}' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id }, kind: 'workspace.created', payload: { by, slug, name } });
+  });
+}
+
+export async function renameWorkspace(db: Querier, slug: string, name: unknown, by: string): Promise<void> {
+  const workspace = await need(db, slug);
+  const next = cleanName(name);
+  if (next === workspace.name) return;
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ name: next }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.renamed', payload: { by, from: workspace.name, to: next } },
+    );
+  });
+}
+
+// Only an empty one, and never `default`: its repos go elsewhere first.
+export async function deleteWorkspace(db: Querier, slug: string, by: string): Promise<void> {
+  if (slug === WORKSPACE_SLUG) throw new WorkspaceError('el workspace default no se borra: es donde entran los repos nuevos', 409);
+  const workspace = await need(db, slug);
+  const [projects, works, requests, items] = await Promise.all(
+    (['projects', 'works', 'requests', 'tracker_items'] as const).map(async (table) =>
+      Number(
+        (
+          await db
+            .selectFrom(table)
+            .select((eb) => eb.fn.countAll().as('n'))
+            .where('workspace_id', '=', workspace.id)
+            .executeTakeFirstOrThrow()
+        ).n,
+      ),
+    ),
+  );
+  if (projects) throw new WorkspaceError('tiene repos: movelos a otro workspace antes de borrarlo', 409);
+  if (works || requests || items) throw new WorkspaceError('tiene trabajos o pedidos de antes: no se borra, para no perderlos', 409);
+
+  await db.transaction().execute(async (trx) => {
+    for (const table of ['workspace_agents', 'workspace_members', 'agent_grants'] as const)
+      await trx.deleteFrom(table).where('workspace_id', '=', workspace.id).execute();
+    await trx.deleteFrom('workspaces').where('id', '=', workspace.id).execute();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.deleted', payload: { by, slug } });
+  });
+}
+
+// A repo into another workspace, with its works and requests: from then its
+// issues, code and agents are that workspace's. The agent its repos.json
+// entry uses comes along, if the workspace didn't have it. Says how many of
+// its works are still going: they keep their issue, and go on there.
+export async function moveRepo(db: Querier, repo: string, slug: string, by: string): Promise<{ moved: boolean; active: number }> {
+  const target = await need(db, slug);
+  const project = await db.selectFrom('projects').select(['id', 'workspace_id', 'config']).where('repo', '=', repo).executeTakeFirst();
+  if (!project) throw new WorkspaceError(`${repo} no está en el modelo todavía: entra con la próxima importación`, 404);
+  if (project.workspace_id === target.id) return { moved: false, active: 0 };
+
+  const from = await db.selectFrom('workspaces').select('slug').where('id', '=', project.workspace_id).executeTakeFirstOrThrow();
+  const configDir = typeof project.config.claudeConfigDir === 'string' ? project.config.claudeConfigDir : (config.claudeConfigDir ?? '');
+  const agent = await claudeConnectionOf(db, accountName(configDir));
+  const active = Number(
+    (
+      await db
+        .selectFrom('works')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .where('project_id', '=', project.id)
+        .where('closed_at', 'is', null)
+        .executeTakeFirstOrThrow()
+    ).n,
+  );
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('projects').set({ workspace_id: target.id }).where('id', '=', project.id).execute();
+    await trx.updateTable('works').set({ workspace_id: target.id }).where('project_id', '=', project.id).execute();
+    await trx.updateTable('requests').set({ workspace_id: target.id }).where('project_id', '=', project.id).execute();
+    if (agent) await addAgent(trx, target.id, agent.id, by);
+    await recordEvent(
+      trx,
+      { source: SOURCE },
+      { entity: { type: 'project', id: project.id }, kind: 'project.moved', payload: { by, repo, from: from.slug, to: slug, active } },
+    );
+  });
+  return { moved: true, active };
+}
+
+async function addAgent(trx: Querier, workspaceId: string, connectionId: string, by: string): Promise<boolean> {
+  const added = await trx
+    .insertInto('workspace_agents')
+    .values({ workspace_id: workspaceId, connection_id: connectionId })
+    .onConflict((oc) => oc.columns(['workspace_id', 'connection_id']).doNothing())
+    .returning('connection_id')
+    .executeTakeFirst();
+  if (!added) return false;
+
+  await trx
+    .updateTable('workspaces')
+    .set({ default_agent_connection_id: connectionId })
+    .where('id', '=', workspaceId)
+    .where('default_agent_connection_id', 'is', null)
+    .execute();
+  await recordEvent(trx, { source: SOURCE, connectionId }, { entity: { type: 'workspace', id: workspaceId }, kind: 'workspace.agent_added', payload: { by } });
+  return true;
+}
+
+// An agent of the installation in or out of a workspace. Out, it stops being
+// its default; another of its agents takes that place, if there is one.
+export async function setWorkspaceAgent(db: Querier, slug: string, connectionId: string, on: boolean, by: string): Promise<boolean> {
+  const workspace = await need(db, slug);
+  const connection = await db.selectFrom('connections').select(['id', 'roles']).where('id', '=', connectionId).executeTakeFirst();
+  if (!connection?.roles.includes('agent')) throw new WorkspaceError('esa conexión no es un agente', 404);
+
+  return db.transaction().execute(async (trx) => {
+    if (on) return addAgent(trx, workspace.id, connection.id, by);
+
+    const removed = await trx
+      .deleteFrom('workspace_agents')
+      .where('workspace_id', '=', workspace.id)
+      .where('connection_id', '=', connection.id)
+      .returning('connection_id')
+      .executeTakeFirst();
+    if (!removed) return false;
+
+    const next = await trx
+      .selectFrom('workspace_agents')
+      .select('connection_id')
+      .where('workspace_id', '=', workspace.id)
+      .orderBy('connection_id')
+      .executeTakeFirst();
+    await trx
+      .updateTable('workspaces')
+      .set({ default_agent_connection_id: next?.connection_id ?? null })
+      .where('id', '=', workspace.id)
+      .where('default_agent_connection_id', '=', connection.id)
+      .execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId: connection.id },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_removed', payload: { by } },
+    );
+    return true;
+  });
+}

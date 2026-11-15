@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
 import { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } from './integrations.js';
+import { addWorkspace, editWorkspace, moveRepoTo, removeWorkspace, workspaceAgent, workspacesView } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
 import { editRepo, reposView } from './repos.js';
@@ -19,6 +20,13 @@ import type { DashboardEnv } from '../access/http.js';
 //   POST /integrations/issues/github   the issues on GitHub Issues
 //   POST /integrations/issues/remove   no issues connection
 //   POST /integrations/code/token      another token for the code connection
+//                                 (each of a workspace: ?workspace=<slug>, the default without it)
+//   GET  /workspaces              the workspaces, their repos and agents (#501, settings/workspaces.ts)
+//   POST /workspaces              { name, slug }: a new one
+//   POST /workspaces/<slug>       { name }: renames it
+//   POST /workspaces/<slug>/delete          deletes an empty one
+//   POST /workspaces/<slug>/repos           { repo }: moves a repo into it
+//   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
 //   GET  /repos                   the repos of repos.json (settings/repos.ts)
@@ -47,15 +55,30 @@ export function settingsRoutes() {
   const users = adminsOnly('solo los administradores manejan los usuarios');
   const settings = adminsOnly('solo los administradores cambian los ajustes');
   const integrations = adminsOnly('solo los administradores ven las integraciones');
+  const workspaces = adminsOnly('solo los administradores manejan los workspaces');
   return new Hono<DashboardEnv>()
     .onError(onError)
     .get('/', async (c) => c.json(await settingsPageView(c.env.session.login, c.env.access.admin, await visibleRepos(c.env.access)), 200))
     .get('/log', adminsOnly('solo los administradores ven el registro'), async (c) => c.json({ registro: await readSettingsLog() }, 200))
-    .get('/integrations', integrations, async (c) => c.json(await integrationsView(), 200))
-    .post('/integrations/issues/github', integrations, onlyJson, async (c) => c.json(await chooseGithubIssues(c.env.session.login), 200))
-    .post('/integrations/issues/remove', integrations, onlyJson, async (c) => c.json(await removeIssues(c.env.session.login), 200))
+    .get('/integrations', integrations, async (c) => c.json(await integrationsView(c.req.query('workspace')), 200))
+    .post('/integrations/issues/github', integrations, onlyJson, async (c) =>
+      c.json(await chooseGithubIssues(c.env.session.login, c.req.query('workspace')), 200),
+    )
+    .post('/integrations/issues/remove', integrations, onlyJson, async (c) => c.json(await removeIssues(c.env.session.login, c.req.query('workspace')), 200))
     .post('/integrations/code/token', integrations, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await setCodeToken(c.env.session.login, c.req.valid('json')), 200),
+      c.json(await setCodeToken(c.env.session.login, c.req.valid('json'), c.req.query('workspace')), 200),
+    )
+    .get('/workspaces', workspaces, async (c) => c.json(await workspacesView(), 200))
+    .post('/workspaces', workspaces, onlyJson, json(), anyObject(), async (c) => c.json(await addWorkspace(c.env.session.login, c.req.valid('json')), 200))
+    .post('/workspaces/:slug/delete', workspaces, onlyJson, async (c) => c.json(await removeWorkspace(c.env.session.login, c.req.param('slug') ?? ''), 200))
+    .post('/workspaces/:slug/repos', workspaces, onlyJson, json(), anyObject(), async (c) =>
+      c.json(await moveRepoTo(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+    )
+    .post('/workspaces/:slug/agents', workspaces, onlyJson, json(), anyObject(), async (c) =>
+      c.json(await workspaceAgent(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+    )
+    .post('/workspaces/:slug', workspaces, onlyJson, json(), anyObject(), async (c) =>
+      c.json(await editWorkspace(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
     )
     .get('/connections', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await connectionsView(), 200))
     .post('/connections/mail', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await testMail(c.env.session.login), 200))

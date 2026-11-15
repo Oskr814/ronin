@@ -2,13 +2,21 @@ import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { applyGithubToken } from '@platform/integrations/registry/boot.js';
-import { connectionRow, openCredential, readiness, setConnectionCredential, workspaceOf, type Querier } from '@platform/integrations/registry/credentials.js';
+import {
+  connectionRow,
+  openCredential,
+  readinessBySlug,
+  setConnectionCredential,
+  workspaceBySlug,
+  type Querier,
+} from '@platform/integrations/registry/credentials.js';
 import { stopUsingIssues, useGithubIssues } from '@domains/model/connections.js';
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
 
 // Ajustes → Integraciones (#501, PR 2 of the plan of 15 Nov), admins only:
-// the workspace's integrations by role. Issues and code, one each, and at
+// a workspace's integrations by role: `?workspace=<slug>`, the default one
+// without it (#501, workspaces). Issues and code, one each, and at
 // least one agent, all three required: until they're there ronin takes no
 // work (the tick) and the dashboard says what's missing.
 //   GET  /api/settings/integrations                 what each role has, and what's missing
@@ -58,13 +66,18 @@ const needDb = (): Querier => {
   return db;
 };
 
-export async function integrationsView(): Promise<unknown> {
+export async function integrationsView(slug?: string | null): Promise<unknown> {
   const db = getDb();
   const key = config.connectionsKey;
   const mail = { user: config.gmailUser, password: Boolean(config.gmailAppPassword) };
   if (!db) return { db: false, ready: true, missing: [], issues: null, code: null, mail };
 
-  const [workspace, state] = await Promise.all([workspaceOf(db), readiness(db, key)]);
+  const [workspace, state, all] = await Promise.all([
+    workspaceBySlug(db, slug),
+    readinessBySlug(db, key, slug),
+    db.selectFrom('workspaces').select(['slug', 'name']).orderBy('id').execute(),
+  ]);
+  if (slug && !workspace) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
   const [code, issues] = await Promise.all([
     connectionRow(db, workspace?.code_connection_id ?? null),
     connectionRow(db, workspace?.issues_connection_id ?? null),
@@ -77,6 +90,9 @@ export async function integrationsView(): Promise<unknown> {
 
   return {
     db: true,
+    // Which workspace this is, and the others, to choose from.
+    workspace: workspace ? { slug: workspace.slug, name: workspace.name } : null,
+    workspaces: all,
     ready: state.ready,
     missing: state.missing,
     key: Boolean(key),
@@ -96,36 +112,40 @@ export async function integrationsView(): Promise<unknown> {
   };
 }
 
-export async function chooseGithubIssues(login: string): Promise<unknown> {
+// What the Registro says the change was about: the workspace too, when there are more.
+const about = (workspace: { slug: string; name: string } | undefined, what: string) =>
+  workspace && workspace.slug !== 'default' ? `${WHAT} · ${workspace.name} · ${what}` : `${WHAT} · ${what}`;
+
+export async function chooseGithubIssues(login: string, slug?: string | null): Promise<unknown> {
   const db = needDb();
-  const before = await workspaceOf(db);
+  const before = await workspaceBySlug(db, slug);
   try {
-    await useGithubIssues(db, login);
+    await useGithubIssues(db, login, slug);
   } catch (error) {
     throw new SettingsError((error as Error).message, { status: 409 });
   }
   forgetReadiness();
-  await record({ login, what: `${WHAT} · issues`, from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
-  return integrationsView();
+  await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
+  return integrationsView(slug);
 }
 
-export async function removeIssues(login: string): Promise<unknown> {
+export async function removeIssues(login: string, slug?: string | null): Promise<unknown> {
   const db = needDb();
-  const workspace = await workspaceOf(db);
+  const workspace = await workspaceBySlug(db, slug);
   const issues = await connectionRow(db, workspace?.issues_connection_id ?? null);
   if (issues) {
-    await stopUsingIssues(db, login);
+    await stopUsingIssues(db, login, slug);
     forgetReadiness();
-    await record({ login, what: `${WHAT} · issues`, from: issues.integration === 'github' ? 'GitHub Issues' : issues.name, to: 'sin elegir' });
+    await record({ login, what: about(workspace, 'issues'), from: issues.integration === 'github' ? 'GitHub Issues' : issues.name, to: 'sin elegir' });
   }
-  return integrationsView();
+  return integrationsView(slug);
 }
 
 // Another token for the code connection: it has to answer GitHub before it's
 // kept, and from then it's the one this process and the next jobs use. In
 // personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
 // again on every start: it isn't changed here.
-export async function setCodeToken(login: string, body: Record<string, unknown>): Promise<unknown> {
+export async function setCodeToken(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   const db = needDb();
   if (config.mode === 'personal')
     throw new SettingsError('en modo personal el token es el de `gh auth token`: cambialo con `gh auth login` y volvé a correr scripts/local.sh', {
@@ -135,7 +155,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>)
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pegá el token, sin espacios');
 
-  const workspace = await workspaceOf(db);
+  const workspace = await workspaceBySlug(db, slug);
   const code = await connectionRow(db, workspace?.code_connection_id ?? null);
   if (!code || code.integration !== 'github')
     throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
@@ -147,5 +167,5 @@ export async function setCodeToken(login: string, body: Record<string, unknown>)
   applyGithubToken(token);
   forgetReadiness();
   await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });
-  return integrationsView();
+  return integrationsView(slug);
 }

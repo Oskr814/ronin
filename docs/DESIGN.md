@@ -1795,6 +1795,8 @@ Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la ta
 | `GET /api/settings/connections`, `POST /api/settings/connections/mail` | admins | 19.7 |
 | `GET /api/settings/accounts`, `POST /api/settings/accounts/<cuenta>` | admins | `{ plan?, priceUsd? }`; `plan: null` vuelve a Max 5× (19.11) |
 | `GET /api/settings/log` | admins | 19.8 |
+| `GET /api/settings/integrations`, `POST …/issues/github`, `…/issues/remove`, `…/code/token` | admins | las de un workspace, `?workspace=<slug>` (19.13) |
+| `GET\|POST /api/settings/workspaces`, `POST …/<slug>`, `…/<slug>/delete`, `…/<slug>/repos`, `…/<slug>/agents` | admins | los workspaces (19.14) |
 
 #### 19.10 Activarlo
 
@@ -1831,6 +1833,19 @@ Cada sección dice si su rol está configurado y muestra como tarjetas las integ
 - **Claude:** las cuentas de Claude (19.11) y los modelos, lo que era la sección *Agentes*. Los topes de tiempo, la concurrencia y los reintentos pasaron a *General*.
 
 Ninguna respuesta lleva el valor de una credencial: solo si hay una y si abre con la clave.
+
+#### 19.14 Workspaces (#501, `domains/model/workspaces.ts`, `domains/settings/workspaces.ts`)
+
+Una instalación puede atender a varios equipos, cada uno con su fuente de issues: un workspace por equipo, con sus repos y sus integraciones por rol. Las conexiones (las credenciales) son de la instalación, así que dos workspaces pueden compartir una: el mismo GitHub para el código, y otra conexión para los issues. También en modo personal.
+
+- **`default`** es el que arma la importación, y donde entra todo repo nuevo de `repos.json`. Se puede renombrar, pero no borrar. La importación le pone el nombre una sola vez.
+- **Uno nuevo** (`POST /api/settings/workspaces`, `{ name, slug }`) empieza vacío: el código es el de `default`, los issues se eligen a mano y los agentes llegan con sus repos.
+- **Mover un repo** (`…/<slug>/repos`, `{ repo }`) mueve su proyecto, sus trabajos y sus pedidos (`project.moved`, con cuántos trabajos siguen abiertos). Si el workspace no tenía el agente que usa el repo en `repos.json`, lo suma. Los trabajos conservan su issue y siguen en el workspace nuevo. Un repo está en un solo workspace (`projects.repo` único, migración 0030).
+- **Los agentes** (`…/<slug>/agents`, `{ connection, on }`): uno que se saca no vuelve con la importación, que solo suma la cuenta de un repo nuevo.
+- **Borrar** solo uno vacío, sin trabajos ni pedidos de antes.
+- **Qué falta** se calcula por workspace (`workspacesReadiness`): el tick salta los repos del que no está listo, y el snapshot trae `integrations.workspaces`, solo los de los repos que la persona ve, para que el aviso diga cuál está parado.
+
+Cada cambio queda en el Registro y en los eventos del modelo, con quién. El CLI hace lo de Integraciones de un workspace con `--workspace <slug>`, y `connections next` dice los pasos de cada uno.
 ### 20. Métricas (#222)
 
 Una sección del tablero, solo para admins, para entender cómo se mueve el trabajo en los repos: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba. Sirve para mirar la carga y los cuellos de botella, no para rankear personas.

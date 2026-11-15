@@ -16,6 +16,16 @@ describe('nextSteps', () => {
     expect(steps).toEqual([expect.stringContaining('node dist/apps/cli/connections.js set-github-token')]);
   });
 
+  it("names a workspace that isn't the default in the command", () => {
+    const [other, base] = [
+      nextSteps({ workspace: true, missing: ['issues'], personal: true, slug: 'contoso' }),
+      nextSteps({ workspace: true, missing: ['issues'], personal: true, slug: 'default' }),
+    ];
+
+    expect(other[0]).toContain('use-github-issues --workspace contoso');
+    expect(base[0]).toContain('use-github-issues`');
+  });
+
   it('before the first import, only says to wait for it', () => {
     const steps = nextSteps({ workspace: false, missing: ['code', 'issues', 'agent'], personal: true });
 

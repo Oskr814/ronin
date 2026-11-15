@@ -23,6 +23,7 @@ vi.mock('@platform/github/rest.js', () => ({
 }));
 
 const { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } = await import('./integrations.js');
+const { addWorkspace, moveRepoTo, removeWorkspace, workspacesView } = await import('./workspaces.js');
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
@@ -41,7 +42,8 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Integraciones', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['events', 'workspace_agents', 'projects', 'workspaces', 'connections'] as const) await db.deleteFrom(table).execute();
+    for (const table of ['events', 'works', 'requests', 'workspace_agents', 'projects', 'workspaces', 'connections'] as const)
+      await db.deleteFrom(table).execute();
     at.log.length = 0;
     at.github = { status: 200, login: 'ronin-bot' };
     Object.assign(mutable, { connectionsKey: KEY, mode: 'team' });
@@ -111,6 +113,44 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Integraciones', () => {
     expect([mutable.githubToken, process.env.GH_TOKEN]).toEqual(['ghp_nuevo', 'ghp_nuevo']);
     expect(at.log).toEqual([{ what: 'Integraciones · código · token', from: 'guardado', to: 'otro, de ronin-bot' }]);
     expect(JSON.stringify(at.log)).not.toContain('ghp_');
+  });
+
+  // #501, workspaces: each one chooses its issues, and the Registro says which.
+  it("chooses the issues of one workspace, and leaves the default's as they were", async () => {
+    await addWorkspace('ana-dev', { name: 'Contoso', slug: 'contoso' });
+    await db
+      .insertInto('projects')
+      .values({
+        workspace_id: (await db.selectFrom('workspaces').select('id').where('slug', '=', 'contoso').executeTakeFirstOrThrow()).id,
+        repo: 'contoso/contoso',
+        config: '{}',
+      })
+      .execute();
+
+    const contoso = (await chooseGithubIssues('ana-dev', 'contoso')) as Record<string, unknown>;
+    const base = (await integrationsView()) as Record<string, unknown>;
+
+    expect(contoso).toMatchObject({ workspace: { slug: 'contoso', name: 'Contoso' }, issues: { integration: 'github' }, code: { repos: ['contoso/contoso'] } });
+    expect(base).toMatchObject({ workspace: { slug: 'default' }, issues: null, workspaces: [{ slug: 'default' }, { slug: 'contoso' }] });
+    expect(at.log.at(-1)).toEqual({ what: 'Integraciones · Contoso · issues', from: 'sin elegir', to: 'GitHub Issues' });
+    await expect(integrationsView('otro')).rejects.toThrow('no hay un workspace otro');
+  });
+
+  it('creates a workspace, moves a repo into it, and deletes it once empty, each in the Registro', async () => {
+    await addWorkspace('ana-dev', { name: 'Contoso', slug: 'contoso' });
+
+    const moved = (await moveRepoTo('ana-dev', 'contoso', { repo: 'acme/tienda' })) as { workspaces: Array<{ slug: string; repos: string[] }>; moved: unknown };
+    await expect(removeWorkspace('ana-dev', 'contoso')).rejects.toThrow('tiene repos');
+    await moveRepoTo('ana-dev', 'default', { repo: 'acme/tienda' });
+    await removeWorkspace('ana-dev', 'contoso');
+
+    expect(moved.workspaces.map((w) => [w.slug, w.repos])).toEqual([
+      ['default', []],
+      ['contoso', ['acme/tienda']],
+    ]);
+    expect(moved.moved).toEqual({ repo: 'acme/tienda', active: 0 });
+    expect(((await workspacesView()) as { workspaces: unknown[] }).workspaces).toHaveLength(1);
+    expect(at.log.map((l) => l.what)).toEqual(['Workspaces · Contoso', 'Workspaces · acme/tienda', 'Workspaces · acme/tienda', 'Workspaces · Contoso']);
   });
 
   it("doesn't change the token in personal mode, where it's gh's", async () => {

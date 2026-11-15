@@ -44,11 +44,38 @@ async function credentialEvent(trx: Querier, connectionId: string, kind: string,
 export const openCredential = (sealed: string | null, key: string): string | null =>
   sealed && key ? unseal(sealed, key, CONNECTION_CREDENTIAL_PURPOSE) : null;
 
+const WORKSPACE_FIELDS = ['workspaces.id', 'workspaces.slug', 'workspaces.name', 'workspaces.issues_connection_id', 'workspaces.code_connection_id'] as const;
+
 // The workspace a repo's project is in; the installation's one without a repo.
 export async function workspaceOf(db: Querier, repo?: string) {
-  const query = db.selectFrom('workspaces').select(['workspaces.id', 'workspaces.issues_connection_id', 'workspaces.code_connection_id']);
+  const query = db.selectFrom('workspaces').select(WORKSPACE_FIELDS);
   if (!repo) return query.where('workspaces.slug', '=', WORKSPACE_SLUG).executeTakeFirst();
   return query.innerJoin('projects', 'projects.workspace_id', 'workspaces.id').where('projects.repo', '=', repo).executeTakeFirst();
+}
+
+// A workspace by its slug (#501, workspaces); the installation's one without.
+export async function workspaceBySlug(db: Querier, slug?: string | null) {
+  return db
+    .selectFrom('workspaces')
+    .select(WORKSPACE_FIELDS)
+    .where('workspaces.slug', '=', slug || WORKSPACE_SLUG)
+    .executeTakeFirst();
+}
+
+// The installation's GitHub connection, the one the import makes and the
+// workspaces share for their code (and, if chosen, their issues). In
+// personal mode it carries the dev's `gh auth token`.
+export async function githubConnection(db: Querier) {
+  return (
+    (await db
+      .selectFrom('connections')
+      .selectAll()
+      .where('integration', '=', 'github')
+      .where('disabled_at', 'is', null)
+      .where(sql<boolean>`'code' = any(roles)`)
+      .orderBy('id')
+      .executeTakeFirst()) ?? null
+  );
 }
 
 export async function connectionRow(db: Querier, id: string | null) {
@@ -60,10 +87,22 @@ export async function connectionRow(db: Querier, id: string | null) {
 // agents count once their credential opens with the key; issues, once chosen.
 // A repo without a workspace yet (the import hasn't run) needs everything.
 export async function readiness(db: Querier, key: string, repo?: string): Promise<Readiness> {
+  return readinessOf(db, key, await workspaceOf(db, repo));
+}
+
+// The same, of a workspace by its slug (#501, workspaces).
+export async function readinessBySlug(db: Querier, key: string, slug?: string | null): Promise<Readiness> {
+  return readinessOf(db, key, await workspaceBySlug(db, slug));
+}
+
+async function readinessOf(
+  db: Querier,
+  key: string,
+  workspace: { id: string; code_connection_id: string | null; issues_connection_id: string | null } | undefined,
+): Promise<Readiness> {
   const missing: Missing[] = [];
   if (!key) missing.push('key');
 
-  const workspace = await workspaceOf(db, repo);
   const code = await connectionRow(db, workspace?.code_connection_id ?? null);
   if (!code || !openCredential(code.credential_sealed, key)) missing.push('code');
   if (!(await connectionRow(db, workspace?.issues_connection_id ?? null))) missing.push('issues');
@@ -80,6 +119,42 @@ export async function readiness(db: Querier, key: string, repo?: string): Promis
   if (!agents.some((a) => openCredential(a.credential_sealed, key))) missing.push('agent');
 
   return { ready: missing.length === 0, missing };
+}
+
+export interface WorkspaceReadiness extends Readiness {
+  slug: string;
+  name: string;
+  repos: string[];
+}
+
+// Each workspace with repos, and what it still needs (#501, workspaces): the
+// dashboard's notice says which one takes no work. One without repos has
+// nothing to work on, and isn't here. `repos`: only the workspaces of these.
+export async function workspacesReadiness(db: Querier, key: string, repos?: string[]): Promise<WorkspaceReadiness[]> {
+  const projects = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .select([...WORKSPACE_FIELDS, 'projects.repo'])
+    .orderBy('workspaces.id')
+    .orderBy('projects.repo')
+    .execute();
+
+  const bySlug = new Map<string, { workspace: (typeof projects)[number]; repos: string[] }>();
+  for (const p of projects) {
+    if (repos && !repos.includes(p.repo)) continue;
+    const entry = bySlug.get(p.slug) ?? { workspace: p, repos: [] };
+    entry.repos.push(p.repo);
+    bySlug.set(p.slug, entry);
+  }
+
+  return Promise.all(
+    [...bySlug.values()].map(async ({ workspace, repos }) => ({
+      slug: workspace.slug,
+      name: workspace.name,
+      repos,
+      ...(await readinessOf(db, key, workspace)),
+    })),
+  );
 }
 
 // A connection's credential, sealed under the key. `by`: who gave it (a
@@ -116,11 +191,11 @@ export async function claudeConnectionOf(db: Querier, account: string): Promise<
   return row ?? null;
 }
 
-// The GitHub token the installation works with: its code connection's, opened.
+// The GitHub token the installation works with: its GitHub connection's,
+// opened (every workspace shares it for its code).
 export async function codeCredential(db: Querier, key: string): Promise<string | null> {
-  const workspace = await workspaceOf(db);
-  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
-  return code && code.integration === 'github' ? openCredential(code.credential_sealed, key) : null;
+  const github = await githubConnection(db);
+  return github ? openCredential(github.credential_sealed, key) : null;
 }
 
 export interface CredentialSources {

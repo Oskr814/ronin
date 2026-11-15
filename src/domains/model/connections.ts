@@ -1,15 +1,16 @@
 import { recordEvent, type Querier } from '@domains/work/events.js';
-import { connectionRow, workspaceOf } from '@platform/integrations/registry/credentials.js';
+import { connectionRow, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 
 // The workspace's integrations that are its decision (#501, the plan of 15
 // Nov): which one holds its issues. Never the import: someone chooses it.
+// `slug`: the workspace (#501, workspaces); `default` without one.
 const SOURCE = 'integrations';
 
 // "Usar GitHub Issues" (#501): the workspace's issues on its code
 // connection, GitHub, by someone's explicit choice. In the events, with who.
-export async function useGithubIssues(db: Querier, by: string): Promise<void> {
-  const workspace = await workspaceOf(db);
-  if (!workspace) throw new Error('todavía no hay un workspace: ronin lo arma al importar el modelo');
+export async function useGithubIssues(db: Querier, by: string, slug?: string | null): Promise<void> {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new Error(slug ? `no hay un workspace ${slug}` : 'todavía no hay un workspace: ronin lo arma al importar el modelo');
 
   const code = await connectionRow(db, workspace.code_connection_id);
   if (!code || code.integration !== 'github' || !code.roles.includes('issues'))
@@ -27,8 +28,8 @@ export async function useGithubIssues(db: Querier, by: string): Promise<void> {
 
 // "Dejar de usar" (#501): the workspace without its issues connection, so
 // ronin takes no work until someone chooses one again. In the events, with who.
-export async function stopUsingIssues(db: Querier, by: string): Promise<void> {
-  const workspace = await workspaceOf(db);
+export async function stopUsingIssues(db: Querier, by: string, slug?: string | null): Promise<void> {
+  const workspace = await workspaceBySlug(db, slug);
   if (!workspace?.issues_connection_id) return;
 
   const connectionId = workspace.issues_connection_id;

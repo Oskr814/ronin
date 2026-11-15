@@ -69,7 +69,9 @@ export function claudeAccounts(repos: RepoEntry[]): ClaudeAccount[] {
   for (const entry of repos) {
     const dir = entry.claudeConfigDir ?? config.claudeConfigDir ?? '';
     const name = accountName(dir);
-    if (!accounts.has(name)) accounts.set(name, { name, claudeConfigDir: dir });
+    const account = accounts.get(name) ?? { name, claudeConfigDir: dir, repos: [] };
+    account.repos!.push(entry.productRepo);
+    accounts.set(name, account);
   }
 
   return [...accounts.values()];
@@ -128,7 +130,9 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
       });
 
       const projectId = boot.projectByRepo.get(opts.repo)!;
-      const requestByNumber = await importRequests(rec, boot.workspaceId, projectId, opts.repo);
+      // The repo's workspace (#501, workspaces), not always the default.
+      const workspaceId = boot.workspaceByRepo.get(opts.repo)!;
+      const requestByNumber = await importRequests(rec, workspaceId, projectId, opts.repo);
 
       const scope = cursorScope(opts.repo);
       const saved = await trx
@@ -144,7 +148,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
         {
           rec,
           repo: opts.repo,
-          workspaceId: boot.workspaceId,
+          workspaceId,
           projectId,
           githubId: boot.githubId,
           linearId: async () => (linearEnv ? boot.linearByEnv.get(linearEnv)! : linkbackConnection(rec)),

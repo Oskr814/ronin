@@ -1,0 +1,186 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
+import type { Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { readiness, setConnectionCredential, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
+import type { GithubIssue, Snapshot } from './mapping.js';
+import { useGithubIssues } from './connections.js';
+import { runModelImport } from './run.js';
+import { createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
+
+const KEY = 'clave-de-las-conexiones';
+
+// The workspaces of an installation (#501, the plan of 15 Nov), against a
+// real Postgres: the import makes the default one, and from there they're
+// created, repos move between them, and each takes work on its own.
+describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await testDb()));
+  afterAll(async () => drop());
+
+  const repos: RepoEntry[] = [
+    { productRepo: 'northwind/tienda', productRepoPath: '/repos/tienda', claudeConfigDir: '/claude/.claude-northwind' },
+    { productRepo: 'contoso/contoso', productRepoPath: '/repos/contoso', claudeConfigDir: '/claude/.claude-contoso' },
+  ];
+
+  const issue = (repo: string, number: number): GithubIssue => ({
+    number,
+    title: `Issue ${number}`,
+    url: `https://github.com/${repo}/issues/${number}`,
+    body: '',
+    state: 'OPEN',
+    createdAt: '2026-11-10T10:00:00Z',
+    updatedAt: '2026-11-10T10:00:00Z',
+    closedAt: null,
+    labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'],
+    assignees: ['ana'],
+    comments: [],
+  });
+
+  const importRepo = (repo: string, at = '2026-11-15T10:00:00Z') =>
+    runModelImport(db, {
+      repo,
+      repos,
+      admins: ['carla'],
+      roninLogin: 'ronin-bot',
+      now: () => new Date(at),
+      read: async () => ({ snapshot: { repo, issues: [issue(repo, 7)], prs: [] } satisfies Snapshot, calls: 1 }),
+    });
+
+  const workspaceOfRepo = async (repo: string) =>
+    (
+      await db
+        .selectFrom('projects')
+        .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+        .select('workspaces.slug')
+        .where('projects.repo', '=', repo)
+        .executeTakeFirstOrThrow()
+    ).slug;
+
+  beforeEach(async () => {
+    for (const table of [
+      'sync_cursors',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'changes',
+      'works',
+      'requests',
+      'tracker_items',
+      'projects',
+      'agent_grants',
+      'workspace_agents',
+      'workspace_members',
+      'workspaces',
+      'connections',
+      'identity_accounts',
+      'users',
+      'repo_state',
+      'portal_requests',
+      'portal_users',
+      'commands',
+    ] as const)
+      await db.deleteFrom(table).execute();
+
+    await importRepo('northwind/tienda');
+    await importRepo('contoso/contoso');
+  });
+
+  it('creates one empty, with the code of the default and its issues still to choose', async () => {
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+
+    const [base, created] = await listWorkspaces(db);
+
+    expect(base).toMatchObject({ slug: 'default', repos: ['contoso/contoso', 'northwind/tienda'] });
+    expect(created).toEqual({ slug: 'contoso', name: 'Contoso', repos: [], agents: [], issues: null, code: base.code });
+  });
+
+  it('refuses a bad or taken slug, and an empty name', async () => {
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+
+    const errors = await Promise.all(
+      [
+        { name: 'Otro', slug: 'Con Espacios' },
+        { name: 'Otro', slug: 'contoso' },
+        { name: '  ', slug: 'otro' },
+      ].map((input) => createWorkspace(db, input, 'carla').catch((error: Error) => error.message)),
+    );
+
+    expect(errors).toEqual([expect.stringContaining('minúsculas'), 'ya hay un workspace contoso', expect.stringContaining('nombre')]);
+  });
+
+  it('moves a repo with its works, brings its agent along, and says how many are still going', async () => {
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+
+    const result = await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+
+    const [base, contoso] = await listWorkspaces(db);
+    const works = await db
+      .selectFrom('works')
+      .innerJoin('projects', 'projects.id', 'works.project_id')
+      .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
+      .select(['projects.repo', 'workspaces.slug'])
+      .orderBy('projects.repo')
+      .execute();
+    const moved = await db.selectFrom('events').select('payload').where('kind', '=', 'project.moved').executeTakeFirstOrThrow();
+    expect(result).toEqual({ moved: true, active: 1 });
+    expect([base.repos, contoso.repos]).toEqual([['northwind/tienda'], ['contoso/contoso']]);
+    expect(contoso.agents).toEqual([{ id: expect.any(String), name: 'Claude · contoso', default: true }]);
+    expect(works).toEqual([
+      { repo: 'contoso/contoso', slug: 'contoso' },
+      { repo: 'northwind/tienda', slug: 'default' },
+    ]);
+    expect(moved.payload).toEqual({ by: 'carla', repo: 'contoso/contoso', from: 'default', to: 'contoso', active: 1 });
+  });
+
+  it('keeps a moved repo, and an agent taken out, where they are on the next import', async () => {
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+    await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+    const contosoAgent = (await listWorkspaces(db))[1].agents[0].id;
+    await setWorkspaceAgent(db, 'default', contosoAgent, false, 'carla');
+
+    await importRepo('contoso/contoso', '2026-11-15T11:00:00Z');
+    await importRepo('northwind/tienda', '2026-11-15T11:00:00Z');
+
+    const [base] = await listWorkspaces(db);
+    const works = await db.selectFrom('works').innerJoin('workspaces', 'workspaces.id', 'works.workspace_id').select('workspaces.slug').execute();
+    expect(await workspaceOfRepo('contoso/contoso')).toBe('contoso');
+    expect(base.agents.map((a) => a.name)).toEqual(['Claude · northwind']);
+    expect(works.map((w) => w.slug).sort()).toEqual(['contoso', 'default']);
+  });
+
+  it('takes work in each workspace on its own: the issues are chosen per workspace', async () => {
+    const [github] = await db.selectFrom('connections').select('id').where('integration', '=', 'github').execute();
+    await setConnectionCredential(db, github.id, 'ghp_token', KEY, 'test');
+    for (const c of await db.selectFrom('connections').select('id').where('integration', '=', 'claude').execute())
+      await setConnectionCredential(db, c.id, 'sk-ant-oat-token', KEY, 'test');
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+    await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+
+    await useGithubIssues(db, 'carla', 'contoso');
+
+    const states = await workspacesReadiness(db, KEY);
+    expect(states.map(({ slug, ready, missing, repos }) => ({ slug, ready, missing, repos }))).toEqual([
+      { slug: 'default', ready: false, missing: ['issues'], repos: ['northwind/tienda'] },
+      { slug: 'contoso', ready: true, missing: [], repos: ['contoso/contoso'] },
+    ]);
+    expect(await readiness(db, KEY, 'contoso/contoso')).toEqual({ ready: true, missing: [] });
+    expect((await readiness(db, KEY, 'northwind/tienda')).ready).toBe(false);
+  });
+
+  it('renames one, and deletes only an empty one that is not the default', async () => {
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+    await renameWorkspace(db, 'default', 'Northwind', 'carla');
+    await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+
+    const refused = await Promise.all(['default', 'contoso'].map((slug) => deleteWorkspace(db, slug, 'carla').catch((error: Error) => error.message)));
+    await moveRepo(db, 'contoso/contoso', 'default', 'carla');
+    await deleteWorkspace(db, 'contoso', 'carla');
+
+    const names = (await listWorkspaces(db)).map((w) => w.name);
+    expect(refused).toEqual([expect.stringContaining('default no se borra'), expect.stringContaining('tiene repos')]);
+    expect(names).toEqual(['Northwind']);
+  });
+});
