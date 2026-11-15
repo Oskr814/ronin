@@ -12,7 +12,7 @@ import type { Account, Accounts as AccountsData, UsageWindow } from './model.js'
 
 const usd = (n: number | null) => (n === null ? '—' : `$${n}`);
 
-// In Integraciones → Agentes (#501; it was the section Cuentas de Claude):
+// In Integraciones → Claude (#501; it was the section Cuentas de Claude):
 // one card per account, each an agent connection.
 export function AccountCards({ d }: { d: AccountsData | undefined }) {
   if (!d) return <div className="empty">Cargando las cuentas…</div>;
