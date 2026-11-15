@@ -56,7 +56,7 @@ El primer contenido aparece a los 200 ms (500 ms con CPU 4×).
 
 **Lo que más faltaba:** Archivos dibujaba todos los archivos y todas sus líneas de una vez. En el PR grande eran 17.400 filas, y la página quedaba trabada en una sola tarea de 1 s (4 s con CPU 4×). Ver [Archivos, después](#archivos-después).
 
-**El peso:** el tablero es un solo archivo de JS, de 782 KB (232 KB gzip), más 153 KB de CSS (29 KB gzip). Una ficha o Archivos no se cargan aparte.
+**El peso:** el tablero es un solo archivo de JS, de 782 KB (232 KB gzip), más 153 KB de CSS (29 KB gzip). Una ficha o Archivos no se cargan aparte. Por la tailnet iba sin comprimir: ver [El envío, después](#el-envío-después).
 
 ### Archivos, después
 
@@ -146,6 +146,21 @@ En el PR grande del repo de juguete, contra GitHub y con el caché del servidor 
 | 3 s después de abrir la ficha | 19 ms, ninguna | 5 ms, ninguna |
 
 La ficha no espera la lectura por adelantado. En la instalación se va a ver en el p90 de `/files` y `/files/mine` cuando se despliegue.
+
+### El envío, después
+
+Por la tailnet, nada delante del tablero comprimía: `tailscale serve` pasa todo como está. El JS iba entero, 782 KB, en cada carga: con `no-cache` y sin ETag, el navegador lo volvía a bajar cada vez. Y cada respuesta de la API iba igual, el snapshot cada pocos segundos y los archivos de un PR grande.
+
+Ahora el servidor comprime lo que vale la pena, con brotli o gzip según lo que acepte el navegador. El JS y el CSS pedidos con su versión vigente quedan en la caché del navegador por un año: un build nuevo es otra URL. Medido en modo personal, local, con el repo de juguete:
+
+| | Sin comprimir | brotli |
+|---|---|---|
+| El JS del tablero | 804 KB | 213 KB |
+| El CSS | 170 KB | 27 KB |
+| `/files` del PR de 300 archivos | 1,58 MB | 19 KB (el repo de juguete repite mucho; el código real comprime menos) |
+| `/api/snapshot` | 3,2 KB | 1,2 KB |
+
+Comprimir 1,5 MB de JSON lleva unos 20 ms. El JS se comprime una vez por versión: después sale en 1 ms. Con caché del navegador, abrir el tablero ya no baja el JS ni el CSS.
 
 ## Lo que sigue
 

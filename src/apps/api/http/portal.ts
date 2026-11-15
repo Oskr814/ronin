@@ -7,7 +7,7 @@ import { loadRepos } from '@platform/config/repos.js';
 import type { PortalConfig, PortalDeps } from '@domains/portal/http.js';
 import { portalRoutes } from '@domains/portal/routes.js';
 import { extname, join } from 'node:path';
-import { PORTAL_WEB_ROOT, serveStatic, WEB_ROOT } from './static.js';
+import { PORTAL_WEB_ROOT, serveStatic, staticAsk, WEB_ROOT } from './static.js';
 
 // The request portal (#114) on the public listener: its web app
 // (src/apps/portal/) and its API (/api/portal/*, in Hono: domains/portal/routes.ts),
@@ -81,8 +81,8 @@ export function createPortalHandler(config: PortalConfig, options: { webRoot?: s
     }
     // Only the fonts folder: nothing else of the dashboard's is reachable from here.
     if (path.startsWith('/fonts/')) {
-      if (extname(path)) serveStatic(path.slice('/fonts'.length), res, fonts);
+      if (extname(path)) await serveStatic(path.slice('/fonts'.length), res, fonts, staticAsk(req));
       else res.writeHead(404).end();
-    } else serveStatic(path, res, root);
+    } else await serveStatic(path, res, root, staticAsk(req));
   };
 }
