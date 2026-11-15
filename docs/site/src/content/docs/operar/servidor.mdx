@@ -73,3 +73,9 @@ pnpm timings 7
 ```
 
 Sirve de línea base para comparar antes y después de un cambio.
+
+- **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, sin caché, y mide desde el clic hasta ver el resultado: abrir el tablero, abrir un issue de la barra, abrir un PR por su enlace y su pestaña Archivos. También cuenta las tareas del navegador que traban la página. `--cpu 4` la corre con la CPU cuatro veces más lenta, y `pnpm perf --bundle` dice cuánto pesa el tablero. Los objetivos y la línea base están en [`docs/PERFORMANCE.md`](https://github.com/Oskr814/ronin/blob/main/docs/PERFORMANCE.md).
+
+```bash
+pnpm perf --url http://ronin.localhost:3940 --login '<enlace>' --issue owner/repo#N --pr owner/repo#N --cpu 4
+```
