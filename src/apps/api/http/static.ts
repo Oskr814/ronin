@@ -43,10 +43,16 @@ function version(file: string): string {
   return v;
 }
 
+// What Vite names by its content's hash (assets/<name>-<hash>.js): the
+// dashboard's JS and its pages (#504), the portal's. Already a new URL with
+// each change, so it's left as it is: the dashboard's pages import its JS by
+// that very URL, and with a `?v=` the browser would load it twice.
+const HASHED = /(?:^|[\\/])assets[\\/][^\\/]+-[\w-]{8}\.js$/;
+
 export function withVersions(html: string, root: string): string {
   return html.replace(/(href|src)="\/([\w./-]+\.(?:js|css))"/g, (whole, attr: string, path: string) => {
     const file = resolve(root, path);
-    if (!file.startsWith(root + sep) || !existsSync(file)) return whole;
+    if (!file.startsWith(root + sep) || !existsSync(file) || HASHED.test(path)) return whole;
     return `${attr}="/${path}?v=${version(file)}"`;
   });
 }
@@ -86,7 +92,8 @@ function compressedFile(file: string, raw: Buffer, encoding: Encoding): Promise<
 }
 
 // A year, and never asked again: a JS or CSS asked for by its current
-// version (#504). A new build is a new `?v=`. Anything else, including the
+// version (#504), and what's named by its hash. A new build is a new `?v=`,
+// and new names. Anything else, including the
 // HTML that names the versions, is asked again every time.
 const FOREVER = 'public, max-age=31536000, immutable';
 
@@ -111,7 +118,7 @@ export async function serveStatic(path: string, res: ServerResponse, root: strin
   }
   const html = extname(file) === '.html';
   const type = MIME[extname(file)] ?? 'application/octet-stream';
-  const versioned = !html && /\.(js|css)$/.test(file) && Boolean(ask.version) && ask.version === version(file);
+  const versioned = (!html && /\.(js|css)$/.test(file) && Boolean(ask.version) && ask.version === version(file)) || HASHED.test(file);
   const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': versioned ? FOREVER : 'no-cache' };
   const raw = html ? Buffer.from(withVersions(readFileSync(file, 'utf8'), root)) : readFileSync(file);
   if (!compressible(type)) {

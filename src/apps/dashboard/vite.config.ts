@@ -2,9 +2,13 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// The dashboard (#65): public/ as is (index.html, app.css, theme.js, the
-// fonts), and src/ (the shell and its pages, in React since #235) built
-// into one dashboard.js, which index.html loads. All of it into
+// The dashboard (#65): index.html, which Vite fills in with the JS it
+// builds, public/ as is (app.css, theme.js, the fonts), and src/ (the shell
+// and its pages, in React since #235). The JS goes into assets/, each file
+// named by its content's hash: dashboard-<hash>.js, what opens the
+// dashboard, and the pages it loads when they're first shown
+// (shell/lazy.ts, #504). Everything the first one needs goes in it ($initial),
+// so opening it waits for no other file. All of it into
 // dist/public/dashboard, which the server serves (apps/api/http/static.ts).
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
@@ -14,9 +18,15 @@ export default defineConfig({
   build: {
     outDir: fileURLToPath(new URL('../../../dist/public/dashboard', import.meta.url)),
     emptyOutDir: true,
+    // What opens the dashboard is bigger than Vite's 500 KB; its budget is
+    // 250 KB gzip (docs/PERFORMANCE.md, pnpm perf --bundle).
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
-      input: fileURLToPath(new URL('./src/main.tsx', import.meta.url)),
-      output: { entryFileNames: 'dashboard.js', codeSplitting: false },
+      output: {
+        entryFileNames: 'assets/dashboard-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        codeSplitting: { groups: [{ name: 'dashboard', tags: ['$initial'] }] },
+      },
     },
   },
 });

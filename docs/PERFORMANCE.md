@@ -32,7 +32,7 @@ En el navegador, con `--cpu 4`. En el servidor, sobre el uso real.
 | Las lecturas del tablero (`GET`), p90 | ≤ 250 ms | ver abajo | ❌ en Archivos y despliegues |
 | Las lecturas del tablero (`GET`), p99 | ≤ 1 s | ver abajo | ❌ en varias |
 | Un tick por repo sin agentes, p50 de los últimos 6 | ≤ 15 s y ≤ 20 llamadas a GitHub | 7,0 s y 13; 10,7 s y 18 | ✅, con aviso |
-| El JS del tablero, comprimido | ≤ 250 KB gzip | 232 KB | ✅ al límite |
+| El JS del tablero al abrir, comprimido | ≤ 250 KB gzip | 159 KB (era 232 KB) | ✅ |
 
 ## La línea base de hoy
 
@@ -162,7 +162,17 @@ Ahora el servidor comprime lo que vale la pena, con brotli o gzip según lo que 
 
 Comprimir 1,5 MB de JSON lleva unos 20 ms. El JS se comprime una vez por versión: después sale en 1 ms. Con caché del navegador, abrir el tablero ya no baja el JS ni el CSS.
 
+### El JS del tablero, después
+
+Era un solo archivo con todo. Ahora el que abre el tablero (`assets/dashboard-<hash>.js`) trae el marco, Hoy y la página de un ítem. Despliegues, Exploraciones, Reuniones, Métricas, Pedidos, Ajustes y, en un ítem, Archivos y las fichas se cargan aparte, cada una cuando se abre. Para que abrirlas no espere, el navegador las pide en segundo plano cuando el tablero ya mostró el primer snapshot. Cada archivo lleva el hash de su contenido en el nombre y queda en la caché del navegador.
+
+| `pnpm perf --bundle` | Antes | Ahora |
+|---|---|---|
+| El JS al abrir | 785 KB (232 KB gzip) | 510 KB (159 KB gzip) |
+| El resto, cada página cuando se abre | — | 284 KB (90 KB gzip) |
+
+Con `--cpu 4`, abrir el tablero pasa de 524 a 517 ms, y la mayor tarea de 145 a 128 ms. En red local el archivo llega enseguida igual. La diferencia va a ser mayor lejos del servidor, y en lo que el navegador compila antes de mostrar algo.
+
 ## Lo que sigue
 
-- **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
 - **Los presupuestos en el CI:** que `pnpm perf` corra en el CI sobre datos fijos.

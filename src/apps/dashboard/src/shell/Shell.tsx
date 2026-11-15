@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { onAnnounce } from '../lib/motion.js';
 import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
+import { preloadPages } from './lazy.js';
 import { Context } from './Context.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
@@ -142,6 +143,12 @@ export function Shell() {
     staleTime: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS,
     enabled: live && xplRows().length > 0,
   });
+  // The pages that don't come with it (#504), once it shows what it read:
+  // before, they'd compete with the snapshot.
+  const shown = Boolean(S.snap);
+  useEffect(() => {
+    if (shown) preloadPages();
+  }, [shown]);
   useEffect(() => {
     void boot();
     document.addEventListener('error', onError, true);

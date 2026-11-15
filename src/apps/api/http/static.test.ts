@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { brotliDecompressSync } from 'node:zlib';
-import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serveStatic, withVersions, type StaticAsk } from './static.js';
@@ -22,6 +22,21 @@ describe('withVersions', () => {
     const second = withVersions(html, root);
     expect(second.match(/portal\.js\?v=(\w+)/)?.[1]).not.toBe(first.match(/portal\.js\?v=(\w+)/)?.[1]);
     expect(second.match(/portal\.css\?v=(\w+)/)?.[1]).toBe(first.match(/portal\.css\?v=(\w+)/)?.[1]);
+  });
+});
+
+// #504: Vite names the dashboard's JS and its pages by their hash, and they import each other by that URL.
+describe('withVersions with what Vite names by its hash', () => {
+  it('leaves it as it is', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ronin-static-'));
+    mkdirSync(join(root, 'assets'));
+    writeFileSync(join(root, 'assets', 'dashboard-BAtzTKGU.js'), 'export{}');
+    writeFileSync(join(root, 'app.css'), 'body{}');
+
+    const html = withVersions('<link href="/app.css"><script type="module" src="/assets/dashboard-BAtzTKGU.js"></script>', root);
+
+    expect(html).toContain('src="/assets/dashboard-BAtzTKGU.js"');
+    expect(html).toMatch(/href="\/app\.css\?v=\w{10}"/);
   });
 });
 
@@ -70,6 +85,9 @@ describe('serveStatic', () => {
     ]);
 
     expect(current.headers['Cache-Control']).toBe('public, max-age=31536000, immutable');
+    mkdirSync(join(root, 'assets'), { recursive: true });
+    writeFileSync(join(root, 'assets', 'Files-DElyMCzS.js'), 'export{}');
+    expect((await serve('/assets/Files-DElyMCzS.js')).headers['Cache-Control']).toBe('public, max-age=31536000, immutable');
     expect([old, bare, html].map((r) => r.headers['Cache-Control'])).toEqual(['no-cache', 'no-cache', 'no-cache']);
   });
 

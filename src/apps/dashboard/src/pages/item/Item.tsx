@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
@@ -8,10 +8,10 @@ import { ExplorationRuns } from '../explorations/Runs.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
 import { decideKey, useDecide, type DecideKind } from './Decide.js';
 import { DocPage } from './Doc.js';
-import { Files, type FilesKeys } from './files/Files.js';
+import type { FilesKeys } from './files/Files.js';
 import { useFiles, type FilesRead } from './files/model.js';
 import { FichaDialog } from './FichaDialog.js';
-import { Fichas, type FichaKeys } from './Fichas.js';
+import type { FichaKeys } from './Fichas.js';
 import { useExploration, type FichaAsked } from './fichas.js';
 import { Head } from './Head.js';
 import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
@@ -20,6 +20,11 @@ import { Questions } from './Questions.js';
 import { useReview, type Review } from './Review.js';
 import { Activity, History, RunsLink, Transcript } from './Runs.js';
 import { Preview } from './Preview.js';
+import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
+
+// Archivos and the fichas, each when it's first shown (#504).
+const Files = lazyNamed(() => import('./files/Files.js'), 'Files');
+const Fichas = lazyNamed(() => import('./Fichas.js'), 'Fichas');
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
 // and its tabs (the issue, the PR, Archivos; an exploration PR's Fichas,
@@ -126,8 +131,23 @@ function Tab({
     );
   const cur = v.doc!;
   let body;
-  if (cur === 'files') body = <Files key={cur} v={v} q={files} review={review} keys={keys} />;
-  else if (cur === 'fichas') body = <Fichas key={cur} v={v} ask={ask} keys={fichaKeys} />;
+  const loading = (
+    <div className="doc" id="doc">
+      <Skeleton kind="list" />
+    </div>
+  );
+  if (cur === 'files')
+    body = (
+      <Suspense key={cur} fallback={loading}>
+        <Files v={v} q={files} review={review} keys={keys} />
+      </Suspense>
+    );
+  else if (cur === 'fichas')
+    body = (
+      <Suspense key={cur} fallback={loading}>
+        <Fichas v={v} ask={ask} keys={fichaKeys} />
+      </Suspense>
+    );
   else if (cur === 'preview')
     body = (
       <div className="doc" id="doc" key={cur}>

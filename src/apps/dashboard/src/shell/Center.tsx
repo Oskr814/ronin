@@ -1,17 +1,7 @@
-import { Component, memo, type ComponentType, type ReactNode } from 'react';
-import { Deploys } from '../pages/deploys/Deploys.js';
-import { Exploration } from '../pages/explorations/Exploration.js';
-import { Explorations } from '../pages/explorations/Explorations.js';
+import { Component, memo, Suspense, type ComponentType, type ReactNode } from 'react';
 import { Item } from '../pages/item/Item.js';
-import { Meeting } from '../pages/meetings/Meeting.js';
-import { Meetings } from '../pages/meetings/Meetings.js';
-import { Subscription } from '../pages/metrics/Subscription.js';
-import { RequestMetrics } from '../pages/metrics/Requests.js';
-import { Work } from '../pages/metrics/Work.js';
-import { Request } from '../pages/requests/Request.js';
-import { Requests } from '../pages/requests/Requests.js';
-import { Settings } from '../pages/settings/Settings.js';
 import { Today } from '../pages/today/Today.js';
+import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
 import { ItemCtx } from './Context.js';
 import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, S, select, viewOf } from './state.js';
@@ -20,6 +10,20 @@ import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, S, 
 // (on Hoy and an item's page; an item opens over the tab shown unless it's
 // pinned, with its button or a double click) and the bar that goes back to the list on a
 // phone.
+
+// Hoy and an item's page come with the dashboard; the rest, each when it's
+// first shown (lazy.ts, #504).
+const Deploys = lazyNamed(() => import('../pages/deploys/Deploys.js'), 'Deploys');
+const Exploration = lazyNamed(() => import('../pages/explorations/Exploration.js'), 'Exploration');
+const Explorations = lazyNamed(() => import('../pages/explorations/Explorations.js'), 'Explorations');
+const Meeting = lazyNamed(() => import('../pages/meetings/Meeting.js'), 'Meeting');
+const Meetings = lazyNamed(() => import('../pages/meetings/Meetings.js'), 'Meetings');
+const Subscription = lazyNamed(() => import('../pages/metrics/Subscription.js'), 'Subscription');
+const RequestMetrics = lazyNamed(() => import('../pages/metrics/Requests.js'), 'RequestMetrics');
+const Work = lazyNamed(() => import('../pages/metrics/Work.js'), 'Work');
+const Request = lazyNamed(() => import('../pages/requests/Request.js'), 'Request');
+const Requests = lazyNamed(() => import('../pages/requests/Requests.js'), 'Requests');
+const Settings = lazyNamed(() => import('../pages/settings/Settings.js'), 'Settings');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const PAGES: Record<string, ComponentType<any>> = {
@@ -173,7 +177,9 @@ const PageView = memo(
     const Page = PAGES[page];
     return (
       <PageBoundary>
-        <Page {...props} />
+        <Suspense fallback={null}>
+          <Page {...props} />
+        </Suspense>
       </PageBoundary>
     );
   },
