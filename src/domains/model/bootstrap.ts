@@ -23,6 +23,8 @@ export { WORKSPACE_SLUG };
 export interface ClaudeAccount {
   name: string;
   claudeConfigDir: string;
+  // The repos of repos.json that use it: a new project's workspace gets it.
+  repos?: string[];
 }
 
 export interface BootstrapInput {
@@ -45,6 +47,9 @@ export interface Bootstrapped {
   linearByEnv: Map<string, string>;
   agentByAccount: Map<string, string>;
   projectByRepo: Map<string, string>;
+  // The workspace each repo's project is in (#501, workspaces): `default`,
+  // unless someone moved it.
+  workspaceByRepo: Map<string, string>;
   userByLogin: Map<string, string>;
 }
 
@@ -191,11 +196,10 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
 
   // Its issues aren't the import's to set (#501): someone chooses them, in
   // Ajustes → Integraciones (model/connections.ts). Its code is GitHub.
-  const wantWorkspace = {
-    name: 'ronin',
-    code_connection_id: githubId,
-    default_agent_connection_id: agentByAccount.get('default') ?? null,
-  };
+  // Its name is set once: someone may rename it (#501, workspaces). Its
+  // default agent too, which someone may change.
+  const defaultAgent = agentByAccount.get('default') ?? null;
+  const wantWorkspace = { code_connection_id: githubId };
 
   const workspace = await rec.trx.selectFrom('workspaces').selectAll().where('slug', '=', WORKSPACE_SLUG).executeTakeFirst();
   let workspaceId: string;
@@ -204,7 +208,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     workspaceId = (
       await rec.trx
         .insertInto('workspaces')
-        .values({ slug: WORKSPACE_SLUG, ...wantWorkspace, issues_scope: '{}' })
+        .values({ slug: WORKSPACE_SLUG, name: 'ronin', ...wantWorkspace, default_agent_connection_id: defaultAgent, issues_scope: '{}' })
         .returning('id')
         .executeTakeFirstOrThrow()
     ).id;
@@ -222,31 +226,33 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     } else rec.count('workspaces', 'unchanged');
   }
 
-  for (const connectionId of agentByAccount.values()) {
+  // Its agents: every account, when the workspace is new; after, the
+  // account of each new repo, into the workspace the repo goes to (the
+  // default). One taken out of a workspace isn't put back by the import.
+  const addAgent = async (targetId: string, connectionId: string) => {
     const added = await rec.trx
       .insertInto('workspace_agents')
-      .values({ workspace_id: workspaceId, connection_id: connectionId })
+      .values({ workspace_id: targetId, connection_id: connectionId })
       .onConflict((oc) => oc.columns(['workspace_id', 'connection_id']).doNothing())
       .returning('connection_id')
       .executeTakeFirst();
 
     if (added) {
       rec.count('workspace_agents', 'created');
-      await rec.event('workspace', workspaceId, 'workspace.agent_added', { connectionId });
+      await rec.event('workspace', targetId, 'workspace.agent_added', { connectionId });
     } else rec.count('workspace_agents', 'unchanged');
-  }
+  };
+  if (!workspace) for (const connectionId of agentByAccount.values()) await addAgent(workspaceId, connectionId);
 
   const projectByRepo = new Map<string, string>();
+  const workspaceByRepo = new Map<string, string>();
   for (const entry of input.repos) {
     // The entry as it is: repos.json names env vars, never their values.
     const config = entry as unknown as Record<string, unknown>;
 
-    const row = await rec.trx
-      .selectFrom('projects')
-      .select(['id', 'config'])
-      .where('workspace_id', '=', workspaceId)
-      .where('repo', '=', entry.productRepo)
-      .executeTakeFirst();
+    // In whichever workspace it is (#501, workspaces): a new one, in the default.
+    const row = await rec.trx.selectFrom('projects').select(['id', 'config', 'workspace_id']).where('repo', '=', entry.productRepo).executeTakeFirst();
+    workspaceByRepo.set(entry.productRepo, row?.workspace_id ?? workspaceId);
 
     if (!row) {
       const { id } = await rec.trx
@@ -258,6 +264,11 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
       rec.count('projects', 'created');
       await rec.event('project', id, 'project.imported', { repo: entry.productRepo });
       projectByRepo.set(entry.productRepo, id);
+      if (workspace) {
+        const account = input.accounts.find((a) => a.repos?.includes(entry.productRepo));
+        const agent = account ? agentByAccount.get(account.name) : undefined;
+        if (agent) await addAgent(workspaceId, agent);
+      }
     } else {
       projectByRepo.set(entry.productRepo, row.id);
 
@@ -302,7 +313,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     } else rec.count('workspace_members', 'unchanged');
   }
 
-  return { workspaceId, githubId, linearByEnv, agentByAccount, projectByRepo, userByLogin };
+  return { workspaceId, githubId, linearByEnv, agentByAccount, projectByRepo, workspaceByRepo, userByLogin };
 }
 
 // What of a portal request's document goes to the model: everything but a

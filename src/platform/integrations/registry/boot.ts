@@ -3,12 +3,11 @@ import { log } from '@platform/logger.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
 import {
   codeCredential,
-  connectionRow,
+  githubConnection,
   migrateCredentials,
   openCredential,
   PERSONAL_TOKEN_SOURCE,
   setConnectionCredential,
-  workspaceOf,
   type Querier,
 } from './credentials.js';
 
@@ -80,11 +79,12 @@ export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
   return () => clearInterval(timer);
 }
 
+// Into the installation's GitHub connection, which every workspace shares
+// for its code: not only the default workspace's.
 async function resealPersonalToken(db: Querier, key: string): Promise<void> {
   const fresh = process.env.RONIN_GITHUB_TOKEN;
-  const workspace = await workspaceOf(db);
-  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
-  if (!fresh || !code || code.integration !== 'github') return;
+  const code = await githubConnection(db);
+  if (!fresh || !code) return;
   if (openCredential(code.credential_sealed, key) === fresh) return;
   await setConnectionCredential(db, code.id, fresh, key, PERSONAL_TOKEN_SOURCE);
 }

@@ -9,9 +9,11 @@ export interface Situation {
   workspace: boolean;
   missing: Missing[];
   personal: boolean;
+  // Its slug, when it isn't the default (#501, workspaces): the commands say it.
+  slug?: string;
 }
 
-export function nextSteps({ workspace, missing, personal }: Situation): string[] {
+export function nextSteps({ workspace, missing, personal, slug }: Situation): string[] {
   if (!workspace)
     return [
       'ronin está importando tus repos por primera vez: el workspace sale de ahí. Cuando termine, ' +
@@ -19,13 +21,14 @@ export function nextSteps({ workspace, missing, personal }: Situation): string[]
     ];
 
   const cli = personal ? 'scripts/local.sh connections' : 'node dist/apps/cli/connections.js';
+  const flag = slug && slug !== 'default' ? ` --workspace ${slug}` : '';
   const step: Record<Missing, string> = {
     key:
       'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, volvé a correrlo.' : ': la genera scripts/docker.sh init.'),
     code: personal
       ? 'Tu token de gh no quedó en la conexión de código: mirá `scripts/local.sh logs`, y volvé a correr scripts/local.sh.'
       : `Conectá GitHub: en el tablero, Ajustes → Integraciones → GitHub, o \`… | ${cli} set-github-token\`.`,
-    issues: `Elegí la integración de issues: en el tablero, Ajustes → Integraciones → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues\`.`,
+    issues: `Elegí la integración de issues: en el tablero, Ajustes → Integraciones → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
     agent: personal
       ? 'Conectá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en Ajustes → Integraciones → Claude (la cuenta default).'
       : 'Conectá un agente: el token de una cuenta de Claude en Ajustes → Integraciones → Claude.',
