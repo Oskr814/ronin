@@ -14,7 +14,20 @@ import { diffRows, DiffTable, FileThread, type Composing, type FilesCtx } from '
 import { filesKey, rereadFiles, takeJump, type FilesRead } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
-import { lineKey, litLines, making, partId, questionComment, stopsOf, uncoveredLines, useAskPresentation, usePartActions, usePresentation, type Presentation, type Stop } from './presentation.js';
+import {
+  lineKey,
+  litLines,
+  making,
+  partId,
+  questionComment,
+  stopsOf,
+  uncoveredLines,
+  useAskPresentation,
+  usePartActions,
+  usePresentation,
+  type Presentation,
+  type Stop,
+} from './presentation.js';
 import { PresentButton, StopTalk, TourBanner, TourRail, type PartQa, type TourMode } from './Present.js';
 
 // Comments on their way (#368), numbered for their stand-in ids.
@@ -40,17 +53,34 @@ export interface FilesKeys {
 
 // Balloons or the Panel's column, in this browser.
 let tourMode: TourMode = 'bubble';
-try { tourMode = localStorage.getItem('ronin-tour-mode') === 'panel' ? 'panel' : 'bubble'; } catch { /* sin storage */ }
+try {
+  tourMode = localStorage.getItem('ronin-tour-mode') === 'panel' ? 'panel' : 'bubble';
+} catch {
+  /* sin storage */
+}
 
 // Unified or side by side, in this browser; a phone shows unified.
 let mode: 'unified' | 'split' = 'unified';
-try { mode = localStorage.getItem('ronin-diff-mode') === 'split' ? 'split' : 'unified'; } catch { /* sin storage */ }
+try {
+  mode = localStorage.getItem('ronin-diff-mode') === 'split' ? 'split' : 'unified';
+} catch {
+  /* sin storage */
+}
 
 // The files read whole for "show more lines", by item and path, at the head they were read at.
-export interface Content { sha?: string; lines?: string[]; loading?: boolean; error?: string | null }
+export interface Content {
+  sha?: string;
+  lines?: string[];
+  loading?: boolean;
+  error?: string | null;
+}
 const contents = new Map<string, Content>();
 
-const TALK = <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M1 1.5h9v6H4.5L2 9.8V7.5H1z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" /></svg>;
+const TALK = (
+  <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
+    <path d="M1 1.5h9v6H4.5L2 9.8V7.5H1z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+);
 
 export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null> }) {
   const shell = useShell();
@@ -95,9 +125,10 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const stop = presenting ? stops[at] : null;
   const tourPath = stop && stop.file >= 0 ? pres!.files[stop.file].path : null;
   const stale = Boolean(prow && data && prow.headSha !== data.headSha);
-  const isFolded = (file: PrFile) => (presenting
-    ? file.path !== tourPath && !tourOpen[file.path]
-    : fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES));
+  const isFolded = (file: PrFile) =>
+    presenting
+      ? file.path !== tourPath && !tourOpen[file.path]
+      : (fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES));
   const go = (path: string, comment?: string) => {
     setCur(path);
     setTree(false);
@@ -140,14 +171,14 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     const card = tourPath ? document.getElementById(fileAnchor(tourPath)) : null;
     const part = stop.part >= 0 ? pres!.files[stop.file].parts[stop.part] : null;
     const row = (n: number) => card?.querySelector<HTMLElement>(`tr[data-k="${lineKey(Boolean(part?.old), n)}"]`) ?? null;
-    const anchor = part ? row(part.from) : card?.querySelector<HTMLElement>(':scope > header') ?? null;
+    const anchor = part ? row(part.from) : (card?.querySelector<HTMLElement>(':scope > header') ?? null);
     const b = balloonRef.current;
     const top = cards.getBoundingClientRect().top;
     if (b) {
       const below = cards.clientWidth < 860;
       b.classList.toggle('below', below);
       b.classList.toggle('free', !anchor);
-      const end = part && below ? row(part.to) ?? anchor : anchor;
+      const end = part && below ? (row(part.to) ?? anchor) : anchor;
       b.style.top = `${anchor ? Math.max(8, (below ? end!.getBoundingClientRect().bottom + 22 : anchor.getBoundingClientRect().top - 14) - top) : 8}px`;
     }
     if (tourAt.current === at) return;
@@ -155,12 +186,17 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     const target = anchor ?? cards;
     const scroller = document.getElementById('fdiffs');
     const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    if (scroller && scroller.scrollHeight > scroller.clientHeight) scroller.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientHeight * 0.22), behavior: smooth });
+    if (scroller && scroller.scrollHeight > scroller.clientHeight)
+      scroller.scrollTo({
+        top: Math.max(0, target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientHeight * 0.22),
+        behavior: smooth,
+      });
     else target.scrollIntoView({ block: 'center', behavior: smooth });
   });
   // Its questions opened: the whole balloon in view.
   useEffect(() => {
-    if (qAt !== null && qAt === tour.at) balloonRef.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (qAt !== null && qAt === tour.at)
+      balloonRef.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [qAt]);
   useEffect(() => {
     if (!presenting) return;
@@ -179,7 +215,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     wasMaking.current = now;
   });
 
-  const action = (body: Record<string, unknown>) => ok(client.api.items[':id'].files.actions.$post({ param: itemParam(key), json: body })) as Promise<{ url?: string }>;
+  const action = (body: Record<string, unknown>) =>
+    ok(client.api.items[':id'].files.actions.$post({ param: itemParam(key), json: body })) as Promise<{ url?: string }>;
   const failed = (e: unknown) => {
     if (e instanceof ApiError && e.status === 401) {
       shell.unauthorized(e.message);
@@ -210,12 +247,19 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       throw e;
     }
   };
-  const withThreads = (read: FilesRead, threads: (all: FilesRead['data']['threads']) => FilesRead['data']['threads']): FilesRead => ({ ...read, data: { ...read.data, threads: threads(read.data.threads) } });
+  const withThreads = (read: FilesRead, threads: (all: FilesRead['data']['threads']) => FilesRead['data']['threads']): FilesRead => ({
+    ...read,
+    data: { ...read.data, threads: threads(read.data.threads) },
+  });
 
   // "Viewed" shows at once and is undone if GitHub says no.
   const setViewed = async (path: string, on: boolean) => {
     if (!read) return;
-    const mark = (yes: boolean) => qc.setQueryData<FilesRead>(filesKey(key), (old) => old && { ...old, viewed: yes ? [...old.viewed.filter((p) => p !== path), path] : old.viewed.filter((p) => p !== path) });
+    const mark = (yes: boolean) =>
+      qc.setQueryData<FilesRead>(
+        filesKey(key),
+        (old) => old && { ...old, viewed: yes ? [...old.viewed.filter((p) => p !== path), path] : old.viewed.filter((p) => p !== path) },
+      );
     mark(on);
     const { [path]: _, ...rest } = fold;
     setFold(rest);
@@ -237,7 +281,12 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     setComp({ ...c, sending: 'ronin', error: null });
     const spot = c.subject === 'line' ? { side: c.side, line: c.line, ...(c.startLine ? { startLine: c.startLine } : {}) } : {};
     try {
-      const sent = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(key), json: { decision: 'adjust-line', text: c.text.trim(), path: c.path, subject: c.subject, ...spot } }))) as { url?: string; command?: ItemCommand };
+      const sent = (await ok(
+        client.api.items[':id'].decision.$post({
+          param: itemParam(key),
+          json: { decision: 'adjust-line', text: c.text.trim(), path: c.path, subject: c.subject, ...spot },
+        }),
+      )) as { url?: string; command?: ItemCommand };
       setComp(null);
       if (sent.command) showCommand(key, sent.command);
       shell.toast(sent.command ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.' : 'Listo: se lo pediste a ronin en el PR.', sent.url);
@@ -264,7 +313,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       ? { action: 'pending-edit', commentId: c.edit, text: c.text }
       : c.reply
         ? { action: 'reply', commentId: c.commentId, text: c.text, ...rev }
-        : { action: 'comment', path: c.path, commitId: data.headSha, subject: c.subject, text: c.text, ...rev, ...(c.subject === 'line' ? { side: c.side, line: c.line, ...(c.startLine ? { startLine: c.startLine } : {}) } : {}) };
+        : {
+            action: 'comment',
+            path: c.path,
+            commitId: data.headSha,
+            subject: c.subject,
+            text: c.text,
+            ...rev,
+            ...(c.subject === 'line' ? { side: c.side, line: c.line, ...(c.startLine ? { startLine: c.startLine } : {}) } : {}),
+          };
     const started = m === 'review' && !read?.review;
     const shown = clickTimer('archivos');
     // Out at once (#368): in its thread, or as a thread of its own on its
@@ -274,11 +331,30 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       setComp(null);
       const n = ++sendingCount;
       const comment = { id: -n, author: session.me, body: c.text, createdAt: new Date().toISOString(), url: '' };
-      const add = (all: FilesRead['data']['threads']) => (c.reply
-        ? all.map((t) => (t.id === c.reply ? { ...t, comments: [...t.comments, comment] } : t))
-        : [...all, { id: `${SENDING}${n}`, path: c.path ?? '', subject: c.subject ?? 'file', side: c.side ?? 'RIGHT', line: c.line ?? null, startLine: c.startLine ?? null, originalLine: c.line ?? null, isResolved: false, isOutdated: false, url: `${SENDING}${n}`, comments: [comment] }]);
+      const add = (all: FilesRead['data']['threads']) =>
+        c.reply
+          ? all.map((t) => (t.id === c.reply ? { ...t, comments: [...t.comments, comment] } : t))
+          : [
+              ...all,
+              {
+                id: `${SENDING}${n}`,
+                path: c.path ?? '',
+                subject: c.subject ?? 'file',
+                side: c.side ?? 'RIGHT',
+                line: c.line ?? null,
+                startLine: c.startLine ?? null,
+                originalLine: c.line ?? null,
+                isResolved: false,
+                isOutdated: false,
+                url: `${SENDING}${n}`,
+                comments: [comment],
+              },
+            ];
       try {
-        const posted = await optimistic((r) => withThreads(r, add), () => action(body));
+        const posted = await optimistic(
+          (r) => withThreads(r, add),
+          () => action(body),
+        );
         shell.toast(c.reply ? 'Respondiste en el hilo.' : 'Comentaste en el PR.', posted?.url);
         shown(rereadFiles(qc, shell, key));
       } catch (e) {
@@ -292,7 +368,13 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     try {
       await action(body);
       setComp(null);
-      shell.toast(m === 'edit' ? 'Guardado en tu revisión.' : started ? `Empezaste una revisión: nadie la ve hasta que la mandes${v.decidable ? ' con Ajustar' : ''}.` : 'Sumado a tu revisión.');
+      shell.toast(
+        m === 'edit'
+          ? 'Guardado en tu revisión.'
+          : started
+            ? `Empezaste una revisión: nadie la ve hasta que la mandes${v.decidable ? ' con Ajustar' : ''}.`
+            : 'Sumado a tu revisión.',
+      );
       shown(rereadFiles(qc, shell, key));
     } catch (e) {
       if (failed(e)) return;
@@ -301,29 +383,41 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
 
   // Resolved or reopened at once (#368), undone if GitHub says no.
-  const resolve = (threadId: string, resolved: boolean) => withBusy(threadId, async () => {
-    const shown = clickTimer('archivos');
-    try {
-      await optimistic((r) => withThreads(r, (all) => all.map((t) => (t.id === threadId ? { ...t, isResolved: resolved } : t))), () => action({ action: 'resolve', threadId, resolved }));
-      shell.toast(resolved ? 'Conversación resuelta.' : 'Conversación reabierta.');
-      shown(rereadFiles(qc, shell, key));
-    } catch (e) {
-      if (!failed(e)) shell.toast(`No se pudo: ${(e as Error).message}`);
-    }
-  });
+  const resolve = (threadId: string, resolved: boolean) =>
+    withBusy(threadId, async () => {
+      const shown = clickTimer('archivos');
+      try {
+        await optimistic(
+          (r) => withThreads(r, (all) => all.map((t) => (t.id === threadId ? { ...t, isResolved: resolved } : t))),
+          () => action({ action: 'resolve', threadId, resolved }),
+        );
+        shell.toast(resolved ? 'Conversación resuelta.' : 'Conversación reabierta.');
+        shown(rereadFiles(qc, shell, key));
+      } catch (e) {
+        if (!failed(e)) shell.toast(`No se pudo: ${(e as Error).message}`);
+      }
+    });
   // Out of the review at once, back if GitHub says no.
-  const deletePending = (nodeId: string) => withBusy(nodeId, async () => {
-    const drop = (r: FilesRead): FilesRead => (r.review
-      ? { ...r, review: { ...r.review, threads: r.review.threads.map((t) => ({ ...t, comments: t.comments.filter((x) => x.nodeId !== nodeId) })).filter((t) => t.comments.length > 0) } }
-      : r);
-    try {
-      await optimistic(drop, () => action({ action: 'pending-delete', commentId: nodeId }));
-      shell.toast('Borrado de tu revisión.');
-      void rereadFiles(qc, shell, key);
-    } catch (e) {
-      if (!failed(e)) shell.toast(`No se pudo: ${(e as Error).message}`);
-    }
-  });
+  const deletePending = (nodeId: string) =>
+    withBusy(nodeId, async () => {
+      const drop = (r: FilesRead): FilesRead =>
+        r.review
+          ? {
+              ...r,
+              review: {
+                ...r.review,
+                threads: r.review.threads.map((t) => ({ ...t, comments: t.comments.filter((x) => x.nodeId !== nodeId) })).filter((t) => t.comments.length > 0),
+              },
+            }
+          : r;
+      try {
+        await optimistic(drop, () => action({ action: 'pending-delete', commentId: nodeId }));
+        shell.toast('Borrado de tu revisión.');
+        void rereadFiles(qc, shell, key);
+      } catch (e) {
+        if (!failed(e)) shell.toast(`No se pudo: ${(e as Error).message}`);
+      }
+    });
 
   // "Show more lines": the file at the PR's head is read the first time, then
   // each click opens MORE_LINES more.
@@ -338,7 +432,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     content.error = null;
     redraw();
     try {
-      const got = await ok(client.api.items[':id'].files.content.$get({ param: itemParam(key), query: { path } })) as { sha: string; text: string };
+      const got = (await ok(client.api.items[':id'].files.content.$get({ param: itemParam(key), query: { path } }))) as { sha: string; text: string };
       content.sha = got.sha;
       content.lines = got.text.split('\n');
       if (content.lines[content.lines.length - 1] === '') content.lines.pop();
@@ -377,13 +471,19 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
   const setTourMode = (m: TourMode) => {
     tourMode = m;
-    try { localStorage.setItem('ronin-tour-mode', m); } catch { /* sin storage */ }
+    try {
+      localStorage.setItem('ronin-tour-mode', m);
+    } catch {
+      /* sin storage */
+    }
     redraw();
   };
 
   const listed = data?.files ?? [];
   // Presenting, in the walk's order.
-  const files = presenting ? [...pres!.files.flatMap((f) => listed.filter((x) => x.path === f.path)), ...listed.filter((x) => !pres!.files.some((f) => f.path === x.path))] : listed;
+  const files = presenting
+    ? [...pres!.files.flatMap((f) => listed.filter((x) => x.path === f.path)), ...listed.filter((x) => !pres!.files.some((f) => f.path === x.path))]
+    : listed;
   const shown = cur ?? files[0]?.path;
   keys.current = {
     // j/k: the next file or the one before.
@@ -415,8 +515,18 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     stopPresenting: () => stopTour(),
   };
 
-  if (!data) return <div className="doc" id="doc"><div className="empty">{q.error ? `No se pudieron leer los archivos: ${q.error.message}` : 'Leyendo los archivos de GitHub…'}</div></div>;
-  if (!files.length) return <div className="doc" id="doc"><div className="empty">{data.error ? `GitHub no respondió: ${data.error}` : <b>Este PR no cambia ningún archivo</b>}</div></div>;
+  if (!data)
+    return (
+      <div className="doc" id="doc">
+        <div className="empty">{q.error ? `No se pudieron leer los archivos: ${q.error.message}` : 'Leyendo los archivos de GitHub…'}</div>
+      </div>
+    );
+  if (!files.length)
+    return (
+      <div className="doc" id="doc">
+        <div className="empty">{data.error ? `GitHub no respondió: ${data.error}` : <b>Este PR no cambia ningún archivo</b>}</div>
+      </div>
+    );
 
   const review0 = read?.review ?? null;
   const pending = pendingOf(review0);
@@ -429,31 +539,90 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     if (!byDir.has(dir)) byDir.set(dir, []);
     byDir.get(dir)!.push(f);
   }
-  const rows = [...byDir].map(([dir, list]) => <Fragment key={dir}>{dir && <div className="fdir" title={dir}><bdi>{dir}/</bdi></div>}{list.map((f) => {
-    const talk = open(f.path);
-    const seen = viewed.has(f.path);
-    const pd = pendingIn(f.path);
-    return <button key={f.path} className={`ffile${seen ? ' seen' : ''}`} aria-current={f.path === shown} onClick={() => go(f.path)}><span className={`fst ${f.status}`} title={f.status}>{FILE_STATUS[f.status] ?? '?'}</span><span className="nm">{f.path.split('/').pop()}</span>{pd > 0 && <span className="pd" title={`${pd} en tu revisión`}>✎{pd}</span>}{talk > 0 && <span className="talk" title={`${talk} sin resolver`}>{TALK}{talk}</span>}{seen ? <span className="ck" title="Visto">✓</span> : <span className="addel"><span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span></span>}</button>;
-  })}</Fragment>);
+  const rows = [...byDir].map(([dir, list]) => (
+    <Fragment key={dir}>
+      {dir && (
+        <div className="fdir" title={dir}>
+          <bdi>{dir}/</bdi>
+        </div>
+      )}
+      {list.map((f) => {
+        const talk = open(f.path);
+        const seen = viewed.has(f.path);
+        const pd = pendingIn(f.path);
+        return (
+          <button key={f.path} className={`ffile${seen ? ' seen' : ''}`} aria-current={f.path === shown} onClick={() => go(f.path)}>
+            <span className={`fst ${f.status}`} title={f.status}>
+              {FILE_STATUS[f.status] ?? '?'}
+            </span>
+            <span className="nm">{f.path.split('/').pop()}</span>
+            {pd > 0 && (
+              <span className="pd" title={`${pd} en tu revisión`}>
+                ✎{pd}
+              </span>
+            )}
+            {talk > 0 && (
+              <span className="talk" title={`${talk} sin resolver`}>
+                {TALK}
+                {talk}
+              </span>
+            )}
+            {seen ? (
+              <span className="ck" title="Visto">
+                ✓
+              </span>
+            ) : (
+              <span className="addel">
+                <span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span>
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </Fragment>
+  ));
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(v.item.repo) && data.pr ? `https://github.com/${v.item.repo}/pull/${data.pr}` : null;
   const setMode = (m: 'unified' | 'split') => {
     mode = m;
-    try { localStorage.setItem('ronin-diff-mode', m); } catch { /* sin storage */ }
+    try {
+      localStorage.setItem('ronin-diff-mode', m);
+    } catch {
+      /* sin storage */
+    }
     redraw();
   };
   const seenCount = files.filter((f) => viewed.has(f.path)).length;
   const reviewOpen = review.p?.at === 'files';
-  const rwrap = (button: React.ReactNode) => <div className="actions rwrap">{button}<div className="rpanel-slot">{reviewOpen && <ReviewPanel v={v} review={review} />}</div></div>;
+  const rwrap = (button: React.ReactNode) => (
+    <div className="actions rwrap">
+      {button}
+      <div className="rpanel-slot">{reviewOpen && <ReviewPanel v={v} review={review} />}</div>
+    </div>
+  );
   const openReview = (e: React.MouseEvent) => {
     e.stopPropagation();
     review.open('files');
   };
   const carry = v.decidable
-    ? pending.length > 0 && <span className="m dcarry">{oneOr(pending.length, 'Un comentario', `${pending.length} comentarios`)} para ronin: los lleva <b>Ajustar</b> <kbd>P</kbd></span>
-    : review0 ? rwrap(<button className="btn-s primary frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>Terminar revisión <span className="rn">{pending.length}</span> ▾</button>)
-      : v.reviewable && rwrap(<button className="btn-s frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>Revisar ▾</button>);
+    ? pending.length > 0 && (
+        <span className="m dcarry">
+          {oneOr(pending.length, 'Un comentario', `${pending.length} comentarios`)} para ronin: los lleva <b>Ajustar</b> <kbd>P</kbd>
+        </span>
+      )
+    : review0
+      ? rwrap(
+          <button className="btn-s primary frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
+            Terminar revisión <span className="rn">{pending.length}</span> ▾
+          </button>,
+        )
+      : v.reviewable &&
+        rwrap(
+          <button className="btn-s frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
+            Revisar ▾
+          </button>,
+        );
   const ctx: FilesCtx = {
     item: v.item,
     data,
@@ -468,10 +637,13 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     exp,
     setComp,
     openComposer,
-    focus: () => { focusBox.current = true; },
+    focus: () => {
+      focusBox.current = true;
+    },
     send,
     // On an open PR that isn't a draft (a spec's goes through its review), for whoever may ask ronin.
-    askRonin: canDo(v.item.repo, 'acciones') && v.detail?.data?.pr?.state === 'OPEN' && !v.detail.data.pr.isDraft && !isSpecPr(v.detail.data.pr) ? askRonin : null,
+    askRonin:
+      canDo(v.item.repo, 'acciones') && v.detail?.data?.pr?.state === 'OPEN' && !v.detail.data.pr.isDraft && !isSpecPr(v.detail.data.pr) ? askRonin : null,
     resolve,
     deletePending,
     showMore,
@@ -479,7 +651,11 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       const c = comp;
       const file = c && files.find((f) => f.path === c.path);
       if (!c || !file || c.line === undefined) return;
-      setComp({ ...c, text: `${c.text.trim() ? `${c.text.replace(/\s+$/, '')}\n\n` : ''}\`\`\`suggestion\n${linesForSuggestion(file, { line: c.line, startLine: c.startLine }).join('\n')}\n\`\`\`\n`, preview: false });
+      setComp({
+        ...c,
+        text: `${c.text.trim() ? `${c.text.replace(/\s+$/, '')}\n\n` : ''}\`\`\`suggestion\n${linesForSuggestion(file, { line: c.line, startLine: c.startLine }).join('\n')}\n\`\`\`\n`,
+        preview: false,
+      });
       focusBox.current = true;
     },
   };
@@ -495,38 +671,66 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   // A part's questions and "Me convence" (#479).
   const reviewed = new Set(pq.data?.reviewed ?? []);
   const curPart = stop && stop.part >= 0 ? { path: tourPath!, part: stop.part, lines: pres!.files[stop.file].parts[stop.part] } : null;
-  const qa: PartQa | undefined = curPart ? {
-    open: qAt === at,
-    toggle: () => setQAt(qAt === at ? null : at),
-    asked: (pq.data?.questions ?? []).filter((x) => x.path === curPart.path && x.part === curPart.part),
-    reviewed: reviewed.has(partId(curPart.path, curPart.part)),
-    setReviewed: (on) => void partActions.setReviewed(curPart.path, curPart.part, on).catch((e) => {
-      if (!failed(e)) shell.toast(`No se pudo marcar la parte: ${(e as Error).message}`);
-    }),
-    canAsk,
-    canComment: stale ? 'La presentación es de una versión anterior: sus líneas pueden no coincidir con el PR' : !canAsk ? 'Comentar necesita el permiso de acciones en el repo' : null,
-    async ask(question) {
-      try {
-        await partActions.ask(curPart.path, curPart.part, question);
-        return true;
-      } catch (e) {
-        if (!failed(e)) shell.toast(`No se pudo preguntar: ${(e as Error).message}`);
-        return false;
+  const qa: PartQa | undefined = curPart
+    ? {
+        open: qAt === at,
+        toggle: () => setQAt(qAt === at ? null : at),
+        asked: (pq.data?.questions ?? []).filter((x) => x.path === curPart.path && x.part === curPart.part),
+        reviewed: reviewed.has(partId(curPart.path, curPart.part)),
+        setReviewed: (on) =>
+          void partActions.setReviewed(curPart.path, curPart.part, on).catch((e) => {
+            if (!failed(e)) shell.toast(`No se pudo marcar la parte: ${(e as Error).message}`);
+          }),
+        canAsk,
+        canComment: stale
+          ? 'La presentación es de una versión anterior: sus líneas pueden no coincidir con el PR'
+          : !canAsk
+            ? 'Comentar necesita el permiso de acciones en el repo'
+            : null,
+        async ask(question) {
+          try {
+            await partActions.ask(curPart.path, curPart.part, question);
+            return true;
+          } catch (e) {
+            if (!failed(e)) shell.toast(`No se pudo preguntar: ${(e as Error).message}`);
+            return false;
+          }
+        },
+        // Into the person's review (started if needed), on the part's lines.
+        async comment(question, answer) {
+          const { from, to, old } = curPart.lines;
+          try {
+            await action({
+              action: 'comment',
+              path: curPart.path,
+              commitId: data.headSha,
+              subject: 'line',
+              side: old ? 'LEFT' : 'RIGHT',
+              line: to,
+              ...(from !== to ? { startLine: from } : {}),
+              text: questionComment(question, answer),
+              review: true,
+            });
+            shell.toast(review0 ? 'Sumado a tu revisión.' : `Empezaste una revisión: nadie la ve hasta que la mandes${v.decidable ? ' con Ajustar' : ''}.`);
+            void rereadFiles(qc, shell, key);
+          } catch (e) {
+            if (!failed(e)) shell.toast(`No se pudo comentar: ${(e as Error).message}`);
+          }
+        },
       }
-    },
-    // Into the person's review (started if needed), on the part's lines.
-    async comment(question, answer) {
-      const { from, to, old } = curPart.lines;
-      try {
-        await action({ action: 'comment', path: curPart.path, commitId: data.headSha, subject: 'line', side: old ? 'LEFT' : 'RIGHT', line: to, ...(from !== to ? { startLine: from } : {}), text: questionComment(question, answer), review: true });
-        shell.toast(review0 ? 'Sumado a tu revisión.' : `Empezaste una revisión: nadie la ve hasta que la mandes${v.decidable ? ' con Ajustar' : ''}.`);
-        void rereadFiles(qc, shell, key);
-      } catch (e) {
-        if (!failed(e)) shell.toast(`No se pudo comentar: ${(e as Error).message}`);
-      }
-    },
-  } : undefined;
-  const talk = presenting && <StopTalk p={pres!} stops={stops} at={at} repo={v.item.repo} balloon={tourMode === 'bubble'} prev={() => keys.current?.step(-1)} next={() => keys.current?.step(1)} qa={qa} />;
+    : undefined;
+  const talk = presenting && (
+    <StopTalk
+      p={pres!}
+      stops={stops}
+      at={at}
+      repo={v.item.repo}
+      balloon={tourMode === 'bubble'}
+      prev={() => keys.current?.step(-1)}
+      next={() => keys.current?.step(1)}
+      qa={qa}
+    />
+  );
   // The current part's lines lit and the rest of its file dimmed; what no part explains, marked.
   const tourOf = (f: PrFile) => {
     if (!presenting) return undefined;
@@ -536,49 +740,199 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
   return (
     <div className={`doc files${tree ? ' tree' : ''}${presenting ? ` presenting tour-${tourMode}` : ''}`} id="doc" data-key={`${key}:files`}>
-      {presenting ? <TourRail p={pres!} stops={stops} at={at} go={goStop} mode={tourMode} setMode={setTourMode} source={prow!.source} reviewed={reviewed} /> : <div className="ftree"><div className="ftop"><input type="search" id="fq" placeholder="Filtrar archivos" value={filter} aria-label="Filtrar archivos" onChange={(e) => setFilter(e.target.value)} /><button className="btn-s ftreex" onClick={() => setTree(!tree)}>Cerrar</button></div>
-        <div className="fseen"><span className="fprog-bar"><i style={{ width: `${(seenCount / files.length) * 100}%` }} /></span>{seenCount} de {files.length} vistos</div>
-        <div className="frows" id="ftrows">{rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}</div></div>}
+      {presenting ? (
+        <TourRail p={pres!} stops={stops} at={at} go={goStop} mode={tourMode} setMode={setTourMode} source={prow!.source} reviewed={reviewed} />
+      ) : (
+        <div className="ftree">
+          <div className="ftop">
+            <input
+              type="search"
+              id="fq"
+              placeholder="Filtrar archivos"
+              value={filter}
+              aria-label="Filtrar archivos"
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <button className="btn-s ftreex" onClick={() => setTree(!tree)}>
+              Cerrar
+            </button>
+          </div>
+          <div className="fseen">
+            <span className="fprog-bar">
+              <i style={{ width: `${(seenCount / files.length) * 100}%` }} />
+            </span>
+            {seenCount} de {files.length} vistos
+          </div>
+          <div className="frows" id="ftrows">
+            {rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}
+          </div>
+        </div>
+      )}
       <div className="fdiffs" id="fdiffs" onScroll={onScroll}>
-        <div className="ftool"><button className="btn-s ftreebtn" onClick={() => setTree(!tree)}>Archivos ▾</button><span className="seg"><button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>Unificado</button><button aria-pressed={mode === 'split'} onClick={() => setMode('split')}>Lado a lado</button></span>
-          <PresentButton row={prow} stale={stale} presenting={presenting} canAsk={canAsk} asking={asking} start={startTour} ask={() => void ask(prow?.status === 'ready')} stop={stopTour} />
-          <span>{files.length} {files.length === 1 ? 'archivo' : 'archivos'} · <span className="addel"><span className="a">+{add}</span> <span className="d">−{del}</span></span></span>{data.error && <span className="bad">GitHub no respondió: {data.error}</span>}
-          <span className="m hint-c">Clic en un número de línea para comentarla</span>{carry}{url && <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">En GitHub ↗</a>}</div>
+        <div className="ftool">
+          <button className="btn-s ftreebtn" onClick={() => setTree(!tree)}>
+            Archivos ▾
+          </button>
+          <span className="seg">
+            <button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>
+              Unificado
+            </button>
+            <button aria-pressed={mode === 'split'} onClick={() => setMode('split')}>
+              Lado a lado
+            </button>
+          </span>
+          <PresentButton
+            row={prow}
+            stale={stale}
+            presenting={presenting}
+            canAsk={canAsk}
+            asking={asking}
+            start={startTour}
+            ask={() => void ask(prow?.status === 'ready')}
+            stop={stopTour}
+          />
+          <span>
+            {files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
+            <span className="addel">
+              <span className="a">+{add}</span> <span className="d">−{del}</span>
+            </span>
+          </span>
+          {data.error && <span className="bad">GitHub no respondió: {data.error}</span>}
+          <span className="m hint-c">Clic en un número de línea para comentarla</span>
+          {carry}
+          {url && (
+            <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">
+              En GitHub ↗
+            </a>
+          )}
+        </div>
         {presenting && <TourBanner row={prow!} stale={stale} canAsk={canAsk} redo={() => void ask(true)} />}
-        <div className="fcards" ref={cardsRef}>{files.map((f) => <FileCard key={f.path} ctx={ctx} file={f} folded={isFolded(f)} seen={viewed.has(f.path)} explicit={fold[f.path] !== undefined} tour={tourOf(f)}
-          toggle={() => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) }))} setViewed={(on) => void setViewed(f.path, on)} />)}
-          {talk && tourMode === 'bubble' && <div className="balloon" ref={balloonRef} aria-live="polite">{talk}</div>}</div></div>
-      {talk && tourMode === 'panel' && <aside className="tour-narr" aria-live="polite">{talk}</aside>}
+        <div className="fcards" ref={cardsRef}>
+          {files.map((f) => (
+            <FileCard
+              key={f.path}
+              ctx={ctx}
+              file={f}
+              folded={isFolded(f)}
+              seen={viewed.has(f.path)}
+              explicit={fold[f.path] !== undefined}
+              tour={tourOf(f)}
+              toggle={() => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) }))}
+              setViewed={(on) => void setViewed(f.path, on)}
+            />
+          ))}
+          {talk && tourMode === 'bubble' && (
+            <div className="balloon" ref={balloonRef} aria-live="polite">
+              {talk}
+            </div>
+          )}
+        </div>
+      </div>
+      {talk && tourMode === 'panel' && (
+        <aside className="tour-narr" aria-live="polite">
+          {talk}
+        </aside>
+      )}
     </div>
   );
 }
 
 // Presenting (#479): whether it's the file of the stop, its lines lit, and what no part explains.
-export interface CardTour { here: boolean; lit: Set<string> | null; uncovered: Set<string> }
+export interface CardTour {
+  here: boolean;
+  lit: Set<string> | null;
+  uncovered: Set<string>;
+}
 
-function FileCard({ ctx, file, folded, seen, explicit, tour, toggle, setViewed }: { ctx: FilesCtx; file: PrFile; folded: boolean; seen: boolean; explicit: boolean; tour?: CardTour; toggle: () => void; setViewed: (on: boolean) => void }) {
+function FileCard({
+  ctx,
+  file,
+  folded,
+  seen,
+  explicit,
+  tour,
+  toggle,
+  setViewed,
+}: {
+  ctx: FilesCtx;
+  file: PrFile;
+  folded: boolean;
+  seen: boolean;
+  explicit: boolean;
+  tour?: CardTour;
+  toggle: () => void;
+  setViewed: (on: boolean) => void;
+}) {
   const parts = file.path.split('/');
   const name = parts.pop();
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
   const c = ctx.comp;
-  const header = <header><button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}><span className="chev">▸</span></button>
-    <span className="p" title={file.path}>{file.previousPath && <span>{file.previousPath} → </span>}<span>{parts.length ? `${parts.join('/')}/` : ''}</span><b>{name}</b></span>
-    {tour && tour.uncovered.size > 0 && <span className="tour-miss" title="Líneas de código cambiadas que ninguna parte explica">{tour.uncovered.size} sin explicar</span>}
-    <span className="addel"><span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span></span>
-    <button className="btn-s fcfile" title="Comentar el archivo entero" onClick={() => ctx.openComposer({ path: file.path, subject: 'file' })}>Comentar archivo</button>
-    <label className={`fviewed${seen ? ' on' : ''}`}><input type="checkbox" checked={seen} onChange={(e) => setViewed(e.target.checked)} /> Visto</label></header>;
+  const header = (
+    <header>
+      <button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}>
+        <span className="chev">▸</span>
+      </button>
+      <span className="p" title={file.path}>
+        {file.previousPath && <span>{file.previousPath} → </span>}
+        <span>{parts.length ? `${parts.join('/')}/` : ''}</span>
+        <b>{name}</b>
+      </span>
+      {tour && tour.uncovered.size > 0 && (
+        <span className="tour-miss" title="Líneas de código cambiadas que ninguna parte explica">
+          {tour.uncovered.size} sin explicar
+        </span>
+      )}
+      <span className="addel">
+        <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
+      </span>
+      <button className="btn-s fcfile" title="Comentar el archivo entero" onClick={() => ctx.openComposer({ path: file.path, subject: 'file' })}>
+        Comentar archivo
+      </button>
+      <label className={`fviewed${seen ? ' on' : ''}`}>
+        <input type="checkbox" checked={seen} onChange={(e) => setViewed(e.target.checked)} /> Visto
+      </label>
+    </header>
+  );
   const comp = c && c.path === file.path && c.subject === 'file' ? <Composer ctx={ctx} file={file} /> : null;
   if (folded) {
     const big = !seen && file.additions + file.deletions > BIG_DIFF_LINES && !explicit;
-    return <section className={`fcard folded${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>{header}{comp && <div className="ftop-threads">{comp}</div>}{big && <button className="fbig" onClick={toggle}>Diff grande ({file.additions + file.deletions} líneas): abrirlo</button>}</section>;
+    return (
+      <section className={`fcard folded${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>
+        {header}
+        {comp && <div className="ftop-threads">{comp}</div>}
+        {big && (
+          <button className="fbig" onClick={toggle}>
+            Diff grande ({file.additions + file.deletions} líneas): abrirlo
+          </button>
+        )}
+      </section>
+    );
   }
   const body = file.patch ? diffRows(ctx, file, own) : null;
   // On top: what's about the whole file, and what's on lines no longer in the diff.
   const top = own.filter((t) => !body?.placed.has(t));
   const above = top.length > 0 || comp;
-  return <section className={`fcard${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>{header}{above && <div className="ftop-threads">{top.map((t) => <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />)}{comp}</div>}{body
-    ? <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
-    : <p className="nodiff">GitHub no muestra el diff de este archivo{file.status === 'renamed' && !file.additions && !file.deletions ? ': solo se renombró' : ' (binario o demasiado grande)'}.</p>}</section>;
+  return (
+    <section className={`fcard${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path}>
+      {header}
+      {above && (
+        <div className="ftop-threads">
+          {top.map((t) => (
+            <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />
+          ))}
+          {comp}
+        </div>
+      )}
+      {body ? (
+        <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
+      ) : (
+        <p className="nodiff">
+          GitHub no muestra el diff de este archivo
+          {file.status === 'renamed' && !file.additions && !file.deletions ? ': solo se renombró' : ' (binario o demasiado grande)'}.
+        </p>
+      )}
+    </section>
+  );
 }
 
 // Writing a comment: on a line or a range, on the file, a reply, or editing a pending one.
@@ -586,29 +940,104 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
   const session = useSession();
   const markdown = useMarkdown();
   const c = ctx.comp!;
-  const where = c.reply || c.edit ? '' : c.subject === 'file' ? 'el archivo entero' : c.startLine ? `líneas ${c.startLine}–${c.line}${c.side === 'LEFT' ? ' (versión anterior)' : ''}` : `línea ${c.line}${c.side === 'LEFT' ? ' (versión anterior)' : ''}`;
+  const where =
+    c.reply || c.edit
+      ? ''
+      : c.subject === 'file'
+        ? 'el archivo entero'
+        : c.startLine
+          ? `líneas ${c.startLine}–${c.line}${c.side === 'LEFT' ? ' (versión anterior)' : ''}`
+          : `línea ${c.line}${c.side === 'LEFT' ? ' (versión anterior)' : ''}`;
   const canSuggest = !c.reply && !c.edit && c.subject === 'line' && c.side === 'RIGHT' && file;
-  const send = (m: 'now' | 'review' | 'edit', label: string, primary: boolean) => <button className={`btn-s${primary ? ' primary' : ''}`} disabled={Boolean(c.sending)} onClick={() => void ctx.send(m)}>{c.sending === m ? 'Enviando…' : label}</button>;
+  const send = (m: 'now' | 'review' | 'edit', label: string, primary: boolean) => (
+    <button className={`btn-s${primary ? ' primary' : ''}`} disabled={Boolean(c.sending)} onClick={() => void ctx.send(m)}>
+      {c.sending === m ? 'Enviando…' : label}
+    </button>
+  );
   // As in GitHub: once a review is started, what's written goes into it.
   // A new comment can also be a change asked of ronin right there (#491).
-  const ask = !c.reply && !c.edit && ctx.askRonin && <button className="btn-s" title="ronin lo cambia en estas líneas y responde en el Historial. No se comenta nada en GitHub." disabled={Boolean(c.sending)} onClick={() => void ctx.askRonin!()}>{c.sending === 'ronin' ? 'Pidiendo…' : 'Pedírselo a ronin'}</button>;
-  const buttons = c.edit
-    ? send('edit', 'Guardar', true)
-    : ctx.review
-      ? <>{ask}{send('review', 'Sumar a la revisión', true)}</>
-      : <>{ask}{send('now', c.reply ? 'Responder ya' : 'Comentar ya', false)}{send('review', 'Empezar una revisión', true)}</>;
+  const ask = !c.reply && !c.edit && ctx.askRonin && (
+    <button
+      className="btn-s"
+      title="ronin lo cambia en estas líneas y responde en el Historial. No se comenta nada en GitHub."
+      disabled={Boolean(c.sending)}
+      onClick={() => void ctx.askRonin!()}
+    >
+      {c.sending === 'ronin' ? 'Pidiendo…' : 'Pedírselo a ronin'}
+    </button>
+  );
+  const buttons = c.edit ? (
+    send('edit', 'Guardar', true)
+  ) : ctx.review ? (
+    <>
+      {ask}
+      {send('review', 'Sumar a la revisión', true)}
+    </>
+  ) : (
+    <>
+      {ask}
+      {send('now', c.reply ? 'Responder ya' : 'Comentar ya', false)}
+      {send('review', 'Empezar una revisión', true)}
+    </>
+  );
   return (
-    <div className="dcomp"><div className="dct"><button className="dtb" aria-selected={!c.preview} onClick={() => { ctx.setComp({ ...c, preview: false }); ctx.focus(); }}>Escribir</button><button className="dtb" aria-selected={Boolean(c.preview)} onClick={() => ctx.setComp({ ...c, preview: true })}>Vista previa</button>{canSuggest && <button className="dtool" title="Proponer el código que va en esas líneas" onClick={ctx.suggest}>± Sugerir cambio</button>}<span className="where">{where}</span></div>
-      {c.preview
-        ? <div className="dpv md" dangerouslySetInnerHTML={{ __html: c.text.trim() ? markdown.html(c.text, ctx.item.repo) : '<p class="m">Nada para mostrar.</p>' }} />
-        : <textarea id="fcbox" ref={ctx.box} rows={4} placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} (markdown). Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : 'empieza una revisión'}.`} value={c.text}
-          onChange={(e) => ctx.setComp({ ...c, text: e.target.value })} onKeyDown={(e) => {
+    <div className="dcomp">
+      <div className="dct">
+        <button
+          className="dtb"
+          aria-selected={!c.preview}
+          onClick={() => {
+            ctx.setComp({ ...c, preview: false });
+            ctx.focus();
+          }}
+        >
+          Escribir
+        </button>
+        <button className="dtb" aria-selected={Boolean(c.preview)} onClick={() => ctx.setComp({ ...c, preview: true })}>
+          Vista previa
+        </button>
+        {canSuggest && (
+          <button className="dtool" title="Proponer el código que va en esas líneas" onClick={ctx.suggest}>
+            ± Sugerir cambio
+          </button>
+        )}
+        <span className="where">{where}</span>
+      </div>
+      {c.preview ? (
+        <div
+          className="dpv md"
+          dangerouslySetInnerHTML={{ __html: c.text.trim() ? markdown.html(c.text, ctx.item.repo) : '<p class="m">Nada para mostrar.</p>' }}
+        />
+      ) : (
+        <textarea
+          id="fcbox"
+          ref={ctx.box}
+          rows={4}
+          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} (markdown). Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : 'empieza una revisión'}.`}
+          value={c.text}
+          onChange={(e) => ctx.setComp({ ...c, text: e.target.value })}
+          onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void ctx.send();
             if (e.key === 'Escape') {
               e.stopPropagation();
               ctx.setComp(null);
             }
-          }} />}
-      <div className="dfoot">{c.error ? <span className="bad">{c.error}</span> : <span className="m">{c.reply ? '' : c.subject === 'line' ? 'Shift+clic en otro número para elegir varias líneas. ' : ''}Comentás como {session.me}.</span>}<button className="btn-s" onClick={() => ctx.setComp(null)}>Cancelar</button>{buttons}</div></div>
+          }}
+        />
+      )}
+      <div className="dfoot">
+        {c.error ? (
+          <span className="bad">{c.error}</span>
+        ) : (
+          <span className="m">
+            {c.reply ? '' : c.subject === 'line' ? 'Shift+clic en otro número para elegir varias líneas. ' : ''}Comentás como {session.me}.
+          </span>
+        )}
+        <button className="btn-s" onClick={() => ctx.setComp(null)}>
+          Cancelar
+        </button>
+        {buttons}
+      </div>
+    </div>
   );
 }

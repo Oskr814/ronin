@@ -12,12 +12,34 @@ import { detail, doc, itemRead } from '../test-view.js';
 
 const at = '2026-10-21T14:00:00Z';
 const files = {
-  pr: 50, author: 'beto-dev', headSha: 'def5678',
+  pr: 50,
+  author: 'beto-dev',
+  headSha: 'def5678',
   files: [
-    { path: 'web/src/Lista.tsx', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1,3 +1,4 @@\n const a = 1;\n-const b = 2;\n+const b = 3;\n+const c = 4;\n const d = 5;' },
+    {
+      path: 'web/src/Lista.tsx',
+      status: 'modified',
+      additions: 2,
+      deletions: 1,
+      patch: '@@ -1,3 +1,4 @@\n const a = 1;\n-const b = 2;\n+const b = 3;\n+const c = 4;\n const d = 5;',
+    },
     { path: 'web/src/orden.ts', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1,1 @@\n+export const orden = 1;' },
   ],
-  threads: [{ id: 'T1', path: 'web/src/Lista.tsx', subject: 'line', side: 'RIGHT', line: 3, startLine: null, originalLine: 3, isResolved: false, isOutdated: false, url: 'https://github.com/acme/tienda/pull/50#discussion_r1', comments: [{ id: 11, author: 'ana-dev', body: '¿Por qué 4?', createdAt: at, url: 'https://github.com/acme/tienda/pull/50#discussion_r1' }] }],
+  threads: [
+    {
+      id: 'T1',
+      path: 'web/src/Lista.tsx',
+      subject: 'line',
+      side: 'RIGHT',
+      line: 3,
+      startLine: null,
+      originalLine: 3,
+      isResolved: false,
+      isOutdated: false,
+      url: 'https://github.com/acme/tienda/pull/50#discussion_r1',
+      comments: [{ id: 11, author: 'ana-dev', body: '¿Por qué 4?', createdAt: at, url: 'https://github.com/acme/tienda/pull/50#discussion_r1' }],
+    },
+  ],
 };
 let mine: { viewed: string[]; review: unknown } = { viewed: [], review: null };
 let posted: Array<[string, unknown]> = [];
@@ -39,44 +61,61 @@ beforeEach(() => {
   // A desk's window: diffs can go side by side.
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   Element.prototype.scrollIntoView = vi.fn();
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    const url = String(input);
-    if (url.endsWith('/files/mine')) return json(mine);
-    if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET')) return json({ headSha: 'def5678', presentation, questions: [], reviewed: [] });
-    if (url.endsWith('/files/presentation/questions')) {
-      const asked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number; question: string };
-      posted.push([url, asked]);
-      return json({ question: { id: '1', path: asked.path, part: asked.part, question: asked.question, answer: null, status: 'pending', error: null, runId: null, askedBy: 'carla-dev', askedAt: at } });
-    }
-    if (url.endsWith('/files/presentation/reviewed')) {
-      const marked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number };
-      posted.push([url, marked]);
-      return json({ reviewed: [`${marked.path}#${marked.part}`] });
-    }
-    if (url.endsWith('/files/presentation')) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      const url = String(input);
+      if (url.endsWith('/files/mine')) return json(mine);
+      if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET'))
+        return json({ headSha: 'def5678', presentation, questions: [], reviewed: [] });
+      if (url.endsWith('/files/presentation/questions')) {
+        const asked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number; question: string };
+        posted.push([url, asked]);
+        return json({
+          question: {
+            id: '1',
+            path: asked.path,
+            part: asked.part,
+            question: asked.question,
+            answer: null,
+            status: 'pending',
+            error: null,
+            runId: null,
+            askedBy: 'carla-dev',
+            askedAt: at,
+          },
+        });
+      }
+      if (url.endsWith('/files/presentation/reviewed')) {
+        const marked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number };
+        posted.push([url, marked]);
+        return json({ reviewed: [`${marked.path}#${marked.part}`] });
+      }
+      if (url.endsWith('/files/presentation')) {
+        posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
+        return json({ presentation: { ...PRESENTED, status: 'pending', data: null } });
+      }
+      if (url.endsWith('/files')) return json(files);
+      if (!init?.method || init.method === 'GET') {
+        asked.push(url);
+        return json(url.endsWith('/detail') ? PR : url === '/api/snapshot' ? shown.snap : {});
+      }
+      // The time of a click (#368), apart from what the page writes.
+      if (url === '/api/timings') {
+        clicks.push(JSON.parse(String(init?.body ?? 'null')) as { what: string; ms: number });
+        return json({});
+      }
       posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
-      return json({ presentation: { ...PRESENTED, status: 'pending', data: null } });
-    }
-    if (url.endsWith('/files')) return json(files);
-    if (!init?.method || init.method === 'GET') {
-      asked.push(url);
-      return json(url.endsWith('/detail') ? PR : url === '/api/snapshot' ? shown.snap : {});
-    }
-    // The time of a click (#368), apart from what the page writes.
-    if (url === '/api/timings') {
-      clicks.push(JSON.parse(String(init?.body ?? 'null')) as { what: string; ms: number });
-      return json({});
-    }
-    posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
-    if (gate) await gate;
-    if (failNext) {
-      const error = failNext;
-      failNext = null;
-      return new Response(JSON.stringify({ error }), { status: 502, headers: { 'Content-Type': 'application/json' } });
-    }
-    return json({ url: 'https://github.com/acme/tienda/pull/50#discussion_r2' });
-  }));
+      if (gate) await gate;
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        return new Response(JSON.stringify({ error }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+      }
+      return json({ url: 'https://github.com/acme/tienda/pull/50#discussion_r2' });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -85,7 +124,22 @@ afterEach(() => {
 });
 
 // A person's PR, without an issue, on its Archivos tab; carla-dev looks.
-const PR = detail({ ref: { kind: 'pr', number: 50 }, issue: undefined, pr: doc({ number: 50, title: 'Ordenar la lista', author: 'beto-dev', url: 'https://github.com/acme/tienda/pull/50', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'orden', isDraft: true, reviewDecision: '', decisions: [] }) });
+const PR = detail({
+  ref: { kind: 'pr', number: 50 },
+  issue: undefined,
+  pr: doc({
+    number: 50,
+    title: 'Ordenar la lista',
+    author: 'beto-dev',
+    url: 'https://github.com/acme/tienda/pull/50',
+    mergeable: 'MERGEABLE',
+    baseRefName: 'main',
+    headRefName: 'orden',
+    isDraft: true,
+    reviewDecision: '',
+    decisions: [],
+  }),
+});
 const person = () => itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: PR, doc: 'files', me: 'carla-dev' });
 let shown: ReturnType<typeof person>;
 function show(read: ReturnType<typeof person>) {
@@ -96,14 +150,48 @@ const FILES = '/api/items/acme%2Ftienda%2350/files/actions';
 
 // Told in its own order: the new file first, then the one it changes.
 const PRESENTED = {
-  repo: 'acme/tienda', pr: 50, headSha: 'def5678', status: 'ready', source: 'reading', error: null, runIds: [], requestedBy: 'carla-dev', requestedAt: at, finishedAt: at,
+  repo: 'acme/tienda',
+  pr: 50,
+  headSha: 'def5678',
+  status: 'ready',
+  source: 'reading',
+  error: null,
+  runIds: [],
+  requestedBy: 'carla-dev',
+  requestedAt: at,
+  finishedAt: at,
   data: {
     summary: ['Ordena la lista por fecha.'],
     files: [
-      { path: 'web/src/orden.ts', summary: 'El orden, nuevo.', parts: [{ from: 1, to: 1, name: 'orden', text: 'El criterio.', kind: 'decision', questions: [{ question: '¿Por qué por fecha?', answer: 'Lo pidió @ana-dev en el issue.' }] }], uncovered: [], lines: 1, covered: 1 },
-      { path: 'web/src/Lista.tsx', summary: 'La lista lo usa.', parts: [{ from: 2, to: 2, name: 'b', text: 'Ahora vale 3.' }], uncovered: [{ from: 3, to: 3 }], lines: 3, covered: 2 },
+      {
+        path: 'web/src/orden.ts',
+        summary: 'El orden, nuevo.',
+        parts: [
+          {
+            from: 1,
+            to: 1,
+            name: 'orden',
+            text: 'El criterio.',
+            kind: 'decision',
+            questions: [{ question: '¿Por qué por fecha?', answer: 'Lo pidió @ana-dev en el issue.' }],
+          },
+        ],
+        uncovered: [],
+        lines: 1,
+        covered: 1,
+      },
+      {
+        path: 'web/src/Lista.tsx',
+        summary: 'La lista lo usa.',
+        parts: [{ from: 2, to: 2, name: 'b', text: 'Ahora vale 3.' }],
+        uncovered: [{ from: 3, to: 3 }],
+        lines: 3,
+        covered: 2,
+      },
     ],
-    lines: 4, covered: 3, dropped: [],
+    lines: 4,
+    covered: 3,
+    dropped: [],
   },
 };
 
@@ -121,7 +209,19 @@ describe('Archivos', () => {
     expect((document.getElementById('fcbox') as HTMLTextAreaElement).value).toBe('Mejor así:\n\n```suggestion\nconst b = 3;\nconst c = 4;\n```\n');
     fireEvent.click(screen.getByRole('button', { name: 'Comentar ya' }));
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([FILES, { action: 'comment', path: 'web/src/Lista.tsx', commitId: 'def5678', subject: 'line', text: 'Mejor así:\n\n```suggestion\nconst b = 3;\nconst c = 4;\n```\n', side: 'RIGHT', line: 3, startLine: 2 }]);
+    expect(posted[0]).toEqual([
+      FILES,
+      {
+        action: 'comment',
+        path: 'web/src/Lista.tsx',
+        commitId: 'def5678',
+        subject: 'line',
+        text: 'Mejor así:\n\n```suggestion\nconst b = 3;\nconst c = 4;\n```\n',
+        side: 'RIGHT',
+        line: 3,
+        startLine: 2,
+      },
+    ]);
     await waitFor(() => expect(document.getElementById('fcbox')).toBeNull());
   });
 
@@ -137,7 +237,10 @@ describe('Archivos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pedírselo a ronin' }));
 
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/decision', { decision: 'adjust-line', text: 'Que c sea 5', path: 'web/src/Lista.tsx', subject: 'line', side: 'RIGHT', line: 3, startLine: 2 }]);
+    expect(posted[0]).toEqual([
+      '/api/items/acme%2Ftienda%2350/decision',
+      { decision: 'adjust-line', text: 'Que c sea 5', path: 'web/src/Lista.tsx', subject: 'line', side: 'RIGHT', line: 3, startLine: 2 },
+    ]);
     await waitFor(() => expect(document.getElementById('fcbox')).toBeNull());
     expect(shell.toast).toHaveBeenCalled();
   });
@@ -150,7 +253,10 @@ describe('Archivos', () => {
     fireEvent.change(box, { target: { value: 'Va en lib/.' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([FILES, { action: 'comment', path: 'web/src/orden.ts', commitId: 'def5678', subject: 'file', text: 'Va en lib/.', review: true }]);
+    expect(posted[0]).toEqual([
+      FILES,
+      { action: 'comment', path: 'web/src/orden.ts', commitId: 'def5678', subject: 'file', text: 'Va en lib/.', review: true },
+    ]);
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Empezaste una revisión: nadie la ve hasta que la mandes.'));
     // The PR, read again.
     await waitFor(() => expect(asked).toContain('/api/items/acme%2Ftienda%2350/detail'));
@@ -184,10 +290,21 @@ describe('Archivos', () => {
   });
 
   it('quotes the whole thread without pinging anyone again', () => {
-    const t = { path: 'api/a.ts', line: null, url: 'https://github.com/acme/tienda/pull/7#discussion_r9', comments: [
-      { id: 1, author: 'ana-dev', body: '@ronin-agent abrí un issue: extraer el formateo\nde fechas', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r9' },
-      { id: 2, author: '', body: 'De acuerdo, `@scope/pkg` ya lo tiene.', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r10' },
-    ] };
+    const t = {
+      path: 'api/a.ts',
+      line: null,
+      url: 'https://github.com/acme/tienda/pull/7#discussion_r9',
+      comments: [
+        {
+          id: 1,
+          author: 'ana-dev',
+          body: '@ronin-agent abrí un issue: extraer el formateo\nde fechas',
+          createdAt: at,
+          url: 'https://github.com/acme/tienda/pull/7#discussion_r9',
+        },
+        { id: 2, author: '', body: 'De acuerdo, `@scope/pkg` ya lo tiene.', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r10' },
+      ],
+    };
     expect(threadIssue(t)).toEqual({
       title: 'abrí un issue: extraer el formateo',
       body: '> **ana-dev:**\n> `@ronin-agent` abrí un issue: extraer el formateo\n> de fechas\n>\n> **alguien:**\n> De acuerdo, `@scope/pkg` ya lo tiene.\n\n---\nSurgió en #7, en [este hilo](https://github.com/acme/tienda/pull/7#discussion_r9) sobre `api/a.ts`.',
@@ -197,7 +314,9 @@ describe('Archivos', () => {
   // #368: in the thread at once, as being sent; undone if GitHub says no.
   it('shows a reply in its thread and a resolved thread at once, as they are sent', async () => {
     let release = () => {};
-    gate = new Promise<void>((resolve) => { release = resolve; });
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     show(person());
     await screen.findByText('¿Por qué 4?');
     fireEvent.click(screen.getByRole('button', { name: 'Responder…' }));
@@ -213,7 +332,7 @@ describe('Archivos', () => {
     await waitFor(() => expect(posted).toHaveLength(2));
   });
 
-  it('takes back a reply and a resolved thread GitHub said no to, with the reply\'s text in its box', async () => {
+  it("takes back a reply and a resolved thread GitHub said no to, with the reply's text in its box", async () => {
     show(person());
     await screen.findByText('¿Por qué 4?');
     failNext = 'GitHub no respondió';
@@ -240,7 +359,25 @@ describe('Archivos', () => {
   });
 
   it('edits and deletes a pending comment, and sends the review from the toolbar', async () => {
-    mine = { viewed: [], review: { id: 'R1', threads: [{ id: 'PT1', path: 'web/src/orden.ts', subject: 'line', side: 'RIGHT', line: 1, startLine: null, originalLine: 1, isNew: true, comments: [{ nodeId: 'PC1', id: 1, body: 'Sobra.', createdAt: at }] }] } };
+    mine = {
+      viewed: [],
+      review: {
+        id: 'R1',
+        threads: [
+          {
+            id: 'PT1',
+            path: 'web/src/orden.ts',
+            subject: 'line',
+            side: 'RIGHT',
+            line: 1,
+            startLine: null,
+            originalLine: 1,
+            isNew: true,
+            comments: [{ nodeId: 'PC1', id: 1, body: 'Sobra.', createdAt: at }],
+          },
+        ],
+      },
+    };
     show(person());
     await screen.findByText('Sobra.');
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
@@ -327,11 +464,28 @@ describe('Archivos', () => {
     await screen.findByText('ronin está respondiendo…');
     fireEvent.click(screen.getByRole('button', { name: 'Me convence' }));
 
-    await waitFor(() => expect(posted).toEqual([
-      [FILES, { action: 'comment', path: 'web/src/orden.ts', commitId: 'def5678', subject: 'line', side: 'RIGHT', line: 1, text: '¿Por qué por fecha?\n\n> Lo pidió `@ana-dev` en el issue.\n> — ronin, en la presentación del PR', review: true }],
-      ['/api/items/acme%2Ftienda%2350/files/presentation/questions', { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, question: '¿Y si no hay fecha?' }],
-      ['/api/items/acme%2Ftienda%2350/files/presentation/reviewed', { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, on: true }],
-    ]));
+    await waitFor(() =>
+      expect(posted).toEqual([
+        [
+          FILES,
+          {
+            action: 'comment',
+            path: 'web/src/orden.ts',
+            commitId: 'def5678',
+            subject: 'line',
+            side: 'RIGHT',
+            line: 1,
+            text: '¿Por qué por fecha?\n\n> Lo pidió `@ana-dev` en el issue.\n> — ronin, en la presentación del PR',
+            review: true,
+          },
+        ],
+        [
+          '/api/items/acme%2Ftienda%2350/files/presentation/questions',
+          { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, question: '¿Y si no hay fecha?' },
+        ],
+        ['/api/items/acme%2Ftienda%2350/files/presentation/reviewed', { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, on: true }],
+      ]),
+    );
     expect(await screen.findByRole('button', { name: '✓ Me convence' })).toBeTruthy();
     expect(document.querySelector('.tour-rail')!.textContent).toContain('Te convencen 1 de 2 partes');
   });

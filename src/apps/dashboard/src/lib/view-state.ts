@@ -6,8 +6,11 @@ const kept = new Map<string, unknown>();
 
 export function useViewState<T>(key: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
-  return [value, (next: T) => {
-    kept.set(key, next);
-    setValue(next);
-  }];
+  return [
+    value,
+    (next: T) => {
+      kept.set(key, next);
+      setValue(next);
+    },
+  ];
 }
