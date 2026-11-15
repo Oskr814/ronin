@@ -1,7 +1,16 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
-import { codeCredential, connectionRow, migrateCredentials, openCredential, setConnectionCredential, workspaceOf, type Querier } from './credentials.js';
+import {
+  codeCredential,
+  connectionRow,
+  migrateCredentials,
+  openCredential,
+  PERSONAL_TOKEN_SOURCE,
+  setConnectionCredential,
+  workspaceOf,
+  type Querier,
+} from './credentials.js';
 
 // At the start of the processes that start the rest (the server and the
 // runner, #501): what still lives elsewhere moves into its connection once,
@@ -11,9 +20,10 @@ import { codeCredential, connectionRow, migrateCredentials, openCredential, setC
 // as before. After the move, a team's .env token isn't read: the
 // connection's is the one, and it's changed in Ajustes → Integraciones.
 //
-// In personal mode (#503) scripts/local.sh puts the dev's `gh auth token` in
-// .env.personal on every start, the one gh has now: if it changed, it's
-// sealed again, so a new gh login works as before.
+// In personal mode (#503) scripts/local.sh hands the container the dev's
+// `gh auth token` on every start, the one gh has now, by the environment and
+// not .env.personal: if it changed, it's sealed again, so a new gh login
+// works as before.
 export async function bootCredentials(db: Querier): Promise<void> {
   const key = config.connectionsKey;
   if (!key) {
@@ -24,6 +34,7 @@ export async function bootCredentials(db: Querier): Promise<void> {
   const moved = await migrateCredentials(db, {
     key,
     env: process.env,
+    ...(config.mode === 'personal' ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
     sessionSecret: config.dashboard.sessionSecret,
     claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
   });
@@ -75,5 +86,5 @@ async function resealPersonalToken(db: Querier, key: string): Promise<void> {
   const code = await connectionRow(db, workspace?.code_connection_id ?? null);
   if (!fresh || !code || code.integration !== 'github') return;
   if (openCredential(code.credential_sealed, key) === fresh) return;
-  await setConnectionCredential(db, code.id, fresh, key, 'gh auth token (modo personal)');
+  await setConnectionCredential(db, code.id, fresh, key, PERSONAL_TOKEN_SOURCE);
 }

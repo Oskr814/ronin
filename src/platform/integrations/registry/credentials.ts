@@ -24,6 +24,9 @@ export interface Readiness {
 
 export type Querier = Kysely<Database>;
 
+// Who set the code connection's token in personal mode (#503): the dev's gh.
+export const PERSONAL_TOKEN_SOURCE = 'gh auth token (modo personal)';
+
 // The installation's workspace, as the import names it (domains/model/bootstrap.ts).
 export const WORKSPACE_SLUG = 'default';
 
@@ -124,6 +127,9 @@ export interface CredentialSources {
   key: string;
   // Where config.tokenEnv is read.
   env: Record<string, string | undefined>;
+  // Who the events name as having set the GitHub token: `.env (<var>)` if
+  // not; in personal mode, the dev's gh, which local.sh hands the container.
+  envSource?: string;
   // What claude_account_tokens was sealed with: the dashboard's session secret.
   sessionSecret: string;
   claudeTokenPurpose: string;
@@ -149,7 +155,7 @@ export async function migrateCredentials(db: Querier, from: CredentialSources): 
     const name = typeof row.config.tokenEnv === 'string' ? row.config.tokenEnv : null;
     const token = name ? from.env[name] : undefined;
     if (!token) continue;
-    await setConnectionCredential(db, row.id, token, from.key, `.env (${name})`);
+    await setConnectionCredential(db, row.id, token, from.key, from.envSource ?? `.env (${name})`);
     moved.push(row.name);
   }
 

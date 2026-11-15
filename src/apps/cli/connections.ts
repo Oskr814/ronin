@@ -5,6 +5,8 @@
 //   pnpm connections                     what's connected, and what ronin still needs to work
 //   pnpm connections use-github-issues   the workspace's issues on GitHub Issues, by hand
 //   pnpm connections set-github-token    the code connection's token, from stdin, sealed
+//   pnpm connections next                the steps left, one per line (exit 3 before
+//                                        the first import: there's no workspace yet)
 //
 // Never prints a credential: whether there's one, and whether it opens.
 import { parseArgs } from 'node:util';
@@ -12,6 +14,7 @@ import { config } from '@platform/config/config.js';
 import { closeDb, getDb } from '@platform/db/db.js';
 import { connectionRow, openCredential, readiness, setConnectionCredential, workspaceOf } from '@platform/integrations/registry/credentials.js';
 import { useGithubIssues } from '@domains/model/connections.js';
+import { nextSteps } from './next-steps.js';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { by: { type: 'string' } } });
 const db = getDb();
@@ -27,13 +30,6 @@ async function readStdin(): Promise<string> {
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks).toString('utf8').trim();
 }
-
-const WHAT: Record<string, string> = {
-  key: 'RONIN_CONNECTIONS_KEY en .env',
-  code: 'una conexión de código con su credencial',
-  issues: 'elegir la integración de issues (Ajustes → Integraciones, o el subcomando use-github-issues)',
-  agent: 'un agente con su credencial (Ajustes → Integraciones → Agentes)',
-};
 
 switch (positionals[0]) {
   case undefined:
@@ -58,7 +54,15 @@ switch (positionals[0]) {
     for (const a of agents)
       console.log(`  ${'Agente'.padEnd(8)} ${a.name} · ${openCredential(a.credential_sealed, key) ? 'credencial guardada' : 'sin credencial'}`);
     const { ready, missing } = await readiness(db, key);
-    console.log(ready ? '\n  Listo: ronin toma trabajo.\n' : `\n  ronin no toma trabajo. Falta: ${missing.map((m) => WHAT[m]).join('; ')}.\n`);
+    const steps = nextSteps({ workspace: Boolean(workspace), missing, personal: config.mode === 'personal' });
+    console.log(ready ? `\n  ${steps[0]}\n` : `\n  ronin no toma trabajo. Falta:\n${steps.map((s) => `  - ${s}`).join('\n')}\n`);
+    break;
+  }
+  case 'next': {
+    const workspace = await workspaceOf(db);
+    const { missing } = await readiness(db, key);
+    for (const s of nextSteps({ workspace: Boolean(workspace), missing, personal: config.mode === 'personal' })) console.log(s);
+    if (!workspace) process.exitCode = 3;
     break;
   }
   case 'use-github-issues':
@@ -72,11 +76,11 @@ switch (positionals[0]) {
     const code = await connectionRow(db, workspace?.code_connection_id ?? null);
     if (!code || code.integration !== 'github') throw new Error('El workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo.');
     await setConnectionCredential(db, code.id, token, key, by);
-    console.log(`Listo: ${code.name} tiene un token nuevo. Vale desde el próximo arranque de ronin.`);
+    console.log(`Listo: ${code.name} tiene un token nuevo. ronin lo usa dentro de un minuto, sin reiniciar.`);
     break;
   }
   default:
-    console.error('Uso: pnpm connections [status | use-github-issues | set-github-token]');
+    console.error('Uso: pnpm connections [status | use-github-issues | set-github-token | next]');
     process.exit(2);
 }
 
