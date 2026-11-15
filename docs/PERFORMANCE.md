@@ -1,0 +1,110 @@
+# Rendimiento
+
+Los números objetivo de ronin y cómo está hoy ([#504](https://github.com/Oskr814/ronin/issues/504)). Que el tablero se sienta como una app de primer nivel: rápido al abrir, al cambiar de ítem y al actuar, sin esperas visibles ni saltos.
+
+## Cómo se mide
+
+- **El servidor y el tick:** `pnpm timings [días]` resume lo que guarda la instalación: cada ruta de la API con sus percentiles y su tiempo en GitHub, cada clic del tablero hasta ver su resultado (`CLIC …`, #368) y cada tick con sus pasos y sus llamadas a GitHub (#370). Ver [Medir el servidor](https://oskr814.github.io/ronin/operar/servidor/). Los percentiles son por tramo: «≤ 250 ms» quiere decir que cayó en el tramo de 100 a 250 ms.
+- **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, con un navegador nuevo y sin caché en cada corrida, y mide desde el clic hasta ver el resultado. Suma el servidor, GitHub y el trabajo de la página. También cuenta las tareas del navegador de más de 50 ms, que son las que traban la página. `--cpu 4` corre la página con la CPU cuatro veces más lenta, más cerca de una notebook común que de una máquina de desarrollo.
+- **El peso del tablero:** `pnpm perf --bundle`, después de `pnpm build`.
+
+```bash
+pnpm perf --url http://ronin.localhost:3940 --login '<enlace>' --issue owner/repo#N --pr owner/repo#N --runs 5 --cpu 4
+pnpm perf --bundle
+```
+
+`--login` es un enlace para entrar (en modo personal, `pnpm ronin:open`). `--issue` es un trabajo de ronin, que se abre desde la barra lateral. `--pr` se abre por su enlace y después en Archivos: conviene uno grande. Solo lee, no escribe nada.
+
+## Los objetivos
+
+En el navegador, con `--cpu 4`. En el servidor, sobre el uso real.
+
+| Qué | Objetivo | Hoy | |
+|---|---|---|---|
+| Abrir el tablero, sin caché del navegador | ≤ 1 s | 524 ms | ✅ |
+| Abrir el tablero, con caché | ≤ 300 ms | 215 ms | ✅ |
+| Abrir un ítem desde la barra, o un PR por su enlace | ≤ 500 ms | 289 ms y 356 ms | ✅ |
+| Archivos de un PR común (2 archivos) | ≤ 500 ms | 171 ms | ✅ |
+| Archivos de un PR grande (300 archivos, 17.400 líneas) | ≤ 1 s, sin tareas de más de 200 ms | 5,7 s, con una tarea de 4,1 s | ❌ |
+| Una acción: lo que se pidió se ve en la página | ≤ 100 ms (optimista, #396) | — | sin medir |
+| Una acción: confirmada (`CLIC`), p90 | ≤ 2,5 s | pedir ≤ 1 s, comentar ≤ 2,5 s, acción ≤ 5 s, decisión ≤ 5 s | ❌ en acción y decisión |
+| Las lecturas del tablero (`GET`), p90 | ≤ 250 ms | ver abajo | ❌ en Archivos y despliegues |
+| Las lecturas del tablero (`GET`), p99 | ≤ 1 s | ver abajo | ❌ en varias |
+| Un tick por repo sin agentes, p50 | ≤ 15 s y ≤ 20 llamadas a GitHub | 7,0 s y 13; 10,7 s y 18 | ✅ |
+| El JS del tablero, comprimido | ≤ 250 KB gzip | 232 KB | ✅ al límite |
+
+## La línea base de hoy
+
+Del 15 de noviembre de 2026.
+
+### En el navegador
+
+`pnpm perf` contra ronin en modo personal, local, con el repo de juguete del entorno de prueba. Son 5 corridas y se toman las medianas. El PR grande tiene 300 archivos nuevos de 58 líneas cada uno. La red es local, así que el servidor y GitHub pesan menos que en una instalación de verdad. Para eso está la sección siguiente.
+
+| | CPU 1× | | CPU 4× | |
+|---|---|---|---|---|
+| | mediana | la mayor tarea | mediana | la mayor tarea |
+| Abrir el tablero | 193 ms | — | 524 ms | 145 ms |
+| Con caché | 109 ms | — | 215 ms | — |
+| Abrir un issue de la barra | 134 ms | — | 289 ms | 80 ms |
+| Abrir un PR por su enlace | 155 ms | — | 356 ms | — |
+| Archivos, PR de 2 archivos | 92 ms | — | 171 ms | — |
+| Archivos, PR de 300 archivos | 1,46 s | 999 ms | 5,70 s | 4,13 s |
+
+El primer contenido aparece a los 200 ms (500 ms con CPU 4×).
+
+**Lo que más falta:** Archivos dibuja todos los archivos y todas sus líneas de una vez. En el PR grande son 17.400 filas, y la página queda trabada en una sola tarea de 1 s (4 s con CPU 4×). Es la idea de virtualizar los diffs largos de #504.
+
+**El peso:** el tablero es un solo archivo de JS, de 782 KB (232 KB gzip), más 153 KB de CSS (29 KB gzip). Una ficha o Archivos no se cargan aparte.
+
+### En el servidor
+
+`pnpm timings 14` sobre la instalación del equipo, del 2 al 15 de noviembre de 2026. Casi todo ese tiempo corrió una sola versión. Las rutas van sin el nombre de los repos.
+
+| Ruta | n | p50 | p90 | p99 | máx | GitHub por request |
+|---|---|---|---|---|---|---|
+| `GET /api/snapshot` | 47.356 | ≤ 100 ms | ≤ 100 ms | ≤ 250 ms | 2,7 s | 0 |
+| `GET /api/items/:id/detail` | 2.626 | ≤ 100 ms | ≤ 250 ms | ≤ 1 s | 5,1 s | 46 ms |
+| `GET /api/items/:id` | 758 | ≤ 50 ms | ≤ 100 ms | ≤ 500 ms | 265 ms | 2 ms |
+| `GET /api/items/:id/files` | 278 | ≤ 50 ms | ≤ 1 s | ≤ 2,5 s | 1,6 s | 90 ms |
+| `GET /api/items/:id/files/mine` | 278 | ≤ 100 ms | ≤ 2,5 s | ≤ 2,5 s | 2,0 s | 276 ms |
+| `GET /api/items/:id/files/presentation` | 40 | ≤ 1 s | ≤ 2,5 s | ≤ 2,5 s | 1,6 s | 441 ms |
+| `GET /api/explorations` | 4.552 | ≤ 25 ms | ≤ 100 ms | ≤ 2,5 s | 5,1 s | 11 ms |
+| `GET /api/deploys` | 1.780 | ≤ 500 ms | ≤ 500 ms | ≤ 5 s | 32,6 s | 426 ms |
+| `GET /api/requests` | 6.070 | ≤ 50 ms | ≤ 100 ms | ≤ 500 ms | 357 ms | 7 ms |
+| `GET /api/requests/:n` | 12.244 | ≤ 25 ms | ≤ 100 ms | ≤ 500 ms | 3,2 s | 24 ms |
+| `GET /api/today` | 68 | ≤ 25 ms | ≤ 50 ms | ≤ 500 ms | 264 ms | 8 ms |
+| `POST /api/items/:id/actions` | 84 | ≤ 100 ms | ≤ 2,5 s | ≤ 5 s | 3,5 s | 307 ms |
+| `POST /api/items/:id/decision` | 50 | ≤ 2,5 s | ≤ 5 s | ≤ 5 s | 3,8 s | 1,8 s |
+| `POST /api/items/:id/comment` | 10 | ≤ 1 s | ≤ 2,5 s | ≤ 2,5 s | 1,1 s | 1,1 s |
+| `POST /api/items/:id/files/actions` | 34 | ≤ 1 s | ≤ 1 s | ≤ 1 s | 736 ms | 654 ms |
+
+**Los clics**, del clic a ver el resultado en la página:
+
+| Clic | n | p50 | p90 |
+|---|---|---|---|
+| `pedir` (una acción directa a ronin) | 68 | ≤ 500 ms | ≤ 1 s |
+| `comentar` | 10 | ≤ 2,5 s | ≤ 2,5 s |
+| `accion` (una acción que escribe en GitHub) | 16 | ≤ 2,5 s | ≤ 5 s |
+| `decision` (aprobar, mergear, pedir cambios) | 42 | ≤ 5 s | ≤ 5 s |
+
+Lo que esperan es GitHub. Una decisión manda la review (`submitReview`, 743 ms) y antes lee la pendiente (`pendingReview`, 675 ms). Comentar es `commentOnIssue`, casi 900 ms. Los despliegues leen los releases y las corridas de sus tags en cada vista.
+
+### El tick
+
+Desde el despliegue del 14 de noviembre, 20:12 UTC (12 ticks por repo):
+
+| | ticks | p50 | p90 | GitHub, p50 | llamadas, p50 |
+|---|---|---|---|---|---|
+| Repo A, con portal y despliegues | 12 (1 con un agente) | 10,7 s | 32,1 s | 12,7 s | 18 |
+| Repo B | 12 | 7,0 s | 8,5 s | 7,8 s | 13 |
+
+Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo se iba en el paso del portal: de 9 a 16 listas de issues por tick, cuando antes era una. Lo arregló #565 («las listas de gh pasan el mega»), y desde su despliegue volvió a una lista y a 2 s. Nada avisó del salto: un presupuesto del tick en los logs lo hubiera mostrado el primer día.
+
+## Lo que sigue
+
+- **Archivos de un PR grande:** dibujar solo los archivos y las líneas que se ven.
+- **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
+- **Las escrituras a GitHub de una decisión y un comentario:** mostrar el resultado antes de que GitHub confirme, como ya hacen las acciones directas, y no leer de nuevo lo que se acaba de escribir.
+- **Los despliegues y Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.
+- **Los presupuestos:** que `pnpm perf` corra en el CI sobre datos fijos, y un aviso cuando un tick pase de su objetivo.
