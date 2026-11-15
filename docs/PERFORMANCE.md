@@ -8,9 +8,13 @@ Los números objetivo de ronin y cómo está hoy ([#504](https://github.com/Oskr
 - **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, con un navegador nuevo y sin caché en cada corrida, y mide desde el clic hasta ver el resultado. También recorre Archivos hasta el final, de a una pantalla. Suma el servidor, GitHub y el trabajo de la página. También cuenta las tareas del navegador de más de 50 ms, que son las que traban la página. `--cpu 4` corre la página con la CPU cuatro veces más lenta, más cerca de una notebook común que de una máquina de desarrollo.
 - **El peso del tablero:** `pnpm perf --bundle`, después de `pnpm build`.
 
+- **Sobre datos fijos:** `pnpm perf --fixed` sirve el build del tablero, como lo sirve el servidor, contra una API inventada en `scripts/perf-fixed.ts`: un repo, 40 issues en la barra y un PR de 300 archivos de 58 líneas. No hace falta ronin corriendo ni GitHub, así que sirve en cualquier lado, el CI también. `--build <carpeta>` mide otro build, para comparar.
+- **Contra los objetivos:** `--budget` compara las medianas con los objetivos de abajo y falla si alguno no se cumple. Con `--bundle`, el JS al abrir contra los 250 KB gzip. `--screens N` recorre solo N pantallas de Archivos.
+
 ```bash
 pnpm perf --url http://ronin.localhost:3940 --login '<enlace>' --issue owner/repo#N --pr owner/repo#N --runs 5 --cpu 4
-pnpm perf --bundle
+pnpm perf --bundle --budget
+pnpm perf --fixed --runs 3 --screens 60 --budget
 ```
 
 `--login` es un enlace para entrar (en modo personal, `pnpm ronin:open`). `--issue` es un trabajo de ronin, que se abre desde la barra lateral. `--pr` se abre por su enlace y después en Archivos: conviene uno grande. Solo lee, no escribe nada.
@@ -173,6 +177,22 @@ Era un solo archivo con todo. Ahora el que abre el tablero (`assets/dashboard-<h
 
 Con `--cpu 4`, abrir el tablero pasa de 524 a 517 ms, y la mayor tarea de 145 a 128 ms. En red local el archivo llega enseguida igual. La diferencia va a ser mayor lejos del servidor, y en lo que el navegador compila antes de mostrar algo.
 
+### Los presupuestos
+
+`pnpm perf --fixed --budget` sobre el build de antes de #581, cuando Archivos dibujaba todo de una vez, falla: Archivos tarda 1,59 s y su mayor tarea, 1,1 s. Sobre el de ahora pasa, con margen:
+
+| | Objetivo | Antes de #581 | Ahora |
+|---|---|---|---|
+| Abrir el tablero | ≤ 1 s | 171 ms | 163 ms |
+| Abrir el tablero, con caché | ≤ 300 ms | 156 ms | 155 ms |
+| Abrir un issue de la barra | ≤ 500 ms | 136 ms | 129 ms |
+| Abrir un PR por su enlace | ≤ 500 ms | 177 ms | 187 ms |
+| Archivos de un PR grande | ≤ 1 s | ✗ 1,59 s | 196 ms |
+| Archivos: la mayor tarea | ≤ 200 ms | ✗ 1,11 s | ninguna de más de 50 ms |
+| Recorrer Archivos, 60 pantallas: la mayor tarea | ≤ 200 ms | 118 ms | ninguna de más de 50 ms |
+
+Con CPU 1×, 3 corridas. El CI los corre en cada PR, después de `pnpm build`: `pnpm perf --bundle --budget` y `pnpm perf --fixed --runs 3 --screens 60 --budget`.
+
 ## Lo que sigue
 
-- **Los presupuestos en el CI:** que `pnpm perf` corra en el CI sobre datos fijos.
+- **Medir lo desplegado:** la próxima vez que se despliegue, `pnpm timings` sobre la instalación para ver los clics, `/files`, `/files/mine` y `/api/deploys`, y volver a esta tabla.

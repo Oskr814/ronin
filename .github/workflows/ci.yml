@@ -50,3 +50,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # The targets of docs/PERFORMANCE.md (#504): what the dashboard weighs
+      # to open, and its build in Chromium against a made-up API.
+      - run: pnpm perf --bundle --budget
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm perf --fixed --runs 3 --screens 60 --budget
