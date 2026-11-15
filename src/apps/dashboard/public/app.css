@@ -9856,8 +9856,90 @@ p.warnl {
   font-weight: 600;
   color: var(--ink-2);
 }
+/* Each role's integrations, as cards with their logo: one opens that
+   integration's page; one that comes later doesn't. */
+.int-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.int-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+a.int-card:hover {
+  background: var(--raise);
+  border-color: var(--muted);
+}
+a.int-card:focus-visible {
+  outline: 2px solid var(--run);
+  outline-offset: 2px;
+}
+.int-card.soon {
+  color: var(--muted);
+  cursor: default;
+}
+.int-card.soon .int-logo-box {
+  opacity: 0.55;
+}
+.int-logo-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+}
+.int-logo {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  stroke: none;
+}
+.int-card-t {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.int-card-t b {
+  font-weight: 600;
+  font-size: 14px;
+}
+.int-card-t .int-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.int-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.int-title .int-logo {
+  width: 26px;
+  height: 26px;
+}
 @media (max-width: 720px) {
   .int-notice {
     flex-wrap: wrap;
+  }
+  .int-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

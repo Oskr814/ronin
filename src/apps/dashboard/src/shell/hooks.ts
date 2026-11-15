@@ -6,8 +6,30 @@ import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
 import { decidable, docOf, docTabsOf, hasPreviewTab, reviewable } from '../lib/item.js';
 import { md } from '../lib/md.js';
 import {
-  canDo, changed, commandsKey, detailQuery, DETAIL_EVERY_MS, EXPLORATIONS_KEY, follow, getVersion, itemOf, projectColor, repoColor, knowItem, readExplorations, runQuery, runsQuery, S,
-  itemCommands, saveScope, SNAPSHOT_KEY, readSnapshot, subscribe, viewOf, xplOfItem, xplRows,
+  canDo,
+  changed,
+  commandsKey,
+  detailQuery,
+  DETAIL_EVERY_MS,
+  EXPLORATIONS_KEY,
+  follow,
+  getVersion,
+  itemOf,
+  projectColor,
+  repoColor,
+  knowItem,
+  readExplorations,
+  runQuery,
+  runsQuery,
+  S,
+  itemCommands,
+  saveScope,
+  SNAPSHOT_KEY,
+  readSnapshot,
+  subscribe,
+  viewOf,
+  xplOfItem,
+  xplRows,
 } from './state.js';
 import type { ItemViewMode } from './state.js';
 
@@ -73,7 +95,7 @@ export { changed, explored, refresh, reread, reviewed, showDoc, showRun, unrevie
 // ---------- what the pages read
 // The shell's state, again each time it changes.
 export const useShellVersion = () => useSyncExternalStore(subscribe, getVersion);
-const useShellValue = <T,>(read: () => T) => useSyncExternalStore(subscribe, read);
+const useShellValue = <T>(read: () => T) => useSyncExternalStore(subscribe, read);
 
 // The snapshot as the shell last read it (the sidebar's items, the
 // previews, the repos): the shell's query reads it, the pages only look.
@@ -128,7 +150,11 @@ export function useProjectColor() {
 // The theme, only in this browser.
 export function setTheme(theme: 'dark' | 'light') {
   document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem('ronin-theme', theme); } catch { /* sin storage */ }
+  try {
+    localStorage.setItem('ronin-theme', theme);
+  } catch {
+    /* sin storage */
+  }
   changed();
 }
 
@@ -138,13 +164,15 @@ export interface SettingsView {
   login: string | null;
   repo: string | null;
   account: string | null;
+  // Integraciones, one integration's page (#501): github, claude, gmail.
+  integration: string | null;
   // Usuarios' filter, when one was asked for (todos, equipo, portal).
   filter: string | null;
 }
 export function useSettingsView(): SettingsView {
   useShellVersion();
   const aj = S.aj;
-  return { section: aj.sec, login: aj.login, repo: aj.repo, account: aj.cuenta, filter: aj.f };
+  return { section: aj.sec, login: aj.login, repo: aj.repo, account: aj.cuenta, integration: aj.integration, filter: aj.f };
 }
 
 // What the shell has open on top of the page (a dialog), when a key comes:
@@ -258,5 +286,8 @@ export function useExplorations(): ExplorationsView {
   const snap = useSnapshot();
   const list = useQuery({ queryKey: EXPLORATIONS_KEY, queryFn: readExplorations, enabled: false });
   const launched = useShellValue(() => S.xpl.launched);
-  return useMemo(() => ({ rows: xplRows(snap), list: list.data ?? null, error: list.error?.message ?? null, launched }), [snap, list.data, list.error, launched]);
+  return useMemo(
+    () => ({ rows: xplRows(snap), list: list.data ?? null, error: list.error?.message ?? null, launched }),
+    [snap, list.data, list.error, launched],
+  );
 }

@@ -12,6 +12,7 @@ afterEach(() => {
   resetShell();
   Object.assign(S, { page: null });
   S.aj.sec = 'perfil';
+  S.aj.integration = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -28,6 +29,17 @@ describe('the notice of the missing integrations', () => {
     expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo. Falta elegir la integración de issues y conectar un agente.Ir a Integraciones');
     expect(S.aj.sec).toBe('integraciones');
     expect(push).toHaveBeenCalled();
+  });
+
+  it("takes an admin straight to the integration's page when only that is missing", () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const push = vi.spyOn(history, 'pushState');
+
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'] }) });
+    fireEvent.click(screen.getByText('Ir a Integraciones'));
+
+    expect([S.aj.sec, S.aj.integration]).toEqual(['integraciones', 'claude']);
+    expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/integraciones/claude');
   });
 
   it('tells the rest whom to ask, and is not there once ronin has them all', () => {

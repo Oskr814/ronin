@@ -145,8 +145,15 @@ const show = (view: Partial<SettingsView>) => {
   // Where the shell routed Ajustes.
   Object.assign(
     S.aj,
-    { sec: 'perfil', login: null, repo: null, cuenta: null, f: null },
-    { sec: view.section, login: view.login ?? null, repo: view.repo ?? null, cuenta: view.account ?? null, f: view.filter ?? null },
+    { sec: 'perfil', login: null, repo: null, cuenta: null, f: null, integration: null },
+    {
+      sec: view.section,
+      login: view.login ?? null,
+      repo: view.repo ?? null,
+      cuenta: view.account ?? null,
+      f: view.filter ?? null,
+      integration: view.integration ?? null,
+    },
   );
   return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'] }) }).shell;
 };
@@ -206,7 +213,7 @@ describe('Ajustes, in React', () => {
       return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
     });
 
-    show({ section: 'integraciones' });
+    show({ section: 'integraciones', integration: 'claude' });
 
     expect(await screen.findByText(/^Sin cuota hasta/)).toBeTruthy();
     expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
@@ -214,7 +221,7 @@ describe('Ajustes, in React', () => {
 
   it("takes an account's token without ever showing it, and takes it out", async () => {
     who = 'admin';
-    const shell = show({ section: 'integraciones' });
+    const shell = show({ section: 'integraciones', integration: 'claude' });
     expect(await screen.findByText('○ Sin token')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Token de acme'), { target: { value: ' sk-ant-oat01-inventado ' } });
@@ -229,10 +236,33 @@ describe('Ajustes, in React', () => {
   });
 
   describe('Integraciones (#501)', () => {
-    it('says what ronin still needs, and chooses GitHub Issues by hand', async () => {
+    it('shows each role with its integrations as cards, and a card opens its page', async () => {
       who = 'admin';
       const shell = show({ section: 'integraciones' });
-      expect(await screen.findByText('Falta elegir')).toBeTruthy();
+      await screen.findByText('Falta elegir la integración de issues', { exact: false });
+
+      const role = (name: string) => document.querySelector(`[data-role="${name}"] h2`)!.textContent;
+      const card = (id: string) => document.querySelector(`[data-intcard="${id}"]`)!;
+      expect([role('Issues'), role('Código'), role('Agentes'), role('Avisos')]).toEqual([
+        'Issues ○ Pendiente',
+        'Código ● Configurado',
+        'Agentes ● Configurado',
+        'Avisos ● Configurado',
+      ]);
+      expect(card('issues:github').textContent).toContain('Disponible');
+      expect(card('code:github').textContent).toContain('● Conectado');
+      expect(card('issues:linear').textContent).toContain('Próximamente');
+      expect(card('issues:linear').tagName).toBe('DIV');
+
+      fireEvent.click(card('issues:github'));
+
+      expect(shell.openSettings).toHaveBeenCalledWith('integraciones', 'github');
+    });
+
+    it('on the GitHub page, says what ronin still needs, and chooses GitHub Issues by hand', async () => {
+      who = 'admin';
+      const shell = show({ section: 'integraciones', integration: 'github' });
+      expect(await screen.findByText('Sin usar')).toBeTruthy();
       expect(screen.getByText(/Falta elegir la integración de issues\./)).toBeTruthy();
       expect(screen.getByText('4900 de 5000'.replace('4900', (4900).toLocaleString('es')).replace('5000', (5000).toLocaleString('es')))).toBeTruthy();
 
@@ -240,13 +270,13 @@ describe('Ajustes, in React', () => {
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: los issues son los de GitHub Issues. ronin toma trabajo desde el próximo tick.'));
       expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github', body: {} }]);
-      expect(await screen.findByText('● Elegida')).toBeTruthy();
+      expect(await screen.findByText('● En uso')).toBeTruthy();
       expect(screen.queryByText(/Falta elegir la integración de issues/)).toBeNull();
     });
 
     it("takes another GitHub token without showing it, and doesn't offer it in personal mode", async () => {
       who = 'admin';
-      const shell = show({ section: 'integraciones' });
+      const shell = show({ section: 'integraciones', integration: 'github' });
 
       fireEvent.change(await screen.findByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
 
@@ -258,7 +288,7 @@ describe('Ajustes, in React', () => {
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
         return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
       });
-      show({ section: 'integraciones' });
+      show({ section: 'integraciones', integration: 'github' });
       expect(await screen.findByText('El de gh')).toBeTruthy();
       expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
     });

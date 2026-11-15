@@ -33,14 +33,23 @@ Solo para administradores:
 
 ## Integraciones
 
-Lo que ronin usa para trabajar, en un bloque por rol. **Issues, código y al menos un agente son obligatorios:** mientras falte alguno, ronin no toma trabajo en ningún repo. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta. Un administrador tiene el botón *Ir a Integraciones*, y el resto sabe a quién pedírselo.
+Lo que ronin usa para trabajar, en una sección por rol. **Issues, código y al menos un agente son obligatorios:** mientras falte alguno, ronin no toma trabajo en ningún repo. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta. Un administrador tiene el botón *Ir a Integraciones*, que lleva directo a la integración si falta una sola, y el resto sabe a quién pedírselo.
 
-| Rol | Cuántas | Qué hay |
+Cada sección dice si su rol está *Configurado* o *Pendiente*, y muestra las integraciones que puede tener como tarjetas, con su logo y su estado: *En uso*, *Conectado*, *Disponible*, *Falta el token*. Una tarjeta abre la página de esa integración, donde se configura. Las que llegan más adelante dicen *Próximamente* y no abren nada.
+
+| Rol | Cuántas | Integraciones |
 |---|---|---|
-| **Issues** | Una, obligatoria | *Falta elegir* hasta que alguien elige **Usar GitHub Issues**: los issues de los repos del código, con la misma conexión de GitHub y sin otra credencial. Después dice cuál es, su alcance (los repos) y si responde. *Dejar de usar* la saca, y ronin deja de tomar trabajo. Linear y JIRA llegan más adelante. |
-| **Código** | Una, obligatoria | GitHub: la cuenta, si responde y cuándo vence el token, la cuota que le queda de la API y los repos, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Reconectar con otro token:** se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token`, que `local.sh` vuelve a guardar en cada arranque, y no se cambia acá. |
-| **Agentes** | Al menos uno | Cada cuenta de Claude (ver abajo) y los modelos: modelo y esfuerzo de todas las corridas, también por tipo de tarea. Codex, más adelante. |
-| **Avisos** | Opcional | El correo de Gmail con el que ronin manda todo, y un correo de prueba. |
+| **Issues** | Una, obligatoria | GitHub Issues. Linear y JIRA, próximamente. |
+| **Código** | Una, obligatoria | GitHub. GitLab, próximamente. |
+| **Agentes** | Al menos uno | Claude. Codex, próximamente. |
+| **Avisos** | Opcional | Gmail. |
+
+**La página de GitHub** (`/ajustes/integraciones/github`) tiene sus dos roles:
+
+- **Código:** la cuenta, si responde y cuándo vence el token, la cuota que le queda de la API y los repos, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Reconectar con otro token:** se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token`, que `local.sh` vuelve a guardar en cada arranque, y no se cambia acá.
+- **Issues:** *Sin usar* hasta que alguien elige **Usar GitHub Issues**: los issues de los repos del código, con la misma conexión y sin otra credencial. Después dice su alcance (los repos) y si responde. *Dejar de usar* la saca, y ronin deja de tomar trabajo.
+
+**La página de Claude** tiene cada cuenta de Claude (ver abajo) y los modelos: modelo y esfuerzo de todas las corridas, también por tipo de tarea. **La de Gmail**, el remitente de todos los correos de ronin y un correo de prueba.
 
 GitHub Issues se elige a mano también en una instalación que ya existía: al actualizar, ronin deja de tomar trabajo hasta que un administrador lo elige. Cada elección queda en el Registro y en los eventos del modelo, con quién y cuándo.
 

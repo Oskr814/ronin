@@ -103,7 +103,15 @@ export const S = {
   xpl: { repo: null as string | null, app: null as string | null, launched: {} as Record<string, { app: string; at: number }> },
   xnow: null as { repo: string; app: string } | null,
   mt: { tab: 'trabajo' as MetricsTab },
-  aj: { sec: 'perfil', login: null as string | null, repo: null as string | null, cuenta: null as string | null, f: null as string | null, visits: 0 },
+  aj: {
+    sec: 'perfil',
+    login: null as string | null,
+    repo: null as string | null,
+    cuenta: null as string | null,
+    f: null as string | null,
+    integration: null as string | null,
+    visits: 0,
+  },
 };
 // The sidebar's Linear filter (#101), remembered per browser.
 try {
@@ -598,7 +606,8 @@ export const AJ_SECTIONS: Record<string, { name: string; icon: string; admin?: b
 const AJ_MOVED: Record<string, string> = { cuentas: 'integraciones', agentes: 'integraciones', conexiones: 'instalacion' };
 const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin || S.snap?.access.admin);
 
-// `login`: one of the team (for Repos, the repo: owner/name); `cuenta`: one
+// `login`: one of the team (for Repos, the repo: owner/name; for
+// Integraciones, the integration: github, claude, gmail); `cuenta`: one
 // of the portal's accounts (#174, stage 3); `f`: the list's filter (todos,
 // equipo, portal). The page is mounted again on each visit: it reads what to
 // show, and reads it again.
@@ -610,10 +619,11 @@ export function openSettings(sec = 'perfil', login: string | null = null, f: str
   S.aj.login = S.aj.sec === 'usuarios' && !cuenta ? login : null;
   S.aj.repo = S.aj.sec === 'repos' ? login : null;
   S.aj.cuenta = S.aj.sec === 'usuarios' ? cuenta : null;
+  S.aj.integration = S.aj.sec === 'integraciones' && login && /^[a-z]+$/.test(login) ? login : null;
   // Asked for once (Pedidos del portal → Usuarios); the page keeps the last one chosen.
   S.aj.f = f;
   go(
-    `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : ''}`,
+    `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : S.aj.integration ? `/${S.aj.integration}` : ''}`,
   );
   changed();
   if (sec) shown();

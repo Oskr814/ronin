@@ -199,7 +199,7 @@ function TaskRow({ t, d }: { t: Task; d: Page }) {
   );
 }
 
-// The models of the headless runs of `claude -p`, in Integraciones → Agentes
+// The models of the headless runs of `claude -p`, in Integraciones → Claude
 // (#501; it was the section Agentes). Each run reads them when it starts.
 export function AgentModels({ d }: { d: Page }) {
   const row = settingOf(d);
