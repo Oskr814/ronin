@@ -76,16 +76,18 @@ export function previewPrOf(ref: ItemRef, gh: RepoGithub | undefined): number | 
 }
 
 // What `number` is in this repo, from the cached repo read: an open issue
-// brings its moving PR (a ronin issue's lowest open slice, anyone else's
-// first open PR); an open PR, the issue it belongs to (#100). `runKind`: what
+// brings its moving PR (a ronin issue's lowest open slice, otherwise, as
+// anyone else's, its first open PR); an open PR, the issue it belongs to (#100). `runKind`: what
 // its runs say it is, for one GitHub doesn't list (a closed issue, a merged PR).
 export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?: 'issue' | 'pr'): ItemRef | null {
   const own = gh?.issues.find((i) => i.number === number);
   if (own || gh?.openIssues.some((i) => i.number === number)) {
     const open = new Set(gh!.prs.map((pr) => pr.number));
-    const moving = own
-      ? own.slices.find((s) => !s.checked && s.prNumber !== null && open.has(s.prNumber))?.prNumber
-      : gh!.prs.find((pr) => gh!.prIssue[pr.number] === number)?.number;
+    // A ronin issue's PR not yet in its slices (the pass that writes it
+    // comes after the run; without webhooks, minutes later): the open PR
+    // that closes it or is on its branch.
+    const linked = gh!.prs.find((pr) => gh!.prIssue[pr.number] === number)?.number;
+    const moving = own ? (own.slices.find((s) => !s.checked && s.prNumber !== null && open.has(s.prNumber))?.prNumber ?? linked) : linked;
     return { kind: 'issue', number, ...(moving ? { pr: moving } : {}) };
   }
   const pr = gh?.prs.find((p) => p.number === number);

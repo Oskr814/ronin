@@ -16,6 +16,7 @@ import {
   closeNewIssue,
   EXPLORATIONS_KEY,
   followPath,
+  LINK_ENTRY,
   loginHref,
   movePr,
   queryClient,
@@ -91,13 +92,19 @@ function Login() {
           浪人
         </span>
         <h1>ronin</h1>
-        <p>Entrá con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde acá, GitHub lo muestra a tu nombre.</p>
+        {S.entry === 'link' ? (
+          <p id="login-link">{LINK_ENTRY}</p>
+        ) : (
+          <p>Entrá con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde acá, GitHub lo muestra a tu nombre.</p>
+        )}
         <p className="bad" id="login-why" hidden={!S.login?.why}>
           {S.login?.why ?? ''}
         </p>
-        <a className="btn" href={loginHref()}>
-          Entrar con GitHub
-        </a>
+        {S.entry === 'link' ? null : (
+          <a className="btn" href={loginHref()}>
+            Entrar con GitHub
+          </a>
+        )}
       </div>
     </div>
   );

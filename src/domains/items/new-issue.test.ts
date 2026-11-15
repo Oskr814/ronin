@@ -23,7 +23,11 @@ beforeEach(() => {
 
 describe('parseNewIssue', () => {
   it('keeps a title and a body, and what to do after', () => {
-    expect(parseNewIssue({ title: '  Exportar a Excel ', body: 'Detalle\n', after: 'assign' }, [])).toEqual({ title: 'Exportar a Excel', body: 'Detalle', after: 'assign' });
+    expect(parseNewIssue({ title: '  Exportar a Excel ', body: 'Detalle\n', after: 'assign' }, [])).toEqual({
+      title: 'Exportar a Excel',
+      body: 'Detalle',
+      after: 'assign',
+    });
     expect(parseNewIssue({ title: 'x' }, [])).toEqual({ title: 'x', body: '', after: 'none' });
   });
 
@@ -32,7 +36,20 @@ describe('parseNewIssue', () => {
     expect(() => parseNewIssue({ title: 'x', after: 'merge' }, [])).toThrow('No sé qué hacer');
     expect(() => parseNewIssue({ title: 'x', after: 'spike', app: 'otra' }, ['backoffice'])).toThrow('backoffice');
     expect(() => parseNewIssue({ title: 'x', after: 'spec' }, [])).toThrow('no hay apps');
-    expect(parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice', instruction: ' mirá\n el checkout ' }, ['backoffice'])).toMatchObject({ app: 'backoffice', instruction: 'mirá el checkout' });
+    expect(parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice', instruction: ' mirá\n el checkout ' }, ['backoffice'])).toMatchObject({
+      app: 'backoffice',
+      instruction: 'mirá el checkout',
+    });
+  });
+});
+
+describe('parseNewIssue in personal mode (#503)', () => {
+  it('refuses a /spike or a /spec, which ronin would never read in a comment', () => {
+    const spike = () => parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice' }, ['backoffice'], undefined, true);
+    const spec = () => parseNewIssue({ title: 'x', after: 'spec', app: 'backoffice' }, ['backoffice'], undefined, true);
+
+    expect(spike).toThrow('Acciones');
+    expect(spec).toThrow(NewIssueError);
   });
 });
 
@@ -55,6 +72,15 @@ describe('createFromDashboard', () => {
     expect(done).toEqual({ id: 'acme/product#950', number: 950, url: 'https://github.com/acme/product/issues/950' });
   });
 
+  it('delegates it instead of assigning it, when given how (personal mode, #503)', async () => {
+    const delegate = vi.fn(async () => {});
+
+    await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'assign' }, 'Oskr814', delegate);
+
+    expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: 'b' });
+    expect(delegate).toHaveBeenCalledWith(950);
+  });
+
   it('asks for /spike or /spec with a comment as the person', async () => {
     const issue = { title: 't', body: '', after: 'spec' as const, app: 'backoffice', instruction: 'con permisos' };
     await createFromDashboard(ENTRY, SESSION, issue, 'ronin-agent');
@@ -65,7 +91,21 @@ describe('createFromDashboard', () => {
 });
 
 describe('repoAppPaths', () => {
-  const manifest = (apps: string[]) => JSON.stringify({ apps: Object.fromEntries(apps.map((a) => [a, { path: `apps/${a}`, steps: [{ run: 'true' }], baseUrl: 'http://127.0.0.1:1', users: [{ role: 'admin', username: 'admin', password: 'x' }], login: [{ goto: '/' }] }])) });
+  const manifest = (apps: string[]) =>
+    JSON.stringify({
+      apps: Object.fromEntries(
+        apps.map((a) => [
+          a,
+          {
+            path: `apps/${a}`,
+            steps: [{ run: 'true' }],
+            baseUrl: 'http://127.0.0.1:1',
+            users: [{ role: 'admin', username: 'admin', password: 'x' }],
+            login: [{ goto: '/' }],
+          },
+        ]),
+      ),
+    });
   const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, stdio: 'pipe' });
 
   it("reads the base branch's manifest, not the checkout's, and the checkout's when the base has none", async () => {

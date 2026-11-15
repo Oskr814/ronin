@@ -392,6 +392,26 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(location.pathname).toBe('/acme/tienda/issues/9'));
   });
 
+  it('in personal mode, delegates the new issue and offers no /spike or /spec (#503)', async () => {
+    snap = { ...SNAP, personal: true };
+    const { container } = await open('/');
+    fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
+
+    const offered = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('[name="ni-after"]')].map((input) => input.value);
+    fireEvent.click(container.ownerDocument.querySelector('[name="ni-after"][value="assign"]')!);
+    const button = container.ownerDocument.getElementById('ni-yes')?.textContent;
+    await act(async () => {
+      fireEvent.click(container.ownerDocument.getElementById('ni-yes')!);
+    });
+
+    expect(offered).toEqual(['none', 'assign']);
+    expect(button).toBe('Crear y delegar a ronin');
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(JSON.parse(posts[0].body!)).toMatchObject({ after: 'assign' });
+    await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste #9 y se lo delegaste a ronin.'));
+  });
+
   it('reads the open item’s commands again when the stream says one changed in its repo (#446)', async () => {
     const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
     vi.stubGlobal(
@@ -436,6 +456,26 @@ describe('the shell, in React', () => {
     expect(container.querySelector('#shell')?.hasAttribute('hidden')).toBe(true);
     expect(container.querySelector('#login-why')?.hasAttribute('hidden')).toBe(true);
     expect(container.querySelector('#login a')?.getAttribute('href')).toBe('/api/auth/login?next=%2F');
+  });
+
+  it('in personal mode, says how to get a link instead of offering GitHub (#503)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'sin sesión', entry: 'link' }), { status: 401 })),
+    );
+    history.replaceState(null, '', '/');
+    const { Shell } = await import('./Shell.js');
+    const { queryClient } = await import('./state.js');
+
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <Shell />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(container.querySelector('#login:not([hidden])')).not.toBeNull());
+    expect(container.querySelector('#login a')).toBeNull();
+    expect(container.querySelector('#login-link')?.textContent).toContain('scripts/local.sh open');
   });
 
   it('keeps the notice to log in again over a dialog while reads as ronin go well, until its login is opened', async () => {

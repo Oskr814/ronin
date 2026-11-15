@@ -95,6 +95,12 @@ function text(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(body);
 }
 
+// How to get in, said where the dashboard has no button for it: the
+// command the dev runs on their machine (scripts/local.sh), not the one
+// inside the container (`ronin open`).
+export const NEW_LINK =
+  'abrí el enlace que imprime `scripts/local.sh` al arrancar, o pedí uno nuevo con `scripts/local.sh open`, en la carpeta de ronin. Vale 10 minutos y una sola vez.';
+
 // /api/auth/* in personal mode. Returns false for a path it doesn't own.
 export async function handleLocalAuth(
   req: IncomingMessage,
@@ -107,14 +113,14 @@ export async function handleLocalAuth(
   const query = new URL(req.url ?? '/', 'http://localhost').searchParams;
 
   if (path === '/api/auth/login' && req.method === 'GET') {
-    text(res, 401, 'Para entrar, abrí el enlace que ronin imprime al arrancar, o pedí uno nuevo con `ronin open`. Vale 10 minutos y una sola vez.');
+    text(res, 401, `Para entrar, ${NEW_LINK}`);
     return true;
   }
 
   if (path === '/api/auth/local' && req.method === 'GET') {
     if (!(await consumeLoginLink(personal, query.get('code') ?? ''))) {
       authLog('modo personal: un enlace para entrar que no vale (vencido, usado o de otro)');
-      text(res, 403, 'El enlace venció o ya se usó. Pedí uno nuevo con `ronin open`.');
+      text(res, 403, 'El enlace venció o ya se usó. Pedí uno nuevo: `scripts/local.sh open`, en la carpeta de ronin.');
       return true;
     }
 
@@ -150,7 +156,7 @@ export async function handleLocalAuth(
     const session = parseCookies(req.headers.cookie)[SESSION_COOKIE] ? await readSession(req, auth, sessions) : null;
     res
       .writeHead(session ? 200 : 401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-      .end(JSON.stringify(session ? { login: session.login } : { error: 'sin sesión' }));
+      .end(JSON.stringify(session ? { login: session.login } : { error: 'sin sesión', entry: 'link' }));
     return true;
   }
 

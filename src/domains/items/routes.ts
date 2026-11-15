@@ -5,7 +5,8 @@ import { config } from '@platform/config/config.js';
 import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
 import { log } from '@platform/logger.js';
 import { dropCloseNote, noteClosing } from '../portal/follow.js';
-import { runAction, runComment } from './actions.js';
+import { delegateIssue, runAction, runComment } from './actions.js';
+import { issueResource } from '@platform/locks/locks.js';
 import { HISTORY_DAYS, itemKey } from '../runs/data.js';
 import { runDecision } from './decision.js';
 import { addDetailComment, expireDetails, type ItemRef } from './detail.js';
@@ -81,7 +82,8 @@ function expireItem(repo: string, numbers: number[], { files = true } = {}): voi
   }
 }
 
-export function boardRoutes() {
+// `wake`: starts the run of a delegated new issue now (personal mode, #503).
+export function boardRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
@@ -117,8 +119,18 @@ export function boardRoutes() {
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
         const linear = await repoLinear(entry, await repoGithub(entry));
-        const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning);
-        const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin);
+        const personal = config.mode === 'personal';
+        const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning, personal);
+        // In personal mode (#503), delegated as from the issue's Acciones, and started now.
+        const delegate = personal
+          ? async (number: number) => {
+              await delegateIssue(entry, number, c.env.session.login);
+              await (wake ?? (async () => {}))(entry.productRepo, [issueResource(number)], ['assign', 'issues']).catch((error) =>
+                log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
+              );
+            }
+          : undefined;
+        const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin, delegate);
         // Listed right away, so it can be opened; the read that follows brings the rest.
         updateGithub(entry.productRepo, (gh) => ({
           ...gh,

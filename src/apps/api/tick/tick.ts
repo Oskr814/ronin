@@ -1911,13 +1911,15 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     },
     steps,
   );
-  // Before the flows, so a merge doesn't wait behind a long review run.
-  await repoStep(
-    scope,
-    'auto-merge',
-    () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los PRs con el label', error)),
-    steps,
-  );
+  // Before the flows, so a merge doesn't wait behind a long review run. Not
+  // in personal mode (#503): the PRs are the dev's, and the dev merges them.
+  if (!personal)
+    await repoStep(
+      scope,
+      'auto-merge',
+      () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los PRs con el label', error)),
+      steps,
+    );
   // A repo out of Actions minutes runs its CI on ronin's runner (#474).
   if (!personal)
     await repoStep(

@@ -53,7 +53,8 @@ Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub 
 Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) no hay OAuth App ni tailnet: el tablero es tuyo, en tu máquina, y trabaja con tu token.
 
 - Se abre en `http://ronin.localhost:3940`. Los navegadores mandan `ronin.localhost` a tu máquina y le guardan las cookies aparte de las de `localhost`, donde corren tus otros servidores. Si tu navegador no lo abre, cambiá `ronin.localhost` por `localhost` en el enlace.
-- **Para entrar**, abrí el enlace que ronin imprime al arrancar, o pedí uno nuevo con `pnpm ronin:open` (en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior.
+- **Para entrar**, abrí el enlace que ronin imprime al arrancar, o pedí uno nuevo con `scripts/local.sh open` (sin Docker, `pnpm ronin:open`; en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior. Sin sesión, el tablero dice cómo pedirlo, sin botón de GitHub.
+- Entrar con un enlace cierra la sesión que tenías abierta, también la de otro navegador.
 - La sesión dura `DASHBOARD_SESSION_DAYS`, como con servidor, y sos administrador.
 - **Salir** cierra la sesión y nada más: el token es el de tu `gh`, y ronin no lo revoca.
 - El tablero solo atiende pedidos hechos a su propio nombre y puerto, y no acepta cambios que vengan de otra página.

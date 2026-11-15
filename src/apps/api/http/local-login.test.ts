@@ -99,7 +99,18 @@ describe('the dashboard in personal mode', () => {
     const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
 
     expect(login.status).toBe(401);
-    expect(await login.text()).toContain('ronin open');
+    expect(await login.text()).toContain('scripts/local.sh open');
+  });
+
+  it('tells the page, without a session, that it is entered by a link', async () => {
+    const me = await fetch(`${base}/api/auth/me`);
+    const snapshot = await fetch(`${base}/api/snapshot`);
+
+    expect([me.status, snapshot.status]).toEqual([401, 401]);
+    expect([await me.json(), await snapshot.json()]).toEqual([
+      { error: 'sin sesión', entry: 'link' },
+      { error: 'sin sesión', entry: 'link' },
+    ]);
   });
 
   it('refuses a request that comes in with another host, as a rebound name would', async () => {

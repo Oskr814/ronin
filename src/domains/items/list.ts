@@ -114,7 +114,9 @@ export function issueRunKeys(repo: string, issue: { number: number; slices: Arra
 
 // The PRs of an issue, by the links the repo read made (linkPrs).
 function linkedPrs(gh: RepoGithub, issue: number): number[] {
-  return Object.entries(gh.prIssue).filter(([, n]) => n === issue).map(([pr]) => Number(pr));
+  return Object.entries(gh.prIssue)
+    .filter(([, n]) => n === issue)
+    .map(([pr]) => Number(pr));
 }
 
 // The run keys an item's history is made of: an open issue's (issueRunKeys
@@ -167,8 +169,9 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         };
       });
       const moving = slices.find((s) => s.status === 'open');
-      // A ronin issue's lowest open slice; anyone else's issue, its first open PR.
-      const movingPr = moving?.prNumber != null ? prs.get(moving.prNumber) : own ? undefined : linked.map((n) => prs.get(n)).find(Boolean);
+      // A ronin issue's lowest open slice; otherwise (anyone else's issue, or
+      // a ronin PR its slices don't list yet), its first open PR.
+      const movingPr = moving?.prNumber != null ? prs.get(moving.prNumber) : linked.map((n) => prs.get(n)).find(Boolean);
       const running = itemRuns.some((run) => run.state === 'running');
       const blocked = own?.status === 'blocked';
       const nextSlice = slices.find((s) => s.status === 'pending');
@@ -186,7 +189,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         title: issue.title,
         url: issue.url,
         github: 'open',
-        status: running ? 'running' : blocked ? 'blocked' : tracked || movingPr ? 'waiting' : itemRuns[0]?.state ?? 'open',
+        status: running ? 'running' : blocked ? 'blocked' : tracked || movingPr ? 'waiting' : (itemRuns[0]?.state ?? 'open'),
         ...(note ? { note } : {}),
         ...(itemRuns[0] ? { lastRun: itemRuns[0] } : {}),
         runs: itemRuns.length,
@@ -207,7 +210,12 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       seen.add(id);
       const itemRuns = runsByKey.get(id) ?? [];
       items.push({
-        id, repo, number: pr.number, kind: 'pr', title: pr.title, url: pr.url,
+        id,
+        repo,
+        number: pr.number,
+        kind: 'pr',
+        title: pr.title,
+        url: pr.url,
         github: pr.isDraft ? 'draft' : 'open',
         status: itemRuns.length ? runStatus(itemRuns) : 'waiting',
         note: 'PR de exploración abierto',
@@ -229,18 +237,30 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
     const repoIndex = repos.indexOf(last.repo);
     const open = number !== undefined && repoIndex >= 0 ? github[repoIndex]?.prs.find((pr) => pr.number === number) : undefined;
     const preview = number !== undefined && repoIndex >= 0 ? github[repoIndex]?.previews.find((p) => p.prNumber === number) : undefined;
-    const state: GithubState | undefined = open ? (open.isDraft ? 'draft' : 'open') : number !== undefined && repoIndex >= 0 ? github[repoIndex]?.closed?.[number] : undefined;
+    const state: GithubState | undefined = open
+      ? open.isDraft
+        ? 'draft'
+        : 'open'
+      : number !== undefined && repoIndex >= 0
+        ? github[repoIndex]?.closed?.[number]
+        : undefined;
     // An issue GitHub's read doesn't have among the open ones has closed,
     // even when how it closed couldn't be read (its closed list failed).
     const gh = repoIndex >= 0 ? github[repoIndex] : undefined;
-    const openIssue = last.issueNumber !== undefined ? gh?.openIssues.find((i) => i.number === number) ?? gh?.issues.find((i) => i.number === number) : undefined;
+    const openIssue =
+      last.issueNumber !== undefined ? (gh?.openIssues.find((i) => i.number === number) ?? gh?.issues.find((i) => i.number === number)) : undefined;
     const closedNow = last.issueNumber !== undefined && Boolean(gh?.fetchedAt) && !openIssue;
     items.push({
       id,
       repo: last.repo,
       ...(number !== undefined ? { number } : {}),
       kind: last.issueNumber !== undefined ? 'issue' : last.prNumber !== undefined ? 'pr' : 'other',
-      title: open?.title ?? openIssue?.title ?? (number !== undefined ? gh?.closedTitles?.[number] : undefined) ?? last.sliceTitle ?? (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
+      title:
+        open?.title ??
+        openIssue?.title ??
+        (number !== undefined ? gh?.closedTitles?.[number] : undefined) ??
+        last.sliceTitle ??
+        (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
       ...(open ? { url: open.url, pr: prView(open) } : {}),
       ...(state ? { github: state } : {}),
       status: runStatus(itemRuns),
