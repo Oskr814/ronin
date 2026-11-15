@@ -72,6 +72,10 @@ async function slotsView(entries: RepoEntry[]) {
 // 10 s, since every open dashboard asks every few seconds. Null without a
 // database, where there are no workspaces.
 let readinessMemo: { at: number; value: Readiness } | null = null;
+// After a change in Ajustes → Integraciones: the next snapshot says it.
+export const forgetReadiness = () => {
+  readinessMemo = null;
+};
 async function integrations(): Promise<Readiness | null> {
   const db = getDb();
   if (!db) return null;

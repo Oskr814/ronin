@@ -1,0 +1,122 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from '@platform/config/config.js';
+import type { Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { codeCredential, setConnectionCredential, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+
+const at = vi.hoisted(() => ({
+  db: null as unknown,
+  log: [] as Array<{ what: string; from: string; to: string }>,
+  github: { status: 200, login: 'ronin-bot' },
+}));
+vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
+vi.mock('./settings.js', async (original) => ({
+  ...(await original<object>()),
+  record: async (entry: { what: string; from: string; to: string }) => void at.log.push({ what: entry.what, from: entry.from, to: entry.to }),
+}));
+vi.mock('@platform/github/rest.js', () => ({
+  githubFetch: async () =>
+    new Response(JSON.stringify({ login: at.github.login }), {
+      status: at.github.status,
+      headers: { 'x-ratelimit-remaining': '4900', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '4102444800' },
+    }),
+}));
+
+const { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } = await import('./integrations.js');
+
+const KEY = 'clave-de-las-conexiones';
+const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
+
+// Ajustes → Integraciones (#501), against a real Postgres.
+describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Integraciones', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let github: string;
+  const saved = { key: mutable.connectionsKey, mode: mutable.mode, token: mutable.githubToken, env: process.env.RONIN_GITHUB_TOKEN, gh: process.env.GH_TOKEN };
+
+  beforeAll(async () => {
+    ({ db, drop } = await testDb());
+    at.db = db;
+  });
+  afterAll(async () => drop());
+
+  beforeEach(async () => {
+    for (const table of ['events', 'workspace_agents', 'projects', 'workspaces', 'connections'] as const) await db.deleteFrom(table).execute();
+    at.log.length = 0;
+    at.github = { status: 200, login: 'ronin-bot' };
+    Object.assign(mutable, { connectionsKey: KEY, mode: 'team' });
+    github = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'github', name: 'GitHub', roles: ['issues', 'code'], actor_profile: 'service_account', credential_kind: 'token', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({ slug: WORKSPACE_SLUG, name: 'ronin', code_connection_id: github, issues_scope: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.insertInto('projects').values({ workspace_id: workspace, repo: 'acme/tienda', config: '{}' }).execute();
+    await setConnectionCredential(db, github, 'ghp_viejo', KEY, 'test');
+  });
+
+  afterEach(() => {
+    Object.assign(mutable, { connectionsKey: saved.key, mode: saved.mode, githubToken: saved.token });
+    process.env.RONIN_GITHUB_TOKEN = saved.env;
+    process.env.GH_TOKEN = saved.gh;
+  });
+
+  it('says what each role has and what is missing, with the token answering and its quota', async () => {
+    const view = (await integrationsView()) as Record<string, unknown>;
+
+    expect(view).toMatchObject({
+      db: true,
+      ready: false,
+      missing: ['issues', 'agent'],
+      code: { name: 'GitHub', credential: true, github: { ok: true, login: 'ronin-bot', rate: { remaining: 4900, limit: 5000 } }, repos: ['acme/tienda'] },
+      issues: null,
+      options: { github: true },
+    });
+    expect(JSON.stringify(view)).not.toContain('ghp_viejo');
+  });
+
+  it('chooses GitHub Issues and stops using it, each in the events and the Registro with who', async () => {
+    const chosen = (await chooseGithubIssues('ana-dev')) as { issues: unknown; missing: string[] };
+    const stopped = (await removeIssues('ana-dev')) as { issues: unknown; missing: string[] };
+
+    const events = await db.selectFrom('events').select(['kind', 'payload']).where('entity_type', '=', 'workspace').orderBy('id').execute();
+    expect(chosen).toMatchObject({ issues: { integration: 'github', sameAsCode: true }, missing: ['agent'] });
+    expect(stopped).toMatchObject({ issues: null, missing: ['issues', 'agent'] });
+    expect(events).toEqual([
+      { kind: 'workspace.issues_chosen', payload: { by: 'ana-dev', integration: 'github' } },
+      { kind: 'workspace.issues_unset', payload: { by: 'ana-dev' } },
+    ]);
+    expect(at.log).toEqual([
+      { what: 'Integraciones · issues', from: 'sin elegir', to: 'GitHub Issues' },
+      { what: 'Integraciones · issues', from: 'GitHub Issues', to: 'sin elegir' },
+    ]);
+  });
+
+  it('keeps another GitHub token only if GitHub answers it, and uses it from then on', async () => {
+    at.github = { status: 401, login: '' };
+    await expect(setCodeToken('ana-dev', { token: 'ghp_malo' })).rejects.toThrow('GitHub no reconoce el token');
+    at.github = { status: 200, login: 'ronin-bot' };
+
+    await setCodeToken('ana-dev', { token: ' ghp_nuevo ' });
+
+    expect(await codeCredential(db, KEY)).toBe('ghp_nuevo');
+    expect([mutable.githubToken, process.env.GH_TOKEN]).toEqual(['ghp_nuevo', 'ghp_nuevo']);
+    expect(at.log).toEqual([{ what: 'Integraciones · código · token', from: 'guardado', to: 'otro, de ronin-bot' }]);
+    expect(JSON.stringify(at.log)).not.toContain('ghp_');
+  });
+
+  it("doesn't change the token in personal mode, where it's gh's", async () => {
+    mutable.mode = 'personal';
+
+    await expect(setCodeToken('ana-dev', { token: 'ghp_nuevo' })).rejects.toThrow('gh auth token');
+    expect(await codeCredential(db, KEY)).toBe('ghp_viejo');
+  });
+});

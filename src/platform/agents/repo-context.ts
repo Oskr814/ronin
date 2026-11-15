@@ -47,7 +47,7 @@ export interface RepoEntry {
   autoMerge?: boolean;
   // How many agent tasks of this repo run at once (platform/locks/locks.ts's slots):
   // each repo has its own queue, so one with a lot assigned never holds
-  // another back. Absent: TICK_CONCURRENCY (Ajustes → Agentes).
+  // another back. Absent: TICK_CONCURRENCY (Ajustes → General).
   concurrency?: number;
   // ronin's own model (#501, docs/INTEGRATIONS.md §8): `import` turns on
   // the hourly import from the labels and its comparison against GitHub

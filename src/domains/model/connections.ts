@@ -24,3 +24,20 @@ export async function useGithubIssues(db: Querier, by: string): Promise<void> {
     );
   });
 }
+
+// "Dejar de usar" (#501): the workspace without its issues connection, so
+// ronin takes no work until someone chooses one again. In the events, with who.
+export async function stopUsingIssues(db: Querier, by: string): Promise<void> {
+  const workspace = await workspaceOf(db);
+  if (!workspace?.issues_connection_id) return;
+
+  const connectionId = workspace.issues_connection_id;
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ issues_connection_id: null }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.issues_unset', payload: { by } },
+    );
+  });
+}

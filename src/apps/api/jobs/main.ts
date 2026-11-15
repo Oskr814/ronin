@@ -7,7 +7,7 @@
 // queue keeps what arrives meanwhile for the runner that comes next.
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
-import { bootCredentials } from '@platform/integrations/registry/boot.js';
+import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { log } from '@platform/logger.js';
 import { drainOnSignals } from './stop.js';
 import { startRunner } from './runner.js';
@@ -29,6 +29,7 @@ try {
 await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
 
 const stopScheduler = startScheduler(db);
+const stopToken = watchGithubToken(db);
 const stopRunner = startRunner(db);
 // The turns of the CI jobs ronin runs (#474).
 const stopCiTurns = watchCiTurns();
@@ -37,6 +38,7 @@ const alive = setInterval(() => {}, 1 << 30);
 
 drainOnSignals('runner', async () => {
   stopScheduler();
+  stopToken();
   stopCiTurns();
   await stopRunner();
   clearInterval(alive);

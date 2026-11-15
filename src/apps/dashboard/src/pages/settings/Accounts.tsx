@@ -5,43 +5,39 @@ import { pct, when } from '@apps/dashboard/src/lib/format.js';
 import { ago } from '@ui/time.js';
 import { onCommit, Row, useChange } from './parts.js';
 import type { Account, Accounts as AccountsData, UsageWindow } from './model.js';
-import type { Data } from './Settings.js';
 
-// Cuentas de Claude (#234): the plan each account pays, for Métricas →
-// Suscripción; the token its runs go on, pasted here and never shown again
-// (only whether there is one).
+// The Claude accounts (#234), the agents of Integraciones (#501): the plan
+// each account pays, for Métricas → Suscripción; the token its runs go on,
+// pasted here and never shown again (only whether there is one).
 
 const usd = (n: number | null) => (n === null ? '—' : `$${n}`);
 
-export function Accounts({ data }: { data: Data }) {
-  const d = data.accounts;
-  if (!d)
+// In Integraciones → Agentes (#501; it was the section Cuentas de Claude):
+// one card per account, each an agent connection.
+export function AccountCards({ d }: { d: AccountsData | undefined }) {
+  if (!d) return <div className="empty">Cargando las cuentas…</div>;
+  if (!d.cuentas.length)
     return (
-      <>
-        <h1>Cuentas de Claude</h1>
-        <div className="empty">Cargando…</div>
-      </>
+      <div className="aj-card">
+        <div className="aj-row">
+          <span className="m">Ningún repo tiene cuenta todavía.</span>
+        </div>
+      </div>
     );
-  const def = d.plans.find((p) => p.id === 'max5')!;
   return (
     <>
-      <h1>Cuentas de Claude</h1>
-      <p className="lead">
-        Las cuentas con las que corre ronin, una por <code>claudeConfigDir</code> de <code>repos.json</code>. Cada una necesita su token para que corran sus
-        agentes. El plan sirve para calcular en Métricas cuánto rinde cada una. Una cuenta sin elegir cuenta como {def.name} ({usd(def.priceUsd)}).
-      </p>
-      {d.cuentas.length ? (
-        d.cuentas.map((c) => <Card key={c.account} c={c} d={d} />)
-      ) : (
-        <div className="aj-card">
-          <div className="aj-row">
-            <span className="m">Ningún repo tiene cuenta todavía.</span>
-          </div>
-        </div>
-      )}
+      {d.cuentas.map((c) => (
+        <Card key={c.account} c={c} d={d} />
+      ))}
     </>
   );
 }
+
+// What the plan of an account is for, said once above the cards.
+export const plansLead = (d: AccountsData | undefined) => {
+  const def = d?.plans.find((p) => p.id === 'max5');
+  return def ? ` El plan sirve para calcular en Métricas cuánto rinde cada una; una cuenta sin elegir cuenta como ${def.name} (${usd(def.priceUsd)}).` : '';
+};
 
 function Card({ c, d }: { c: Account; d: AccountsData }) {
   const shell = useShell();
@@ -84,8 +80,11 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
         </button>
       </>
     );
-  const update = (cuenta: Account) =>
+  // A token changes what Integraciones says is missing (#501): read again.
+  const update = (cuenta: Account) => {
     queryClient.setQueryData<AccountsData>(['settings', 'accounts'], (x) => x && { ...x, cuentas: x.cuentas.map((y) => (y.account === a ? cuenta : y)) });
+    void queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
+  };
   const setToken = (el: HTMLInputElement) =>
     change(async () => {
       const token = el.value.trim();
@@ -140,7 +139,7 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
   );
   return (
     <section className="aj-sec">
-      <h2>{a}</h2>
+      <h3 className="aj-h3">Claude · {a}</h3>
       <p className="aj-d">{c.repos.length ? c.repos.join(', ') : 'Ningún repo la usa ahora; tiene uso registrado.'}</p>
       <div className="aj-card">
         <Row

@@ -47,6 +47,28 @@ export function applyGithubToken(token: string): void {
   process.env.GH_TOKEN = token;
 }
 
+// A token changed in Ajustes → Integraciones while the process runs: the
+// API applies it at once, and each process looks again every minute, so the
+// runner and what it starts next go with the new one without a restart.
+// Only when it opens and is another than the one in use.
+export async function refreshGithubToken(db: Querier): Promise<boolean> {
+  const key = config.connectionsKey;
+  if (!key) return false;
+  const token = await codeCredential(db, key);
+  if (!token || token === config.githubToken) return false;
+  applyGithubToken(token);
+  log.info('integraciones: la conexión de código tiene un token nuevo: se usa desde ahora');
+  return true;
+}
+
+export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
+  const timer = setInterval(() => {
+    refreshGithubToken(db).catch((error) => log.error('integraciones: no se pudo leer el token de la conexión de código', error));
+  }, everyMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 async function resealPersonalToken(db: Querier, key: string): Promise<void> {
   const fresh = process.env.RONIN_GITHUB_TOKEN;
   const workspace = await workspaceOf(db);

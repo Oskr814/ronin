@@ -1,0 +1,151 @@
+import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
+import { githubFetch } from '@platform/github/rest.js';
+import { applyGithubToken } from '@platform/integrations/registry/boot.js';
+import { connectionRow, openCredential, readiness, setConnectionCredential, workspaceOf, type Querier } from '@platform/integrations/registry/credentials.js';
+import { stopUsingIssues, useGithubIssues } from '@domains/model/connections.js';
+import { forgetReadiness } from '../items/service.js';
+import { record, SettingsError } from './settings.js';
+
+// Ajustes → Integraciones (#501, PR 2 of the plan of 15 Nov), admins only:
+// the workspace's integrations by role. Issues and code, one each, and at
+// least one agent, all three required: until they're there ronin takes no
+// work (the tick) and the dashboard says what's missing.
+//   GET  /api/settings/integrations                 what each role has, and what's missing
+//   POST /api/settings/integrations/issues/github   the issues on GitHub Issues, by hand
+//   POST /api/settings/integrations/issues/remove   no issues connection: ronin stops
+//   POST /api/settings/integrations/code/token      { token }: another token for the code connection
+// The agents are the Claude accounts (claude-accounts.ts); the notices, the
+// mail of .env. Never a credential's value: whether there's one and whether
+// it answers.
+
+const WHAT = 'Integraciones';
+
+export interface GithubCheck {
+  ok: boolean;
+  login?: string;
+  expires?: string;
+  error?: string;
+  // The REST quota of the token, from the same answer.
+  rate?: { remaining: number; limit: number; resetAt: string };
+}
+
+// The token against GitHub: who it is, when it expires and how much quota it
+// has left, in one call.
+export async function checkGithub(token: string): Promise<GithubCheck> {
+  try {
+    const response = await githubFetch('/user', { token });
+    if (!response.ok) return { ok: false, error: response.status === 401 ? 'GitHub no reconoce el token' : `GitHub respondió ${response.status}` };
+    const header = (name: string) => response.headers.get(name);
+    const expires = header('github-authentication-token-expiration');
+    const [remaining, limit, reset] = [header('x-ratelimit-remaining'), header('x-ratelimit-limit'), header('x-ratelimit-reset')].map(Number);
+    return {
+      ok: true,
+      login: ((await response.json()) as { login?: string }).login,
+      ...(expires ? { expires } : {}),
+      ...(Number.isFinite(remaining) && Number.isFinite(limit) && Number.isFinite(reset) && limit > 0
+        ? { rate: { remaining, limit, resetAt: new Date(reset * 1000).toISOString() } }
+        : {}),
+    };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
+}
+
+const needDb = (): Querier => {
+  const db = getDb();
+  if (!db) throw new SettingsError('las integraciones viven en la base de datos: hace falta DATABASE_URL', { status: 409 });
+  return db;
+};
+
+export async function integrationsView(): Promise<unknown> {
+  const db = getDb();
+  const key = config.connectionsKey;
+  const mail = { user: config.gmailUser, password: Boolean(config.gmailAppPassword) };
+  if (!db) return { db: false, ready: true, missing: [], issues: null, code: null, mail };
+
+  const [workspace, state] = await Promise.all([workspaceOf(db), readiness(db, key)]);
+  const [code, issues] = await Promise.all([
+    connectionRow(db, workspace?.code_connection_id ?? null),
+    connectionRow(db, workspace?.issues_connection_id ?? null),
+  ]);
+  const repos = workspace
+    ? (await db.selectFrom('projects').select('repo').where('workspace_id', '=', workspace.id).orderBy('repo').execute()).map((p) => p.repo)
+    : [];
+  const token = code ? openCredential(code.credential_sealed, key) : null;
+  const github = code?.integration === 'github' && token ? await checkGithub(token) : null;
+
+  return {
+    db: true,
+    ready: state.ready,
+    missing: state.missing,
+    key: Boolean(key),
+    personal: config.mode === 'personal',
+    code: code && {
+      name: code.name,
+      integration: code.integration,
+      credential: Boolean(token),
+      github,
+      repos,
+    },
+    issues: issues && { name: issues.name, integration: issues.integration, sameAsCode: issues.id === code?.id, repos },
+    // What can be chosen for issues now: GitHub Issues, on the code
+    // connection when it's GitHub. Linear and JIRA, when they come.
+    options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
+    mail,
+  };
+}
+
+export async function chooseGithubIssues(login: string): Promise<unknown> {
+  const db = needDb();
+  const before = await workspaceOf(db);
+  try {
+    await useGithubIssues(db, login);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · issues`, from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
+  return integrationsView();
+}
+
+export async function removeIssues(login: string): Promise<unknown> {
+  const db = needDb();
+  const workspace = await workspaceOf(db);
+  const issues = await connectionRow(db, workspace?.issues_connection_id ?? null);
+  if (issues) {
+    await stopUsingIssues(db, login);
+    forgetReadiness();
+    await record({ login, what: `${WHAT} · issues`, from: issues.integration === 'github' ? 'GitHub Issues' : issues.name, to: 'sin elegir' });
+  }
+  return integrationsView();
+}
+
+// Another token for the code connection: it has to answer GitHub before it's
+// kept, and from then it's the one this process and the next jobs use. In
+// personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
+// again on every start: it isn't changed here.
+export async function setCodeToken(login: string, body: Record<string, unknown>): Promise<unknown> {
+  const db = needDb();
+  if (config.mode === 'personal')
+    throw new SettingsError('en modo personal el token es el de `gh auth token`: cambialo con `gh auth login` y volvé a correr scripts/local.sh', {
+      status: 409,
+    });
+  if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pegá el token, sin espacios');
+
+  const workspace = await workspaceOf(db);
+  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
+  if (!code || code.integration !== 'github')
+    throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
+  const check = await checkGithub(token);
+  if (!check.ok) throw new SettingsError(`no se guardó: ${check.error ?? 'GitHub no responde con ese token'}`, { status: 422 });
+
+  const before = openCredential(code.credential_sealed, config.connectionsKey);
+  await setConnectionCredential(db, code.id, token, config.connectionsKey, login);
+  applyGithubToken(token);
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });
+  return integrationsView();
+}

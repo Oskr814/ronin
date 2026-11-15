@@ -54,12 +54,32 @@ export interface LogEntry {
   to: string;
 }
 
+// Instalación (#501): what isn't an integration, only whether it's set.
 export interface Connections {
-  github: { ok: boolean; login?: string; expires?: string; error?: string };
   oauth: boolean;
   webhookSecret: boolean;
-  gmail: { user: string; password: boolean };
+  connectionsKey: boolean;
   sessions: { dashboard: boolean; portal: boolean };
+}
+
+// Integraciones (#501): each role, and what the workspace still needs.
+export interface GithubCheck {
+  ok: boolean;
+  login?: string;
+  expires?: string;
+  error?: string;
+  rate?: { remaining: number; limit: number; resetAt: string };
+}
+export interface Integrations {
+  db: boolean;
+  ready: boolean;
+  missing: string[];
+  key?: boolean;
+  personal?: boolean;
+  code: { name: string; integration: string; credential: boolean; github: GithubCheck | null; repos: string[] } | null;
+  issues: { name: string; integration: string; sameAsCode: boolean; repos: string[] } | null;
+  options: { github: boolean };
+  mail: { user: string; password: boolean };
 }
 
 export interface Plan {

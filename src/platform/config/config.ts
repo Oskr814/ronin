@@ -301,7 +301,7 @@ export const config = {
   metrics: {
     dataDir: resolve(process.env.METRICS_DATA_DIR || 'metrics-data'),
   },
-  // Per task type, the model and effort chosen in Ajustes → Agentes (#174),
+  // Per task type, the model and effort chosen in Ajustes → Integraciones (#174),
   // put in place by applySettings below.
   taskOverrides: {} as Record<string, { model?: string; effort?: string }>,
 } as const;
@@ -352,7 +352,7 @@ function taskEnv(prefix: string, taskType: string): string | undefined {
 
 // Most specific first: the active repo's own per-task value (its `agent`
 // block in repos.json, for an account with tighter limits), then the one
-// chosen in Ajustes → Agentes (#174), then AGENT_MODEL_<TASK_TYPE> /
+// chosen in Ajustes → Integraciones (#174), then AGENT_MODEL_<TASK_TYPE> /
 // AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_WRITE_UPDATE=haiku), then
 // TASK_MODEL_DEFAULTS, then the repo's default, then the global one. Empty
 // means "whatever the Claude config says" at every level.
