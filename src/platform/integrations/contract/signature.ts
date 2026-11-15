@@ -27,5 +27,10 @@ export function withFooter(text: string, footer: string): string {
 // The same, for a text that may carry an older signature of ronin's (a PR
 // body read back and edited): that one goes, so there's only one, at the foot.
 export function withSignature(text: string, footer: string): string {
-  return withFooter(text.replace(SIGNED, '').trimEnd(), footer);
+  return withFooter(withoutSignature(text), footer);
+}
+
+// The text without any signature of ronin's.
+export function withoutSignature(text: string): string {
+  return text.replace(SIGNED, '').trimEnd();
 }
