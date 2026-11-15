@@ -80,10 +80,19 @@ export function withTeam<R>(fn: (team: TeamFile) => R | Promise<R>): Promise<R> 
   });
 }
 
-const envLogins = (value: string | undefined) => (value ?? '').split(',').map((u) => u.trim().toLowerCase()).filter(Boolean);
+const envLogins = (value: string | undefined) =>
+  (value ?? '')
+    .split(',')
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean);
 // Read again from the environment: config.dashboard's lists are rewritten
-// below, so they can't be where the .env values come from.
-export const envAdmins = () => envLogins(process.env.DASHBOARD_ADMINS);
+// below, so they can't be where the .env values come from. In personal mode
+// (#503) the dashboard is the dev's own, and the dev is its admin: Cuentas de
+// Claude, where its token goes, is an admin's.
+export const envAdmins = () => [
+  ...envLogins(process.env.DASHBOARD_ADMINS),
+  ...(config.mode === 'personal' && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
+];
 const envAllowed = () => envLogins(process.env.DASHBOARD_ALLOWED_USERS);
 
 export const isAdmin = (team: TeamFile, login: string) => envAdmins().includes(login) || team.people[login]?.role === 'admin';
@@ -97,8 +106,18 @@ export function entryModeOf(team: TeamFile): 'github' | 'lista' {
 // when the server starts and after every change to the team. With entrada
 // "lista", DASHBOARD_ALLOWED_USERS stays in: nobody it let in is shut out
 // by switching.
-export function applyTeam(team: TeamFile, target: { admins: string[]; allowedUsers: string[] } = config.dashboard as unknown as { admins: string[]; allowedUsers: string[] }): void {
-  const admins = [...new Set([...envAdmins(), ...Object.entries(team.people).filter(([, m]) => m.role === 'admin').map(([login]) => login)])];
+export function applyTeam(
+  team: TeamFile,
+  target: { admins: string[]; allowedUsers: string[] } = config.dashboard as unknown as { admins: string[]; allowedUsers: string[] },
+): void {
+  const admins = [
+    ...new Set([
+      ...envAdmins(),
+      ...Object.entries(team.people)
+        .filter(([, m]) => m.role === 'admin')
+        .map(([login]) => login),
+    ]),
+  ];
   const allowed = entryModeOf(team) === 'github' ? [] : [...new Set([...envAllowed(), ...Object.keys(team.people)])];
   target.admins.splice(0, target.admins.length, ...admins);
   target.allowedUsers.splice(0, target.allowedUsers.length, ...allowed);
@@ -126,7 +145,14 @@ export async function teamAccess(session: { login: string; token: string }, entr
     log.error(`equipo: no se pudo leer ${teamPath()}, uso solo lo de .env`, error);
     return empty();
   });
-  const admins = [...new Set([...envAdmins(), ...Object.entries(team.people).filter(([, m]) => m.role === 'admin').map(([login]) => login)])];
+  const admins = [
+    ...new Set([
+      ...envAdmins(),
+      ...Object.entries(team.people)
+        .filter(([, m]) => m.role === 'admin')
+        .map(([login]) => login),
+    ]),
+  ];
   const base = await sessionAccess(session, entries, admins);
   if (base.admin) return { ...base, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
   const grants = team.people[session.login]?.repos ?? {};

@@ -10,6 +10,10 @@
 #   scripts/local.sh logs        follows its log
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
+# RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
+# Stopping it, or starting it again over one that runs, waits for the runs
+# going on (up to 30 minutes): they aren't cut off.
+#
 # What it keeps: .env.personal in this checkout (readable only by you), and
 # the volumes of the compose project ronin-personal (compose.local.yml).
 # The guide: https://oskr814.github.io/ronin/operar/modo-personal/
@@ -76,6 +80,9 @@ up() {
   [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo lees vos)."; }
   # Every start: the token gh has now, in case it changed.
   set_env RONIN_GITHUB_TOKEN "$token"
+  # Another port, given once (RONIN_PORT=3941 scripts/local.sh): kept, as
+  # compose reads it from the file every time after.
+  [ -z "${RONIN_PORT:-}" ] || set_env RONIN_PORT "$RONIN_PORT"
   [ -n "$(get_env RONIN_PG_PASSWORD)" ] || set_env RONIN_PG_PASSWORD "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 
   if [ -z "$(get_env RONIN_PERSONAL_REPOS)" ]; then
@@ -89,6 +96,7 @@ up() {
     set_env RONIN_PERSONAL_REPOS "$repos"
   fi
 
+  echo "ronin: si ya estaba corriendo, espera a que terminen las corridas en curso antes de cambiar (hasta 30 minutos)."
   compose up -d --build
   print_link
   echo
@@ -104,13 +112,17 @@ case "${1:-up}" in
     valid_repos "$2"
     current="$(get_env RONIN_PERSONAL_REPOS)"
     set_env RONIN_PERSONAL_REPOS "${current:+$current,}$2"
+    echo "ronin: espera a que terminen las corridas en curso antes de arrancar de nuevo (hasta 30 minutos)."
     compose up -d ronin
     echo "ronin: repos sumados. Los clona al arrancar."
     ;;
   logs) compose logs -f ronin ;;
-  stop) compose stop ;;
+  stop)
+    echo "ronin: espera a que terminen las corridas en curso (hasta 30 minutos). Lo que esté en cola sigue cuando lo levantes."
+    compose stop
+    ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^# The guide/p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
