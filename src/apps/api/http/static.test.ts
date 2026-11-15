@@ -9,7 +9,8 @@ describe('withVersions', () => {
     const root = mkdtempSync(join(tmpdir(), 'ronin-static-'));
     writeFileSync(join(root, 'portal.js'), 'console.log(1)');
     writeFileSync(join(root, 'portal.css'), 'body{}');
-    const html = '<link rel="stylesheet" href="/portal.css"><script src="/portal.js"></script><script src="/missing.js"></script><link rel="icon" href="/favicon.svg"><script src="https://cdn.example/x.js"></script>';
+    const html =
+      '<link rel="stylesheet" href="/portal.css"><script src="/portal.js"></script><script src="/missing.js"></script><link rel="icon" href="/favicon.svg"><script src="https://cdn.example/x.js"></script>';
     const first = withVersions(html, root);
     expect(first).toMatch(/href="\/portal\.css\?v=[0-9a-f]{10}"/);
     expect(first).toMatch(/src="\/portal\.js\?v=[0-9a-f]{10}"/);
@@ -30,7 +31,15 @@ describe('serveStatic', () => {
   const serve = (path: string) => {
     let status = 0;
     let body = '';
-    const res = { writeHead: (s: number) => { status = s; return res; }, end: (b?: string | Buffer) => { body = String(b ?? ''); } };
+    const res = {
+      writeHead: (s: number) => {
+        status = s;
+        return res;
+      },
+      end: (b?: string | Buffer) => {
+        body = String(b ?? '');
+      },
+    };
     serveStatic(path, res as never, root);
     return { status, body };
   };
