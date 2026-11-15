@@ -57,7 +57,7 @@ export interface ShellActions {
   // Opens a section of Ajustes (#174): in Usuarios, one of the team (in
   // Repos, a repo: owner/name), the list's filter, or one of the portal's
   // accounts. Or the portal's accounts.
-  openSettings(section: string, login?: string | null, filter?: string | null, account?: string | null): void;
+  openSettings(section: string, login?: string | null, filter?: string | null, account?: string | null, workspace?: string | null): void;
   openPortalAccounts(): void;
   // A tab of Métricas.
   openMetrics(tab: 'trabajo' | 'pedidos' | 'suscripcion'): void;
@@ -166,13 +166,15 @@ export interface SettingsView {
   account: string | null;
   // Integraciones, one integration's page (#501): github, claude, gmail.
   integration: string | null;
+  // Workspaces, the one open; Integraciones, whose they are (null: the default).
+  workspace: string | null;
   // Usuarios' filter, when one was asked for (todos, equipo, portal).
   filter: string | null;
 }
 export function useSettingsView(): SettingsView {
   useShellVersion();
   const aj = S.aj;
-  return { section: aj.sec, login: aj.login, repo: aj.repo, account: aj.cuenta, integration: aj.integration, filter: aj.f };
+  return { section: aj.sec, login: aj.login, repo: aj.repo, account: aj.cuenta, integration: aj.integration, workspace: aj.workspace, filter: aj.f };
 }
 
 // What the shell has open on top of the page (a dialog), when a key comes:

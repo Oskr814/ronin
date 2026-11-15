@@ -107,6 +107,25 @@ const CHOSEN = {
   issues: { name: 'GitHub', integration: 'github', sameAsCode: true, repos: INTEGRATIONS.code.repos },
 };
 
+// Workspaces (#501): the default with one repo, Contoso with the other and still without issues.
+const WORKSPACES = {
+  db: true,
+  workspaces: [
+    {
+      slug: 'default',
+      name: 'Northwind',
+      repos: ['acme/tienda'],
+      agents: [{ id: '7', name: 'Claude · acme', default: true }],
+      issues: 'GitHub',
+      code: 'GitHub',
+      ready: true,
+      missing: [],
+    },
+    { slug: 'contoso', name: 'Contoso', repos: ['acme/web'], agents: [], issues: null, code: 'GitHub', ready: false, missing: ['issues', 'agent'] },
+  ],
+  agents: [{ id: '7', name: 'Claude · acme' }],
+};
+
 let who: 'admin' | 'member' = 'admin';
 const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
@@ -115,15 +134,19 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input), 'http://x').pathname;
+      const url = new URL(String(input), 'http://x');
+      const path = url.pathname;
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      if (init?.method === 'POST') calls.push({ path, body });
+      if (init?.method === 'POST') calls.push({ path: path + url.search, body });
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/settings') return json(PAGE[who]);
       if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
       if (path === '/api/settings/users/beto-qa') return json(USER);
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+      if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path === '/api/settings/workspaces/contoso/repos') return json({ ...WORKSPACES, moved: { repo: body.repo, active: 2 } });
+      if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
       if (path === '/api/settings/integrations/issues/github') return json(CHOSEN);
       if (path === '/api/settings/integrations/issues/remove') return json(INTEGRATIONS);
       if (path === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
@@ -145,7 +168,7 @@ const show = (view: Partial<SettingsView>) => {
   // Where the shell routed Ajustes.
   Object.assign(
     S.aj,
-    { sec: 'perfil', login: null, repo: null, cuenta: null, f: null, integration: null },
+    { sec: 'perfil', login: null, repo: null, cuenta: null, f: null, integration: null, workspace: null },
     {
       sec: view.section,
       login: view.login ?? null,
@@ -153,6 +176,7 @@ const show = (view: Partial<SettingsView>) => {
       cuenta: view.account ?? null,
       f: view.filter ?? null,
       integration: view.integration ?? null,
+      workspace: view.workspace ?? null,
     },
   );
   return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'] }) }).shell;
@@ -235,6 +259,42 @@ describe('Ajustes, in React', () => {
     expect(calls[1].path).toBe('/api/settings/accounts/acme/token/remove');
   });
 
+  describe('Workspaces (#501)', () => {
+    it('lists each with its repos and whether it takes work, and creates one with a slug from its name', async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces' });
+      expect((await screen.findByText('Contoso')).closest('tr')!.textContent).toContain('○ Falta elegir la integración de issues y conectar un agente');
+      expect(document.querySelector('[data-ajworkspace="default"]')!.textContent).toContain('● Toma trabajo');
+
+      fireEvent.change(screen.getByLabelText('Nombre del workspace'), { target: { value: 'Equipo Ñandú' } });
+      fireEvent.click(screen.getByText('Crear workspace'));
+
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/workspaces', body: { name: 'Equipo Ñandú', slug: 'equipo-nandu' } }]));
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'equipo-nandu');
+    });
+
+    it("moves a repo into one, says its works go along, and toggles its agents; the default can't be deleted", async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'contoso' });
+      expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
+      expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
+
+      fireEvent.change(screen.getByLabelText('Sumar un repo'), { target: { value: 'acme/tienda' } });
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: acme/tienda está en Contoso. Sus 2 trabajos abiertos siguen ahí, con su issue.'));
+      fireEvent.click(screen.getByLabelText('Claude · acme en Contoso'));
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls).toEqual([
+        { path: '/api/settings/workspaces/contoso/repos', body: { repo: 'acme/tienda' } },
+        { path: '/api/settings/workspaces/contoso/agents', body: { connection: '7', on: true } },
+      ]);
+      cleanup();
+      show({ section: 'workspaces', workspace: 'default' });
+      expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
+      expect(screen.queryByText('Borrar el workspace')).toBeNull();
+    });
+  });
+
   describe('Integraciones (#501)', () => {
     it('shows each role with its integrations as cards, and a card opens its page', async () => {
       who = 'admin';
@@ -291,6 +351,32 @@ describe('Ajustes, in React', () => {
       show({ section: 'integraciones', integration: 'github' });
       expect(await screen.findByText('El de gh')).toBeTruthy();
       expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
+    });
+
+    it("with more than one workspace, chooses whose they are, and changes that one's", async () => {
+      who = 'admin';
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://x');
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: JSON.parse(String(init.body)) });
+        const of = {
+          workspace: { slug: 'contoso', name: 'Contoso' },
+          workspaces: [
+            { slug: 'default', name: 'Northwind' },
+            { slug: 'contoso', name: 'Contoso' },
+          ],
+        };
+        if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...(url.pathname.endsWith('/github') ? CHOSEN : INTEGRATIONS), ...of });
+        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+      const shell = show({ section: 'integraciones', integration: 'github', workspace: 'contoso' });
+
+      fireEvent.click(await screen.findByText('Usar GitHub Issues'));
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github?workspace=contoso', body: {} }]));
+      fireEvent.click(document.querySelector('[data-intws="default"]')!);
+
+      expect(document.querySelector('[data-intws="contoso"]')!.getAttribute('aria-pressed')).toBe('true');
+      expect(shell.openSettings).toHaveBeenCalledWith('integraciones', 'github', null, null, null);
     });
 
     it("shows Instalación with what isn't an integration", async () => {

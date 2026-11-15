@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import { Logo } from '@apps/dashboard/src/lib/logos.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
@@ -19,7 +19,36 @@ import type { Data } from './Settings.js';
 // credentials are sealed in the database with RONIN_CONNECTIONS_KEY and
 // never come back here: only whether there's one and whether it answers.
 
-const KEY = ['settings', 'integrations'];
+// The query of one workspace's (#501, workspaces): null is the default.
+const keyOf = (workspace: string | null) => ['settings', 'integrations', workspace ?? 'default'];
+const queryOf = (workspace: string | null) => ({ query: workspace ? { workspace } : {} });
+
+// Whose integrations these are, when the installation has more than one
+// workspace: each chooses its own. Moving to another keeps the page.
+function WorkspacePicker({ x }: { x: IntegrationsData }) {
+  const shell = useShell();
+  const view = useSettingsView();
+  const all = x.workspaces ?? [];
+  if (all.length < 2) return null;
+  const current = x.workspace?.slug ?? 'default';
+  return (
+    <div className="int-ws">
+      <span className="m">Workspace</span>
+      <div className="aj-seg">
+        {all.map((w) => (
+          <button
+            key={w.slug}
+            data-intws={w.slug}
+            aria-pressed={w.slug === current}
+            onClick={() => shell.openSettings('integraciones', view.integration, null, null, w.slug === 'default' ? null : w.slug)}
+          >
+            {w.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 type RoleKey = 'issues' | 'code' | 'agent' | 'mail';
 // A good state, a bad one, or neither (one that isn't needed).
@@ -146,6 +175,7 @@ export function Integrations({ d, data }: { d: Page; data: Data }) {
   return (
     <>
       {head}
+      <WorkspacePicker x={x} />
       {body}
     </>
   );
@@ -180,8 +210,8 @@ function Overview({ x, data }: { x: IntegrationsData; data: Data }) {
   return (
     <>
       <p className="lead">
-        Con qué trabaja ronin, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, ronin no toma trabajo. Cada integración se
-        configura en su página.
+        Con qué trabaja ronin{(x.workspaces?.length ?? 0) > 1 && x.workspace ? ` en ${x.workspace.name}` : ''}, por rol. Issues, código y al menos un agente son
+        obligatorios: hasta tener los tres, ronin no toma trabajo. Cada integración se configura en su página.
       </p>
       <Missing x={x} />
       {CATALOG.map((section) => {
@@ -238,11 +268,13 @@ function Github({ x }: { x: IntegrationsData }) {
   const queryClient = useQueryClient();
   const change = useChange();
   const [busy, setBusy] = useState(false);
+  const workspace = useSettingsView().workspace;
+  const KEY = keyOf(workspace);
   const put = (next: IntegrationsData) => queryClient.setQueryData(KEY, next);
 
   const chooseGithub = () =>
     change(async () => {
-      const next = (await ok(client.api.settings.integrations.issues.github.$post())) as unknown as IntegrationsData;
+      const next = (await ok(client.api.settings.integrations.issues.github.$post(queryOf(workspace)))) as unknown as IntegrationsData;
       put(next);
       shell.toast(
         next.ready
@@ -253,14 +285,14 @@ function Github({ x }: { x: IntegrationsData }) {
   const stopIssues = () =>
     change(async () => {
       if (!confirm('¿Dejar de usar GitHub Issues? ronin no toma trabajo hasta que se elija otra integración de issues.')) return;
-      put((await ok(client.api.settings.integrations.issues.remove.$post())) as unknown as IntegrationsData);
+      put((await ok(client.api.settings.integrations.issues.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
       shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
     });
   const setToken = (el: HTMLInputElement) =>
     change(async () => {
       const token = el.value.trim();
       if (!token) return;
-      const next = (await ok(client.api.settings.integrations.code.token.$post({ json: { token } }))) as unknown as IntegrationsData;
+      const next = (await ok(client.api.settings.integrations.code.token.$post({ ...queryOf(workspace), json: { token } }))) as unknown as IntegrationsData;
       el.value = '';
       put(next);
       shell.toast(`Guardado: el código va con el token de ${next.code?.github?.login ?? 'GitHub'} desde ahora.`);
@@ -398,6 +430,7 @@ function Claude({ d, data }: { d: Page; data: Data }) {
       <p className="lead">
         Quienes corren las tareas. Cada cuenta de Claude, una por <code>claudeConfigDir</code> de <code>repos.json</code>, necesita su token.
         {plansLead(data.accounts)}
+        {(data.integrations?.workspaces?.length ?? 0) > 1 ? ' Qué cuentas usa cada workspace se elige en Workspaces.' : ''}
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
       <AccountCards d={data.accounts} />

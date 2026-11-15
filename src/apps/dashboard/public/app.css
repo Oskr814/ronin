@@ -9856,6 +9856,14 @@ p.warnl {
   font-weight: 600;
   color: var(--ink-2);
 }
+/* Whose integrations they are, with more than one workspace (#501). */
+.int-ws {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 20px;
+}
 /* Each role's integrations, as cards with their logo: one opens that
    integration's page; one that comes later doesn't. */
 .int-cards {

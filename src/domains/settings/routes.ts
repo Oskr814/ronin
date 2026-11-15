@@ -1,4 +1,6 @@
+import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
 import { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } from './integrations.js';
@@ -10,6 +12,20 @@ import { addUser, removeUser, updateTeamDefaults, updateUser, usersView, userVie
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
+
+// Integraciones of a workspace (#501, workspaces): `?workspace=<slug>`, the default without it.
+const inWorkspace = zValidator(
+  'query',
+  z.object({
+    workspace: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional(),
+  }),
+  (result, c) => {
+    if (!result.success) return c.json({ error: 'workspace inválido' }, 400);
+  },
+);
 
 // Ajustes (#174) from the dashboard, in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them under /api/settings. The profile and the
@@ -60,13 +76,15 @@ export function settingsRoutes() {
     .onError(onError)
     .get('/', async (c) => c.json(await settingsPageView(c.env.session.login, c.env.access.admin, await visibleRepos(c.env.access)), 200))
     .get('/log', adminsOnly('solo los administradores ven el registro'), async (c) => c.json({ registro: await readSettingsLog() }, 200))
-    .get('/integrations', integrations, async (c) => c.json(await integrationsView(c.req.query('workspace')), 200))
-    .post('/integrations/issues/github', integrations, onlyJson, async (c) =>
-      c.json(await chooseGithubIssues(c.env.session.login, c.req.query('workspace')), 200),
+    .get('/integrations', integrations, inWorkspace, async (c) => c.json(await integrationsView(c.req.valid('query').workspace), 200))
+    .post('/integrations/issues/github', integrations, onlyJson, inWorkspace, async (c) =>
+      c.json(await chooseGithubIssues(c.env.session.login, c.req.valid('query').workspace), 200),
     )
-    .post('/integrations/issues/remove', integrations, onlyJson, async (c) => c.json(await removeIssues(c.env.session.login, c.req.query('workspace')), 200))
-    .post('/integrations/code/token', integrations, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await setCodeToken(c.env.session.login, c.req.valid('json'), c.req.query('workspace')), 200),
+    .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
+      c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+    )
+    .post('/integrations/code/token', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+      c.json(await setCodeToken(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
     )
     .get('/workspaces', workspaces, async (c) => c.json(await workspacesView(), 200))
     .post('/workspaces', workspaces, onlyJson, json(), anyObject(), async (c) => c.json(await addWorkspace(c.env.session.login, c.req.valid('json')), 200))
