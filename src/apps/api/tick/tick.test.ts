@@ -175,6 +175,7 @@ const isFixCommentsCommand = vi.fn();
 vi.mock('@domains/commands/mentions.js', () => ({
   findUnprocessedMentions: (...args: unknown[]) => findUnprocessedMentions(...args),
   isFixCommentsCommand: (...args: unknown[]) => isFixCommentsCommand(...args),
+  commentOrders: () => true,
 }));
 
 const runExternalReview = vi.fn();

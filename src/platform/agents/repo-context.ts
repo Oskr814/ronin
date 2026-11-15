@@ -56,8 +56,10 @@ export interface RepoEntry {
   // and `decide: true`, the planner deciding and acting instead of the
   // tick's own issue path; `reflect` (with decide: true), the state labels
   // and ronin:blocked out from the model by the outbox. Absent: nothing of
-  // the model runs for this repo.
-  model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean };
+  // the model runs for this repo. `commentOrders: false` (§8 step 4): no
+  // orders read in comments, only from the dashboard; a mention gets one
+  // answer that says so.
+  model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean; commentOrders?: boolean };
 }
 
 export interface DeployConfig {

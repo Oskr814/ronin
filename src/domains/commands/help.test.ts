@@ -6,6 +6,7 @@ import {
   renderMetaReply,
   renderCommandTable,
   withHelpFooter,
+  renderMovedReply,
   HELP_FOOTER_MARKER,
 } from './help.js';
 
@@ -34,7 +35,11 @@ describe('classifyMetaCommand', () => {
     expect(classifyMetaCommand('@ronin /resolve-conflicts', 'ronin', 'pr')).toBeNull();
     expect(classifyMetaCommand('@ronin /fix-conflicts', 'ronin', 'pr')).toBeNull();
     expect(classifyMetaCommand('@ronin /resolve-conflicts', 'ronin', 'issue')).toEqual({ kind: 'wrong-context', command: 'resolve-conflicts' });
-    expect(classifyMetaCommand('@ronin /resolve-conflcts', 'ronin', 'pr')).toEqual({ kind: 'unknown', token: 'resolve-conflcts', suggestion: 'resolve-conflicts' });
+    expect(classifyMetaCommand('@ronin /resolve-conflcts', 'ronin', 'pr')).toEqual({
+      kind: 'unknown',
+      token: 'resolve-conflcts',
+      suggestion: 'resolve-conflicts',
+    });
   });
 
   it('accepts a command alias as the command itself', () => {
@@ -152,5 +157,29 @@ describe('withHelpFooter', () => {
     const body = withHelpFooter('Descripción', 'ronin', 'https://tablero.example/acme/web/pull/42');
     expect(body).toContain(`${HELP_FOOTER_MARKER}\n🥷 [Abrir en el tablero de ronin](https://tablero.example/acme/web/pull/42)`);
     expect(withHelpFooter('Descripción', 'ronin')).not.toContain('tablero de ronin');
+  });
+
+  it('has no table of commands when orders in comments are not read (§8 step 4)', () => {
+    const body = withHelpFooter('Descripción', 'ronin', 'https://tablero.example/acme/web/pull/42', false);
+
+    expect(body).toBe(
+      `Descripción\n\n${HELP_FOOTER_MARKER}\n🥷 [Abrir en el tablero de ronin](https://tablero.example/acme/web/pull/42): lo que necesites de ronin en este PR se pide desde ahí, y ahí están sus respuestas.`,
+    );
+  });
+});
+
+describe('renderMovedReply', () => {
+  it('says where to ask on a PR, and that the reviews are still attended', () => {
+    const reply = renderMovedReply('pr', 'https://tablero.example/acme/web/pull/42');
+
+    expect(reply).toBe(
+      'Ya no leo pedidos en los comentarios: lo que necesites de mí, pedilo desde el tablero de ronin, en [la ficha de este PR](https://tablero.example/acme/web/pull/42).\n\nEn mis PRs, las reviews que piden cambios las sigo atendiendo.',
+    );
+  });
+
+  it('names the issue without a link when the tablero has no address', () => {
+    const reply = renderMovedReply('issue');
+
+    expect(reply).toBe('Ya no leo pedidos en los comentarios: lo que necesites de mí, pedilo desde el tablero de ronin, en la ficha de este issue.');
   });
 });

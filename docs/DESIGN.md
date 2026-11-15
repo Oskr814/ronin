@@ -68,7 +68,7 @@ cada tick. Ver
 
 #### 1.1 Conversar un spec de ronin en su PR (#241, `domains/slices/spec-revise.ts`)
 
-Mientras el PR de un spec que escribió ronin con `/spec` está abierto y no arrancó, mencionarlo ahí abre una conversación sobre el spec, en un comentario general, en una línea del archivo o en el texto de una revisión. *Ajustar* (15.15) es una de esas menciones.
+Mientras el PR de un spec que escribió ronin con `/spec` está abierto y no arrancó, mencionarlo ahí abre una conversación sobre el spec, en un comentario general, en una línea del archivo o en el texto de una revisión. *Ajustar* (15.15) es una de esas menciones. En un repo sin órdenes por comentario (`"model": { "commentOrders": false }`), es la única: una mención en GitHub recibe la respuesta de que eso se pide desde el tablero.
 
 - **Detección:** en el flujo `review`, del tick y del handler de un evento, los PRs de ronin abiertos con rama `ronin/<issue>/spec`, en draft o no. Se buscan las menciones sin procesar con `findUnprocessedMentions`, que antes contesta los meta-comandos.
 - **Quién puede:** cualquiera con identidad de GitHub, igual que `/fix-comments` en los PRs externos.
