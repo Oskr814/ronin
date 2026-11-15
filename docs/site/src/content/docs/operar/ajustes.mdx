@@ -20,17 +20,33 @@ Para todos:
 
 Solo para administradores:
 
-- **General:** la duración de las sesiones del tablero y del portal, cuánto se reusa lo leído de GitHub, los pedidos por día del portal, cuántos de ellos puede marcar cada persona como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) y las horas del recordatorio y del vencimiento de un pedido que espera a la persona.
+- **General:** la duración de las sesiones del tablero y del portal, cuánto se reusa lo leído de GitHub, los pedidos por día del portal, cuántos de ellos puede marcar cada persona como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) y las horas del recordatorio y del vencimiento de un pedido que espera a la persona. También los topes de tiempo de las corridas, la concurrencia, cada cuánto corre el tick (con la base de datos) y los reintentos antes de bloquear.
+- **Integraciones:** con qué trabaja ronin, por rol. Ver [Integraciones](#integraciones).
 - **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*.
   - **El equipo** entra con GitHub. Su rol es *Administrador* o *Miembro*. Los de `DASHBOARD_ADMINS` son administradores de respaldo y no se les quita el rol desde acá.
   - **Entrada:** «quien tenga acceso en GitHub» o «solo la lista». Mientras nadie la elija, manda `DASHBOARD_ALLOWED_USERS`.
   - **Qué puede hacer un miembro en cada repo:** un conjunto (*Todo*; *Reuniones y pedidos*; *Solo lectura*) o *Personalizado*: subir notas, aprobar reuniones y las acciones del tablero. **Desplegar** se da aparte, repo por repo. También se le puede ocultar un repo. Nunca más de lo que le da GitHub.
   - **Los usuarios del portal** (rol *Usuario*): sus apps, sus pedidos por día, el enlace de la contraseña y desactivarlos. Ver [El portal](/ronin/operar/portal/#las-cuentas).
 - **Repos:** una página por repo con lo que se escribe en [`repos.json`](/ronin/referencia/repos-json/): el nombre en el portal, la rama base, las apps (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la key de Linear, la bitácora en las corridas que cambian código, el auto-merge, los despliegues (con el patrón del tag de los pedidos que se despliegan solos) y el modelo de los agentes. Antes de escribir, ronin lo valida y guarda una copia del anterior.
-- **Agentes:** modelo y esfuerzo (también por tipo de tarea), topes de tiempo, concurrencia, cada cuánto corre el tick (con la base de datos) y reintentos antes de bloquear.
-- **Cuentas de Claude:** una por cada `claudeConfigDir` de `repos.json`, con los repos que la usan y su uso de ahora. Una cuenta sin cuota dice hasta cuándo y qué ventana se agotó (la de 5 horas o la semanal). Para cada una se elige el plan que paga (Pro, Max 5×, Max 20×, Team, Enterprise u Otro) y su precio al mes, que se completa con el de lista y se puede cambiar. Una cuenta sin elegir cuenta como Max 5× ($100). Sirve para calcular en Métricas cuánto rinde cada cuenta. También su **token**, con el que corren sus agentes: pegá el que da `docker compose exec ronin claude setup-token` (ver [Docker](/ronin/operar/docker/#instalar), paso 4). El tablero solo dice si la cuenta está **Conectada** o **Sin token**, nunca lo muestra; se puede cambiar por otro o quitar, y queda en el Registro sin su valor. Se guarda cifrado en la conexión de la cuenta, con `RONIN_CONNECTIONS_KEY` ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)).
 - **Exploración** y **Previews:** la ventana nocturna y sus topes; cuánto vive una preview y cuántas a la vez.
-- **Conexiones:** si cada credencial de `.env` está y si GitHub responde (y cuándo vence el token), nunca su valor; y un correo de prueba.
+- **Instalación:** lo que ronin necesita de `.env` y no es una integración: la clave de las integraciones (`RONIN_CONNECTIONS_KEY`), la OAuth App del tablero, el secreto de los webhooks y las firmas de las sesiones. Solo dice si cada una está, nunca su valor.
+
+## Integraciones
+
+Lo que ronin usa para trabajar, en un bloque por rol. **Issues, código y al menos un agente son obligatorios:** mientras falte alguno, ronin no toma trabajo en ningún repo. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta. Un administrador tiene el botón *Ir a Integraciones*, y el resto sabe a quién pedírselo.
+
+| Rol | Cuántas | Qué hay |
+|---|---|---|
+| **Issues** | Una, obligatoria | *Falta elegir* hasta que alguien elige **Usar GitHub Issues**: los issues de los repos del código, con la misma conexión de GitHub y sin otra credencial. Después dice cuál es, su alcance (los repos) y si responde. *Dejar de usar* la saca, y ronin deja de tomar trabajo. Linear y JIRA llegan más adelante. |
+| **Código** | Una, obligatoria | GitHub: la cuenta, si responde y cuándo vence el token, la cuota que le queda de la API y los repos, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Reconectar con otro token:** se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token` y no se cambia acá. |
+| **Agentes** | Al menos uno | Cada cuenta de Claude (ver abajo) y los modelos: modelo y esfuerzo de todas las corridas, también por tipo de tarea. Codex, más adelante. |
+| **Avisos** | Opcional | El correo de Gmail con el que ronin manda todo, y un correo de prueba. |
+
+GitHub Issues se elige a mano también en una instalación que ya existía: al actualizar, ronin deja de tomar trabajo hasta que un administrador lo elige. Cada elección queda en el Registro y en los eventos del modelo, con quién y cuándo.
+
+**Las cuentas de Claude** son una por cada `claudeConfigDir` de `repos.json`, con los repos que la usan y su uso de ahora. Una cuenta sin cuota dice hasta cuándo y qué ventana se agotó (la de 5 horas o la semanal). Para cada una se elige el plan que paga (Pro, Max 5×, Max 20×, Team, Enterprise u Otro) y su precio al mes, que se completa con el de lista y se puede cambiar. Una cuenta sin elegir cuenta como Max 5× ($100). Sirve para calcular en Métricas cuánto rinde cada cuenta. También su **token**, con el que corren sus agentes: pegá el que da `docker compose exec ronin claude setup-token` (ver [Docker](/ronin/operar/docker/#instalar), paso 4).
+
+Ninguna credencial se vuelve a mostrar: el tablero dice si está y si responde. Se pueden cambiar por otras o quitar, y quedan en el Registro sin su valor. Se guardan cifradas en la base, con `RONIN_CONNECTIONS_KEY` ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). Las direcciones viejas (`/ajustes/cuentas`, `/ajustes/agentes`, `/ajustes/conexiones`) llevan a Integraciones o a Instalación.
 
 <Aside type="caution">
 Agregar o quitar un repo, y sus rutas, se sigue haciendo en el archivo. Lo cambiado en Ajustes queda en `SETTINGS_DATA_DIR` o, con [la base de datos](/ronin/operar/base-de-datos/), en Postgres: es la única copia, respaldalo.

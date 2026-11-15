@@ -8,7 +8,7 @@ import { listRuns } from '../runs/data.js';
 // GET /api/metrics/subscription[?account=<account>] (#234, admins only): each
 // Claude account's use of its plan, computed by domains/metrics/subscription.ts
 // from the quota's history, ronin's runs and what Métricas read from GitHub.
-// The accounts are those of Ajustes → Cuentas de Claude.
+// The accounts are those of Ajustes → Integraciones.
 
 // Eight closed weeks plus the current one, and the runs of the issues and
 // PRs that closed in the last 30 days.

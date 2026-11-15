@@ -1,5 +1,5 @@
 // `pnpm connections` (#501): the workspace's integrations by role, from the
-// terminal — what Ajustes → Integraciones will show. In the image,
+// terminal — what Ajustes → Integraciones shows. In the image,
 // `node dist/apps/cli/connections.js …`.
 //
 //   pnpm connections                     what's connected, and what ronin still needs to work
@@ -31,8 +31,8 @@ async function readStdin(): Promise<string> {
 const WHAT: Record<string, string> = {
   key: 'RONIN_CONNECTIONS_KEY en .env',
   code: 'una conexión de código con su credencial',
-  issues: 'elegir la integración de issues (pnpm connections use-github-issues)',
-  agent: 'un agente con su credencial (Ajustes → Cuentas de Claude)',
+  issues: 'elegir la integración de issues (Ajustes → Integraciones, o el subcomando use-github-issues)',
+  agent: 'un agente con su credencial (Ajustes → Integraciones → Agentes)',
 };
 
 switch (positionals[0]) {

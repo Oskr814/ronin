@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
+import { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } from './integrations.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
 import { editRepo, reposView } from './repos.js';
@@ -14,7 +15,11 @@ import type { DashboardEnv } from '../access/http.js';
 // notifications are everyone's own; the rest, admins only:
 //   GET  /                        the person's profile, and for admins the settings (settings/settings.ts)
 //   GET  /log                     every change made in Ajustes
-//   GET  /connections             GitHub, Linear, the mail…, and whether each works
+//   GET  /integrations            issues, code, agents and notices, and what's missing (#501, settings/integrations.ts)
+//   POST /integrations/issues/github   the issues on GitHub Issues
+//   POST /integrations/issues/remove   no issues connection
+//   POST /integrations/code/token      another token for the code connection
+//   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
 //   GET  /repos                   the repos of repos.json (settings/repos.ts)
 //   POST /repos/<owner>/<repo>    edits one
@@ -41,10 +46,17 @@ export function settingsRoutes() {
   const accounts = adminsOnly('solo los administradores ven las cuentas de Claude');
   const users = adminsOnly('solo los administradores manejan los usuarios');
   const settings = adminsOnly('solo los administradores cambian los ajustes');
+  const integrations = adminsOnly('solo los administradores ven las integraciones');
   return new Hono<DashboardEnv>()
     .onError(onError)
     .get('/', async (c) => c.json(await settingsPageView(c.env.session.login, c.env.access.admin, await visibleRepos(c.env.access)), 200))
     .get('/log', adminsOnly('solo los administradores ven el registro'), async (c) => c.json({ registro: await readSettingsLog() }, 200))
+    .get('/integrations', integrations, async (c) => c.json(await integrationsView(), 200))
+    .post('/integrations/issues/github', integrations, onlyJson, async (c) => c.json(await chooseGithubIssues(c.env.session.login), 200))
+    .post('/integrations/issues/remove', integrations, onlyJson, async (c) => c.json(await removeIssues(c.env.session.login), 200))
+    .post('/integrations/code/token', integrations, onlyJson, json(), anyObject(), async (c) =>
+      c.json(await setCodeToken(c.env.session.login, c.req.valid('json')), 200),
+    )
     .get('/connections', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await connectionsView(), 200))
     .post('/connections/mail', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await testMail(c.env.session.login), 200))
 

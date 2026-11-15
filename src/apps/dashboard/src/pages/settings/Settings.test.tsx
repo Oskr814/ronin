@@ -82,6 +82,31 @@ const ACCOUNTS = {
   ],
 };
 
+// Integraciones (#501): GitHub for code, no issues chosen yet, one Claude account.
+const INTEGRATIONS = {
+  db: true,
+  ready: false,
+  missing: ['issues'],
+  key: true,
+  personal: false,
+  code: {
+    name: 'GitHub',
+    integration: 'github',
+    credential: true,
+    github: { ok: true, login: 'ronin-bot', rate: { remaining: 4900, limit: 5000, resetAt: '2099-11-15T19:00:00Z' } },
+    repos: ['acme/tienda', 'acme/web'],
+  },
+  issues: null,
+  options: { github: true },
+  mail: { user: 'ronin@example.com', password: true },
+};
+const CHOSEN = {
+  ...INTEGRATIONS,
+  ready: true,
+  missing: [],
+  issues: { name: 'GitHub', integration: 'github', sameAsCode: true, repos: INTEGRATIONS.code.repos },
+};
+
 let who: 'admin' | 'member' = 'admin';
 const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
@@ -98,6 +123,12 @@ beforeEach(() => {
       if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
       if (path === '/api/settings/users/beto-qa') return json(USER);
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
+      if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+      if (path === '/api/settings/integrations/issues/github') return json(CHOSEN);
+      if (path === '/api/settings/integrations/issues/remove') return json(INTEGRATIONS);
+      if (path === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
+      if (path === '/api/settings/connections')
+        return json({ oauth: true, webhookSecret: true, connectionsKey: false, sessions: { dashboard: true, portal: false } });
       if (path === '/api/settings/accounts/acme/token') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: true } });
       if (path === '/api/settings/accounts/acme/token/remove') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: false } });
       return json({ ok: true });
@@ -171,10 +202,11 @@ describe('Ajustes, in React', () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const path = new URL(String(input), 'http://x').pathname;
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
     });
 
-    show({ section: 'cuentas' });
+    show({ section: 'integraciones' });
 
     expect(await screen.findByText(/^Sin cuota hasta/)).toBeTruthy();
     expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
@@ -182,7 +214,7 @@ describe('Ajustes, in React', () => {
 
   it("takes an account's token without ever showing it, and takes it out", async () => {
     who = 'admin';
-    const shell = show({ section: 'cuentas' });
+    const shell = show({ section: 'integraciones' });
     expect(await screen.findByText('○ Sin token')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Token de acme'), { target: { value: ' sk-ant-oat01-inventado ' } });
@@ -194,5 +226,49 @@ describe('Ajustes, in React', () => {
     fireEvent.click(screen.getByText('Quitar el token'));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1].path).toBe('/api/settings/accounts/acme/token/remove');
+  });
+
+  describe('Integraciones (#501)', () => {
+    it('says what ronin still needs, and chooses GitHub Issues by hand', async () => {
+      who = 'admin';
+      const shell = show({ section: 'integraciones' });
+      expect(await screen.findByText('Falta elegir')).toBeTruthy();
+      expect(screen.getByText(/Falta elegir la integración de issues\./)).toBeTruthy();
+      expect(screen.getByText('4900 de 5000'.replace('4900', (4900).toLocaleString('es')).replace('5000', (5000).toLocaleString('es')))).toBeTruthy();
+
+      fireEvent.click(screen.getByText('Usar GitHub Issues'));
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: los issues son los de GitHub Issues. ronin toma trabajo desde el próximo tick.'));
+      expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github', body: {} }]);
+      expect(await screen.findByText('● Elegida')).toBeTruthy();
+      expect(screen.queryByText(/Falta elegir la integración de issues/)).toBeNull();
+    });
+
+    it("takes another GitHub token without showing it, and doesn't offer it in personal mode", async () => {
+      who = 'admin';
+      const shell = show({ section: 'integraciones' });
+
+      fireEvent.change(await screen.findByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: el código va con el token de ronin-bot desde ahora.'));
+      expect(calls).toEqual([{ path: '/api/settings/integrations/code/token', body: { token: 'github_pat_inventado' } }]);
+      cleanup();
+      vi.mocked(fetch).mockImplementation(async (input) => {
+        const path = new URL(String(input), 'http://x').pathname;
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+      show({ section: 'integraciones' });
+      expect(await screen.findByText('El de gh')).toBeTruthy();
+      expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
+    });
+
+    it("shows Instalación with what isn't an integration", async () => {
+      who = 'admin';
+      show({ section: 'instalacion' });
+      expect(await screen.findByRole('heading', { name: 'Instalación' })).toBeTruthy();
+      expect(await screen.findByText('Clave de las integraciones')).toBeTruthy();
+      expect(screen.getAllByText('○ Falta').length).toBe(1);
+    });
   });
 });

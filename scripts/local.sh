@@ -105,7 +105,7 @@ up() {
   compose up -d --build
   print_link
   echo
-  echo "Si es la primera vez, falta tu cuenta de Claude: corré \`claude setup-token\` y pegá el token en el tablero, en Ajustes → Cuentas de Claude (la cuenta default)."
+  echo "Si es la primera vez, falta tu cuenta de Claude: corré \`claude setup-token\` y pegá el token en el tablero, en Ajustes → Integraciones (la cuenta default)."
   echo "Para trabajar, abrí un issue en el tablero y elegí Delegar a ronin."
 }
 

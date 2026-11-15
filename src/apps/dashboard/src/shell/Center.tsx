@@ -4,6 +4,7 @@ import { Today } from '../pages/today/Today.js';
 import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
 import { ItemCtx } from './Context.js';
+import { IntegrationsNotice } from './IntegrationsNotice.js';
 import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, S, select, viewOf } from './state.js';
 
 // The center: the page the address says, under the tabs of the items open
@@ -198,6 +199,7 @@ export function Center({ at }: { at: Route }) {
     );
   return (
     <main className="center" id="center">
+      <IntegrationsNotice />
       {at.tabs ? <Tabs /> : null}
       <BackBar title={at.title} />
       <div key={id} className="react-page" data-page={at.page}>

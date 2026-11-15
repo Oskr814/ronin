@@ -24,7 +24,7 @@ import { warmDashboard } from '@domains/items/service.js';
 import { timedRequests } from './http/timing.js';
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
-import { bootCredentials } from '@platform/integrations/registry/boot.js';
+import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { enqueue } from './jobs/store.js';
 import { startRunner, type WorkerJob } from './jobs/runner.js';
 import { startScheduler } from './jobs/scheduler.js';
@@ -53,6 +53,7 @@ if (db) {
   // The integrations' credentials (#501): moved into the base once, and the
   // GitHub token ronin works with, before anything uses it.
   await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
+  watchGithubToken(db);
   // The job queue (#235, stage 3): the scheduler queues the tick at its
   // times, and the local runner starts every job — the tick and the
   // webhooks' handlers — in its own process. Cron isn't needed anymore.

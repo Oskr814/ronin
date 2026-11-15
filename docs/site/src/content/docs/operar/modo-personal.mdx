@@ -31,9 +31,9 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
 2. Abrí el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (`DASHBOARD_SESSION_DAYS`). Si se termina, el tablero no ofrece entrar con GitHub: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
-3. La primera vez, sumá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en **Ajustes → Cuentas de Claude**, en la cuenta `default`.
+3. La primera vez, sumá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en **Ajustes → Integraciones**, en la cuenta `default`.
 
-4. Elegí GitHub Issues como la integración de issues: `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta.
+4. Elegí GitHub Issues como la integración de issues: en el tablero, **Ajustes → Integraciones → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta.
 
 5. Para darle trabajo, abrí un issue en el tablero y elegí **Delegar a ronin** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repo en la barra lateral lo crea y, si elegís **Delegar a ronin**, se lo pasa en el mismo paso.
 
@@ -90,7 +90,7 @@ No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajar�
 - **Sin webhooks:** ronin le pregunta a GitHub si algo cambió, cada minuto mientras un trabajo está en curso y cada 10 si no. Si nada cambió, la pregunta no cuenta en tu límite de la API. Ver [el entorno](/ronin/referencia/entorno/#en-modo-personal).
 - **El PR aparece en su issue** apenas ronin lo abre: la pestaña **PR** lo toma del PR que cierra el issue, sin esperar a que la pasada siguiente lo anote en la lista de **Slices**.
 - **Los bloqueos** se ven en el tablero. No hay correo.
-- **Sos el administrador** de tu tablero: ves todo Ajustes, también Cuentas de Claude, sin configurar nada.
+- **Sos el administrador** de tu tablero: ves todo Ajustes, también Integraciones, sin configurar nada.
 
 ## Qué no hace
 

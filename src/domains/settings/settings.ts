@@ -2,14 +2,29 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { linearKey, teamPeople } from '@platform/linear/linear-api.js';
-import { applySettings, EFFORTS, invalidValue, MODELS, settingDef, settingsView, TASK_TYPES, type SettingsFile, type SettingValue } from '@platform/config/settings.js';
-import { appendSettingsLog, readSettingsLog as readRegistroStore, readSettings, updateSettings, type SettingsLogEntry } from '@platform/config/settings-store.js';
+import {
+  applySettings,
+  EFFORTS,
+  invalidValue,
+  MODELS,
+  settingDef,
+  settingsView,
+  TASK_TYPES,
+  type SettingsFile,
+  type SettingValue,
+} from '@platform/config/settings.js';
+import {
+  appendSettingsLog,
+  readSettingsLog as readRegistroStore,
+  readSettings,
+  updateSettings,
+  type SettingsLogEntry,
+} from '@platform/config/settings-store.js';
 import { taskDefaultEffort, taskDefaultModel, taskEnvEffort, taskEnvModel } from '@platform/config/config.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { readTeam, withTeam, type Member } from '../access/team.js';
 import { EVENTS, eventsOf, isEvent } from '@platform/notify/notifications.js';
 import { DomainError } from '@platform/errors.js';
-import { githubFetch } from '@platform/github/rest.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
@@ -27,7 +42,11 @@ export class SettingsError extends DomainError {}
 // What a person says about themselves (Perfil): part of their entry in the
 // team (access/team.ts).
 export type Profile = Pick<Member, 'name' | 'email' | 'linear'>;
-const profile = (m: Member | undefined): Profile => ({ ...(m?.name ? { name: m.name } : {}), ...(m?.email ? { email: m.email } : {}), ...(m?.linear ? { linear: m.linear } : {}) });
+const profile = (m: Member | undefined): Profile => ({
+  ...(m?.name ? { name: m.name } : {}),
+  ...(m?.email ? { email: m.email } : {}),
+  ...(m?.linear ? { linear: m.linear } : {}),
+});
 
 export type { SettingsLogEntry };
 
@@ -51,27 +70,34 @@ export async function profileOf(login: string): Promise<Profile> {
 // once every few minutes. A Linear that doesn't answer leaves that repo out.
 const linearCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof teamPeople>> }>();
 export async function linearTeams(entries: RepoEntry[], now = Date.now()) {
-  const teams = await Promise.all(entries.map(async (entry) => {
-    const key = linearKey(entry);
-    if (!key) return null;
-    const cached = linearCache.get(entry.productRepo);
-    let value = cached && now - cached.at < LINEAR_TTL_MS ? cached.value : undefined;
-    if (value === undefined) {
-      value = await teamPeople(entry, key).catch((error) => {
-        log.error(`ajustes: no se pudo leer el equipo de Linear de ${entry.productRepo}`, error);
-        return cached?.value ?? null;
-      });
-      linearCache.set(entry.productRepo, { at: now, value });
-    }
-    return value ? { repo: entry.productRepo, ...value } : null;
-  }));
+  const teams = await Promise.all(
+    entries.map(async (entry) => {
+      const key = linearKey(entry);
+      if (!key) return null;
+      const cached = linearCache.get(entry.productRepo);
+      let value = cached && now - cached.at < LINEAR_TTL_MS ? cached.value : undefined;
+      if (value === undefined) {
+        value = await teamPeople(entry, key).catch((error) => {
+          log.error(`ajustes: no se pudo leer el equipo de Linear de ${entry.productRepo}`, error);
+          return cached?.value ?? null;
+        });
+        linearCache.set(entry.productRepo, { at: now, value });
+      }
+      return value ? { repo: entry.productRepo, ...value } : null;
+    }),
+  );
   return teams.filter((t) => t !== null);
 }
 
 // Each repo the person sees, with the emails they get from it: what they
 // chose, or the defaults (platform/notify/notifications.ts).
 export function notificationsOf(member: Member | undefined, entries: RepoEntry[]) {
-  return entries.map((entry) => ({ repo: entry.productRepo, events: eventsOf(member ?? {}, entry.productRepo, entry), chosen: Boolean(member?.notify?.[entry.productRepo]), deploy: Boolean(entry.deploy) }));
+  return entries.map((entry) => ({
+    repo: entry.productRepo,
+    events: eventsOf(member ?? {}, entry.productRepo, entry),
+    chosen: Boolean(member?.notify?.[entry.productRepo]),
+    deploy: Boolean(entry.deploy),
+  }));
 }
 
 export async function settingsPageView(login: string, admin: boolean, entries: RepoEntry[]): Promise<unknown> {
@@ -83,20 +109,30 @@ export async function settingsPageView(login: string, admin: boolean, entries: R
     // The address itself, only to an admin.
     ...(admin ? { notifyTo: config.notifyTo } : {}),
     linear: await linearTeams(entries),
-    ...(admin ? {
-      valores: settingsView(await currentSettings()),
-      tareas: tasksView(await currentSettings()),
-      fixed: { previewPortRange: config.previewPortRange, runnerId: config.runnerId, githubLogin: config.githubLogin },
-      portal: { url: config.portal.url },
-      dashboard: { url: config.dashboard.url },
-    } : {}),
+    ...(admin
+      ? {
+          valores: settingsView(await currentSettings()),
+          tareas: tasksView(await currentSettings()),
+          fixed: { previewPortRange: config.previewPortRange, runnerId: config.runnerId, githubLogin: config.githubLogin },
+          portal: { url: config.portal.url },
+          dashboard: { url: config.dashboard.url },
+        }
+      : {}),
   };
 }
 
 const word = (value: SettingValue) => (value === true ? 'sí' : value === false ? 'no' : value === '' ? '(el de Claude)' : String(value));
 const shown = (value: SettingValue, source: string) => `${word(value)}${source ? ` (${source})` : ''}`;
 // The page of Ajustes a setting is on, for the Registro.
-const SECTION: Record<string, string> = { dashboard: 'General', portal: 'General', agent: 'Agentes', tick: 'Agentes', retry: 'Agentes', explore: 'Exploración', preview: 'Previews' };
+const SECTION: Record<string, string> = {
+  dashboard: 'General',
+  portal: 'General',
+  agent: 'Agentes',
+  tick: 'Agentes',
+  retry: 'Agentes',
+  explore: 'Exploración',
+  preview: 'Previews',
+};
 const sectionOf = (key: string) => SECTION[key.split('.')[0]] ?? 'General';
 
 // Per task type: what's chosen here, and what it'd be without it.
@@ -132,14 +168,23 @@ export async function setValue(login: string, body: Record<string, unknown>): Pr
   applySettings(config as unknown as Record<string, unknown>, await currentSettings());
   const after = settingsView(await currentSettings()).find((s) => s.key === def.key)!;
   if (before.value !== after.value || before.source !== after.source) {
-    await record({ login, what: `${sectionOf(def.key)} · ${def.key}`, from: shown(before.value, before.source === 'tablero' ? '' : before.source === 'env' ? '.env' : 'por defecto'), to: shown(after.value, after.source === 'tablero' ? '' : after.source === 'env' ? '.env' : 'por defecto') });
+    await record({
+      login,
+      what: `${sectionOf(def.key)} · ${def.key}`,
+      from: shown(before.value, before.source === 'tablero' ? '' : before.source === 'env' ? '.env' : 'por defecto'),
+      to: shown(after.value, after.source === 'tablero' ? '' : after.source === 'env' ? '.env' : 'por defecto'),
+    });
     log.info(`ajustes: ${login} cambió ${def.key} a ${after.value} (${after.source})`);
   }
   return { setting: after };
 }
 
 // POST /api/settings/profile: only the person's own. An empty string clears a field.
-export async function saveProfile(login: string, body: Record<string, unknown>, teams: Array<{ repo: string; people: Array<{ id: string; name: string }> }>): Promise<unknown> {
+export async function saveProfile(
+  login: string,
+  body: Record<string, unknown>,
+  teams: Array<{ repo: string; people: Array<{ id: string; name: string }> }>,
+): Promise<unknown> {
   const changes: Array<Omit<SettingsLogEntry, 'at' | 'login'>> = [];
   const saved = await withTeam((file) => {
     const p: Member = { ...(file.people[login] ?? {}) };
@@ -184,8 +229,13 @@ export function readSettingsLog(): Promise<SettingsLogEntry[]> {
   return readRegistroStore(config.settings.dataDir);
 }
 
-
-const EVENT_NAME: Record<string, string> = { 'pedido-equipo': 'pedido para el equipo', 'pedido-revisar': 'pedido para revisar', 'pedido-prioritario': 'pedido prioritario', reunion: 'propuestas de una reunión', bloqueo: 'bloqueos' };
+const EVENT_NAME: Record<string, string> = {
+  'pedido-equipo': 'pedido para el equipo',
+  'pedido-revisar': 'pedido para revisar',
+  'pedido-prioritario': 'pedido prioritario',
+  reunion: 'propuestas de una reunión',
+  bloqueo: 'bloqueos',
+};
 
 // POST /api/settings/notifications: only the person's own, only a repo they
 // see. The first change in a repo saves their defaults with it.
@@ -217,14 +267,18 @@ export async function setTask(login: string, body: Record<string, unknown>): Pro
   await updateSettings(config.settings.dataDir, login, (file) => {
     const tasks = { ...(file.tasks ?? {}) };
     const choice = { ...(tasks[task] ?? {}) };
-    for (const [field, allowed] of [['model', MODELS], ['effort', EFFORTS]] as const) {
+    for (const [field, allowed] of [
+      ['model', MODELS],
+      ['effort', EFFORTS],
+    ] as const) {
       if (body[field] === undefined) continue;
       const value = body[field] === null ? '' : String(body[field]);
       if (value && !allowed.includes(value)) throw new SettingsError(field === 'model' ? 'Ese modelo no existe.' : 'Ese esfuerzo no existe.');
       const before = choice[field] ?? '';
       if (value) choice[field] = value;
       else delete choice[field];
-      if (before !== value) changes.push({ what: `Agentes · ${task} · ${field === 'model' ? 'modelo' : 'esfuerzo'}`, from: before || 'sin elegir', to: value || 'sin elegir' });
+      if (before !== value)
+        changes.push({ what: `Agentes · ${task} · ${field === 'model' ? 'modelo' : 'esfuerzo'}`, from: before || 'sin elegir', to: value || 'sin elegir' });
     }
     if (Object.keys(choice).length) tasks[task] = choice;
     else delete tasks[task];
@@ -236,26 +290,17 @@ export async function setTask(login: string, body: Record<string, unknown>): Pro
   return { tareas: tasksView(await currentSettings()) };
 }
 
-// GET /api/settings/connections: whether each credential of .env is there and,
-// for GitHub, whether it answers and when the token expires. Never the
-// values: only whether they're set.
+// GET /api/settings/connections, Ajustes → Instalación: what ronin itself
+// needs from .env, which isn't an integration (#501): the OAuth App, the
+// webhooks' secret, the signatures and the integrations' key. Never the
+// values: only whether they're set. GitHub, the mail and the agents are in
+// Integraciones (integrations.ts).
 export async function connectionsView(): Promise<unknown> {
-  let github: { ok: boolean; login?: string; expires?: string; error?: string };
-  try {
-    const response = await githubFetch('/user', { token: config.githubToken });
-    const expires = response.headers.get('github-authentication-token-expiration') ?? undefined;
-    github = response.ok
-      ? { ok: true, login: ((await response.json()) as { login?: string }).login, ...(expires ? { expires } : {}) }
-      : { ok: false, error: `GitHub respondió ${response.status}` };
-  } catch (error) {
-    github = { ok: false, error: (error as Error).message };
-  }
   const set = (value: string) => Boolean(value);
   return {
-    github,
     oauth: set(config.dashboard.githubClientId) && set(config.dashboard.githubClientSecret),
     webhookSecret: set(config.webhookSecret),
-    gmail: { user: config.gmailUser, password: set(config.gmailAppPassword) },
+    connectionsKey: set(config.connectionsKey),
     sessions: { dashboard: set(config.dashboard.sessionSecret), portal: set(config.portal.sessionSecret) },
     urls: { dashboard: config.dashboard.url, portal: config.portal.url },
   };
@@ -267,7 +312,14 @@ export async function testMail(login: string): Promise<unknown> {
   const email = (await profileOf(login)).email;
   if (!email) throw new SettingsError('Pon tu correo en Perfil para mandarte la prueba.');
   try {
-    await sendMail({ to: email, subject: '[ronin] Correo de prueba', text: `Si lees esto, ronin puede mandar correos desde ${config.gmailUser}.\n\nLo pediste desde Ajustes → Conexiones.` }, 'ronin');
+    await sendMail(
+      {
+        to: email,
+        subject: '[ronin] Correo de prueba',
+        text: `Si lees esto, ronin puede mandar correos desde ${config.gmailUser}.\n\nLo pediste desde Ajustes → Integraciones.`,
+      },
+      'ronin',
+    );
   } catch (error) {
     throw new SettingsError(`No salió: ${(error as Error).message.split('\n')[0]}`, { status: 502 });
   }
