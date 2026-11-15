@@ -159,3 +159,37 @@ describe('runDecision', () => {
     expect(commentOnIssue).toHaveBeenCalledTimes(1);
   });
 });
+
+// With the person's pending review as the dashboard keeps it (#504).
+describe('runDecision with the pending review kept', () => {
+  const kept = (pending: typeof PENDING | null, body: Record<string, unknown>) => runDecision(ENTRY, { ...target(), pending }, SESSION, body, 'ronin-agent');
+
+  it('approves with it, without asking GitHub for it', async () => {
+    await kept(PENDING, { decision: 'approve' });
+
+    expect(pendingReview).not.toHaveBeenCalled();
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1', event: 'APPROVE' }));
+  });
+
+  it('approves again with the one GitHub has, when the one kept was sent on github.com meanwhile', async () => {
+    submitReview.mockRejectedValueOnce(new Error('Could not resolve to a node with the global id of PRR_1'));
+    pendingReview.mockResolvedValue(null);
+
+    expect(await kept(PENDING, { decision: 'approve' })).toEqual({ url: 'review', autoMergeUrl: 'comment' });
+
+    expect(submitReview).toHaveBeenCalledTimes(2);
+    expect(submitReview).toHaveBeenLastCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, event: 'APPROVE', body: '' });
+  });
+
+  it('drops the pending review before writing the reason, so a stale one is found out before anything is written', async () => {
+    await kept(PENDING, { decision: 'close', text: 'otro enfoque' });
+
+    expect(discardReview.mock.invocationCallOrder[0]).toBeLessThan(commentOnIssue.mock.invocationCallOrder[0]);
+  });
+
+  it("doesn't read it for an answer, which never carries it", async () => {
+    await run({ decision: 'answer', text: 'Sí' });
+
+    expect(pendingReview).not.toHaveBeenCalled();
+  });
+});

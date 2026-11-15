@@ -201,3 +201,27 @@ describe('runFilesAction', () => {
     expect(submitReview).toHaveBeenCalledTimes(1);
   });
 });
+
+// With the person's pending review as the dashboard keeps it (#504).
+describe('runFilesAction with the pending review kept', () => {
+  const kept = (body: Record<string, unknown>, pending: typeof PENDING | null) =>
+    runFilesAction(ENTRY, 904, FILES, SESSION, body, 'ronin-agent', pending as never);
+
+  it('sends the review and adds to it without asking GitHub for it', async () => {
+    await kept({ action: 'submit', event: 'COMMENT', text: '', commitId: SHA }, PENDING);
+    await kept({ action: 'comment', review: true, path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 4, text: 'otro' }, PENDING);
+
+    expect(pendingReview).not.toHaveBeenCalled();
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1' }));
+    expect(addReviewThread).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_1', expect.anything(), 'otro');
+    expect(startReview).not.toHaveBeenCalled();
+  });
+
+  it('edits a comment of a review started on github.com meanwhile, read again when the one kept had none', async () => {
+    pendingReview.mockResolvedValue(PENDING);
+
+    await kept({ action: 'pending-edit', commentId: 'PRRC_1', text: 'mejor así' }, null);
+
+    expect(editReviewComment).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRRC_1', 'mejor así');
+  });
+});

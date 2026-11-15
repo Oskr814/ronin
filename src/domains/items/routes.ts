@@ -11,7 +11,7 @@ import { runDecision } from './decision.js';
 import { addDetailComment, expireDetails, type ItemRef } from './detail.js';
 import { expireExploration } from '../explorations/review.js';
 import { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from '../explorations/review-actions.js';
-import { expireFiles, expirePersonFiles, fileContent, personFiles } from './files.js';
+import { expireFiles, expirePersonFiles, fileContent, knownPending, personFiles } from './files.js';
 import { runFilesAction } from './files-actions.js';
 import { expireGithub, repoGithub, updateGithub } from './github.js';
 import { itemRunKeys } from './list.js';
@@ -378,9 +378,10 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
             ? await noteClosing(ctx.entry.productRepo, { issue: issueNumber, pr: files.prNumber }, reason, c.env.session.login)
             : null;
         try {
+          const pending = await knownPending(c.env.session, ctx.entry.productRepo, files.prNumber);
           const done = await runDecision(
             ctx.entry,
-            { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr },
+            { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr, pending },
             c.env.session,
             given,
             config.githubLogin,
@@ -388,7 +389,8 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           );
           // Its review, its comments, its state: all of it on the page and in the sidebar.
           expireItem(ctx.entry.productRepo, [...numbersOf(ctx.ref), files.prNumber]);
-          expirePersonFiles(c.env.session.login, ctx.entry.productRepo, files.prNumber);
+          // Without a pending review the decision left the person's own as it was: read again without making them wait.
+          expirePersonFiles(c.env.session.login, ctx.entry.productRepo, files.prNumber, { wait: pending !== null });
           expireGithub(ctx.entry.productRepo);
           return c.json(done, 200);
         } catch (error) {
@@ -407,7 +409,15 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
         }
-        const done = await runFilesAction(ctx.entry, ctx.prNumber, ctx.files, c.env.session, given, config.githubLogin);
+        const done = await runFilesAction(
+          ctx.entry,
+          ctx.prNumber,
+          ctx.files,
+          c.env.session,
+          given,
+          config.githubLogin,
+          await knownPending(c.env.session, ctx.entry.productRepo, ctx.prNumber),
+        );
         // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
         expirePersonFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
         // A viewed mark and a pending review are only the person's; the rest changes what everyone reads.

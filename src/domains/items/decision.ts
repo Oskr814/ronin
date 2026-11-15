@@ -2,13 +2,14 @@ import type { Discussion } from '@platform/github/github.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import type { PrFiles } from './files.js';
-import { closeIssue, closePr, commentOnIssue, discardReview, pendingReview, submitReview } from '@platform/github/github-as-user.js';
+import { closeIssue, closePr, commentOnIssue, discardReview, pendingReview, submitReview, type PendingReview } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 import { autoMergeDirect } from './actions.js';
+import { withPending } from './pending.js';
 
 // What's decided about a PR ronin opened, from its page (#195), as whoever
 // is logged in (platform/github/github-as-user.ts): merge it, ask ronin for an adjustment, or
@@ -47,6 +48,9 @@ export interface DecisionTarget {
   issueNumber?: number;
   files: PrFiles;
   pr: Discussion;
+  // The person's pending review as the dashboard keeps it (#504); without
+  // it, it's read from GitHub first.
+  pending?: PendingReview | null;
 }
 
 function textOf(body: Record<string, unknown>): string {
@@ -103,6 +107,8 @@ export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefNam
   return pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
 }
 
+const PENDING_DECISIONS = ['approve', 'adjust', 'close'];
+
 export async function runDecision(
   entry: RepoEntry,
   target: DecisionTarget,
@@ -114,81 +120,98 @@ export async function runDecision(
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
   if (!decidable(pr)) throw new DecisionError('esto es solo para los PRs abiertos que no son borrador');
-  const pending = await pendingReview(session.token, repo, prNumber);
-  switch (body.decision) {
-    case 'approve': {
-      // The person's pending comments go along with the approval; ronin
-      // doesn't act on them (that's what an adjustment is for).
-      const sent = await submitReview(session.token, repo, {
-        prId: files.prId,
-        commitId: files.headSha,
-        ...(pending ? { pendingId: pending.id } : {}),
-        event: 'APPROVE',
-        body: '',
-      });
-      // A spec: the approval is the go — ronin merges it and starts its
-      // slices (discoverAssignedSpecs), no /auto-merge.
-      if (isSpecPr(pr)) return sent;
-      // Merged once the checks pass: ronin's /auto-merge, unless it's on
-      // already or can't merge (conflicts). It answers with what's missing.
-      if (pr.labels.includes(AUTO_MERGE_LABEL) || pr.mergeable === 'CONFLICTING') return sent;
-      // Straight to ronin (#446): the label and its answer under the activity.
-      if (wake && getDb()) return { url: sent.url, command: await autoMergeDirect(entry, prNumber, session.login, true) };
-      const auto = await commentOnIssue(session.token, repo, prNumber, `@${botLogin} /auto-merge`);
-      return { url: sent.url, autoMergeUrl: auto.url };
-    }
-    case 'adjust': {
-      const text = textOf(body);
-      // After the mention, a "/" would read as one of its commands.
-      if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usá Acciones');
-      // With line comments, they're sent as a review and /fix-comments takes
-      // them all, with the text as its trigger comment; without, the text
-      // alone is a mention: the review-request flow.
-      // A spec's comments go to ronin as a review that mentions it: the spec
-      // conversation (revise-spec) answers mentions, not /fix-comments.
-      if (pending && isSpecPr(pr)) {
-        return submitReview(session.token, repo, {
-          prId: files.prId,
-          commitId: files.headSha,
-          pendingId: pending.id,
-          event: 'COMMENT',
-          body: `@${botLogin} ${text || 'atendé los comentarios de esta revisión.'}`,
-        });
+  // Only approving, adjusting and closing carry the pending review; the rest never reads it.
+  if (!PENDING_DECISIONS.includes(String(body.decision))) return decide(null, (write) => write);
+  return withPending(
+    target.pending,
+    () => pendingReview(session.token, repo, prNumber),
+    (pending, wrote) => decide(pending, wrote),
+  );
+
+  async function decide(
+    pending: PendingReview | null,
+    wrote: <R>(write: Promise<R>) => Promise<R>,
+  ): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
+    switch (body.decision) {
+      case 'approve': {
+        // The person's pending comments go along with the approval; ronin
+        // doesn't act on them (that's what an adjustment is for).
+        const sent = await wrote(
+          submitReview(session.token, repo, {
+            prId: files.prId,
+            commitId: files.headSha,
+            ...(pending ? { pendingId: pending.id } : {}),
+            event: 'APPROVE',
+            body: '',
+          }),
+        );
+        // A spec: the approval is the go — ronin merges it and starts its
+        // slices (discoverAssignedSpecs), no /auto-merge.
+        if (isSpecPr(pr)) return sent;
+        // Merged once the checks pass: ronin's /auto-merge, unless it's on
+        // already or can't merge (conflicts). It answers with what's missing.
+        if (pr.labels.includes(AUTO_MERGE_LABEL) || pr.mergeable === 'CONFLICTING') return sent;
+        // Straight to ronin (#446): the label and its answer under the activity.
+        if (wake && getDb()) return { url: sent.url, command: await autoMergeDirect(entry, prNumber, session.login, true) };
+        const auto = await commentOnIssue(session.token, repo, prNumber, `@${botLogin} /auto-merge`);
+        return { url: sent.url, autoMergeUrl: auto.url };
       }
-      if (pending) {
-        await submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' });
-        return commentOnIssue(session.token, repo, prNumber, `@${botLogin} /fix-comments${text ? `\n\n${text}` : ''}`);
+      case 'adjust': {
+        const text = textOf(body);
+        // After the mention, a "/" would read as one of its commands.
+        if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usá Acciones');
+        // With line comments, they're sent as a review and /fix-comments takes
+        // them all, with the text as its trigger comment; without, the text
+        // alone is a mention: the review-request flow.
+        // A spec's comments go to ronin as a review that mentions it: the spec
+        // conversation (revise-spec) answers mentions, not /fix-comments.
+        if (pending && isSpecPr(pr)) {
+          return wrote(
+            submitReview(session.token, repo, {
+              prId: files.prId,
+              commitId: files.headSha,
+              pendingId: pending.id,
+              event: 'COMMENT',
+              body: `@${botLogin} ${text || 'atendé los comentarios de esta revisión.'}`,
+            }),
+          );
+        }
+        if (pending) {
+          await wrote(submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' }));
+          return commentOnIssue(session.token, repo, prNumber, `@${botLogin} /fix-comments${text ? `\n\n${text}` : ''}`);
+        }
+        if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
+        if (wake && getDb() && !isSpecPr(pr)) return wrote(askRonin(repo, target, session.login, 'adjust', text, wake, botLogin));
+        return wrote(commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`));
       }
-      if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
-      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', text, wake, botLogin);
-      return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
-    }
-    case 'adjust-line': {
-      const text = textOf(body);
-      if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
-      const asked = `${whereOf(body, files)}\n\n${text}`;
-      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
-      return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${asked}`);
-    }
-    case 'answer': {
-      const text = textOf(body);
-      if (!text) throw new DecisionError('elegí o escribí al menos una respuesta');
-      if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
-      return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
-    }
-    case 'close': {
-      const reason = textOf(body);
-      if (reason) await commentOnIssue(session.token, repo, prNumber, reason);
-      if (pending) await discardReview(session.token, repo, pending.id);
-      const closed = await closePr(session.token, repo, prNumber);
-      // Left open, ronin blocks the issue: a slice without an open PR.
-      if (body.closeIssue === true && target.issueNumber !== undefined) {
-        const issue = await closeIssue(session.token, repo, target.issueNumber);
-        return { url: closed.url, issueUrl: issue.url };
+      case 'adjust-line': {
+        const text = textOf(body);
+        if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
+        const asked = `${whereOf(body, files)}\n\n${text}`;
+        if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
+        return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${asked}`);
       }
-      return closed;
+      case 'answer': {
+        const text = textOf(body);
+        if (!text) throw new DecisionError('elegí o escribí al menos una respuesta');
+        if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
+        return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
+      }
+      case 'close': {
+        const reason = textOf(body);
+        // The pending review first: it's what may be old, before anything else is written.
+        if (pending) await wrote(discardReview(session.token, repo, pending.id));
+        if (reason) await wrote(commentOnIssue(session.token, repo, prNumber, reason));
+        const closed = await wrote(closePr(session.token, repo, prNumber));
+        // Left open, ronin blocks the issue: a slice without an open PR.
+        if (body.closeIssue === true && target.issueNumber !== undefined) {
+          const issue = await closeIssue(session.token, repo, target.issueNumber);
+          return { url: closed.url, issueUrl: issue.url };
+        }
+        return closed;
+      }
+      default:
+        throw new DecisionError('no existe esa decisión');
     }
-    default:
-      throw new DecisionError('no existe esa decisión');
   }
 }

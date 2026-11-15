@@ -27,7 +27,7 @@ En el navegador, con `--cpu 4`. En el servidor, sobre el uso real.
 | Archivos de un PR común (2 archivos) | ≤ 500 ms | 171 ms | ✅ |
 | Archivos de un PR grande (300 archivos, 17.400 líneas) | ≤ 1 s, sin tareas de más de 200 ms | 536 ms, la mayor tarea de 168 ms (era 5,7 s, con una de 4,1 s) | ✅ |
 | Recorrer Archivos de un PR grande hasta el final | sin tareas de más de 200 ms | la mayor, 95 ms | ✅ |
-| Una acción: lo que se pidió se ve en la página | ≤ 100 ms (optimista, #396) | — | sin medir |
+| Una acción: lo que se pidió se ve en la página | ≤ 100 ms | comentar, decidir y lo de Archivos se ven en el momento, desde #368 y #396 | ✅ |
 | Una acción: confirmada (`CLIC`), p90 | ≤ 2,5 s | pedir ≤ 1 s, comentar ≤ 2,5 s, acción ≤ 5 s, decisión ≤ 5 s | ❌ en acción y decisión |
 | Las lecturas del tablero (`GET`), p90 | ≤ 250 ms | ver abajo | ❌ en Archivos y despliegues |
 | Las lecturas del tablero (`GET`), p99 | ≤ 1 s | ver abajo | ❌ en varias |
@@ -102,7 +102,11 @@ Recorrerlo es de a una pantalla, unas 440, con una pausa de 50 ms entre cada una
 | `accion` (una acción que escribe en GitHub) | 16 | ≤ 2,5 s | ≤ 5 s |
 | `decision` (aprobar, mergear, pedir cambios) | 42 | ≤ 5 s | ≤ 5 s |
 
-Lo que esperan es GitHub. Una decisión manda la review (`submitReview`, 743 ms) y antes lee la pendiente (`pendingReview`, 675 ms). Comentar es `commentOnIssue`, casi 900 ms. Los despliegues leen los releases y las corridas de sus tags en cada vista.
+Lo que se ve enseguida ya está: el comentario aparece como *enviando…* y la decisión como *Aprobando el PR…* en el momento del clic (#368). El clic cuenta hasta la confirmación, y eso espera a GitHub. Una decisión manda la review (`submitReview`, 743 ms), y antes leía la revisión pendiente (`pendingReview`, 675 ms). Después, el navegador vuelve a leer Archivos. Comentar es `commentOnIssue`, casi 900 ms. Los despliegues leen los releases y las corridas de sus tags en cada vista.
+
+### Las decisiones, después
+
+Una decisión, sumar un comentario a la revisión y *Terminar revisión* ya no le piden a GitHub la revisión pendiente antes de escribir: usan la que leyó Archivos, que el tablero guarda por persona. Si quedó vieja (la persona la mandó o la empezó en github.com), GitHub la rechaza, se vuelve a leer y se intenta una vez más, mientras no se haya escrito nada. Aprobar o cerrar sin comentarios pendientes tampoco hace esperar la relectura de lo de la persona, porque no lo cambió. Es una llamada a GitHub menos por clic, unos 700 ms. Se va a ver en el `CLIC decision` cuando se despliegue.
 
 ### El tick
 
@@ -118,6 +122,5 @@ Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo
 ## Lo que sigue
 
 - **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
-- **Las escrituras a GitHub de una decisión y un comentario:** mostrar el resultado antes de que GitHub confirme, como ya hacen las acciones directas, y no leer de nuevo lo que se acaba de escribir.
 - **Los despliegues y Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.
 - **Los presupuestos:** que `pnpm perf` corra en el CI sobre datos fijos, y un aviso cuando un tick pase de su objetivo.
