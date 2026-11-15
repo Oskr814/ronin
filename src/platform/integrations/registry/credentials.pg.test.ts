@@ -80,7 +80,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the integrations of a workspace', () => {
       await setConnectionCredential(db, github, 'ghp_token', KEY, 'test');
       await setConnectionCredential(db, claude, 'sk-ant-oat-token', KEY, 'test');
       await db.updateTable('workspaces').set({ issues_connection_id: github }).execute();
-      await db.updateTable('connections').set({ disabled_at: new Date().toISOString() }).where('id', '=', claude).execute();
+      await db.updateTable('connections').set({ disabled_at: new Date() }).where('id', '=', claude).execute();
 
       const [unknown, disabled] = await Promise.all([readiness(db, KEY, 'acme/otro'), readiness(db, KEY, 'acme/tienda')]);
 
