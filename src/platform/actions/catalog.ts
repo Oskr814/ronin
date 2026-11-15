@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CommentKind } from '../github/github.js';
 import { closingRefs } from '../github/pr-body.js';
+import { withoutSignature } from '../integrations/contract/signature.js';
 
 // The actions an agent can ask the supervisor for (#257): everything that
 // changes something outside the agent's own checkout goes through one of
@@ -67,12 +68,14 @@ export { prNumberOf };
 
 // "@persona" pings that person on GitHub; an e-mail address ("x@y.z"), an
 // npm scope ("@scope/pkg") and anything inside backticks don't. Same rule
-// every prompt repeats, enforced.
+// every prompt repeats, enforced. ronin's own signature isn't the agent's
+// (#503: "a pedido de @dev", in a PR body it reads back and writes again):
+// whoever writes it signs it again, once.
 const MENTION_RE = /(^|[^\w.+-])@[A-Za-z0-9][A-Za-z0-9-]{0,38}(?![A-Za-z0-9/-])/;
 const CODE_RE = /```[\s\S]*?```|`[^`\n]*`/g;
 
 export function hasMention(text: string): boolean {
-  return MENTION_RE.test(text.replace(CODE_RE, ''));
+  return MENTION_RE.test(withoutSignature(text).replace(CODE_RE, ''));
 }
 
 const body = z
