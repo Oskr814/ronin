@@ -14,7 +14,19 @@ const { expireFiles, fileContent, MAX_CONTENT_BYTES, prFiles, resetFilesCache } 
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const FILE = { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-a\n+b' };
-const THREAD = { id: 'T1', path: 'src/a.ts', subject: 'line', side: 'RIGHT', line: 1, startLine: null, originalLine: 1, isResolved: false, isOutdated: false, url: '', comments: [] };
+const THREAD = {
+  id: 'T1',
+  path: 'src/a.ts',
+  subject: 'line',
+  side: 'RIGHT',
+  line: 1,
+  startLine: null,
+  originalLine: 1,
+  isResolved: false,
+  isOutdated: false,
+  url: '',
+  comments: [],
+};
 
 beforeEach(() => {
   resetFilesCache();
