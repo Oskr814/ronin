@@ -5,6 +5,12 @@
 //
 //   pnpm perf --url http://ronin.localhost:3940 --login '<link>' --issue owner/repo#N --pr owner/repo#N [--runs 5] [--cpu 4]
 //   pnpm perf --bundle      what the dashboard weighs, from its build (pnpm build): to open it, and later
+//   pnpm perf --fixed       the build, against an API made up in scripts/perf-fixed.ts: anywhere, the CI too
+//
+// `--budget`: against the targets of docs/PERFORMANCE.md (BUDGETS), and
+// it fails if one is missed: the CI's check. `--screens N`: Archivos
+// scrolled only N screens, not to the end. `--build <dir>`: with --fixed,
+// another build instead of dist/public/dashboard, to compare.
 //
 // `--login`: a link to enter (personal mode: `pnpm ronin:open`, valid
 // once); every run after the first reuses its session. `--issue`: one of
@@ -14,9 +20,10 @@
 // run is a new browser, without its cache. Read only: it clicks nothing
 // that writes.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium, type BrowserContext, type Page } from 'playwright';
+import { fakeApi, ISSUE, PR, serveFixed } from './perf-fixed.js';
 
 const args = process.argv.slice(2);
 const arg = (name: string) => {
@@ -41,20 +48,37 @@ interface Run {
   scroll: Phase & { rows: number };
 }
 
+// The targets (docs/PERFORMANCE.md), for --budget: of the medians, in ms.
+const BUDGETS: Array<{ name: string; of: (r: Run) => number; max: number }> = [
+  { name: 'Abrir el tablero', of: (r) => r.open.ms, max: 1000 },
+  { name: 'Abrir el tablero, con caché', of: (r) => r.reload.ms, max: 300 },
+  { name: 'Abrir un issue de la barra', of: (r) => r.item.ms, max: 500 },
+  { name: 'Abrir un PR por su enlace', of: (r) => r.link.ms, max: 500 },
+  { name: 'Archivos de un PR grande', of: (r) => r.files.ms, max: 1000 },
+  { name: 'Archivos: la mayor tarea', of: (r) => r.files.longestTaskMs, max: 200 },
+  { name: 'Recorrer Archivos: la mayor tarea', of: (r) => r.scroll.longestTaskMs, max: 200 },
+];
+const JS_BUDGET_GZIP = 250 * 1024;
+
+const budget = args.includes('--budget');
 if (args.includes('--bundle')) bundle();
 else await browser();
 
 async function browser(): Promise<void> {
-  const url = arg('url');
-  const login = arg('login');
-  const issue = arg('issue');
-  const pr = arg('pr');
+  const build = arg('build');
+  const fixed = args.includes('--fixed') ? await serveFixed(build ? resolve(build) : undefined) : null;
+  const url = fixed?.url ?? arg('url');
+  const login = fixed?.url ?? arg('login');
+  const issue = fixed ? ISSUE.ref : arg('issue');
+  const pr = fixed ? PR : arg('pr');
   const runs = Number(arg('runs') ?? 5);
   const cpu = Number(arg('cpu') ?? 1);
+  const screens = Number(arg('screens') ?? 2000);
   if (!url || !login || !issue || !pr) {
-    console.error("Uso: pnpm perf --url <tablero> --login '<enlace>' --issue owner/repo#N --pr owner/repo#N [--runs 5]");
+    console.error("Uso: pnpm perf --url <tablero> --login '<enlace>' --issue owner/repo#N --pr owner/repo#N [--runs 5] [--cpu 4], o pnpm perf --fixed");
     process.exit(2);
   }
+  const title = fixed ? ISSUE.title : await titleOf(issue);
 
   const b = await chromium.launch();
   let cookies: Awaited<ReturnType<BrowserContext['cookies']>> = [];
@@ -62,22 +86,48 @@ async function browser(): Promise<void> {
   for (let i = 0; i < runs + 1; i++) {
     const context = await b.newContext({ viewport: { width: 1440, height: 900 } });
     await context.addInitScript(observeLongTasks);
+    if (fixed) await fakeApi(context);
     if (cookies.length) await context.addCookies(cookies);
     const page = await context.newPage();
     if (cpu > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
     // The first only enters: the link is spent on it, and its cache warms GitHub's reads in the server.
-    const run = await measure(page, i === 0 ? login : url, issue, pr);
+    const run = await measure(page, i === 0 ? login : url, title, pr, screens);
     if (i === 0) cookies = await context.cookies();
     else results.push(run);
     await context.close();
   }
   await b.close();
+  fixed?.server.close();
 
-  report(results, cpu);
+  report(results, cpu, screens);
+  if (budget) checkBudgets(results);
 }
 
-async function measure(page: Page, entry: string, issue: string, pr: string): Promise<Run> {
-  const issueTitle = await titleOf(issue);
+// Each target against the median of the runs; any one missed fails.
+function checkBudgets(runs: Run[]): void {
+  const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+  console.log('Contra los objetivos (docs/PERFORMANCE.md)\n');
+  let missed = 0;
+  for (const { name, of, max } of BUDGETS) {
+    const value = med(runs.map(of));
+    if (value > max) missed++;
+    console.log(`  ${value > max ? '✗' : '✓'} ${name.padEnd(36)} ${String(Math.round(value)).padStart(6)} ms  (≤ ${max} ms)`);
+  }
+  console.log('');
+  if (missed) {
+    console.error(`${missed} ${missed === 1 ? 'objetivo no se cumple' : 'objetivos no se cumplen'}.`);
+    process.exit(1);
+  }
+}
+
+// From GitHub, as the dashboard shows it; the page isn't open yet.
+async function titleOf(ref: string): Promise<string> {
+  const [repo, number] = ref.split('#');
+  const { execFileSync } = await import('node:child_process');
+  return execFileSync('gh', ['api', `repos/${repo}/issues/${number}`, '-q', '.title'], { encoding: 'utf8' }).trim();
+}
+
+async function measure(page: Page, entry: string, issueTitle: string, pr: string, screens: number): Promise<Run> {
   const sidebar = page.locator('nav, aside').getByText(issueTitle, { exact: false }).first();
 
   // The board: until the issue shows in the sidebar.
@@ -124,7 +174,7 @@ async function measure(page: Page, entry: string, issue: string, pr: string): Pr
 
   // All of it, a screen at a time, as someone reading it: what drawing each file as it comes costs.
   const scroll = await phase(page, async () => {
-    for (let i = 0; i < 2000; i++) {
+    for (let i = 0; i < screens; i++) {
       const done = await page.evaluate(() => {
         const list = document.getElementById('fdiffs')!;
         list.scrollBy(0, list.clientHeight);
@@ -137,13 +187,6 @@ async function measure(page: Page, entry: string, issue: string, pr: string): Pr
   const rows = await page.evaluate(() => document.querySelectorAll('section.fcard tr[data-k]').length);
 
   return { open: { ...opened, ...nav }, reload, item, link, files: { ...files, ...dom }, scroll: { ...scroll, rows } };
-
-  async function titleOf(ref: string): Promise<string> {
-    // From GitHub, as the dashboard shows it; the page isn't open yet.
-    const [repo, number] = ref.split('#');
-    const { execFileSync } = await import('node:child_process');
-    return execFileSync('gh', ['api', `repos/${repo}/issues/${number}`, '-q', '.title'], { encoding: 'utf8' }).trim();
-  }
 }
 
 // An item's page, read: its document, without the skeleton of what's still coming.
@@ -174,7 +217,7 @@ function observeLongTasks(): void {
   }).observe({ type: 'longtask', buffered: true });
 }
 
-function report(runs: Run[], cpu: number): void {
+function report(runs: Run[], cpu: number, screens: number): void {
   const med = (xs: number[]) => {
     const s = [...xs].sort((a, b) => a - b);
     return s[Math.floor(s.length / 2)] ?? 0;
@@ -209,7 +252,7 @@ function report(runs: Run[], cpu: number): void {
     runs.map((r) => r.files),
   );
   row(
-    'Recorrer Archivos hasta el final',
+    screens < 2000 ? `Recorrer Archivos, ${screens} pantallas` : 'Recorrer Archivos hasta el final',
     runs.map((r) => r.scroll),
   );
   console.log(`\n  HTML del tablero: ${ms(med(runs.map((r) => r.open.ttfbMs)))} · primer contenido: ${ms(med(runs.map((r) => r.open.fcpMs)))}`);
@@ -249,4 +292,9 @@ function bundle(): void {
   const css = sum((x) => x.f.endsWith('.css'));
   console.log(`\n  ● Al abrir: JS ${kb(open.size)} (${kb(open.gz)} gzip) · CSS ${kb(css.size)} (${kb(css.gz)} gzip)`);
   console.log(`    Después, cada página cuando se abre: JS ${kb(later.size)} (${kb(later.gz)} gzip)\n`);
+  if (budget) {
+    const ok = open.gz <= JS_BUDGET_GZIP;
+    console.log(`  ${ok ? '✓' : '✗'} El JS al abrir, ${kb(open.gz)} gzip (≤ ${kb(JS_BUDGET_GZIP)})\n`);
+    if (!ok) process.exit(1);
+  }
 }

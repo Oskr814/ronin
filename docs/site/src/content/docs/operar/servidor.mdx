@@ -81,3 +81,5 @@ Sirve de línea base para comparar antes y después de un cambio.
 ```bash
 pnpm perf --url http://ronin.localhost:3940 --login '<enlace>' --issue owner/repo#N --pr owner/repo#N --cpu 4
 ```
+
+`pnpm perf --fixed` hace lo mismo sin una instalación: sirve el build contra una API inventada, con un PR de 300 archivos. Con `--budget` falla si no cumple los objetivos, y así lo corre el CI.
