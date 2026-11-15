@@ -31,7 +31,7 @@ En el navegador, con `--cpu 4`. En el servidor, sobre el uso real.
 | Una acción: confirmada (`CLIC`), p90 | ≤ 2,5 s | pedir ≤ 1 s, comentar ≤ 2,5 s, acción ≤ 5 s, decisión ≤ 5 s | ❌ en acción y decisión |
 | Las lecturas del tablero (`GET`), p90 | ≤ 250 ms | ver abajo | ❌ en Archivos y despliegues |
 | Las lecturas del tablero (`GET`), p99 | ≤ 1 s | ver abajo | ❌ en varias |
-| Un tick por repo sin agentes, p50 | ≤ 15 s y ≤ 20 llamadas a GitHub | 7,0 s y 13; 10,7 s y 18 | ✅ |
+| Un tick por repo sin agentes, p50 de los últimos 6 | ≤ 15 s y ≤ 20 llamadas a GitHub | 7,0 s y 13; 10,7 s y 18 | ✅, con aviso |
 | El JS del tablero, comprimido | ≤ 250 KB gzip | 232 KB | ✅ al límite |
 
 ## La línea base de hoy
@@ -119,8 +119,12 @@ Desde el despliegue del 14 de noviembre, 20:12 UTC (12 ticks por repo):
 
 Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo se iba en el paso del portal: de 9 a 16 listas de issues por tick, cuando antes era una. Lo arregló #565 («las listas de gh pasan el mega»), y desde su despliegue volvió a una lista y a 2 s. Nada avisó del salto: un presupuesto del tick en los logs lo hubiera mostrado el primer día.
 
+### El aviso del tick
+
+Ahora el tablero lo dice. Si la mediana de los últimos 6 ticks sin agentes de un repo pasa de 15 s o de 20 llamadas a GitHub, la barra de estado muestra *tick lento*. Al pasar el mouse dice cuál y cuánto, y *Runner*, en la columna de contexto, también. Son unas 3 horas de ticks: el salto del 7 de noviembre se hubiera visto esa misma tarde, y un tick lento suelto no lo dispara. `pnpm timings` lo marca con ⚠ debajo del repo. Se calcula con el final del log del tick que el tablero ya leía para el último tick, y solo cuando el log cambió.
+
 ## Lo que sigue
 
 - **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
 - **Los despliegues y Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.
-- **Los presupuestos:** que `pnpm perf` corra en el CI sobre datos fijos, y un aviso cuando un tick pase de su objetivo.
+- **Los presupuestos en el CI:** que `pnpm perf` corra en el CI sobre datos fijos.

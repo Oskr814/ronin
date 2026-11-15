@@ -3,6 +3,7 @@ import { cpus, freemem, loadavg, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { logsDir, localDay } from '@platform/agents/run-files.js';
 import { getDb } from '@platform/db/db.js';
+import { overBudget, tickMetricsOf, type SlowTicks } from '@platform/timing-report.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { listRunsDb, putRun, thisHost } from '@platform/agents/runs-store.js';
 import { stepText, type RunLine, type RunOutcome, type RunSummary } from '@platform/agents/run-record.js';
@@ -44,10 +45,12 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
   const end = lines.find((line) => line.type === 'run_end');
   const steps = lines.filter((line) => line.type === 'text' || line.type === 'tool' || line.type === 'tool_error');
   const last = steps.at(-1);
-  const pick = <T>(key: string) => (start[key] as T | undefined);
+  const pick = <T>(key: string) => start[key] as T | undefined;
   // The portal request it was about (#132): runs from before it was
   // recorded only say so in their label ("pedido P-2", "pedido P-2 (prototipo)").
-  const portalRequest = pick<number>('portalRequest') ?? (/^portal-/.test(String(start.taskType)) ? Number(/^pedido P-(\d+)\b/.exec(String(start.label ?? ''))?.[1]) || undefined : undefined);
+  const portalRequest =
+    pick<number>('portalRequest') ??
+    (/^portal-/.test(String(start.taskType)) ? Number(/^pedido P-(\d+)\b/.exec(String(start.label ?? ''))?.[1]) || undefined : undefined);
   return {
     runId: String(start.runId),
     repo: String(start.repo),
@@ -86,18 +89,20 @@ export async function listRuns(days: number, now = new Date()): Promise<RunSumma
   const wanted = new Set(Array.from({ length: days }, (_, i) => localDay(new Date(now.getTime() - i * 24 * 60 * 60 * 1000))));
   const db = getDb();
   if (!db) return listRunFiles(wanted);
-  return Promise.all((await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
-    if (summary.endedAt) return summary;
-    const path = runPath(summary.runId);
-    const live = path && existsSync(path) ? summarizeRun(readRunLines(path)) : null;
-    if (live?.endedAt) {
-      await putRun(db, live).catch(() => {});
-      return live;
-    }
-    // Only this host can tell whether the process is gone.
-    const state = host !== null && host !== thisHost() ? 'running' : live?.state ?? (pidAlive(pid) ? 'running' : 'cut');
-    return { ...summary, ...(live ? { steps: live.steps, ...(live.lastStep ? { lastStep: live.lastStep } : {}) } : {}), state };
-  }));
+  return Promise.all(
+    (await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
+      if (summary.endedAt) return summary;
+      const path = runPath(summary.runId);
+      const live = path && existsSync(path) ? summarizeRun(readRunLines(path)) : null;
+      if (live?.endedAt) {
+        await putRun(db, live).catch(() => {});
+        return live;
+      }
+      // Only this host can tell whether the process is gone.
+      const state = host !== null && host !== thisHost() ? 'running' : (live?.state ?? (pidAlive(pid) ? 'running' : 'cut'));
+      return { ...summary, ...(live ? { steps: live.steps, ...(live.lastStep ? { lastStep: live.lastStep } : {}) } : {}), state };
+    }),
+  );
 }
 
 function listRunFiles(wanted: Set<string>): RunSummary[] {
@@ -197,16 +202,19 @@ export interface TickInfo {
   lastTickAt?: string;
   lastTickDurationMs?: number;
   lastEventAt?: string;
+  // The repos whose tick goes over its target (#504).
+  slow: SlowTicks[];
 }
 
 // From the metrics the tick and the event handlers write to the daily log
 // (tick.ts): the last tick_complete and the last event_complete, today's or
-// yesterday's.
+// yesterday's, and the repos whose last ticks went over the target.
 export function readTickInfo(now = new Date(), dir = logsDir()): TickInfo {
-  const info: TickInfo = {};
-  for (const day of [localDay(now), localDay(new Date(now.getTime() - 24 * 60 * 60 * 1000))]) {
-    const path = join(dir, `tick-${day}.log`);
-    if (!existsSync(path)) continue;
+  const info: TickInfo = { slow: [] };
+  const days = [localDay(new Date(now.getTime() - 24 * 60 * 60 * 1000)), localDay(now)];
+  const paths = days.map((day) => join(dir, `tick-${day}.log`)).filter((path) => existsSync(path));
+  info.slow = slowTicks(paths);
+  for (const path of [...paths].reverse()) {
     for (const line of tail(path).split('\n').reverse()) {
       if (!line.startsWith('{"event":"')) continue;
       if (!info.lastTickAt && line.startsWith('{"event":"tick_complete"')) {
@@ -228,6 +236,21 @@ export function readTickInfo(now = new Date(), dir = logsDir()): TickInfo {
     }
   }
   return info;
+}
+
+// Out of the end of yesterday's and today's logs (`paths`, oldest first), the
+// same read as the last tick: a repo with fewer ticks in there isn't judged.
+// Every snapshot asks, so it's kept while the logs don't change.
+let slowMemo: { key: string; slow: SlowTicks[] } | null = null;
+function slowTicks(paths: string[]): SlowTicks[] {
+  const key = paths
+    .map((path) => {
+      const { size, mtimeMs } = statSync(path);
+      return `${path}:${size}:${mtimeMs}`;
+    })
+    .join('|');
+  if (slowMemo?.key !== key) slowMemo = { key, slow: overBudget(paths.flatMap((path) => tickMetricsOf(tail(path)))) };
+  return slowMemo.slow;
 }
 
 // How loaded the runner's machine is, for the status bar: CPU used since the
@@ -280,5 +303,12 @@ export function hostLoad(now = Date.now(), meminfo?: string): HostLoad {
   lastCpu = { at: now, ...times };
   const total = totalmem();
   const used = Math.max(0, total - memAvailable(meminfo));
-  return { cpu: Math.max(0, Math.min(1, cpu)), ram: total ? used / total : 0, cores, load: load.map((n) => Math.round(n * 100) / 100), memUsedBytes: used, memTotalBytes: total };
+  return {
+    cpu: Math.max(0, Math.min(1, cpu)),
+    ram: total ? used / total : 0,
+    cores,
+    load: load.map((n) => Math.round(n * 100) / 100),
+    memUsedBytes: used,
+    memTotalBytes: total,
+  };
 }
