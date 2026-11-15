@@ -132,8 +132,22 @@ La lectura de GitHub de cada repo (los releases y los PRs mergeados) ya se guard
 
 Queda `repoPermission` (152 ms por request): es la relectura del acceso de la persona, que se guarda 10 minutos y la paga el primer request después. Se va a ver en `pnpm timings` cuando se despliegue.
 
+### Archivos en el servidor, después
+
+Los archivos de un PR ya se guardaban, y se servía lo anterior mientras se releían. Lo que se esperaba era la primera lectura de cada PR, 1 a 1,6 s con `getPrFiles` y `getDiffThreads`: un PR que nadie abrió en 30 minutos se olvida, y casi toda apertura de Archivos era la primera. Lo de cada persona (`/files/mine`), igual.
+
+Ahora, al abrir la ficha de un PR, el servidor empieza a leer sus archivos y lo de la persona, sin que la página lo espere. Para cuando alguien abre Archivos, o decide, ya está. Solo se lee lo que no está guardado, así que tener la ficha abierta no suma lecturas a GitHub. Lo que cuesta: una lectura de los archivos por PR abierto, aunque no se abra Archivos.
+
+En el PR grande del repo de juguete, contra GitHub y con el caché del servidor vacío:
+
+| | `/files` | `/files/mine` |
+|---|---|---|
+| Sin abrir antes la ficha (como antes) | 2,63 s, 6 llamadas a GitHub | 2,01 s, 4 llamadas |
+| 3 s después de abrir la ficha | 19 ms, ninguna | 5 ms, ninguna |
+
+La ficha no espera la lectura por adelantado. En la instalación se va a ver en el p90 de `/files` y `/files/mine` cuando se despliegue.
+
 ## Lo que sigue
 
 - **El JS del tablero:** cargar aparte lo que no hace falta al abrir (Archivos, Métricas, Ajustes) para ganar margen antes del límite.
-- **Archivos en el servidor:** guardar en caché lo que no cambia entre vistas.
 - **Los presupuestos en el CI:** que `pnpm perf` corra en el CI sobre datos fijos.

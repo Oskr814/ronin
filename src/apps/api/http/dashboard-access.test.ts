@@ -35,8 +35,10 @@ vi.mock('@domains/items/new-issue.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/items/new-issue.js')>()),
   repoApps: async () => [],
 }));
+const warmPrFiles = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@domains/items/files.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/items/files.js')>()),
+  warmPrFiles: (...args: unknown[]) => warmPrFiles(...args),
   prFiles: async () => ({
     fetchedAt: '',
     prId: 'PR_2',
@@ -190,6 +192,18 @@ describe('a session that sees only some repos', () => {
       (await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/files/presentation/reviewed`, 'POST', { headSha: 'abc1234', path: 'a.ts', part: 0, on: true }))
         .status,
     ).toBe(404);
+  });
+
+  // #504: what Archivos and the decision bar will ask for, read ahead.
+  it("reads a PR's files and the person's own ahead when its page opens, only of its repos", async () => {
+    warmPrFiles.mockClear();
+
+    await call(`/api/items/${encodeURIComponent(`${SC}#2`)}/detail`);
+    await call(`/api/items/${encodeURIComponent(`${SC}#1`)}/detail`);
+    await call(`/api/items/${encodeURIComponent(`${BM}#2`)}/detail`);
+
+    await vi.waitFor(() => expect(warmPrFiles).toHaveBeenCalledTimes(1));
+    expect(warmPrFiles).toHaveBeenCalledWith(expect.objectContaining({ productRepo: SC }), 2, SESSION);
   });
 
   it('still finds what is of its repos', async () => {

@@ -8,9 +8,15 @@ vi.mock('@platform/github/github.js', () => ({
   getDiffThreads: (...args: unknown[]) => getDiffThreads(...args),
   getFileAt: (...args: unknown[]) => getFileAt(...args),
 }));
+const viewedFiles = vi.fn();
+const pendingReview = vi.fn();
+vi.mock('@platform/github/github-as-user.js', () => ({
+  viewedFiles: (...args: unknown[]) => viewedFiles(...args),
+  pendingReview: (...args: unknown[]) => pendingReview(...args),
+}));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
-const { expireFiles, fileContent, MAX_CONTENT_BYTES, prFiles, resetFilesCache } = await import('./files.js');
+const { expireFiles, fileContent, MAX_CONTENT_BYTES, personFiles, prFiles, resetFilesCache, warmPrFiles } = await import('./files.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const FILE = { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-a\n+b' };
@@ -33,6 +39,8 @@ beforeEach(() => {
   getPrFiles.mockReset().mockResolvedValue({ headSha: 'h1', baseSha: 'b1', files: [FILE] });
   getDiffThreads.mockReset().mockResolvedValue([THREAD]);
   getFileAt.mockReset().mockResolvedValue('a\nb\n');
+  viewedFiles.mockReset().mockResolvedValue(['src/a.ts']);
+  pendingReview.mockReset().mockResolvedValue(null);
 });
 
 describe('prFiles', () => {
@@ -87,5 +95,42 @@ describe('fileContent', () => {
     getFileAt.mockRejectedValueOnce(new Error('HTTP 404'));
     await expect(fileContent(ENTRY, 'h1', 'src/a.ts')).rejects.toThrow('HTTP 404');
     expect(await fileContent(ENTRY, 'h1', 'src/a.ts')).toBe('a\nb\n');
+  });
+});
+
+// #504: opening a PR's page reads ahead what Archivos asks for.
+describe('warmPrFiles', () => {
+  const SESSION = { token: 't', login: 'ana-dev' };
+
+  it("reads the PR's files and the person's own, which Archivos then gets without asking GitHub", async () => {
+    await warmPrFiles(ENTRY, 849, SESSION);
+
+    const [files, mine] = await Promise.all([prFiles(ENTRY, 849), personFiles('t', 'ana-dev', 'acme/product', 849)]);
+
+    expect(files.files).toEqual([FILE]);
+    expect(mine).toEqual({ viewed: ['src/a.ts'], review: null });
+    expect(getPrFiles).toHaveBeenCalledTimes(1);
+    expect(viewedFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing that is already kept, even once it is old, so the page asking every 30 s costs nothing', async () => {
+    const t = Date.now();
+    await prFiles(ENTRY, 849, 0, t - 10 * 60_000);
+    await personFiles('t', 'ana-dev', 'acme/product', 849);
+
+    await warmPrFiles(ENTRY, 849, SESSION);
+
+    expect(getPrFiles).toHaveBeenCalledTimes(1);
+    expect(viewedFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads each person's own apart", async () => {
+    await warmPrFiles(ENTRY, 849, SESSION);
+
+    await warmPrFiles(ENTRY, 849, { token: 'u', login: 'otra-dev' });
+
+    expect(getPrFiles).toHaveBeenCalledTimes(1);
+    expect(viewedFiles).toHaveBeenCalledTimes(2);
+    expect(viewedFiles).toHaveBeenLastCalledWith('u', 'acme/product', 849);
   });
 });
