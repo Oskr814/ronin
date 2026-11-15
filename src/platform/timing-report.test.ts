@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { averageOps, ms, summarizeRoutes, summarizeTicks, tickMetricsOf } from './timing-report.js';
+import { averageOps, ms, overBudget, summarizeRoutes, summarizeTicks, tickMetricsOf, type TickMetric } from './timing-report.js';
 import type { RouteWindow } from './timing.js';
 
 const window = (over: Partial<RouteWindow>): RouteWindow => ({
@@ -88,5 +88,45 @@ describe('the timings report, GitHub by operation (#370)', () => {
       { repo: 'acme/tienda', durationMs: 30_000, githubOps: { listAllOpenRoninPrs: { ms: 2000, count: 2 } } },
     ]);
     expect(repo.githubOps).toEqual([{ name: 'listAllOpenRoninPrs', ms: 3000, calls: 2 }]);
+  });
+});
+
+// #504: the tick's target, ≤ 15 s and ≤ 20 calls at the median of a repo's last 6 ticks without agents.
+describe('overBudget', () => {
+  const ticks = (repo: string, durations: number[], extra: Partial<TickMetric> = {}): TickMetric[] =>
+    durations.map((durationMs) => ({ repo, durationMs, agentRuns: 0, githubCalls: 13, ...extra }));
+
+  it('judges a repo on its last 6 ticks, so an old slow stretch no longer counts', () => {
+    const metrics = [...ticks('acme/tienda', [43_000, 44_000, 45_000]), ...ticks('acme/tienda', [7_000, 8_000, 7_500, 9_000, 7_000, 40_000])];
+
+    const slow = overBudget(metrics);
+
+    expect(slow).toEqual([]);
+  });
+
+  it('says a repo is slow by its median time or by its calls to GitHub', () => {
+    const metrics = [
+      ...ticks('acme/lenta', [10_000, 40_000, 41_000, 42_000, 43_000, 9_000]),
+      ...ticks('acme/llamadas', [7_000, 7_000, 7_000, 7_000, 7_000, 7_000], { githubCalls: 31 }),
+    ];
+
+    const slow = overBudget(metrics);
+
+    expect(slow).toEqual([
+      { repo: 'acme/lenta', ticks: 6, p50Ms: 41_000, githubCalls: 13, budget: { ms: 15_000, githubCalls: 20 } },
+      { repo: 'acme/llamadas', ticks: 6, p50Ms: 7_000, githubCalls: 31, budget: { ms: 15_000, githubCalls: 20 } },
+    ]);
+  });
+
+  it('leaves out the ticks that ran agents, and a repo without 6 ticks to judge', () => {
+    const metrics = [
+      ...ticks('acme/tienda', [7_000, 7_000, 7_000, 7_000, 7_000, 7_000]),
+      ...ticks('acme/tienda', [300_000, 300_000, 300_000, 300_000], { agentRuns: 1 }),
+      ...ticks('acme/nueva', [40_000, 40_000, 40_000, 40_000, 40_000]),
+    ];
+
+    const slow = overBudget(metrics);
+
+    expect(slow).toEqual([]);
   });
 });

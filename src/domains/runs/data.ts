@@ -3,6 +3,7 @@ import { cpus, freemem, loadavg, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { logsDir, localDay } from '@platform/agents/run-files.js';
 import { getDb } from '@platform/db/db.js';
+import { overBudget, tickMetricsOf, type SlowTicks } from '@platform/timing-report.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { listRunsDb, putRun, thisHost } from '@platform/agents/runs-store.js';
 import { stepText, type RunLine, type RunOutcome, type RunSummary } from '@platform/agents/run-record.js';
@@ -201,16 +202,19 @@ export interface TickInfo {
   lastTickAt?: string;
   lastTickDurationMs?: number;
   lastEventAt?: string;
+  // The repos whose tick goes over its target (#504).
+  slow: SlowTicks[];
 }
 
 // From the metrics the tick and the event handlers write to the daily log
 // (tick.ts): the last tick_complete and the last event_complete, today's or
-// yesterday's.
+// yesterday's, and the repos whose last ticks went over the target.
 export function readTickInfo(now = new Date(), dir = logsDir()): TickInfo {
-  const info: TickInfo = {};
-  for (const day of [localDay(now), localDay(new Date(now.getTime() - 24 * 60 * 60 * 1000))]) {
-    const path = join(dir, `tick-${day}.log`);
-    if (!existsSync(path)) continue;
+  const info: TickInfo = { slow: [] };
+  const days = [localDay(new Date(now.getTime() - 24 * 60 * 60 * 1000)), localDay(now)];
+  const paths = days.map((day) => join(dir, `tick-${day}.log`)).filter((path) => existsSync(path));
+  info.slow = slowTicks(paths);
+  for (const path of [...paths].reverse()) {
     for (const line of tail(path).split('\n').reverse()) {
       if (!line.startsWith('{"event":"')) continue;
       if (!info.lastTickAt && line.startsWith('{"event":"tick_complete"')) {
@@ -232,6 +236,21 @@ export function readTickInfo(now = new Date(), dir = logsDir()): TickInfo {
     }
   }
   return info;
+}
+
+// Out of the end of yesterday's and today's logs (`paths`, oldest first), the
+// same read as the last tick: a repo with fewer ticks in there isn't judged.
+// Every snapshot asks, so it's kept while the logs don't change.
+let slowMemo: { key: string; slow: SlowTicks[] } | null = null;
+function slowTicks(paths: string[]): SlowTicks[] {
+  const key = paths
+    .map((path) => {
+      const { size, mtimeMs } = statSync(path);
+      return `${path}:${size}:${mtimeMs}`;
+    })
+    .join('|');
+  if (slowMemo?.key !== key) slowMemo = { key, slow: overBudget(paths.flatMap((path) => tickMetricsOf(tail(path)))) };
+  return slowMemo.slow;
 }
 
 // How loaded the runner's machine is, for the status bar: CPU used since the

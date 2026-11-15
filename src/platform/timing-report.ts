@@ -82,6 +82,7 @@ export function summarizeRoutes(windows: RouteWindow[]): RouteSummary[] {
 export interface TickMetric {
   repo: string;
   durationMs: number;
+  agentRuns?: number;
   agentRunsDurationMs?: number;
   steps?: Record<string, number>;
   discoveryMs?: number;
@@ -140,6 +141,45 @@ export function summarizeTicks(metrics: TickMetric[]): TickSummary[] {
           ms.filter((m) => m.githubOps).length,
         ),
       };
+    })
+    .sort((a, b) => a.repo.localeCompare(b.repo));
+}
+
+// The tick's target (#504, docs/PERFORMANCE.md): a repo's tick without
+// agents, at the median, in ≤ 15 s and with ≤ 20 calls to GitHub. Judged on
+// its last BUDGET_TICKS ticks without agents, three hours at the default 30
+// minutes: one slow tick, a GitHub hiccup, says nothing, and a regression
+// like the one of 7 to 14 November (a repo at 43 s for a week, and nothing
+// said so) shows the same afternoon.
+export const TICK_BUDGET = { ms: 15_000, githubCalls: 20 } as const;
+export const BUDGET_TICKS = 6;
+
+export interface SlowTicks {
+  repo: string;
+  // How many it was judged on, and their medians.
+  ticks: number;
+  p50Ms: number;
+  githubCalls: number | null;
+  budget: typeof TICK_BUDGET;
+}
+
+// The repos whose last ticks without agents went over the target, from
+// `metrics` oldest first. A repo with fewer than BUDGET_TICKS of them isn't
+// judged yet.
+export function overBudget(metrics: TickMetric[]): SlowTicks[] {
+  const byRepo = new Map<string, TickMetric[]>();
+  for (const m of metrics) if (!m.agentRuns) byRepo.set(m.repo, [...(byRepo.get(m.repo) ?? []), m]);
+  return [...byRepo.entries()]
+    .flatMap(([repo, all]) => {
+      const last = all.slice(-BUDGET_TICKS);
+      if (last.length < BUDGET_TICKS) return [];
+      const p50Ms = quantile(
+        last.map((m) => m.durationMs),
+        0.5,
+      );
+      const githubCalls = medianOf(last.map((m) => m.githubCalls));
+      const slow = p50Ms > TICK_BUDGET.ms || (githubCalls ?? 0) > TICK_BUDGET.githubCalls;
+      return slow ? [{ repo, ticks: last.length, p50Ms, githubCalls, budget: TICK_BUDGET }] : [];
     })
     .sort((a, b) => a.repo.localeCompare(b.repo));
 }

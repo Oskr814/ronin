@@ -1,6 +1,7 @@
 import { hhmm, pct, untilShort, when } from '../lib/format.js';
 import { short } from '@ui/time.js';
 import { changed, logout, MINUTE, repoShort, S } from './state.js';
+import type { Snapshot } from '@apps/dashboard/src/api.js';
 
 // The status bar: each Claude account's quota, the runner's machine, the
 // agents, the queue, the previews, GitHub, the tick, who's in, the theme.
@@ -79,6 +80,13 @@ function HostMeter({ host }: { host: HostLoad | null | undefined }) {
   );
 }
 
+type SlowTick = Snapshot['runner']['tick']['slow'][number];
+
+// A repo whose tick goes over its target (#504): for the status bar's title
+// and Runner, in the context panel.
+export const slowTickText = (slow: SlowTick) =>
+  `${repoShort(slow.repo)}: ${Math.round(slow.p50Ms / 1000)} s${slow.githubCalls !== null ? ` y ${slow.githubCalls} llamadas a GitHub` : ''} de mediana en sus últimos ${slow.ticks} ticks sin agentes, y el objetivo es ≤ ${slow.budget.ms / 1000} s y ≤ ${slow.budget.githubCalls} llamadas`;
+
 export function StatusBar() {
   const snap = S.snap!;
   const { slots, queue, tick } = snap.runner;
@@ -120,6 +128,11 @@ export function StatusBar() {
         <span className={`ok-dot${tickAge === null || tickAge > 45 * MINUTE ? ' stale' : ''}`} />
         {tickAge === null ? 'sin tick hoy' : `tick hace ${short(tickAge)}`}
       </span>
+      {tick.slow.length ? (
+        <span className="hide-m bad" title={tick.slow.map(slowTickText).join('; ')}>
+          tick lento
+        </span>
+      ) : null}
       <span className="hide-m">{snap.me}</span>
       <button id="theme" onClick={theme}>
         {dark ? 'Tema claro' : 'Tema oscuro'}

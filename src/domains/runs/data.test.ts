@@ -144,7 +144,26 @@ describe('slots, queue and tick', () => {
         '{"event":"tick_complete","ts":"2026-10-16T09:30:00.000Z","durationMs":2000}',
       ].join('\n'),
     );
-    expect(readTickInfo(now)).toEqual({ lastTickAt: '2026-10-16T09:30:00.000Z', lastTickDurationMs: 2000, lastEventAt: '2026-10-16T09:40:00.000Z' });
+    expect(readTickInfo(now)).toEqual({ lastTickAt: '2026-10-16T09:30:00.000Z', lastTickDurationMs: 2000, lastEventAt: '2026-10-16T09:40:00.000Z', slow: [] });
+  });
+
+  // #504: yesterday's ticks count too, so the morning's first ones aren't judged alone.
+  it("finds a repo whose last ticks went over the target, across yesterday's and today's log", () => {
+    const now = new Date(2026, 9, 16, 12);
+    const tick = (repo: string, durationMs: number) =>
+      JSON.stringify({ event: 'tick_complete', ts: '2026-10-16T09:00:00.000Z', repo, durationMs, agentRuns: 0, githubCalls: 14 });
+    writeFileSync(
+      join(logs, 'tick-2026-10-15.log'),
+      [tick('acme/lenta', 40_000), tick('acme/lenta', 41_000), tick('acme/lenta', 42_000), tick('acme/rapida', 7_000)].join('\n'),
+    );
+    writeFileSync(
+      join(logs, 'tick-2026-10-16.log'),
+      [tick('acme/lenta', 43_000), tick('acme/lenta', 44_000), tick('acme/lenta', 45_000), tick('acme/rapida', 7_000)].join('\n'),
+    );
+
+    const { slow } = readTickInfo(now);
+
+    expect(slow).toEqual([{ repo: 'acme/lenta', ticks: 6, p50Ms: 43_000, githubCalls: 14, budget: { ms: 15_000, githubCalls: 20 } }]);
   });
 });
 

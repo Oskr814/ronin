@@ -67,6 +67,12 @@ async function slotsView(entries: RepoEntry[]) {
   return { used: repos.reduce((n, r) => n + r.used, 0), limit: repos.reduce((n, r) => n + r.limit, 0), repos };
 }
 
+// The tick's last run, and its slow repos among the ones the person sees.
+function tickInfoOf(repos: string[]) {
+  const info = readTickInfo();
+  return { ...info, slow: info.slow.filter((s) => repos.includes(s.repo)) };
+}
+
 export async function snapshot(access: Access, login: string) {
   const entries = await visibleRepos(access);
   const repos = entries.map((repo) => repo.productRepo);
@@ -98,7 +104,7 @@ export async function snapshot(access: Access, login: string) {
     runner: {
       slots: await slotsView(entries),
       queue: (await waitingQueue()).filter((job) => !job.repo || repos.includes(job.repo)),
-      tick: readTickInfo(),
+      tick: tickInfoOf(repos),
       host: hostLoad(),
     },
     usage: (await listUsage()).filter((u) => entries.some((entry) => accountName(entry.claudeConfigDir ?? '') === u.account)),

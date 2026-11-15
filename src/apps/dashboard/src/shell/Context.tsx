@@ -4,6 +4,7 @@ import { dayMonth, when } from '../lib/format.js';
 import { clock, Dot, duration, money, RunDot, runTitle } from '../lib/runs.js';
 import { short } from '@ui/time.js';
 import { Live } from './Live.js';
+import { slowTickText } from './StatusBar.js';
 import { cycleName, SliceMark } from './Sidebar.js';
 import {
   currentCycleOf,
@@ -423,6 +424,12 @@ function Runner() {
           <dd>
             {tick.lastTickAt ? `hace ${short(Date.now() - Date.parse(tick.lastTickAt))}, duró ${duration(tick.lastTickDurationMs ?? 0)}` : 'sin datos hoy'}
           </dd>
+          {tick.slow.length ? (
+            <>
+              <dt>Tick lento</dt>
+              <dd>{lines(tick.slow.map(slowTickText))}</dd>
+            </>
+          ) : null}
           <dt>Último evento</dt>
           <dd>{tick.lastEventAt ? `hace ${short(Date.now() - Date.parse(tick.lastEventAt))}` : 'sin datos hoy'}</dd>
           <dt>Repos</dt>

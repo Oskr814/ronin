@@ -74,6 +74,8 @@ pnpm timings 7
 
 Sirve de línea base para comparar antes y después de un cambio.
 
+- **El tick lento:** el objetivo de un tick por repo sin agentes es ≤ 15 s y ≤ 20 llamadas a GitHub, en la mediana de sus últimos 6 ticks sin agentes (unas 3 horas, con el tick cada 30 minutos). Un repo que pasa de ahí aparece como *tick lento* en la barra de estado del tablero, y en *Runner*, en la columna de contexto, con su mediana. `pnpm timings` lo marca con ⚠ debajo del repo. Un tick lento suelto, por GitHub o por un trabajo largo, no lo dispara. Un tick que corrió agentes no cuenta.
+
 - **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, sin caché, y mide desde el clic hasta ver el resultado: abrir el tablero, abrir un issue de la barra, abrir un PR por su enlace y su pestaña Archivos, y recorrerla hasta el final. También cuenta las tareas del navegador que traban la página. `--cpu 4` la corre con la CPU cuatro veces más lenta, y `pnpm perf --bundle` dice cuánto pesa el tablero. Los objetivos y la línea base están en [`docs/PERFORMANCE.md`](https://github.com/Oskr814/ronin/blob/main/docs/PERFORMANCE.md).
 
 ```bash

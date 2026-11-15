@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { localDay, logsDir } from '@platform/agents/run-files.js';
 import { timingsPath, type RouteWindow } from '@platform/timing.js';
-import { ms, summarizeRoutes, summarizeTicks, tickMetricsOf } from '@platform/timing-report.js';
+import { ms, overBudget, summarizeRoutes, summarizeTicks, tickMetricsOf, TICK_BUDGET } from '@platform/timing-report.js';
 
 const days = Number(process.argv[2]) || 7;
 const dates = Array.from({ length: days }, (_, i) => localDay(new Date(Date.now() - i * 86_400_000)));
@@ -24,7 +24,8 @@ for (const day of dates) {
   }
 }
 
-const ticks = dates.flatMap((day) => {
+// Oldest first, for overBudget's last ticks.
+const ticks = [...dates].reverse().flatMap((day) => {
   const path = join(logsDir(), `tick-${day}.log`);
   return existsSync(path) ? tickMetricsOf(readFileSync(path, 'utf8')) : [];
 });
@@ -55,9 +56,15 @@ else {
 
 console.log(`\nTicks, últimos ${days} días (medianas)\n`);
 const summaries = summarizeTicks(ticks);
+const slow = overBudget(ticks);
 if (!summaries.length) console.log('  Todavía no hay ticks medidos.');
 for (const t of summaries) {
   console.log(`  ${t.repo}: ${t.ticks} ticks · total p50 ${ms(t.p50)}, p90 ${ms(t.p90)}, máx ${ms(t.max)}`);
+  const over = slow.find((s) => s.repo === t.repo);
+  if (over)
+    console.log(
+      `    ⚠ sobre el objetivo: sus últimos ${over.ticks} ticks sin agentes, ${ms(over.p50Ms)} y ${over.githubCalls ?? '—'} llamadas de mediana (≤ ${ms(TICK_BUDGET.ms)} y ≤ ${TICK_BUDGET.githubCalls})`,
+    );
   if (t.discoveryMs !== null)
     console.log(`    descubrimiento ${ms(t.discoveryMs)} · trabajos ${ms(t.jobsMs)} · GitHub ${ms(t.githubMs)} en ${t.githubCalls} llamadas`);
   const steps = Object.entries(t.steps)

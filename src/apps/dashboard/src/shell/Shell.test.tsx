@@ -79,7 +79,7 @@ const SNAP = {
       { label: 'tick', since: iso(1) },
       { label: 'fix-issue', repo: 'acme/web', since: iso(2) },
     ],
-    tick: {},
+    tick: { slow: [] },
     host: null,
   },
   usage: [],
@@ -285,6 +285,32 @@ describe('the shell, in React', () => {
     expect(ctx).toContain('Espera cuota de Claude');
     expect(ctx).toContain('Se agotó la ventana de 5 h');
     expect(ctx).toContain('no gasta intentos');
+  });
+
+  // #504: a repo whose last ticks went over the target says so, with by how much.
+  it("says in the status bar and in Runner that a repo's tick is slow", async () => {
+    snap = {
+      ...SNAP,
+      runner: {
+        ...(SNAP.runner as object),
+        tick: { slow: [{ repo: 'acme/tienda', ticks: 6, p50Ms: 43_000, githubCalls: 31, budget: { ms: 15_000, githubCalls: 20 } }] },
+      },
+    };
+
+    const { container } = await open('/');
+
+    const slow = [...container.querySelectorAll('#statusbar span')].find((s) => s.textContent === 'tick lento')!;
+    expect(slow.getAttribute('title')).toBe(
+      'tienda: 43 s y 31 llamadas a GitHub de mediana en sus últimos 6 ticks sin agentes, y el objetivo es ≤ 15 s y ≤ 20 llamadas',
+    );
+    expect(container.querySelector('#ctx')?.textContent).toContain('Tick lentotienda: 43 s y 31 llamadas');
+  });
+
+  it('says nothing of the tick while it is within its target', async () => {
+    const { container } = await open('/');
+
+    expect(container.querySelector('#statusbar')?.textContent).not.toContain('tick lento');
+    expect(container.querySelector('#ctx')?.textContent).not.toContain('Tick lento');
   });
 
   it('shows the runner with no item open, and the item around its page', async () => {
