@@ -4,7 +4,7 @@
 // server, GitHub and the page's own work together.
 //
 //   pnpm perf --url http://ronin.localhost:3940 --login '<link>' --issue owner/repo#N --pr owner/repo#N [--runs 5] [--cpu 4]
-//   pnpm perf --bundle      what the dashboard weighs, from its build (pnpm build)
+//   pnpm perf --bundle      what the dashboard weighs, from its build (pnpm build): to open it, and later
 //
 // `--login`: a link to enter (personal mode: `pnpm ronin:open`, valid
 // once); every run after the first reuses its session. `--issue`: one of
@@ -219,26 +219,34 @@ function report(runs: Run[], cpu: number): void {
   console.log('  «tareas»: el tiempo en tareas de más de 50 ms del navegador, que lo traban.\n');
 }
 
-// What the dashboard weighs: each file of its build, and gzipped, as it travels.
+// What the dashboard weighs: each file of its build, and gzipped, as it
+// travels. What opening it takes (the HTML's JS and CSS, dashboard-<hash>.js
+// with everything it needs), apart from the pages it loads later (#504).
 function bundle(): void {
   const dir = join(process.cwd(), 'dist/public/dashboard');
   if (!existsSync(dir)) {
     console.error('Falta el build: pnpm build');
     process.exit(2);
   }
-  const files = readdirSync(dir)
+  const html = readFileSync(join(dir, 'index.html'), 'utf8');
+  const opening = new Set([...html.matchAll(/(?:src|href)="\/([\w./-]+\.(?:js|css))"/g)].map((m) => m[1]));
+  const files = ['', 'assets/']
+    .flatMap((sub) => (existsSync(join(dir, sub)) ? readdirSync(join(dir, sub)).map((f) => `${sub}${f}`) : []))
     .filter((f) => /\.(js|css)$/.test(f))
     .map((f) => {
       const raw = readFileSync(join(dir, f));
-      return { f, size: statSync(join(dir, f)).size, gz: gzipSync(raw).length };
+      return { f, size: statSync(join(dir, f)).size, gz: gzipSync(raw).length, opening: opening.has(f) };
     })
-    .sort((a, b) => b.gz - a.gz);
+    .sort((a, b) => Number(b.opening) - Number(a.opening) || b.gz - a.gz);
   const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 
   console.log('\nEl build del tablero (dist/public/dashboard)\n');
-  for (const { f, size, gz } of files) console.log(`  ${f.padEnd(34)} ${kb(size).padStart(10)} ${kb(gz).padStart(10)} gzip`);
-  const sum = (ext: string) => files.filter((x) => x.f.endsWith(ext)).reduce((a, x) => ({ size: a.size + x.size, gz: a.gz + x.gz }), { size: 0, gz: 0 });
-  const js = sum('.js');
-  const css = sum('.css');
-  console.log(`\n  JS ${kb(js.size)} (${kb(js.gz)} gzip) · CSS ${kb(css.size)} (${kb(css.gz)} gzip)\n`);
+  for (const { f, size, gz, opening } of files) console.log(`  ${opening ? '●' : ' '} ${f.padEnd(40)} ${kb(size).padStart(10)} ${kb(gz).padStart(10)} gzip`);
+  const sum = (pick: (x: (typeof files)[number]) => boolean) =>
+    files.filter(pick).reduce((a, x) => ({ size: a.size + x.size, gz: a.gz + x.gz }), { size: 0, gz: 0 });
+  const open = sum((x) => x.opening && x.f.endsWith('.js'));
+  const later = sum((x) => !x.opening && x.f.endsWith('.js'));
+  const css = sum((x) => x.f.endsWith('.css'));
+  console.log(`\n  ● Al abrir: JS ${kb(open.size)} (${kb(open.gz)} gzip) · CSS ${kb(css.size)} (${kb(css.gz)} gzip)`);
+  console.log(`    Después, cada página cuando se abre: JS ${kb(later.size)} (${kb(later.gz)} gzip)\n`);
 }
