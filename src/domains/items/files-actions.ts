@@ -1,8 +1,27 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import type { PrFiles } from './files.js';
-import { addReviewReply, addReviewThread, commentOnDiff, commentOnIssue, deleteReviewComment, discardReview, editReviewComment, pendingReview, replyToReviewComment, setFileViewed, setThreadResolved, startReview, submitReview, type DiffSpot, type PendingReview, type Posted, type ReviewEvent } from '@platform/github/github-as-user.js';
+import {
+  addReviewReply,
+  addReviewThread,
+  commentOnDiff,
+  commentOnIssue,
+  deleteReviewComment,
+  discardReview,
+  editReviewComment,
+  pendingReview,
+  replyToReviewComment,
+  setFileViewed,
+  setThreadResolved,
+  startReview,
+  submitReview,
+  type DiffSpot,
+  type PendingReview,
+  type Posted,
+  type ReviewEvent,
+} from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
+import { withPending } from './pending.js';
 
 // What can be done on a PR's files from the dashboard (#111), as whoever is
 // logged in (platform/github/github-as-user.ts): comment a line, a range or the whole file,
@@ -44,10 +63,11 @@ function spotOf(body: Record<string, unknown>, files: PrFiles): DiffSpot {
 const EVENTS: ReviewEvent[] = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'];
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+type Wrote = <R>(write: Promise<R>) => Promise<R>;
+
 // The person's pending review, started on the commit they're looking at if there was none.
-async function reviewFor(session: Session, repo: string, prNumber: number, files: PrFiles, commitId: string): Promise<string> {
-  const pending = await pendingReview(session.token, repo, prNumber);
-  return pending?.id ?? startReview(session.token, repo, files.prId, commitId);
+async function reviewFor(session: Session, repo: string, pending: PendingReview | null, files: PrFiles, commitId: string, wrote: Wrote): Promise<string> {
+  return pending?.id ?? wrote(startReview(session.token, repo, files.prId, commitId));
 }
 
 function pendingComment(pending: PendingReview | null, nodeId: unknown) {
@@ -58,22 +78,37 @@ function pendingComment(pending: PendingReview | null, nodeId: unknown) {
 
 // `review`: the comment or reply goes into the person's pending review
 // instead of out at once. `botLogin`: ronin's, to ask it for /fix-comments
-// or /auto-merge.
-export async function runFilesAction(entry: RepoEntry, prNumber: number, files: PrFiles, session: Session, body: Record<string, unknown>, botLogin: string): Promise<Posted | { ok: true } | { url: string; fixUrl?: string; autoMergeUrl?: string }> {
+// or /auto-merge. `known`: the person's pending review as the dashboard
+// keeps it (#504); without it, what needs it reads it from GitHub first.
+export async function runFilesAction(
+  entry: RepoEntry,
+  prNumber: number,
+  files: PrFiles,
+  session: Session,
+  body: Record<string, unknown>,
+  botLogin: string,
+  known?: PendingReview | null,
+): Promise<Posted | { ok: true } | { url: string; fixUrl?: string; autoMergeUrl?: string }> {
   const repo = entry.productRepo;
+  const reviewed = <T>(use: (pending: PendingReview | null, wrote: Wrote) => Promise<T>) =>
+    withPending(known, () => pendingReview(session.token, repo, prNumber), use);
   switch (body.action) {
     case 'comment': {
       const spot = spotOf(body, files);
       if (!body.review) return commentOnDiff(session.token, repo, prNumber, spot, text(body));
-      await addReviewThread(session.token, repo, await reviewFor(session, repo, prNumber, files, spot.commitId), spot, text(body));
-      return { ok: true };
+      return reviewed(async (pending, wrote) => {
+        await wrote(addReviewThread(session.token, repo, await reviewFor(session, repo, pending, files, spot.commitId, wrote), spot, text(body)));
+        return { ok: true as const };
+      });
     }
     case 'reply': {
       const thread = files.threads.find((t) => t.comments.some((c) => c.id === body.commentId));
       if (!thread) throw new FilesActionError('ese comentario no es de este PR');
       if (!body.review) return replyToReviewComment(session.token, repo, prNumber, body.commentId as number, text(body));
-      await addReviewReply(session.token, repo, await reviewFor(session, repo, prNumber, files, files.headSha), thread.id, text(body));
-      return { ok: true };
+      return reviewed(async (pending, wrote) => {
+        await wrote(addReviewReply(session.token, repo, await reviewFor(session, repo, pending, files, files.headSha, wrote), thread.id, text(body)));
+        return { ok: true as const };
+      });
     }
     case 'resolve': {
       if (!files.threads.some((t) => t.id === body.threadId)) throw new FilesActionError('esa conversación no es de este PR');
@@ -85,22 +120,22 @@ export async function runFilesAction(entry: RepoEntry, prNumber: number, files: 
       await setFileViewed(session.token, repo, files.prId, body.path as string, body.viewed !== false);
       return { ok: true };
     }
-    case 'pending-edit': {
-      const pending = await pendingReview(session.token, repo, prNumber);
-      await editReviewComment(session.token, repo, pendingComment(pending, body.commentId), text(body));
-      return { ok: true };
-    }
-    case 'pending-delete': {
-      const pending = await pendingReview(session.token, repo, prNumber);
-      await deleteReviewComment(session.token, repo, pendingComment(pending, body.commentId));
-      return { ok: true };
-    }
-    case 'discard': {
-      const pending = await pendingReview(session.token, repo, prNumber);
-      if (!pending) throw new FilesActionError('no tenés una revisión empezada en este PR');
-      await discardReview(session.token, repo, pending.id);
-      return { ok: true };
-    }
+    case 'pending-edit':
+      return reviewed(async (pending, wrote) => {
+        await wrote(editReviewComment(session.token, repo, pendingComment(pending, body.commentId), text(body)));
+        return { ok: true as const };
+      });
+    case 'pending-delete':
+      return reviewed(async (pending, wrote) => {
+        await wrote(deleteReviewComment(session.token, repo, pendingComment(pending, body.commentId)));
+        return { ok: true as const };
+      });
+    case 'discard':
+      return reviewed(async (pending, wrote) => {
+        if (!pending) throw new FilesActionError('no tenés una revisión empezada en este PR');
+        await wrote(discardReview(session.token, repo, pending.id));
+        return { ok: true as const };
+      });
     case 'submit': {
       const event = EVENTS.find((e) => e === body.event);
       if (!event) throw new FilesActionError('falta si comentás, aprobás o pedís cambios');
@@ -108,10 +143,11 @@ export async function runFilesAction(entry: RepoEntry, prNumber: number, files: 
       if (event !== 'COMMENT' && same(files.author, session.login)) throw new FilesActionError('no podés aprobar ni pedir cambios en tu propio PR');
       const summary = typeof body.text === 'string' ? body.text.trim() : '';
       if (summary.length > MAX_TEXT) throw new FilesActionError('el resumen es demasiado largo');
-      const pending = await pendingReview(session.token, repo, prNumber);
-      if (event === 'COMMENT' && !pending && !summary) throw new FilesActionError('no hay nada para mandar: comentá algo o escribí un resumen');
       const commitId = typeof body.commitId === 'string' && /^[0-9a-f]{40}$/.test(body.commitId) ? body.commitId : files.headSha;
-      const sent = await submitReview(session.token, repo, { prId: files.prId, commitId, ...(pending ? { pendingId: pending.id } : {}), event, body: summary });
+      const sent = await reviewed(async (pending, wrote) => {
+        if (event === 'COMMENT' && !pending && !summary) throw new FilesActionError('no hay nada para mandar: comentá algo o escribí un resumen');
+        return wrote(submitReview(session.token, repo, { prId: files.prId, commitId, ...(pending ? { pendingId: pending.id } : {}), event, body: summary }));
+      });
       // ronin doesn't read a review's summary, only its comments, and only
       // acts on them when asked: the ask goes as its own comment, after.
       if (body.fixComments === true && same(files.author, botLogin)) {

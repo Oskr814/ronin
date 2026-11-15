@@ -81,9 +81,23 @@ export function personFiles(token: string, login: string, repo: string, prNumber
   return mine.get(personTag(login, repo, prNumber), read, { tags: [personTag(login, repo, prNumber), `${repo}#${prNumber}`] });
 }
 
-// After the person wrote on the PR: their next request waits for a fresh read.
-export function expirePersonFiles(login: string, repo: string, prNumber: number): void {
-  mine.expire(personTag(login, repo, prNumber), { wait: true });
+// Their pending review as it's kept, for a write that goes with it (#504,
+// items/pending.ts): what Archivos read, without asking GitHub again.
+// Undefined when it can't be had: the write reads it itself.
+export async function knownPending(session: { token: string; login: string }, repo: string, prNumber: number): Promise<PendingReview | null | undefined> {
+  try {
+    return (await personFiles(session.token, session.login, repo, prNumber)).review;
+  } catch {
+    return undefined;
+  }
+}
+
+// After the person wrote on the PR: their next request waits for a fresh
+// read. `wait: false` when the write didn't touch what's kept (a decision
+// without a pending review, #504): it's read again meanwhile, and what's
+// there is served.
+export function expirePersonFiles(login: string, repo: string, prNumber: number, { wait = true }: { wait?: boolean } = {}): void {
+  mine.expire(personTag(login, repo, prNumber), { wait });
 }
 
 // A review of the PR came in: everyone's, read again for whoever has it open.

@@ -23,7 +23,19 @@ const SHA = 'b'.repeat(40);
 const FILES = { fetchedAt: '', prId: 'PR_1', author: 'ronin-agent', headSha: SHA, baseSha: 'c'.repeat(40), files: [], threads: [] };
 import type { Discussion } from '@platform/github/github.js';
 
-const PR: Discussion = { number: 918, title: 't', body: '', author: 'ronin-agent', createdAt: '', url: '', state: 'OPEN', isDraft: false, labels: [], comments: [], mergeable: 'MERGEABLE' };
+const PR: Discussion = {
+  number: 918,
+  title: 't',
+  body: '',
+  author: 'ronin-agent',
+  createdAt: '',
+  url: '',
+  state: 'OPEN',
+  isDraft: false,
+  labels: [],
+  comments: [],
+  mergeable: 'MERGEABLE',
+};
 const target = (pr: Partial<Discussion> = {}) => ({ prNumber: 918, issueNumber: 912, files: FILES, pr: { ...PR, ...pr } });
 const run = (body: Record<string, unknown>, pr: Partial<Discussion> = {}) => runDecision(ENTRY, target(pr), SESSION, body, 'ronin-agent');
 const PENDING = { id: 'PRR_1', threads: [] };
@@ -63,10 +75,20 @@ describe('runDecision on a spec ronin wrote', () => {
   it('sends the line comments as a review that mentions ronin, which the spec conversation answers', async () => {
     pendingReview.mockResolvedValue(PENDING);
     await run({ decision: 'adjust', text: 'sumá los clientes sin pedidos' }, SPEC);
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_1', event: 'COMMENT', body: '@ronin-agent sumá los clientes sin pedidos' });
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', {
+      prId: 'PR_1',
+      commitId: SHA,
+      pendingId: 'PRR_1',
+      event: 'COMMENT',
+      body: '@ronin-agent sumá los clientes sin pedidos',
+    });
     expect(commentOnIssue).not.toHaveBeenCalled();
     await run({ decision: 'adjust', text: '' }, SPEC);
-    expect(submitReview).toHaveBeenLastCalledWith('gho_user', 'acme/product', expect.objectContaining({ body: '@ronin-agent atendé los comentarios de esta revisión.' }));
+    expect(submitReview).toHaveBeenLastCalledWith(
+      'gho_user',
+      'acme/product',
+      expect.objectContaining({ body: '@ronin-agent atendé los comentarios de esta revisión.' }),
+    );
   });
 
   it('asks for an adjustment without line comments with a plain mention, as on any PR', async () => {
@@ -135,5 +157,39 @@ describe('runDecision', () => {
     expect(await run({ decision: 'close', closeIssue: true })).toEqual({ url: 'pr', issueUrl: 'issue' });
     expect(closeIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 912);
     expect(commentOnIssue).toHaveBeenCalledTimes(1);
+  });
+});
+
+// With the person's pending review as the dashboard keeps it (#504).
+describe('runDecision with the pending review kept', () => {
+  const kept = (pending: typeof PENDING | null, body: Record<string, unknown>) => runDecision(ENTRY, { ...target(), pending }, SESSION, body, 'ronin-agent');
+
+  it('approves with it, without asking GitHub for it', async () => {
+    await kept(PENDING, { decision: 'approve' });
+
+    expect(pendingReview).not.toHaveBeenCalled();
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1', event: 'APPROVE' }));
+  });
+
+  it('approves again with the one GitHub has, when the one kept was sent on github.com meanwhile', async () => {
+    submitReview.mockRejectedValueOnce(new Error('Could not resolve to a node with the global id of PRR_1'));
+    pendingReview.mockResolvedValue(null);
+
+    expect(await kept(PENDING, { decision: 'approve' })).toEqual({ url: 'review', autoMergeUrl: 'comment' });
+
+    expect(submitReview).toHaveBeenCalledTimes(2);
+    expect(submitReview).toHaveBeenLastCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, event: 'APPROVE', body: '' });
+  });
+
+  it('drops the pending review before writing the reason, so a stale one is found out before anything is written', async () => {
+    await kept(PENDING, { decision: 'close', text: 'otro enfoque' });
+
+    expect(discardReview.mock.invocationCallOrder[0]).toBeLessThan(commentOnIssue.mock.invocationCallOrder[0]);
+  });
+
+  it("doesn't read it for an answer, which never carries it", async () => {
+    await run({ decision: 'answer', text: 'Sí' });
+
+    expect(pendingReview).not.toHaveBeenCalled();
   });
 });
