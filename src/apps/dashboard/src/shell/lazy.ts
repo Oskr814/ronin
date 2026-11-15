@@ -16,7 +16,8 @@ export function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K)
   loaders.push(load);
   return lazy(() =>
     load().then(
-      (module) => ({ default: module[name] as ComponentType<never> }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (module) => ({ default: module[name] as ComponentType<any> }),
       (error: unknown) => (reloadOnce() ? new Promise<never>(() => {}) : Promise.reject(error)),
     ),
   ) as M[K];
@@ -39,10 +40,11 @@ export function reloadOnce(reload = () => location.reload(), now = Date.now()): 
 }
 
 // Every lazy part, asked for once the browser has nothing else to do.
-// Once: the shell calls it when it first shows what it read.
+// Once: the shell calls it when it first shows what it read. Not in the
+// tests (jsdom), whose pages load what they draw.
 let preloaded = false;
 export function preloadPages(): void {
-  if (preloaded || import.meta.env?.MODE === 'test') return;
+  if (preloaded || navigator.userAgent.includes('jsdom')) return;
   preloaded = true;
   const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 5_000 }) : setTimeout(fn, 2_000));
   idle(() => {
