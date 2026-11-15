@@ -19,6 +19,7 @@ import { listUsers, type PortalUser } from '../portal/accounts.js';
 import { listRequests } from '../portal/requests.js';
 import { sees, type Access } from '../access/access.js';
 import { listActions } from './actions.js';
+import { readiness, type Readiness } from '@platform/integrations/registry/credentials.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
 import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
 import { itemDetail, previewPrOf, resolveItem, type ItemRef, type PreviewDetail } from './detail.js';
@@ -67,6 +68,19 @@ async function slotsView(entries: RepoEntry[]) {
   return { used: repos.reduce((n, r) => n + r.used, 0), limit: repos.reduce((n, r) => n + r.limit, 0), repos };
 }
 
+// What the workspace still needs before ronin works in it (#501): kept
+// 10 s, since every open dashboard asks every few seconds. Null without a
+// database, where there are no workspaces.
+let readinessMemo: { at: number; value: Readiness } | null = null;
+async function integrations(): Promise<Readiness | null> {
+  const db = getDb();
+  if (!db) return null;
+  if (readinessMemo && Date.now() - readinessMemo.at < 10_000) return readinessMemo.value;
+  const value = await timed('db', () => readiness(db, config.connectionsKey));
+  readinessMemo = { at: Date.now(), value };
+  return value;
+}
+
 // The tick's last run, and its slow repos among the ones the person sees.
 function tickInfoOf(repos: string[]) {
   const info = readTickInfo();
@@ -101,6 +115,8 @@ export async function snapshot(access: Access, login: string) {
     reunionesPorRevisar: (await visibleMeetings(access)).filter((m) => m.status === 'review').length,
     repos,
     // The queue and the Claude accounts, only of the repos it sees.
+    // Issues, code and an agent: what's missing, for the dashboard's notice (#501).
+    integrations: await integrations(),
     runner: {
       slots: await slotsView(entries),
       queue: (await waitingQueue()).filter((job) => !job.repo || repos.includes(job.repo)),

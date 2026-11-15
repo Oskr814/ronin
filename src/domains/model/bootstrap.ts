@@ -5,17 +5,20 @@ import { changedFields, type Recorder } from './recorder.js';
 
 // What the model needs before any work (#501, §3–§5), from what the
 // installation has today: one workspace (an installation is one team
-// today), its connections — GitHub for issues and code, one per Linear key
+// today), its connections — GitHub for code (and, once chosen, issues), one per Linear key
 // of repos.json, one per Claude account — its projects (repos.json), the
 // people (users with their GitHub account) and the portal's requests.
 // Idempotent: each thing is found by what it is, and only what changed is
 // written.
 //
-// No credential is copied: credential_sealed stays null, and `config` says
-// where the credential lives today (an env var, a Claude account), until
-// the connections are set up from ronin (S3).
+// No credential is copied here: `config` says where the credential lived
+// before (an env var, a Claude account), and migrateCredentials
+// (platform/integrations/registry/credentials.ts) seals it into the
+// connection once.
 
-export const WORKSPACE_SLUG = 'default';
+import { WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+
+export { WORKSPACE_SLUG };
 
 export interface ClaudeAccount {
   name: string;
@@ -186,9 +189,10 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     );
   }
 
+  // Its issues aren't the import's to set (#501): someone chooses them, in
+  // Ajustes → Integraciones (model/connections.ts). Its code is GitHub.
   const wantWorkspace = {
     name: 'ronin',
-    issues_connection_id: githubId,
     code_connection_id: githubId,
     default_agent_connection_id: agentByAccount.get('default') ?? null,
   };

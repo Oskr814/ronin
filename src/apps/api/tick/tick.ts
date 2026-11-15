@@ -62,6 +62,7 @@ import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
 import { getDb } from '@platform/db/db.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
+import { readiness, type Missing } from '@platform/integrations/registry/credentials.js';
 import { canLaunch, githubWait, isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import {
   toStackedPrs,
@@ -1852,8 +1853,30 @@ export async function cycleFirst(issues: TrackingIssue[]): Promise<TrackingIssue
 // of it went to GitHub go in tick_complete.
 // And with one memo (platform/github/run-memo.ts): the open PRs its steps
 // list are read once for the whole run (#370).
-function tickOneRepo(scope?: Scope): Promise<void> {
+async function tickOneRepo(scope?: Scope): Promise<void> {
+  if (!(await integrationsReady())) return;
   return withGithubMemo(() => measure((measurement) => tickRepo(scope, measurement)), scope?.comments);
+}
+
+// A workspace needs its integrations before ronin works in it (#501): one
+// for issues, chosen by hand; one for code, and an agent, with their
+// credentials. Until then nothing of the repo runs, by tick or by event,
+// and the dashboard says what's missing. Without a database there are no
+// workspaces, and it runs as before.
+const MISSING_TEXT: Record<Missing, string> = {
+  key: 'RONIN_CONNECTIONS_KEY en .env',
+  code: 'una conexión de código con su credencial',
+  issues: 'una integración de issues elegida',
+  agent: 'un agente con su credencial',
+};
+
+async function integrationsReady(): Promise<boolean> {
+  const db = getDb();
+  if (!db) return true;
+  const repo = activeRepo().productRepo;
+  const { ready, missing } = await readiness(db, config.connectionsKey, repo);
+  if (!ready) log.info(`${repo}: ronin no toma trabajo hasta que tenga ${missing.map((m) => MISSING_TEXT[m]).join(', ')} (Ajustes → Integraciones)`);
+  return ready;
 }
 
 // What personal mode doesn't run (#503): reviews of other people's PRs and

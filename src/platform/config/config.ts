@@ -35,6 +35,11 @@ export const config = {
   // estático: a diferencia del installation token que reemplaza, no hay
   // nada que refrescar ni cachear.
   githubToken: requireEnv('RONIN_GITHUB_TOKEN'),
+  // What opens the integrations' credentials, sealed in the database (#501,
+  // platform/integrations/registry/credentials.ts): the only one that stays
+  // in .env. Losing it is connecting everything again. At startup, the
+  // GitHub token of the code connection replaces githubToken (bootCredentials).
+  connectionsKey: process.env.RONIN_CONNECTIONS_KEY ?? '',
   // Username real de esa cuenta (sin sufijo "[bot]", no es un App). Usado
   // para detectar @menciones dirigidas al agente (mentions.ts). In personal
   // mode the token is the dev's, and so is the login.

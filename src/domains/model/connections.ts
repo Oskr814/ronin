@@ -1,0 +1,26 @@
+import { recordEvent, type Querier } from '@domains/work/events.js';
+import { connectionRow, workspaceOf } from '@platform/integrations/registry/credentials.js';
+
+// The workspace's integrations that are its decision (#501, the plan of 15
+// Nov): which one holds its issues. Never the import: someone chooses it.
+const SOURCE = 'integrations';
+
+// "Usar GitHub Issues" (#501): the workspace's issues on its code
+// connection, GitHub, by someone's explicit choice. In the events, with who.
+export async function useGithubIssues(db: Querier, by: string): Promise<void> {
+  const workspace = await workspaceOf(db);
+  if (!workspace) throw new Error('todavía no hay un workspace: ronin lo arma al importar el modelo');
+
+  const code = await connectionRow(db, workspace.code_connection_id);
+  if (!code || code.integration !== 'github' || !code.roles.includes('issues'))
+    throw new Error('la conexión de código no es de GitHub: no hay GitHub Issues para usar');
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ issues_connection_id: code.id }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId: code.id },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.issues_chosen', payload: { by, integration: 'github' } },
+    );
+  });
+}
