@@ -12,7 +12,7 @@ import { loadRepos } from '@platform/config/repos.js';
 import { handleDashboard } from './dashboard.js';
 import { handleGithubWebhook } from '../webhooks/github.js';
 import { GITHUB_WEBHOOK_PATHS } from './public.js';
-import { serveStatic, WEB_ROOT } from './static.js';
+import { serveStatic, staticAsk, WEB_ROOT } from './static.js';
 import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAuth } from './local-login.js';
 
 // What the tailnet listener serves (#65): the whole API under /api and the
@@ -132,6 +132,6 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
       res.writeHead(405).end();
       return;
     }
-    serveStatic(path, res, root);
+    await serveStatic(path, res, root, staticAsk(req));
   };
 }

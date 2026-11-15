@@ -1,8 +1,9 @@
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { acceptedEncoding, compress, compressible, MIN_COMPRESS_BYTES, type Encoding } from '@platform/http/compress.js';
 
 // The static files of the server's two web apps, as Vite builds them
 // (`pnpm build`) into dist/public/: the dashboard (apps/dashboard, served by
@@ -57,7 +58,39 @@ export function withVersions(html: string, root: string): string {
 // extension starts with a letter.
 const fileExtension = (path: string) => /^\.[a-z]/i.test(extname(path));
 
-export function serveStatic(path: string, res: ServerResponse, root: string): void {
+// What the request says that changes the answer: the encodings the browser
+// takes, and the version it asks for (`?v=`, withVersions).
+export interface StaticAsk {
+  acceptEncoding?: string | string[];
+  version?: string | null;
+}
+
+export const staticAsk = (req: IncomingMessage): StaticAsk => ({
+  acceptEncoding: req.headers['accept-encoding'],
+  version: new URL(req.url ?? '/', 'http://localhost').searchParams.get('v'),
+});
+
+// Each file compressed once per version and encoding, at the best level
+// (#504): the dashboard's JS is the same for everyone until the next deploy.
+const compressed = new Map<string, { mtimeMs: number; body: Promise<Buffer> }>();
+
+function compressedFile(file: string, raw: Buffer, encoding: Encoding): Promise<Buffer> {
+  const key = `${file}\0${encoding}`;
+  const { mtimeMs } = statSync(file);
+  const kept = compressed.get(key);
+  if (kept?.mtimeMs === mtimeMs) return kept.body;
+  const body = compress(raw, encoding, 'best');
+  compressed.set(key, { mtimeMs, body });
+  body.catch(() => compressed.delete(key));
+  return body;
+}
+
+// A year, and never asked again: a JS or CSS asked for by its current
+// version (#504). A new build is a new `?v=`. Anything else, including the
+// HTML that names the versions, is asked again every time.
+const FOREVER = 'public, max-age=31536000, immutable';
+
+export async function serveStatic(path: string, res: ServerResponse, root: string, ask: StaticAsk = {}): Promise<void> {
   let file: string;
   try {
     file = resolve(root, `.${decodeURIComponent(path)}`);
@@ -76,6 +109,22 @@ export function serveStatic(path: string, res: ServerResponse, root: string): vo
     }
     file = join(root, 'index.html');
   }
-  const body = extname(file) === '.html' ? withVersions(readFileSync(file, 'utf8'), root) : readFileSync(file);
-  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' }).end(body);
+  const html = extname(file) === '.html';
+  const type = MIME[extname(file)] ?? 'application/octet-stream';
+  const versioned = !html && /\.(js|css)$/.test(file) && Boolean(ask.version) && ask.version === version(file);
+  const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': versioned ? FOREVER : 'no-cache' };
+  const raw = html ? Buffer.from(withVersions(readFileSync(file, 'utf8'), root)) : readFileSync(file);
+  if (!compressible(type)) {
+    res.writeHead(200, headers).end(raw);
+    return;
+  }
+  headers.Vary = 'Accept-Encoding';
+  const encoding = raw.length >= MIN_COMPRESS_BYTES ? acceptedEncoding(ask.acceptEncoding) : null;
+  if (!encoding) {
+    res.writeHead(200, headers).end(raw);
+    return;
+  }
+  // The HTML is made on each request (its versions), so it's compressed fast.
+  const body = html ? await compress(raw, encoding) : await compressedFile(file, raw, encoding);
+  res.writeHead(200, { ...headers, 'Content-Encoding': encoding }).end(body);
 }
