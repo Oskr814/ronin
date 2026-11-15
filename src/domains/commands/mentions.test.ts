@@ -69,6 +69,7 @@ import {
   parseSpikeCommand,
   findUnprocessedIssueMentions,
   findTrustedSpikeCommand,
+  answerPrMentions,
 } from './mentions.js';
 
 beforeEach(() => {
@@ -801,6 +802,29 @@ describe('a team project without orders in comments (§8 step 4)', () => {
     const found = await findUnprocessedIssueMentions(7);
 
     expect(found.map((c) => c.id)).toEqual([3]);
+    expect(replyToComment).not.toHaveBeenCalled();
+  });
+
+  it("only answers a PR's mentions for the planner, leaving what came from the tablero to it", async () => {
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin cambiá el botón', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+    tablero.mentions = [asked];
+
+    await answerPrMentions(42);
+
+    expect(replyToComment).toHaveBeenCalledTimes(1);
+    expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
+  });
+
+  it("doesn't touch a PR's mentions where orders in comments are read, nor in personal mode", async () => {
+    issueComments.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin cambiá el botón', reactionsEyes: 0, authorLogin: 'beto', createdAt: '' }]);
+    repo.model = {};
+    await answerPrMentions(42);
+    repo.model = { commentOrders: false };
+    config.mode = 'personal';
+
+    await answerPrMentions(42);
+
+    expect(issueComments).not.toHaveBeenCalled();
     expect(replyToComment).not.toHaveBeenCalled();
   });
 

@@ -21,6 +21,9 @@ export interface SnapshotDeps {
   hasSpec: (issue: number) => Promise<boolean>;
   // The agent can run now.
   quota: () => Promise<boolean>;
+  // How many of the tablero's requests on the PR wait for an answer (#446).
+  // Absent: none is read, as when the tick already answered them.
+  requests?: (prNumber: number) => Promise<number>;
 }
 
 // ronin's own counters per PR number (platform/state/local-state.ts).
@@ -85,7 +88,8 @@ export async function readSnapshot(deps: SnapshotDeps, issue: number): Promise<R
     if (number === null || position === null) continue;
 
     numbers.set(row.external_id, number);
-    changes.push(viewOf(external, row.external_id, position, row.attempts, number, counters));
+    const requests = deps.requests ? await deps.requests(number) : 0;
+    changes.push({ ...viewOf(external, row.external_id, position, row.attempts, number, counters), requests });
   }
   changes.sort((a, b) => a.position - b.position);
 
@@ -122,7 +126,7 @@ export function failureOf(failed: { outOfMinutes?: boolean }[], signature: strin
   };
 }
 
-function viewOf(external: ExternalChange, key: string, position: number, attempts: number, number: number, counters: Counters): ChangeView {
+function viewOf(external: ExternalChange, key: string, position: number, attempts: number, number: number, counters: Counters): Omit<ChangeView, 'requests'> {
   return {
     key,
     position,

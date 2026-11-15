@@ -172,10 +172,13 @@ vi.mock('@platform/git/worktree.js', () => ({
 
 const findUnprocessedMentions = vi.fn();
 const isFixCommentsCommand = vi.fn();
+const answerPrMentions = vi.fn(async (..._args: unknown[]) => {});
+const orders = vi.hoisted(() => ({ on: true }));
 vi.mock('@domains/commands/mentions.js', () => ({
   findUnprocessedMentions: (...args: unknown[]) => findUnprocessedMentions(...args),
   isFixCommentsCommand: (...args: unknown[]) => isFixCommentsCommand(...args),
-  commentOrders: () => true,
+  answerPrMentions: (...args: unknown[]) => answerPrMentions(...args),
+  commentOrders: () => orders.on,
 }));
 
 const runExternalReview = vi.fn();
@@ -261,7 +264,10 @@ vi.mock('@domains/model/ingest.js', () => ({
   issuesConnectionOf: async () => null,
   workingIssues: async () => new Set<number>(),
 }));
-vi.mock('./planner-shadow.js', async (importOriginal) => ({ ...(await importOriginal<object>()), plannerDeps: () => ({}) }));
+vi.mock('./planner-shadow.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  plannerDeps: (_hasSpec: unknown, opts: unknown) => ({ opts }),
+}));
 
 const {
   planIssue,
@@ -1942,6 +1948,41 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(findUnprocessedMentions).toHaveBeenCalledWith(230);
     expect(findUnprocessedMentions.mock.invocationCallOrder[0]).toBeLessThan(planWork.mock.invocationCallOrder[0]);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
+  });
+
+  describe('without orders in comments (§8 step 4)', () => {
+    beforeEach(() => {
+      orders.on = false;
+    });
+
+    afterEach(() => {
+      orders.on = true;
+    });
+
+    it('only answers the mentions on GitHub before deciding, and reads what was asked from the tablero', async () => {
+      planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'review', change: KEY }]));
+
+      await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+      expect(answerPrMentions).toHaveBeenCalledWith(230);
+      expect(findUnprocessedMentions).not.toHaveBeenCalled();
+      expect(planWork).toHaveBeenCalledWith({ opts: { requests: true } }, 228);
+    });
+
+    it('answers what the planner says, then decides again without the requests and does what it says', async () => {
+      planWork.mockResolvedValueOnce(planned([{ kind: 'answer', change: KEY }])).mockResolvedValueOnce(planned([{ kind: 'internal_review', change: KEY }]));
+      // A comment, as the tablero's need the database to be taken.
+      const asked = { id: 9, kind: 'issue', body: 'Que redondee', reactionsEyes: 0, authorLogin: 'ana' };
+      findUnprocessedMentions.mockResolvedValue([asked]);
+      runAgentTask.mockResolvedValue('Listo');
+
+      await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+      expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request', prNumber: 230, mentions: [asked] }));
+      expect(planWork).toHaveBeenLastCalledWith({ opts: { requests: false } }, 228);
+      expect(planWork).toHaveBeenCalledTimes(2);
+      expect(runInternalReview).toHaveBeenCalled();
+    });
   });
 
   it('blocks a fix-issue that asks for more, the notice first so the block has its reason', async () => {

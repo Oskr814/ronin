@@ -24,6 +24,7 @@ function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
     internalReview: step('internalReview'),
     fixReview: step('fixReview'),
     fixChecks: step('fixChecks'),
+    answer: step('answer'),
     count: step('count'),
     uncount: step('uncount'),
     recordFailure: step('recordFailure'),
@@ -48,6 +49,7 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
     attempts: 0,
     checksPendingCount: 0,
     internalReviewDue: false,
+    requests: 0,
     ...over,
   };
 }
@@ -133,6 +135,14 @@ describe('execute', () => {
     await execute(work(), actions, effects);
 
     expect(calls).toEqual([`internalReview ${KEY}`, 'startTask 2', 'plan', 'finish']);
+  });
+
+  it('answers what was asked from the tablero, counting nothing', async () => {
+    const { calls, effects } = recorder();
+
+    await execute(work(), [{ kind: 'answer', change: KEY }], effects);
+
+    expect(calls).toEqual([`answer ${KEY}`]);
   });
 
   it('refuses a decision that still needs to read why the checks fail', async () => {

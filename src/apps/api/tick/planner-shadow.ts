@@ -10,6 +10,9 @@ import { quotaWait } from '@platform/quotas/gate.js';
 import { readLocalState } from '@platform/state/local-state.js';
 import { doubleWrite } from '@domains/model/double-write.js';
 import { shadowOn } from '@domains/model/flag.js';
+import { commentOrders } from '@domains/commands/mentions.js';
+import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
+import { waitingCommands } from '@platform/commands/store.js';
 import { refKey } from '@domains/model/keys.js';
 import type { Action, Failure } from '@domains/planner/decide.js';
 import { planWork, type Planned, type PlannerDeps } from '@domains/planner/planner.js';
@@ -26,8 +29,12 @@ import type { StackedPr } from '@domains/slices/index.js';
 // does: every failure is only logged.
 //
 // What isn't compared: a pass that answered mentions or commands on a PR
-// (the planner leaves them to the tick until step 4), and one cut by an
-// error, where the tick didn't get to decide everything.
+// written on GitHub, which the planner doesn't see, and one cut by an
+// error, where the tick didn't get to decide everything. Without orders in
+// comments (§8 step 4), what was asked from the tablero is compared up to
+// there: which PRs answer it. The planner decides the rest after the
+// answers (tick.ts's planIssue), and by the end of the pass the tick has
+// already acted on it.
 
 interface Pass {
   issue: number;
@@ -64,7 +71,7 @@ export async function shadowDecide(issue: number, stack: StackedPr[], hasSpec: (
         headSha: pr.headRefOid,
       });
     }
-    pass.planned = await planWork(plannerDeps(hasSpec), issue);
+    pass.planned = await planWork(plannerDeps(hasSpec, { requests: !commentOrders() }), issue);
     if (!pass.planned) pass.skip = 'el modelo no tiene el trabajo';
   } catch (error) {
     pass.skip = `el planificador no pudo decidir: ${(error as Error).message}`;
@@ -105,28 +112,34 @@ async function settle(pass: Pass): Promise<void> {
   }
 
   const { planned } = pass;
-  if (sameDecision(pass.seen, planned.actions)) {
+  const answering = planned.actions.length > 0 && planned.actions.every((a) => a.kind === 'answer');
+  const seen = answering ? pass.seen.filter((a) => a.kind === 'answer') : pass.seen;
+  if (sameDecision(seen, planned.actions)) {
     log.info(`sombra ${where}: coincide (${planned.actions.map(describe).join(', ')})`);
     return;
   }
 
-  log.info(`sombra ${where}: difiere. El tick: ${pass.seen.map(describe).join(', ') || 'nada'}. El planificador: ${planned.actions.map(describe).join(', ')}`);
+  log.info(`sombra ${where}: difiere. El tick: ${seen.map(describe).join(', ') || 'nada'}. El planificador: ${planned.actions.map(describe).join(', ')}`);
   const db = getDb();
   if (!db) return;
 
-  await recordDiff(db, { workId: planned.workId, expected: pass.seen, found: planned.actions, snapshot: planned.snapshot });
+  await recordDiff(db, { workId: planned.workId, expected: seen, found: planned.actions, snapshot: planned.snapshot });
 }
 
-// What the planner reads with, in the active repo.
-export function plannerDeps(hasSpec: () => Promise<boolean>): PlannerDeps {
+// What the planner reads with, in the active repo. `requests`: whether it
+// reads what was asked from the tablero on each PR; not when the tick
+// answers it (with orders in comments, or once answered in this pass).
+export function plannerDeps(hasSpec: () => Promise<boolean>, opts: { requests?: boolean } = {}): PlannerDeps {
   const db = getDb();
   if (!db) throw new Error('sin base');
 
   const registry = connectionRegistry();
+  const repo = activeRepo().productRepo;
 
   return {
+    ...(opts.requests ? { requests: async (prNumber: number) => (await waitingCommands(db, repo, prNumber, TABLERO_MENTION_KINDS)).length } : {}),
     db,
-    repo: activeRepo().productRepo,
+    repo,
     rootBranch: (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, ''),
     code: (connectionId) => registry.resolve(connectionId, 'code'),
     counters: readLocalState,
