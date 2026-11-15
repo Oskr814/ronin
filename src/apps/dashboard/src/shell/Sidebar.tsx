@@ -342,6 +342,7 @@ function AjNav() {
         <>
           <div className="aj-grp">Administración</div>
           {button('general')}
+          {button('workspaces')}
           {button('integraciones')}
           {button('usuarios')}
           {button('repos')}

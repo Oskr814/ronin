@@ -21,7 +21,8 @@ Para todos:
 Solo para administradores:
 
 - **General:** la duración de las sesiones del tablero y del portal, cuánto se reusa lo leído de GitHub, los pedidos por día del portal, cuántos de ellos puede marcar cada persona como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) y las horas del recordatorio y del vencimiento de un pedido que espera a la persona. También los topes de tiempo de las corridas, la concurrencia, cada cuánto corre el tick (con la base de datos) y los reintentos antes de bloquear.
-- **Integraciones:** con qué trabaja ronin, por rol. Ver [Integraciones](#integraciones).
+- **Workspaces:** un workspace por equipo, con sus repos y sus integraciones. Ver [Workspaces](#workspaces).
+- **Integraciones:** con qué trabaja ronin, por rol, en cada workspace. Ver [Integraciones](#integraciones).
 - **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*.
   - **El equipo** entra con GitHub. Su rol es *Administrador* o *Miembro*. Los de `DASHBOARD_ADMINS` son administradores de respaldo y no se les quita el rol desde acá.
   - **Entrada:** «quien tenga acceso en GitHub» o «solo la lista». Mientras nadie la elija, manda `DASHBOARD_ALLOWED_USERS`.
@@ -31,9 +32,28 @@ Solo para administradores:
 - **Exploración** y **Previews:** la ventana nocturna y sus topes; cuánto vive una preview y cuántas a la vez.
 - **Instalación:** lo que ronin necesita de `.env` y no es una integración: la clave de las integraciones (`RONIN_CONNECTIONS_KEY`), la OAuth App del tablero, el secreto de los webhooks y las firmas de las sesiones. Solo dice si cada una está, nunca su valor.
 
+## Workspaces
+
+Una instalación puede atender a varios equipos, cada uno con su fuente de issues: por ejemplo, uno con JIRA y otro con Linear. Cada workspace tiene sus repos y elige sus [integraciones](#integraciones). Las conexiones (las credenciales) son de la instalación: el mismo GitHub sirve a todos para el código. También en [modo personal](/ronin/operar/modo-personal/).
+
+- **La lista** dice, de cada uno, sus repos y si toma trabajo o qué le falta. Uno sin repos no tiene en qué trabajar.
+- **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío.
+- **Su página:**
+  - el nombre, que se cambia;
+  - sus repos, cada uno con *Mover a…*, y *Sumar un repo* de otro workspace;
+  - sus agentes, las cuentas de Claude que corren sus tareas;
+  - un enlace a sus integraciones;
+  - *Borrar*, solo si no tiene repos.
+- **Un repo está en un solo workspace.** Al moverlo se lleva sus trabajos y pedidos, y la cuenta de Claude que usa si el workspace no la tenía. Los trabajos abiertos siguen en el workspace nuevo, con su issue.
+- **El primero** (`default`) es donde entran los repos nuevos de `repos.json`. Se puede renombrar, pero no borrar.
+
+Cada cambio queda en el Registro.
+
 ## Integraciones
 
-Lo que ronin usa para trabajar, en una sección por rol. **Issues, código y al menos un agente son obligatorios:** mientras falte alguno, ronin no toma trabajo en ningún repo. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta. Un administrador tiene el botón *Ir a Integraciones*, que lleva directo a la integración si falta una sola, y el resto sabe a quién pedírselo.
+Lo que ronin usa para trabajar, en una sección por rol. **Issues, código y al menos un agente son obligatorios:** mientras falte alguno, ronin no toma trabajo en los repos de ese workspace. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta y, si hay más de un workspace, en cuál. Un administrador tiene el botón *Ir a Integraciones*, que lleva a ese workspace, directo a la integración si falta una sola, y el resto sabe a quién pedírselo.
+
+Con más de un workspace, arriba se elige de cuál son las integraciones que se ven y se cambian.
 
 Cada sección dice si su rol está *Configurado* o *Pendiente*, y muestra las integraciones que puede tener como tarjetas, con su logo y su estado: *En uso*, *Conectado*, *Disponible*, *Falta el token*. Una tarjeta abre la página de esa integración, donde se configura. Las que llegan más adelante dicen *Próximamente* y no abren nada.
 

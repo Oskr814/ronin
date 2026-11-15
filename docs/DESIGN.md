@@ -1710,7 +1710,7 @@ Una página del tablero para cambiar la configuración de ronin sin tocar `.env`
 El engranaje junto a *ronin*, arriba de la barra lateral, abre `/ajustes/<sección>`. La barra lateral cambia por la de Ajustes, con *Volver al tablero*:
 
 - **Tu cuenta**, para todos: *Perfil* (nombre, correo, quién eres en cada equipo de Linear, tema) y *Notificaciones* (19.5).
-- **Administración**, solo admins: *General*, *Integraciones* (19.13), *Usuarios* (19.3, 19.4), *Repos* (19.6) con una entrada por repo, *Exploración*, *Previews*, *Instalación* (19.7) y *Registro* (19.8). Las direcciones de las secciones de antes (`cuentas`, `agentes`, `conexiones`) llevan a la que las tiene ahora.
+- **Administración**, solo admins: *General*, *Workspaces* (19.14), *Integraciones* (19.13), *Usuarios* (19.3, 19.4), *Repos* (19.6) con una entrada por repo, *Exploración*, *Previews*, *Instalación* (19.7) y *Registro* (19.8). Las direcciones de las secciones de antes (`cuentas`, `agentes`, `conexiones`) llevan a la que las tiene ahora.
 
 Cada campo se guarda al salir de él. Lo que ronin necesita del servidor (secretos, rutas, puertos, `RUNNER_ID`, `PREVIEW_PORT_RANGE`) solo se ve.
 
@@ -1846,6 +1846,8 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 - **Qué falta** se calcula por workspace (`workspacesReadiness`): el tick salta los repos del que no está listo, y el snapshot trae `integrations.workspaces`, solo los de los repos que la persona ve, para que el aviso diga cuál está parado.
 
 Cada cambio queda en el Registro y en los eventos del modelo, con quién. El CLI hace lo de Integraciones de un workspace con `--workspace <slug>`, y `connections next` dice los pasos de cada uno.
+
+En el tablero (`pages/settings/Workspaces.tsx`): la lista en `/ajustes/workspaces`, con su estado, y *Nuevo workspace* (el slug sale del nombre). Cada uno se abre en `/ajustes/workspaces/<slug>`, con su nombre, sus repos (*Mover a…*, *Sumar un repo*), sus agentes y *Borrar*. *Integraciones* tiene arriba un selector cuando hay más de uno. El workspace va en `?w=<slug>` y se mantiene al pasar entre sus páginas (`S.aj.workspace`). El aviso dice qué workspace está parado (`integrations.workspaces`) y lleva a sus integraciones.
 ### 20. Métricas (#222)
 
 Una sección del tablero, solo para admins, para entender cómo se mueve el trabajo en los repos: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba. Sirve para mirar la carga y los cuellos de botella, no para rankear personas.

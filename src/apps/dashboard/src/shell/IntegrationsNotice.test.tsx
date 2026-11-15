@@ -13,6 +13,7 @@ afterEach(() => {
   Object.assign(S, { page: null });
   S.aj.sec = 'perfil';
   S.aj.integration = null;
+  S.aj.workspace = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -40,6 +41,22 @@ describe('the notice of the missing integrations', () => {
 
     expect([S.aj.sec, S.aj.integration]).toEqual(['integraciones', 'claude']);
     expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/integraciones/claude');
+  });
+
+  it('with more than one workspace, says which takes no work and takes an admin to its Integraciones', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const push = vi.spyOn(history, 'pushState');
+    const workspaces = [
+      { slug: 'default', name: 'Northwind', repos: ['acme/tienda'], ready: true, missing: [] },
+      { slug: 'contoso', name: 'Contoso', repos: ['acme/web'], ready: false, missing: ['agent'] },
+    ];
+
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'], workspaces }) });
+    fireEvent.click(screen.getByText('Ir a Integraciones'));
+
+    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo en Contoso. Falta conectar un agente.Ir a Integraciones');
+    expect([S.aj.integration, S.aj.workspace]).toEqual(['claude', 'contoso']);
+    expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/integraciones/claude?w=contoso');
   });
 
   it('tells the rest whom to ask, and is not there once ronin has them all', () => {

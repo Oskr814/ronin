@@ -72,6 +72,9 @@ export interface GithubCheck {
 }
 export interface Integrations {
   db: boolean;
+  // Whose they are, and every workspace, to choose from (#501, workspaces).
+  workspace?: { slug: string; name: string } | null;
+  workspaces?: Array<{ slug: string; name: string }>;
   ready: boolean;
   missing: string[];
   key?: boolean;
@@ -80,6 +83,27 @@ export interface Integrations {
   issues: { name: string; integration: string; sameAsCode: boolean; repos: string[] } | null;
   options: { github: boolean };
   mail: { user: string; password: boolean };
+}
+
+// Ajustes → Workspaces (#501): each with its repos, its agents and what it
+// still needs (`ready` null: it has no repos, nothing to work on).
+export interface WorkspaceRow {
+  slug: string;
+  name: string;
+  repos: string[];
+  agents: Array<{ id: string; name: string; default: boolean }>;
+  issues: string | null;
+  code: string | null;
+  ready: boolean | null;
+  missing: string[];
+}
+export interface Workspaces {
+  db: boolean;
+  workspaces: WorkspaceRow[];
+  // The installation's agents, to add to a workspace.
+  agents?: Array<{ id: string; name: string }>;
+  // After moving a repo: how many of its works are still going.
+  moved?: { repo: string; active: number };
 }
 
 export interface Plan {

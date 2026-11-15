@@ -1,24 +1,44 @@
 import { missingText } from '../lib/integrations.js';
 import { openSettings, S } from './state.js';
 
-// Above every page while the workspace lacks one of its integrations (#501):
-// ronin takes no work until then, and says what's missing. An admin goes
-// to Integraciones from here, to the integration's own page when only one
-// is missing; the rest know whom to ask. Integraciones says it itself.
+// Above every page while a workspace lacks one of its integrations (#501):
+// ronin takes no work in it until then, and says what's missing. With more
+// than one workspace, it says which (only of the repos the person sees). An
+// admin goes to that workspace's Integraciones from here, to the
+// integration's own page when only one is missing; the rest know whom to
+// ask. Integraciones says it itself.
+
+// The integration's page when only that is missing.
+const pageOf = (missing: readonly string[]) =>
+  (missing.length === 1 ? ({ agent: 'claude', code: 'github' } as Record<string, string>)[missing[0]] : undefined) ?? null;
+
 export function IntegrationsNotice() {
   const state = S.snap?.integrations;
   if (!state || state.ready) return null;
   if (S.page === 'ajustes' && S.aj.sec === 'integraciones') return null;
   const admin = Boolean(S.snap?.access.admin);
-  const only = state.missing.length === 1 ? state.missing[0] : null;
-  const page = only === 'agent' ? 'claude' : only === 'code' ? 'github' : null;
+  const workspaces = state.workspaces ?? [];
+  const stopped = workspaces.filter((w) => !w.ready);
+  const named = stopped.length > 0 && (workspaces.length > 1 || stopped[0].slug !== 'default');
+  const first = stopped[0];
+  const go = () =>
+    named
+      ? openSettings('integraciones', pageOf(first.missing), null, null, first.slug === 'default' ? null : first.slug)
+      : openSettings('integraciones', pageOf(state.missing));
+
+  let text: string;
+  if (!named) text = `Falta ${missingText(state.missing)}.`;
+  else if (stopped.length === 1) text = `en ${first.name}. Falta ${missingText(first.missing)}.`;
+  else text = `en ${stopped.map((w) => `${w.name} (falta ${missingText(w.missing)})`).join(' ni en ')}.`;
+
   return (
     <div className="int-notice" role="status">
       <span>
-        <b>ronin no toma trabajo.</b> Falta {missingText(state.missing)}.{admin ? '' : ' Un administrador lo hace en Ajustes → Integraciones.'}
+        <b>ronin no toma trabajo{named ? '' : '.'}</b> {text}
+        {admin ? '' : ' Un administrador lo hace en Ajustes → Integraciones.'}
       </span>
       {admin ? (
-        <button className="btn-s" onClick={() => openSettings('integraciones', page)}>
+        <button className="btn-s" onClick={go}>
           Ir a Integraciones
         </button>
       ) : null}

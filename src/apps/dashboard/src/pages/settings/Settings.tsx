@@ -4,6 +4,7 @@ import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { type SettingsView, useSession, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Installation, Log } from './Connections.js';
 import { Integrations } from './Integrations.js';
+import { WorkspaceList, WorkspacePage } from './Workspaces.js';
 import { Notifications, Profile } from './Profile.js';
 import { Account } from './PortalAccount.js';
 import { Repo, RepoList } from './Repos.js';
@@ -21,6 +22,7 @@ import type {
   Repos,
   Team,
   User as UserData,
+  Workspaces as WorkspacesData,
 } from './model.js';
 
 // Ajustes (#174): one page per section, like Linear's settings; each field
@@ -37,6 +39,7 @@ export interface Data {
   connections?: ConnectionsData;
   accounts?: AccountsData;
   integrations?: IntegrationsData;
+  workspaces?: WorkspacesData;
   team?: Team;
   user?: UserData;
   portal?: Portal;
@@ -106,10 +109,20 @@ export function Settings() {
     enabled: ready && sec === 'integraciones',
     queryFn: () => ok(client.api.settings.accounts.$get()) as Promise<unknown> as Promise<AccountsData>,
   });
+  // Of the workspace chosen in Integraciones (#501): the default's without one.
+  const workspace = view.workspace;
   const integrations = useQuery({
-    queryKey: ['settings', 'integrations'],
+    queryKey: ['settings', 'integrations', sec === 'integraciones' ? (workspace ?? 'default') : 'default'],
     enabled: ready && sec === 'integraciones',
-    queryFn: () => ok(client.api.settings.integrations.$get()) as Promise<unknown> as Promise<IntegrationsData>,
+    queryFn: () =>
+      ok(
+        client.api.settings.integrations.$get({ query: workspace && sec === 'integraciones' ? { workspace } : {} }),
+      ) as Promise<unknown> as Promise<IntegrationsData>,
+  });
+  const workspaces = useQuery({
+    queryKey: ['settings', 'workspaces'],
+    enabled: ready && sec === 'workspaces',
+    queryFn: () => ok(client.api.settings.workspaces.$get()) as Promise<unknown> as Promise<WorkspacesData>,
   });
   const user = useQuery({
     queryKey: ['settings', 'user', login],
@@ -128,7 +141,7 @@ export function Settings() {
     queryFn: () => ok(client.api['portal-admin'].$get()) as Promise<unknown> as Promise<Portal>,
   });
 
-  const queries = [main, log, repos, connections, accounts, integrations, user, team, portal];
+  const queries = [main, log, repos, connections, accounts, integrations, workspaces, user, team, portal];
   const error = queries.find((q) => q.error)?.error;
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) shell.unauthorized(error.message);
@@ -142,6 +155,7 @@ export function Settings() {
     connections: connections.data,
     accounts: accounts.data,
     integrations: integrations.data,
+    workspaces: workspaces.data,
     team: team.data,
     user: user.data,
     portal: portal.data,
@@ -173,6 +187,8 @@ function Section({ d, data }: { d: Page; data: Data }) {
       return repo ? <Repo data={data} repo={repo} /> : <RepoList data={data} />;
     case 'integraciones':
       return <Integrations d={d} data={data} />;
+    case 'workspaces':
+      return data.view.workspace ? <WorkspacePage data={data} slug={data.view.workspace} /> : <WorkspaceList data={data} />;
     case 'exploracion':
       return <Exploration d={d} />;
     case 'previews':
