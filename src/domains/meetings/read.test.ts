@@ -56,7 +56,7 @@ beforeEach(async () => {
   await rm(config.meetings.dataDir, { recursive: true, force: true });
   vi.clearAllMocks();
   listOpenIssues.mockResolvedValue([{ number: 915, title: 'Buscar sin tilde no encuentra clientes', url: '', labels: ['bug'] }]);
-  teamContext.mockResolvedValue({ team: 'RED', projects: [{ id: 'p', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }], cycles: [{ id: 'c17', number: 17, startsAt: '', endsAt: '', current: true }], people: [{ id: 'u', name: 'Ana Pérez' }] });
+  teamContext.mockResolvedValue({ team: 'ENG', projects: [{ id: 'p', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }], cycles: [{ id: 'c17', number: 17, startsAt: '', endsAt: '', current: true }], people: [{ id: 'u', name: 'Ana Pérez' }] });
   sendMail.mockResolvedValue(undefined);
 });
 

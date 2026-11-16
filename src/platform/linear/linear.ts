@@ -5,7 +5,7 @@ import { HELP_FOOTER_MARKER } from '../github/pr-body.js';
 // with the issue's identifier:
 //
 //   <!-- linear-linkback -->
-//   <p><a href="https://linear.app/red-motos/issue/RED-214/slug">RED-214</a></p>
+//   <p><a href="https://linear.app/northwind/issue/ENG-214/slug">ENG-214</a></p>
 //
 // An issue without that comment (a repo that doesn't sync, or a sync that
 // hasn't reached it yet) has no Linear issue, and nothing here applies.

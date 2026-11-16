@@ -165,8 +165,8 @@ describe('scopeForEvent', () => {
   // run of four flows that found nothing to do.
   it("ignores another app's comments unless they mention ronin, but not its reviews", () => {
     const bot = { login: 'linear[bot]', type: 'Bot' };
-    expect(scopeForEvent('issue_comment', { action: 'created', sender: bot, issue: { number: 40, pull_request: {} }, comment: { id: 1, body: 'Linked to RED-12' }, repository }, tracked, 'ronin-agent')).toBeNull();
-    expect(scopeForEvent('issue_comment', { action: 'created', sender: bot, issue: { number: 9 }, comment: { id: 2, body: 'Linked to RED-12' }, repository }, tracked, 'ronin-agent')).toBeNull();
+    expect(scopeForEvent('issue_comment', { action: 'created', sender: bot, issue: { number: 40, pull_request: {} }, comment: { id: 1, body: 'Linked to ENG-12' }, repository }, tracked, 'ronin-agent')).toBeNull();
+    expect(scopeForEvent('issue_comment', { action: 'created', sender: bot, issue: { number: 9 }, comment: { id: 2, body: 'Linked to ENG-12' }, repository }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('pull_request_review_comment', { action: 'created', sender: bot, pull_request: slicePr, comment: { id: 3, body: 'Sugerencia' }, repository }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('issue_comment', { action: 'created', sender: bot, issue: { number: 40, pull_request: {} }, comment: { id: 4, body: '@ronin-agent mirá esto' }, repository }, tracked, 'ronin-agent')).not.toBeNull();
     expect(scopeForEvent('pull_request_review', { action: 'submitted', sender: bot, pull_request: slicePr, review: { id: 5, body: 'Revisé' }, repository }, tracked, 'ronin-agent')).not.toBeNull();

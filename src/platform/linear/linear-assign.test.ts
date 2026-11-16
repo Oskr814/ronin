@@ -23,7 +23,7 @@ vi.mock('./linear-api.js', () => ({
 
 const { processLinearAssignments, queueExplorationProject, queueLinearAssignment } = await import('./linear-assign.js');
 
-const linear = (number: number, extra: Record<string, unknown> = {}) => [number, { id: `RED-${number}`, uuid: `u-${number}`, title: '', url: '', state: { name: 'Todo', type: 'unstarted' }, githubNumber: number, ...extra }] as const;
+const linear = (number: number, extra: Record<string, unknown> = {}) => [number, { id: `ENG-${number}`, uuid: `u-${number}`, title: '', url: '', state: { name: 'Todo', type: 'unstarted' }, githubNumber: number, ...extra }] as const;
 
 beforeEach(() => {
   state = { linearPending: [] };

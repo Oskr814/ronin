@@ -39,7 +39,7 @@ Detalle de cada comando: [Comandos](https://oskr814.github.io/ronin/referencia/c
 - en un PR de ronin, su descripción por secciones (qué se pidió, qué cambió, cómo se verificó, sus decisiones propias y lo que dejó fuera) y, en el encabezado, las tres decisiones: *Aprobar y mergear*, *Pedir un ajuste* (con los comentarios de línea, si hay) o *Cerrar*, con los atajos `A`, `P` y `X`; `?` muestra todos los atajos del teclado;
 - en *Exploraciones*, cada app que ronin explora: las fichas de su PR para revisarlas (el antes y el después lado a lado, la propuesta y su hilo, para rechazar, pedir cambios o aprobar), sus corridas con el transcript de cada agente, su inventario con lo que ya se exploró, y *Explorar ahora* para lanzar una corrida sin esperar a la noche (por defecto, cuenta como la de esa noche);
 - qué agentes están corriendo, con su transcript en vivo;
-- los issues de ronin y los que trabajó hace poco, cada uno con sus PRs; buscando, cualquier issue abierto (por título, número, `RED-n` o número de PR), y *Abrir #N* para lo que no está en la lista;
+- los issues de ronin y los que trabajó hace poco, cada uno con sus PRs; buscando, cualquier issue abierto (por título, número, `ENG-n` o número de PR), y *Abrir #N* para lo que no está en la lista;
 - en *Pedidos del portal*, los pendientes primero (los cerrados, en *Cerrados* o *Todos*) y la ficha de cada pedido, con su issue y su PR en la pestaña *Issue y PR*;
 - qué issues esperan a alguien y por qué;
 - cómo va cada stack de slices, con sus checks;
