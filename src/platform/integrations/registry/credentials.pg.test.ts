@@ -132,6 +132,36 @@ describe.skipIf(!TEST_DATABASE_URL)('the integrations of a workspace', () => {
       expect(events).toEqual([{ payload: { by: 'gh auth token (modo personal)' } }]);
     });
 
+    it("moves each Linear key repos.json names from .env, and nothing it doesn't find", async () => {
+      const linear = async (env: string) =>
+        (
+          await db
+            .insertInto('connections')
+            .values({
+              integration: 'linear',
+              name: `Linear · ${env}`,
+              roles: ['issues'],
+              credential_kind: 'api_key',
+              config: JSON.stringify({ apiKeyEnv: env }),
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id;
+      const [northwind, contoso] = [await linear('LINEAR_API_KEY_NORTHWIND'), await linear('LINEAR_API_KEY_CONTOSO')];
+
+      const moved = await migrateCredentials(db, {
+        key: KEY,
+        env: { LINEAR_API_KEY_NORTHWIND: 'lin_de_env' },
+        sessionSecret: SESSION,
+        claudeTokenPurpose: CLAUDE_PURPOSE,
+      });
+
+      const rows = await db.selectFrom('connections').select(['id', 'credential_sealed']).where('integration', '=', 'linear').execute();
+      expect(moved).toEqual(['Linear · LINEAR_API_KEY_NORTHWIND']);
+      expect(openCredential(rows.find((r) => r.id === northwind)!.credential_sealed, KEY)).toBe('lin_de_env');
+      expect(rows.find((r) => r.id === contoso)!.credential_sealed).toBeNull();
+    });
+
     it('moves nothing without the key, nor a token that is not there', async () => {
       const withoutKey = await migrateCredentials(db, {
         key: '',

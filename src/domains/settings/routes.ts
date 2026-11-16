@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
-import { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } from './integrations.js';
+import { chooseGithubIssues, integrationsView, linearKey, linearTeam, removeIssues, setCodeToken } from './integrations.js';
 import { addWorkspace, editWorkspace, moveRepoTo, removeWorkspace, workspaceAgent, workspacesView } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
@@ -36,6 +36,8 @@ const inWorkspace = zValidator(
 //   POST /integrations/issues/github   the issues on GitHub Issues
 //   POST /integrations/issues/remove   no issues connection
 //   POST /integrations/code/token      another token for the code connection
+//   POST /integrations/linear/key      { key, connection? }: a Linear key, checked and sealed (settings/linear.ts)
+//   POST /integrations/linear/team     { connection, team }: the workspace's Linear team
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
 //   GET  /workspaces              the workspaces, their repos and agents (#501, settings/workspaces.ts)
 //   POST /workspaces              { name, slug }: a new one
@@ -82,6 +84,12 @@ export function settingsRoutes() {
     )
     .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
       c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+    )
+    .post('/integrations/linear/key', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+      c.json(await linearKey(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+    )
+    .post('/integrations/linear/team', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+      c.json(await linearTeam(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
     )
     .post('/integrations/code/token', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
       c.json(await setCodeToken(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),

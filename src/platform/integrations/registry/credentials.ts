@@ -211,7 +211,8 @@ export interface CredentialSources {
 }
 
 // Once, what lives elsewhere today, into the connections: the GitHub token
-// that config.tokenEnv names, and each account's Claude token. Only into a
+// that config.tokenEnv names, each Linear key that config.apiKeyEnv names,
+// and each account's Claude token. Only into a
 // connection that has none yet, so a credential set since is never
 // overwritten; what's left where it was isn't read again. Without the key,
 // nothing moves. Says what moved.
@@ -231,6 +232,22 @@ export async function migrateCredentials(db: Querier, from: CredentialSources): 
     const token = name ? from.env[name] : undefined;
     if (!token) continue;
     await setConnectionCredential(db, row.id, token, from.key, from.envSource ?? `.env (${name})`);
+    moved.push(row.name);
+  }
+
+  // Each Linear key repos.json names (`linear.apiKeyEnv`), from .env.
+  const linear = await db
+    .selectFrom('connections')
+    .select(['id', 'name', 'config'])
+    .where('integration', '=', 'linear')
+    .where('credential_kind', '=', 'api_key')
+    .where('credential_sealed', 'is', null)
+    .execute();
+  for (const row of linear) {
+    const name = typeof row.config.apiKeyEnv === 'string' ? row.config.apiKeyEnv : null;
+    const value = name ? from.env[name] : undefined;
+    if (!value) continue;
+    await setConnectionCredential(db, row.id, value, from.key, `.env (${name})`);
     moved.push(row.name);
   }
 

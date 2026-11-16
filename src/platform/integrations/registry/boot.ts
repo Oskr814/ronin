@@ -40,6 +40,7 @@ export async function bootCredentials(db: Querier): Promise<void> {
   if (moved.length) log.info(`integraciones: credenciales guardadas en la base: ${moved.join(', ')}`);
 
   if (config.mode === 'personal') await resealPersonalToken(db, key);
+  await applyLinearKeys(db);
 
   const token = await codeCredential(db, key);
   if (!token) return;
@@ -71,9 +72,36 @@ export async function refreshGithubToken(db: Querier): Promise<boolean> {
   return true;
 }
 
+// The Linear keys (#501): each connection that comes from repos.json
+// (`config.apiKeyEnv`) puts its sealed key where repos.json says, so what
+// reads Linear today (cycles, projects, assignments, meetings) reads it
+// from there, as before. One changed in Ajustes is there within a minute.
+// Says how many changed.
+export async function applyLinearKeys(db: Querier): Promise<number> {
+  const key = config.connectionsKey;
+  if (!key) return 0;
+  const rows = await db
+    .selectFrom('connections')
+    .select(['config', 'credential_sealed'])
+    .where('integration', '=', 'linear')
+    .where('disabled_at', 'is', null)
+    .where('credential_sealed', 'is not', null)
+    .execute();
+  let changed = 0;
+  for (const row of rows) {
+    const env = typeof row.config.apiKeyEnv === 'string' ? row.config.apiKeyEnv : null;
+    const value = openCredential(row.credential_sealed, key);
+    if (!env || !value || process.env[env] === value) continue;
+    process.env[env] = value;
+    changed += 1;
+  }
+  return changed;
+}
+
 export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
   const timer = setInterval(() => {
     refreshGithubToken(db).catch((error) => log.error('integraciones: no se pudo leer el token de la conexión de código', error));
+    applyLinearKeys(db).catch((error) => log.error('integraciones: no se pudieron leer las keys de Linear', error));
   }, everyMs);
   timer.unref();
   return () => clearInterval(timer);
