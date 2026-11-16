@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import type { ExternalRef } from '../contract/common.js';
+import { expectIntegrationError, readAll } from '../contract-tests/common.js';
+import { describeIssuesContract } from '../contract-tests/issues.js';
+import { LinearClient } from './client.js';
+import { LinearIssues } from './issues.js';
+import { LinearSimulator } from './simulator.js';
+
+// The issues contract against LinearIssues and the simulated Linear; then
+// what's Linear's own: the states by type, the block as a label, a read of
+// several pages, and its errors.
+
+function setup(opts: { review?: boolean; pageSize?: number } = {}) {
+  const sim = new LinearSimulator();
+  const team = sim.addTeam('ENG', { review: opts.review });
+  const ana = sim.addUser('Ana');
+  const issues = new LinearIssues({
+    connectionId: 'conn-linear',
+    client: new LinearClient(sim.transport),
+    profile: 'personal',
+    identity: ana,
+    teamId: team,
+    ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
+  });
+  const ref = (id: string): ExternalRef => ({ connectionId: 'conn-linear', kind: 'work', id });
+  const open = (title: string) => ref(sim.createIssue(team, { title }).id);
+  return { sim, team, ana, issues, ref, open };
+}
+
+describeIssuesContract('Linear (simulado)', async () => {
+  const { sim, team, issues, ref } = setup();
+  const beto = sim.addUser('Beto');
+  return {
+    integration: issues,
+    person: beto,
+    missingRef: ref('00000000-0000-0000-0000-000000000000'),
+    world: {
+      createWork: async ({ title, body }) => ref(sim.createIssue(team, { title, description: body }).id),
+      editWork: async (r, patch) => sim.editIssue(r.id, patch),
+      commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
+      rateLimitNext: async () => sim.rateLimitNext(),
+    },
+  };
+});
+
+describe('LinearIssues', () => {
+  it("moves the team's states by their type, and in review to its review state", async () => {
+    const { sim, issues, open } = setup();
+    const ref = open('Exportar');
+    const states: string[] = [];
+
+    for (const state of ['in_progress', 'in_review', 'done'] as const) {
+      await issues.reflectState(ref, { state, blocked: false });
+      states.push(sim.stateOf(ref.id).name);
+    }
+
+    expect(states).toEqual(['In Progress', 'In Review', 'Done']);
+  });
+
+  it('without a review state, in review stays in progress, and writes nothing', async () => {
+    const { sim, issues, open } = setup({ review: false });
+    const ref = open('Exportar');
+    await issues.reflectState(ref, { state: 'in_progress', blocked: false });
+    const writes = sim.calls.filter((c) => c === 'RoninUpdate').length;
+
+    await issues.reflectState(ref, { state: 'in_review', blocked: false });
+
+    expect(sim.stateOf(ref.id).name).toBe('In Progress');
+    expect(sim.calls.filter((c) => c === 'RoninUpdate').length).toBe(writes);
+  });
+
+  it('shows a block with a label of the team, made once, and keeps the labels of a person', async () => {
+    const { sim, team, issues, open } = setup();
+    const [a, b] = [open('A'), open('B')];
+    const bug = { id: 'l-bug', name: 'Bug' };
+    sim.teams.get(team)!.labels.push(bug);
+    sim.editIssue(a.id, { labelIds: [bug.id] });
+
+    await issues.reflectState(a, { state: 'in_progress', blocked: true });
+    await issues.reflectState(b, { state: 'in_progress', blocked: true });
+    await issues.reflectState(a, { state: 'in_progress', blocked: false });
+
+    expect(sim.calls.filter((c) => c === 'RoninLabel')).toHaveLength(1);
+    expect(sim.teams.get(team)!.labels.map((l) => l.name)).toEqual(['Bug', 'ronin:blocked']);
+    expect(await issues.get(a)).toMatchObject({ blocked: false });
+    expect(sim.issues.get(a.id)!.labelIds).toEqual([bug.id]);
+    expect(await issues.get(b)).toMatchObject({ blocked: true });
+  });
+
+  it('reads what changed across several pages, each work once', async () => {
+    const { issues, open } = setup({ pageSize: 2 });
+    const refs = ['A', 'B', 'C', 'D', 'E'].map(open);
+
+    const read = await readAll((c) => issues.changedSince(c), null);
+
+    expect(read.items.map((w) => w.ref.id).sort()).toEqual(refs.map((r) => r.id).sort());
+    expect((await issues.changedSince(read.next)).items).toEqual([]);
+  });
+
+  it('says what a work is: its key, and closed as not planned when canceled', async () => {
+    const { issues, open } = setup();
+    const ref = open('Descartar');
+
+    await issues.reflectState(ref, { state: 'discarded', blocked: false });
+
+    expect(await issues.get(ref)).toMatchObject({ key: 'ENG-1', status: 'closed', closedReason: 'not_planned', stateName: 'Canceled' });
+  });
+
+  it("refuses a cursor that isn't its own", async () => {
+    const { issues } = setup();
+
+    await expectIntegrationError(issues.changedSince('no-es-un-cursor'), 'invalid');
+  });
+});
+
+describe('LinearClient', () => {
+  const reply = (status: number, body: unknown) => async () => ({ status, headers: { get: () => null }, body });
+
+  it("says unauthorized for a key Linear doesn't take, and transient for its 5xx or the network", async () => {
+    const auth = new LinearClient(reply(400, { errors: [{ message: 'Authentication required', extensions: { code: 'AUTHENTICATION_ERROR' } }] }));
+    const down = new LinearClient(reply(502, null));
+    const offline = new LinearClient(async () => {
+      throw new Error('ECONNRESET');
+    });
+
+    await expectIntegrationError(auth.request('RoninIssue', ''), 'unauthorized');
+    await expectIntegrationError(down.request('RoninIssue', ''), 'transient');
+    await expectIntegrationError(offline.request('RoninIssue', ''), 'transient');
+  });
+});

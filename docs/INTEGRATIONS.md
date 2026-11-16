@@ -375,6 +375,15 @@ La prueba de que el contrato sirve es la segunda integración de un rol: sumar J
 
 Los adaptadores de GitHub (código e issues) corren la batería contra el simulado. Las grabaciones de la API real llegan más adelante en este mismo paso, para comprobar que las respuestas del simulado siguen teniendo la forma de las reales.
 
+**Linear, el segundo adaptador de issues** (el plan del 16 de noviembre en #501, PR 2), vive en [`src/platform/integrations/linear/`](../src/platform/integrations/linear/):
+
+- **`LinearIssues`** cubre los issues de un equipo. La referencia de un trabajo es el id del issue, y su clave, el identificador (`ENG-12`). El estado de ronin mueve el de Linear por el tipo de estado: en curso va a *started*, en revisión al estado *started* con «review» en el nombre si el equipo tiene uno, hecho a *completed* y descartado a *canceled*. Un bloqueo es una etiqueta del equipo (`ronin:blocked`), que se crea la primera vez y no mueve el estado. La clave de un comentario va en un comentario HTML escondido, como en GitHub: Linear lo guarda tal cual. `changedSince` lee por `updatedAt`, de a páginas, y el cursor guarda el último momento leído y los issues de ese momento. Sin subtareas, transiciones, webhooks ni propuestas, por ahora.
+- **`LinearClient`** manda cada operación con su nombre y traduce los errores al contrato: el límite de pedidos (429, `RATELIMITED`) es `rate_limited` con el reset de `x-ratelimit-requests-reset`; «Entity not found», `not_found`; una key que no sirve, `unauthorized`; un 5xx o la red, `transient`.
+- **`LinearSimulator`**, un Linear en memoria que responde esas operaciones por nombre, sin parsear GraphQL. Contra él corre la batería de issues (`issues.test.ts`).
+- **`issues.live.test.ts`** corre contra un Linear de verdad, solo con `LINEAR_TOY_API_KEY`, la key de un workspace de prueba (nunca la de un producto). Crea un issue, lo mueve, lo bloquea, lo comenta, lo asigna y lo borra. El CI no tiene la key, así que lo salta.
+
+Elegir Linear para los issues de un workspace, y que el registro arme este adaptador con el equipo del workspace, llega con delegar desde Linear (PR 3).
+
 **Claude, el adaptador del agente** (S3, paso 2), vive en [`src/platform/integrations/claude/`](../src/platform/integrations/claude/):
 
 - **`process.ts`:** una corrida de `claude -p` de punta a punta, con todo explícito (el comando, la cuenta, el entorno, el timeout) y sin la configuración de ronin ni el repo activo: los argumentos (`claudeArgs`), el entorno (`claudeEnv`: sin `NODE_ENV` ni `ANTHROPIC_API_KEY`, y sellado deja solo `AGENT_ENV_KEYS`), la configuración de la cuenta (`withClaudeConfig`: como root, el directorio de la cuenta; como el usuario de un agente, uno propio de la corrida con el token de la cuenta) y la lectura del stream (los pasos, el uso de la cuenta, el límite). Termina en un resultado (`succeeded`, `timed_out`, `limit` con su reset, `failed` con lo último que dijo claude), no en un error. Lo usa solo el agente.
