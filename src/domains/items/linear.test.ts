@@ -4,7 +4,7 @@ import type { RepoGithub } from './github.js';
 import { cycleView, type RepoLinear } from './linear.js';
 
 const issue = (id: string, number: number | undefined, type: LinearIssue['state']['type'], extra: Partial<LinearIssue> = {}): LinearIssue => ({
-  id, title: id, url: `https://linear.app/red-motos/issue/${id}`, state: { name: type, type }, ...(number !== undefined ? { githubNumber: number } : {}), ...extra,
+  id, title: id, url: `https://linear.app/northwind/issue/${id}`, state: { name: type, type }, ...(number !== undefined ? { githubNumber: number } : {}), ...extra,
 });
 
 const GH = {
@@ -19,17 +19,17 @@ const GH = {
 } as unknown as RepoGithub;
 
 const LINEAR: RepoLinear = {
-  repo: 'acme/product', workspace: 'red-motos', fetchedAt: '', issues: {},
+  repo: 'acme/product', workspace: 'northwind', fetchedAt: '', issues: {},
   cycle: {
-    team: 'RED', number: 17, startsAt: '2026-10-12', endsAt: '2026-10-19', scopeHistory: [3, 7], doneHistory: [1, 2],
+    team: 'ENG', number: 17, startsAt: '2026-10-12', endsAt: '2026-10-19', scopeHistory: [3, 7], doneHistory: [1, 2],
     issues: [
-      issue('RED-1', 10, 'started'),
-      issue('RED-2', 11, 'started'),
-      issue('RED-3', 12, 'started'),
-      issue('RED-4', 13, 'started', { state: { name: 'In Review', type: 'started' }, assignee: 'dev-ejemplo' }),
-      issue('RED-5', undefined, 'started', { assignee: 'oskr' }),
-      issue('RED-6', 20, 'backlog', { project: { id: 'p', name: 'Catálogos' } }),
-      issue('RED-7', 10, 'completed'),
+      issue('ENG-1', 10, 'started'),
+      issue('ENG-2', 11, 'started'),
+      issue('ENG-3', 12, 'started'),
+      issue('ENG-4', 13, 'started', { state: { name: 'In Review', type: 'started' }, assignee: 'dev-ejemplo' }),
+      issue('ENG-5', undefined, 'started', { assignee: 'oskr' }),
+      issue('ENG-6', 20, 'backlog', { project: { id: 'p', name: 'Catálogos' } }),
+      issue('ENG-7', 10, 'completed'),
     ],
   },
 };
@@ -38,15 +38,15 @@ describe('cycleView', () => {
   it("places ronin's issues by GitHub and the team's by their Linear state", () => {
     const view = cycleView(LINEAR, GH)!;
     expect(view.issues.map((i) => [i.id, i.bucket, i.owner])).toEqual([
-      ['RED-1', 'review', 'ronin'],
-      ['RED-2', 'ronin', 'ronin'],
-      ['RED-3', 'blocked', 'ronin'],
-      ['RED-4', 'review', 'dev-ejemplo'],
-      ['RED-5', 'started', 'oskr'],
-      ['RED-6', 'todo', ''],
-      ['RED-7', 'done', 'ronin'],
+      ['ENG-1', 'review', 'ronin'],
+      ['ENG-2', 'ronin', 'ronin'],
+      ['ENG-3', 'blocked', 'ronin'],
+      ['ENG-4', 'review', 'dev-ejemplo'],
+      ['ENG-5', 'started', 'oskr'],
+      ['ENG-6', 'todo', ''],
+      ['ENG-7', 'done', 'ronin'],
     ]);
-    expect(view).toMatchObject({ repo: 'acme/product', workspace: 'red-motos', team: 'RED', number: 17, scopeHistory: [3, 7], doneHistory: [1, 2] });
+    expect(view).toMatchObject({ repo: 'acme/product', workspace: 'northwind', team: 'ENG', number: 17, scopeHistory: [3, 7], doneHistory: [1, 2] });
     expect(view.issues[5]).toMatchObject({ number: 20, project: { name: 'Catálogos' } });
   });
 

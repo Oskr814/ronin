@@ -25,7 +25,7 @@ beforeEach(() => {
   rmSync(dir, { recursive: true, force: true });
   config.portal.dailyLimit = 5;
   delete process.env.PORTAL_DAILY_LIMIT;
-  teamPeople.mockResolvedValue({ team: 'RED', workspace: 'red-motos', people: [{ id: 'u1', name: 'Ana Rivera' }, { id: 'u2', name: 'Luis Castro' }] });
+  teamPeople.mockResolvedValue({ team: 'ENG', workspace: 'northwind', people: [{ id: 'u1', name: 'Ana Rivera' }, { id: 'u2', name: 'Luis Castro' }] });
 });
 
 describe('setValue', () => {
@@ -63,7 +63,7 @@ describe('setValue', () => {
 describe('saveProfile', () => {
   it('saves the person\'s name, email and who they are in Linear', async () => {
     const teams = await linearTeams([SC, BM]);
-    expect(teams).toEqual([expect.objectContaining({ repo: SC.productRepo, team: 'RED' })]);
+    expect(teams).toEqual([expect.objectContaining({ repo: SC.productRepo, team: 'ENG' })]);
     await saveProfile('ana-dev', { name: ' Ana Rivera ', email: 'Persona@Gmail.com', linear: { repo: SC.productRepo, id: 'u1' } }, teams);
     const view = await settingsPageView('ana-dev', false, [SC]) as { perfil: unknown; valores?: unknown };
     expect(view.perfil).toEqual({ name: 'Ana Rivera', email: 'persona@gmail.com', linear: { [SC.productRepo]: { id: 'u1', name: 'Ana Rivera' } } });

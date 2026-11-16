@@ -5,7 +5,7 @@ const ENTRY = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/x'
 const PREFIX = 'https://github.com/northwind/shoppingcart/issues/';
 
 const raw = (id: string, github: string | null, extra: Record<string, unknown> = {}) => ({
-  identifier: id, title: `Issue ${id}`, url: `https://linear.app/red-motos/issue/${id}/slug`,
+  identifier: id, title: `Issue ${id}`, url: `https://linear.app/northwind/issue/${id}/slug`,
   state: { name: 'Todo', type: 'unstarted' }, project: null, assignee: null,
   attachments: { nodes: github ? [{ url: github }] : [] },
   ...extra,
@@ -34,13 +34,13 @@ describe('linearKey', () => {
 describe('linearIssuesFor', () => {
   it('asks by GitHub URL and maps each Linear issue to its GitHub number', async () => {
     const fetchMock = respond({ data: { issues: { nodes: [
-      raw('RED-214', `${PREFIX}909`, { project: { id: 'p1', name: 'Catálogos' }, cycle: { number: 17, name: null, isActive: true }, assignee: { displayName: 'dev-ejemplo' } }),
-      raw('RED-1', null),
+      raw('ENG-214', `${PREFIX}909`, { project: { id: 'p1', name: 'Catálogos' }, cycle: { number: 17, name: null, isActive: true }, assignee: { displayName: 'dev-ejemplo' } }),
+      raw('ENG-1', null),
     ] } } });
     const found = await linearIssuesFor(ENTRY, 'lin_api_x', [909, 910]);
     expect([...found.keys()]).toEqual([909]);
     expect(found.get(909)).toEqual({
-      id: 'RED-214', title: 'Issue RED-214', url: 'https://linear.app/red-motos/issue/RED-214/slug',
+      id: 'ENG-214', title: 'Issue ENG-214', url: 'https://linear.app/northwind/issue/ENG-214/slug',
       state: { name: 'Todo', type: 'unstarted' }, project: { id: 'p1', name: 'Catálogos' }, assignee: 'dev-ejemplo',
       githubNumber: 909, cycle: { number: 17, current: true },
     });
@@ -58,20 +58,20 @@ describe('linearIssuesFor', () => {
 
 describe('currentCycle', () => {
   it("reads the team's active cycle, its history and its issues", async () => {
-    respond({ data: { issues: { nodes: [{ team: { key: 'RED', activeCycle: {
+    respond({ data: { issues: { nodes: [{ team: { key: 'ENG', activeCycle: {
       number: 17, name: null, startsAt: '2026-10-12T06:00:00.000Z', endsAt: '2026-10-19T06:00:00.000Z',
       issueCountHistory: [9, 21], completedIssueCountHistory: [7, 19],
-      issues: { nodes: [raw('RED-206', `${PREFIX}895`, { state: { name: 'Done', type: 'completed' } })] },
+      issues: { nodes: [raw('ENG-206', `${PREFIX}895`, { state: { name: 'Done', type: 'completed' } })] },
     } } }] } } });
     expect(await currentCycle(ENTRY, 'k')).toEqual({
-      team: 'RED', number: 17, startsAt: '2026-10-12T06:00:00.000Z', endsAt: '2026-10-19T06:00:00.000Z',
+      team: 'ENG', number: 17, startsAt: '2026-10-12T06:00:00.000Z', endsAt: '2026-10-19T06:00:00.000Z',
       scopeHistory: [9, 21], doneHistory: [7, 19],
-      issues: [expect.objectContaining({ id: 'RED-206', githubNumber: 895, state: { name: 'Done', type: 'completed' }, cycle: { number: 17, current: true } })],
+      issues: [expect.objectContaining({ id: 'ENG-206', githubNumber: 895, state: { name: 'Done', type: 'completed' }, cycle: { number: 17, current: true } })],
     });
   });
 
   it('is null without an active cycle, or without any issue of the repo in Linear', async () => {
-    respond({ data: { issues: { nodes: [{ team: { key: 'RED', activeCycle: null } }] } } });
+    respond({ data: { issues: { nodes: [{ team: { key: 'ENG', activeCycle: null } }] } } });
     expect(await currentCycle(ENTRY, 'k')).toBeNull();
     respond({ data: { issues: { nodes: [] } } });
     expect(await currentCycle(ENTRY, 'k')).toBeNull();

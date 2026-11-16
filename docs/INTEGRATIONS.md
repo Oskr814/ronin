@@ -30,7 +30,7 @@ Lo que el paso 1 de la migración (§8) tiene que leer:
 | Resultados de ronin sobre un PR | statuses `ronin/review`, `ronin/review-interna`, `ronin/fix-comments`, `ronin/thread-reply`, `ronin/spec`, `ronin/evidence` |
 | Lo que ronin ya hizo | `repo_state`: claims, SHA revisados, review interna hecha o fallida, firmas de fallas, esperas de checks, bloqueos con su motivo, comentarios procesados, exploración nocturna, despliegue automático, CI alojado, asignaciones pendientes de Linear |
 | Relación issue ↔ PR | `Closes #N` en el PR y la rama `ronin/<issue>/slice-N` |
-| Relación issue ↔ Linear | el comentario del bot de Linear (`<!-- linear-linkback -->`), y `Part of` / `Fixes RED-n` en los PRs de slice |
+| Relación issue ↔ Linear | el comentario del bot de Linear (`<!-- linear-linkback -->`), y `Part of` / `Fixes ENG-n` en los PRs de slice |
 | Pedidos, corridas, despliegues, reuniones, ajustes, presentaciones | tablas propias: ya son de ronin y no cambian |
 
 ## 3. El modelo propio

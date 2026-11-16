@@ -145,13 +145,13 @@ describe('itemDetail', () => {
   it("brings the issue's Linear issue, also on a PR's page", async () => {
     const linkback = {
       author: 'linear-code',
-      body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/red-motos/issue/RED-214/slug">RED-214</a></p>',
+      body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/northwind/issue/ENG-214/slug">ENG-214</a></p>',
       createdAt: '',
       url: '',
     };
     getDiscussion.mockImplementation(async (kind: string, number: number) => ({ ...discussion(number), comments: kind === 'issue' ? [linkback] : [] }));
     const detail = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
-    expect(detail.linear).toEqual({ id: 'RED-214', url: 'https://linear.app/red-motos/issue/RED-214/slug' });
+    expect(detail.linear).toEqual({ id: 'ENG-214', url: 'https://linear.app/northwind/issue/ENG-214/slug' });
   });
 
   it('has no Linear issue when the issue has no linkback', async () => {

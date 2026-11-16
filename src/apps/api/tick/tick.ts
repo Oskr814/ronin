@@ -547,7 +547,7 @@ function logSliceOutcome(issue: TrackingIssue, pr: StackedPr, isBottom: boolean,
   log.info(`issue #${issue.number} slice ${pr.sliceIndex + 1} PR #${pr.number}${isBottom ? ' (bottom)' : ''}: ${outcome}`);
 }
 
-// The PR's body with "Part of RED-n" (or "Fixes RED-n" on the issue's last
+// The PR's body with "Part of ENG-n" (or "Fixes ENG-n" on the issue's last
 // slice). The identifier comes from the PR itself once linked, or else from
 // the Linear bot's comment on the issue; an issue without one leaves the body
 // as is.

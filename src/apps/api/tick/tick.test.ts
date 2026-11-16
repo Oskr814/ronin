@@ -355,7 +355,7 @@ describe('cycleFirst', () => {
 
   it("puts the current cycle's issues first, each group in its order", async () => {
     linearKey.mockReturnValue('lin_api_x');
-    currentCycle.mockResolvedValue({ number: 17, issues: [{ githubNumber: 4 }, { githubNumber: 2 }, { id: 'RED-9' }] });
+    currentCycle.mockResolvedValue({ number: 17, issues: [{ githubNumber: 4 }, { githubNumber: 2 }, { id: 'ENG-9' }] });
     expect((await cycleFirst(issues)).map((i) => i.number)).toEqual([2, 4, 1, 3]);
   });
 
@@ -373,7 +373,7 @@ describe('cycleFirst', () => {
 describe('processSlicePr — Linear link', () => {
   const linkback = {
     authorLogin: 'linear-code[bot]',
-    body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/red-motos/issue/RED-214/extraer-un-componente">RED-214</a></p>',
+    body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/northwind/issue/ENG-214/extraer-un-componente">ENG-214</a></p>',
   };
   const twoSlices = [
     { index: 0, title: 'Slice 1', checked: true, prNumber: 229 },
@@ -387,7 +387,7 @@ describe('processSlicePr — Linear link', () => {
     await processSlicePr(issue(), pr({ checksPending: true }), false);
 
     expect(listIssueComments).toHaveBeenCalledWith(228);
-    expect(setPullRequestBody).toHaveBeenCalledWith(230, `Slice description\n\n<!-- ronin:linear -->\nPart of RED-214\n\n${HELP_FOOTER_MARKER}`);
+    expect(setPullRequestBody).toHaveBeenCalledWith(230, `Slice description\n\n<!-- ronin:linear -->\nPart of ENG-214\n\n${HELP_FOOTER_MARKER}`);
   });
 
   it('links the last slice with "Fixes"', async () => {
@@ -396,20 +396,20 @@ describe('processSlicePr — Linear link', () => {
 
     await processSlicePr(issue(), pr({ checksPending: true }), false);
 
-    expect(setPullRequestBody.mock.calls[0][1]).toContain('<!-- ronin:linear -->\nFixes RED-214');
+    expect(setPullRequestBody.mock.calls[0][1]).toContain('<!-- ronin:linear -->\nFixes ENG-214');
   });
 
   it('reads the identifier from a PR already linked, without reading the issue', async () => {
     getSlices.mockResolvedValue(twoSlices);
 
-    await processSlicePr(issue(), pr({ checksPending: true, body: `Slice\n\n<!-- ronin:linear -->\nFixes RED-214\n\n${HELP_FOOTER_MARKER}` }), false);
+    await processSlicePr(issue(), pr({ checksPending: true, body: `Slice\n\n<!-- ronin:linear -->\nFixes ENG-214\n\n${HELP_FOOTER_MARKER}` }), false);
 
     expect(listIssueComments).not.toHaveBeenCalled();
     expect(setPullRequestBody).not.toHaveBeenCalled();
   });
 
   it('leaves the body alone when the issue has no Linear issue', async () => {
-    listIssueComments.mockResolvedValue([{ authorLogin: 'oskr814', body: '<!-- linear-linkback -->\n<a href="https://linear.app/x/issue/RED-1">RED-1</a>' }]);
+    listIssueComments.mockResolvedValue([{ authorLogin: 'oskr814', body: '<!-- linear-linkback -->\n<a href="https://linear.app/x/issue/ENG-1">ENG-1</a>' }]);
 
     await processSlicePr(issue(), pr({ checksPending: true }), false);
 
