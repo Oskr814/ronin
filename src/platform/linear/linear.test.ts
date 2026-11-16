@@ -6,7 +6,10 @@ const LINKBACK = '<!-- linear-linkback -->\n<p><a href="https://linear.app/north
 
 describe('linearRefFrom', () => {
   it("reads the identifier and URL from the Linear bot's comment", () => {
-    const comments = [{ author: 'oskr814', body: 'hola' }, { author: 'linear-code', body: LINKBACK }];
+    const comments = [
+      { author: 'oskr814', body: 'hola' },
+      { author: 'linear-code', body: LINKBACK },
+    ];
     expect(linearRefFrom(comments)).toEqual({ id: 'ENG-214', url: 'https://linear.app/northwind/issue/ENG-214/extraer-un-componente-de-pie' });
   });
 
@@ -29,7 +32,9 @@ describe('linearRefFrom', () => {
 
 describe('withLinearLink', () => {
   it('puts the line above the command footer', () => {
-    expect(withLinearLink(`Resumen\n\n${HELP_FOOTER_MARKER}\n<details>`, 'ENG-214', false)).toBe(`Resumen\n\n<!-- ronin:linear -->\nPart of ENG-214\n\n${HELP_FOOTER_MARKER}\n<details>`);
+    expect(withLinearLink(`Resumen\n\n${HELP_FOOTER_MARKER}\n<details>`, 'ENG-214', false)).toBe(
+      `Resumen\n\n<!-- ronin:linear -->\nPart of ENG-214\n\n${HELP_FOOTER_MARKER}\n<details>`,
+    );
   });
 
   it('appends it to a body without footer', () => {

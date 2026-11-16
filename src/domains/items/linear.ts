@@ -1,5 +1,13 @@
 import { config } from '@platform/config/config.js';
-import { currentCycle, linearIssuesFor, linearKey, teamPlanning, type LinearCycle, type LinearIssue, type LinearPlanning } from '@platform/linear/linear-api.js';
+import {
+  currentCycle,
+  linearIssuesFor,
+  linearKey,
+  teamPlanning,
+  type LinearCycle,
+  type LinearIssue,
+  type LinearPlanning,
+} from '@platform/linear/linear-api.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { RepoGithub } from './github.js';
@@ -118,7 +126,7 @@ export function cycleView(linear: RepoLinear, gh: RepoGithub | undefined): Cycle
       url: issue.url,
       ...(issue.githubNumber !== undefined ? { number: issue.githubNumber } : {}),
       ...(issue.project ? { project: issue.project } : {}),
-      owner: managed ? 'ronin' : issue.assignee ?? '',
+      owner: managed ? 'ronin' : (issue.assignee ?? ''),
       bucket,
     };
   });

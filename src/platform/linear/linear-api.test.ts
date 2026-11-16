@@ -5,8 +5,12 @@ const ENTRY = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/x'
 const PREFIX = 'https://github.com/northwind/shoppingcart/issues/';
 
 const raw = (id: string, github: string | null, extra: Record<string, unknown> = {}) => ({
-  identifier: id, title: `Issue ${id}`, url: `https://linear.app/northwind/issue/${id}/slug`,
-  state: { name: 'Todo', type: 'unstarted' }, project: null, assignee: null,
+  identifier: id,
+  title: `Issue ${id}`,
+  url: `https://linear.app/northwind/issue/${id}/slug`,
+  state: { name: 'Todo', type: 'unstarted' },
+  project: null,
+  assignee: null,
   attachments: { nodes: github ? [{ url: github }] : [] },
   ...extra,
 });
@@ -33,16 +37,31 @@ describe('linearKey', () => {
 
 describe('linearIssuesFor', () => {
   it('asks by GitHub URL and maps each Linear issue to its GitHub number', async () => {
-    const fetchMock = respond({ data: { issues: { nodes: [
-      raw('ENG-214', `${PREFIX}909`, { project: { id: 'p1', name: 'Catálogos' }, cycle: { number: 17, name: null, isActive: true }, assignee: { displayName: 'dev-ejemplo' } }),
-      raw('ENG-1', null),
-    ] } } });
+    const fetchMock = respond({
+      data: {
+        issues: {
+          nodes: [
+            raw('ENG-214', `${PREFIX}909`, {
+              project: { id: 'p1', name: 'Catálogos' },
+              cycle: { number: 17, name: null, isActive: true },
+              assignee: { displayName: 'dev-ejemplo' },
+            }),
+            raw('ENG-1', null),
+          ],
+        },
+      },
+    });
     const found = await linearIssuesFor(ENTRY, 'lin_api_x', [909, 910]);
     expect([...found.keys()]).toEqual([909]);
     expect(found.get(909)).toEqual({
-      id: 'ENG-214', title: 'Issue ENG-214', url: 'https://linear.app/northwind/issue/ENG-214/slug',
-      state: { name: 'Todo', type: 'unstarted' }, project: { id: 'p1', name: 'Catálogos' }, assignee: 'dev-ejemplo',
-      githubNumber: 909, cycle: { number: 17, current: true },
+      id: 'ENG-214',
+      title: 'Issue ENG-214',
+      url: 'https://linear.app/northwind/issue/ENG-214/slug',
+      state: { name: 'Todo', type: 'unstarted' },
+      project: { id: 'p1', name: 'Catálogos' },
+      assignee: 'dev-ejemplo',
+      githubNumber: 909,
+      cycle: { number: 17, current: true },
     });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.linear.app/graphql');
@@ -58,14 +77,35 @@ describe('linearIssuesFor', () => {
 
 describe('currentCycle', () => {
   it("reads the team's active cycle, its history and its issues", async () => {
-    respond({ data: { issues: { nodes: [{ team: { key: 'ENG', activeCycle: {
-      number: 17, name: null, startsAt: '2026-10-12T06:00:00.000Z', endsAt: '2026-10-19T06:00:00.000Z',
-      issueCountHistory: [9, 21], completedIssueCountHistory: [7, 19],
-      issues: { nodes: [raw('ENG-206', `${PREFIX}895`, { state: { name: 'Done', type: 'completed' } })] },
-    } } }] } } });
+    respond({
+      data: {
+        issues: {
+          nodes: [
+            {
+              team: {
+                key: 'ENG',
+                activeCycle: {
+                  number: 17,
+                  name: null,
+                  startsAt: '2026-10-12T06:00:00.000Z',
+                  endsAt: '2026-10-19T06:00:00.000Z',
+                  issueCountHistory: [9, 21],
+                  completedIssueCountHistory: [7, 19],
+                  issues: { nodes: [raw('ENG-206', `${PREFIX}895`, { state: { name: 'Done', type: 'completed' } })] },
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
     expect(await currentCycle(ENTRY, 'k')).toEqual({
-      team: 'ENG', number: 17, startsAt: '2026-10-12T06:00:00.000Z', endsAt: '2026-10-19T06:00:00.000Z',
-      scopeHistory: [9, 21], doneHistory: [7, 19],
+      team: 'ENG',
+      number: 17,
+      startsAt: '2026-10-12T06:00:00.000Z',
+      endsAt: '2026-10-19T06:00:00.000Z',
+      scopeHistory: [9, 21],
+      doneHistory: [7, 19],
       issues: [expect.objectContaining({ id: 'ENG-206', githubNumber: 895, state: { name: 'Done', type: 'completed' }, cycle: { number: 17, current: true } })],
     });
   });
@@ -80,18 +120,50 @@ describe('currentCycle', () => {
 
 describe('teamPlanning', () => {
   it("reads the team's active projects and the cycles to come, in date order", async () => {
-    respond({ data: { issues: { nodes: [{ team: {
-      projects: { nodes: [{ id: 'p2', name: 'Seguridad' }, { id: 'p1', name: 'Auditoría' }] },
-      cycles: { nodes: [{ id: 'c18', number: 18, name: null, startsAt: '2026-10-19', endsAt: '2026-10-26', isActive: false }, { id: 'c17', number: 17, name: null, startsAt: '2026-10-12', endsAt: '2026-10-19', isActive: true }] },
-      members: { nodes: [{ id: 'u2', name: 'Marta', active: true }, { id: 'u3', name: 'Se fue', active: false }, { id: 'u1', name: 'Ana Pérez', active: true }] },
-    } }] } } });
+    respond({
+      data: {
+        issues: {
+          nodes: [
+            {
+              team: {
+                projects: {
+                  nodes: [
+                    { id: 'p2', name: 'Seguridad' },
+                    { id: 'p1', name: 'Auditoría' },
+                  ],
+                },
+                cycles: {
+                  nodes: [
+                    { id: 'c18', number: 18, name: null, startsAt: '2026-10-19', endsAt: '2026-10-26', isActive: false },
+                    { id: 'c17', number: 17, name: null, startsAt: '2026-10-12', endsAt: '2026-10-19', isActive: true },
+                  ],
+                },
+                members: {
+                  nodes: [
+                    { id: 'u2', name: 'Marta', active: true },
+                    { id: 'u3', name: 'Se fue', active: false },
+                    { id: 'u1', name: 'Ana Pérez', active: true },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
     expect(await teamPlanning(ENTRY, 'k')).toEqual({
-      projects: [{ id: 'p1', name: 'Auditoría' }, { id: 'p2', name: 'Seguridad' }],
+      projects: [
+        { id: 'p1', name: 'Auditoría' },
+        { id: 'p2', name: 'Seguridad' },
+      ],
       cycles: [
         { id: 'c17', number: 17, startsAt: '2026-10-12', endsAt: '2026-10-19', current: true },
         { id: 'c18', number: 18, startsAt: '2026-10-19', endsAt: '2026-10-26', current: false },
       ],
-      people: [{ id: 'u1', name: 'Ana Pérez' }, { id: 'u2', name: 'Marta' }],
+      people: [
+        { id: 'u1', name: 'Ana Pérez' },
+        { id: 'u2', name: 'Marta' },
+      ],
     });
   });
 });
@@ -108,7 +180,10 @@ describe('resolveProject and updateIssue', () => {
   it('sends the project and cycle, and fails when Linear does not apply it', async () => {
     const fetchMock = respond({ data: { issueUpdate: { success: true } } });
     await updateIssue('k', 'u-1', { projectId: 'p1', cycleId: 'c17' });
-    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string).variables).toEqual({ id: 'u-1', input: { projectId: 'p1', cycleId: 'c17' } });
+    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string).variables).toEqual({
+      id: 'u-1',
+      input: { projectId: 'p1', cycleId: 'c17' },
+    });
     respond({ data: { issueUpdate: { success: false } } });
     await expect(updateIssue('k', 'u-1', { projectId: 'p1' })).rejects.toThrow('no aplicó');
   });
@@ -116,12 +191,34 @@ describe('resolveProject and updateIssue', () => {
 
 describe('createProject', () => {
   it("creates it in the team, in the workspace's first backlog status, with its lead", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { projectStatuses: { nodes: [{ id: 's-planned', type: 'planned', position: 1 }, { id: 's-backlog2', type: 'backlog', position: 5 }, { id: 's-backlog', type: 'backlog', position: 0 }] } } })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { projectCreate: { success: true, project: { id: 'p9', name: 'Devoluciones', url: 'https://linear.app/x/project/p9' } } } })));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              projectStatuses: {
+                nodes: [
+                  { id: 's-planned', type: 'planned', position: 1 },
+                  { id: 's-backlog2', type: 'backlog', position: 5 },
+                  { id: 's-backlog', type: 'backlog', position: 0 },
+                ],
+              },
+            },
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { projectCreate: { success: true, project: { id: 'p9', name: 'Devoluciones', url: 'https://linear.app/x/project/p9' } } } }),
+        ),
+      );
     vi.stubGlobal('fetch', fetchMock);
     const long = `Registrar   devoluciones ${'x'.repeat(300)}`;
-    expect(await createProject('k', { name: 'Devoluciones', description: long, content: '## Qué\nTodo.', teamId: 't1', leadId: 'u1' })).toEqual({ id: 'p9', url: 'https://linear.app/x/project/p9' });
+    expect(await createProject('k', { name: 'Devoluciones', description: long, content: '## Qué\nTodo.', teamId: 't1', leadId: 'u1' })).toEqual({
+      id: 'p9',
+      url: 'https://linear.app/x/project/p9',
+    });
     const input = JSON.parse((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as string).variables.input;
     expect(input).toMatchObject({ name: 'Devoluciones', content: '## Qué\nTodo.', teamIds: ['t1'], statusId: 's-backlog', leadId: 'u1' });
     expect(input.description).toHaveLength(255);
@@ -129,7 +226,8 @@ describe('createProject', () => {
   });
 
   it('fails when Linear does not create it', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { projectStatuses: { nodes: [] } } })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { projectCreate: { success: false, project: null } } })));
     vi.stubGlobal('fetch', fetchMock);
