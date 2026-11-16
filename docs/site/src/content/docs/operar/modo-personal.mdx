@@ -86,7 +86,8 @@ No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajar�
 
 - **Como vos:** los PRs, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @vos» en sus comentarios, reviews, PRs e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
 - **Solo lo que delegás:** ronin no toma los issues asignados a tu cuenta ni lee órdenes en comentarios. Si alguien te menciona, no le está pidiendo nada a ronin. Todo se pide desde el tablero.
-- **Mergeás vos:** GitHub no deja aprobar un PR propio, así que no hay auto-merge: ronin no les pone `ronin:auto-merge` a sus PRs ni mergea los que lo tengan. Si la rama exige una review, la aprueba otra persona.
+- **Al lado de un ronin de equipo:** si el mismo repositorio lo atiende también la instalación de tu equipo, cada una se queda con lo suyo. Tu ronin trae a su modelo solo los issues que le delegaste y sus PRs, y el tablero muestra solo esos: los issues con `ronin` del equipo no aparecen, no los trabaja, no les cambia los labels ni los cierra.
+- **Mergeás vos:** GitHub no deja aprobar un PR propio, así que no hay auto-merge: ronin no les pone `ronin:auto-merge` a sus PRs ni mergea los que lo tengan, tampoco después de su review interna. Si la rama exige una review, la aprueba otra persona.
 - **Sin webhooks:** ronin le pregunta a GitHub si algo cambió, cada minuto mientras un trabajo está en curso y cada 10 si no. Si nada cambió, la pregunta no cuenta en tu límite de la API. Ver [el entorno](/ronin/referencia/entorno/#en-modo-personal).
 - **El PR aparece en su issue** apenas ronin lo abre: la pestaña **PR** lo toma del PR que cierra el issue, sin esperar a que la pasada siguiente lo anote en la lista de **Slices**.
 - **Los bloqueos** se ven en el tablero. No hay correo.

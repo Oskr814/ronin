@@ -274,6 +274,21 @@ const isSpecPr = (pr: GithubPr) =>
   issueFromSpecBranch(pr.headRefName) !== null ||
   (sliceIndexFromBranch(pr.headRefName) === null && !pr.headRefName.startsWith('ronin/exploration/') && pr.labels.some((l) => STATE_LABELS.includes(l)));
 
+// What a personal installation imports of a repo (#592): only these
+// issues, and the PRs that are theirs (by the branch of a slice or a spec,
+// or recorded in their checklist). The repo's other issues and PRs can be a
+// team ronin's.
+export function ownSnapshot(snapshot: Snapshot, issues: ReadonlySet<number>): Snapshot {
+  const kept = snapshot.issues.filter((i) => issues.has(i.number));
+  const recorded = new Set(kept.flatMap((i) => parseSlices(i.body).flatMap((s) => (s.prNumber === null ? [] : [s.prNumber]))));
+  const ownBranch = (branch: string) => {
+    const issue = issueFromSliceBranch(branch) ?? issueFromSpecBranch(branch);
+    return issue !== null && issues.has(issue);
+  };
+
+  return { repo: snapshot.repo, issues: kept, prs: snapshot.prs.filter((pr) => recorded.has(pr.number) || ownBranch(pr.headRefName)) };
+}
+
 export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
   const prs = new Map(snapshot.prs.map((pr) => [pr.number, pr]));
   const anomalies: Anomaly[] = [];

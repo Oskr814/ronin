@@ -14,6 +14,8 @@ import { getBlocks, type BlockRecord } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
+import { getDb } from '@platform/db/db.js';
+import { modelIssueNumbers } from '@domains/model/ingest.js';
 import { listPreviewStates } from '../previews/index.js';
 import { parseSlices, type Slice } from '@platform/integrations/github/checklist.js';
 
@@ -129,14 +131,19 @@ async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>
       ),
       getBlocks(),
     ]);
-    const issues = managed.map((issue) => ({
-      number: issue.number,
-      title: issue.title,
-      url: issue.url,
-      status: issueStatus(issue.labels),
-      direct: issue.labels.includes(LABEL_DIRECT_ISSUE),
-      slices: parseSlices(issue.body),
-    }));
+    // In personal mode, only what the dev delegated (#592): the repo's
+    // other ronin issues can be a team ronin's.
+    const own = await ownIssues(entry.productRepo);
+    const issues = managed
+      .filter((issue) => !own || own.has(issue.number))
+      .map((issue) => ({
+        number: issue.number,
+        title: issue.title,
+        url: issue.url,
+        status: issueStatus(issue.labels),
+        direct: issue.labels.includes(LABEL_DIRECT_ISSUE),
+        slices: parseSlices(issue.body),
+      }));
     return {
       repo: entry.productRepo,
       fetchedAt: new Date().toISOString(),
@@ -150,6 +157,15 @@ async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>
       blocks,
     };
   });
+}
+
+// The issues of the repo's works in the model, in personal mode; null
+// otherwise, where every ronin issue is this installation's.
+async function ownIssues(repo: string): Promise<Set<number> | null> {
+  if (config.mode !== 'personal') return null;
+
+  const db = getDb();
+  return new Set(db ? await modelIssueNumbers(db, repo) : []);
 }
 
 async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {

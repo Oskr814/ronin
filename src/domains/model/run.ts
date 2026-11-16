@@ -10,7 +10,8 @@ import { readStateDb } from '@platform/state/local-state-db.js';
 import { applyRepo, type Diff } from './apply.js';
 import { bootstrap, importRequests, linkbackConnection, type ClaudeAccount } from './bootstrap.js';
 import { readSnapshot } from './github-read.js';
-import { mapRepo, type Snapshot } from './mapping.js';
+import { modelIssueNumbers } from './ingest.js';
+import { mapRepo, ownSnapshot, type Snapshot } from './mapping.js';
 import { Recorder, type Counts } from './recorder.js';
 
 // One pass of the import of a project (#501, §8 step 1): read GitHub, map
@@ -59,6 +60,9 @@ export interface ImportOptions {
   roninLogin?: string;
   // Personal mode (#503): GitHub writes with the dev's token.
   personal?: boolean;
+  // In personal mode, the issues to bring besides the works the model
+  // already has: the one the dev just delegated (#592).
+  adopt?: number[];
 }
 
 export const cursorScope = (repo: string) => `model-import:${repo}`;
@@ -90,7 +94,12 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
   const startedAt = (opts.now ?? (() => new Date()))();
   const since = new Date(startedAt.getTime() - (opts.days ?? DEFAULT_DAYS) * 24 * 60 * 60_000);
 
-  const { snapshot, calls } = await (opts.read ?? readSnapshot)(opts.repo, since);
+  const read = await (opts.read ?? readSnapshot)(opts.repo, since);
+  const calls = read.calls;
+  // In personal mode (#592), only what the dev delegated: the works the
+  // model has and the issue being delegated, with their PRs. The repo can
+  // be a team ronin's too, whose issues and PRs aren't this one's.
+  const snapshot = personal ? ownSnapshot(read.snapshot, new Set([...(await modelIssueNumbers(db, opts.repo)), ...(opts.adopt ?? [])])) : read.snapshot;
 
   const state = await readStateDb(db, opts.repo);
   const portal = await db.selectFrom('portal_requests').select(['number', 'data']).where('repo', '=', opts.repo).execute();

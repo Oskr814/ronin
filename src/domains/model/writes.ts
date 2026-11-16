@@ -47,8 +47,9 @@ export interface ModelWritesDeps {
   repo: string;
   // What writes it: the tick, the dashboard.
   source: string;
-  // Runs the import of the repo, for a work the model doesn't have yet.
-  importRepo?: (repo: string) => Promise<void>;
+  // Runs the import of the repo, for a work the model doesn't have yet:
+  // that issue's, which in personal mode is the only one it brings (#592).
+  importRepo?: (repo: string, issue: number) => Promise<void>;
   // Whether the tracker of a connection shows a work's tasks (its
   // capabilities.tasks); without it, none does.
   showsTasks?: (connectionId: string) => Promise<boolean>;
@@ -363,7 +364,7 @@ export class ModelWrites {
 
     imported.add(key);
     log.info(`modelo: ${key} todavía no está en el modelo; importo ${this.deps.repo}`);
-    await this.deps.importRepo(this.deps.repo);
+    await this.deps.importRepo(this.deps.repo, issue);
 
     return this.lookup(issue);
   }
@@ -470,9 +471,9 @@ export function modelWrites(source = 'tick'): ModelWrites {
     repo: activeRepo().productRepo,
     source,
     // Loaded only then: the import reads GitHub and the whole configuration.
-    importRepo: async (repo) => {
+    importRepo: async (repo, issue) => {
       const { runModelImport } = await import('./run.js');
-      await runModelImport(db, { repo });
+      await runModelImport(db, { repo, adopt: [issue] });
     },
     showsTasks,
   });

@@ -1,6 +1,6 @@
 // A pass of the import to ronin's own model for one repo (#501,
 // domains/model/), as a job of its own: queued every hour by the scheduler
-// for the repos with `"model": { "import": true }`, one at a time.
+// for every repo, one at a time.
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, workerRequest } from '@platform/workers/run.js';

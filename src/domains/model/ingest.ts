@@ -294,3 +294,16 @@ function numberOf(key: string): number | null {
   const n = Number(key.slice(key.lastIndexOf('#') + 1));
   return Number.isInteger(n) && n > 0 ? n : null;
 }
+
+// The issue numbers of the repo's works in the model.
+export async function modelIssueNumbers(db: Db, repo: string): Promise<number[]> {
+  const rows = await db
+    .selectFrom('external_refs')
+    .select('external_id')
+    .where('entity_type', '=', 'work')
+    .where('kind', '=', 'work')
+    .where('external_id', 'like', `${repo}#%`)
+    .execute();
+
+  return rows.map((r) => Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)));
+}
