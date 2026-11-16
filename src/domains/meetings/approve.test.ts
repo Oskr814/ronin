@@ -34,7 +34,7 @@ const SC = 'northwind/shoppingcart';
 const ENTRY = { productRepo: SC, productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'X' } } as unknown as RepoEntry;
 const SESSION = { login: 'valeria', token: 'gho_v' };
 const CTX = {
-  team: 'RED', teamId: 't1',
+  team: 'ENG', teamId: 't1',
   projects: [{ id: 'p-seg', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
   cycles: [{ id: 'c17', number: 17, startsAt: '2026-10-12', endsAt: '2026-10-19', current: true }, { id: 'c18', number: 18, startsAt: '2026-10-19', endsAt: '2026-10-26', current: false }],
   people: [{ id: 'u-ana', name: 'Ana Pérez' }],

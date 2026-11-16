@@ -30,7 +30,7 @@ async function query<T>(key: string, text: string, variables: Record<string, unk
 export type LinearStateType = 'triage' | 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
 
 export interface LinearIssue {
-  // The identifier people use ("RED-214").
+  // The identifier people use ("ENG-214").
   id: string;
   // Linear's own id, for writing to it.
   uuid?: string;

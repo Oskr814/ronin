@@ -12,7 +12,7 @@ import type { RepoGithub } from './github.js';
 
 export interface RepoLinear {
   repo: string;
-  // The workspace's URL key ("red-motos"), from its issues' URLs.
+  // The workspace's URL key ("northwind"), from its issues' URLs.
   workspace?: string;
   fetchedAt: string;
   issues: Record<number, LinearIssue>;
