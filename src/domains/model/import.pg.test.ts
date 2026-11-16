@@ -340,6 +340,25 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(result.diffs.filter((d) => d.what === 'work.tasks')).toEqual([]);
   });
 
+  it("in personal mode brings only what the dev delegated and its PRs, not a team ronin's issues (#592)", async () => {
+    const team = snapshot({
+      issues: [
+        issue(10, { body }),
+        issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] }),
+        issue(12, { labels: ['ronin', 'ronin:in-progress'] }),
+      ],
+      prs: [pr(21, { state: 'MERGED' }), pr(22), pr(30, { headRefName: 'ronin/12/slice-1' })],
+    });
+
+    await run(team, '2026-10-21T00:00:00Z', { personal: true, adopt: [10] });
+    const first = await db.selectFrom('external_refs').select('external_id').orderBy('external_id').execute();
+    await run(team, '2026-10-21T01:00:00Z', { personal: true });
+
+    const refs = (await db.selectFrom('external_refs').select('external_id').orderBy('external_id').execute()).map((r) => r.external_id);
+    expect(first.map((r) => r.external_id)).toEqual(refs);
+    expect(refs).toEqual(['acme/tienda#10', 'acme/tienda#21', 'acme/tienda#22']);
+  });
+
   it('blocks a work with no person responsible', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
 

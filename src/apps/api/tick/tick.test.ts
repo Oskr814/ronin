@@ -1270,6 +1270,25 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     });
   });
 
+  it('sweeps the auto-merge after the internal review, but not in personal mode, where the dev merges (#592)', async () => {
+    const { config } = (await import('@platform/config/config.js')) as unknown as { config: { mode?: string } };
+    planWork.mockResolvedValue(planned([{ kind: 'internal_review', change: KEY }]));
+    const prs = [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })];
+
+    await planIssue(issue(), prs);
+    const team = sweepAutoMerge.mock.calls.length;
+    config.mode = 'personal';
+    try {
+      await planIssue(issue(), prs);
+    } finally {
+      delete config.mode;
+    }
+
+    expect(team).toBe(1);
+    expect(sweepAutoMerge).toHaveBeenCalledTimes(1);
+    expect(runInternalReview).toHaveBeenCalledTimes(2);
+  });
+
   it('blocks a fix-issue that asks for more, the notice first so the block has its reason', async () => {
     planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
     getSlices.mockResolvedValue([{ index: 0, title: 'Fix — el total', checked: false, prNumber: null }]);

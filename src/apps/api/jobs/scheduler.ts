@@ -49,9 +49,10 @@ export async function scheduleTick(db: Db, now = new Date()): Promise<boolean> {
 
 // The import to ronin's own model (#501, domains/model/): every hour, at a
 // quarter past (out of the way of the tick's :00 and :30), a pass for each
-// repo with `"model": { "import": true }`. Each is a job of its own, so a
-// repo that fails doesn't hold the others. Without the flag on any repo,
-// nothing is queued. repos.json is read once per hour, not every check.
+// repo of repos.json (every one, since plan B's B2c). Each is a job of its
+// own, so a repo that fails doesn't hold the others. In personal mode a pass
+// brings only the works the model has (#592). repos.json is read once per
+// hour, not every check.
 export const MODEL_IMPORT_MINUTES = 60;
 const MODEL_IMPORT_OFFSET_MINUTES = 15;
 let modelImportChecked = 0;

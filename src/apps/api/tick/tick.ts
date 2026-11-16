@@ -698,7 +698,11 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         } else log.error(`review interna PR #${pr.number}: falló`, error);
         return;
       }
-      await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
+      // Personal mode has no auto-merge (#592): the dev merges, and the
+      // sweep would go over every PR of the repo, a team ronin's too.
+      if (config.mode !== 'personal') {
+        await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
+      }
     },
     fixReview: async (change) => {
       const number = numberOf(change);

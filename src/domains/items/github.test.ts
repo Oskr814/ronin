@@ -13,6 +13,13 @@ vi.mock('@platform/github/github.js', () => ({
   listPrClosingIssues: () => listPrClosingIssues(),
 }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => ({}) }));
+const mode = vi.hoisted(() => ({ value: 'team' as string, own: [] as number[] }));
+vi.mock('@platform/config/config.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@platform/config/config.js')>();
+  return { ...actual, config: new Proxy(actual.config, { get: (target, key) => (key === 'mode' ? mode.value : Reflect.get(target, key)) }) };
+});
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
+vi.mock('@domains/model/ingest.js', () => ({ modelIssueNumbers: async () => mode.own }));
 const listPreviewStates = vi.fn();
 vi.mock('../previews/index.js', () => ({ listPreviewStates: () => listPreviewStates() }));
 
@@ -23,12 +30,23 @@ const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 beforeEach(() => {
   resetGithubCache();
   listOpenManagedIssues.mockReset().mockResolvedValue([
-    { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin', 'ronin:in-progress'], body: '- [x] Slice 1: Reserva — PR: #881\n- [ ] Slice 2: Validar — PR: _pending_' },
+    {
+      number: 879,
+      title: 'Validar stock',
+      url: 'u',
+      labels: ['ronin', 'ronin:in-progress'],
+      body: '- [x] Slice 1: Reserva — PR: #881\n- [ ] Slice 2: Validar — PR: _pending_',
+    },
   ]);
   listOpenPrsWithChecks.mockReset().mockResolvedValue([]);
-  listOpenIssues.mockReset().mockResolvedValue([{ number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] }, { number: 405, title: 'Otro', url: 'v', labels: [] }]);
+  listOpenIssues.mockReset().mockResolvedValue([
+    { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] },
+    { number: 405, title: 'Otro', url: 'v', labels: [] },
+  ]);
   listPrClosingIssues.mockReset().mockResolvedValue({});
-  listRecentlyClosed.mockReset().mockResolvedValue({ states: { 870: 'completed', 871: 'not_planned', 880: 'merged' }, titles: { 870: 'Exportar' }, closedBy: { 870: 880 } });
+  listRecentlyClosed
+    .mockReset()
+    .mockResolvedValue({ states: { 870: 'completed', 871: 'not_planned', 880: 'merged' }, titles: { 870: 'Exportar' }, closedBy: { 870: 880 } });
   listPreviewStates.mockReset().mockResolvedValue([]);
 });
 
@@ -54,10 +72,35 @@ describe('repoGithub', () => {
 
   it('reads the issues with their slices', async () => {
     const data = await repoGithub(ENTRY);
-    expect(data?.issues).toEqual([{ number: 879, title: 'Validar stock', url: 'u', status: 'in-progress', direct: false, slices: [
-      { index: 0, title: 'Reserva', checked: true, prNumber: 881 },
-      { index: 1, title: 'Validar', checked: false, prNumber: null },
-    ] }]);
+    expect(data?.issues).toEqual([
+      {
+        number: 879,
+        title: 'Validar stock',
+        url: 'u',
+        status: 'in-progress',
+        direct: false,
+        slices: [
+          { index: 0, title: 'Reserva', checked: true, prNumber: 881 },
+          { index: 1, title: 'Validar', checked: false, prNumber: null },
+        ],
+      },
+    ]);
+  });
+
+  it("in personal mode lists only the issues the dev delegated, not a team ronin's (#592)", async () => {
+    listOpenManagedIssues.mockResolvedValue([
+      { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin', 'ronin:in-progress'], body: '' },
+      { number: 880, title: 'Del equipo', url: 'v', labels: ['ronin', 'ronin:in-progress'], body: '' },
+    ]);
+    mode.value = 'personal';
+    mode.own = [879];
+    try {
+      const data = await repoGithub(ENTRY);
+
+      expect(data?.issues.map((i) => i.number)).toEqual([879]);
+    } finally {
+      mode.value = 'team';
+    }
   });
 
   it('reuses a read while it is fresh, and reads again once a run changed after it', async () => {
@@ -94,7 +137,10 @@ describe('repoGithub', () => {
   });
 
   it('reads every open issue too, and the issue each PR belongs to', async () => {
-    listOpenPrsWithChecks.mockResolvedValue([{ number: 881, headRefName: 'ronin/879/slice-1' }, { number: 910, headRefName: 'feat/actualizar' }]);
+    listOpenPrsWithChecks.mockResolvedValue([
+      { number: 881, headRefName: 'ronin/879/slice-1' },
+      { number: 910, headRefName: 'feat/actualizar' },
+    ]);
     listPrClosingIssues.mockResolvedValue({ 910: [405] });
     const data = await repoGithub(ENTRY);
     expect(data?.openIssues.map((i) => i.number)).toEqual([879, 405]);
@@ -107,19 +153,33 @@ describe('linkPrs', () => {
   const open = new Set([844, 405, 228, 788]);
 
   it("links a ronin slice to its issue, then by what the PR closes, then by its branch's number", () => {
-    expect(linkPrs([
-      { number: 849, headRefName: 'ronin/844/slice-1' },
-      { number: 910, headRefName: 'feat/actualizar-claude-md' },
-      { number: 920, headRefName: 'feat/405-algo' },
-      { number: 921, headRefName: 'valeria/228/slice-12' },
-    ], { 910: [788] }, issues, open)).toEqual({ 849: 844, 910: 788, 920: 405, 921: 228 });
+    expect(
+      linkPrs(
+        [
+          { number: 849, headRefName: 'ronin/844/slice-1' },
+          { number: 910, headRefName: 'feat/actualizar-claude-md' },
+          { number: 920, headRefName: 'feat/405-algo' },
+          { number: 921, headRefName: 'valeria/228/slice-12' },
+        ],
+        { 910: [788] },
+        issues,
+        open,
+      ),
+    ).toEqual({ 849: 844, 910: 788, 920: 405, 921: 228 });
   });
 
   it('leaves out a PR with no open issue to belong to', () => {
-    expect(linkPrs([
-      { number: 722, headRefName: 'feat/product-image-tag-scanner' },
-      { number: 911, headRefName: 'ronin/exploration/2026-10-16' },
-      { number: 930, headRefName: 'fix/999-cerrado' },
-    ], { 930: [999] }, issues, open)).toEqual({});
+    expect(
+      linkPrs(
+        [
+          { number: 722, headRefName: 'feat/product-image-tag-scanner' },
+          { number: 911, headRefName: 'ronin/exploration/2026-10-16' },
+          { number: 930, headRefName: 'fix/999-cerrado' },
+        ],
+        { 930: [999] },
+        issues,
+        open,
+      ),
+    ).toEqual({});
   });
 });

@@ -441,7 +441,9 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
     await addIssueLabel(issue, LABEL_DIRECT_ISSUE);
     // Loaded only then: the import reads GitHub and the whole configuration.
     const { runModelImport } = await import('@domains/model/run.js');
-    await runModelImport(db, { repo: entry.productRepo });
+    // Only this issue, besides what the model has (#592): the repo's other
+    // issues can be a team ronin's.
+    await runModelImport(db, { repo: entry.productRepo, adopt: [issue] });
     await modelWrites('dashboard')
       .state(issue, 'ready')
       .catch((error) => {

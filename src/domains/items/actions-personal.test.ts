@@ -13,7 +13,9 @@ vi.mock('@platform/config/config.js', () => ({
 vi.mock('@platform/github/github.js', () => ({
   addIssueLabel: async (issue: number, label: string) => calls.push(`label #${issue} ${label}`),
 }));
-vi.mock('@domains/model/run.js', () => ({ runModelImport: async (_db: unknown, opts: { repo: string }) => calls.push(`import ${opts.repo}`) }));
+vi.mock('@domains/model/run.js', () => ({
+  runModelImport: async (_db: unknown, opts: { repo: string; adopt?: number[] }) => calls.push(`import ${opts.repo} ${opts.adopt?.join(',') ?? 'todo'}`),
+}));
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
     state: async (issue: number, label: string) => {
@@ -96,7 +98,7 @@ describe('the actions in personal mode', () => {
     );
 
     expect(post).toHaveBeenCalledWith('gho_del_dev', 'contoso/contoso', 901, 'Falla sin pedidos');
-    expect(calls).toEqual(['label #901 ronin', 'label #901 ronin:issue-fix', 'import contoso/contoso', 'state #901 ready']);
+    expect(calls).toEqual(['label #901 ronin', 'label #901 ronin:issue-fix', 'import contoso/contoso 901', 'state #901 ready']);
     expect(wake).toHaveBeenCalledWith('contoso/contoso', ['issue-901'], ['assign', 'issues']);
   });
 
