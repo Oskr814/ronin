@@ -6,11 +6,10 @@ import { log } from '../logger.js';
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
 export const MAX_REPO_CONCURRENCY = 10;
 
-// The steps of the own model a repo has on (#501, §8): import, write,
-// decide (true, false or "shadow"), reflect and commentOrders.
-// `import`, `write` and `decide` were the steps to turn on one by one
-// (#501, §8); since plan B's step B2a they're always on, and a repos.json
-// that still has them loads as before.
+// The own model's flags of a repo (#501, §8): only commentOrders still
+// decides something. `import`, `write`, `decide` and `reflect` were the
+// steps to turn on one by one; since plan B (B2a and B2c) they're always
+// on, and a repos.json that still has them loads as before.
 const MODEL_FLAGS = ['import', 'write', 'reflect', 'commentOrders'];
 const DECIDE_VALUES: unknown[] = [undefined, false, true, 'shadow'];
 
@@ -127,9 +126,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
         k === 'decide' ? !DECIDE_VALUES.includes(v) : !MODEL_FLAGS.includes(k) || (v !== undefined && typeof v !== 'boolean'),
       ))
   ) {
-    throw new Error(
-      `${config.reposConfigPath}[${index}].model debe ser { "import": true | false, "write": true | false, "decide": true | false | "shadow", "reflect": true | false, "commentOrders": true | false }`,
-    );
+    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "commentOrders": true | false }`);
   }
 
   return {

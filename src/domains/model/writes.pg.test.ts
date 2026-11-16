@@ -3,22 +3,24 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
-import { DoubleWrite, doubleWrite, forgetImports } from './double-write.js';
+import { InvalidMoveError } from '@domains/work/states.js';
+import { ModelWrites, forgetImports } from './writes.js';
 import { settleQuotaBlocks } from './quota-blocks.js';
 
 const blocks = vi.hoisted(() => ({ value: {} as Record<string, { reason: string; url: string; at: string; prUrl?: string }> }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => blocks.value }));
 
-// The double write (#501, §8 step 2) against a real Postgres: what each of
-// the tick's writes leaves in the model, through the core.
-describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
+// The model's writes (#501, plan B, B2c) against a real Postgres: what each
+// of the tick's writes leaves in the model, through the core, and the
+// reflection each one queues.
+describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
   let db: Db;
   let drop: () => Promise<void>;
   let conn: string;
   let project: string;
   let work: string;
   let imports: string[];
-  let model: DoubleWrite;
+  let model: ModelWrites;
   const REPO = 'contoso/contoso';
 
   beforeAll(async () => ({ db, drop } = await testDb()));
@@ -57,7 +59,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
     work = await addWork(12, 'new');
     imports = [];
-    model = new DoubleWrite({ db, repo: REPO, source: 'tick', importRepo: async (repo) => void imports.push(repo) });
+    model = new ModelWrites({ db, repo: REPO, source: 'tick', importRepo: async (repo: string) => void imports.push(repo) });
   });
 
   async function addWork(issue: number, state: 'new' | 'ready' | 'in_progress'): Promise<string> {
@@ -96,7 +98,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     headSha: 'abc',
   });
 
-  it('moves the work with the state label, through the core, as the tick', async () => {
+  it('moves the work through the core, as the tick says', async () => {
     await model.state(12, 'ready');
     await model.state(12, 'in-progress');
 
@@ -145,38 +147,56 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     expect((await workRow()).state).toBe('done');
   });
 
-  it("writes a move the core wouldn't make as model.mismatch, without failing", async () => {
-    await model.state(12, 'done');
+  it("fails on a move the core wouldn't make, and writes nothing", async () => {
+    await expect(model.state(12, 'done')).rejects.toBeInstanceOf(InvalidMoveError);
 
     expect((await workRow()).state).toBe('new');
-    const mismatch = await db.selectFrom('events').select(['entity_id', 'payload']).where('kind', '=', 'model.mismatch').execute();
-    expect(mismatch).toEqual([{ entity_id: work, payload: { thing: 'work', from: 'new', to: 'done' } }]);
+    expect(await kinds()).toEqual([]);
   });
 
-  it('keeps the attempts and the runner that holds the issue', async () => {
-    await model.attempts(12, 2);
-    await model.runner(12, 'servidor');
-    await model.runner(12, 'servidor');
+  it('counts the errors in a row of the work, and starts again from none', async () => {
+    const counted = [await model.countAttempt(12), await model.countAttempt(12)];
 
-    const held = await workRow();
-    await model.runner(12, null);
+    await model.resetAttempts(12);
+    await model.resetAttempts(12);
 
-    expect(held).toMatchObject({ attempts: 2, runner_id: 'servidor' });
+    expect(counted).toEqual([1, 2]);
+    expect((await workRow()).attempts).toBe(0);
+    expect(await kinds()).toEqual(['tick:work.attempts', 'tick:work.attempts', 'tick:work.attempts']);
+  });
+
+  it('a runner takes the work, another one does not, and it lets it go only once it is no longer worked', async () => {
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+
+    const taken = [await model.claim(12, 'servidor'), await model.claim(12, 'servidor'), await model.claim(12, 'otro')];
+    await model.release(12, 'servidor');
+    const working = (await workRow()).runner_id;
+    await model.blocked(12);
+    await model.release(12, 'otro');
+    await model.release(12, 'servidor');
+
+    expect(taken).toEqual([true, true, false]);
+    expect(working).toBe('servidor');
     expect((await workRow()).runner_id).toBeNull();
-    expect(await kinds()).toEqual(['tick:work.attempts', 'tick:work.runner', 'tick:work.runner']);
+    expect((await kinds()).filter((k) => k.endsWith('work.runner'))).toEqual(['tick:work.runner', 'tick:work.runner']);
   });
 
-  it("keeps the attempts of a slice's PR on its change", async () => {
+  it("counts the attempts of a slice's PR on its change, and gives one back, never below none", async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
     await model.tasks(12, async () => [slices[0]!]);
     await model.slicePr(12, 0, pr(40));
 
-    await model.changeAttempts(12, 40, 2);
-    await model.changeAttempts(12, 40, 2);
-    await model.changeAttempts(12, 41, 1);
+    const counted = [
+      await model.countChangeAttempt(12, 40, 1),
+      await model.countChangeAttempt(12, 40, 1),
+      await model.countChangeAttempt(12, 40, -1),
+      await model.countChangeAttempt(12, 41, 1),
+    ];
+    await model.countChangeAttempt(12, 40, -1);
+    await model.countChangeAttempt(12, 40, -1);
 
-    expect((await db.selectFrom('changes').select('attempts').executeTakeFirstOrThrow()).attempts).toBe(2);
-    expect((await kinds()).filter((k) => k.endsWith('change.attempts'))).toEqual(['tick:change.attempts']);
+    expect(counted).toEqual([1, 2, 1, 0]);
+    expect((await db.selectFrom('changes').select('attempts').executeTakeFirstOrThrow()).attempts).toBe(0);
   });
 
   it('opens the block of ronin:blocked as the import does, and a person resolves it', async () => {
@@ -186,12 +206,13 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
 
     await model.blocked(12);
     const open = await db.selectFrom('blocks').select(['reason', 'detail', 'unblock']).where('resolved_at', 'is', null).execute();
-    await new DoubleWrite({ db, repo: REPO, source: 'dashboard' }).unblock(12, 'ana');
+    await new ModelWrites({ db, repo: REPO, source: 'dashboard' }).unblock(12, 'ana');
 
     expect(open).toEqual([{ reason: 'labeled', detail: 'El checklist está vacío', unblock: { source: 'repo_state', at: '2026-11-13T12:00:00.000Z' } }]);
     const resolved = await db.selectFrom('blocks').select(['resolved_by_user_id']).executeTakeFirstOrThrow();
     expect(resolved.resolved_by_user_id).toBe(ana);
-    expect(await kinds()).toEqual(['tick:block.opened', 'dashboard:block.resolved']);
+    expect((await workRow()).state).toBe('in_progress');
+    expect(await kinds()).toEqual(['tick:block.opened', 'dashboard:block.resolved', 'dashboard:work.state']);
   });
 
   describe('a work whose agent ran out of quota', () => {
@@ -240,7 +261,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     it('resolves itself once its reset comes, or before when the account has quota again', async () => {
       await addWork(13, 'in_progress');
       await model.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: RESET }));
-      await new DoubleWrite({ db, repo: REPO, source: 'tick' }).quotaWait(13, new AgentQuotaError('sin cuota', { resetAt: '2026-11-15T09:00:00.000Z' }));
+      await new ModelWrites({ db, repo: REPO, source: 'tick' }).quotaWait(13, new AgentQuotaError('sin cuota', { resetAt: '2026-11-15T09:00:00.000Z' }));
       const exhausted = async () => false;
       const back = async () => true;
 
@@ -257,22 +278,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     });
   });
 
-  describe('with the labels as the reflection of the model (reflect)', () => {
+  describe('the reflection of the labels, by the outbox', () => {
     const reflections = async () =>
       (await db.selectFrom('outbox').select(['operation', 'payload', 'connection_id', 'entity_type', 'entity_id', 'state']).orderBy('id').execute()).map(
         (r) => ({ ...r, payload: r.payload as { ref: { id: string }; reflection: unknown } }),
       );
-    let reflecting: DoubleWrite;
-
-    beforeEach(() => {
-      reflecting = new DoubleWrite({ db, repo: REPO, source: 'tick', reflect: true });
-    });
 
     it('queues the reflection of each move to the outbox, once, and nothing for a write that changes neither', async () => {
-      await reflecting.state(12, 'ready');
-      await reflecting.state(12, 'in-progress');
-      await reflecting.attempts(12, 1);
-      await reflecting.state(12, 'in-progress');
+      await model.state(12, 'ready');
+      await model.state(12, 'in-progress');
+      await model.countAttempt(12);
+      await model.state(12, 'in-progress');
 
       const queued = await reflections();
       expect(queued.map((r) => r.payload.reflection)).toEqual([
@@ -290,11 +306,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
     });
 
     it("shows ronin:blocked and takes it off when a person resolves it, but not the quota's block", async () => {
-      await reflecting.state(12, 'in-progress');
+      await model.state(12, 'in-progress');
 
-      await reflecting.blocked(12);
-      await reflecting.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: '2026-11-14T18:00:00.000Z' }));
-      await reflecting.unblock(12, null);
+      await model.blocked(12);
+      await model.quotaWait(12, new AgentQuotaError('sin cuota', { resetAt: '2026-11-14T18:00:00.000Z' }));
+      await model.unblock(12, null);
 
       expect((await reflections()).map((r) => r.payload.reflection)).toEqual([
         { state: 'in_progress', blocked: false },
@@ -302,37 +318,22 @@ describe.skipIf(!TEST_DATABASE_URL)('the double write', () => {
         { state: 'in_progress', blocked: false },
       ]);
     });
-
-    it('says whether it wrote: a work the model does not have is not written', async () => {
-      const written = await reflecting.state(12, 'ready');
-
-      const missing = await reflecting.state(99, 'ready');
-
-      expect([written, missing]).toEqual([true, false]);
-    });
   });
 
-  it('imports the repo once when the model does not have the work yet, and writes nothing without it', async () => {
-    await model.state(99, 'in-progress');
-    await model.state(98, 'in-progress');
+  it('imports the repo once per work when the model does not have it yet, and fails without it', async () => {
+    await expect(model.state(99, 'in-progress')).rejects.toThrow('no está en el modelo');
+    await expect(model.state(99, 'in-progress')).rejects.toThrow('no está en el modelo');
+    await expect(model.state(98, 'in-progress')).rejects.toThrow('no está en el modelo');
 
-    expect(imports).toEqual([REPO]);
+    expect(imports).toEqual([REPO, REPO]);
     expect(await kinds()).toEqual([]);
   });
 
   it('writes the work the import just brought', async () => {
-    const late = new DoubleWrite({ db, repo: REPO, source: 'tick', importRepo: async () => void (await addWork(99, 'ready')) });
+    const late = new ModelWrites({ db, repo: REPO, source: 'tick', importRepo: async () => void (await addWork(99, 'ready')) });
 
     await late.state(99, 'in-progress');
 
     expect(await kinds()).toEqual(['tick:work.state']);
-  });
-
-  it('does nothing outside a repo with the double write on', async () => {
-    const off = doubleWrite();
-
-    await off.state(12, 'in-progress');
-
-    expect((await workRow()).state).toBe('new');
   });
 });

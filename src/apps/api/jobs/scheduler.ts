@@ -6,7 +6,6 @@ import { log } from '@platform/logger.js';
 import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { importOn } from '@domains/model/flag.js';
 import { workingIssues } from '@domains/model/ingest.js';
 import { hasDueWrites } from '@domains/outbox/outbox.js';
 import { GithubClient } from '@platform/integrations/github/client.js';
@@ -71,7 +70,7 @@ export async function scheduleModelImport(db: Db, now = new Date(), repos: () =>
   if (last && last.getTime() >= boundary) return [];
 
   const queued: string[] = [];
-  for (const entry of (await repos()).filter(importOn)) {
+  for (const entry of await repos()) {
     const id = await enqueue(db, 'model-import', { repo: entry.productRepo, dedupeKey: `model-import:${entry.productRepo}` });
     if (id) queued.push(entry.productRepo);
   }

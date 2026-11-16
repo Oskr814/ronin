@@ -8,8 +8,10 @@ const launchPreviewWorker = vi.fn();
 vi.mock('../previews/index.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' }, LABEL_AUTO_MERGE: 'ronin:auto-merge', LABEL_MANAGED: 'ronin' }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
-const setIssueState = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ setIssueState: (...args: unknown[]) => setIssueState(...args) }));
+vi.mock('@platform/github/github.js', () => ({}));
+// The model's writes (#501, B2c): unblocking is the model's, the label its reflection.
+const unblock = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ unblock: (...args: unknown[]) => unblock(...args) }) }));
 const launchConflictsWorker = vi.fn();
 const setAutoMerge = vi.fn();
 vi.mock('../commands/index.js', () => ({
@@ -180,7 +182,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       wake,
     );
     expect(post).not.toHaveBeenCalled();
-    expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
+    expect(unblock).toHaveBeenCalledWith(844, 'ana-dev');
     expect(unblocked.command).toMatchObject({ kind: 'unblock', status: 'done', args: { text: 'Usá la tabla de clientes' } });
     expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-844'], ['issues']);
     const spike = await runAction(

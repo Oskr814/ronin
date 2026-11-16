@@ -8,9 +8,10 @@ import { release, tryTake } from '../locks/locks-db.js';
 import { readStateDb, writeStateDb } from './local-state-db.js';
 import { writeFileAtomic } from '../fs/atomic-json.js';
 
-// Per-machine cache, never the source of truth for anything GitHub already
-// tracks — see claim.ts's tryClaim for why a missing/corrupt file is always
-// safe to treat as empty. Never committed (see .gitignore). With
+// Per-machine cache, never the source of truth for anything GitHub or the
+// model already track, so a missing/corrupt file is always safe to treat as
+// empty. claimedIssues is left from the claim by label, which the model
+// keeps since #501's B2c (works.runner_id). Never committed (see .gitignore). With
 // DATABASE_URL (#235, stage 3.3), it's rows of repo_state instead
 // (local-state-db.ts), one per entry.
 export interface CiHostingState {
@@ -116,8 +117,7 @@ export interface BlockRecord {
 // Serializes the read-modify-write span around this file: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event
 // handlers (apps/api/webhooks/handler.ts) are other processes writing it alongside the
-// tick. This file's own read-then-write functions below, plus claim.ts's
-// tryClaim/releaseIfNoLongerInProgress, would otherwise race — two callers
+// tick. This file's own read-then-write functions below would otherwise race — two callers
 // can both read before either writes, and the second write silently clobbers
 // the first's update. Inside the process a promise queue; across processes a
 // lock file next to the state, held only for that quick span (label
@@ -189,7 +189,18 @@ export async function readStateFile(path: string): Promise<LocalState> {
       ...(raw.ciHosting ? { ciHosting: raw.ciHosting } : {}),
     };
   } catch {
-    return { claimedIssues: [], checksPendingCounts: {}, lastReviewedSha: {}, internalReviewedSha: {}, internalReviewFailed: {}, failureSignatures: {}, nightlyExploration: {}, processedComments: {}, blocks: {}, linearPending: [] };
+    return {
+      claimedIssues: [],
+      checksPendingCounts: {},
+      lastReviewedSha: {},
+      internalReviewedSha: {},
+      internalReviewFailed: {},
+      failureSignatures: {},
+      nightlyExploration: {},
+      processedComments: {},
+      blocks: {},
+      linearPending: [],
+    };
   }
 }
 

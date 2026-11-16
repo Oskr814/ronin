@@ -1,19 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const setIssueState = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ setIssueState: (...args: unknown[]) => setIssueState(...args) }));
+vi.mock('@platform/github/github.js', () => ({}));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' }, LABEL_AUTO_MERGE: 'ronin:auto-merge', LABEL_MANAGED: 'ronin' }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
-// The double write (#501): off unless a test says the labels are the model's reflection.
-const model = vi.hoisted(() => ({ reflect: false, written: true, writes: [] as string[] }));
-vi.mock('@domains/model/double-write.js', () => ({
-  doubleWrite: () => ({
-    get reflects() {
-      return model.reflect;
+// The model's writes (#501, B2c): the labels are their reflection.
+const model = vi.hoisted(() => ({ fail: false, writes: [] as string[] }));
+vi.mock('@domains/model/writes.js', () => ({
+  modelWrites: () => ({
+    unblock: async (...args: unknown[]) => {
+      if (model.fail) throw new Error('sin el trabajo');
+      model.writes.push(['unblock', ...args].join(' '));
     },
-    unblock: async (...args: unknown[]) => (model.writes.push(['unblock', ...args].join(' ')), model.reflect && model.written),
-    state: async (...args: unknown[]) => (model.writes.push(['state', ...args].join(' ')), model.reflect && model.written),
   }),
 }));
 
@@ -65,8 +63,7 @@ const PR_REF = { kind: 'pr' as const, number: 849, issue: 844 };
 const ids = (actions: Array<{ id: string }>) => actions.map((a) => a.id);
 
 beforeEach(() => {
-  setIssueState.mockReset();
-  Object.assign(model, { reflect: false, written: true, writes: [] });
+  Object.assign(model, { fail: false, writes: [] });
   assign.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/issues/901' });
   close.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/issues/844' });
   post.mockReset().mockResolvedValue({ id: 77, url: 'https://github.com/acme/product/pull/849#issuecomment-77' });
@@ -190,7 +187,7 @@ describe('runAction', () => {
     const done = await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'resolve-conflicts', undefined, post);
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /resolve-conflicts');
     expect(done.url).toContain('issuecomment-77');
-    expect(setIssueState).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
   });
 
   it('puts what to prepare under /preview, and auto-merge through its own command', async () => {
@@ -203,34 +200,24 @@ describe('runAction', () => {
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /auto-merge');
   });
 
-  it('unblocks an issue: the answer as the person, the label by ronin', async () => {
+  it('unblocks an issue: the answer as the person, the block in the model, whose reflection takes the label off', async () => {
     await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', 'vamos con (b)', post);
+
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'vamos con (b)');
-    expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
+    expect(model.writes).toEqual(['unblock 844 oskr814']);
   });
 
-  it('with reflect, unblocks in the model, whose reflection takes the label off', async () => {
-    model.reflect = true;
+  it('says so when the model could not unblock it', async () => {
+    model.fail = true;
 
-    await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', '', post);
-
-    expect(model.writes).toEqual(['unblock 844 oskr814', 'state 844 in-progress']);
-    expect(setIssueState).not.toHaveBeenCalled();
-  });
-
-  it('with reflect, moves the label itself when the model could not write it', async () => {
-    Object.assign(model, { reflect: true, written: false });
-
-    await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', '', post);
-
-    expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
+    await expect(runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', '', post)).rejects.toThrow('No se pudo destrabar #844');
   });
 
   it('unblocks an issue without an answer, with no comment (#491)', async () => {
     await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', '   ', post);
 
     expect(post).not.toHaveBeenCalled();
-    expect(setIssueState).toHaveBeenCalledWith(844, 'in-progress');
+    expect(model.writes).toEqual(['unblock 844 oskr814']);
   });
 
   it("refuses what isn't available or is missing its text, before commenting", async () => {
@@ -305,7 +292,7 @@ describe('runAction', () => {
   it('does not unblock when GitHub refused the comment', async () => {
     post.mockRejectedValueOnce(new Error('GitHub respondió 403'));
     await expect(runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', 'vamos', post)).rejects.toThrow('403');
-    expect(setIssueState).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
   });
 });
 

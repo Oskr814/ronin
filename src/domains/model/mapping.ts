@@ -213,8 +213,8 @@ export function taskStateOf(checked: boolean, pr: GithubPr | undefined): TaskSta
   return 'pending';
 }
 
-// The state of a work (INTEGRATIONS §3). ronin:blocked replaces the state
-// label on GitHub (setIssueState), so a blocked work's state is the one its
+// The state of a work (INTEGRATIONS §3), for a work the import brings.
+// ronin:blocked replaced the state label on GitHub, so a blocked work's state is the one its
 // slices say: with a plan, in progress (or in review); without one, new.
 // In review: every task still to merge has its PR open and out of draft,
 // waiting on people.

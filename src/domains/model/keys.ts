@@ -1,4 +1,4 @@
-// What the import and the double write share without loading the rest of
+// What the import and the model's writes share without loading the rest of
 // the import (#501): the key of a GitHub issue or PR in external_refs, and
 // the reasons of the blocks the import opens and resolves: ronin:blocked,
 // with the reason repo_state kept (detail), and a work no person is

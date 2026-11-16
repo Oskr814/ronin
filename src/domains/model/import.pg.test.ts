@@ -231,7 +231,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(second.cursor.matchingSince).toBe('2026-10-21T01:00:00.000Z');
   });
 
-  it('notes a label changed on GitHub as one difference, and updates the work', async () => {
+  it("doesn't take the state of a work it already has from its labels: they are the model's reflection (B2c)", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     const done = snapshot({
       issues: [
@@ -242,27 +242,30 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
 
     const result = await run(done, '2026-10-21T01:00:00Z');
 
-    const diffs = await db.selectFrom('events').select(['kind', 'payload']).where('kind', '=', 'import.diff').execute();
-    const changed = await db.selectFrom('events').select(['kind', 'payload']).where('kind', '=', 'work.state_changed').execute();
-    expect(diffs).toEqual([
-      { kind: 'import.diff', payload: { repo: REPO, what: 'work.state', ref: 'acme/tienda#10', class: 'drift', expected: 'done', found: 'in_review' } },
-    ]);
-    expect(changed.map((e) => e.payload)).toEqual([{ ref: 'acme/tienda#10', from: 'in_review', to: 'done' }]);
-    expect((await db.selectFrom('works').select('state').where('title', '=', 'Issue 10').executeTakeFirstOrThrow()).state).toBe('done');
+    expect(result.diffs).toEqual([]);
+    expect((await db.selectFrom('works').select('state').where('title', '=', 'Issue 10').executeTakeFirstOrThrow()).state).toBe('in_review');
     expect(result.cursor.matchingSince).toBe('2026-10-21T01:00:00.000Z');
   });
 
-  it("calls it a mismatch when GitHub didn't move since the last pass", async () => {
+  it("notes what a person changed on GitHub as one difference, and a mismatch when GitHub didn't move since the last pass", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
-    await db.updateTable('works').set({ state: 'new' }).where('title', '=', 'Issue 10').execute();
+    const renamed = snapshot({
+      issues: [
+        issue(10, { title: 'El total', body, labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'], updatedAt: '2026-10-21T00:30:00Z' }),
+        issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] }),
+      ],
+    });
 
-    const result = await run(snapshot(), '2026-10-21T01:00:00Z');
+    const drift = await run(renamed, '2026-10-21T01:00:00Z');
+    await db.updateTable('works').set({ title: 'Otro' }).where('title', '=', 'El total').execute();
+    const mismatch = await run(renamed, '2026-10-21T02:00:00Z');
 
-    expect(result.diffs.map((d) => [d.what, d.class, d.expected, d.found])).toEqual([['work.state', 'mismatch', 'in_review', 'new']]);
-    expect(result.cursor).toMatchObject({ matchingSince: null, lastMismatchAt: '2026-10-21T01:00:00.000Z' });
+    expect(drift.diffs.map((d) => [d.what, d.class, d.expected])).toEqual([['work.fields', 'drift', { title: 'El total' }]]);
+    expect(mismatch.diffs.map((d) => [d.what, d.class, d.expected, d.found])).toEqual([['work.fields', 'mismatch', { title: 'El total' }, { title: 'Otro' }]]);
+    expect(mismatch.cursor).toMatchObject({ matchingSince: null, lastMismatchAt: '2026-10-21T02:00:00.000Z' });
   });
 
-  it("opens a block for ronin:blocked with repo_state's reason, and resolves it when the label goes", async () => {
+  it("brings a work's ronin:blocked with repo_state's reason, and then leaves the block to the model", async () => {
     await db
       .insertInto('repo_state')
       .values({
@@ -283,8 +286,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     const after = await db.selectFrom('blocks').select(['reason', 'resolved_at']).execute();
     expect(open).toEqual([{ reason: 'labeled', detail: 'Los checks fallan tres veces', resolved_at: null }]);
     expect(state).toBe('in_review');
-    expect(after).toHaveLength(1);
-    expect(after[0].resolved_at).not.toBeNull();
+    expect(after).toEqual([{ reason: 'labeled', resolved_at: null }]);
   });
 
   it("leaves alone a block GitHub doesn't show, the quota's, without a difference", async () => {
@@ -303,21 +305,20 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(open).toEqual([{ reason: 'quota_exhausted' }]);
   });
 
-  it('with reflect, notes but does not undo the state and the ronin:blocked the model decided', async () => {
-    const reflecting = repos.map((r) => (r.productRepo === REPO ? { ...r, model: { import: true, write: true, decide: true as const, reflect: true } } : r));
-    await run(snapshot(), '2026-10-21T00:00:00Z', { repos: reflecting });
+  it('does not undo the state and the ronin:blocked the model decided, nor its attempts and runner', async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
     const { id, state } = await db.selectFrom('works').select(['id', 'state']).where('title', '=', 'Issue 10').executeTakeFirstOrThrow();
-    await db.updateTable('works').set({ state: 'done' }).where('id', '=', id).execute();
+    await db.updateTable('works').set({ state: 'done', attempts: 2, runner_id: 'servidor' }).where('id', '=', id).execute();
     await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Los checks fallan', unblock: {} });
 
-    const result = await run(snapshot(), '2026-10-21T01:00:00Z', { repos: reflecting });
+    const result = await run(snapshot(), '2026-10-21T01:00:00Z');
 
-    const after = await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
+    const after = await db.selectFrom('works').select(['state', 'attempts', 'runner_id']).where('id', '=', id).executeTakeFirstOrThrow();
     const open = await db.selectFrom('blocks').select('reason').where('entity_id', '=', id).where('resolved_at', 'is', null).execute();
     expect(state).toBe('in_review');
-    expect(after.state).toBe('done');
+    expect(after).toEqual({ state: 'done', attempts: 2, runner_id: 'servidor' });
     expect(open).toEqual([{ reason: 'labeled' }]);
-    expect(result.diffs.filter((d) => d.ref.endsWith('#10')).map((d) => d.what)).toEqual(expect.arrayContaining(['work.state', 'work.blocks']));
+    expect(result.diffs.filter((d) => d.ref.endsWith('#10'))).toEqual([]);
   });
 
   it('blocks a work with no person responsible', async () => {
