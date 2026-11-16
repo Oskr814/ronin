@@ -11,7 +11,7 @@ import { recordEvent, type EventContext, type Querier } from '@domains/work/even
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
-import { reflectWork } from './reflect.js';
+import { reflectWork, reflectWorkTasks } from './reflect.js';
 
 // What the tick and the dashboard write of a work (#501, plan B, B2c): the
 // model, and only the model. Each write goes through the core's state
@@ -25,8 +25,9 @@ import { reflectWork } from './reflect.js';
 // - The work's state: in progress is in review when every task still to
 //   merge has its change open and out of draft (settleProgress). Blocked
 //   isn't a state: the block is.
-// - Its tasks, from the checklist the plan or the seed wrote (B3 moves them
-//   to the model).
+// - Its tasks (B3): the plan's, or the one task of a direct issue. The
+//   tracker shows them as it can (GitHub Issues, as the checklist of the
+//   description): each write queues them too, when they changed.
 // - A slice's open PR: its change (created if the model doesn't have it,
 //   with its draft and head) and the task in review; merged, both merged.
 // - The attempts (the work's and each change's), and the runner that holds
@@ -48,6 +49,9 @@ export interface ModelWritesDeps {
   source: string;
   // Runs the import of the repo, for a work the model doesn't have yet.
   importRepo?: (repo: string) => Promise<void>;
+  // Whether the tracker of a connection shows a work's tasks (its
+  // capabilities.tasks); without it, none does.
+  showsTasks?: (connectionId: string) => Promise<boolean>;
 }
 
 export interface SlicePr {
@@ -58,7 +62,9 @@ export interface SlicePr {
   headSha?: string | null;
 }
 
-export interface ChecklistSlice {
+// A task as the tick reads it: by its slice's index (0-based), merged or
+// not, and its PR.
+export interface ModelSlice {
   index: number;
   title: string;
   checked: boolean;
@@ -100,34 +106,66 @@ export class ModelWrites {
     });
   }
 
-  // The checklist the plan or the seed wrote: one task per slice, by
-  // position. A task already there keeps its state; its title follows.
-  async tasks(issue: number, read: () => Promise<ChecklistSlice[]>): Promise<void> {
+  // The plan's tasks, in order: one per slice, by position. A task already
+  // there keeps its state and its change, and its title follows; one past
+  // the plan's that never had a change goes.
+  async planTasks(issue: number, titles: string[]): Promise<void> {
     await this.on(issue, 'tareas', async (trx, work) => {
-      const slices = await read();
-      const have = await trx.selectFrom('tasks').select(['id', 'position', 'title']).where('work_id', '=', work.id).execute();
+      const have = await trx.selectFrom('tasks').select(['id', 'position', 'title', 'change_id', 'state']).where('work_id', '=', work.id).execute();
 
-      for (const slice of slices) {
-        const position = slice.index + 1;
+      for (const [i, title] of titles.entries()) {
+        const position = i + 1;
         const current = have.find((t) => t.position === position);
-        if (current) {
-          if (current.title === slice.title) continue;
-
-          await trx.updateTable('tasks').set({ title: slice.title, updated_at: new Date().toISOString() }).where('id', '=', current.id).execute();
-          await recordEvent(trx, this.ctx, { entity: { type: 'task', id: current.id }, kind: 'task.updated', payload: { work: work.id, position } });
+        if (!current) {
+          await this.createTask(trx, work, position, title);
           continue;
         }
+        if (current.title === title) continue;
 
-        const change = slice.prNumber !== null ? await this.changeId(trx, slice.prNumber) : null;
-        const state = slice.checked ? 'merged' : change ? 'in_review' : 'pending';
-        const { id } = await trx
-          .insertInto('tasks')
-          .values({ work_id: work.id, position, title: slice.title, state, change_id: change })
-          .returning('id')
-          .executeTakeFirstOrThrow();
-        await recordEvent(trx, this.ctx, { entity: { type: 'task', id }, kind: 'task.created', payload: { work: work.id, position, state } });
+        await trx.updateTable('tasks').set({ title, updated_at: new Date().toISOString() }).where('id', '=', current.id).execute();
+        await recordEvent(trx, this.ctx, { entity: { type: 'task', id: current.id }, kind: 'task.updated', payload: { work: work.id, position } });
+      }
+
+      for (const extra of have.filter((t) => t.position > titles.length && t.change_id === null && t.state === 'pending')) {
+        await trx.deleteFrom('tasks').where('id', '=', extra.id).execute();
+        await recordEvent(trx, this.ctx, {
+          entity: { type: 'task', id: extra.id },
+          kind: 'task.removed',
+          payload: { work: work.id, position: extra.position },
+        });
       }
     });
+  }
+
+  // The one task of a direct issue (its fix), unless it has tasks already.
+  async seedTask(issue: number, title: string): Promise<void> {
+    await this.on(issue, 'tarea', async (trx, work) => {
+      const any = await trx.selectFrom('tasks').select('id').where('work_id', '=', work.id).executeTakeFirst();
+      if (!any) await this.createTask(trx, work, 1, title);
+    });
+  }
+
+  // The work's tasks, as the tick reads them.
+  async slices(issue: number): Promise<ModelSlice[]> {
+    const work = await this.work(issue);
+    if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se pueden leer sus tareas`);
+
+    const rows = await this.deps.db
+      .selectFrom('tasks')
+      .leftJoin('external_refs as ref', (join) =>
+        join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+      )
+      .select(['tasks.position', 'tasks.title', 'tasks.state', 'ref.external_id'])
+      .where('tasks.work_id', '=', work.id)
+      .orderBy('tasks.position')
+      .execute();
+
+    return rows.map((r) => ({
+      index: r.position - 1,
+      title: r.title,
+      checked: r.state === 'merged',
+      prNumber: r.external_id ? Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)) : null,
+    }));
   }
 
   // A slice's open PR, as the tick reads it on every pass: its change
@@ -300,9 +338,20 @@ export class ModelWrites {
     const work = await this.work(issue);
     if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se pudo anotar ${what}`);
 
+    // Not knowing it doesn't stop the write: the next one queues the tasks,
+    // as they're compared with the ones queued last.
+    const showsTasks = this.deps.showsTasks
+      ? await this.deps.showsTasks(work.connectionId).catch((error: unknown) => {
+          log.error(`modelo: no sé si la conexión ${work.connectionId} muestra tareas`, error);
+          return false;
+        })
+      : false;
+
     return this.deps.db.transaction().execute(async (trx) => {
       const result = await write(trx, work);
-      await reflectWork(trx, { id: work.id, connectionId: work.connectionId, externalId: work.externalId });
+      const reflected = { id: work.id, connectionId: work.connectionId, externalId: work.externalId };
+      await reflectWork(trx, reflected);
+      if (showsTasks) await reflectWorkTasks(trx, reflected);
       return result;
     });
   }
@@ -377,6 +426,15 @@ export class ModelWrites {
     await recordEvent(trx, this.ctx, { entity: { type: 'change', id: changeId }, kind: 'change.updated', payload: { draft: pr.draft, head } });
   }
 
+  private async createTask(trx: Querier, work: WorkRef, position: number, title: string): Promise<void> {
+    const { id } = await trx
+      .insertInto('tasks')
+      .values({ work_id: work.id, position, title, state: 'pending', change_id: null })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await recordEvent(trx, this.ctx, { entity: { type: 'task', id }, kind: 'task.created', payload: { work: work.id, position, state: 'pending' } });
+  }
+
   private async task(trx: Querier, work: WorkRef, index: number) {
     const task = await trx
       .selectFrom('tasks')
@@ -416,10 +474,28 @@ export function modelWrites(source = 'tick'): ModelWrites {
       const { runModelImport } = await import('./run.js');
       await runModelImport(db, { repo });
     },
+    showsTasks,
   });
 }
 
 // For tests: as if no work had been imported by this process.
 export function forgetImports(): void {
   imported.clear();
+}
+
+// Whether a connection's tracker shows tasks, once per connection and process.
+const shown = new Map<string, Promise<boolean>>();
+
+function showsTasks(connectionId: string): Promise<boolean> {
+  let known = shown.get(connectionId);
+  if (!known) {
+    known = import('@platform/integrations/registry/registry.js')
+      .then(({ connectionRegistry }) => connectionRegistry().resolve(connectionId, 'issues'))
+      .then((issues) => issues.capabilities.tasks !== 'none');
+    // A connection that can't be built now is asked again next time.
+    known.catch(() => shown.delete(connectionId));
+    shown.set(connectionId, known);
+  }
+
+  return known;
 }

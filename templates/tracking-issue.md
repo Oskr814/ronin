@@ -15,12 +15,11 @@ Don't hand-edit an existing issue's body against this shape — change the templ
 
 ## Slices
 
-- [ ] Slice 1: {{slice_1_title}} — PR: _pending_
-- [ ] Slice 2: {{slice_2_title}} — PR: _pending_
-
-<!-- One line per slice in the plan. The supervisor checks a slice off once
-     its PR is merged, and replaces "_pending_" with "#<number>" once the
-     PR is open — see src/checklist.ts. -->
+<!-- ronin writes the checklist here from the work's tasks, once the plan
+     leaves them: one line per slice, checked off once its PR is merged,
+     with "#<number>" once the PR is open. It's a reflection of ronin's
+     model (src/platform/integrations/github/checklist.ts): an edit by hand
+     is replaced on the next one. -->
 
 ## Blocker
 

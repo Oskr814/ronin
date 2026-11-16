@@ -102,7 +102,7 @@ const isReview = (s: { name: string }) => /review|revisi/i.test(s.name);
 export class LinearIssues implements IssuesIntegration {
   readonly connectionId: string;
   readonly actor: Actor;
-  readonly capabilities: Readonly<IssuesCapabilities> = { subtasks: false, customStates: true, transitions: false, webhooks: false, proposals: false };
+  readonly capabilities: Readonly<IssuesCapabilities> = { tasks: 'none', customStates: true, transitions: false, webhooks: false, proposals: false };
   private readonly client: LinearClient;
   private readonly teamId: string;
   private readonly blockedLabel: string;

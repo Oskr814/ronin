@@ -49,7 +49,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
       await db.insertInto('workspaces').values({ slug: 'tienda', name: 'Tienda', issues_scope: '{}' }).returning('id').executeTakeFirstOrThrow()
     ).id;
     project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
-    tracker = new FakeIssues({ connectionId: conn, capabilities: { subtasks: false, customStates: false } });
+    tracker = new FakeIssues({ connectionId: conn, capabilities: { tasks: 'checklist', customStates: false } });
   });
 
   // A work in the model, its issue in the tracker, and the reflection that went out last.

@@ -18,6 +18,7 @@ describe('blockCategory', () => {
     expect(blockCategory('CI nunca reportó resultados tras el límite de reintentos')).toBe('CI que nunca termina');
     expect(blockCategory('Base del PR del fondo del stack es "x", no "y" — el retarget automático nunca corrió')).toBe('Stack sin retarget');
     expect(blockCategory('El checklist de slices está vacío — el seed/plan inicial nunca llegó a escribirse')).toBe('Plan vacío o slices huérfanas');
+    expect(blockCategory('El trabajo no tiene slices: el plan nunca llegó a dejarlas')).toBe('Plan vacío o slices huérfanas');
     expect(blockCategory('Excepción no manejada procesando el issue: boom')).toBe('Errores repetidos');
     expect(blockCategory('algo nuevo')).toBe('Otro');
   });

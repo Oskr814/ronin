@@ -333,6 +333,22 @@ describe('the bitácora (#442)', () => {
   });
 });
 
+describe('tasks.set (#501, B3)', () => {
+  const scope: RunScope = { threads: [], triggers: [], allowed: ['tasks.set'] };
+  const checkout = rootCheckout('/tmp', '/tmp');
+
+  it("hands the plan's slices to the run, which leaves them in the model", async () => {
+    const tasks = vi.fn(async () => {});
+
+    expect(await executeAction(scope, checkout, { name: 'tasks.set', input: { slices: ['La tabla', 'La pantalla'] } }, { tasks })).toEqual({});
+    expect(tasks).toHaveBeenCalledWith(['La tabla', 'La pantalla']);
+  });
+
+  it("refuses it in a run that doesn't plan", async () => {
+    await expect(executeAction(scope, checkout, { name: 'tasks.set', input: { slices: ['La tabla'] } })).rejects.toThrow(ActionRefused);
+  });
+});
+
 describe('issue.create (#458)', () => {
   const checkout = rootCheckout('/tmp', '/tmp');
   const scope = (over: Partial<RunScope> = {}): RunScope => ({

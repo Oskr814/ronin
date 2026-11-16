@@ -142,6 +142,21 @@ describe('validateAction — app.exec', () => {
   });
 });
 
+describe('tasks.set (#501, B3)', () => {
+  const plan: RunScope = { threads: [], triggers: [], allowed: ['tasks.set', 'result.report'] };
+
+  it('takes one title per slice, in one line and without mentions, from one to thirty', async () => {
+    expect(await validateAction(plan, 'tasks.set', { slices: [' La tabla ', 'La pantalla'] })).toEqual({
+      name: 'tasks.set',
+      input: { slices: ['La tabla', 'La pantalla'] },
+    });
+    expect(await refusal(validateAction(plan, 'tasks.set', { slices: [] }))).not.toBe('aceptada');
+    expect(await refusal(validateAction(plan, 'tasks.set', { slices: ['La tabla\nY la pantalla'] }))).toContain('una línea');
+    expect(await refusal(validateAction(plan, 'tasks.set', { slices: ['Que lo vea @alguien'] }))).toContain('@');
+    expect(await refusal(validateAction(plan, 'tasks.set', { slices: Array.from({ length: 31 }, (_, i) => `Slice ${i}`) }))).not.toBe('aceptada');
+  });
+});
+
 describe('hasMention', () => {
   it('finds a handle', () => {
     expect(hasMention('@persona revisalo')).toBe(true);

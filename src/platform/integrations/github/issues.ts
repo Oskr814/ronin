@@ -1,7 +1,8 @@
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, TaskView, WorkReflection } from '../contract/issues.js';
+import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
 import {
   commentOnce,
@@ -29,7 +30,9 @@ import {
 // GithubCode. GitHub has no states of its own beyond open and closed: ronin's
 // state is reflected with labels and with closing or reopening the issue,
 // through a mapping per connection (DEFAULT_STATE_MAPPING reproduces today's
-// labels), and a block with labels of its own (today's ronin:blocked).
+// labels), and a block with labels of its own (today's ronin:blocked). A
+// work's tasks show as the slice checklist of its description
+// (checklist.ts): no sub-issues.
 
 // What one WorkState looks like on GitHub: the labels the issue has, open or
 // closed, and why it was closed. Every label some state maps to is the
@@ -105,7 +108,7 @@ export class GithubIssues implements IssuesIntegration {
     this.connectionId = opts.connectionId;
     this.client = opts.client;
     this.actor = actorOf(opts.profile, opts.identity);
-    this.capabilities = { subtasks: false, customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false };
+    this.capabilities = { tasks: 'checklist', customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false };
     this.repos = opts.repos.map(repoOf);
     this.states = opts.states ?? DEFAULT_STATE_MAPPING;
     this.blockedLabels = opts.blockedLabels ?? DEFAULT_BLOCKED_LABELS;
@@ -177,6 +180,22 @@ export class GithubIssues implements IssuesIntegration {
     if (close) await this.client.rest('PATCH', path, { state: 'closed', state_reason: reason });
   }
 
+  // The slice checklist of its description, from the tasks: the lines it
+  // had are replaced, the rest of the description stays. Already like
+  // that: nothing.
+  async reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+    const { repo, number } = this.parseRef(ref);
+    const issue = await this.readIssue(repo, number);
+    const body = issue.body ?? '';
+    const lines = [...tasks]
+      .sort((a, b) => a.position - b.position)
+      .map((t) => ({ position: t.position, title: t.title, checked: t.state === 'merged', pr: t.change && changeLink(repo, t.change) }));
+    const next = withChecklist(body, lines);
+    if (next === body) return;
+
+    await this.client.rest('PATCH', `/repos/${repo.fullName}/issues/${number}`, { body: next });
+  }
+
   async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
     const { repo, number } = this.parseRef(ref);
     await this.readIssue(repo, number);
@@ -239,6 +258,13 @@ export class GithubIssues implements IssuesIntegration {
 
     return { repo, number: key.number };
   }
+}
+
+// A change of the same repo as `#N`, which GitHub links; of another, its key.
+function changeLink(repo: Repo, key: string): string {
+  const parsed = parseKey(key);
+
+  return parsed && parsed.repo.fullName.toLowerCase() === repo.fullName.toLowerCase() ? `#${parsed.number}` : key;
 }
 
 function labelsOf(issue: RestIssue): string[] {

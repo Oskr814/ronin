@@ -18,7 +18,7 @@ export interface OperationPayloads {
   'issues.comment': { ref: ExternalRef; body: string };
   'issues.reflectState': { ref: ExternalRef; reflection: WorkReflection };
   'issues.assign': { ref: ExternalRef; who: IdentityRef | null };
-  // Iff capabilities.subtasks.
+  // Unless capabilities.tasks is 'none'.
   'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
   'code.openChange': OpenChange;
   'code.updateChange': { ref: ExternalRef; patch: ChangePatch };
@@ -66,7 +66,7 @@ export const OPERATIONS: OperationTable = {
   'issues.reflectTasks': {
     role: 'issues',
     run: (issues, p) => {
-      if (!issues.reflectTasks) throw unsupported('issues.reflectTasks', 'subtasks');
+      if (!issues.reflectTasks) throw unsupported('issues.reflectTasks', 'tasks');
 
       return issues.reflectTasks(p.ref, p.tasks);
     },

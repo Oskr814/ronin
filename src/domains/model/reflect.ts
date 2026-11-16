@@ -1,6 +1,6 @@
 import { enqueueWrite } from '@domains/outbox/outbox.js';
 import type { Querier } from '@domains/work/events.js';
-import type { WorkReflection } from '@platform/integrations/contract/issues.js';
+import type { TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
 import { REFLECTED_BLOCK_REASONS } from './keys.js';
 
 // What the tracker shows of a work comes from the model (#501, §8 step 3;
@@ -55,4 +55,49 @@ export async function reflectWork(trx: Querier, work: ReflectedWork): Promise<bo
   });
 
   return created;
+}
+
+// Queues the tasks the tracker shows (B3: the model has them, and GitHub
+// Issues shows them as its checklist), unless they're the ones queued last.
+// Only for a work whose tracker shows tasks: the outbox fails the operation
+// on one that doesn't. Returns whether it queued them.
+export async function reflectWorkTasks(trx: Querier, work: ReflectedWork): Promise<boolean> {
+  const rows = await trx
+    .selectFrom('tasks')
+    .leftJoin('external_refs as ref', (join) =>
+      join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+    )
+    .select(['tasks.position', 'tasks.title', 'tasks.state', 'ref.external_id'])
+    .where('tasks.work_id', '=', work.id)
+    .orderBy('tasks.position')
+    .execute();
+  const tasks: TaskView[] = rows.map((r) => ({ position: r.position, title: r.title, state: r.state, change: r.external_id ?? null }));
+
+  const last = await trx
+    .selectFrom('outbox')
+    .select(['id', 'payload'])
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('operation', '=', 'issues.reflectTasks')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  const lastTasks = (last?.payload as { tasks?: TaskView[] } | undefined)?.tasks ?? [];
+  // Field by field: the payload comes back from jsonb with its keys in another order.
+  const same = (a: TaskView[], b: TaskView[]) => JSON.stringify(a.map(fieldsOf)) === JSON.stringify(b.map(fieldsOf));
+  if (same(lastTasks, tasks)) return false;
+
+  const { created } = await enqueueWrite(trx, {
+    connectionId: work.connectionId,
+    operation: 'issues.reflectTasks',
+    payload: { ref: { connectionId: work.connectionId, kind: 'work', id: work.externalId }, tasks },
+    key: `tasks:${work.id}:after-${last?.id ?? 0}`,
+    onBehalfOf: null,
+    concerns: { type: 'work', id: work.id },
+  });
+
+  return created;
+}
+
+function fieldsOf(t: TaskView): unknown[] {
+  return [t.position, t.title, t.state, t.change ?? null];
 }

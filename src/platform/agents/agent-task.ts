@@ -35,6 +35,7 @@ import {
   type RunApp,
   type RunCheckout,
   type RunKnowledge,
+  type RunTasks,
   type RunServices,
   type RunTools,
 } from '../actions/executors.js';
@@ -117,6 +118,8 @@ export interface PreparedTask {
   app?: RunApp;
   // The bitácora the knowledge.* actions read and write (#442).
   knowledge?: RunKnowledge;
+  // Where the plan's slices go (tasks.set).
+  tasks?: RunTasks;
   // A run that only reads and leaves its result in files (#257): sealed,
   // as the agent's user, with the read token, writing only in outputDir —
   // which it gets for the run, with whatever ronin put there for it to
@@ -240,7 +243,7 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
 }
 
 async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: AgentUser | null, dir: string | null): Promise<string> {
-  const { branch, prompt: asked, checkout, agents, mcpConfigFile, actions, services: makeServices, app, knowledge, sealed, ...prepared } = preparedTask;
+  const { branch, prompt: asked, checkout, agents, mcpConfigFile, actions, services: makeServices, app, knowledge, tasks, sealed, ...prepared } = preparedTask;
   // What was asked of ronin on this issue or PR from the tablero, and what
   // it answered (#446): the part of the conversation that isn't on GitHub.
   const prompt = asked + (await tableroContext(task, actions?.triggers ?? []));
@@ -319,7 +322,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       server = await startRunActions(
         actions,
         runCheckout,
-        { ...(services ? { services } : {}), ...(app ? { app } : {}), ...(knowledge ? { knowledge } : {}) },
+        { ...(services ? { services } : {}), ...(app ? { app } : {}), ...(knowledge ? { knowledge } : {}), ...(tasks ? { tasks } : {}) },
         `${task.type} #${tag}`,
         trailer,
       );

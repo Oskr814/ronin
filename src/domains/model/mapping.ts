@@ -2,7 +2,7 @@ import { LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_PORTAL, LABE
 import type { ChangeState, TaskState, WorkOrigin, WorkState } from '@platform/db/schema.js';
 import { linearIdInPr, linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
-import { parseSlices } from '@domains/slices/checklist.js';
+import { parseSlices } from '@platform/integrations/github/checklist.js';
 import { issueFromSliceBranch, issueFromSpecBranch, sliceIndexFromBranch } from '@domains/slices/stack.js';
 import { LABEL_IDEA, LABEL_PROPOSAL } from '@domains/explorations/pr.js';
 
