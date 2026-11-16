@@ -32,7 +32,7 @@ export interface RepoLinear {
 
 async function fetchLinear(entry: RepoEntry, key: string, gh: RepoGithub | undefined): Promise<RepoLinear> {
   // Every open issue: the sidebar finds any of them, and filters them by cycle or project (#100).
-  const numbers = [...new Set([...(gh?.issues ?? []), ...(gh?.openIssues ?? [])].map((i) => i.number))];
+  const numbers = [...new Set([...(gh?.issues ?? []), ...(gh?.openIssues ?? [])].flatMap((i) => (i.number !== undefined ? [i.number] : [])))];
   const [issues, cycle, planning] = await Promise.all([linearIssuesFor(entry, key, numbers), currentCycle(entry, key), teamPlanning(entry, key)]);
   const anyUrl = [...issues.values()][0]?.url ?? cycle?.issues[0]?.url;
   const workspace = anyUrl ? /^https:\/\/linear\.app\/([^/]+)\//.exec(anyUrl)?.[1] : undefined;

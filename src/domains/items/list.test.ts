@@ -45,7 +45,8 @@ const ISSUE_879 = {
   title: 'Validar stock y reservar',
   url: 'https://github.com/acme/product/issues/879',
   status: 'in-progress' as const,
-  direct: false,
+  id: 'acme/product#879',
+  key: 'acme/product#879',
   slices: [
     { index: 0, title: 'Reserva en el modelo', checked: true, prNumber: 881 },
     { index: 1, title: 'Validar al confirmar', checked: false, prNumber: 894 },
@@ -150,6 +151,27 @@ describe('buildItems — issues only (#100)', () => {
 });
 
 describe('buildItems', () => {
+  it("lists a work of another tracker by its workspace and key, with its slices' PRs and no issue number (#501, B5)", () => {
+    const work = {
+      id: 'tienda/ENG-12',
+      key: 'ENG-12',
+      title: 'El total del carrito',
+      url: 'https://linear.app/northwind/issue/ENG-12',
+      status: 'in-progress' as const,
+      slices: [
+        { index: 0, title: 'El modelo', checked: true, prNumber: 30 },
+        { index: 1, title: 'La pantalla', checked: false, prNumber: 31 },
+      ],
+    };
+
+    const items = buildItems([REPO], [], [github({ issues: [work], prs: [pr({ number: 31, headRefName: 'ronin/eng-12/slice-2' })] })]);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: 'tienda/ENG-12', key: 'ENG-12', kind: 'issue', url: work.url, status: 'waiting', listed: true, pr: { number: 31 } });
+    expect(items[0].number).toBeUndefined();
+    expect(items[0].slices?.map((s) => s.status)).toEqual(['merged', 'open']);
+  });
+
   it("counts a run on a slice's PR alone as the issue's, not as an item of its own", () => {
     const items = buildItems(
       [REPO],
@@ -170,7 +192,15 @@ describe('buildItems', () => {
         run({ runId: 'a', issueNumber: 870, state: 'running', startedAt: '2026-10-16T12:00:00Z' }),
         run({ runId: 'b', issueNumber: 879, startedAt: '2026-10-16T09:00:00Z', state: 'ok' }),
       ],
-      [github({ issues: [ISSUE_879, { ...ISSUE_879, number: 870, status: 'blocked' }, { ...ISSUE_879, number: 875 }] })],
+      [
+        github({
+          issues: [
+            ISSUE_879,
+            { ...ISSUE_879, number: 870, id: 'acme/product#870', key: 'acme/product#870', status: 'blocked' },
+            { ...ISSUE_879, number: 875, id: 'acme/product#875', key: 'acme/product#875' },
+          ],
+        }),
+      ],
     );
     expect(items.map((item) => item.number)).toEqual([879, 875, 870]);
   });
@@ -278,9 +308,9 @@ describe('buildItems', () => {
       [
         github({
           issues: [
-            { ...ISSUE_879, number: 1, slices: [] },
-            { ...ISSUE_879, number: 2, status: 'blocked', slices: [] },
-            { ...ISSUE_879, number: 3, slices: [] },
+            { ...ISSUE_879, number: 1, id: 'acme/product#1', key: 'acme/product#1', slices: [] },
+            { ...ISSUE_879, number: 2, id: 'acme/product#2', key: 'acme/product#2', status: 'blocked', slices: [] },
+            { ...ISSUE_879, number: 3, id: 'acme/product#3', key: 'acme/product#3', slices: [] },
           ],
         }),
       ],

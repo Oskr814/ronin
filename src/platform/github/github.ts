@@ -546,11 +546,6 @@ async function issuesByLabel(label: string, state: 'open' | 'closed'): Promise<A
   return issues.slice(0, ISSUES_WITH_LABEL_LIMIT);
 }
 
-// Every open issue ronin manages, with its body (the slice checklist).
-export async function listOpenManagedIssues(): Promise<Array<TrackingIssue & { body: string }>> {
-  return issuesByLabel(LABEL_MANAGED, 'open');
-}
-
 export interface OpenPr {
   number: number;
   title: string;
