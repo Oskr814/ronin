@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from './db.js';
-import { TEST_DATABASE_URL, testDb } from './testing.js';
+import { changingSchema, TEST_DATABASE_URL, testDb } from './testing.js';
 
 // migrations/0022_own_model.ts: what the database itself refuses, so the
 // import and the core can't leave the model inconsistent.
@@ -258,8 +258,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
   it('migrates down and up again', async () => {
     const migration = await import('./migrations/0022_own_model.js');
 
-    await migration.down(db as never);
-    await migration.up(db as never);
+    await changingSchema(() => migration.down(db as never));
+    await changingSchema(() => migration.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
   });
