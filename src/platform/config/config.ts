@@ -416,7 +416,7 @@ export const LABEL_STATES = {
 // (original design, since generalized from bug-only intake to any assigned issue).
 export const LABEL_DIRECT_ISSUE = 'ronin:issue-fix';
 
-// Opt-in: without it, processIssue only starts a slice's PR once the issue
+// Opt-in: without it, the planner only starts a slice's PR once the issue
 // has no open PR at all (sequential). Applied by hand by a human on the
 // tracking issue — the runner never adds it itself.
 export const LABEL_STACK_PRS = 'ronin:stack-prs';

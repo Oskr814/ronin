@@ -7,7 +7,7 @@ import type { ReviewDecision } from '@platform/integrations/contract/code.js';
 // snapshot (snapshot.ts) and carrying out what it decides are elsewhere.
 //
 // It decides what the tick's issue path decides today (tick.ts's
-// processIssue and processSlicePr), case by case, in the same order:
+// the tick's old issue path, gone since plan B's B2a), case by case, in the same order:
 // - With no change open: start the next task, plan again, block, or finish.
 // - Each open change, from the bottom of the stack up: wait (and why), run
 //   the internal review, fix-review or fix-e2e, or block, which stops there.
@@ -230,4 +230,12 @@ function agent(work: WorkSnapshot, action: Action): Action {
   if (work.quota) return action;
 
   return { kind: 'wait', reason: 'quota', ...('change' in action ? { change: action.change } : {}) };
+}
+
+// An action in a few words, for the log: what it is, why and on which change.
+export function describeAction(action: Action): string {
+  const why = 'reason' in action ? `:${action.reason}` : '';
+  const where = 'change' in action && action.change ? ` ${action.change}` : 'position' in action ? ` tarea ${action.position}` : '';
+
+  return `${action.kind}${why}${where}`;
 }

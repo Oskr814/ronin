@@ -9,7 +9,7 @@ import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
 import { InvalidMoveError } from '@domains/work/states.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
-import { reflectOn, writeOn } from './flag.js';
+import { reflectOn } from './flag.js';
 import { BLOCK_LABELED, refKey } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork } from './reflect.js';
@@ -399,7 +399,7 @@ const NONE = new Proxy({} as DoubleWrite, { get: (_, name) => (name === 'reflect
 // flag is off or there's no database.
 export function doubleWrite(source = 'tick'): DoubleWrite {
   const entry = repoOrNull();
-  if (!entry || !writeOn(entry)) return NONE;
+  if (!entry) return NONE;
 
   const db = getDb();
   if (!db) return NONE;

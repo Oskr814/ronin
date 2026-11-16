@@ -213,7 +213,7 @@ export function renderMovedReply(context: CommandContext, itemUrl?: string): str
   ].join('\n');
 }
 
-// Appended by the supervisor (tick.ts's processSlicePr) to every PR ronin
+// Appended by the supervisor (tick.ts's planIssue) to every PR ronin
 // opens. Idempotent via the marker, so it's safe to call every tick.
 // `itemUrl`: the PR on ronin's dashboard (#446), where what's asked from
 // there and ronin's answers are, instead of comments here. `commands`:

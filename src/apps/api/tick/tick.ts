@@ -115,13 +115,12 @@ import { sweepAutoMerge } from '@domains/commands/index.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
 import { doubleWrite } from '@domains/model/double-write.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
-import { inShadow, observe, observeOn, observeQuotaCut, plannerDeps, shadowDecide, skipShadow } from './planner-shadow.js';
-import { decideOn, reflectOn } from '@domains/model/flag.js';
+import { plannerDeps } from './planner-deps.js';
+import { reflectOn } from '@domains/model/flag.js';
 import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, issuesConnectionOf, workingIssues } from '@domains/model/ingest.js';
-import type { BlockReason } from '@domains/planner/decide.js';
+import { describeAction, type BlockReason } from '@domains/planner/decide.js';
 import { execute, type Effects } from '@domains/planner/execute.js';
 import { planWork } from '@domains/planner/planner.js';
-import { describe as describeAction } from '@domains/planner/shadow.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { log } from '@platform/logger.js';
@@ -318,7 +317,7 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
       // never a reason to block on a human. Leave state as-is and retry on
       // a later tick. See AgentQuotaError.
       // Cut halfway, the spec is already merged and its issue has no slices:
-      // processIssue plans it again once the quota is back (#508).
+      // the planner plans it again once the quota is back (#508).
       if (isQuotaWait(error)) {
         logQuotaWait(`spec PR #${pr.number}`, error);
         continue;
@@ -336,7 +335,7 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
 // The plan of a spec: rewrites its issue's body with the slice checklist.
 // Its worktree never has a PR (see stack.ts's planBranch), so unlike every
 // other task type it never goes through the merge-time cleanup in
-// processSlicePr — cleaned up here, right after, whatever the outcome.
+// planIssue — cleaned up here, right after, whatever the outcome.
 // Held while the plan runs: its worktree has no PR, and the tick's
 // sweepOrphanedWorktrees would otherwise take it from under it when an
 // event handler is the one running this.
@@ -443,108 +442,11 @@ async function startIssue(issue: { number: number; title: string }): Promise<Tra
   }
 }
 
-async function blockOnAttemptLimit(
-  issue: TrackingIssue,
-  pr: PullRequestStatus,
-  limit: number,
-  reason: string,
-  countFn: (prNumber: number) => Promise<number> = (prNumber) => countAttempt(issue.number, prNumber),
-): Promise<boolean> {
-  const attempts = await countFn(pr.number);
-  if (attempts <= limit) return false;
-
-  await notifyBlocker({
-    issueUrl: issue.url,
-    prUrl: prUrl(pr.number),
-    reason,
-    excerpt: `PR #${pr.number}, ${attempts} intentos (límite ${limit})`,
-  });
-  await setState(issue.number, 'blocked');
-  return true;
-}
-
-// Failing CI blocks on one of two things (docs/BLOCKING.md): the same
-// failure coming back E2E_RETRY_LIMIT+1 times — fix-e2e isn't changing it —
-// or E2E_ATTEMPT_HARD_LIMIT attempts in all, when every attempt fails a
-// different way (progress, but not converging). Telling those apart takes
-// the failure's signature; when the checks can't be read it falls back to
-// counting attempts against E2E_RETRY_LIMIT, as before signatures existed.
-//
-// CI that failed only because the repo ran out of Actions minutes (#474)
-// isn't a failure of the code: nothing is counted and fix-e2e doesn't run
-// (followCiQuota runs those jobs again). `counted`: the signature this
-// attempt was counted under, to take it back if fix-e2e doesn't get to run.
-type FailingChecks = { blocked: true } | { blocked: false; outOfMinutes: true } | { blocked: false; outOfMinutes?: false; counted?: string };
-
-async function blockOnFailingChecks(issue: TrackingIssue, pr: PullRequestStatus): Promise<FailingChecks> {
-  let signature: FailureSignature | undefined;
-  try {
-    const failed = await getFailedChecks(pr.number);
-    if (failed.length > 0 && failed.every((c) => c.outOfMinutes)) return { blocked: false, outOfMinutes: true };
-    signature = failureSignature(failed);
-  } catch (error) {
-    log.info(`PR #${pr.number}: no se pudo leer la falla de los checks, se cuentan solo los intentos: ${(error as Error).message}`);
-  }
-  if (!signature) {
-    const blocked = await blockOnAttemptLimit(issue, pr, config.e2eRetryLimit, 'E2E fallando persistentemente tras el límite de reintentos');
-    if (blocked) observeOn(pr.number, (change) => ({ kind: 'block', reason: 'checks_failing', change }));
-    return blocked ? { blocked: true } : { blocked: false };
-  }
-
-  const attempts = await countAttempt(issue.number, pr.number);
-  const seen = await recordFailureSignature(pr.number, signature.hash);
-  log.info(`PR #${pr.number}: falla ${signature.hash} vista ${seen} ${seen === 1 ? 'vez' : 'veces'}, intento ${attempts} — ${signature.sample}`);
-  let reason: string | undefined;
-  let excerpt = '';
-  if (seen > config.e2eRetryLimit) {
-    reason = 'La misma falla de CI se repite: fix-e2e no la está cambiando';
-    excerpt = `PR #${pr.number}, la misma falla ${seen} veces (límite ${config.e2eRetryLimit}): ${signature.sample}`;
-    observeOn(pr.number, (change) => ({ kind: 'block', reason: 'same_failure', change }));
-  } else if (attempts > config.e2eAttemptHardLimit) {
-    reason = 'E2E sin converger: cada intento falla distinto, pero se agotó el tope de intentos';
-    excerpt = `PR #${pr.number}, ${attempts} intentos (tope ${config.e2eAttemptHardLimit}). Última falla: ${signature.sample}`;
-    observeOn(pr.number, (change) => ({ kind: 'block', reason: 'not_converging', change }));
-  }
-  if (!reason) return { blocked: false, counted: signature.hash };
-
-  await notifyBlocker({ issueUrl: issue.url, prUrl: prUrl(pr.number), reason, excerpt });
-  await setState(issue.number, 'blocked');
-  return { blocked: true };
-}
-
 // Bare branch name a bottom-of-stack PR's base should point at, e.g.
 // "origin/main" -> "main" — this codebase always uses "origin" as the
 // remote name elsewhere too (see worktree.ts).
 function rootBranchName(): string {
   return (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
-}
-
-// ronin no longer rebases the bottom PR onto main: a human merges it, and
-// GitHub's "Update branch" covers keeping it current when that matters.
-// What's left is making sure its base is the root branch. syncMergedSlices
-// retargets any dependent PR onto the merged PR's base (a manual PATCH —
-// GitHub does not do this automatically, see retargetDependents). If this
-// PR's base still isn't the root branch, that retarget never ran or failed:
-// CI only runs against main, and a human merging it would land it on a
-// now-dead branch. Retry silently, then escalate like any other "needs a
-// human eventually" case. 'blocked' means the issue was just set to
-// ronin:blocked by blockOnAttemptLimit.
-async function bottomBaseIsRoot(issue: TrackingIssue, pr: StackedPr): Promise<'ok' | 'waiting' | 'blocked'> {
-  if (pr.baseRefName === rootBranchName()) return 'ok';
-  const blocked = await blockOnAttemptLimit(
-    issue,
-    pr,
-    config.retargetRetryLimit,
-    `Base del PR del fondo del stack es "${pr.baseRefName}", no "${rootBranchName()}" — el retarget automático nunca corrió`,
-  );
-  return blocked ? 'blocked' : 'waiting';
-}
-
-// Returns whether the issue is still in-progress: false means this PR just
-// triggered blockOnAttemptLimit (issue set to ronin:blocked) and the caller
-// must stop processing the rest of the stack and skip starting new work.
-function logSliceOutcome(issue: TrackingIssue, pr: StackedPr, isBottom: boolean, outcome: string): void {
-  log.info(`issue #${issue.number} slice ${pr.sliceIndex + 1} PR #${pr.number}${isBottom ? ' (bottom)' : ''}: ${outcome}`);
 }
 
 // The PR's body with "Part of ENG-n" (or "Fixes ENG-n" on the issue's last
@@ -627,14 +529,6 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
     mentions = [];
     commandMentions = [];
   }
-  // Mentions on GitHub are only the tick's: the planner doesn't see them.
-  // Without them (§8 step 4) it sees what was asked from the tablero, and
-  // answering it is one more step to compare.
-  if (mentions.length > 0 || commandMentions.length > 0) {
-    if (commentOrders()) skipShadow(`menciones en el PR #${pr.number}`);
-    else observeOn(pr.number, (change) => ({ kind: 'answer', change }));
-  }
-
   try {
     if (mentions.length > 0) {
       await setReviewStatus(pr.number, 'pending', 'ronin está revisando el PR…');
@@ -647,7 +541,7 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
       // can be stale now — re-read before falling through to the merge
       // decision below. Without this, an already-approved, checks-passing
       // PR that merely got mentioned would sit unmerged until whatever
-      // processIssue does next (e.g. starting a brand new slice) finishes,
+      // the planner does next (e.g. starting a brand new slice) finishes,
       // since the cron lock is single-flight — not just the usual ~5min
       // tick cadence. See docs/superpowers/specs/2026-07-28-mention-review-design.md.
       pr = { ...pr, ...(await getPullRequestStatus(pr.number)) };
@@ -697,208 +591,7 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
   return pr;
 }
 
-export async function processSlicePr(issue: TrackingIssue, pr: StackedPr, isBottom: boolean, waitingTurnPrs?: number[]): Promise<boolean> {
-  await recordSlice(issue, pr);
-
-  if (pr.isDraft) {
-    observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'draft', change }));
-    logSliceOutcome(issue, pr, isBottom, 'draft, esperando');
-    return true;
-  }
-
-  pr = await answerMentions(issue, pr);
-
-  if (isBottom) {
-    const status = await bottomBaseIsRoot(issue, pr);
-    if (status === 'blocked') {
-      observeOn(pr.number, (change) => ({ kind: 'block', reason: 'base_not_root', change }));
-      return false;
-    }
-    if (status === 'waiting') {
-      observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'base', change }));
-      logSliceOutcome(issue, pr, isBottom, `base "${pr.baseRefName}" en vez de "${rootBranchName()}", esperando el retarget`);
-      return true;
-    }
-
-    // ronin's internal review (#194), once CI is green on the head: before a
-    // person's approval counts, and before auto-merge, which waits for it.
-    // A failed run is logged and not retried on the same commit; the next
-    // tick goes on from here. Without quota it isn't a failure: the commit
-    // stays due and it runs once the quota is back (#508).
-    if (pr.checksPassing && !pr.checksPending && pr.reviewDecision !== 'CHANGES_REQUESTED' && (await internalReviewDue(pr))) {
-      logSliceOutcome(issue, pr, isBottom, 'checks OK, revisando su propio código');
-      observeOn(pr.number, (change) => ({ kind: 'internal_review', change }));
-      try {
-        await runInternalReview(issue.number, pr);
-      } catch (error) {
-        if (isQuotaWait(error)) {
-          observeQuotaCut();
-          await doubleWrite().quotaWait(issue.number, error, pr.number);
-          logQuotaWait(`review interna PR #${pr.number}`, error);
-        } else log.error(`review interna PR #${pr.number}: falló`, error);
-        return true;
-      }
-      // Its status wakes no webhook, and this event's auto-merge step ran
-      // before it: an approved, green PR that only waited for it merges
-      // now, not on the next tick.
-      await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
-      return true;
-    }
-
-    // ronin never merges a slice PR: the human who approved it merges it
-    // whenever it suits them, and syncMergedSlices picks that up on the next
-    // tick. A merge that landed minutes after the approval, on ronin's own
-    // schedule, was confusing.
-    if (pr.checksPassing && pr.reviewDecision === 'APPROVED') {
-      observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'approved', change }));
-      logSliceOutcome(issue, pr, isBottom, 'aprobado y en verde, esperando el merge de un humano');
-      return true;
-    }
-  }
-
-  if (pr.reviewDecision === 'CHANGES_REQUESTED') {
-    if (!(await changesRequestedOnHead(pr.number))) {
-      observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'old_review', change }));
-      logSliceOutcome(issue, pr, isBottom, 'changes requested sobre un commit anterior, esperando re-review');
-      return true;
-    }
-
-    // Without quota, no attempt is counted: it waits (#508).
-    const waiting = await quotaWait();
-    if (waiting) {
-      await doubleWrite().quotaWait(issue.number, waiting, pr.number);
-      observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'quota', change }));
-      logSliceOutcome(issue, pr, isBottom, 'changes requested, esperando cuota de Claude');
-      return true;
-    }
-
-    const blocked = await blockOnAttemptLimit(issue, pr, config.sliceAttemptLimit, 'Feedback de review sin converger tras el límite de intentos');
-    if (blocked) {
-      observeOn(pr.number, (change) => ({ kind: 'block', reason: 'review_not_converging', change }));
-      return false;
-    }
-    observeOn(pr.number, (change) => ({ kind: 'fix_review', change }));
-    logSliceOutcome(issue, pr, isBottom, 'changes requested, disparando fix-review');
-    const openThreads = await listExternalOpenReviewThreads(pr.number, config.githubLogin);
-    try {
-      await runAgentTask(reviewTask({ type: 'fix-review', issueNumber: issue.number, prNumber: pr.number, openThreads }));
-    } catch (error) {
-      // Cut by the quota, the attempt counted above doesn't count (#508).
-      if (isQuotaWait(error)) {
-        await uncountAttempt(issue.number, pr.number).catch((e) =>
-          log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
-        );
-        await doubleWrite().quotaWait(issue.number, error, pr.number);
-      }
-      throw error;
-    }
-    return true;
-  }
-
-  // contoso's CI pipeline only runs against PRs targeting `main`; a
-  // non-bottom stacked PR's base is always another slice's branch, so it
-  // never gets a statusCheckRollup at all. Evaluating checksPending for it
-  // would escalate forever on a state that's actually just "waiting its
-  // turn" — see docs/superpowers/specs/2026-07-28-bottom-only-checks-design.md.
-  if (!isBottom) {
-    observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'turn', change }));
-    // Collapsed into one summary line per issue (see processIssue) instead of
-    // logging here directly — a stack of a dozen+ slices otherwise repeats
-    // this exact line every tick, drowning out anything actionable in the log.
-    if (waitingTurnPrs) waitingTurnPrs.push(pr.number);
-    else logSliceOutcome(issue, pr, isBottom, 'esperando su turno (no es el fondo)');
-    return true;
-  }
-
-  // CI still running (queued/in-progress) reads the same as checksPassing
-  // === false — wait for it instead of treating it as an actual failure, so
-  // in-flight checks don't trigger a spurious fix-e2e. See final review Fix
-  // 6. Uses its own counter/limit (checksPendingRetryLimit), not e2eRetryLimit
-  // — per docs/BLOCKING.md, a running CI must never block on its own; this
-  // is only a safety net against a workflow that structurally never triggers
-  // for this slice, so it needs a much longer budget than "the agent's own
-  // fix keeps failing" does. Discovered live: PR #239's Integration Tests
-  // alone ran longer than e2eRetryLimit's default 2-minute budget (2 ticks
-  // at the 1-tick-per-minute cron cadence), blocking the issue on nothing
-  // more than CI still being in progress. Counted in local-state.ts, not as
-  // a GitHub label like incrementAttemptCount — a tens-of-ticks limit would
-  // otherwise mean a label swap every tick, flooding the issue's timeline.
-  if (pr.checksPending) {
-    const blocked = await blockOnAttemptLimit(
-      issue,
-      pr,
-      config.checksPendingRetryLimit,
-      'CI nunca reportó resultados tras el límite de reintentos',
-      incrementChecksPendingCount,
-    );
-    observeOn(pr.number, (change) =>
-      blocked ? { kind: 'block', reason: 'checks_never_reported', change } : { kind: 'wait', reason: 'checks_running', change },
-    );
-    if (!blocked) logSliceOutcome(issue, pr, isBottom, 'checks pendientes, esperando');
-    return !blocked;
-  }
-
-  // Checks concluded this tick, pass or fail — clear the pending counter so
-  // a slow-but-legitimate run doesn't leave debt that costs a later,
-  // unrelated pending wait on this same PR its own budget.
-  await resetChecksPendingCount(pr.number);
-
-  if (!pr.checksPassing) {
-    // Without quota, nothing is counted, not even the failure's signature:
-    // it waits (#508). Minutes of Actions are another matter (below).
-    const waiting = await quotaWait();
-    if (waiting) {
-      await doubleWrite().quotaWait(issue.number, waiting, pr.number);
-      observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'quota', change }));
-      logSliceOutcome(issue, pr, isBottom, 'checks fallando, esperando cuota de Claude');
-      return true;
-    }
-
-    const failing = await blockOnFailingChecks(issue, pr);
-    if (failing.blocked) return false;
-    if (failing.outOfMinutes) {
-      observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'actions_minutes', change }));
-      logSliceOutcome(issue, pr, isBottom, 'checks fallando por los minutos de Actions, esperando a que vuelvan a correr');
-      return true;
-    }
-    observeOn(pr.number, (change) => ({ kind: 'fix_checks', change, signature: failing.counted ?? null }));
-    logSliceOutcome(issue, pr, isBottom, 'checks fallando, disparando fix-e2e');
-    try {
-      await runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: pr.number }));
-    } catch (error) {
-      // Out of quota, fix-e2e didn't get to try: this attempt doesn't count
-      // towards blocking on the same failure.
-      if (isQuotaWait(error)) {
-        await uncountAttempt(issue.number, pr.number).catch((e) =>
-          log.info(`PR #${pr.number}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
-        );
-        if (failing.counted) await forgetFailureSignature(pr.number, failing.counted);
-        await doubleWrite().quotaWait(issue.number, error, pr.number);
-      }
-      throw error;
-    }
-    return true;
-  }
-
-  // Checks passing, no changes requested, not yet approved: normal
-  // waiting-for-review state per docs/BLOCKING.md — no action, no notification.
-  observeOn(pr.number, (change) => ({ kind: 'wait', reason: 'review', change }));
-  logSliceOutcome(issue, pr, isBottom, 'checks OK, esperando review');
-  return true;
-}
-
-// A slice ready to start, once processIssue has confirmed nothing else in
-// this issue's stack needs attention first.
-interface NextSliceStart {
-  issue: TrackingIssue;
-  index: number;
-  title: string;
-  // Only for the log line's wording — how many open PRs this issue's stack
-  // already has (0 for the very first slice).
-  stackSize: number;
-}
-
-// Slice PRs are merged by a human (see processSlicePr), so ronin finds out
+// Slice PRs are merged by a human (see planIssue), so ronin finds out
 // here instead of at merge time: a slice whose PR is no longer open and was
 // merged gets checked off, and any PR stacked on it moves to its base before
 // bottomBaseIsRoot looks at it. Returns allPrs with those new bases. The
@@ -919,88 +612,6 @@ async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[
     log.info(`issue #${issue.number}: slice ${slice.index + 1} mergeada (PR #${merged.number})`);
   }
   return prs;
-}
-
-// Exported for direct unit testing — otherwise only reachable through
-// tickOneRepo, which needs a lot of unrelated mocking to exercise.
-export async function processIssue(issue: TrackingIssue, openPrs: PullRequestStatus[]): Promise<NextSliceStart | null> {
-  const allPrs = await syncMergedSlices(issue, openPrs);
-  const stack = toStackedPrs(prsForIssue(allPrs, issue.number));
-  await shadowDecide(issue.number, stack, hasSpec(issue));
-
-  if (stack.length === 0) {
-    const slice = await nextUnstartedSlice(issue.number);
-    if (slice) {
-      return { issue, index: slice.index, title: slice.title, stackSize: 0 };
-    }
-    // Checklist vacío del todo (nunca se sembró): el `plan` de un spec, o el
-    // seedSingleSlice de un issue asignado (ver discoverAssignedIssues), falló a mitad de
-    // camino y dejó el issue con el label `ronin` puesto pero sin ninguna
-    // slice en el body. Sin este chequeo, el fallthrough de abajo lo
-    // confundiría con "todo mergeó" y lo marcaría done sin que se haya
-    // tocado nada — un humano que reintente pasándolo de blocked a
-    // in-progress nunca se enteraría. Ver final review Fix 3.
-    if ((await getSlices(issue.number)).length === 0) {
-      // A spec's issue whose plan didn't get to write it (the quota cut it,
-      // #508): planned again, not blocked. A direct issue has no spec.
-      const specPaths = issue.labels.includes(LABEL_DIRECT_ISSUE) ? [] : specPathsOf(await getIssueBody(issue.number));
-      if (specPaths.length) {
-        log.info(`issue #${issue.number}: sin slices y con spec, vuelvo a correr su plan`);
-        observe({ kind: 'plan' });
-        await runPlan(issue.number, specPaths, !issue.title.startsWith('[spec] '));
-        return null;
-      }
-      await notifyBlocker({
-        issueUrl: issue.url,
-        reason: 'El checklist de slices está vacío — el seed/plan inicial nunca llegó a escribirse',
-      });
-      observe({ kind: 'block', reason: 'empty_checklist' });
-      await setState(issue.number, 'blocked');
-      return null;
-    }
-    // Ningún PR abierto y ninguna slice sin arrancar: o todo mergeó, o algún
-    // PR se cerró sin mergear y quedó huérfano (ninguna slice más va a
-    // arrancar sola porque el checklist ya tiene un número de PR anotado
-    // para todas). hasRemainingSlices distingue ambos casos — si hay algo
-    // sin mergear en este segundo caso, no hay forma de que el loop avance
-    // solo: escala en vez de quedar en un stall silencioso para siempre.
-    if (await hasRemainingSlices(issue.number)) {
-      await notifyBlocker({
-        issueUrl: issue.url,
-        reason: 'Hay slices sin PR abierto ni mergear — probablemente una PR se cerró sin mergear',
-      });
-      observe({ kind: 'block', reason: 'orphan_task' });
-      await setState(issue.number, 'blocked');
-      return null;
-    }
-    log.info(`issue #${issue.number}: todas las slices mergeadas, done`);
-    observe({ kind: 'finish' });
-    await finish(issue.number);
-    return null;
-  }
-
-  const bottom = pickBottomPr(stack)!; // stack.length >= 1 acá, chequeado arriba
-  const waitingTurnPrs: number[] = [];
-  for (const pr of stack) {
-    const stillInProgress = await processSlicePr(issue, pr, pr.sliceIndex === bottom.sliceIndex, waitingTurnPrs);
-    if (!stillInProgress) return null; // se acaba de bloquear el issue — no arrancar trabajo nuevo
-  }
-  if (waitingTurnPrs.length > 0) {
-    log.info(`issue #${issue.number}: ${waitingTurnPrs.length} PR(s) esperando su turno (no son el fondo): ${waitingTurnPrs.map((n) => `#${n}`).join(', ')}`);
-  }
-
-  // With the stack still non-empty, starting the next slice now means it
-  // gets stacked on top of the one(s) still in flight — only opt-in via
-  // ronin:stack-prs. Without the label, the default is sequential: wait for
-  // the stack to empty out (the top branch above, stack.length === 0) before
-  // starting anything new.
-  if (!issue.labels.includes(LABEL_STACK_PRS)) return null;
-
-  const nextUnstarted = await nextUnstartedSlice(issue.number);
-  if (nextUnstarted) {
-    return { issue, index: nextUnstarted.index, title: nextUnstarted.title, stackSize: stack.length };
-  }
-  return null;
 }
 
 // Whether the issue comes from a spec whose plan can run again: a direct
@@ -1185,17 +796,14 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     // skip this issue for this tick instead of blocking it on a human;
     // quota comes back and a later tick picks up where this left off.
     if (isQuotaWait(error)) {
-      observeQuotaCut();
       await doubleWrite().quotaWait(issue.number, error);
       logQuotaWait(`issue #${issue.number}`, error);
     } else if (isTransientGhError(error)) {
-      skipShadow('GitHub falló a mitad de camino');
       // Same for GitHub or the network failing for a moment: not counted.
       log.info(
         `issue #${issue.number}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,
       );
     } else {
-      skipShadow('un error cortó la pasada');
       const reason = `Excepción no manejada procesando el issue: ${(error as Error).message}`;
       // This escalation path itself calls gh (incrementAttemptCount,
       // notifyBlocker, setIssueState), and gh can fail transiently too (e.g.
@@ -1251,7 +859,7 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
     await setLastReviewedSha(candidate.prNumber, candidate.headSha);
     // Only after a successful run: not being marked done is what makes
     // findUnprocessedMentions treat these same comments as unprocessed and
-    // retry them on the next tick — same reasoning as processSlicePr's own
+    // retry them on the next tick — same reasoning as the planner's own
     // loop above.
     for (const m of candidate.mentions) await markProcessed(m);
   } catch (error) {
@@ -1297,7 +905,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
       }),
     );
     await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos', { context: 'ronin/fix-comments' });
-    // Only after a successful run — same reasoning as processSlicePr's own
+    // Only after a successful run — same reasoning as the planner's own
     // loop: not being marked done is what makes
     // findTrustedFixCommentsCommand treat this comment as unprocessed and
     // retry it on the next tick.
@@ -1614,19 +1222,8 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
     resources: [issueResource(issue.number), ...prsForIssue(allPrs, issue.number).map((pr) => prResource(pr.number))],
     run: async () => {
       if (!(await claim(issue.number))) return; // another runner already owns this one
-      await inShadow(issue.number, () =>
-        runIssueStep(issue, async () => {
-          // The planner decides and acts for this repo (#501).
-          if (safeDecideOn()) return planIssue(issue, allPrs);
-
-          const next = await processIssue(issue, allPrs);
-          if (!next) return;
-          const context = next.stackSize === 0 ? 'sin PRs abiertos' : `stack de ${next.stackSize} PR(s) abierto(s)`;
-          log.info(`issue #${next.issue.number}: ${context}, arrancando slice ${next.index + 1} (${next.title})`);
-          observe({ kind: 'start_task', position: next.index + 1 });
-          await startSlice(next.issue, next.index, next.title);
-        }),
-      );
+      // The planner decides and acts (#501): the only path, with the model.
+      await runIssueStep(issue, () => planIssue(issue, allPrs));
     },
   }));
 }
@@ -1654,14 +1251,6 @@ async function startSlice(issue: TrackingIssue, index: number, title: string): P
   await setState(issue.number, 'blocked');
 }
 
-function safeDecideOn(): boolean {
-  try {
-    return decideOn(activeRepo());
-  } catch {
-    return false;
-  }
-}
-
 // The labels are the model's reflection (#501, §8 step 3).
 function safeReflectOn(): boolean {
   try {
@@ -1687,7 +1276,12 @@ async function ingestOutside(): Promise<void> {
 // reflection, with their labels (issue-fix, stack-prs) from GitHub.
 async function inProgressIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
-  if (!safeReflectOn() || !db) return listTrackingIssues('in-progress');
+  // The planner decides with the model (#501, B2a): without a database there's nothing to work issues with.
+  if (!db) {
+    log.info(`${activeRepo().productRepo}: sin DATABASE_URL ronin no toma issues: el planificador decide con la base`);
+    return [];
+  }
+  if (!safeReflectOn()) return listTrackingIssues('in-progress');
 
   const working = await workingIssues(db, activeRepo().productRepo);
   return (await listManagedIssues()).filter((issue) => working.has(issue.number));
@@ -1732,7 +1326,7 @@ function commandJob(prNumber: number): TickJob {
 // A bug-fix PR's "Closes #N" (see
 // docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md) makes GitHub
 // close the issue as soon as a human merges it, and listTrackingIssues only
-// reads open issues, so processIssue never sees it again to mark it done.
+// reads open issues, so the planner never sees it again to mark it done.
 // This finishes those off. One closed by hand with slices still unmerged is
 // done too, once none of them has a PR open: nothing will move it anymore,
 // and left in-progress it was read again every tick — 12 of them cost

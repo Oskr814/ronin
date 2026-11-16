@@ -76,7 +76,7 @@ describe('loadRepos', () => {
     }
   });
 
-  it("keeps the model's flags (#501), and rejects anything but { import, write: boolean, decide: boolean | 'shadow' }", async () => {
+  it("keeps the model's flags (#501), old ones too (B2a), and rejects anything but { import, write, reflect, commentOrders: boolean, decide: boolean | 'shadow' }", async () => {
     await writeFile(
       reposConfigPath,
       JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true, write: true, decide: 'shadow' } }]),
@@ -92,9 +92,6 @@ describe('loadRepos', () => {
       { importar: true },
       [],
       { write: true, decide: 'yes' },
-      { decide: 'shadow' },
-      { decide: true },
-      { write: true, decide: 'shadow', reflect: true },
       { write: true, decide: true, reflect: 'si' },
       { commentOrders: 'no' },
     ];
