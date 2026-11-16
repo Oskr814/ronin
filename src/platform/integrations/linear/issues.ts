@@ -1,6 +1,7 @@
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
+import type { ProjectRef } from '../contract/code.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, WorkReflection } from '../contract/issues.js';
 import { markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
@@ -177,6 +178,14 @@ export class LinearIssues implements IssuesIntegration {
       input: { issueId: ref.id, body: withMarker(body, marker) },
     });
     return { connectionId: this.connectionId, kind: 'comment', id: made.commentCreate.comment.id, url: made.commentCreate.comment.url };
+  }
+
+  // Linear's GitHub integration reads the identifier: "Fixes" moves the
+  // issue to done when the PR merges, "Part of" only links it.
+  async changeReference(ref: ExternalRef, { closes }: { closes: boolean; project: ProjectRef }): Promise<string> {
+    const { key } = await this.get(ref);
+
+    return `${closes ? 'Fixes' : 'Part of'} ${key}`;
   }
 
   async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {

@@ -1,6 +1,7 @@
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
+import type { ProjectRef } from '../contract/code.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, TaskView, WorkReflection } from '../contract/issues.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
@@ -201,6 +202,18 @@ export class GithubIssues implements IssuesIntegration {
     await this.readIssue(repo, number);
 
     return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key));
+  }
+
+  // GitHub closes the issue with "Closes #N" when the PR merges into the
+  // default branch, and links it with any other mention of it. In the same
+  // repo, as #N; in another, with its key.
+  async changeReference(ref: ExternalRef, { closes, project }: { closes: boolean; project: ProjectRef }): Promise<string> {
+    const { repo, number } = this.parseRef(ref);
+    // It has to be an issue that's there, not a PR.
+    await this.readIssue(repo, number);
+    const link = repo.fullName.toLowerCase() === project.repo.toLowerCase() ? `#${number}` : `${repo.fullName}#${number}`;
+
+    return closes ? `Closes ${link}` : `Parte de ${link}`;
   }
 
   // GitHub assigns by login: a person without one is invalid (ronin keeps

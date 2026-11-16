@@ -1,6 +1,7 @@
 import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
+import type { ProjectRef } from '../contract/code.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView, WorkReflection } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 
@@ -137,6 +138,13 @@ export class FakeIssues implements IssuesIntegration {
     if (existing) return existing.ref;
 
     return this.world.addComment(work, body, key, this.actor.identity);
+  }
+
+  // As Linear's: by its key.
+  async changeReference(ref: ExternalRef, { closes }: { closes: boolean; project: ProjectRef }): Promise<string> {
+    this.failures.check('changeReference');
+
+    return `${closes ? 'Fixes' : 'Part of'} ${this.find(ref).key}`;
   }
 
   async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {

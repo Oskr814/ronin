@@ -45,23 +45,42 @@ const stripOrigin = (ref: string) => ref.replace(/^origin\//, '');
 
 // An issue's work implemented in its own branch, through the implement
 // skill and ronin's actions (#257): the agent pushes the branch it built on
-// its base and opens its PR, whose base, draft state and closing issue ronin
-// decides. It may comment on the issue only when it's the one that asks.
-// With the bitácora when the repo has it on (#442).
-function implementTask(task: { branch: string; base: string; issueNumber: number; allowComment: boolean; closes?: number; prompt: string[] }): PreparedTask {
+// its base and opens its PR, whose base and draft state ronin decides. The
+// PR opens through the code integration, with the line its issues
+// integration gives on top, closing the work or not (#501, B4). It may
+// comment on the issue only when it's the one that asks. With the bitácora
+// when the repo has it on (#442).
+function implementTask(task: {
+  branch: string;
+  base: string;
+  issueNumber: number;
+  sliceIndex: number;
+  allowComment: boolean;
+  closes: boolean;
+  prompt: string[];
+}): PreparedTask {
   return withCodeKnowledge({
     branch: task.branch,
     checkout: { kind: 'branch', baseBranch: task.base },
     actions: {
       headRef: task.branch,
       push: { mode: 'branch', baseRef: task.base },
-      pr: { base: stripOrigin(task.base), draft: false, ...(task.closes !== undefined ? { closes: task.closes } : {}) },
+      pr: { base: stripOrigin(task.base), draft: false },
       ...(task.allowComment ? { issue: { number: task.issueNumber } } : {}),
       threads: [],
       triggers: [],
       allowed: [...(task.allowComment ? ['issue.comment' as const] : []), 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
     },
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+    openChange: ({ title, body }) =>
+      modelWrites().openChange(task.issueNumber, task.sliceIndex, {
+        branch: task.branch,
+        base: stripOrigin(task.base),
+        title,
+        body,
+        draft: false,
+        closes: task.closes,
+      }),
     prompt: [...task.prompt, `Reglas de la descripción del PR (confiables, de ronin):\n${PR_BODY_RULE}`, `Reglas de los commits:\n${COMMIT_STYLE_RULE}`].join(
       '\n\n',
     ),
@@ -112,10 +131,12 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         branch,
         base: worktreeBase,
         issueNumber: task.issueNumber,
+        sliceIndex: task.sliceIndex,
         allowComment: false,
+        closes: false,
         prompt: [
           `Usa la skill ronin:implement. Eres ronin, en el issue #${task.issueNumber} de ${repoUrl()}, cuyo plan está partido en slices. Implementa esta slice, y solo esta: ${fence('SLICE', task.sliceTitle)}`,
-          `Trabajas en la rama "${branch}", sobre "${stripOrigin(worktreeBase)}". La descripción del PR no cierra el issue: en su primera línea va "Parte de #${task.issueNumber}", nunca "Closes", "Fixes" ni "Resolves". ronin cierra el issue cuando se mergea la última slice.`,
+          `Trabajas en la rama "${branch}", sobre "${stripOrigin(worktreeBase)}". La descripción del PR no cierra el issue: ronin le pone en la primera línea la referencia al issue, y lo cierra cuando se mergea la última slice.`,
         ],
       });
     }
@@ -134,11 +155,12 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         branch,
         base,
         issueNumber: task.issueNumber,
+        sliceIndex: task.sliceIndex,
         allowComment: true,
-        closes: task.issueNumber,
+        closes: true,
         prompt: [
           `Usa la skill ronin:implement. Eres ronin, en el issue #${task.issueNumber} de ${repoUrl()}, que te asignaron directo: implementa lo que pide. Léelo entero, con sus comentarios: \`gh issue view ${task.issueNumber} --comments\`.`,
-          `Trabajas en la rama "${branch}", sobre "${stripOrigin(base)}". La descripción del PR empieza con "Closes #${task.issueNumber}" en su primera línea.`,
+          `Trabajas en la rama "${branch}", sobre "${stripOrigin(base)}". ronin le pone a la descripción del PR, en su primera línea, la referencia que cierra el issue al mergearse.`,
           'Si la descripción del issue tiene una clave "ronin-ficha:", viene de un hallazgo de una exploración que una persona ya aprobó: el diagnóstico y la propuesta están en el issue (y en su archivo de hallazgo, enlazado como "Ficha"), y puede estar también el cambio borrador que se usó para la captura del "después" (el diff "Cambio borrador usado para el después"). Empieza por ahí en lugar de investigar desde cero: confirma el diagnóstico contra el código y luego implementa la propuesta —el borrador es un punto de partida, no necesariamente el cambio final— sin agrandar su alcance. Investiga más solo donde el código contradiga el hallazgo.',
           'Si el issue muestra imágenes (por ejemplo, el "después" de un hallazgo), ponlas también en la descripción del PR, bajo "## Qué cambió", con las mismas URLs y leyendas que tiene el issue: nunca digas solo que están en el issue. Deja afuera el "antes" de un hallazgo (su URL termina en "/antes-<n>.<ext>", por ejemplo "antes-1.png?raw=true", y muestra el problema como era): el PR muestra lo que trae, no el problema.',
           'Esta corrida pide estado: termina con result.report con status "done" si abriste el PR, o "needs-info" si te detuviste a preguntar.',

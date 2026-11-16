@@ -104,23 +104,17 @@ describe('validateAction — implementing', () => {
     expect(await refusal(validateAction(ff, 'git.push', {}, at({ onStart: false })))).toContain('solo commits nuevos');
   });
 
-  it('opens a PR whose body closes its issue', async () => {
-    const opening: RunScope = { ...scope, prNumber: undefined, pr: { base: 'main', draft: false, closes: 9 }, allowed: ['pr.create'] };
-    expect(await refusal(validateAction(opening, 'pr.create', { title: 'Arreglo', body: 'Closes #9\n\n## Qué cambió' }))).toBe('aceptada');
-    expect(await refusal(validateAction(opening, 'pr.create', { title: 'Arreglo', body: '## Qué cambió\nCloses #9' }))).toContain('Closes #9');
-    expect(await refusal(validateAction({ ...opening, pr: undefined }, 'pr.create', { title: 'x', body: 'y' }))).toContain('no abre un PR');
-  });
-
-  // A slice PR of an issue with several slices: "Closes" would close the
-  // issue when the first one merges (#515 of contoso).
-  it('opens a PR that closes no other issue than its own', async () => {
-    const slice: RunScope = { ...scope, prNumber: undefined, pr: { base: 'main', draft: false }, allowed: ['pr.create'] };
-    expect(await refusal(validateAction(slice, 'pr.create', { title: 'Slice 1', body: 'Parte de #9\n\n## Qué cambió' }))).toBe('aceptada');
-    expect(await refusal(validateAction(slice, 'pr.create', { title: 'Slice 1', body: 'Closes #9 (slice 1 de 12)\n\n## Qué cambió' }))).toContain(
-      'no cierra ningún issue',
+  // ronin puts the line that ties the PR to its issue (#501, B4): a
+  // "Closes" of the agent's would close the issue when the first slice
+  // merges (#515 of contoso).
+  it("opens a PR whose body closes no issue: the reference is ronin's", async () => {
+    const opening: RunScope = { ...scope, prNumber: undefined, pr: { base: 'main', draft: false }, allowed: ['pr.create'] };
+    expect(await refusal(validateAction(opening, 'pr.create', { title: 'Slice 1', body: '## Qué cambió\nEl total.' }))).toBe('aceptada');
+    expect(await refusal(validateAction(opening, 'pr.create', { title: 'Arreglo', body: 'Closes #9\n\n## Qué cambió' }))).toContain(
+      'ronin pone en la primera línea',
     );
-    const opening: RunScope = { ...slice, pr: { base: 'main', draft: false, closes: 9 } };
-    expect(await refusal(validateAction(opening, 'pr.create', { title: 'Arreglo', body: 'Closes #9\n\nTambién fixes #4' }))).toContain('solo cierra #9');
+    expect(await refusal(validateAction(opening, 'pr.create', { title: 'Arreglo', body: '## Qué cambió\nTambién fixes #4' }))).toContain('#4');
+    expect(await refusal(validateAction({ ...opening, pr: undefined }, 'pr.create', { title: 'x', body: 'y' }))).toContain('no abre un PR');
   });
 
   it('edits the issue only as the run allows', async () => {

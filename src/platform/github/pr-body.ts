@@ -3,6 +3,16 @@
 // description, which ronin rewrites and links to Linear above the footer.
 export const HELP_FOOTER_MARKER = '<!-- ronin:help -->';
 
+// The first line of a PR ronin opened for a work (#501, plan B's B4): the
+// reference its issues integration gives ("Closes #12", "Parte de #12",
+// "Fixes ENG-12"), with this marker, so a rewrite of the description keeps
+// it as it is (actions/executors.ts's bodyKeepsWhatItMust).
+export const WORK_REF_MARKER = '<!-- ronin:work -->';
+
+export function withWorkReference(reference: string, body: string): string {
+  return `${reference} ${WORK_REF_MARKER}\n\n${body.trimStart()}`;
+}
+
 // The issues a PR body would close on merge, by GitHub's closing keywords
 // ("Closes #9", "fixes: #9", "Resolved owner/repo#9"), in this repo or
 // another. A slice PR of an issue with several slices must have none: merged,
@@ -21,7 +31,9 @@ export const QUESTIONS_SECTION = 'Preguntas';
 // What the «Preguntas» section of a PR body says, up to the next section or
 // the footer, without its hidden options; empty when there is none.
 export function openQuestions(body: string): string {
-  return questionsSection(body).replace(/<!--[\s\S]*?-->/g, '').trim();
+  return questionsSection(body)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim();
 }
 
 function questionsSection(body: string): string {
@@ -47,19 +59,25 @@ export interface PrQuestion {
 // The open questions one by one, with their options (none when they have
 // no hidden block, or it can't be read).
 export function prQuestions(body: string): PrQuestion[] {
-  return questionsSection(body).split(/^(?=\d+\.[ \t])/m).flatMap((item) => {
-    if (!/^\d+\.[ \t]/.test(item)) return [];
-    let options: string[] = [];
-    const hidden = new RegExp(`<!--[ \\t]*${OPTIONS_MARKER}([\\s\\S]*?)-->`).exec(item);
-    if (hidden) {
-      try {
-        const parsed: unknown = JSON.parse(hidden[1]);
-        if (Array.isArray(parsed)) options = parsed.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim());
-      } catch {
-        // A block that doesn't read leaves the question without options.
+  return questionsSection(body)
+    .split(/^(?=\d+\.[ \t])/m)
+    .flatMap((item) => {
+      if (!/^\d+\.[ \t]/.test(item)) return [];
+      let options: string[] = [];
+      const hidden = new RegExp(`<!--[ \\t]*${OPTIONS_MARKER}([\\s\\S]*?)-->`).exec(item);
+      if (hidden) {
+        try {
+          const parsed: unknown = JSON.parse(hidden[1]);
+          if (Array.isArray(parsed)) options = parsed.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim());
+        } catch {
+          // A block that doesn't read leaves the question without options.
+        }
       }
-    }
-    const text = item.replace(/<!--[\s\S]*?-->/g, '').replace(/^\d+\.[ \t]+/, '').replace(/\n[ \t]+/g, '\n').trim();
-    return text ? [{ text, options }] : [];
-  });
+      const text = item
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/^\d+\.[ \t]+/, '')
+        .replace(/\n[ \t]+/g, '\n')
+        .trim();
+      return text ? [{ text, options }] : [];
+    });
 }

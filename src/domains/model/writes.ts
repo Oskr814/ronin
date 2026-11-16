@@ -4,6 +4,9 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import type { WorkState } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
+import { withWorkReference } from '@platform/github/pr-body.js';
+import type { CodeIntegration } from '@platform/integrations/contract/code.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
@@ -52,6 +55,23 @@ export interface ModelWritesDeps {
   // Whether the tracker of a connection shows a work's tasks (its
   // capabilities.tasks); without it, none does.
   showsTasks?: (connectionId: string) => Promise<boolean>;
+  // The integrations of a connection, to open a work's change (B4).
+  integrations?: {
+    issues: (connectionId: string) => Promise<IssuesIntegration>;
+    code: (connectionId: string) => Promise<CodeIntegration>;
+  };
+}
+
+// The change a run opens for a task: its branch, already pushed, and what
+// it says. `closes`: whether merging it finishes the work (a direct issue's
+// one task), or it's only one of its slices.
+export interface OpenTaskChange {
+  branch: string;
+  base: string;
+  title: string;
+  body: string;
+  draft: boolean;
+  closes: boolean;
 }
 
 export interface SlicePr {
@@ -186,6 +206,37 @@ export class ModelWrites {
       await moveTask(trx, this.ctx, task.id, 'in_review', { payload: { pr: pr.number } });
       await settleProgress(trx, this.ctx, work.id);
     });
+  }
+
+  // Opens the change of a task through the code integration of the work's
+  // workspace (B4), with the line its issues integration gives on top
+  // ("Closes #12", "Fixes ENG-12"), and writes it in the model: the change,
+  // and the task in review. Opening it again for the same branch is the
+  // same change.
+  async openChange(issue: number, index: number, input: OpenTaskChange): Promise<{ number: number; url: string }> {
+    const integrations = this.deps.integrations;
+    if (!integrations) throw new Error('sin integraciones: no se puede abrir el cambio');
+    const work = await this.work(issue);
+    if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se puede abrir su cambio`);
+
+    const project = { repo: this.deps.repo };
+    const issues = await integrations.issues(work.connectionId);
+    const reference = await issues.changeReference({ connectionId: work.connectionId, kind: 'work', id: work.externalId }, { closes: input.closes, project });
+    const code = await integrations.code(await this.codeConnection(this.deps.db, work));
+    const ref = await code.openChange({
+      project,
+      branch: input.branch,
+      base: input.base,
+      title: input.title,
+      body: withWorkReference(reference, input.body),
+      draft: input.draft,
+    });
+
+    const number = Number(ref.id.slice(ref.id.lastIndexOf('#') + 1));
+    const url = ref.url ?? '';
+    await this.slicePr(issue, index, { number, url, branch: input.branch, draft: input.draft });
+
+    return { number, url };
   }
 
   // A slice's PR merged: the change and the task.
@@ -393,6 +444,21 @@ export class ModelWrites {
     return row?.entity_id ?? null;
   }
 
+  // The code connection of the work's workspace; the work's own when its
+  // workspace has none (GitHub Issues and its code are one connection).
+  private async codeConnection(db: Querier, work: WorkRef): Promise<string> {
+    if (!work.projectId) return work.connectionId;
+
+    const row = await db
+      .selectFrom('projects')
+      .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+      .select('workspaces.code_connection_id')
+      .where('projects.id', '=', work.projectId)
+      .executeTakeFirst();
+
+    return row?.code_connection_id ?? work.connectionId;
+  }
+
   private async createChange(trx: Querier, work: WorkRef, pr: SlicePr): Promise<string> {
     if (!work.projectId) throw new Error(`el trabajo ${work.id} no tiene proyecto`);
 
@@ -406,7 +472,7 @@ export class ModelWrites {
       .values({
         entity_type: 'change',
         entity_id: id,
-        connection_id: work.connectionId,
+        connection_id: await this.codeConnection(trx, work),
         kind: 'change',
         external_id: refKey(this.deps.repo, pr.number),
         url: pr.url,
@@ -475,6 +541,10 @@ export function modelWrites(source = 'tick'): ModelWrites {
       await runModelImport(db, { repo });
     },
     showsTasks,
+    integrations: {
+      issues: (id) => registry().then((r) => r.resolve(id, 'issues')),
+      code: (id) => registry().then((r) => r.resolve(id, 'code')),
+    },
   });
 }
 
@@ -483,14 +553,19 @@ export function forgetImports(): void {
   imported.clear();
 }
 
+// Loaded only when used: the registry reads the whole configuration.
+async function registry() {
+  return (await import('@platform/integrations/registry/registry.js')).connectionRegistry();
+}
+
 // Whether a connection's tracker shows tasks, once per connection and process.
 const shown = new Map<string, Promise<boolean>>();
 
 function showsTasks(connectionId: string): Promise<boolean> {
   let known = shown.get(connectionId);
   if (!known) {
-    known = import('@platform/integrations/registry/registry.js')
-      .then(({ connectionRegistry }) => connectionRegistry().resolve(connectionId, 'issues'))
+    known = registry()
+      .then((r) => r.resolve(connectionId, 'issues'))
       .then((issues) => issues.capabilities.tasks !== 'none');
     // A connection that can't be built now is asked again next time.
     known.catch(() => shown.delete(connectionId));

@@ -179,6 +179,13 @@ describe('pr.update-body', () => {
     expect(bodyKeepsWhatItMust('Sin issue ni pie', 'Otra cosa')).toBeNull();
   });
 
+  it("keeps the work's reference ronin put on top", () => {
+    const withRef = 'Fixes ENG-12 <!-- ronin:work -->\n\n## Qué cambió\nAntes.';
+
+    expect(bodyKeepsWhatItMust(withRef, 'Fixes ENG-12 <!-- ronin:work -->\n\n## Qué cambió\nDespués.')).toBeNull();
+    expect(bodyKeepsWhatItMust(withRef, '## Qué cambió\nDespués.')).toContain('Fixes ENG-12');
+  });
+
   it('closes no issue the current one does not', () => {
     expect(bodyKeepsWhatItMust('Parte de #9\n\nAntes.', 'Closes #9\n\nDespués.')).toContain('#9');
     expect(bodyKeepsWhatItMust(current, 'Closes #228\n\nY fixes #3\n\n<!-- ronin:help -->\n<sub>ayuda</sub>')).toContain('#3');
@@ -214,7 +221,7 @@ describe('git.push on its own branch', () => {
       startSha: base,
       push: { mode: 'branch', baseSha: base, remoteSha: null },
       allowed: ['git.push', 'pr.create'],
-      pr: { base: 'main', draft: false, closes: 9 },
+      pr: { base: 'main', draft: false },
     };
     return { ...t, base, scope };
   }
@@ -258,6 +265,22 @@ describe('git.push on its own branch', () => {
     expect(await executeAction({ ...scope, pr: { ...scope.pr!, draft: true, assignee: 'ronin-agent' } }, checkout, pr)).toEqual({ number: 51 });
     expect(createPullRequest).toHaveBeenCalledWith({ head: 'ronin/9/slice-1', base: 'main', title: 'Slice 1', body: 'Closes #9\n\nCuerpo', draft: true });
     expect(addIssueAssignees).toHaveBeenCalledWith(51, ['ronin-agent']);
+  });
+
+  it("opens the PR of a work's task through the run, which ties it to its work", async () => {
+    const { clone, scope, checkout } = await ownBranch();
+    await writeFile(join(clone, 'b.txt'), 'uno\n');
+    await git(clone, 'add', '.');
+    await git(clone, 'commit', '-qm', 'slice');
+    await executeAction(scope, checkout, { name: 'git.push', input: {} });
+    const openChange = vi.fn(async () => ({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' }));
+    createPullRequest.mockClear();
+
+    const opened = await executeAction(scope, checkout, { name: 'pr.create', input: { title: 'Slice 1', body: 'Cuerpo' } }, { openChange });
+
+    expect(opened).toEqual({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' });
+    expect(openChange).toHaveBeenCalledWith({ title: 'Slice 1', body: 'Cuerpo' });
+    expect(createPullRequest).not.toHaveBeenCalled();
   });
 });
 

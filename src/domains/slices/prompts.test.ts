@@ -14,7 +14,10 @@ vi.mock('@platform/config/config.js', () => ({
 }));
 
 const planTasks = vi.fn();
-vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ planTasks: (...args: unknown[]) => planTasks(...args) }) }));
+const openChange = vi.fn();
+vi.mock('@domains/model/writes.js', () => ({
+  modelWrites: () => ({ planTasks: (...args: unknown[]) => planTasks(...args), openChange: (...args: unknown[]) => openChange(...args) }),
+}));
 
 const activeRepo = vi.fn();
 vi.mock('@platform/agents/repo-context.js', () => ({
@@ -103,8 +106,20 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.prompt).toContain('ronin:implement');
     expect(task.prompt).toContain('<<<SLICE_START>>>Add foo<<<SLICE_END>>>');
     // Its PR never closes the issue: ronin does, after the last slice.
-    expect(task.actions?.pr).not.toHaveProperty('closes');
-    expect(task.prompt).toContain('"Parte de #228", nunca "Closes"');
+    expect(task.prompt).toContain('no cierra el issue: ronin le pone en la primera línea la referencia');
+  });
+
+  it("opens the PR of a slice through the model, tied to its work without closing it; fix-issue's closes it (#501, B4)", async () => {
+    const slice = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
+    const fix = await buildTask({ type: 'fix-issue', issueNumber: 229, sliceIndex: 0, sliceTitle: 'Fix foo' });
+
+    await slice.openChange!({ title: 'Slice 1', body: 'Cuerpo' });
+    await fix.openChange!({ title: 'Arreglo', body: 'Cuerpo' });
+
+    expect(openChange.mock.calls).toEqual([
+      [228, 0, { branch: 'ronin/228/slice-1', base: 'main', title: 'Slice 1', body: 'Cuerpo', draft: false, closes: false }],
+      [229, 0, { branch: 'ronin/229/slice-1', base: 'main', title: 'Arreglo', body: 'Cuerpo', draft: false, closes: true }],
+    ]);
   });
 
   it('stacks a later slice on the previous one, while that branch is on origin', async () => {
@@ -124,11 +139,11 @@ describe('sliceTask — implementing with the skill (#257)', () => {
 
     expect(task.actions).toMatchObject({
       issue: { number: 228 },
-      pr: { base: 'develop', draft: false, closes: 228 },
+      pr: { base: 'develop', draft: false },
       allowed: ['issue.comment', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
     });
     expect(task.prompt).toContain('gh issue view 228 --comments');
-    expect(task.prompt).toContain('"Closes #228"');
+    expect(task.prompt).toContain('la referencia que cierra el issue');
     expect(task.prompt).toContain('status "done"');
     expect(task.prompt).toContain('"ronin-ficha:"');
     expect(task.prompt).toContain('/antes-<n>.<ext>');
