@@ -15,7 +15,7 @@ import {
 } from './scheduler.js';
 import { NO_PROBE } from '@platform/integrations/github/probe.js';
 
-// The model import's job (#501): queued once an hour, only for the repos with the flag.
+// The model import's job (#501): queued once an hour, for every repo (plan B, B2a: the planner decides from the model).
 describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
   let db: Db;
   let drop: () => Promise<void>;
@@ -33,22 +33,18 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
     { productRepo: 'acme/web', productRepoPath: '/r/web' },
   ];
 
-  it('queues a pass for each repo with the flag, once per hour', async () => {
+  it('queues a pass for each repo, flag or not, once per hour', async () => {
     const first = await scheduleModelImport(db, new Date('2026-10-20T10:16:00'), repos);
     resetModelImportCheck();
     const again = await scheduleModelImport(db, new Date('2026-10-20T10:40:00'), repos);
 
-    const jobs = await db.selectFrom('jobs').select(['kind', 'repo']).execute();
-    expect(first).toEqual(['acme/tienda']);
+    const jobs = await db.selectFrom('jobs').select(['kind', 'repo']).orderBy('repo').execute();
+    expect(first).toEqual(['acme/tienda', 'acme/web']);
     expect(again).toEqual([]);
-    expect(jobs).toEqual([{ kind: 'model-import', repo: 'acme/tienda' }]);
-  });
-
-  it('queues nothing when no repo has it on', async () => {
-    const queued = await scheduleModelImport(db, new Date('2026-10-20T10:16:00'), async () => [{ productRepo: 'acme/web', productRepoPath: '/r/web' }]);
-
-    expect(queued).toEqual([]);
-    expect(await db.selectFrom('jobs').selectAll().execute()).toEqual([]);
+    expect(jobs).toEqual([
+      { kind: 'model-import', repo: 'acme/tienda' },
+      { kind: 'model-import', repo: 'acme/web' },
+    ]);
   });
 });
 

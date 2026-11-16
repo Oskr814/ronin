@@ -150,7 +150,7 @@ export function parseSpikeCommand(body: string): { appName: string; instruction?
 
 // Subset of findUnprocessedMentions: a /fix-comments command — general
 // comment or inline review-comment reply, either counts, same as
-// processSlicePr — left by anyone with a real GitHub identity. This is the
+// planIssue — left by anyone with a real GitHub identity. This is the
 // gate that decides whether a PR ronin didn't open gets write access via
 // fix-comments-external — see
 // docs/superpowers/specs/2026-08-22-trusted-external-fix-comments-design.md.

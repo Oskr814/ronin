@@ -5,7 +5,6 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { FakeCode } from '@platform/integrations/fakes/code.js';
 import type { Counters } from './snapshot.js';
 import { planWork, type PlannerDeps } from './planner.js';
-import { recordDiff } from './shadow.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
 
@@ -193,22 +192,5 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     const planned = await planWork(deps(), 99);
 
     expect(planned).toBeNull();
-  });
-
-  it('writes a difference with the tick as planner.diff on the work', async () => {
-    await addTask(1, 'pending');
-    const planned = (await planWork(deps(), 12))!;
-
-    await recordDiff(db, { workId: work, expected: [{ kind: 'wait', reason: 'quota' }], found: planned.actions, snapshot: planned.snapshot });
-
-    const events = await db.selectFrom('events').select(['source', 'kind', 'entity_id', 'payload']).execute();
-    expect(events).toEqual([
-      {
-        source: 'planner',
-        kind: 'planner.diff',
-        entity_id: work,
-        payload: { expected: ['wait:quota'], found: ['start_task tarea 1'], snapshot: expect.objectContaining({ tasks: planned.snapshot.tasks }) },
-      },
-    ]);
   });
 });

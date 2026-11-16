@@ -49,16 +49,13 @@ export interface RepoEntry {
   // each repo has its own queue, so one with a lot assigned never holds
   // another back. Absent: TICK_CONCURRENCY (Ajustes → General).
   concurrency?: number;
-  // ronin's own model (#501, docs/INTEGRATIONS.md §8): `import` turns on
-  // the hourly import from the labels and its comparison against GitHub
-  // (domains/model/); `write`, the double write; `decide: "shadow"`, the
-  // planner deciding next to the tick without acting (domains/planner/),
-  // and `decide: true`, the planner deciding and acting instead of the
-  // tick's own issue path; `reflect` (with decide: true), the state labels
-  // and ronin:blocked out from the model by the outbox. Absent: nothing of
-  // the model runs for this repo. `commentOrders: false` (§8 step 4): no
-  // orders read in comments, only from the dashboard; a mention gets one
-  // answer that says so.
+  // ronin's own model (#501, docs/INTEGRATIONS.md §8). With a database the
+  // import, the model written as ronin goes and the planner are always on
+  // (plan B, B2a): `import`, `write` and `decide` are still read, and do
+  // nothing. `reflect`: the state labels and ronin:blocked out from the
+  // model by the outbox, as its reflection. `commentOrders: false` (§8 step
+  // 4): no orders read in comments, only from the dashboard; a mention gets
+  // one answer that says so.
   model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean; commentOrders?: boolean };
 }
 

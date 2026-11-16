@@ -124,7 +124,7 @@ async function removeDockerStack(worktreeDir: string): Promise<void> {
   }
 }
 
-// Called at merge time (tick.ts's processSlicePr), right after a 'plan' task
+// Called at merge time (tick.ts's planIssue), right after a 'plan' task
 // finishes (tick.ts's discoverAssignedSpecs — that branch never opens a PR,
 // so the merge-time call above never reaches it), and from
 // sweepOrphanedWorktrees below for anything either of those missed. Never
