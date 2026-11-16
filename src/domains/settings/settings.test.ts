@@ -11,10 +11,19 @@ const config = vi.hoisted(() => ({
   portal: { dailyLimit: 5, sessionDays: 30, url: 'https://portal' },
 }));
 config.settings.dataDir = dir;
-vi.mock('@platform/config/config.js', () => ({ config, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined), taskDefaultEffort: (t: string) => (t === 'portal-interview' ? 'low' : undefined) }));
+vi.mock('@platform/config/config.js', () => ({
+  config,
+  taskEnvModel: () => undefined,
+  taskEnvEffort: () => undefined,
+  taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined),
+  taskDefaultEffort: (t: string) => (t === 'portal-interview' ? 'low' : undefined),
+}));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const teamPeople = vi.fn();
-vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (entry: { linear?: unknown }) => (entry.linear ? 'lin_key' : null), teamPeople: (...a: unknown[]) => teamPeople(...a) }));
+vi.mock('@platform/linear/linear-api.js', () => ({
+  linearKey: (entry: { linear?: unknown }) => (entry.linear ? 'lin_key' : null),
+  teamPeople: (...a: unknown[]) => teamPeople(...a),
+}));
 
 const { SettingsError, settingsPageView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue } = await import('./settings.js');
 
@@ -25,20 +34,27 @@ beforeEach(() => {
   rmSync(dir, { recursive: true, force: true });
   config.portal.dailyLimit = 5;
   delete process.env.PORTAL_DAILY_LIMIT;
-  teamPeople.mockResolvedValue({ team: 'RED', workspace: 'red-motos', people: [{ id: 'u1', name: 'Ana Rivera' }, { id: 'u2', name: 'Luis Castro' }] });
+  teamPeople.mockResolvedValue({
+    team: 'ENG',
+    workspace: 'northwind',
+    people: [
+      { id: 'u1', name: 'Ana Rivera' },
+      { id: 'u2', name: 'Luis Castro' },
+    ],
+  });
 });
 
 describe('setValue', () => {
   it('saves a value, applies it to config right away and records it', async () => {
     process.env.PORTAL_DAILY_LIMIT = '5';
-    const out = await setValue('admin1', { key: 'portal.dailyLimit', value: 8 }) as { setting: { value: number; source: string } };
+    const out = (await setValue('admin1', { key: 'portal.dailyLimit', value: 8 })) as { setting: { value: number; source: string } };
     expect(out.setting).toMatchObject({ value: 8, source: 'tablero' });
     expect(config.portal.dailyLimit).toBe(8);
     expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({ values: { 'portal.dailyLimit': 8 } });
     expect(await readSettingsLog()).toEqual([expect.objectContaining({ login: 'admin1', what: 'General · portal.dailyLimit', from: '5 (.env)', to: '8' })]);
   });
 
-  it('goes back to .env\'s with null, and records that too', async () => {
+  it("goes back to .env's with null, and records that too", async () => {
     process.env.PORTAL_DAILY_LIMIT = '5';
     await setValue('admin1', { key: 'portal.dailyLimit', value: 8 });
     await setValue('admin1', { key: 'portal.dailyLimit', value: null });
@@ -53,7 +69,7 @@ describe('setValue', () => {
     expect(await readSettingsLog()).toEqual([]);
   });
 
-  it('records nothing when the value didn\'t change', async () => {
+  it("records nothing when the value didn't change", async () => {
     await setValue('admin1', { key: 'portal.dailyLimit', value: 8 });
     await setValue('admin1', { key: 'portal.dailyLimit', value: 8 });
     expect(await readSettingsLog()).toHaveLength(1);
@@ -61,17 +77,17 @@ describe('setValue', () => {
 });
 
 describe('saveProfile', () => {
-  it('saves the person\'s name, email and who they are in Linear', async () => {
+  it("saves the person's name, email and who they are in Linear", async () => {
     const teams = await linearTeams([SC, BM]);
-    expect(teams).toEqual([expect.objectContaining({ repo: SC.productRepo, team: 'RED' })]);
+    expect(teams).toEqual([expect.objectContaining({ repo: SC.productRepo, team: 'ENG' })]);
     await saveProfile('ana-dev', { name: ' Ana Rivera ', email: 'Persona@Gmail.com', linear: { repo: SC.productRepo, id: 'u1' } }, teams);
-    const view = await settingsPageView('ana-dev', false, [SC]) as { perfil: unknown; valores?: unknown };
+    const view = (await settingsPageView('ana-dev', false, [SC])) as { perfil: unknown; valores?: unknown };
     expect(view.perfil).toEqual({ name: 'Ana Rivera', email: 'persona@gmail.com', linear: { [SC.productRepo]: { id: 'u1', name: 'Ana Rivera' } } });
     expect(view.valores).toBeUndefined();
     expect((await readSettingsLog()).map((e) => e.what)).toEqual([`Perfil · Linear de ${SC.productRepo}`, 'Perfil · correo', 'Perfil · nombre']);
   });
 
-  it('refuses a bad email, or someone who isn\'t in the team', async () => {
+  it("refuses a bad email, or someone who isn't in the team", async () => {
     const teams = await linearTeams([SC]);
     await expect(saveProfile('ana-dev', { email: 'no-es-correo' }, teams)).rejects.toThrow(/correo/);
     await expect(saveProfile('ana-dev', { linear: { repo: SC.productRepo, id: 'u9' } }, teams)).rejects.toThrow(/equipo de Linear/);
@@ -88,19 +104,19 @@ describe('saveProfile', () => {
 describe('settingsPageView', () => {
   it('gives an admin the settings of General, with where each comes from', async () => {
     await setValue('admin1', { key: 'dashboard.sessionDays', value: 14 });
-    const view = await settingsPageView('admin1', true, []) as { valores: Array<{ key: string; source: string; value: number }> };
+    const view = (await settingsPageView('admin1', true, [])) as { valores: Array<{ key: string; source: string; value: number }> };
     expect(view.valores.find((s) => s.key === 'dashboard.sessionDays')).toMatchObject({ value: 14, source: 'tablero' });
     expect(view.valores.find((s) => s.key === 'portal.dailyLimit')).toMatchObject({ value: 5, source: 'defecto' });
   });
 });
 
 describe('saveNotifications', () => {
-  it('saves the person\'s choice in a repo they see, starting from their defaults, and records it', async () => {
+  it("saves the person's choice in a repo they see, starting from their defaults, and records it", async () => {
     const sc = { ...SC, portal: { name: 'Northwind', apps: {}, notifyTo: ['persona@gmail.com'] } };
     await saveProfile('ana-dev', { email: 'persona@gmail.com' }, []);
-    let view = await settingsPageView('ana-dev', false, [sc]) as { notificaciones: Array<{ events: string[]; chosen: boolean }> };
+    let view = (await settingsPageView('ana-dev', false, [sc])) as { notificaciones: Array<{ events: string[]; chosen: boolean }> };
     expect(view.notificaciones[0]).toMatchObject({ events: ['pedido-equipo', 'pedido-revisar', 'pedido-prioritario', 'reunion'], chosen: false });
-    const out = await saveNotifications('ana-dev', { repo: sc.productRepo, event: 'reunion', on: false }, [sc]) as typeof view;
+    const out = (await saveNotifications('ana-dev', { repo: sc.productRepo, event: 'reunion', on: false }, [sc])) as typeof view;
     expect(out.notificaciones[0]).toMatchObject({ events: ['pedido-equipo', 'pedido-revisar', 'pedido-prioritario'], chosen: true });
     await expect(saveNotifications('ana-dev', { repo: BM.productRepo, event: 'bloqueo', on: true }, [sc])).rejects.toThrow(/no está entre los que ves/);
     await expect(saveNotifications('ana-dev', { repo: sc.productRepo, event: 'todo', on: true }, [sc])).rejects.toThrow(/no existe/);
@@ -110,14 +126,19 @@ describe('saveNotifications', () => {
 
 describe('setTask', () => {
   it('gives a task type its own model, applies it and records it; null goes back', async () => {
-    const out = await setTask('admin1', { task: 'write-update', model: 'sonnet' }) as { tareas: Array<{ task: string; model: string; defaultModel: string | null }> };
+    const out = (await setTask('admin1', { task: 'write-update', model: 'sonnet' })) as {
+      tareas: Array<{ task: string; model: string; defaultModel: string | null }>;
+    };
     expect(out.tareas.find((t) => t.task === 'write-update')).toMatchObject({ model: 'sonnet', defaultModel: 'haiku' });
     expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({ 'write-update': { model: 'sonnet' } });
     await setTask('admin1', { task: 'write-update', model: null });
     expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({});
     await expect(setTask('admin1', { task: 'otra', model: 'opus' })).rejects.toThrow(/tipo de tarea/);
     await expect(setTask('admin1', { task: 'plan', model: 'gpt' })).rejects.toThrow(/modelo/);
-    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Agentes · write-update · modelo: sonnet → sin elegir', 'Agentes · write-update · modelo: sin elegir → sonnet']);
+    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
+      'Agentes · write-update · modelo: sonnet → sin elegir',
+      'Agentes · write-update · modelo: sin elegir → sonnet',
+    ]);
   });
 });
 
