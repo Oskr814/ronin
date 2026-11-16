@@ -1,4 +1,5 @@
 import type { TaskState, WorkState } from '@platform/db/schema.js';
+import type { ProjectRef } from './code.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from './common.js';
 
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
@@ -76,6 +77,11 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
   // null leaves it unassigned. Already like that: nothing.
   assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
+  // The line a change of `project` carries to tie it to the work (plan B's
+  // B4, #501): closing it when the change merges, or only linking it. It's
+  // how the tracker reads it: "Closes #12" in GitHub Issues, "Fixes ENG-12"
+  // in Linear. One line, no line breaks.
+  changeReference(ref: ExternalRef, opts: { closes: boolean; project: ProjectRef }): Promise<string>;
   // Unless capabilities.tasks is 'none': the tracker shows these tasks, all
   // of them (its sub-issues, its checklist), so repeating it writes nothing
   // new. A checklist shows what it can: each task's title, whether it's

@@ -200,6 +200,21 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect((await issues.get(ref)).assignee).toBeNull();
     });
 
+    it('da la línea que ata un cambio al trabajo: una para cerrarlo y otra para enlazarlo, que lo nombran', async () => {
+      const ref = await h.world.createWork({ title: 'Con un cambio' });
+      const { key } = await issues.get(ref);
+      // Its number, for a tracker that shows it as #N in the change's own project.
+      const names = (line: string) => line.includes(key) || line.includes(`#${key.split('#')[1]}`);
+      const project = { repo: 'northwind/shoppingcart' };
+
+      const closing = await issues.changeReference(ref, { closes: true, project });
+      const linking = await issues.changeReference(ref, { closes: false, project });
+
+      expect([closing, linking].every((line) => line.trim() !== '' && !line.includes('\n') && names(line))).toBe(true);
+      expect(closing).not.toBe(linking);
+      await expectIntegrationError(issues.changeReference(h.missingRef, { closes: true, project }), 'not_found');
+    });
+
     it('muestra las tareas como puede, y repetirlo no escribe nada', async (ctx) => {
       if (!issues.reflectTasks) return ctx.skip();
       if (!h.world.tasks) throw new Error('si muestra tareas, el harness tiene que dar tasks');

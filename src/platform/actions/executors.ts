@@ -14,7 +14,7 @@ import {
   setPullRequestBody,
   type CommentKind,
 } from '../github/github.js';
-import { closingRefs, HELP_FOOTER_MARKER } from '../github/pr-body.js';
+import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
@@ -114,12 +114,18 @@ export interface RunKnowledge {
 // Where a plan's tasks go (tasks.set): the work's, in the model (B3, #501).
 export type RunTasks = (titles: string[]) => Promise<void>;
 
+// How the PR of a work's task opens (pr.create, #501 B4): through the code
+// integration, with the line that ties it to the work on top, and written
+// in the model.
+export type RunOpenChange = (input: { title: string; body: string }) => Promise<{ number: number; url: string }>;
+
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
   services?: RunServices;
   app?: RunApp;
   knowledge?: RunKnowledge;
   tasks?: RunTasks;
+  openChange?: RunOpenChange;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -194,8 +200,11 @@ function leaseOf(scope: RunScope): string {
 // its marker on. It closes no issue the current one doesn't. Null when it
 // keeps them; the reason otherwise.
 export function bodyKeepsWhatItMust(current: string, next: string): string | null {
-  const closes = /^Closes #\d+/i.exec(current.trimStart())?.[0];
-  if (closes && !next.trimStart().startsWith(closes)) return `la descripción tiene que seguir empezando con "${closes}"`;
+  // The line ronin put on top: the work's reference (B4), or the
+  // "Closes #N" of the PRs opened before it.
+  const first = current.trimStart().split('\n')[0]!;
+  const keep = first.includes(WORK_REF_MARKER) ? first : /^Closes #\d+/i.exec(first)?.[0];
+  if (keep && !next.trimStart().startsWith(keep)) return `la descripción tiene que seguir empezando con "${keep}"`;
   const had = new Set(closingRefs(current));
   const added = closingRefs(next).filter((ref) => !had.has(ref));
   if (added.length > 0) return `la descripción no puede cerrar issues que antes no cerraba: saca "${added.join('", "')}"`;
@@ -228,7 +237,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks }: RunTools = {},
+  { services, app, knowledge, tasks, openChange }: RunTools = {},
 ): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -262,6 +271,7 @@ export async function executeAction(
       // and the agent should hear why.
       const pushed = await rootGit(checkout.repo, ['ls-remote', 'origin', `refs/heads/${scope.headRef}`]);
       if (!pushed) throw new ActionRefused('la rama no está en GitHub todavía: súbela con git.push antes de abrir el PR');
+      if (openChange) return await openChange({ title: action.input.title, body: action.input.body });
       const number = await createPullRequest({ head: scope.headRef!, base: pr.base, title: action.input.title, body: action.input.body, draft: pr.draft });
       if (pr.assignee) await addIssueAssignees(number, [pr.assignee]);
       return { number };

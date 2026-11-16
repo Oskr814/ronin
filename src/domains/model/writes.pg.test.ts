@@ -134,6 +134,70 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect(await tasks()).toEqual([{ position: 1, title: 'Fix — El total', state: 'pending', change_id: null }]);
   });
 
+  it("opens a task's change through the code integration of the workspace, tied to its work, and writes it", async () => {
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.planTasks(12, titles);
+    const code = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'github', name: 'Código', roles: ['code'], actor_profile: 'service_account', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.updateTable('workspaces').set({ code_connection_id: code }).execute();
+    const asked: unknown[] = [];
+    const opened: unknown[] = [];
+    const opening = new ModelWrites({
+      db,
+      repo: REPO,
+      source: 'tick',
+      integrations: {
+        issues: async (id) =>
+          ({
+            changeReference: async (ref: unknown, opts: unknown) => {
+              asked.push([id, ref, opts]);
+              return 'Parte de #12';
+            },
+          }) as never,
+        code: async (id) =>
+          ({
+            openChange: async (input: unknown) => {
+              opened.push([id, input]);
+              return { connectionId: id, kind: 'change', id: `${REPO}#40`, url: `https://github.com/${REPO}/pull/40` };
+            },
+          }) as never,
+      },
+    });
+
+    const result = await opening.openChange(12, 1, {
+      branch: 'ronin/12/slice-2',
+      base: 'main',
+      title: 'El recibo',
+      body: '## Qué cambió',
+      draft: false,
+      closes: false,
+    });
+
+    expect(result).toEqual({ number: 40, url: `https://github.com/${REPO}/pull/40` });
+    expect(asked).toEqual([[conn, { connectionId: conn, kind: 'work', id: `${REPO}#12` }, { closes: false, project: { repo: REPO } }]]);
+    expect(opened).toEqual([
+      [
+        code,
+        {
+          project: { repo: REPO },
+          branch: 'ronin/12/slice-2',
+          base: 'main',
+          title: 'El recibo',
+          body: 'Parte de #12 <!-- ronin:work -->\n\n## Qué cambió',
+          draft: false,
+        },
+      ],
+    ]);
+    const ref = await db.selectFrom('external_refs').select(['connection_id', 'external_id']).where('entity_type', '=', 'change').executeTakeFirstOrThrow();
+    expect(ref).toEqual({ connection_id: code, external_id: `${REPO}#40` });
+    expect((await tasks()).map((t) => t.state)).toEqual(['pending', 'in_review']);
+  });
+
   it('reads the tasks as slices: merged or not, and their PR', async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
     await model.planTasks(12, titles);

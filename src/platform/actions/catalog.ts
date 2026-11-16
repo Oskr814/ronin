@@ -40,9 +40,10 @@ export interface RunScope {
   // ronin's commits from the dev's (docs/INTEGRATIONS.md §5).
   trailer?: string;
   // The PR a run may open (pr.create), with what ronin decides about it:
-  // its base, whether it's a draft, who it's assigned to, and the issue its
-  // body has to close.
-  pr?: { base: string; draft: boolean; assignee?: string; closes?: number };
+  // its base, whether it's a draft and who it's assigned to. Its body
+  // closes no issue: the PR of a work's task gets, from ronin, the line
+  // that ties it to its work (#501, B4).
+  pr?: { base: string; draft: boolean; assignee?: string };
   // The issue a run may comment on or edit (issue.comment,
   // issue.update-body): its whole body, or only what it adds at the end.
   issue?: { number: number; body?: 'replace' | 'append' };
@@ -101,7 +102,8 @@ export const ACTIONS = {
     input: z.object({ commentId: commentId.describe('El id del primer comentario del hilo') }),
   },
   'pr.update-body': {
-    summary: 'Reemplaza la descripción del PR. Tiene que conservar igual la primera línea "Closes #N" y todo desde la línea "<!-- ronin:help -->".',
+    summary:
+      'Reemplaza la descripción del PR. Tiene que conservar igual la primera línea que puso ronin (la referencia al issue, como "Closes #N" o "Parte de #N") y todo desde la línea "<!-- ronin:help -->".',
     input: z.object({
       body: z
         .string()
@@ -320,19 +322,11 @@ export async function validateAction(scope: RunScope, name: string, raw: unknown
   }
   if (action.name === 'pr.create') {
     if (!scope.pr || !scope.headRef) throw new ActionRefused('esta corrida no abre un PR');
-    const closes = scope.pr.closes;
-    if (closes !== undefined && !new RegExp(`^Closes #${closes}\\b`, 'i').test(action.input.body.trimStart())) {
-      throw new ActionRefused(`la descripción tiene que empezar con "Closes #${closes}"`);
-    }
-    // Only the issue the run closes: a slice PR closes none, ronin closes its
-    // issue once the last slice merges.
-    const other = closingRefs(action.input.body).filter((ref) => ref !== `#${closes}`);
-    if (other.length > 0) {
-      throw new ActionRefused(
-        closes === undefined
-          ? `este PR no cierra ningún issue: saca "${other.join('", "')}" (para enlazarlo, "Parte de #N")`
-          : `este PR solo cierra #${closes}: saca "${other.join('", "')}"`,
-      );
+    // ronin puts the line that ties it to its issue, which the issues
+    // integration gives: a body of the agent's closes none.
+    const refs = closingRefs(action.input.body);
+    if (refs.length > 0) {
+      throw new ActionRefused(`la descripción no cierra issues: saca "${refs.join('", "')}" (ronin pone en la primera línea la referencia al issue)`);
     }
   }
   if ((action.name === 'issue.comment' || action.name === 'issue.update-body') && !scope.issue) throw new ActionRefused('esta corrida no tiene un issue');
