@@ -43,7 +43,7 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 | **Conexión** | Una integración con su credencial: «Linear · workspace Acme», «Claude · suscripción de Ana» (§4) | `.env` y los logins de `claude` | `connections` |
 | **Proyecto** | Un repo de código dentro de un workspace, con sus apps y su configuración | una entrada de `repos.json` | `projects` |
 | **Elemento del tracker** | Un issue de la integración de issues que ronin ve pero no trabaja: la bandeja desde donde se delega | no existe: ronin solo ve lo que tiene label | `tracker_items` |
-| **Trabajo** | Algo que se delegó a ronin, con su responsable y su referencia externa (`jira:APP-482`, `linear:ENG-12`, `github:owner/repo#552`) | un issue con label `ronin` | `works` |
+| **Trabajo** | Algo que se delegó a ronin, con su responsable y su referencia externa (`jira:APP-482`, `linear:ENG-12`, `github:owner/repo#552`). Guarda la clave de su tracker (`works.key`), de la que salen sus ramas, y su descripción (`works.body`), que la importación pone al día sin contarla como diferencia (plan B, B1) | un issue con label `ronin` | `works` |
 | **Tarea** | Una parte de un trabajo, con su orden y su cambio | una slice del checklist | `tasks` |
 | **Cambio** | Un PR, con su referencia en la integración de código; su estado, checks y revisiones se leen de ahí | un PR | `changes` |
 | **Pedido** | Lo que alguien pidió desde afuera del equipo, por la API ([#509](https://github.com/Oskr814/ronin/issues/509)). Puede volverse un trabajo. El portal de pedidos deja de ser parte de ronin: pasa a ser una aplicación que habla con esa API, como cualquier otra que construya un cliente | `portal_requests`, del portal | `requests` |

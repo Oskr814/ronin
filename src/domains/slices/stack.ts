@@ -1,16 +1,31 @@
 import type { PullRequestStatus } from '@platform/github/github.js';
 
+// A work's branches are named after its key (#501, plan B, step B1): the
+// part of `ronin/<id>/…` that says whose they are. On GitHub Issues the key
+// is owner/repo#552 and the id its number, as always (`ronin/552/…`); on
+// another tracker, its key in lowercase (ENG-12 → `ronin/eng-12/…`).
+export type BranchId = number | string;
+
+export function branchIdOf(key: string): string {
+  const github = /#(\d+)$/.exec(key);
+  if (github) return github[1];
+  return key
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 // Placeholder slug — once slice titles are used for the branch name instead
 // of the raw index, this and the regex below need to move to a slugify
 // scheme instead of a fixed-format parse.
-export function sliceBranch(issueNumber: number, sliceIndex: number): string {
+export function sliceBranch(issueNumber: BranchId, sliceIndex: number): string {
   return `ronin/${issueNumber}/slice-${sliceIndex + 1}`;
 }
 
 // The 'plan' task's branch — never opens a PR (its job is to rewrite the
 // tracking issue's body, see prompts.ts), so it's the one ronin branch
 // that never goes through the merge-time worktree cleanup in tick.ts.
-export function planBranch(issueNumber: number): string {
+export function planBranch(issueNumber: BranchId): string {
   return `ronin/${issueNumber}/plan`;
 }
 
@@ -18,14 +33,14 @@ export function planBranch(issueNumber: number): string {
 // rewrites the issue body (see domains/commands/prompts.ts), never opens a PR, so its
 // caller (processSpikeCandidate in tick.ts) is responsible for cleaning up
 // the worktree itself, same as discoverAssignedSpecs does for planBranch.
-export function spikeBranch(issueNumber: number): string {
+export function spikeBranch(issueNumber: BranchId): string {
   return `ronin/${issueNumber}/spike`;
 }
 
 // The 'write-spec' task's branch: it does open a PR (the spec, as a draft),
 // but that PR is a spec PR — merged by discoverAssignedSpecs once a human
 // marks it ready — never a slice of a tracking issue.
-export function specBranch(issueNumber: number): string {
+export function specBranch(issueNumber: BranchId): string {
   return `ronin/${issueNumber}/spec`;
 }
 
@@ -38,7 +53,7 @@ export function issueFromSpecBranch(branch: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-const SLICE_BRANCH_RE = /^ronin\/\d+\/slice-(\d+)$/;
+const SLICE_BRANCH_RE = /^ronin\/[a-z0-9-]+\/slice-(\d+)$/;
 
 const SLICE_ISSUE_RE = /^ronin\/(\d+)\/slice-\d+$/;
 
@@ -63,7 +78,7 @@ export interface StackedPr extends PullRequestStatus {
 // listAllOpenRoninPrs) instead of a separate per-issue fetch — see
 // docs/superpowers/specs/2026-08-01-pr-list-batching-design.md. Pure: no I/O,
 // so it needs no mocking to test.
-export function prsForIssue(allPrs: PullRequestStatus[], issueNumber: number): PullRequestStatus[] {
+export function prsForIssue(allPrs: PullRequestStatus[], issueNumber: BranchId): PullRequestStatus[] {
   const prefix = `ronin/${issueNumber}/`;
   return allPrs.filter((pr) => pr.headRefName.startsWith(prefix));
 }

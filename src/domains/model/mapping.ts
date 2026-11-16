@@ -71,6 +71,8 @@ export interface MappedWork {
   key: string;
   url: string;
   title: string;
+  // The issue's description, as it is (#501, B1).
+  body: string;
   origin: WorkOrigin;
   // The portal request's number (legacy_portal_number) of a work that came from one.
   requestNumber: number | null;
@@ -378,6 +380,7 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       key: refKey(snapshot.repo, issue.number),
       url: issue.url,
       title: issue.title,
+      body: issue.body,
       origin,
       requestNumber,
       state: workStateOf(issue, tasks, prs),

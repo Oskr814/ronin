@@ -424,6 +424,9 @@ export interface WorksTable {
   id: Id;
   workspace_id: string;
   project_id: string | null;
+  // Its tracker's key (owner/repo#552, ENG-12), and its description (#501, B1).
+  key: ColumnType<string | null, string | null | undefined, string | null>;
+  body: ColumnType<string | null, string | null | undefined, string | null>;
   title: string;
   origin: WorkOrigin;
   request_id: string | null;
