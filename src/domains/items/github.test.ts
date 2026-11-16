@@ -29,17 +29,15 @@ const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 
 beforeEach(() => {
   resetGithubCache();
-  listOpenManagedIssues
-    .mockReset()
-    .mockResolvedValue([
-      {
-        number: 879,
-        title: 'Validar stock',
-        url: 'u',
-        labels: ['ronin', 'ronin:in-progress'],
-        body: '- [x] Slice 1: Reserva — PR: #881\n- [ ] Slice 2: Validar — PR: _pending_',
-      },
-    ]);
+  listOpenManagedIssues.mockReset().mockResolvedValue([
+    {
+      number: 879,
+      title: 'Validar stock',
+      url: 'u',
+      labels: ['ronin', 'ronin:in-progress'],
+      body: '- [x] Slice 1: Reserva — PR: #881\n- [ ] Slice 2: Validar — PR: _pending_',
+    },
+  ]);
   listOpenPrsWithChecks.mockReset().mockResolvedValue([]);
   listOpenIssues.mockReset().mockResolvedValue([
     { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] },
