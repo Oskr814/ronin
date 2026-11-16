@@ -259,7 +259,9 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     const workId = workIdByNumber.get(work.number)!;
     const cls = classOf(work.touchedAt);
 
-    // Its tasks, by position: the checklist's order.
+    // Its tasks, by position: the checklist's order. Only for a work this
+    // pass brought: the model's own are the model's (B3), and the checklist
+    // is their reflection.
     const have = await trx
       .selectFrom('tasks')
       .select(['id', 'position', 'title', 'state', 'change_id'])
@@ -275,12 +277,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       view({ position: t.position, title: t.title, state: t.state, pr: t.prNumber !== null && changeIdByNumber.has(t.prNumber) ? t.prNumber : null }),
     );
 
-    if (!same(foundTasks, wantTasks)) {
-      // A work just created has no tasks to compare: its work.missing says it.
-      if (have.length || !diffs.some((d) => d.what === 'work.missing' && d.entityId === workId)) {
-        diffs.push({ what: 'work.tasks', ref: work.key, class: cls, expected: wantTasks, found: foundTasks, entityType: 'work', entityId: workId });
-      }
-
+    if (brought.has(workId) && !same(foundTasks, wantTasks)) {
       for (const t of work.tasks) {
         const values = { title: t.title, state: t.state, change_id: t.prNumber !== null ? (changeIdByNumber.get(t.prNumber) ?? null) : null };
         const current = have.find((h) => h.position === t.position);

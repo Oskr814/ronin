@@ -321,6 +321,25 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(result.diffs.filter((d) => d.ref.endsWith('#10'))).toEqual([]);
   });
 
+  it("leaves a work's tasks to the model: a checklist edited by hand changes nothing, without a difference (B3)", async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    const edited = '## Slices\n\n- [x] Slice 1: Modelo — PR: #21\n- [x] Slice 2: Otra cosa — PR: #22\n- [ ] Slice 3: De más — PR: _pending_\n';
+
+    const result = await run(
+      snapshot({
+        issues: [issue(10, { body: edited, updatedAt: '2026-10-21T00:30:00Z' }), issue(11, { assignees: ['ronin-bot'], labels: ['ronin', 'ronin:ready'] })],
+      }),
+      '2026-10-21T01:00:00Z',
+    );
+
+    const tasks = await db.selectFrom('tasks').select(['position', 'title', 'state']).orderBy('position').execute();
+    expect(tasks).toEqual([
+      { position: 1, title: 'Modelo', state: 'merged' },
+      { position: 2, title: 'Pantalla', state: 'in_review' },
+    ]);
+    expect(result.diffs.filter((d) => d.what === 'work.tasks')).toEqual([]);
+  });
+
   it('blocks a work with no person responsible', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
 

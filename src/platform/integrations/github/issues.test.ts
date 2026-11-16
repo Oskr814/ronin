@@ -3,6 +3,7 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import { expectIntegrationError, readAll } from '../contract-tests/common.js';
 import { describeIssuesContract, type IssuesHarness } from '../contract-tests/issues.js';
+import { parseSlices } from './checklist.js';
 import { GithubClient } from './client.js';
 import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubIssuesOptions } from './issues.js';
 import { markerOf } from './shared.js';
@@ -106,6 +107,13 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
         },
         editWork: async (ref, patch) => sim.edit(sim.item(REPO, numberOf(ref)), patch),
         commentCount: async (ref) => sim.item(REPO, numberOf(ref)).comments.length,
+        tasks: async (ref) =>
+          parseSlices(sim.item(REPO, numberOf(ref)).body).map((s) => ({
+            position: s.index + 1,
+            title: s.title,
+            state: s.checked ? 'merged' : 'pending',
+            change: s.prNumber === null ? null : `${REPO}#${s.prNumber}`,
+          })),
         rateLimitNext: async () => sim.rateLimitNext(),
       },
     };
@@ -119,11 +127,11 @@ describeIssuesContract('GitHub simulado, con el token del dev', harness({ profil
 describe('GithubIssues', () => {
   const labelsOf = (s: Setup, ref: ExternalRef) => [...s.sim.item(REPO, numberOf(ref)).labels].sort();
 
-  it('has no subtasks, custom states or proposals; webhooks are configurable', async () => {
+  it('shows tasks as a checklist; no custom states or proposals; webhooks are configurable', async () => {
     const on = await setup();
     const off = await setup({ webhooks: false });
 
-    expect(on.issues.capabilities).toEqual({ subtasks: false, customStates: false, transitions: false, webhooks: true, proposals: false });
+    expect(on.issues.capabilities).toEqual({ tasks: 'checklist', customStates: false, transitions: false, webhooks: true, proposals: false });
     expect(off.issues.capabilities.webhooks).toBe(false);
   });
 
@@ -409,6 +417,57 @@ describe('GithubIssues', () => {
       const ref = s.open('Nadie');
 
       await expectIntegrationError(s.issues.assign(ref, { id: '424242', login: 'nadie' }), 'invalid');
+    });
+  });
+
+  describe('reflectTasks', () => {
+    const tasks = [
+      { position: 1, title: 'La tabla', state: 'merged' as const, change: `${REPO}#12` },
+      { position: 2, title: 'La pantalla', state: 'in_review' as const, change: `${OTHER}#7` },
+      { position: 3, title: 'El correo', state: 'pending' as const, change: null },
+    ];
+
+    it("writes the checklist in place of the template's, and leaves the rest of the description alone", async () => {
+      const s = await setup();
+      const ref = s.open('Con plantilla');
+      s.sim.edit(s.sim.item(REPO, numberOf(ref)), {
+        body: '## Spec\n\n- [a](x)\n\n## Slices\n\n- [ ] Slice 1: {{slice_1_title}} — PR: _pending_\n- [ ] Slice 2: {{slice_2_title}} — PR: _pending_\n\n## Blocker\n\n_(nada)_',
+      });
+
+      await s.issues.reflectTasks(ref, tasks);
+
+      expect(s.sim.item(REPO, numberOf(ref)).body).toBe(
+        [
+          '## Spec\n\n- [a](x)\n\n## Slices\n',
+          '- [x] Slice 1: La tabla — PR: #12',
+          `- [ ] Slice 2: La pantalla — PR: ${OTHER}#7`,
+          '- [ ] Slice 3: El correo — PR: _pending_',
+          '\n## Blocker\n\n_(nada)_',
+        ].join('\n'),
+      );
+    });
+
+    it("adds a section at the end of a person's description, and writes nothing when it's already there", async () => {
+      const s = await setup();
+      const ref = s.open('Pedido de una persona');
+      s.sim.edit(s.sim.item(REPO, numberOf(ref)), { body: 'El reporte en CSV.\n' });
+      await s.issues.reflectTasks(ref, tasks.slice(2));
+      const writes = s.writes();
+
+      await s.issues.reflectTasks(ref, tasks.slice(2));
+
+      expect(s.sim.item(REPO, numberOf(ref)).body).toBe('El reporte en CSV.\n\n## Slices\n\n- [ ] Slice 3: El correo — PR: _pending_\n');
+      expect(writes()).toEqual([]);
+    });
+
+    it('goes under an empty Slices heading', async () => {
+      const s = await setup();
+      const ref = s.open('Sin slices todavía');
+      s.sim.edit(s.sim.item(REPO, numberOf(ref)), { body: '## Spec\n\n- [a](x)\n\n## Slices\n\n<!-- el plan -->' });
+
+      await s.issues.reflectTasks(ref, tasks.slice(0, 1));
+
+      expect(s.sim.item(REPO, numberOf(ref)).body).toBe('## Spec\n\n- [a](x)\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n\n<!-- el plan -->');
     });
   });
 

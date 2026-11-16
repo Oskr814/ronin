@@ -86,10 +86,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
   const workRow = () => db.selectFrom('works').select(['state', 'attempts', 'runner_id']).where('id', '=', work).executeTakeFirstOrThrow();
   const tasks = () => db.selectFrom('tasks').select(['position', 'title', 'state', 'change_id']).where('work_id', '=', work).orderBy('position').execute();
   const kinds = async () => (await db.selectFrom('events').select(['kind', 'source']).orderBy('id').execute()).map((e) => `${e.source}:${e.kind}`);
-  const slices = [
-    { index: 0, title: 'El total con IVA', checked: false, prNumber: null },
-    { index: 1, title: 'El recibo', checked: false, prNumber: null },
-  ];
+  const titles = ['El total con IVA', 'El recibo'];
   const pr = (number: number, draft = false) => ({
     number,
     url: `https://github.com/${REPO}/pull/${number}`,
@@ -106,20 +103,53 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect(await kinds()).toEqual(['tick:work.state', 'tick:work.state']);
   });
 
-  it('creates the tasks of the checklist once, and a new title follows', async () => {
-    await model.tasks(12, async () => slices);
-    await model.tasks(12, async () => [{ ...slices[0]!, title: 'El total con IVA incluido' }, slices[1]!]);
+  it("creates the plan's tasks once, a new title follows, and one left over goes unless it had a change", async () => {
+    await model.planTasks(12, [...titles, 'El correo', 'El PDF']);
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.slicePr(12, 3, pr(41));
 
+    await model.planTasks(12, ['El total con IVA incluido', 'El recibo']);
+
+    const change = (await db.selectFrom('changes').select('id').executeTakeFirstOrThrow()).id;
     expect(await tasks()).toEqual([
       { position: 1, title: 'El total con IVA incluido', state: 'pending', change_id: null },
       { position: 2, title: 'El recibo', state: 'pending', change_id: null },
+      { position: 4, title: 'El PDF', state: 'in_review', change_id: change },
     ]);
-    expect(await kinds()).toEqual(['tick:task.created', 'tick:task.created', 'tick:task.updated']);
+    expect((await kinds()).filter((k) => k.startsWith('tick:task.'))).toEqual([
+      'tick:task.created',
+      'tick:task.created',
+      'tick:task.created',
+      'tick:task.created',
+      'tick:task.state',
+      'tick:task.updated',
+      'tick:task.removed',
+    ]);
+  });
+
+  it("seeds a direct issue's one task, only when it has none", async () => {
+    await model.seedTask(12, 'Fix — El total');
+    await model.seedTask(12, 'Fix — Otro título');
+
+    expect(await tasks()).toEqual([{ position: 1, title: 'Fix — El total', state: 'pending', change_id: null }]);
+  });
+
+  it('reads the tasks as slices: merged or not, and their PR', async () => {
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.planTasks(12, titles);
+    await model.slicePr(12, 0, pr(40));
+    await model.sliceMerged(12, 0, 40);
+    await model.slicePr(12, 1, pr(41));
+
+    expect(await model.slices(12)).toEqual([
+      { index: 0, title: 'El total con IVA', checked: true, prNumber: 40 },
+      { index: 1, title: 'El recibo', checked: false, prNumber: 41 },
+    ]);
   });
 
   it("a slice's PR creates its change and puts the task in review; the work is in review once nothing is in draft", async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
-    await model.tasks(12, async () => [slices[0]!]);
+    await model.planTasks(12, [titles[0]!]);
 
     await model.slicePr(12, 0, pr(40, true));
     const drafted = (await workRow()).state;
@@ -136,7 +166,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
 
   it('a merged slice merges its change and its task, and the done label finishes the work', async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
-    await model.tasks(12, async () => [slices[0]!]);
+    await model.planTasks(12, [titles[0]!]);
     await model.slicePr(12, 0, pr(40));
 
     await model.sliceMerged(12, 0, 40);
@@ -183,7 +213,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
 
   it("counts the attempts of a slice's PR on its change, and gives one back, never below none", async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
-    await model.tasks(12, async () => [slices[0]!]);
+    await model.planTasks(12, [titles[0]!]);
     await model.slicePr(12, 0, pr(40));
 
     const counted = [
@@ -317,6 +347,57 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
         { state: 'in_progress', blocked: true },
         { state: 'in_progress', blocked: false },
       ]);
+    });
+  });
+
+  describe('the reflection of the tasks, by the outbox', () => {
+    const queuedTasks = async () =>
+      (await db.selectFrom('outbox').select(['operation', 'payload']).where('operation', '=', 'issues.reflectTasks').orderBy('id').execute()).map(
+        (r) => (r.payload as { tasks: unknown }).tasks,
+      );
+
+    it('queues the tasks when they change, with their change, and nothing for a write that leaves them alone', async () => {
+      const shown = new ModelWrites({ db, repo: REPO, source: 'tick', showsTasks: async (id) => id === conn });
+      await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+
+      await shown.planTasks(12, titles);
+      await shown.countAttempt(12);
+      await shown.slicePr(12, 0, pr(40, true));
+      await shown.slicePr(12, 0, pr(40, false));
+      await shown.sliceMerged(12, 0, 40);
+
+      expect(await queuedTasks()).toEqual([
+        [
+          { position: 1, title: 'El total con IVA', state: 'pending', change: null },
+          { position: 2, title: 'El recibo', state: 'pending', change: null },
+        ],
+        [
+          { position: 1, title: 'El total con IVA', state: 'in_review', change: `${REPO}#40` },
+          { position: 2, title: 'El recibo', state: 'pending', change: null },
+        ],
+        [
+          { position: 1, title: 'El total con IVA', state: 'merged', change: `${REPO}#40` },
+          { position: 2, title: 'El recibo', state: 'pending', change: null },
+        ],
+      ]);
+    });
+
+    it("queues nothing for a tracker that doesn't show tasks, and a failed lookup doesn't stop the write", async () => {
+      const hidden = new ModelWrites({ db, repo: REPO, source: 'tick', showsTasks: async () => false });
+      const failing = new ModelWrites({
+        db,
+        repo: REPO,
+        source: 'tick',
+        showsTasks: async () => {
+          throw new Error('sin la conexión');
+        },
+      });
+
+      await hidden.planTasks(12, titles);
+      await failing.planTasks(12, ['Otro']);
+
+      expect(await queuedTasks()).toEqual([]);
+      expect((await tasks()).map((t) => t.title)).toEqual(['Otro']);
     });
   });
 

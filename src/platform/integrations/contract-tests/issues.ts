@@ -16,8 +16,9 @@ export interface IssuesWorld {
   // A person edits it in the tracker.
   editWork(ref: ExternalRef, patch: { title: string }): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
-  // With capabilities.subtasks: its sub-issues as they are.
-  subtasks?(ref: ExternalRef): Promise<TaskView[]>;
+  // Unless capabilities.tasks is 'none': its tasks as the tracker shows
+  // them (its sub-issues, its checklist).
+  tasks?(ref: ExternalRef): Promise<TaskView[]>;
   // With capabilities.proposals: a person proposes it from the tracker.
   propose?(ref: ExternalRef): Promise<void>;
   // With capabilities.transitions: a work and a state the tracker has no way to.
@@ -59,7 +60,7 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     });
 
     it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
-      expectOptional(issues, 'reflectTasks', issues.capabilities.subtasks);
+      expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none');
       expectOptional(issues, 'proposals', issues.capabilities.proposals);
     });
 
@@ -199,21 +200,25 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect((await issues.get(ref)).assignee).toBeNull();
     });
 
-    it('refleja las tareas como subtareas, y repetirlo no escribe nada', async (ctx) => {
+    it('muestra las tareas como puede, y repetirlo no escribe nada', async (ctx) => {
       if (!issues.reflectTasks) return ctx.skip();
-      if (!h.world.subtasks) throw new Error('con subtasks, el harness tiene que dar subtasks');
+      if (!h.world.tasks) throw new Error('si muestra tareas, el harness tiene que dar tasks');
 
-      const ref = await h.world.createWork({ title: 'Con tareas' });
+      const ref = await h.world.createWork({ title: 'Con tareas', body: 'Lo que pidió una persona' });
       const tasks: TaskView[] = [
-        { position: 1, title: 'La tabla', state: 'merged' },
-        { position: 2, title: 'La pantalla', state: 'in_progress' },
+        { position: 1, title: 'La tabla', state: 'merged', change: null },
+        { position: 2, title: 'La pantalla', state: 'in_review', change: null },
       ];
       await issues.reflectTasks(ref, tasks);
       const cursor = await cursorNow();
 
       await issues.reflectTasks(ref, tasks);
 
-      expect(await h.world.subtasks(ref)).toEqual(tasks);
+      // A checklist shows the title and whether it's merged, not the rest
+      // of its state.
+      const shown = (list: TaskView[]) =>
+        issues.capabilities.tasks === 'checklist' ? list.map((t) => ({ position: t.position, title: t.title, merged: t.state === 'merged' })) : list;
+      expect(shown(await h.world.tasks(ref))).toEqual(shown(tasks));
       await nothingNewSince(cursor);
     });
 

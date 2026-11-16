@@ -7,7 +7,7 @@ import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type F
 // An in-memory tracker that keeps the issues contract (#501, §10). The core's
 // tests play the people and the outside world with `world`, and make the
 // next call fail with `failures`. Its capabilities and actor are options,
-// so the core can be tested against a tracker without subtasks, with JIRA's
+// so the core can be tested against a tracker that doesn't show tasks, with JIRA's
 // transitions, or writing as the dev.
 
 export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
@@ -39,7 +39,8 @@ interface StoredWork {
   blocked: boolean;
   assignee: IdentityRef | null;
   comments: StoredComment[];
-  subtasks: TaskView[];
+  // The tasks as the tracker shows them.
+  tasks: TaskView[];
   updatedAt: Date;
   seq: number;
 }
@@ -62,7 +63,7 @@ const OPEN_CLOSED: Record<WorkState, string> = {
   discarded: 'closed (not planned)',
 };
 
-const DEFAULT_CAPS: IssuesCapabilities = { subtasks: true, customStates: true, transitions: false, webhooks: true, proposals: false };
+const DEFAULT_CAPS: IssuesCapabilities = { tasks: 'subtasks', customStates: true, transitions: false, webhooks: true, proposals: false };
 
 export class FakeIssues implements IssuesIntegration {
   readonly connectionId: string;
@@ -95,7 +96,7 @@ export class FakeIssues implements IssuesIntegration {
     this.initialState = opts.initialState ?? this.stateMap.new;
     this.pageSize = opts.pageSize ?? 50;
     this.world = new FakeIssuesWorld(this);
-    if (this.capabilities.subtasks) this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
+    if (this.capabilities.tasks !== 'none') this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
     if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
   }
 
@@ -152,9 +153,9 @@ export class FakeIssues implements IssuesIntegration {
 
     const work = this.find(ref);
     const next = tasks.map((t) => ({ ...t })).sort((a, b) => a.position - b.position);
-    if (JSON.stringify(next) === JSON.stringify(work.subtasks)) return;
+    if (JSON.stringify(next) === JSON.stringify(work.tasks)) return;
 
-    this.touch(work, () => (work.subtasks = next));
+    this.touch(work, () => (work.tasks = next));
   }
 
   private async doProposals(cursor: Cursor | null): Promise<Page<Proposal>> {
@@ -190,7 +191,7 @@ export class FakeIssues implements IssuesIntegration {
       blocked: false,
       assignee: input.assignee ?? null,
       comments: [],
-      subtasks: [],
+      tasks: [],
       updatedAt: this.clock.now(),
       seq: this.log.bump(),
     };
@@ -292,8 +293,8 @@ export class FakeIssuesWorld {
     return this.fake.find(ref).comments.map((c) => ({ body: c.body, author: c.author }));
   }
 
-  subtasks(ref: ExternalRef): TaskView[] {
-    return this.fake.find(ref).subtasks.map((t) => ({ ...t }));
+  tasks(ref: ExternalRef): TaskView[] {
+    return this.fake.find(ref).tasks.map((t) => ({ ...t }));
   }
 
   /** @internal */ addComment(work: StoredWork, body: string, key: IdempotencyKey | null, author: IdentityRef | null): ExternalRef {

@@ -111,11 +111,15 @@ export interface RunKnowledge {
   learn(startSha: string, bitacora: string, learned: Record<string, unknown>): Promise<ActionResult>;
 }
 
+// Where a plan's tasks go (tasks.set): the work's, in the model (B3, #501).
+export type RunTasks = (titles: string[]) => Promise<void>;
+
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
   services?: RunServices;
   app?: RunApp;
   knowledge?: RunKnowledge;
+  tasks?: RunTasks;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -224,7 +228,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge }: RunTools = {},
+  { services, app, knowledge, tasks }: RunTools = {},
 ): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -325,6 +329,10 @@ export async function executeAction(
       const { bitacora, ...learned } = action.input;
       return await knowledge.learn(scope.startSha, bitacora, learned);
     }
+    case 'tasks.set':
+      if (!tasks) throw new ActionRefused('esta corrida no planea slices');
+      await tasks(action.input.slices);
+      return {};
     case 'result.report':
       return {};
   }

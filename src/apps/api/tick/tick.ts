@@ -35,7 +35,6 @@ import {
   type Comment,
 } from '@platform/github/github.js';
 import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/slices/index.js';
-import { nextUnstartedSlice, hasRemainingSlices, recordSlicePr, markSliceMerged, seedSingleSlice, getSlices } from '@domains/slices/index.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
 import { runJobs, type Job } from '@platform/workers/concurrency.js';
@@ -107,7 +106,7 @@ import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge } from '@domains/commands/index.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
-import { modelWrites } from '@domains/model/writes.js';
+import { modelWrites, type ModelSlice } from '@domains/model/writes.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { plannerDeps } from './planner-deps.js';
 import {
@@ -175,6 +174,12 @@ async function claim(issueNumber: number): Promise<boolean> {
   return modelWrites().claim(issueNumber, config.runnerId);
 }
 
+// The work's tasks, from the model (B3): the issue's checklist is only
+// their reflection.
+async function getSlices(issueNumber: number): Promise<ModelSlice[]> {
+  return modelWrites().slices(issueNumber);
+}
+
 // Exported for direct unit testing — otherwise only reachable through
 // discoverAssignedSpecs, which needs a lot of unrelated mocking to exercise.
 export async function renderTrackingIssueBody(specPaths: string[]): Promise<string> {
@@ -201,7 +206,7 @@ function primarySpecPath(specPaths: string[]): string {
 
 // The issue a /spec came from becomes the spec's own tracking issue once the
 // spec is merged: its description stays as the person wrote it, with the
-// spec's links added at the end (the plan adds the slices after them), and
+// spec's links added at the end (its tasks show after them, as the checklist), and
 // it closes when the last slice merges — for a portal request, that's when
 // its person hears it was solved. Exported for direct unit testing.
 export async function adoptSpecOrigin(origin: number, specPaths: string[]): Promise<{ number: number; url: string }> {
@@ -286,8 +291,8 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
       // is the one place a human watching that PR (not the tracking issue)
       // finds out where the actual work moved to.
       await commentOnSpecPr(pr.number, `🚀 Started: tracked in ${issue.url}`);
-      // The plan task rewrites the issue body with the real slice checklist.
-      await runPlan(issue.number, specPaths, origin !== null);
+      // The plan leaves the work's tasks, which the issue shows as its checklist.
+      await runPlan(issue.number, specPaths);
       started.push({ number: issue.number, title: `[spec] ${title}`, url: issue.url, labels: [LABEL_MANAGED, LABEL_STATES['in-progress']] });
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —
@@ -309,18 +314,17 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
   return started;
 }
 
-// The plan of a spec: rewrites its issue's body with the slice checklist.
+// The plan of a spec: leaves the work's tasks (its tasks.set action).
 // Its worktree never has a PR (see stack.ts's planBranch), so unlike every
 // other task type it never goes through the merge-time cleanup in
 // planIssue — cleaned up here, right after, whatever the outcome.
 // Held while the plan runs: its worktree has no PR, and the tick's
 // sweepOrphanedWorktrees would otherwise take it from under it when an
 // event handler is the one running this.
-async function runPlan(issueNumber: number, specPaths: string[], keepBody: boolean): Promise<void> {
+async function runPlan(issueNumber: number, specPaths: string[]): Promise<void> {
   const locked = await tryLockResource(issueResource(issueNumber));
   try {
-    await runAgentTask(sliceTask({ type: 'plan', issueNumber, specPaths, keepBody }));
-    await modelWrites().tasks(issueNumber, () => getSlices(issueNumber));
+    await runAgentTask(sliceTask({ type: 'plan', issueNumber, specPaths }));
   } finally {
     await removeWorktree(planBranch(issueNumber));
     if (locked) await unlockResource(issueResource(issueNumber));
@@ -400,8 +404,7 @@ async function startIssue(issue: { number: number; title: string }): Promise<Tra
     // forever as "not yet picked up".
     await addIssueLabel(issue.number, LABEL_MANAGED);
     await addIssueLabel(issue.number, LABEL_DIRECT_ISSUE);
-    await seedSingleSlice(issue.number, `Fix — ${issue.title}`);
-    await modelWrites().tasks(issue.number, () => getSlices(issue.number));
+    await modelWrites().seedTask(issue.number, `Fix — ${issue.title}`);
     await setState(issue.number, 'in-progress');
     return {
       number: issue.number,
@@ -442,10 +445,9 @@ async function withLinearLinkFor(issue: TrackingIssue, pr: StackedPr): Promise<s
   }
 }
 
-// The slice's PR in the checklist and in the model, and the footer of its
+// The slice's PR in the model, and the footer of its
 // description: what every pass does with it first, whatever it decides.
 async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<void> {
-  await recordSlicePr(issue.number, pr.sliceIndex, pr.number);
   await modelWrites().slicePr(issue.number, pr.sliceIndex, {
     number: pr.number,
     url: prUrl(pr.number),
@@ -582,7 +584,6 @@ async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[
     if (slice.checked || slice.prNumber === null || open.has(slice.prNumber)) continue;
     const merged = await getPullRequestStatus(slice.prNumber);
     if (merged.state !== 'MERGED') continue;
-    await markSliceMerged(issue.number, slice.index);
     await modelWrites().sliceMerged(issue.number, slice.index, merged.number);
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
@@ -602,7 +603,7 @@ function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
 function blockReason(reason: BlockReason, pr: StackedPr | null): string {
   switch (reason) {
     case 'empty_checklist':
-      return 'El checklist de slices está vacío — el seed/plan inicial nunca llegó a escribirse';
+      return 'El trabajo no tiene slices: el plan nunca llegó a dejarlas';
     case 'orphan_task':
       return 'Hay slices sin PR abierto ni mergear — probablemente una PR se cerró sin mergear';
     case 'base_not_root':
@@ -671,7 +672,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     },
     plan: async () => {
       log.info(`issue #${issue.number}: sin slices y con spec, vuelvo a correr su plan`);
-      await runPlan(issue.number, specPathsOf(await getIssueBody(issue.number)), !issue.title.startsWith('[spec] '));
+      await runPlan(issue.number, specPathsOf(await getIssueBody(issue.number)));
     },
     finish: async () => {
       log.info(`issue #${issue.number}: todas las slices mergeadas, done`);

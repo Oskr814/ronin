@@ -223,6 +223,25 @@ export const ACTIONS = {
       borrar: z.array(z.string()).max(20).default([]).describe('Los ids de las entradas que resultaron estar mal'),
     }),
   },
+  'tasks.set': {
+    summary:
+      'Deja las slices del plan de esta corrida, en el orden en que se implementan: ronin las guarda y las muestra en el issue. Llamarla otra vez las reemplaza.',
+    input: z.object({
+      slices: z
+        .array(
+          z
+            .string()
+            .trim()
+            .min(1)
+            .max(200)
+            .refine((s) => !s.includes('\n'), { message: 'un título por slice, en una línea' })
+            .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }),
+        )
+        .min(1)
+        .max(30)
+        .describe('El título de cada slice, corto y concreto, en orden'),
+    }),
+  },
   'result.report': {
     summary: 'Reporta el resultado de la corrida. Es lo último que haces.',
     input: z.object({

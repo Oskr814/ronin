@@ -13,6 +13,9 @@ vi.mock('@platform/config/config.js', () => ({
   reviewWorkerModel: () => 'sonnet',
 }));
 
+const planTasks = vi.fn();
+vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ planTasks: (...args: unknown[]) => planTasks(...args) }) }));
+
 const activeRepo = vi.fn();
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: (...args: unknown[]) => activeRepo(...args),
@@ -168,20 +171,16 @@ describe('sliceTask — fix-e2e (#257)', () => {
 });
 
 describe('sliceTask — plan (#257)', () => {
-  it('reads the spec and may only replace the issue body', async () => {
-    const { prompt, actions } = await buildTask({ type: 'plan', issueNumber: 228, specPaths: ['docs/ronin/specs/a.md', 'docs/ronin/specs/b.md'] });
+  it("reads the spec and may only leave the work's tasks, which go to the model", async () => {
+    const { prompt, actions, tasks } = await buildTask({ type: 'plan', issueNumber: 228, specPaths: ['docs/ronin/specs/a.md', 'docs/ronin/specs/b.md'] });
 
-    expect(actions).toMatchObject({ issue: { number: 228, body: 'replace' }, allowed: ['issue.update-body', 'result.report'] });
+    await tasks!(['La tabla', 'La pantalla']);
+
+    expect(actions).toEqual({ threads: [], triggers: [], allowed: ['tasks.set', 'result.report'] });
+    expect(planTasks).toHaveBeenCalledWith(228, ['La tabla', 'La pantalla']);
     expect(prompt).toContain('ronin:plan-slices');
     expect(prompt).toContain('- docs/ronin/specs/a.md\n- docs/ronin/specs/b.md');
     expect(prompt).not.toContain('## Slices');
-  });
-
-  it("only adds the slices at the end of the issue a /spec came from: its description is the person's", async () => {
-    const { prompt, actions } = await buildTask({ type: 'plan', issueNumber: 300, specPaths: ['docs/ronin/specs/a.md'], keepBody: true });
-    expect(actions).toMatchObject({ issue: { number: 300, body: 'append' } });
-    expect(prompt).toContain('no la reemplaces');
-    expect(prompt).toContain('"## Slices"');
   });
 });
 

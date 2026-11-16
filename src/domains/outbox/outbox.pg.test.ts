@@ -411,14 +411,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
   });
 
   it('fails an operation the connection does not support without calling it, as a block', async () => {
-    const noSubtasks = new FakeIssues({ connectionId: appConn, clock, capabilities: { subtasks: false } });
+    const noSubtasks = new FakeIssues({ connectionId: appConn, clock, capabilities: { tasks: 'none' } });
     const ref = noSubtasks.world.createWork({ title: 'El total' });
     await enqueueWrite(
       db,
       {
         connectionId: appConn,
         operation: 'issues.reflectTasks',
-        payload: { ref, tasks: [{ position: 1, title: 'El total', state: 'pending' }] },
+        payload: { ref, tasks: [{ position: 1, title: 'El total', state: 'pending', change: null }] },
         key: 'tasks-1',
         onBehalfOf: null,
         concerns: { type: 'work', id: work },

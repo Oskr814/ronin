@@ -4,9 +4,13 @@ import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
 // Issues. ronin owns a work's state (§6) and the tracker reflects it.
 
+// How the tracker shows a work's tasks (plan B's B3, #501): as sub-issues,
+// as a checklist in its description (GitHub Issues), or not at all.
+export type TasksShown = 'subtasks' | 'checklist' | 'none';
+
 export interface IssuesCapabilities {
-  // Sub-issues: tasks are reflected as such, and reflectTasks exists.
-  subtasks: boolean;
+  // Unless 'none', reflectTasks exists.
+  tasks: TasksShown;
   // States of its own (In Review, QA…) instead of just open and closed.
   customStates: boolean;
   // Moving a state goes through transitions that depend on the current one
@@ -48,6 +52,8 @@ export interface TaskView {
   position: number;
   title: string;
   state: TaskState;
+  // The key of its change in the code integration (owner/repo#N), if it has one.
+  change: string | null;
 }
 
 // A work someone proposed from the tracker, for the core to accept or not.
@@ -70,8 +76,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
   // null leaves it unassigned. Already like that: nothing.
   assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
-  // Iff capabilities.subtasks: the sub-issues become these tasks, all of
-  // them, so repeating it writes nothing new.
+  // Unless capabilities.tasks is 'none': the tracker shows these tasks, all
+  // of them (its sub-issues, its checklist), so repeating it writes nothing
+  // new. A checklist shows what it can: each task's title, whether it's
+  // merged and its change.
   reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
   // Iff capabilities.proposals.
   proposals?(cursor: Cursor | null): Promise<Page<Proposal>>;

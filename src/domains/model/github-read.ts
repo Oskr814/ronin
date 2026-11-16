@@ -1,7 +1,7 @@
 import { LABEL_MANAGED } from '@platform/config/config.js';
 import { ghGraphql } from '@platform/github/github.js';
 import { parseRepo } from '@platform/github/rest.js';
-import { parseSlices } from '@domains/slices/checklist.js';
+import { parseSlices } from '@platform/integrations/github/checklist.js';
 import type { GithubComment, GithubIssue, GithubPr, Snapshot } from './mapping.js';
 
 // What the import reads from GitHub (#501, §8 step 1): one GraphQL query

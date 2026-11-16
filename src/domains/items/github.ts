@@ -1,11 +1,21 @@
 import { config, LABEL_DIRECT_ISSUE, LABEL_STATES } from '@platform/config/config.js';
-import { listOpenIssues, listOpenManagedIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type GithubState, type RecentlyClosed, type OpenIssue, type OpenPr } from '@platform/github/github.js';
+import {
+  listOpenIssues,
+  listOpenManagedIssues,
+  listOpenPrsWithChecks,
+  listPrClosingIssues,
+  listRecentlyClosed,
+  type GithubState,
+  type RecentlyClosed,
+  type OpenIssue,
+  type OpenPr,
+} from '@platform/github/github.js';
 import { getBlocks, type BlockRecord } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { listPreviewStates } from '../previews/index.js';
-import { parseSlices, type Slice } from '../slices/checklist.js';
+import { parseSlices, type Slice } from '@platform/integrations/github/checklist.js';
 
 // What the dashboard reads from GitHub (#65), per repo: the open issues ronin
 // manages, with their bodies (the slice checklist); every open issue, for the
@@ -78,7 +88,12 @@ const BRANCH_NUMBER = /(?:^|[/_-])(\d+)(?=$|[/_-])/;
 // the open issue it closes, else the open issue whose number its branch
 // carries ("feat/405-algo", "valeria/228/slice-12"). A PR with none of those
 // belongs to no issue.
-export function linkPrs(prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>, closing: Record<number, number[]>, issues: Array<Pick<IssueView, 'number' | 'slices'>>, open: Set<number>): Record<number, number> {
+export function linkPrs(
+  prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>,
+  closing: Record<number, number[]>,
+  issues: Array<Pick<IssueView, 'number' | 'slices'>>,
+  open: Set<number>,
+): Record<number, number> {
   const links: Record<number, number> = {};
   for (const pr of prs) {
     const slice = issues.find((i) => i.slices.some((s) => s.prNumber === pr.number));
@@ -96,16 +111,22 @@ const lastClosed = new Map<string, RecentlyClosed>();
 async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>> {
   return withActiveRepo(entry, async () => {
     const [managed, openIssues, prs, closing, closed, blocks] = await Promise.all([
-      listOpenManagedIssues(), listOpenIssues(), listOpenPrsWithChecks(), listPrClosingIssues(),
+      listOpenManagedIssues(),
+      listOpenIssues(),
+      listOpenPrsWithChecks(),
+      listPrClosingIssues(),
       // Only for the icons: without it the dashboard still works, with the
       // last one read (GitHub failing for a moment shouldn't forget how they closed).
-      listRecentlyClosed().then((read) => {
-        lastClosed.set(entry.productRepo, read);
-        return read;
-      }, (error) => {
-        log.error(`tablero: no se pudieron leer los cerrados de ${entry.productRepo}`, error);
-        return lastClosed.get(entry.productRepo) ?? { states: {}, titles: {}, closedBy: {} };
-      }),
+      listRecentlyClosed().then(
+        (read) => {
+          lastClosed.set(entry.productRepo, read);
+          return read;
+        },
+        (error) => {
+          log.error(`tablero: no se pudieron leer los cerrados de ${entry.productRepo}`, error);
+          return lastClosed.get(entry.productRepo) ?? { states: {}, titles: {}, closedBy: {} };
+        },
+      ),
       getBlocks(),
     ]);
     const issues = managed.map((issue) => ({
@@ -154,7 +175,11 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
 const cache = new ReadCache<Omit<RepoGithub, 'previews'>>({
   label: (repo) => `el repo ${repo}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
-  failed: (previous, error) => ({ ...(previous ?? { fetchedAt: '', issues: [], openIssues: [], prs: [], prIssue: {}, closed: {}, blocks: {} }), repo: previous?.repo ?? '', error }),
+  failed: (previous, error) => ({
+    ...(previous ?? { fetchedAt: '', issues: [], openIssues: [], prs: [], prIssue: {}, closed: {}, blocks: {} }),
+    repo: previous?.repo ?? '',
+    error,
+  }),
 });
 
 // `changedSince`: the latest start or end of one of the repo's runs (epoch

@@ -79,20 +79,8 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: (...args: unknown[]) => activeRepo(...args),
 }));
 
-const recordSlicePr = vi.fn();
-const markSliceMerged = vi.fn();
-const hasRemainingSlices = vi.fn();
-const seedSingleSlice = vi.fn();
-const nextUnstartedSlice = vi.fn();
+// The work's tasks as the model has them (B3): modelWrites().slices.
 const getSlices = vi.fn();
-vi.mock('@domains/slices/checklist.js', () => ({
-  recordSlicePr: (...args: unknown[]) => recordSlicePr(...args),
-  markSliceMerged: (...args: unknown[]) => markSliceMerged(...args),
-  hasRemainingSlices: (...args: unknown[]) => hasRemainingSlices(...args),
-  seedSingleSlice: (...args: unknown[]) => seedSingleSlice(...args),
-  nextUnstartedSlice: (...args: unknown[]) => nextUnstartedSlice(...args),
-  getSlices: (...args: unknown[]) => getSlices(...args),
-}));
 
 const addReaction = vi.fn();
 const retargetDependents = vi.fn();
@@ -236,6 +224,7 @@ vi.mock('@domains/model/writes.js', () => ({
           name === 'then'
             ? undefined
             : async (...args: unknown[]) => {
+                if (name === 'slices') return getSlices(...args);
                 if (model.fail) throw model.fail;
                 if (name === 'quotaWait') quotaWaits.push(args);
                 model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
@@ -369,7 +358,6 @@ beforeEach(() => {
   quotaWaits.length = 0;
   Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
   Object.assign(model, { reflect: false, written: true, writes: [] });
-  recordSlicePr.mockResolvedValue(undefined);
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
   findUnprocessedMentions.mockResolvedValue([]);
@@ -381,7 +369,6 @@ beforeEach(() => {
   changesRequestedOnHead.mockResolvedValue(true);
   existsSync.mockReturnValue(true);
   getSlices.mockResolvedValue([]);
-  hasRemainingSlices.mockResolvedValue(true); // preserves pre-existing merge test behavior by default
   listAssignedIssues.mockResolvedValue([]);
   setLastReviewedSha.mockResolvedValue(undefined);
   removeWorktree.mockResolvedValue(undefined);
@@ -495,8 +482,7 @@ describe('discoverAssignedIssues', () => {
 
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin');
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin:issue-fix');
-    expect(seedSingleSlice).toHaveBeenCalledWith(500, 'Fix — Login redirects to 404');
-    expect(model.writes).toEqual(['tasks 500', 'state 500 in-progress']);
+    expect(model.writes).toEqual(['seedTask 500 Fix — Login redirects to 404', 'state 500 in-progress']);
     // Returned so tickOneRepo can start this issue's first slice the same
     // tick, instead of waiting for a listTrackingIssues re-read that can lag
     // behind the label just applied above — see the function's doc comment.
@@ -511,7 +497,6 @@ describe('discoverAssignedIssues', () => {
     await discoverAssignedIssues();
 
     expect(addIssueLabel).not.toHaveBeenCalled();
-    expect(seedSingleSlice).not.toHaveBeenCalled();
     expect(model.writes).toEqual([]);
   });
 
@@ -1244,7 +1229,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
 
     await planIssue(issue({ labels: ['ronin:issue-fix'] }), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
-    expect(recordSlicePr).toHaveBeenCalledWith(228, 0, 230);
+    expect(model.writes[0]).toBe('slicePr 228 0 [object Object]');
     expect(findUnprocessedMentions).toHaveBeenCalledWith(230);
     expect(findUnprocessedMentions.mock.invocationCallOrder[0]).toBeLessThan(planWork.mock.invocationCallOrder[0]);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
