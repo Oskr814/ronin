@@ -11,9 +11,26 @@ import type { PullRequestStatus } from '../github/github.js';
 // productRepoPath/worktreeBasePath now come from activeRepo() (see
 // repo-context.ts), set per test via withActiveRepo below.
 let mockConfig: Record<string, unknown> = { worktreeBaseRef: 'main' };
-vi.mock('../config/config.js', () => ({ get config() { return mockConfig; } }));
+vi.mock('../config/config.js', () => ({
+  get config() {
+    return mockConfig;
+  },
+}));
 
-const { branchFromWorktreeDirName, branchesToSweep, ensureWorktree, removeWorktree, ensureExternalReviewWorktree, externalReviewWorktreeDirFor, ensureTrustedFixWorktree, removeTrustedFixWorktree, isCommitAvailable, pinReviewedSha, pruneReviewedPins, composeFilesIn } = await import('./worktree.js');
+const {
+  branchFromWorktreeDirName,
+  branchesToSweep,
+  ensureWorktree,
+  removeWorktree,
+  ensureExternalReviewWorktree,
+  externalReviewWorktreeDirFor,
+  ensureTrustedFixWorktree,
+  removeTrustedFixWorktree,
+  isCommitAvailable,
+  pinReviewedSha,
+  pruneReviewedPins,
+  composeFilesIn,
+} = await import('./worktree.js');
 const { withActiveRepo } = await import('../agents/repo-context.js');
 
 function pr(headRefName: string): PullRequestStatus {
@@ -35,6 +52,7 @@ function pr(headRefName: string): PullRequestStatus {
 describe('branchFromWorktreeDirName', () => {
   it('reconstructs a slice branch from its worktree dir name', () => {
     expect(branchFromWorktreeDirName('ronin-228-slice-11')).toBe('ronin/228/slice-11');
+    expect(branchFromWorktreeDirName('ronin-eng-12-slice-3')).toBe('ronin/eng-12/slice-3');
   });
 
   it('reconstructs a plan branch from its worktree dir name', () => {
@@ -83,7 +101,9 @@ async function initRepo(cwd: string): Promise<void> {
 
 // Root-owned-file cleanup only has real Docker to exercise it against — no
 // point failing the whole suite on a box (or CI image) without Docker.
-const dockerAvailable = await execFileAsync('docker', ['info']).then(() => true).catch(() => false);
+const dockerAvailable = await execFileAsync('docker', ['info'])
+  .then(() => true)
+  .catch(() => false);
 
 describe('ensureWorktree — per-worktree DB_PORT', () => {
   let base: string;
@@ -151,10 +171,7 @@ describe('ensureWorktree — per-worktree DB_PORT', () => {
     await git(productRepoPath, ['commit', '-q', '-m', 'develop only commit']);
     await git(productRepoPath, ['checkout', '-q', 'main']);
 
-    const dir = await withActiveRepo(
-      { productRepo: 'test/repo', productRepoPath, worktreeBaseRef: 'develop' },
-      () => ensureWorktree('ronin/300/slice-1'),
-    );
+    const dir = await withActiveRepo({ productRepo: 'test/repo', productRepoPath, worktreeBaseRef: 'develop' }, () => ensureWorktree('ronin/300/slice-1'));
 
     await expect(readFile(join(dir, 'BASE_MARKER.md'), 'utf8')).resolves.toBe('only on develop\n');
   });
@@ -249,7 +266,16 @@ describe('removeWorktree — orphaned directory (git metadata already gone)', ()
       await mkdir(dir, { recursive: true });
 
       // Root inside the container == root on the host for a bind mount.
-      await execFileAsync('docker', ['run', '--rm', '-v', `${dir}:/target`, 'busybox', 'sh', '-c', 'mkdir -p /target/Dumps/postgres && touch /target/Dumps/postgres/data']);
+      await execFileAsync('docker', [
+        'run',
+        '--rm',
+        '-v',
+        `${dir}:/target`,
+        'busybox',
+        'sh',
+        '-c',
+        'mkdir -p /target/Dumps/postgres && touch /target/Dumps/postgres/data',
+      ]);
       await expect(readFile(join(dir, 'Dumps/postgres/data'), 'utf8')).resolves.toBe('');
 
       await expect(withRepo(() => removeWorktree('ronin/300/slice-1'))).resolves.toBeUndefined();
@@ -329,7 +355,7 @@ describe('ensureExternalReviewWorktree — checkout by SHA', () => {
     expect(await readFile(join(dir, 'contributed.txt'), 'utf8')).toBe('fork work\n');
   });
 
-  it('resyncs an already-existing worktree to the PR\'s new head instead of reusing stale code', async () => {
+  it("resyncs an already-existing worktree to the PR's new head instead of reusing stale code", async () => {
     const firstSha = await pushPrHead(305, '', 'first pass\n');
     await withRepo(() => ensureExternalReviewWorktree(305, firstSha));
 
@@ -563,9 +589,7 @@ describe('removeTrustedFixWorktree', () => {
 describe('externalReviewWorktreeDirFor', () => {
   it('names the directory by PR number, never by branch name', async () => {
     process.env.WORKTREE_BASE_PATH = '/tmp/worktrees';
-    const dir = await withActiveRepo({ productRepo: 'test/repo', productRepoPath: '/tmp/repo' }, async () =>
-      externalReviewWorktreeDirFor(305),
-    );
+    const dir = await withActiveRepo({ productRepo: 'test/repo', productRepoPath: '/tmp/repo' }, async () => externalReviewWorktreeDirFor(305));
     delete process.env.WORKTREE_BASE_PATH;
 
     expect(dir).toBe('/tmp/worktrees/external-pr-305');
@@ -623,7 +647,15 @@ describe('reviewed-SHA pins — real git', () => {
 describe('composeFilesIn', () => {
   it('finds every compose file at the worktree root, not only the default one', () => {
     expect(
-      composeFilesIn(['docker-compose.dev.yml', 'README.md', 'compose.yaml', 'docker-compose.yml', 'docker-compose.override.yaml', 'mycompose.yml', 'Dockerfile']),
+      composeFilesIn([
+        'docker-compose.dev.yml',
+        'README.md',
+        'compose.yaml',
+        'docker-compose.yml',
+        'docker-compose.override.yaml',
+        'mycompose.yml',
+        'Dockerfile',
+      ]),
     ).toEqual(['compose.yaml', 'docker-compose.dev.yml', 'docker-compose.override.yaml', 'docker-compose.yml']);
   });
 

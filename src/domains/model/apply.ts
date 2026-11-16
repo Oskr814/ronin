@@ -105,6 +105,8 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
           project_id: ctx.projectId,
           agent_connection_id: ctx.agentId,
           ...want,
+          key: work.key,
+          body: work.body,
           options: JSON.stringify(want.options),
           closed_at: date(want.closed_at),
           created_at: work.createdAt,
@@ -136,6 +138,11 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     }
 
     workIdByNumber.set(work.number, row.id);
+    // Its key and description follow the tracker, and aren't a difference
+    // (#501, B1): a person edits a description all the time.
+    if (row.key !== work.key || row.body !== work.body) {
+      await trx.updateTable('works').set({ key: work.key, body: work.body }).where('id', '=', row.id).execute();
+    }
     const diff = changedFields(want, { ...row, closed_at: iso(row.closed_at) });
     if (!diff) {
       rec.count('works', 'unchanged');

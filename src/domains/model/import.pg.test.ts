@@ -119,6 +119,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       ).n,
     );
 
+  // #501, plan B, B1: the key and the description are the work's, and follow the tracker.
+  it('keeps the key and description of each work, and a description edited after is not a difference', async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    const [ten] = snapshot().issues;
+
+    const again = await run(snapshot({ issues: [{ ...ten, body: `${ten.body}\nMás contexto.` }, ...snapshot().issues.slice(1)] }), '2026-10-21T01:00:00Z');
+
+    const works = await db.selectFrom('works').select(['key', 'body']).orderBy('key').execute();
+    expect(works).toEqual([
+      { key: 'acme/tienda#10', body: `${body}\nMás contexto.` },
+      { key: 'acme/tienda#11', body: '' },
+    ]);
+    expect(again.diffs).toEqual([]);
+  });
+
   it('builds the workspace, its connections, projects and people once', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     await run(snapshot(), '2026-10-21T01:00:00Z');

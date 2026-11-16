@@ -7,7 +7,6 @@ import type { PullRequestStatus } from '../github/github.js';
 import { host } from '../host/host.js';
 import { asAgent, leaseAgentUser, releaseAgentUser, type AgentLease, type AgentUser } from '../agents/agent-user.js';
 
-
 // Asks the OS for a free ephemeral port (bind to 0, read back what it
 // assigned, release it) instead of guessing one — same trick most dev
 // tooling uses to sidestep a fixed-port collision. There's a small window
@@ -24,7 +23,8 @@ export function worktreeDirFor(branch: string): string {
 }
 
 async function branchExists(branch: string): Promise<boolean> {
-  return host().exec('git', ['rev-parse', '--verify', branch], { cwd: activeRepo().productRepoPath })
+  return host()
+    .exec('git', ['rev-parse', '--verify', branch], { cwd: activeRepo().productRepoPath })
     .then(() => true)
     .catch(() => false);
 }
@@ -36,7 +36,8 @@ async function branchExists(branch: string): Promise<boolean> {
 // domains/slices/prompts.ts can make the same check before using a computed base branch
 // (see final review Fix 3).
 export async function remoteBranchExists(branch: string): Promise<boolean> {
-  return host().exec('git', ['ls-remote', '--exit-code', '--heads', 'origin', branch], { cwd: activeRepo().productRepoPath })
+  return host()
+    .exec('git', ['ls-remote', '--exit-code', '--heads', 'origin', branch], { cwd: activeRepo().productRepoPath })
     .then(() => true)
     .catch(() => false);
 }
@@ -58,7 +59,9 @@ export async function ensureWorktree(branch: string, baseRef = activeRepo().work
     // primary worktree — a plain `git fetch` never touches the working
     // directory or local branch refs. Also materializes origin/<branch>
     // locally so the remote-branch case below can reference it.
-    await host().exec('git', ['fetch', 'origin'], { cwd: activeRepo().productRepoPath }).catch(() => {});
+    await host()
+      .exec('git', ['fetch', 'origin'], { cwd: activeRepo().productRepoPath })
+      .catch(() => {});
   }
   // Local branch: reuse it as-is. No local ref but it exists on origin
   // (e.g. a different machine/runner created it): check it out tracking the
@@ -109,9 +112,14 @@ export function composeFilesIn(fileNames: string[]): string[] {
 }
 
 async function removeDockerStack(worktreeDir: string): Promise<void> {
-  const files = composeFilesIn(await host().fs.readdir(worktreeDir).catch(() => []));
+  const files = composeFilesIn(
+    await host()
+      .fs.readdir(worktreeDir)
+      .catch(() => []),
+  );
   for (const file of files) {
-    await host().exec('docker', ['compose', '-f', file, 'down', '--volumes', '--remove-orphans'], { cwd: worktreeDir })
+    await host()
+      .exec('docker', ['compose', '-f', file, 'down', '--volumes', '--remove-orphans'], { cwd: worktreeDir })
       .catch((error) => log.error(`removeDockerStack: 'docker compose -f ${file} down' falló en ${worktreeDir}, stack puede haber quedado corriendo`, error));
   }
 }
@@ -143,7 +151,8 @@ export async function removeWorktree(branch: string): Promise<void> {
 // for hours). Since git no longer tracks `dir` as a worktree in this case,
 // deleting it directly can't corrupt any git worktree state.
 export async function removeWorktreeDir(dir: string, label: string): Promise<void> {
-  await host().exec('git', ['worktree', 'remove', dir, '--force'], { cwd: activeRepo().productRepoPath })
+  await host()
+    .exec('git', ['worktree', 'remove', dir, '--force'], { cwd: activeRepo().productRepoPath })
     .catch(async (error) => {
       log.error(`${label}: 'git worktree remove' falló para ${dir}`, error);
       if (!(await host().fs.exists(dir))) return;
@@ -172,16 +181,19 @@ export async function removeWorktreeDir(dir: string, label: string): Promise<voi
 // too, so it can remove its own leftovers; nothing else in `dir` needs
 // privilege, so this only reaches for Docker once the plain delete fails.
 async function forceRemoveOrphanedDir(dir: string, label: string): Promise<void> {
-  await host().fs.rm(dir, { recursive: true, force: true }).catch(async (rmError) => {
-    const code = (rmError as NodeJS.ErrnoException).code;
-    if (code !== 'EACCES' && code !== 'EPERM') {
-      log.error(`${label}: no se pudo borrar el directorio huérfano ${dir}`, rmError);
-      return;
-    }
-    const worktreeBasePath = activeRepo().worktreeBasePath;
-    await host().exec('docker', ['run', '--rm', '-v', `${worktreeBasePath}:/work`, 'busybox', 'rm', '-rf', `/work/${basename(dir)}`])
-      .catch((dockerError) => log.error(`${label}: no se pudo borrar el directorio huérfano ${dir} (ni con docker)`, dockerError));
-  });
+  await host()
+    .fs.rm(dir, { recursive: true, force: true })
+    .catch(async (rmError) => {
+      const code = (rmError as NodeJS.ErrnoException).code;
+      if (code !== 'EACCES' && code !== 'EPERM') {
+        log.error(`${label}: no se pudo borrar el directorio huérfano ${dir}`, rmError);
+        return;
+      }
+      const worktreeBasePath = activeRepo().worktreeBasePath;
+      await host()
+        .exec('docker', ['run', '--rm', '-v', `${worktreeBasePath}:/work`, 'busybox', 'rm', '-rf', `/work/${basename(dir)}`])
+        .catch((dockerError) => log.error(`${label}: no se pudo borrar el directorio huérfano ${dir} (ni con docker)`, dockerError));
+    });
 }
 
 // External PRs are reviewed by commit SHA, not by branch name: a fork's head
@@ -213,7 +225,8 @@ export async function ensureExternalReviewWorktree(prNumber: number, headSha: st
   // otherwise clear it and add it back from scratch.
   const isLiveWorktree =
     (await host().fs.exists(dir)) &&
-    (await host().exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
+    (await host()
+      .exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
       .then(({ stdout }) => stdout.trim() === 'true')
       .catch(() => false));
 
@@ -248,7 +261,10 @@ function productGit(args: string[]) {
 }
 
 export async function isCommitAvailable(sha: string): Promise<boolean> {
-  return productGit(['cat-file', '-e', `${sha}^{commit}`]).then(() => true, () => false);
+  return productGit(['cat-file', '-e', `${sha}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
 }
 
 // Best effort: GitHub serves an unreachable commit by SHA for a while, not
@@ -266,7 +282,9 @@ export async function fetchPrHead(prNumber: number, sha: string): Promise<void> 
     await productGit(['fetch', 'origin', `pull/${prNumber}/head`]);
   } catch (error) {
     log.info(`PR #${prNumber}: no pude traer refs/pull/${prNumber}/head; traigo ${sha.slice(0, 7)} por su SHA`);
-    await productGit(['fetch', 'origin', sha]).catch(() => { throw error; });
+    await productGit(['fetch', 'origin', sha]).catch(() => {
+      throw error;
+    });
   }
 }
 
@@ -280,7 +298,10 @@ export async function pruneReviewedPins(openPrNumbers: number[]): Promise<void> 
   try {
     const { stdout } = await productGit(['for-each-ref', '--format=%(refname)', REVIEWED_PIN_PREFIX]);
     const open = new Set(openPrNumbers.map(String));
-    for (const ref of stdout.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    for (const ref of stdout
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)) {
       if (open.has(ref.slice(REVIEWED_PIN_PREFIX.length))) continue;
       await productGit(['update-ref', '-d', ref]).catch((error) => log.error(`pruneReviewedPins: no se pudo borrar ${ref}`, error));
     }
@@ -310,7 +331,8 @@ export async function ensureTrustedFixWorktree(branch: string): Promise<string> 
 
   const isLiveWorktree =
     (await host().fs.exists(dir)) &&
-    (await host().exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
+    (await host()
+      .exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
       .then(({ stdout }) => stdout.trim() === 'true')
       .catch(() => false));
 
@@ -357,7 +379,12 @@ export async function ensureAgentClone(branch: string, user: AgentUser): Promise
 export async function ensureAgentBranchClone(branch: string, baseRef: string, user: AgentUser): Promise<string> {
   const repo = activeRepo().productRepoPath;
   await host().exec('git', ['fetch', 'origin'], { cwd: repo });
-  const onOrigin = await host().exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: repo }).then(() => true, () => false);
+  const onOrigin = await host()
+    .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: repo })
+    .then(
+      () => true,
+      () => false,
+    );
   const base = baseRef.startsWith('origin/') ? baseRef : `origin/${baseRef}`;
   const dir = await agentCloneAt(agentCloneDirFor(branch), onOrigin ? `origin/${branch}` : base, user);
   await host().exec('git', ['checkout', '--quiet', '-B', branch], asAgent(user, { cwd: dir }));
@@ -397,7 +424,11 @@ export async function agentCloneAt(dir: string, ref: string, user: AgentUser): P
   await git(['remote', 'set-url', 'origin', `https://github.com/${activeRepo().productRepo}.git`]);
   await git(['config', 'credential.https://github.com.helper', '!gh auth git-credential']);
   for (const key of ['user.name', 'user.email']) {
-    const value = (await host().exec('git', ['config', key], { cwd: repo }).catch(() => ({ stdout: '' }))).stdout.trim();
+    const value = (
+      await host()
+        .exec('git', ['config', key], { cwd: repo })
+        .catch(() => ({ stdout: '' }))
+    ).stdout.trim();
     if (value) await git(['config', key, value]);
   }
   await git(['checkout', '--quiet', '--detach', ref]);
@@ -413,7 +444,9 @@ export async function leasedCloneAt(dir: string, ref: string, purpose: string): 
     await agentCloneAt(dir, ref, lease);
     return lease;
   } catch (error) {
-    await host().fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(dir, { recursive: true, force: true })
+      .catch(() => {});
     await releaseAgentUser(lease).catch(() => {});
     throw error;
   }
@@ -437,13 +470,14 @@ export async function removeTrustedFixWorktree(branch: string): Promise<void> {
   await removeWorktreeDir(dir, 'removeTrustedFixWorktree');
 }
 
-const WORKTREE_DIR_RE = /^ronin-(\d+)-(.+)$/;
+const WORKTREE_DIR_RE = /^ronin-(\d+|[a-z][a-z0-9]*-\d+)-(.+)$/;
 
 // Reconstructs the branch name from a worktree directory name — the exact
 // inverse of worktreeDirFor's `branch.replaceAll('/', '-')`. Safe because
-// every ronin branch has exactly this shape (ronin/<issue>/<rest>, issue
-// always numeric — see stack.ts's sliceBranch/planBranch), so there's no
-// ambiguity to resolve. Exported for direct unit testing.
+// every ronin branch has exactly this shape (ronin/<id>/<rest>, see
+// stack.ts's sliceBranch/planBranch): the id is a GitHub issue's number or
+// a tracker's key in lowercase, letters and its number (eng-12, #501 B1),
+// so there's no ambiguity to resolve. Exported for direct unit testing.
 export function branchFromWorktreeDirName(name: string): string | null {
   const match = name.match(WORKTREE_DIR_RE);
   return match ? `ronin/${match[1]}/${match[2]}` : null;
