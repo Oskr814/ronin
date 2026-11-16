@@ -34,13 +34,44 @@ export const ingestScope = (repo: string) => `ingest:${repo}`;
 // in review, without an open block other than the quota's or a missing
 // responsible.
 export async function workingIssues(db: Querier, repo: string): Promise<Set<number>> {
+  return new Set((await workingWorks(db, repo)).map((w) => w.number));
+}
+
+// The same works, with what the tick needs of each to work on it (#501,
+// plan B, B2b): its issue on GitHub (number, key, url and connection), its
+// title and description, where it came from and its attempts. From the
+// model, not from the labels.
+export interface WorkingWork {
+  workId: string;
+  number: number;
+  key: string;
+  url: string | null;
+  connectionId: string;
+  title: string;
+  body: string | null;
+  origin: string;
+  options: Record<string, unknown>;
+  attempts: number;
+}
+
+export async function workingWorks(db: Querier, repo: string): Promise<WorkingWork[]> {
   const rows = await db
     .selectFrom('works')
     .innerJoin('projects', 'projects.id', 'works.project_id')
     .innerJoin('external_refs', (join) =>
       join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
     )
-    .select('external_refs.external_id')
+    .select([
+      'works.id as workId',
+      'external_refs.external_id as key',
+      'external_refs.url',
+      'external_refs.connection_id as connectionId',
+      'works.title',
+      'works.body',
+      'works.origin',
+      'works.options',
+      'works.attempts',
+    ])
     .where('projects.repo', '=', repo)
     .where('works.state', 'in', WORKING)
     .where(({ not, exists, selectFrom }) =>
@@ -55,9 +86,13 @@ export async function workingIssues(db: Querier, repo: string): Promise<Set<numb
         ),
       ),
     )
+    .orderBy('works.id')
     .execute();
 
-  return new Set(rows.map((r) => numberOf(r.external_id)).filter((n): n is number => n !== null));
+  return rows.flatMap((r) => {
+    const number = numberOf(r.key);
+    return number === null ? [] : [{ ...r, number }];
+  });
 }
 
 // The issues delegated to ronin and not started yet (#503, personal mode):
