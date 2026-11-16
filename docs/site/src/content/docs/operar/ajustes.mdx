@@ -55,7 +55,7 @@ Cada sección dice si su rol está *Configurado* o *Pendiente*, y muestra las in
 
 | Rol | Cuántas | Integraciones |
 |---|---|---|
-| **Issues** | Una, obligatoria | GitHub Issues. Linear y JIRA, próximamente. |
+| **Issues** | Una, obligatoria | GitHub Issues. Linear, por ahora para conectarlo (ver abajo). JIRA, próximamente. |
 | **Código** | Una, obligatoria | GitHub. GitLab, próximamente. |
 | **Agentes** | Al menos uno | Claude. Codex, próximamente. |
 
@@ -65,6 +65,12 @@ Las credenciales son de la instalación: el token de GitHub o el de una cuenta d
 
 - **Código:** la cuenta, si responde y cuándo vence el token, la cuota que le queda de la API y los repos, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Reconectar con otro token:** se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token`, que `local.sh` vuelve a guardar en cada arranque, y no se cambia acá.
 - **Issues:** *Sin usar* hasta que alguien elige **Usar GitHub Issues**: los issues de los repos del código, con la misma conexión y sin otra credencial. Después dice su alcance (los repos) y si responde. *Dejar de usar* la saca, y ronin deja de tomar trabajo.
+
+**La página de Linear** conecta Linear al workspace:
+
+- **La conexión:** una por organización de Linear, con una API key personal (*Linear → Settings → Security & access → API keys*) que se prueba contra Linear antes de guardarse. Dice de quién es la key y si responde, y la comparten los workspaces que la usan. La que nombra `repos.json` (`linear.apiKeyEnv`) aparece acá con su key, que pasó de `.env`.
+- **El equipo** del workspace: de dónde van a salir sus issues. Si la key ve un solo equipo, queda elegido.
+- **Usar Linear para los issues** dice *Próximamente*: llega cuando ronin pueda tomar trabajo desde Linear ([#501](https://github.com/Oskr814/ronin/issues/501)). Hasta entonces, lo que Linear ya hace con los issues de GitHub sigue igual ([Linear](/ronin/operar/linear/)).
 
 **La página de Claude** tiene qué cuentas corren las tareas del workspace (*En* y el nombre del workspace, al menos una), cada cuenta de Claude (ver abajo) y los modelos: modelo y esfuerzo de todas las corridas, también por tipo de tarea.
 

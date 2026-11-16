@@ -83,6 +83,8 @@ export interface Integrations {
   personal?: boolean;
   code: { name: string; integration: string; credential: boolean; github: GithubCheck | null; repos: string[] } | null;
   issues: { name: string; integration: string; sameAsCode: boolean; repos: string[] } | null;
+  // Linear (#501): its connections, whether each answers, and the workspace's team.
+  linear?: LinearIntegration;
   options: { github: boolean };
   mail: { user: string; password: boolean };
 }
@@ -106,6 +108,20 @@ export interface Workspaces {
   agents?: Array<{ id: string; name: string; account: string | null }>;
   // After moving a repo: how many of its works are still going.
   moved?: { repo: string; active: number };
+}
+
+export interface LinearCheck {
+  ok: boolean;
+  error?: string;
+  user?: string;
+  org?: { name: string; urlKey: string };
+  teams?: Array<{ id: string; key: string; name: string }>;
+}
+export interface LinearIntegration {
+  connections: Array<{ id: string; name: string; credential: boolean; check: LinearCheck | null; apiKeyEnv: string | null }>;
+  scope: { connectionId: string; teamId: string; teamKey: string; teamName: string } | null;
+  // The connection the workspace's repos already use in repos.json.
+  suggested: string | null;
 }
 
 export interface Plan {

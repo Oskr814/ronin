@@ -45,7 +45,7 @@ const CATALOG: Array<{ role: RoleKey; title: string; lead: string; cards: Card[]
     lead: 'Una, obligatoria: de dónde salen los issues que ronin trabaja. Se elige a mano, también en una instalación que ya existía.',
     cards: [
       { id: 'github', name: 'GitHub Issues', logo: 'github', page: 'github' },
-      { id: 'linear', name: 'Linear', logo: 'linear' },
+      { id: 'linear', name: 'Linear', logo: 'linear', page: 'linear' },
       { id: 'jira', name: 'JIRA', logo: 'jira' },
     ],
   },
@@ -73,6 +73,7 @@ const CATALOG: Array<{ role: RoleKey; title: string; lead: string; cards: Card[]
 export const PAGES: Record<string, { name: string; logo: string }> = {
   github: { name: 'GitHub', logo: 'github' },
   claude: { name: 'Claude', logo: 'claude' },
+  linear: { name: 'Linear', logo: 'linear' },
 };
 
 // A role's state, next to its name, and an integration's, on its card.
@@ -113,6 +114,7 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
     );
   if (page === 'github') return <Github x={x} />;
   if (page === 'claude') return <Claude d={d} data={data} slug={slug} />;
+  if (page === 'linear') return <Linear x={x} />;
   return <p className="bad">Esa integración no está en ronin.</p>;
 }
 
@@ -134,6 +136,11 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
       return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
     }
     if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
+    if (r === 'issues' && id === 'linear') {
+      const scope = x.linear?.scope;
+      if (scope) return [true, `● Conectado · ${scope.teamKey}`];
+      return x.linear?.connections.some((c) => c.check?.ok) ? [null, 'Falta el equipo'] : [null, 'Disponible'];
+    }
     return [null, 'Próximamente'];
   };
 
@@ -389,6 +396,133 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
       ) : null}
       <AccountCards d={data.accounts} />
       <AgentModels d={d} />
+    </>
+  );
+}
+
+// Linear in the workspace (#501): the connection (one per Linear
+// organization, the installation's, shared by the workspaces that use it),
+// and the workspace's team. Choosing Linear for its issues comes when ronin
+// can take work from it.
+function Linear({ x }: { x: IntegrationsData }) {
+  const shell = useShell();
+  const queryClient = useQueryClient();
+  const change = useChange();
+  const view = useSettingsView().workspace;
+  const workspace = view === 'default' ? null : view;
+  const put = (next: IntegrationsData) => queryClient.setQueryData(keyOf(workspace), next);
+  const linear = x.linear ?? { connections: [], scope: null, suggested: null };
+  const usable = linear.connections.filter((c) => c.check?.ok);
+  const current = linear.connections.find((c) => c.id === (linear.scope?.connectionId ?? linear.suggested)) ?? usable[0] ?? null;
+
+  const setKey = (el: HTMLInputElement, connection?: string) =>
+    change(async () => {
+      const key = el.value.trim();
+      if (!key) return;
+      const next = (await ok(
+        client.api.settings.integrations.linear.key.$post({ ...queryOf(workspace), json: connection ? { key, connection } : { key } }),
+      )) as unknown as IntegrationsData;
+      el.value = '';
+      put(next);
+      shell.toast(
+        next.linear?.scope ? `Guardado: Linear queda conectado, con el equipo ${next.linear.scope.teamKey}.` : 'Guardado: elegí el equipo de este workspace.',
+      );
+    });
+  const setTeam = (team: string) =>
+    change(async () => {
+      if (!current || !team) return;
+      const next = (await ok(
+        client.api.settings.integrations.linear.team.$post({ ...queryOf(workspace), json: { connection: current.id, team } }),
+      )) as unknown as IntegrationsData;
+      put(next);
+      shell.toast(`Guardado: el equipo es ${next.linear?.scope?.teamName ?? ''}.`);
+    });
+
+  const status = (c: (typeof linear.connections)[number]) =>
+    !c.credential ? (
+      <span className="bad">○ Sin key</span>
+    ) : c.check?.ok ? (
+      <span className="ok-t">● Responde</span>
+    ) : (
+      <span className="bad">○ {c.check?.error ?? 'No responde'}</span>
+    );
+  const keyInput = (connection?: string, label = 'API key de Linear') => (
+    <input
+      className="aj-in mono"
+      type="password"
+      autoComplete="off"
+      spellCheck={false}
+      data-intlinearkey={connection ?? 'new'}
+      placeholder={connection ? 'Pegar otra key' : 'lin_api_…'}
+      aria-label={label}
+      disabled={!x.key}
+      ref={onCommit((el: HTMLInputElement) => setKey(el, connection))}
+    />
+  );
+
+  return (
+    <>
+      <p className="lead">
+        Los issues de un equipo de Linear. La conexión es de la instalación, una por organización de Linear, con su API key cifrada en la base: la comparten los
+        workspaces que la usan, y cada uno elige su equipo.
+      </p>
+      <Sec title="Conexión" lead="Una API key personal de Linear (Settings → Security & access → API keys). Se prueba contra Linear antes de guardarla.">
+        {linear.connections.map((c) => (
+          <Row
+            key={c.id}
+            label={c.check?.org ? `${c.name} · ${c.check.org.urlKey}` : c.name}
+            desc={
+              <>
+                {c.check?.user ? `La key de ${c.check.user}.` : null}
+                {c.apiKeyEnv ? (
+                  <>
+                    {' '}
+                    La de <code>{c.apiKeyEnv}</code> en <code>repos.json</code>.
+                  </>
+                ) : null}
+              </>
+            }
+            ctl={status(c)}
+            src={keyInput(c.id, `Otra key para ${c.name}`)}
+          />
+        ))}
+        <Row
+          label={linear.connections.length ? 'Otra organización' : 'Conectar'}
+          desc={linear.connections.length ? 'Una key de otra organización de Linear suma su conexión.' : 'Con la key, ronin lee los equipos que ve.'}
+          ctl={keyInput()}
+        />
+      </Sec>
+      {current?.check?.teams?.length ? (
+        <Sec title="Equipo" lead="De dónde salen los issues de este workspace.">
+          <Row
+            label="Equipo"
+            desc={current.check.org ? `De ${current.check.org.name}.` : undefined}
+            ctl={
+              <select
+                className="aj-in"
+                aria-label="Equipo de Linear"
+                data-intlinearteam
+                value={linear.scope?.teamId ?? ''}
+                onChange={(event) => void setTeam(event.target.value)}
+              >
+                {linear.scope ? null : <option value="">Elegir…</option>}
+                {current.check.teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.key})
+                  </option>
+                ))}
+              </select>
+            }
+          />
+        </Sec>
+      ) : null}
+      <Sec title="Issues">
+        <Row
+          label="Usar Linear para los issues"
+          desc="Cuando ronin pueda tomar trabajo desde Linear: delegar un issue del equipo y reflejar ahí su estado, el PR y los bloqueos."
+          ctl={<span className="aj-ro">Próximamente</span>}
+        />
+      </Sec>
     </>
   );
 }

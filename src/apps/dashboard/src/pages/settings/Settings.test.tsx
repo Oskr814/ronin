@@ -310,8 +310,8 @@ describe('Ajustes, in React', () => {
       expect(document.querySelector('[data-role="Avisos"]')).toBeNull();
       expect(card('issues:github').textContent).toContain('Disponible');
       expect(card('code:github').textContent).toContain('● Conectado');
-      expect(card('issues:linear').textContent).toContain('Próximamente');
-      expect(card('issues:linear').tagName).toBe('DIV');
+      expect(card('issues:jira').textContent).toContain('Próximamente');
+      expect(card('issues:jira').tagName).toBe('DIV');
 
       fireEvent.click(card('issues:github'));
 
@@ -351,6 +351,48 @@ describe('Ajustes, in React', () => {
       show({ section: 'workspaces', workspace: 'default', integration: 'github' });
       expect(await screen.findByText('El de gh')).toBeTruthy();
       expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
+    });
+
+    it('connects Linear with a key and chooses the workspace team, without offering it for issues yet', async () => {
+      who = 'admin';
+      const linear = {
+        connections: [
+          {
+            id: '9',
+            name: 'Linear · Northwind',
+            credential: true,
+            apiKeyEnv: null,
+            check: { ok: true, user: 'Ana', org: { name: 'Northwind', urlKey: 'northwind' }, teams: [{ id: 't-eng', key: 'ENG', name: 'Ingeniería' }] },
+          },
+        ],
+        scope: null,
+        suggested: null,
+      };
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://x');
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: JSON.parse(String(init.body)) });
+        if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...INTEGRATIONS, linear });
+        if (url.pathname === '/api/settings/workspaces') return json(WORKSPACES);
+        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+      const shell = show({ section: 'workspaces', workspace: 'default' });
+      expect((await screen.findByText('Linear')).closest('a')!.textContent).toContain('Falta el equipo');
+      fireEvent.click(document.querySelector('[data-intcard="issues:linear"]')!);
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/linear');
+      cleanup();
+
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
+      fireEvent.change(await screen.findByLabelText('API key de Linear'), { target: { value: ' lin_api_inventada ' } });
+      await waitFor(() => expect(calls).toHaveLength(1));
+      fireEvent.change(screen.getByLabelText('Equipo de Linear'), { target: { value: 't-eng' } });
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls).toEqual([
+        { path: '/api/settings/integrations/linear/key?workspace=contoso', body: { key: 'lin_api_inventada' } },
+        { path: '/api/settings/integrations/linear/team?workspace=contoso', body: { connection: '9', team: 't-eng' } },
+      ]);
+      expect(screen.getByText('Usar Linear para los issues').closest('.aj-row')!.textContent).toContain('Próximamente');
     });
 
     it("on another workspace's GitHub page, chooses that one's issues", async () => {

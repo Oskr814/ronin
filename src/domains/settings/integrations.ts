@@ -12,6 +12,7 @@ import {
 } from '@platform/integrations/registry/credentials.js';
 import { stopUsingIssues, useGithubIssues } from '@domains/model/connections.js';
 import { forgetReadiness } from '../items/service.js';
+import { linearView, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
 
 // Ajustes → Workspaces (#501, PR 2 of the plan of 15 Nov), admins only:
@@ -108,6 +109,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     // What can be chosen for issues now: GitHub Issues, on the code
     // connection when it's GitHub. Linear and JIRA, when they come.
     options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
+    // Linear (#501): its connections and the workspace's team.
+    linear: await linearView(db, slug),
     mail,
   };
 }
@@ -115,6 +118,16 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
 // What the Registro says the change was about: the workspace too, when there are more.
 const about = (workspace: { slug: string; name: string } | undefined, what: string) =>
   workspace && workspace.slug !== 'default' ? `${WHAT} · ${workspace.name} · ${what}` : `${WHAT} · ${what}`;
+
+export async function linearKey(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setLinearKey(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function linearTeam(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setLinearTeam(login, body, slug);
+  return integrationsView(slug);
+}
 
 export async function chooseGithubIssues(login: string, slug?: string | null): Promise<unknown> {
   const db = needDb();
@@ -160,7 +173,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
   if (!code || code.integration !== 'github')
     throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
   const check = await checkGithub(token);
-  if (!check.ok) throw new SettingsError(`no se guardó: ${check.error ?? 'GitHub no responde con ese token'}`, { status: 422 });
+  if (!check.ok) throw new SettingsError(check.error ?? 'GitHub no responde con ese token', { status: 422 });
 
   const before = openCredential(code.credential_sealed, config.connectionsKey);
   await setConnectionCredential(db, code.id, token, config.connectionsKey, login);

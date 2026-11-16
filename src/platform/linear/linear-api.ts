@@ -27,6 +27,31 @@ async function query<T>(key: string, text: string, variables: Record<string, unk
   return body.data;
 }
 
+// A key against Linear (#501, Ajustes → Workspaces → Linear): whose it
+// is, its organization and its teams, in one call. What doesn't answer says
+// why, in words.
+export interface LinearCheck {
+  ok: boolean;
+  error?: string;
+  user?: string;
+  org?: { name: string; urlKey: string };
+  teams?: Array<{ id: string; key: string; name: string }>;
+}
+
+export async function checkLinearKey(key: string): Promise<LinearCheck> {
+  try {
+    const data = await query<{
+      viewer: { name: string };
+      organization: { name: string; urlKey: string };
+      teams: { nodes: Array<{ id: string; key: string; name: string }> };
+    }>(key, 'query { viewer { name } organization { name urlKey } teams(first: 100) { nodes { id key name } } }', {});
+    return { ok: true, user: data.viewer.name, org: data.organization, teams: data.teams.nodes };
+  } catch (error) {
+    const message = (error as Error).message;
+    return { ok: false, error: /401|authenticat/i.test(message) ? 'Linear no reconoce la key' : message };
+  }
+}
+
 export type LinearStateType = 'triage' | 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
 
 export interface LinearIssue {
