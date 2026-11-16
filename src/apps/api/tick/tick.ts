@@ -117,7 +117,15 @@ import { doubleWrite } from '@domains/model/double-write.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { plannerDeps } from './planner-deps.js';
 import { reflectOn } from '@domains/model/flag.js';
-import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, issuesConnectionOf, workingIssues } from '@domains/model/ingest.js';
+import {
+  closedOutsideIssues,
+  delegatedIssues,
+  finishClosedOutside,
+  ingestTracker,
+  issuesConnectionOf,
+  workingWorks,
+  type WorkingWork,
+} from '@domains/model/ingest.js';
 import { describeAction, type BlockReason } from '@domains/planner/decide.js';
 import { execute, type Effects } from '@domains/planner/execute.js';
 import { planWork } from '@domains/planner/planner.js';
@@ -1272,8 +1280,11 @@ async function ingestOutside(): Promise<void> {
   if (applied > 0) log.info(`modelo: ${applied} de ${read} issue(s) cambiados afuera, anotados`);
 }
 
-// The issues in progress: from the model when the labels are its
-// reflection, with their labels (issue-fix, stack-prs) from GitHub.
+// The issues in progress (#501, plan B, B2b): the works the model has in
+// progress or in review, without a block that stops them, each read by the
+// issues contract to see it's still open and to keep its title and
+// description up to date in the work. Not the labels: what the tick needs
+// of an issue's labels comes from its work (trackingIssueOf).
 async function inProgressIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
   // The planner decides with the model (#501, B2a): without a database there's nothing to work issues with.
@@ -1281,10 +1292,48 @@ async function inProgressIssues(): Promise<TrackingIssue[]> {
     log.info(`${activeRepo().productRepo}: sin DATABASE_URL ronin no toma issues: el planificador decide con la base`);
     return [];
   }
-  if (!safeReflectOn()) return listTrackingIssues('in-progress');
 
-  const working = await workingIssues(db, activeRepo().productRepo);
-  return (await listManagedIssues()).filter((issue) => working.has(issue.number));
+  const registry = connectionRegistry();
+  const works = await workingWorks(db, activeRepo().productRepo);
+  const read = await Promise.all(
+    works.map(async (work) => {
+      try {
+        const issues = await registry.resolve(work.connectionId, 'issues');
+        const ext = await issues.get({ connectionId: work.connectionId, kind: 'work', id: work.key });
+        if (ext.status === 'closed') {
+          log.info(`issue #${work.number}: está cerrado en el tracker, no se trabaja (lo termina el barrido de los cerrados)`);
+          return null;
+        }
+        if (ext.title !== work.title || ext.body !== (work.body ?? '')) {
+          await db.updateTable('works').set({ title: ext.title, body: ext.body }).where('id', '=', work.workId).execute();
+        }
+        return trackingIssueOf({ ...work, title: ext.title, url: ext.url });
+      } catch (error) {
+        log.info(`issue #${work.number}: no se pudo leer del tracker (${(error as Error).message.split('\n')[0]}), queda para el próximo tick`);
+        return null;
+      }
+    }),
+  );
+  return read.filter((issue): issue is TrackingIssue => issue !== null);
+}
+
+// What the tick reads of an issue, from its work: the labels it used to
+// read from GitHub are what the work says (#501, plan B, B2b). A work that
+// didn't come from a spec is a direct issue (fix-issue, its one slice);
+// its attempts and whether its slices stack are the work's.
+export function trackingIssueOf(work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'>): TrackingIssue {
+  return {
+    number: work.number,
+    title: work.title,
+    url: work.url ?? issueUrl(work.number),
+    labels: [
+      LABEL_MANAGED,
+      LABEL_STATES['in-progress'],
+      ...(work.origin !== 'spec' ? [LABEL_DIRECT_ISSUE] : []),
+      ...(work.options.stackPrs ? [LABEL_STACK_PRS] : []),
+      ...(work.attempts > 0 ? [`ronin:attempts-${work.attempts}`] : []),
+    ],
+  };
 }
 
 // A slice PR is only processed while its issue is in progress, and that's

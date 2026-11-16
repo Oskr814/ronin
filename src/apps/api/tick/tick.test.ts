@@ -255,7 +255,25 @@ vi.mock('@domains/model/double-write.js', () => ({
 }));
 vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
 // The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
-const ingest = vi.hoisted(() => ({ db: null as object | null, closedOutside: [] as number[], finished: [] as number[] }));
+const ingest = vi.hoisted(() => ({
+  db: null as object | null,
+  closedOutside: [] as number[],
+  finished: [] as number[],
+  // The works in progress in the model, and what the tracker says of each (#501, B2b).
+  working: [] as Array<{
+    workId: string;
+    number: number;
+    key: string;
+    url: string | null;
+    connectionId: string;
+    title: string;
+    body: string | null;
+    origin: string;
+    options: Record<string, unknown>;
+    attempts: number;
+  }>,
+  closedInTracker: [] as number[],
+}));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
 // The workspace's integrations (#501): ready, unless a test says what's missing.
 const integrations = vi.hoisted(() => ({ missing: [] as string[] }));
@@ -267,7 +285,18 @@ vi.mock('@domains/model/ingest.js', () => ({
   finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
   ingestTracker: async () => ({ read: 0, applied: 0 }),
   issuesConnectionOf: async () => null,
-  workingIssues: async () => new Set<number>(),
+  workingIssues: async () => new Set(ingest.working.map((w) => w.number)),
+  workingWorks: async () => ingest.working,
+}));
+vi.mock('@platform/integrations/registry/registry.js', () => ({
+  connectionRegistry: () => ({
+    resolve: async () => ({
+      get: async (ref: { id: string }) => {
+        const work = ingest.working.find((w) => w.key === ref.id)!;
+        return { title: work.title, body: work.body ?? '', url: work.url, status: ingest.closedInTracker.includes(work.number) ? 'closed' : 'open' };
+      },
+    }),
+  }),
 }));
 vi.mock('./planner-deps.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -276,6 +305,7 @@ vi.mock('./planner-deps.js', async (importOriginal) => ({
 
 const {
   planIssue,
+  trackingIssueOf,
   discoverAssignedSpecs,
   specPathsOf,
   runScoped,
@@ -295,6 +325,23 @@ const {
   cycleFirst,
 } = await import('./tick.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
+
+// A work in progress in the model, as workingWorks gives it (#501, B2b).
+function workOf(number: number, overrides: Partial<(typeof ingest.working)[number]> = {}) {
+  return {
+    workId: `w${number}`,
+    number,
+    key: `x/y#${number}`,
+    url: `https://github.com/x/y/issues/${number}`,
+    connectionId: 'c1',
+    title: 'Test issue',
+    body: '',
+    origin: 'assigned',
+    options: {},
+    attempts: 0,
+    ...overrides,
+  };
+}
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
   return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', labels: [], ...overrides };
@@ -1101,9 +1148,44 @@ describe('specPathsOf', () => {
 });
 
 // #508: what a person waits on goes first, in the pool and for the slots.
+// #501, plan B, B2b: the issues in progress come from the model, read by the issues contract.
+describe('the issues in progress, from the model', () => {
+  beforeEach(() => {
+    ingest.db = { updateTable: () => ({ set: () => ({ where: () => ({ execute: async () => [] }) }) }) };
+    activeRepo.mockReturnValue({ productRepo: 'acme/product' });
+    slotTurns.length = 0;
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [], threadMentionCandidates: [] });
+    listAllOpenRoninPrs.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    ingest.db = null;
+    ingest.working = [];
+    ingest.closedInTracker = [];
+  });
+
+  it("takes the model's works, without the labels, and leaves out one closed in the tracker", async () => {
+    ingest.working = [workOf(228), workOf(229)];
+    ingest.closedInTracker = [229];
+
+    await runScoped({ flows: ['issues'], resources: ['issue-228', 'issue-229'] });
+
+    expect(slotTurns.map(([kind]) => kind)).toEqual(['issue']);
+    expect(listTrackingIssues).not.toHaveBeenCalledWith('in-progress');
+  });
+
+  it("says what the tick used to read in an issue's labels from its work", () => {
+    const direct = trackingIssueOf(workOf(228, { attempts: 2 }));
+    const spec = trackingIssueOf(workOf(230, { origin: 'spec', options: { stackPrs: true }, url: null }));
+
+    expect(direct.labels).toEqual(['ronin', 'ronin:in-progress', 'ronin:issue-fix', 'ronin:attempts-2']);
+    expect(spec).toMatchObject({ url: expect.stringContaining('/issues/230'), labels: ['ronin', 'ronin:in-progress', 'ronin:stack-prs'] });
+  });
+});
+
 describe('the order of the pool', () => {
   afterEach(() => {
     ingest.db = null;
+    ingest.working = [];
   });
 
   const review = {
@@ -1118,8 +1200,9 @@ describe('the order of the pool', () => {
   };
 
   beforeEach(() => {
-    // The planner works issues only with a database (#501, B2a).
-    ingest.db = {};
+    // The planner works issues only with a database (#501, B2a), and takes them from the model (B2b).
+    ingest.db = { updateTable: () => ({ set: () => ({ where: () => ({ execute: async () => [] }) }) }) };
+    ingest.working = [workOf(228)];
     activeRepo.mockReturnValue({ productRepo: 'acme/product' });
     slotTurns.length = 0;
     runExternalReview.mockResolvedValue(undefined);

@@ -17,7 +17,7 @@ ronin no es un proceso que queda corriendo con un agente adentro. Hay dos formas
 
 2. Barre lo que vive fuera de un issue: issues con todas sus slices mergeadas, previews vencidas o de PRs cerrados, y PRs con `ronin:auto-merge` listos para mergear.
 
-3. Recorre los issues en curso y decide la próxima acción según el estado real del PR, el CI y las reviews: implementar la siguiente slice, atender comentarios, arreglar el CI o registrar lo que una persona mergeó.
+3. Recorre los issues en curso y decide la próxima acción según el estado real del PR, el CI y las reviews. Los issues en curso son los trabajos que el modelo de ronin tiene en curso o en revisión, sin un bloqueo que los frene, no los que tienen una etiqueta: cada uno se lee de su tracker para saber que sigue abierto, y uno cerrado ahí no se trabaja. Las acciones son implementar la siguiente slice, atender comentarios, arreglar el CI o registrar lo que una persona mergeó.
 
 4. Sigue los pedidos del portal y los despliegues, y, donde está prendido, publica un release con los PRs de pedidos mergeados que no salieron todavía ([Desplegar](/ronin/guias/desplegar/#los-pedidos-solos)). Solo en el tick del cron, no con cada evento: así lo que se mergea entre ticks sale junto.
 

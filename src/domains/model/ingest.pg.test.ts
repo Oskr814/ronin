@@ -6,7 +6,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkReflection } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import { openBlock } from '@domains/work/blocks.js';
-import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, workingIssues } from './ingest.js';
+import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, workingIssues, workingWorks } from './ingest.js';
 
 // What a person does in the tracker, read back into the model (#501, §8
 // step 3), against a real Postgres and the fake tracker.
@@ -189,6 +189,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     const taken = await workingIssues(db, REPO);
 
     expect(taken).toEqual(new Set([Number(working.ref.id), Number(quota.ref.id)]));
+  });
+
+  // #501, plan B, B2b: what the tick works with comes from the work, not from the labels.
+  it('gives each work in progress with its issue, title, origin and attempts, leaving out a ref that is not an issue', async () => {
+    const { id } = await addWork('in_progress');
+    await db.updateTable('works').set({ title: 'El total', body: 'Que sume el IVA', attempts: 2 }).where('id', '=', id).execute();
+    await db.insertInto('external_refs').values({ entity_type: 'work', entity_id: id, connection_id: conn, kind: 'work', external_id: 'ENG-5' }).execute();
+
+    const works = await workingWorks(db, REPO);
+
+    expect(works).toEqual([
+      expect.objectContaining({ workId: id, connectionId: conn, title: 'El total', body: 'Que sume el IVA', origin: 'assigned', options: {}, attempts: 2 }),
+    ]);
   });
 
   it('gives the delegated works not started yet, oldest first, unless a block stops them (#503)', async () => {
