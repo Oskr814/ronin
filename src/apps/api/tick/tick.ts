@@ -1875,7 +1875,7 @@ async function integrationsReady(): Promise<boolean> {
   if (!db) return true;
   const repo = activeRepo().productRepo;
   const { ready, missing } = await readiness(db, config.connectionsKey, repo);
-  if (!ready) log.info(`${repo}: ronin no toma trabajo hasta que tenga ${missing.map((m) => MISSING_TEXT[m]).join(', ')} (Ajustes → Integraciones)`);
+  if (!ready) log.info(`${repo}: ronin no toma trabajo hasta que tenga ${missing.map((m) => MISSING_TEXT[m]).join(', ')} (Ajustes → Workspaces)`);
   return ready;
 }
 

@@ -39,7 +39,7 @@ export async function workspacesView(): Promise<unknown> {
     workspacesReadiness(db, config.connectionsKey),
     db
       .selectFrom('connections')
-      .select(['id', 'name'])
+      .select(['id', 'name', sql<string | null>`config->>'account'`.as('account')])
       .where(sql<boolean>`'agent' = any(roles)`)
       .where('disabled_at', 'is', null)
       .orderBy('name')

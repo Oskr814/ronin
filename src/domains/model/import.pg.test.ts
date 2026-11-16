@@ -150,7 +150,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect((await db.selectFrom('projects').select('repo').orderBy('repo').execute()).map((p) => p.repo)).toEqual(['acme/tienda', 'acme/web']);
   });
 
-  // #501: the workspace's issues are chosen by hand, in Ajustes → Integraciones.
+  // #501: the workspace's issues are chosen by hand, in Ajustes → Workspaces.
   it("leaves the workspace's issues for someone to choose, and keeps the one chosen", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     const before = await db.selectFrom('workspaces').select(['issues_connection_id', 'code_connection_id']).executeTakeFirstOrThrow();

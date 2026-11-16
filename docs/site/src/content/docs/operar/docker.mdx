@@ -82,7 +82,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose exec ronin claude setup-token
    ```
 
-   Abrí el enlace que muestra, entrá con la cuenta de Claude que corresponde y copiá el token que imprime (empieza con `sk-ant-oat`, dura un año). Pegalo en el tablero, en [Ajustes → Integraciones](/ronin/operar/ajustes/#integraciones), en la cuenta de esos repos. Sin token, las corridas de la cuenta no arrancan: el issue se bloquea y dice qué falta. ronin lo guarda cifrado y el tablero no lo vuelve a mostrar.
+   Abrí el enlace que muestra, entrá con la cuenta de Claude que corresponde y copiá el token que imprime (empieza con `sk-ant-oat`, dura un año). Pegalo en el tablero, en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace → **Claude**, en la cuenta de esos repos. Sin token, las corridas de la cuenta no arrancan: el issue se bloquea y dice qué falta. ronin lo guarda cifrado y el tablero no lo vuelve a mostrar.
 
    Unas pocas corridas todavía van como root (el asunto del commit de una exploración, por ejemplo) y usan la sesión de la cuenta. Para esas, iniciá sesión también, una vez por cuenta. La de por defecto vive en `/claude/default`:
 
@@ -103,7 +103,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose run --rm -e GH_TOKEN="$(gh auth token)" --entrypoint bash init /install/scripts/init-webhooks.sh https://<tu-dominio>/api/webhooks/github
    ```
 
-6. **Elegí la integración de issues.** ronin trabaja en un repo cuando su workspace tiene código, issues y un agente ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). El código es GitHub, y el agente, la cuenta del paso 4. Los issues se eligen a mano: en el tablero, [Ajustes → Integraciones](/ronin/operar/ajustes/#integraciones) → **Usar GitHub Issues**, o desde la terminal:
+6. **Elegí la integración de issues.** ronin trabaja en un repo cuando su workspace tiene código, issues y un agente ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). El código es GitHub, y el agente, la cuenta del paso 4. Los issues se eligen a mano: en el tablero, [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace → **GitHub → Usar GitHub Issues**, o desde la terminal:
 
    ```bash
    docker compose exec ronin node dist/apps/cli/connections.js use-github-issues
@@ -263,7 +263,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    docker compose logs -f ronin
    ```
 
-9. **Cada cuenta de Claude conectada:** su token en Ajustes → Integraciones y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
+9. **Cada cuenta de Claude conectada:** su token en Ajustes → Workspaces → **Claude** y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
 
 </Steps>
 

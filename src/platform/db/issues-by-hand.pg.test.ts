@@ -3,7 +3,7 @@ import type { Db } from './db.js';
 import { TEST_DATABASE_URL, testDb } from './testing.js';
 
 // migrations/0029_issues_by_hand.ts (#501): the issues the import had set on
-// its own are taken back, so someone chooses them in Ajustes → Integraciones.
+// its own are taken back, so someone chooses them in Ajustes → Workspaces.
 describe.skipIf(!TEST_DATABASE_URL)("a workspace's issues, chosen by hand", () => {
   let db: Db;
   let drop: () => Promise<void>;

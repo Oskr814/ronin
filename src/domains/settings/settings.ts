@@ -303,6 +303,8 @@ export async function connectionsView(): Promise<unknown> {
     connectionsKey: set(config.connectionsKey),
     sessions: { dashboard: set(config.dashboard.sessionSecret), portal: set(config.portal.sessionSecret) },
     urls: { dashboard: config.dashboard.url, portal: config.portal.url },
+    // The installation's mail (#501): one sender for every workspace.
+    mail: { user: config.gmailUser, password: set(config.gmailAppPassword) },
   };
 }
 
@@ -316,7 +318,7 @@ export async function testMail(login: string): Promise<unknown> {
       {
         to: email,
         subject: '[ronin] Correo de prueba',
-        text: `Si lees esto, ronin puede mandar correos desde ${config.gmailUser}.\n\nLo pediste desde Ajustes → Integraciones.`,
+        text: `Si lees esto, ronin puede mandar correos desde ${config.gmailUser}.\n\nLo pediste desde Ajustes → Instalación.`,
       },
       'ronin',
     );

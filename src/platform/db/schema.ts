@@ -16,7 +16,7 @@ export interface SettingsTable {
   updated_at: Stamp;
 }
 
-// A task type's own model or effort (Ajustes → Integraciones).
+// A task type's own model or effort (Ajustes → Workspaces).
 export interface TaskSettingsTable {
   task_type: string;
   model: string | null;
@@ -25,7 +25,7 @@ export interface TaskSettingsTable {
   updated_at: Stamp;
 }
 
-// The plan each Claude account pays (Ajustes → Integraciones, claude-plans.ts).
+// The plan each Claude account pays (Ajustes → Workspaces, claude-plans.ts).
 export interface ClaudeAccountPlansTable {
   account: string;
   choice: Json<unknown>;

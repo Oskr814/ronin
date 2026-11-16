@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { type SettingsView, useSession, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Installation, Log } from './Connections.js';
-import { Integrations } from './Integrations.js';
 import { WorkspaceList, WorkspacePage } from './Workspaces.js';
 import { Notifications, Profile } from './Profile.js';
 import { Account } from './PortalAccount.js';
@@ -104,20 +103,18 @@ export function Settings() {
     enabled: ready && sec === 'instalacion',
     queryFn: () => ok(client.api.settings.connections.$get()) as Promise<unknown> as Promise<ConnectionsData>,
   });
+  // A workspace's page (#501): its integrations, and the Claude accounts.
+  const inWorkspace = sec === 'workspaces' && Boolean(view.workspace);
   const accounts = useQuery({
     queryKey: ['settings', 'accounts'],
-    enabled: ready && sec === 'integraciones',
+    enabled: ready && inWorkspace,
     queryFn: () => ok(client.api.settings.accounts.$get()) as Promise<unknown> as Promise<AccountsData>,
   });
-  // Of the workspace chosen in Integraciones (#501): the default's without one.
-  const workspace = view.workspace;
+  const workspace = view.workspace && view.workspace !== 'default' ? view.workspace : null;
   const integrations = useQuery({
-    queryKey: ['settings', 'integrations', sec === 'integraciones' ? (workspace ?? 'default') : 'default'],
-    enabled: ready && sec === 'integraciones',
-    queryFn: () =>
-      ok(
-        client.api.settings.integrations.$get({ query: workspace && sec === 'integraciones' ? { workspace } : {} }),
-      ) as Promise<unknown> as Promise<IntegrationsData>,
+    queryKey: ['settings', 'integrations', workspace ?? 'default'],
+    enabled: ready && inWorkspace,
+    queryFn: () => ok(client.api.settings.integrations.$get({ query: workspace ? { workspace } : {} })) as Promise<unknown> as Promise<IntegrationsData>,
   });
   const workspaces = useQuery({
     queryKey: ['settings', 'workspaces'],
@@ -185,10 +182,8 @@ function Section({ d, data }: { d: Page; data: Data }) {
       return <General d={d} />;
     case 'repos':
       return repo ? <Repo data={data} repo={repo} /> : <RepoList data={data} />;
-    case 'integraciones':
-      return <Integrations d={d} data={data} />;
     case 'workspaces':
-      return data.view.workspace ? <WorkspacePage data={data} slug={data.view.workspace} /> : <WorkspaceList data={data} />;
+      return data.view.workspace ? <WorkspacePage d={d} data={data} slug={data.view.workspace} page={data.view.integration} /> : <WorkspaceList data={data} />;
     case 'exploracion':
       return <Exploration d={d} />;
     case 'previews':

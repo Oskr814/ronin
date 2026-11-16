@@ -60,6 +60,8 @@ export interface Connections {
   webhookSecret: boolean;
   connectionsKey: boolean;
   sessions: { dashboard: boolean; portal: boolean };
+  // The installation's mail (#501): one sender for every workspace.
+  mail?: { user: string; password: boolean };
 }
 
 // Integraciones (#501): each role, and what the workspace still needs.
@@ -91,7 +93,7 @@ export interface WorkspaceRow {
   slug: string;
   name: string;
   repos: string[];
-  agents: Array<{ id: string; name: string; default: boolean }>;
+  agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
   issues: string | null;
   code: string | null;
   ready: boolean | null;
@@ -101,7 +103,7 @@ export interface Workspaces {
   db: boolean;
   workspaces: WorkspaceRow[];
   // The installation's agents, to add to a workspace.
-  agents?: Array<{ id: string; name: string }>;
+  agents?: Array<{ id: string; name: string; account: string | null }>;
   // After moving a repo: how many of its works are still going.
   moved?: { repo: string; active: number };
 }

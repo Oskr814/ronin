@@ -28,8 +28,8 @@ const { addWorkspace, moveRepoTo, removeWorkspace, workspacesView } = await impo
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
 
-// Ajustes → Integraciones (#501), against a real Postgres.
-describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Integraciones', () => {
+// Ajustes → Workspaces (#501), against a real Postgres.
+describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
   let db: Db;
   let drop: () => Promise<void>;
   let github: string;

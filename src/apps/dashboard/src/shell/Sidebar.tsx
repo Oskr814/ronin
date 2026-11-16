@@ -320,7 +320,11 @@ function Quick() {
 function AjNav() {
   const snap = S.snap!;
   const button = (sec: string) => (
-    <button data-aj={sec} aria-pressed={S.aj.sec === sec && !(sec === 'repos' && S.aj.repo)} onClick={() => openSettings(sec, null)}>
+    <button
+      data-aj={sec}
+      aria-pressed={S.aj.sec === sec && !(sec === 'repos' && S.aj.repo) && !(sec === 'workspaces' && S.aj.workspace)}
+      onClick={() => openSettings(sec, null)}
+    >
       <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: AJ_SECTIONS[sec].icon }} />
       {AJ_SECTIONS[sec].name}
     </button>
@@ -343,7 +347,19 @@ function AjNav() {
           <div className="aj-grp">Administración</div>
           {button('general')}
           {button('workspaces')}
-          {button('integraciones')}
+          {(snap.integrations?.list ?? []).map((w) => (
+            <button
+              key={w.slug}
+              className="aj-sub"
+              data-aj="workspaces"
+              data-ajws={w.slug}
+              aria-pressed={S.aj.sec === 'workspaces' && S.aj.workspace === w.slug}
+              onClick={() => openSettings('workspaces', w.slug)}
+            >
+              <i className="aj-ws-dot" />
+              {w.name}
+            </button>
+          ))}
           {button('usuarios')}
           {button('repos')}
           {snap.repos.map((repo) => (

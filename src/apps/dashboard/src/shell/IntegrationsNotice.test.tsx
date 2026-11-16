@@ -25,10 +25,10 @@ describe('the notice of the missing integrations', () => {
     const push = vi.spyOn(history, 'pushState');
 
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['issues', 'agent'] }) });
-    fireEvent.click(screen.getByText('Ir a Integraciones'));
+    fireEvent.click(screen.getByText('Configurar'));
 
-    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo. Falta elegir la integración de issues y conectar un agente.Ir a Integraciones');
-    expect(S.aj.sec).toBe('integraciones');
+    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo. Falta elegir la integración de issues y conectar un agente.Configurar');
+    expect([S.aj.sec, S.aj.workspace]).toEqual(['workspaces', 'default']);
     expect(push).toHaveBeenCalled();
   });
 
@@ -37,10 +37,10 @@ describe('the notice of the missing integrations', () => {
     const push = vi.spyOn(history, 'pushState');
 
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'] }) });
-    fireEvent.click(screen.getByText('Ir a Integraciones'));
+    fireEvent.click(screen.getByText('Configurar'));
 
-    expect([S.aj.sec, S.aj.integration]).toEqual(['integraciones', 'claude']);
-    expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/integraciones/claude');
+    expect([S.aj.sec, S.aj.workspace, S.aj.integration]).toEqual(['workspaces', 'default', 'claude']);
+    expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/workspaces/default/claude');
   });
 
   it('with more than one workspace, says which takes no work and takes an admin to its Integraciones', () => {
@@ -52,17 +52,17 @@ describe('the notice of the missing integrations', () => {
     ];
 
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'], workspaces }) });
-    fireEvent.click(screen.getByText('Ir a Integraciones'));
+    fireEvent.click(screen.getByText('Configurar'));
 
-    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo en Contoso. Falta conectar un agente.Ir a Integraciones');
-    expect([S.aj.integration, S.aj.workspace]).toEqual(['claude', 'contoso']);
-    expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/integraciones/claude?w=contoso');
+    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo en Contoso. Falta conectar un agente.Configurar');
+    expect([S.aj.workspace, S.aj.integration]).toEqual(['contoso', 'claude']);
+    expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/workspaces/contoso/claude');
   });
 
   it('tells the rest whom to ask, and is not there once ronin has them all', () => {
     showPage(<IntegrationsNotice />, { snap: snap(false, { ready: false, missing: ['issues'] }) });
-    expect(screen.getByRole('status').textContent).toContain('Un administrador lo hace en Ajustes → Integraciones.');
-    expect(screen.queryByText('Ir a Integraciones')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Un administrador lo hace en Ajustes → Workspaces.');
+    expect(screen.queryByText('Configurar')).toBeNull();
     cleanup();
 
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: true, missing: [] }) });

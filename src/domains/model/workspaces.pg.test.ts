@@ -127,7 +127,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const moved = await db.selectFrom('events').select('payload').where('kind', '=', 'project.moved').executeTakeFirstOrThrow();
     expect(result).toEqual({ moved: true, active: 1 });
     expect([base.repos, contoso.repos]).toEqual([['northwind/tienda'], ['contoso/contoso']]);
-    expect(contoso.agents).toEqual([{ id: expect.any(String), name: 'Claude · contoso', default: true }]);
+    expect(contoso.agents).toEqual([{ id: expect.any(String), name: 'Claude · contoso', account: 'contoso', default: true }]);
     expect(works).toEqual([
       { repo: 'contoso/contoso', slug: 'contoso' },
       { repo: 'northwind/tienda', slug: 'default' },

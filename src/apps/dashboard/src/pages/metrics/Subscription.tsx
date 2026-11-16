@@ -268,7 +268,7 @@ function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
           {c.plan.source === 'defecto' ? ' (por defecto)' : ''} · {c.plan.priceUsd === null ? 'sin precio' : `${money(c.plan.priceUsd)} al mes`}
           {c.repos.length ? ` · ${c.repos.join(', ')}` : ''}
         </span>
-        <button className="link" onClick={() => shell.openSettings('integraciones')}>
+        <button className="link" onClick={() => shell.openSettings('workspaces', 'default/claude')}>
           Cambiar el plan
         </button>
       </div>
@@ -524,7 +524,7 @@ export function Subscription() {
         </p>
         <p>
           <b>Rinde</b> compara lo que habrían costado las corridas de ronin en la API con el precio del plan. No cuenta lo que usan otros con la misma cuenta.
-          El plan se elige en Ajustes → Integraciones, en cada cuenta de Claude.
+          El plan se elige en Ajustes → Workspaces → Claude, en cada cuenta.
         </p>
       </details>
     </div>
