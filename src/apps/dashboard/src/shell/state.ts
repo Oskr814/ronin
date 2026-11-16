@@ -588,7 +588,6 @@ export const AJ_SECTIONS: Record<string, { name: string; icon: string; admin?: b
     admin: true,
   },
   workspaces: { name: 'Workspaces', icon: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>', admin: true },
-  integraciones: { name: 'Integraciones', icon: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', admin: true },
   repos: { name: 'Repos', icon: '<path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/>', admin: true },
   exploracion: { name: 'Exploración', icon: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M14 8l-2 4-4 2 2-4z"/>', admin: true },
   previews: { name: 'Previews', icon: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', admin: true },
@@ -605,7 +604,7 @@ export const AJ_SECTIONS: Record<string, { name: string; icon: string; admin?: b
   registro: { name: 'Registro', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>', admin: true },
 };
 // Sections that moved (#501): their old addresses still arrive.
-const AJ_MOVED: Record<string, string> = { cuentas: 'integraciones', agentes: 'integraciones', conexiones: 'instalacion' };
+const AJ_MOVED: Record<string, string> = { conexiones: 'instalacion' };
 const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin || S.snap?.access.admin);
 
 // `login`: one of the team (for Repos, the repo: owner/name; for
@@ -614,11 +613,17 @@ const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin 
 // equipo, portal). The page is mounted again on each visit: it reads what to
 // show, and reads it again.
 //
-// `workspace` (#501, workspaces): in Workspaces, the one open (its slug comes
-// as `login`); in Integraciones, whose integrations they are, kept while
-// moving between its pages; null is the default one.
+// Workspaces (#501): `login` is the workspace's slug, and after a slash the
+// page of one of its integrations (github, claude): `contoso/github`.
+// Integraciones was a section of its own; its addresses, and the ones
+// before it (cuentas, agentes), go to the workspace's page. `workspace` is
+// whose they were (the default without one).
 export function openSettings(sec = 'perfil', login: string | null = null, f: string | null = null, cuenta: string | null = null, workspace?: string | null) {
-  const kept = S.aj.sec === 'integraciones' ? S.aj.workspace : null;
+  if (sec === 'cuentas' || sec === 'agentes') [sec, login] = ['integraciones', 'claude'];
+  if (sec === 'integraciones') {
+    const ws = workspace && /^[a-z0-9-]{1,40}$/.test(workspace) ? workspace : 'default';
+    [sec, login] = ['workspaces', login && /^[a-z]+$/.test(login) ? `${ws}/${login}` : ws];
+  }
   S.aj.visits += 1;
   toPage('ajustes');
   sec = AJ_MOVED[sec] ?? sec;
@@ -626,22 +631,12 @@ export function openSettings(sec = 'perfil', login: string | null = null, f: str
   S.aj.login = S.aj.sec === 'usuarios' && !cuenta ? login : null;
   S.aj.repo = S.aj.sec === 'repos' ? login : null;
   S.aj.cuenta = S.aj.sec === 'usuarios' ? cuenta : null;
-  S.aj.integration = S.aj.sec === 'integraciones' && login && /^[a-z]+$/.test(login) ? login : null;
-  const slug = (value: string | null | undefined) => (value && /^[a-z0-9-]{1,40}$/.test(value) && value !== 'default' ? value : null);
-  S.aj.workspace =
-    S.aj.sec === 'workspaces'
-      ? login === 'default'
-        ? 'default'
-        : slug(login)
-      : S.aj.sec === 'integraciones'
-        ? workspace === undefined
-          ? kept
-          : slug(workspace)
-        : null;
+  const [slug, page] = S.aj.sec === 'workspaces' && login ? login.split('/') : [];
+  S.aj.workspace = slug && /^[a-z0-9-]{1,40}$/.test(slug) ? slug : null;
+  S.aj.integration = S.aj.workspace && page && /^[a-z]+$/.test(page) ? page : null;
   // Asked for once (Pedidos del portal → Usuarios); the page keeps the last one chosen.
   S.aj.f = f;
-  // With its query: Integraciones' ?w= (#501) changes on its own.
-  const url = `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : S.aj.integration ? `/${S.aj.integration}` : S.aj.sec === 'workspaces' && S.aj.workspace ? `/${S.aj.workspace}` : ''}${S.aj.sec === 'integraciones' && S.aj.workspace ? `?w=${S.aj.workspace}` : ''}`;
+  const url = `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : S.aj.workspace ? `/${S.aj.workspace}${S.aj.integration ? `/${S.aj.integration}` : ''}` : ''}`;
   if (location.pathname + location.search !== url) history.pushState(null, '', url);
   changed();
   if (sec) shown();
@@ -930,6 +925,7 @@ export function openPortalPath(): boolean {
   if (aj && aj[1] === 'usuarios' && aj[2] === 'cuenta' && aj[3]) openSettings('usuarios', null, null, aj[3]);
   else if (aj && aj[1] === 'repos' && aj[3]) openSettings('repos', `${aj[2]}/${aj[3]}`);
   else if (aj && aj[1] === 'integraciones') openSettings('integraciones', aj[2] ?? null, null, null, new URLSearchParams(location.search).get('w'));
+  else if (aj && aj[1] === 'workspaces' && aj[3]) openSettings('workspaces', `${aj[2]}/${aj[3]}`);
   else if (aj) openSettings(aj[1] ?? 'perfil', aj[2] ?? null);
   else if (x) openExploration(x[1], decodeURIComponent(x[2]), new URLSearchParams(location.search).get('f'));
   else if (location.pathname === '/exploraciones') openExplorations();

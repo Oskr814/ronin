@@ -31,7 +31,7 @@ import { Aside } from '@astrojs/starlight/components';
 |---|---|
 | `productRepo` | `owner/repo` en GitHub. **Obligatorio.** |
 | `productRepoPath` | Un clon local del repo, hecho a mano. ronin nunca lo clona: hace fetch y crea worktrees al lado. **Obligatorio.** |
-| `claudeConfigDir` | La cuenta de Claude de este repo, si es distinta de la global (`CLAUDE_CONFIG_DIR`): la carpeta con su sesión, y su nombre en [Ajustes → Integraciones](/ronin/operar/ajustes/#integraciones), donde va su token. Los agentes corren con ese token y una configuración propia de cada corrida; la carpeta la usan solo las corridas que van como root. |
+| `claudeConfigDir` | La cuenta de Claude de este repo, si es distinta de la global (`CLAUDE_CONFIG_DIR`): la carpeta con su sesión, y su nombre en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), donde va su token. Los agentes corren con ese token y una configuración propia de cada corrida; la carpeta la usan solo las corridas que van como root. |
 | `worktreeBaseRef` | La rama base, si no es `origin/main` (por ejemplo `origin/develop`). Sin esto, todo lo que depende de la base (specs, stacks, merges) va contra la rama equivocada. |
 | `concurrency` | Cuántas tareas de este repo corren a la vez. Por defecto, `TICK_CONCURRENCY`. Cada repo tiene su propia cola. |
 | `autoMerge` | `false` para que los PRs de slice salgan sin `ronin:auto-merge` y los mergee una persona. |

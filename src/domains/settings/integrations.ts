@@ -14,7 +14,7 @@ import { stopUsingIssues, useGithubIssues } from '@domains/model/connections.js'
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
 
-// Ajustes → Integraciones (#501, PR 2 of the plan of 15 Nov), admins only:
+// Ajustes → Workspaces (#501, PR 2 of the plan of 15 Nov), admins only:
 // a workspace's integrations by role: `?workspace=<slug>`, the default one
 // without it (#501, workspaces). Issues and code, one each, and at
 // least one agent, all three required: until they're there ronin takes no

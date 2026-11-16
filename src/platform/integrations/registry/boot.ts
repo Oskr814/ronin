@@ -17,7 +17,7 @@ import {
 // where gh, git and every process started from here read it
 // (RONIN_GITHUB_TOKEN, GH_TOKEN, config.githubToken), so they keep working
 // as before. After the move, a team's .env token isn't read: the
-// connection's is the one, and it's changed in Ajustes → Integraciones.
+// connection's is the one, and it's changed in Ajustes → Workspaces.
 //
 // In personal mode (#503) scripts/local.sh hands the container the dev's
 // `gh auth token` on every start, the one gh has now, by the environment and
@@ -57,7 +57,7 @@ export function applyGithubToken(token: string): void {
   process.env.GH_TOKEN = token;
 }
 
-// A token changed in Ajustes → Integraciones while the process runs: the
+// A token changed in Ajustes → Workspaces while the process runs: the
 // API applies it at once, and each process looks again every minute, so the
 // runner and what it starts next go with the new one without a restart.
 // Only when it opens and is another than the one in use.

@@ -261,7 +261,7 @@ export async function withClaudeConfig<T>(
   const token = await claudeAccountToken(account);
   if (!token) {
     throw new ClaudeTokenMissingError(
-      `La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Integraciones, en la cuenta.`,
+      `La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Workspaces → Claude, en la cuenta.`,
     );
   }
 

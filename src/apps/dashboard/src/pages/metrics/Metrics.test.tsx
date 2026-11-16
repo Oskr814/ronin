@@ -79,7 +79,7 @@ describe('Métricas → Suscripción, in React', () => {
     // The tasks in words: fix-issue is "Resolver issue".
     expect(screen.getAllByText('Resolver issue').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText('Cambiar el plan'));
-    expect(shell.openSettings).toHaveBeenCalledWith('integraciones');
+    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/claude');
     fireEvent.click(screen.getByRole('tab', { name: 'Trabajo' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('trabajo');
   });

@@ -71,8 +71,8 @@ async function slotsView(entries: RepoEntry[]) {
 // What each workspace still needs before ronin works in it (#501): kept
 // 10 s, since every open dashboard asks every few seconds. Null without a
 // database, where there are no workspaces.
-let readinessMemo: { at: number; value: { all: WorkspaceReadiness[]; base: Readiness } } | null = null;
-// After a change in Ajustes → Integraciones or Workspaces: the next snapshot says it.
+let readinessMemo: { at: number; value: { all: WorkspaceReadiness[]; base: Readiness; list: Array<{ slug: string; name: string }> } } | null = null;
+// After a change in Ajustes → Workspaces: the next snapshot says it.
 export const forgetReadiness = () => {
   readinessMemo = null;
 };
@@ -80,20 +80,31 @@ export const forgetReadiness = () => {
 // Of the workspaces of the repos the person sees: the ones that take no work
 // and why, and all of them together for the notice. Before the first import
 // there's no workspace, and the installation's readiness says everything.
-async function integrations(repos: string[]): Promise<(Readiness & { workspaces: WorkspaceReadiness[] }) | null> {
+// `list`: every workspace, for an admin's sidebar (Ajustes → Workspaces).
+async function integrations(
+  repos: string[],
+  admin: boolean,
+): Promise<(Readiness & { workspaces: WorkspaceReadiness[]; list: Array<{ slug: string; name: string }> }) | null> {
   const db = getDb();
   if (!db) return null;
   if (!readinessMemo || Date.now() - readinessMemo.at >= 10_000) {
-    const [all, base] = await timed('db', () => Promise.all([workspacesReadiness(db, config.connectionsKey), readiness(db, config.connectionsKey)]));
-    readinessMemo = { at: Date.now(), value: { all, base } };
+    const [all, base, list] = await timed('db', () =>
+      Promise.all([
+        workspacesReadiness(db, config.connectionsKey),
+        readiness(db, config.connectionsKey),
+        db.selectFrom('workspaces').select(['slug', 'name']).orderBy('id').execute(),
+      ]),
+    );
+    readinessMemo = { at: Date.now(), value: { all, base, list } };
   }
 
   const { all, base } = readinessMemo.value;
-  if (!all.length) return { ...base, workspaces: [] };
+  const list = admin ? readinessMemo.value.list : [];
+  if (!all.length) return { ...base, workspaces: [], list };
   const workspaces = all.map((w) => ({ ...w, repos: w.repos.filter((r) => repos.includes(r)) })).filter((w) => w.repos.length);
   const order = ['key', 'code', 'issues', 'agent'];
   const missing = [...new Set(workspaces.flatMap((w) => w.missing))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  return { ready: workspaces.every((w) => w.ready), missing, workspaces };
+  return { ready: workspaces.every((w) => w.ready), missing, workspaces, list };
 }
 
 // The tick's last run, and its slow repos among the ones the person sees.
@@ -133,7 +144,7 @@ export async function snapshot(access: Access, login: string) {
     repos,
     // The queue and the Claude accounts, only of the repos it sees.
     // Issues, code and an agent: what's missing, for the dashboard's notice (#501).
-    integrations: await integrations(repos),
+    integrations: await integrations(repos, access.admin),
     runner: {
       slots: await slotsView(entries),
       queue: (await waitingQueue()).filter((job) => !job.repo || repos.includes(job.repo)),

@@ -234,10 +234,11 @@ describe('Ajustes, in React', () => {
       const path = new URL(String(input), 'http://x').pathname;
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+      if (path === '/api/settings/workspaces') return json(WORKSPACES);
       return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
     });
 
-    show({ section: 'integraciones', integration: 'claude' });
+    show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
 
     expect(await screen.findByText(/^Sin cuota hasta/)).toBeTruthy();
     expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
@@ -245,7 +246,7 @@ describe('Ajustes, in React', () => {
 
   it("takes an account's token without ever showing it, and takes it out", async () => {
     who = 'admin';
-    const shell = show({ section: 'integraciones', integration: 'claude' });
+    const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
     expect(await screen.findByText('○ Sin token')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Token de acme'), { target: { value: ' sk-ant-oat01-inventado ' } });
@@ -263,7 +264,7 @@ describe('Ajustes, in React', () => {
     it('lists each with its repos and whether it takes work, and creates one with a slug from its name', async () => {
       who = 'admin';
       const shell = show({ section: 'workspaces' });
-      expect((await screen.findByText('Contoso')).closest('tr')!.textContent).toContain('○ Falta elegir la integración de issues y conectar un agente');
+      expect((await screen.findByText('Contoso')).closest('a')!.textContent).toContain('○ Falta elegir la integración de issues y conectar un agente');
       expect(document.querySelector('[data-ajworkspace="default"]')!.textContent).toContain('● Toma trabajo');
 
       fireEvent.change(screen.getByLabelText('Nombre del workspace'), { target: { value: 'Equipo Ñandú' } });
@@ -273,7 +274,7 @@ describe('Ajustes, in React', () => {
       expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'equipo-nandu');
     });
 
-    it("moves a repo into one, says its works go along, and toggles its agents; the default can't be deleted", async () => {
+    it("moves a repo into one, says its works go along, and toggles its agents on its Claude page; the default can't be deleted", async () => {
       who = 'admin';
       const shell = show({ section: 'workspaces', workspace: 'contoso' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
@@ -281,7 +282,9 @@ describe('Ajustes, in React', () => {
 
       fireEvent.change(screen.getByLabelText('Sumar un repo'), { target: { value: 'acme/tienda' } });
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: acme/tienda está en Contoso. Sus 2 trabajos abiertos siguen ahí, con su issue.'));
-      fireEvent.click(screen.getByLabelText('Claude · acme en Contoso'));
+      cleanup();
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'claude' });
+      fireEvent.click(await screen.findByLabelText('Claude · acme en Contoso'));
 
       await waitFor(() => expect(calls).toHaveLength(2));
       expect(calls).toEqual([
@@ -296,19 +299,15 @@ describe('Ajustes, in React', () => {
   });
 
   describe('Integraciones (#501)', () => {
-    it('shows each role with its integrations as cards, and a card opens its page', async () => {
+    it("shows the workspace's roles with their integrations as cards, and a card opens its page in the workspace", async () => {
       who = 'admin';
-      const shell = show({ section: 'integraciones' });
+      const shell = show({ section: 'workspaces', workspace: 'default' });
       await screen.findByText('Falta elegir la integración de issues', { exact: false });
 
       const role = (name: string) => document.querySelector(`[data-role="${name}"] h2`)!.textContent;
       const card = (id: string) => document.querySelector(`[data-intcard="${id}"]`)!;
-      expect([role('Issues'), role('Código'), role('Agentes'), role('Avisos')]).toEqual([
-        'Issues ○ Pendiente',
-        'Código ● Configurado',
-        'Agentes ● Configurado',
-        'Avisos ● Configurado',
-      ]);
+      expect([role('Issues'), role('Código'), role('Agentes')]).toEqual(['Issues ○ Pendiente', 'Código ● Configurado', 'Agentes ● Configurado']);
+      expect(document.querySelector('[data-role="Avisos"]')).toBeNull();
       expect(card('issues:github').textContent).toContain('Disponible');
       expect(card('code:github').textContent).toContain('● Conectado');
       expect(card('issues:linear').textContent).toContain('Próximamente');
@@ -316,12 +315,12 @@ describe('Ajustes, in React', () => {
 
       fireEvent.click(card('issues:github'));
 
-      expect(shell.openSettings).toHaveBeenCalledWith('integraciones', 'github');
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/github');
     });
 
     it('on the GitHub page, says what ronin still needs, and chooses GitHub Issues by hand', async () => {
       who = 'admin';
-      const shell = show({ section: 'integraciones', integration: 'github' });
+      const shell = show({ section: 'workspaces', workspace: 'default', integration: 'github' });
       expect(await screen.findByText('Sin usar')).toBeTruthy();
       expect(screen.getByText(/Falta elegir la integración de issues\./)).toBeTruthy();
       expect(screen.getByText('4900 de 5000'.replace('4900', (4900).toLocaleString('es')).replace('5000', (5000).toLocaleString('es')))).toBeTruthy();
@@ -336,7 +335,7 @@ describe('Ajustes, in React', () => {
 
     it("takes another GitHub token without showing it, and doesn't offer it in personal mode", async () => {
       who = 'admin';
-      const shell = show({ section: 'integraciones', integration: 'github' });
+      const shell = show({ section: 'workspaces', workspace: 'default', integration: 'github' });
 
       fireEvent.change(await screen.findByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
 
@@ -346,37 +345,22 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input) => {
         const path = new URL(String(input), 'http://x').pathname;
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (path === '/api/settings/workspaces') return json(WORKSPACES);
         return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
       });
-      show({ section: 'integraciones', integration: 'github' });
+      show({ section: 'workspaces', workspace: 'default', integration: 'github' });
       expect(await screen.findByText('El de gh')).toBeTruthy();
       expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
     });
 
-    it("with more than one workspace, chooses whose they are, and changes that one's", async () => {
+    it("on another workspace's GitHub page, chooses that one's issues", async () => {
       who = 'admin';
-      vi.mocked(fetch).mockImplementation(async (input, init) => {
-        const url = new URL(String(input), 'http://x');
-        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: JSON.parse(String(init.body)) });
-        const of = {
-          workspace: { slug: 'contoso', name: 'Contoso' },
-          workspaces: [
-            { slug: 'default', name: 'Northwind' },
-            { slug: 'contoso', name: 'Contoso' },
-          ],
-        };
-        if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...(url.pathname.endsWith('/github') ? CHOSEN : INTEGRATIONS), ...of });
-        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
-      });
-      const shell = show({ section: 'integraciones', integration: 'github', workspace: 'contoso' });
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
 
       fireEvent.click(await screen.findByText('Usar GitHub Issues'));
-      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github?workspace=contoso', body: {} }]));
-      fireEvent.click(document.querySelector('[data-intws="default"]')!);
 
-      expect(document.querySelector('[data-intws="contoso"]')!.getAttribute('aria-pressed')).toBe('true');
-      expect(shell.openSettings).toHaveBeenCalledWith('integraciones', 'github', null, null, null);
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github?workspace=contoso', body: {} }]));
+      expect(screen.getByText('Contoso').closest('.aj-crumbs')!.textContent).toBe('Workspaces › Contoso › GitHub');
     });
 
     it("shows Instalación with what isn't an integration", async () => {

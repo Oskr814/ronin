@@ -1,5 +1,5 @@
 // `pnpm connections` (#501): the workspace's integrations by role, from the
-// terminal — what Ajustes → Integraciones shows. In the image,
+// terminal — what Ajustes → Workspaces shows. In the image,
 // `node dist/apps/cli/connections.js …`.
 //
 //   pnpm connections                     what's connected, and what ronin still needs to work

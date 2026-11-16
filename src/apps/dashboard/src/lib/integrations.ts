@@ -1,5 +1,5 @@
 // What a workspace still needs before ronin takes work (#501), in words:
-// the shell's notice and Ajustes → Integraciones say it the same way.
+// the shell's notice and Ajustes → Workspaces say it the same way.
 export type Missing = 'key' | 'code' | 'issues' | 'agent';
 
 export const MISSING: Record<Missing, string> = {

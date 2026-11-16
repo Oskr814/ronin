@@ -27,11 +27,11 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
       'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, volvé a correrlo.' : ': la genera scripts/docker.sh init.'),
     code: personal
       ? 'Tu token de gh no quedó en la conexión de código: mirá `scripts/local.sh logs`, y volvé a correr scripts/local.sh.'
-      : `Conectá GitHub: en el tablero, Ajustes → Integraciones → GitHub, o \`… | ${cli} set-github-token\`.`,
-    issues: `Elegí la integración de issues: en el tablero, Ajustes → Integraciones → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
+      : `Conectá GitHub: en el tablero, Ajustes → Workspaces → el workspace → GitHub, o \`… | ${cli} set-github-token\`.`,
+    issues: `Elegí la integración de issues: en el tablero, Ajustes → Workspaces → el workspace → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
     agent: personal
-      ? 'Conectá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en Ajustes → Integraciones → Claude (la cuenta default).'
-      : 'Conectá un agente: el token de una cuenta de Claude en Ajustes → Integraciones → Claude.',
+      ? 'Conectá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en Ajustes → Workspaces → el workspace → Claude (la cuenta default).'
+      : 'Conectá un agente: el token de una cuenta de Claude en Ajustes → Workspaces → el workspace → Claude.',
   };
 
   if (!missing.length)

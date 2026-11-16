@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import { pct, when } from '@apps/dashboard/src/lib/format.js';
 import { ago } from '@ui/time.js';
 import { onCommit, Row, useChange } from './parts.js';
@@ -40,6 +40,7 @@ export const plansLead = (d: AccountsData | undefined) => {
 };
 
 function Card({ c, d }: { c: Account; d: AccountsData }) {
+  const personal = Boolean(useSnapshot().personal);
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();
@@ -185,8 +186,9 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
           label="Token"
           desc={
             <>
-              Con el que corren sus agentes; dura un año. Sácalo con <code>docker compose exec ronin claude setup-token</code> y pégalo aquí. No se vuelve a
-              mostrar.
+              Con el que corren sus agentes; dura un año. Sácalo con{' '}
+              <code>{personal ? 'claude setup-token' : 'docker compose exec ronin claude setup-token'}</code>
+              {personal ? ', en tu máquina,' : ''} y pégalo aquí. No se vuelve a mostrar.
             </>
           }
           ctl={

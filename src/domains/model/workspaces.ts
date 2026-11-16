@@ -25,7 +25,8 @@ export interface WorkspaceView {
   slug: string;
   name: string;
   repos: string[];
-  agents: Array<{ id: string; name: string; default: boolean }>;
+  // `account`: the Claude account it is, for the dashboard to match its card.
+  agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
   issues: string | null;
   code: string | null;
 }
@@ -42,7 +43,7 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     db
       .selectFrom('workspace_agents')
       .innerJoin('connections', 'connections.id', 'workspace_agents.connection_id')
-      .select(['workspace_agents.workspace_id', 'connections.id', 'connections.name'])
+      .select(['workspace_agents.workspace_id', 'connections.id', 'connections.name', sql<string | null>`connections.config->>'account'`.as('account')])
       .orderBy('connections.name')
       .execute(),
     db.selectFrom('connections').select(['id', 'name']).execute(),
@@ -53,7 +54,9 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     slug: w.slug,
     name: w.name,
     repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
-    agents: agents.filter((a) => a.workspace_id === w.id).map((a) => ({ id: a.id, name: a.name, default: a.id === w.default_agent_connection_id })),
+    agents: agents
+      .filter((a) => a.workspace_id === w.id)
+      .map((a) => ({ id: a.id, name: a.name, account: a.account, default: a.id === w.default_agent_connection_id })),
     issues: nameOf(w.issues_connection_id),
     code: nameOf(w.code_connection_id),
   }));

@@ -195,7 +195,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
   }
 
   // Its issues aren't the import's to set (#501): someone chooses them, in
-  // Ajustes → Integraciones (model/connections.ts). Its code is GitHub.
+  // Ajustes → Workspaces (model/connections.ts). Its code is GitHub.
   // Its name is set once: someone may rename it (#501, workspaces). Its
   // default agent too, which someone may change.
   const defaultAgent = agentByAccount.get('default') ?? null;

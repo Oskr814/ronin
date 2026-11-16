@@ -17,7 +17,7 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 |---|---|---|
 | `RONIN_MODE` | `team` | Cómo corre ronin: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). |
 | `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
-| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo acá ya no lo cambia: se cambia en [Ajustes → Integraciones](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
+| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo acá ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
 | `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Sin ellas, los agentes leen con `RONIN_GITHUB_TOKEN`. |
 | `REPOS_CONFIG_PATH` | `./repos.json` | Dónde está [`repos.json`](/ronin/referencia/repos-json/). |
@@ -165,8 +165,8 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 ronin trabaja en un repo cuando su workspace tiene sus tres integraciones ([#501](https://github.com/Oskr814/ronin/issues/501)):
 
 - **Código:** GitHub, con su token guardado.
-- **Issues:** elegida a mano. Por ahora, GitHub Issues: en [Ajustes → Integraciones](/ronin/operar/ajustes/#integraciones), **Usar GitHub Issues**, o `pnpm connections use-github-issues` (en la imagen, `docker compose exec ronin node dist/apps/cli/connections.js use-github-issues`; en modo personal, `scripts/local.sh connections use-github-issues`). Ni la importación ni una actualización la eligen.
-- **Un agente:** una cuenta de Claude con su token ([Ajustes → Integraciones](/ronin/operar/ajustes/#integraciones)).
+- **Issues:** elegida a mano. Por ahora, GitHub Issues: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **GitHub → Usar GitHub Issues**, o `pnpm connections use-github-issues` (en la imagen, `docker compose exec ronin node dist/apps/cli/connections.js use-github-issues`; en modo personal, `scripts/local.sh connections use-github-issues`). Ni la importación ni una actualización la eligen.
+- **Un agente:** una cuenta de Claude con su token ([Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **Claude**).
 
 Hasta tenerlas, ronin no toma trabajo en esos repos: el log del tick dice qué falta, y el tablero lo avisa arriba de cada página. `pnpm connections` dice qué está conectado. Las credenciales van cifradas en la base, con `RONIN_CONNECTIONS_KEY`.
 

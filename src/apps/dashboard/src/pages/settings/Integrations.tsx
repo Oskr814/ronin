@@ -7,50 +7,25 @@ import { Logo } from '@apps/dashboard/src/lib/logos.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { AccountCards, plansLead } from './Accounts.js';
 import { AgentModels } from './Values.js';
-import { onCommit, Row, SectionLink, Source, useChange } from './parts.js';
+import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import type { Integrations as IntegrationsData, Page } from './model.js';
 import type { Data } from './Settings.js';
 
-// Ajustes → Integraciones (#501): what ronin works with, by role. Issues and
-// code, one each, and at least one agent are required: until the three are
-// there ronin takes no work, and this page and the notice above every page
-// say what's missing. Each role shows the integrations it can have as
-// cards; a card opens that integration's page, where it's set up. The
-// credentials are sealed in the database with RONIN_CONNECTIONS_KEY and
-// never come back here: only whether there's one and whether it answers.
+// A workspace's integrations (#501), on its page in Ajustes → Workspaces:
+// what ronin works with there, by role. Issues and code, one each, and at
+// least one agent are required: until the three are there ronin takes no
+// work in its repos, and its page and the notice above every page say
+// what's missing. Each role shows the integrations it can have as cards; a
+// card opens that integration's page in the workspace, where it's set up.
+// The credentials are the installation's connections, sealed in the
+// database with RONIN_CONNECTIONS_KEY, and never come back here: only
+// whether there's one and whether it answers.
 
 // The query of one workspace's (#501, workspaces): null is the default.
 const keyOf = (workspace: string | null) => ['settings', 'integrations', workspace ?? 'default'];
 const queryOf = (workspace: string | null) => ({ query: workspace ? { workspace } : {} });
 
-// Whose integrations these are, when the installation has more than one
-// workspace: each chooses its own. Moving to another keeps the page.
-function WorkspacePicker({ x }: { x: IntegrationsData }) {
-  const shell = useShell();
-  const view = useSettingsView();
-  const all = x.workspaces ?? [];
-  if (all.length < 2) return null;
-  const current = x.workspace?.slug ?? 'default';
-  return (
-    <div className="int-ws">
-      <span className="m">Workspace</span>
-      <div className="aj-seg">
-        {all.map((w) => (
-          <button
-            key={w.slug}
-            data-intws={w.slug}
-            aria-pressed={w.slug === current}
-            onClick={() => shell.openSettings('integraciones', view.integration, null, null, w.slug === 'default' ? null : w.slug)}
-          >
-            {w.name}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-type RoleKey = 'issues' | 'code' | 'agent' | 'mail';
+type RoleKey = 'issues' | 'code' | 'agent';
 // A good state, a bad one, or neither (one that isn't needed).
 type Tone = boolean | null;
 interface Card {
@@ -92,18 +67,12 @@ const CATALOG: Array<{ role: RoleKey; title: string; lead: string; cards: Card[]
       { id: 'codex', name: 'Codex', logo: 'openai' },
     ],
   },
-  {
-    role: 'mail',
-    title: 'Avisos',
-    lead: 'Opcional: los correos de ronin al equipo y al portal.',
-    cards: [{ id: 'gmail', name: 'Gmail', logo: 'gmail', page: 'gmail' }],
-  },
 ];
 
-const PAGES: Record<string, { name: string; logo: string }> = {
+// The pages of a workspace's integrations: /ajustes/workspaces/<slug>/<page>.
+export const PAGES: Record<string, { name: string; logo: string }> = {
   github: { name: 'GitHub', logo: 'github' },
   claude: { name: 'Claude', logo: 'claude' },
-  gmail: { name: 'Gmail', logo: 'gmail' },
 };
 
 // A role's state, next to its name, and an integration's, on its card.
@@ -113,8 +82,8 @@ function Chip({ good, children }: { good: Tone; children: ReactNode }) {
 
 const connected = (n: number) => `${n} conectada${n === 1 ? '' : 's'}`;
 
-// What ronin needs, and the key: on every page of Integraciones.
-function Missing({ x }: { x: IntegrationsData }) {
+// What ronin needs, and the key: on the workspace's pages.
+export function Missing({ x }: { x: IntegrationsData }) {
   return (
     <>
       {x.ready ? null : (
@@ -132,63 +101,28 @@ function Missing({ x }: { x: IntegrationsData }) {
   );
 }
 
-export function Integrations({ d, data }: { d: Page; data: Data }) {
+// One integration's page in a workspace (WorkspacePage draws its title).
+export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; slug: string; page: string }) {
   const x = data.integrations;
-  const page = data.view.integration;
-  const title = page ? (PAGES[page]?.name ?? page) : null;
-  const head = page ? (
-    <>
-      <div className="aj-crumbs">
-        <SectionLink to="integraciones">Integraciones</SectionLink> › <span>{title}</span>
-      </div>
-      <h1 className="int-title">
-        {PAGES[page] ? <Logo name={PAGES[page].logo} title={title!} /> : null}
-        {title}
-      </h1>
-    </>
-  ) : (
-    <h1>Integraciones</h1>
-  );
-  if (!x)
-    return (
-      <>
-        {head}
-        <div className="empty">Leyendo…</div>
-      </>
-    );
+  if (!x) return <div className="empty">Leyendo…</div>;
   if (!x.db)
     return (
-      <>
-        {head}
-        <p className="lead">
-          Las integraciones viven en la base de datos: sin <code>DATABASE_URL</code>, ronin trabaja con lo de <code>.env</code>, como antes.
-        </p>
-      </>
+      <p className="lead">
+        Las integraciones viven en la base de datos: sin <code>DATABASE_URL</code>, ronin trabaja con lo de <code>.env</code>, como antes.
+      </p>
     );
-
-  let body: ReactNode;
-  if (!page) body = <Overview x={x} data={data} />;
-  else if (page === 'github') body = <Github x={x} />;
-  else if (page === 'claude') body = <Claude d={d} data={data} />;
-  else if (page === 'gmail') body = <Gmail x={x} />;
-  else body = <p className="bad">Esa integración no está en ronin.</p>;
-  return (
-    <>
-      {head}
-      <WorkspacePicker x={x} />
-      {body}
-    </>
-  );
+  if (page === 'github') return <Github x={x} />;
+  if (page === 'claude') return <Claude d={d} data={data} slug={slug} />;
+  return <p className="bad">Esa integración no está en ronin.</p>;
 }
 
 // Each role with its cards: whether it's set up, and each integration's state for it.
-function Overview({ x, data }: { x: IntegrationsData; data: Data }) {
+export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
   const shell = useShell();
   const agents = data.accounts?.cuentas.filter((a) => a.tokenSet).length ?? 0;
   const github = x.code?.github ?? null;
 
   const role = (r: RoleKey): [Tone, string] => {
-    if (r === 'mail') return x.mail.user && x.mail.password ? [true, '● Configurado'] : [null, 'Opcional'];
     const done = r === 'issues' ? Boolean(x.issues) : !x.missing.includes(r);
     return done ? [true, '● Configurado'] : [false, '○ Pendiente'];
   };
@@ -200,20 +134,11 @@ function Overview({ x, data }: { x: IntegrationsData; data: Data }) {
       return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
     }
     if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
-    if (r === 'mail' && id === 'gmail') {
-      if (!x.mail.user) return [null, 'Sin configurar'];
-      return x.mail.password ? [true, '● Configurado'] : [false, '○ Falta la contraseña'];
-    }
     return [null, 'Próximamente'];
   };
 
   return (
     <>
-      <p className="lead">
-        Con qué trabaja ronin{(x.workspaces?.length ?? 0) > 1 && x.workspace ? ` en ${x.workspace.name}` : ''}, por rol. Issues, código y al menos un agente son
-        obligatorios: hasta tener los tres, ronin no toma trabajo. Cada integración se configura en su página.
-      </p>
-      <Missing x={x} />
       {CATALOG.map((section) => {
         const [good, label] = role(section.role);
         return (
@@ -240,11 +165,11 @@ function Overview({ x, data }: { x: IntegrationsData; data: Data }) {
                   <a
                     key={c.id}
                     className="int-card"
-                    href={`/ajustes/integraciones/${c.page}`}
+                    href={`/ajustes/workspaces/${slug}/${c.page}`}
                     data-intcard={`${section.role}:${c.id}`}
                     onClick={(event) => {
                       event.preventDefault();
-                      shell.openSettings('integraciones', c.page);
+                      shell.openSettings('workspaces', `${slug}/${c.page}`);
                     }}
                   >
                     {inner}
@@ -268,7 +193,8 @@ function Github({ x }: { x: IntegrationsData }) {
   const queryClient = useQueryClient();
   const change = useChange();
   const [busy, setBusy] = useState(false);
-  const workspace = useSettingsView().workspace;
+  const view = useSettingsView().workspace;
+  const workspace = view === 'default' ? null : view;
   const KEY = keyOf(workspace);
   const put = (next: IntegrationsData) => queryClient.setQueryData(KEY, next);
 
@@ -424,64 +350,45 @@ function Github({ x }: { x: IntegrationsData }) {
   );
 }
 
-function Claude({ d, data }: { d: Page; data: Data }) {
+// The workspace's Claude: which accounts run its tasks (each one's token is
+// the installation's, shared by every workspace that uses it), and the models.
+function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
+  const change = useChange();
+  const queryClient = useQueryClient();
+  const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
+  const toggle = (connection: string, on: boolean) =>
+    change(async () => {
+      queryClient.setQueryData(
+        ['settings', 'workspaces'],
+        await ok(client.api.settings.workspaces[':slug'].agents.$post({ param: { slug }, json: { connection, on } })),
+      );
+      await queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
+    });
+  const agents = data.workspaces?.agents ?? [];
   return (
     <>
       <p className="lead">
-        Quienes corren las tareas. Cada cuenta de Claude, una por <code>claudeConfigDir</code> de <code>repos.json</code>, necesita su token.
-        {plansLead(data.accounts)}
-        {(data.integrations?.workspaces?.length ?? 0) > 1 ? ' Qué cuentas usa cada workspace se elige en Workspaces.' : ''}
+        Quienes corren las tareas de {w?.name ?? 'este workspace'}. Cada cuenta de Claude, una por <code>claudeConfigDir</code> de <code>repos.json</code>,
+        necesita su token, que es de la instalación: lo comparten los workspaces que usan esa cuenta.{plansLead(data.accounts)}
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
+      {w && agents.length ? (
+        <Sec title={`En ${w.name}`} lead="Las cuentas que corren sus tareas. Al menos una, con su token.">
+          {agents.map((a) => {
+            const mine = w.agents.find((x) => x.id === a.id);
+            return (
+              <Row
+                key={a.id}
+                label={a.name}
+                desc={mine?.default ? 'La de por defecto del workspace.' : undefined}
+                ctl={<Switch on={Boolean(mine)} label={`${a.name} en ${w.name}`} data-ajwsagent={a.id} onToggle={() => toggle(a.id, !mine)} />}
+              />
+            );
+          })}
+        </Sec>
+      ) : null}
       <AccountCards d={data.accounts} />
       <AgentModels d={d} />
-    </>
-  );
-}
-
-function Gmail({ x }: { x: IntegrationsData }) {
-  const shell = useShell();
-  const change = useChange();
-  const [busy, setBusy] = useState(false);
-  const testMail = async () => {
-    setBusy(true);
-    await change(
-      async () => {
-        const { to } = (await ok(client.api.settings.connections.mail.$post())) as { to: string };
-        shell.toast(`Listo: mira tu correo (${to}).`);
-      },
-      (message) => message,
-    );
-    setBusy(false);
-  };
-
-  return (
-    <>
-      <p className="lead">Opcional: el remitente de todos los correos de ronin, al equipo y al portal. Sin él, los bloqueos se ven solo en el tablero.</p>
-      <div className="aj-card">
-        <Row
-          label="Remitente"
-          desc="La cuenta de Gmail con la que ronin manda los correos."
-          ctl={<span className="aj-ro">{x.mail.user || 'Sin configurar'}</span>}
-          src={
-            <>
-              {x.mail.user && !x.mail.password ? <span className="bad">○ Falta la contraseña de aplicación</span> : null}
-              <Source name="GMAIL_USER / GMAIL_APP_PASSWORD" />
-            </>
-          }
-        />
-        {x.mail.user ? (
-          <Row
-            label="Probar"
-            desc="Te manda un correo de prueba a ti, al de tu Perfil."
-            ctl={
-              <button className="btn-s" data-ajtestmail disabled={busy} onClick={testMail}>
-                {busy ? 'Mandando…' : 'Mandar prueba'}
-              </button>
-            }
-          />
-        ) : null}
-      </div>
     </>
   );
 }

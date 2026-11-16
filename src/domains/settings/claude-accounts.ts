@@ -9,7 +9,7 @@ import { readSettings, updateSettings } from '@platform/config/settings-store.js
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { SettingsError, record } from './settings.js';
 
-// Ajustes → Integraciones, the Claude accounts (#234, stage 1), admins only:
+// Ajustes → Workspaces, the Claude accounts (#234, stage 1), admins only:
 //   GET  /api/settings/accounts            each account, with its repos, its plan and its usage now
 //   POST /api/settings/accounts/<cuenta>   { plan?, priceUsd? }: plan null goes back to the default (Max 5×)
 //   POST /api/settings/accounts/<cuenta>/token          { token }: the one `claude setup-token` gives
