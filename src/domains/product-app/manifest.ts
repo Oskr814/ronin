@@ -28,12 +28,7 @@ export type AppStep =
 
 // A step of the browser login, run with Playwright for each user — see
 // domains/product-app/browser.ts. `{{username}}`/`{{password}}` are filled per user.
-export type LoginStep =
-  | { goto: string }
-  | { click: string }
-  | { fill: string; value: string }
-  | { waitForUrl: string }
-  | { waitFor: string };
+export type LoginStep = { goto: string } | { click: string } | { fill: string; value: string } | { waitForUrl: string } | { waitFor: string };
 
 export interface AppUser {
   role: string;
@@ -124,28 +119,40 @@ function parseStep(raw: unknown, where: string): AppStep {
     return withRerunOn({ compose: 'up' }, raw, where);
   }
   if ('run' in raw) {
-    return withRerunOn({
-      run: str(raw.run, `${where}.run`),
-      name: optStr(raw.name, `${where}.name`),
-      cwd: optStr(raw.cwd, `${where}.cwd`),
-      env: optEnv(raw.env, `${where}.env`),
-      timeoutSeconds: optNumber(raw.timeoutSeconds, `${where}.timeoutSeconds`),
-    }, raw, where);
+    return withRerunOn(
+      {
+        run: str(raw.run, `${where}.run`),
+        name: optStr(raw.name, `${where}.name`),
+        cwd: optStr(raw.cwd, `${where}.cwd`),
+        env: optEnv(raw.env, `${where}.env`),
+        timeoutSeconds: optNumber(raw.timeoutSeconds, `${where}.timeoutSeconds`),
+      },
+      raw,
+      where,
+    );
   }
   if ('start' in raw) {
-    return withRerunOn({
-      start: str(raw.start, `${where}.start`),
-      name: str(raw.name, `${where}.name`),
-      cwd: optStr(raw.cwd, `${where}.cwd`),
-      env: optEnv(raw.env, `${where}.env`),
-    }, raw, where);
+    return withRerunOn(
+      {
+        start: str(raw.start, `${where}.start`),
+        name: str(raw.name, `${where}.name`),
+        cwd: optStr(raw.cwd, `${where}.cwd`),
+        env: optEnv(raw.env, `${where}.env`),
+      },
+      raw,
+      where,
+    );
   }
   if ('wait' in raw) {
-    return withRerunOn({
-      wait: str(raw.wait, `${where}.wait`),
-      name: optStr(raw.name, `${where}.name`),
-      timeoutSeconds: optNumber(raw.timeoutSeconds, `${where}.timeoutSeconds`),
-    }, raw, where);
+    return withRerunOn(
+      {
+        wait: str(raw.wait, `${where}.wait`),
+        name: optStr(raw.name, `${where}.name`),
+        timeoutSeconds: optNumber(raw.timeoutSeconds, `${where}.timeoutSeconds`),
+      },
+      raw,
+      where,
+    );
   }
   throw new Error(`${where} no es un paso conocido (compose, run, start o wait)`);
 }
@@ -262,7 +269,7 @@ export function stepsToRerun(app: Pick<AppDefinition, 'steps'>, changedFiles: st
 export async function loadAppDefinition(checkoutDir: string, appName: string, manifest?: string): Promise<AppDefinition> {
   let raw: string;
   try {
-    raw = manifest ?? await host().fs.readFile(join(checkoutDir, APP_MANIFEST_FILE), 'utf8');
+    raw = manifest ?? (await host().fs.readFile(join(checkoutDir, APP_MANIFEST_FILE), 'utf8'));
   } catch {
     throw new Error(`no hay ${APP_MANIFEST_FILE} en ${checkoutDir} — ver docs/DESIGN.md §11.2`);
   }
@@ -283,7 +290,8 @@ export async function loadAppDefinition(checkoutDir: string, appName: string, ma
 // `{{publicHost}}` its host (for a dev server that checks the Host header).
 // Normally that's http://127.0.0.1:<port>; in a /preview it's the runner's
 // tailnet name over HTTPS, so another machine can use the app (see
-// preview.ts).
+// preview.ts), and in personal mode's (#596) http://localhost on a port of
+// the preview range.
 //
 // `{{local.port.<name>}}` and `{{local.ports.<service>.<port>}}` are the same
 // port as without `local.`, but a loopback URL written with them in a
@@ -296,6 +304,9 @@ export interface TemplateContext {
   compose: string;
   dir: string;
   publicHost?: string;
+  // With publicHost: https (the tailnet), unless it says http (personal
+  // mode's localhost, #596).
+  publicScheme?: 'http' | 'https';
   // The port each local one is published on, when that isn't the same
   // number: a preview publishes in its own range (preview.ts).
   publicPorts?: Record<string, number>;
@@ -330,8 +341,8 @@ function portOf(key: string[], ctx: TemplateContext): number | undefined {
   return undefined;
 }
 
-export function publicUrl(port: number, ctx: Pick<TemplateContext, 'publicHost' | 'publicPorts'>): string {
-  return ctx.publicHost ? `https://${ctx.publicHost}:${ctx.publicPorts?.[String(port)] ?? port}` : `http://127.0.0.1:${port}`;
+export function publicUrl(port: number, ctx: Pick<TemplateContext, 'publicHost' | 'publicScheme' | 'publicPorts'>): string {
+  return ctx.publicHost ? `${ctx.publicScheme ?? 'https'}://${ctx.publicHost}:${ctx.publicPorts?.[String(port)] ?? port}` : `http://127.0.0.1:${port}`;
 }
 
 // The ports a template exposes through `{{public.…}}` — what a preview has

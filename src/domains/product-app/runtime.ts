@@ -93,6 +93,8 @@ export interface AppUpOptions {
   instance?: string;
   // Host the `{{public.…}}` templates render with — see domains/product-app/manifest.ts.
   publicHost?: string;
+  // And its scheme, https unless said otherwise.
+  publicScheme?: 'http' | 'https';
   // Gives the port a local one will be published on, when the caller
   // publishes in a range of its own; without it the public port is the
   // local one.
@@ -345,7 +347,14 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
   if (await readState(dir)) await appDown(dir);
 
   const state: AppState = { appName, project: appProjectName(appName, options.instance), processes: [], ...(options.as ? { as: options.as } : {}) };
-  const ctx: TemplateContext = { ports: {}, port: {}, compose: '', dir, ...(options.publicHost ? { publicHost: options.publicHost } : {}) };
+  const ctx: TemplateContext = {
+    ports: {},
+    port: {},
+    compose: '',
+    dir,
+    ...(options.publicHost ? { publicHost: options.publicHost } : {}),
+    ...(options.publicScheme ? { publicScheme: options.publicScheme } : {}),
+  };
   const logFile = join(stateDir, 'up.log');
   await host().fs.writeFile(logFile, '');
   await writeState(dir, state);

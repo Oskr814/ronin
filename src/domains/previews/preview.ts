@@ -1,8 +1,31 @@
+import { connect } from 'node:net';
 import { join, normalize } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { appDown, appRerun, appStateDir, appUp, checkoutAgent, isAgentCheckout as isAgentClone, removeAppCheckout, stepLabel, type AppSession } from '../product-app/index.js';
+import {
+  appDown,
+  appRerun,
+  appStateDir,
+  appUp,
+  checkoutAgent,
+  isAgentCheckout as isAgentClone,
+  removeAppCheckout,
+  stepLabel,
+  type AppSession,
+} from '../product-app/index.js';
 import { appStack } from '../product-app/services.js';
-import { APP_MANIFEST_FILE, appsTouched, parseAppManifest, publicizeTemplate, publicPortsIn, publicUrl, stepsToRerun, type AppDefinition, type AppStep, type AppUser, type TemplateContext } from '../product-app/index.js';
+import {
+  APP_MANIFEST_FILE,
+  appsTouched,
+  parseAppManifest,
+  publicizeTemplate,
+  publicPortsIn,
+  publicUrl,
+  stepsToRerun,
+  type AppDefinition,
+  type AppStep,
+  type AppUser,
+  type TemplateContext,
+} from '../product-app/index.js';
 import { fetchPrHead, leasedCloneAt } from '@platform/git/worktree.js';
 import { agentUsersOn, asAgent, checkoutLease, type AgentUser } from '@platform/agents/agent-user.js';
 import { commentOnSpecPr, listOpenPrHeads, type CommentKind, type PrHead } from '@platform/github/github.js';
@@ -19,10 +42,11 @@ import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { knowledgeForRun, parseLearned, saveLearned, type KnowledgeForRun } from '../knowledge/knowledge.js';
 import { host } from '@platform/host/host.js';
 
-
 // `/preview [app]` on a PR: ronin brings the app up from the PR's head, with
 // its seeds (and the base's ronin.app.json unless the PR changes it), in a worktree of its own, and publishes it on the tailnet with
-// `tailscale serve` so whoever asked can try it from their own machine. It
+// `tailscale serve` so whoever asked can try it from their own machine. In
+// personal mode (#596), on the dev's own 127.0.0.1 instead, through
+// local-publisher.ts. It
 // lives until the PR merges or closes (sweepPreviews, on the tick that
 // event wakes up), until `/preview stop`, or until PREVIEW_TTL_MINUTES after
 // it came up. See docs/DESIGN.md §12.
@@ -90,7 +114,9 @@ export function previewTailscaleArgs(args: string[]): string[] {
   if (socket) return [`--socket=${socket}`, ...args];
   if (!warnedSharedNode) {
     warnedSharedNode = true;
-    log.info('preview: sin TAILSCALE_PREVIEWS_SOCKET, las previews se publican en el mismo nodo de Tailscale que el tablero; es la opción menos segura (ver la guía de Docker)');
+    log.info(
+      'preview: sin TAILSCALE_PREVIEWS_SOCKET, las previews se publican en el mismo nodo de Tailscale que el tablero; es la opción menos segura (ver la guía de Docker)',
+    );
   }
   return args;
 }
@@ -104,10 +130,15 @@ export async function tailnetHost(): Promise<string> {
   try {
     ({ stdout } = await tailscale(['status', '--json']));
   } catch (error) {
-    throw new Error(`no pude leer el estado de tailscale ${config.previewsTailscaleSocket ? 'del nodo de las previews' : 'en el runner'}: ${(error as Error).message.split('\n')[0]}`);
+    throw new Error(
+      `no pude leer el estado de tailscale ${config.previewsTailscaleSocket ? 'del nodo de las previews' : 'en el runner'}: ${(error as Error).message.split('\n')[0]}`,
+    );
   }
   const name = String(JSON.parse(stdout).Self?.DNSName ?? '').replace(/\.$/, '');
-  if (!name) throw new Error(`tailscale no devolvió el nombre ${config.previewsTailscaleSocket ? 'del nodo de las previews' : 'de este host'}: ¿está conectado a la tailnet?`);
+  if (!name)
+    throw new Error(
+      `tailscale no devolvió el nombre ${config.previewsTailscaleSocket ? 'del nodo de las previews' : 'de este host'}: ¿está conectado a la tailnet?`,
+    );
   return name;
 }
 
@@ -115,13 +146,62 @@ export async function tailnetHost(): Promise<string> {
 // one the app listens on in loopback. The previews node is what a tailnet
 // policy opens to someone outside, so they reach previews and nothing else.
 // Tailnet only — never `funnel`.
+//
+// In personal mode (#596) there's no tailnet: ronin's own process publishes
+// the port (local-publisher.ts) once the preview's state names it, and this
+// waits until it does. Taking it down is the state going: the publisher
+// closes the port by itself.
 export async function servePort(publicPort: number, localPort: number): Promise<void> {
+  if (personal()) {
+    await waitForLocalPublish(publicPort);
+    return;
+  }
   await tailscale(['serve', '--bg', `--https=${publicPort}`, `http://127.0.0.1:${localPort}`]);
 }
 
 export async function unservePort(port: number): Promise<void> {
-  await tailscale(['serve', `--https=${port}`, 'off'])
-    .catch((error) => log.error(`preview: 'tailscale serve --https=${port} off' falló`, error));
+  if (personal()) return;
+  await tailscale(['serve', `--https=${port}`, 'off']).catch((error) => log.error(`preview: 'tailscale serve --https=${port} off' falló`, error));
+}
+
+const personal = () => config.mode === 'personal';
+
+// Where a preview's URLs point: the previews node's name over HTTPS, or, in
+// personal mode, the dev's own machine over http. There, on a host of its
+// own: browsers take any *.localhost to the machine and as a secure context
+// (most apps in development work as on https), and the dashboard's session
+// cookie, which has no Domain, never goes to it, whichever of its hosts the
+// dev entered it by (ronin.localhost, localhost or 127.0.0.1). Cookies don't
+// tell ports apart: on `localhost` the PR's code would get it.
+export const LOCAL_PREVIEW_HOST = 'preview.localhost';
+
+async function previewHost(): Promise<{ publicHost: string; publicScheme: 'http' | 'https' }> {
+  if (personal()) return { publicHost: LOCAL_PREVIEW_HOST, publicScheme: 'http' };
+  return { publicHost: await tailnetHost(), publicScheme: 'https' };
+}
+
+export const LOCAL_PUBLISH_TIMEOUT_MS = 15_000;
+
+// Until something listens on `port` here: the publisher, a pass or two
+// after the state was written.
+export async function waitForLocalPublish(port: number, timeoutMs = LOCAL_PUBLISH_TIMEOUT_MS): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await listening(port))) {
+    if (Date.now() >= deadline)
+      throw new Error(`ronin no pudo abrir el puerto ${port} en este equipo: puede que otro programa lo esté usando (el rango es PREVIEW_PORT_RANGE)`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+function listening(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(port, '127.0.0.1');
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
 }
 
 // --- the preview itself ---
@@ -167,7 +247,9 @@ const reservations = (): PreviewReservations => new PreviewReservations(config.p
 // Per repo, not per app: a repo with several apps still runs at most
 // PREVIEW_MAX_PER_REPO previews, whichever apps they are.
 function slotKey(): string {
-  return activeRepo().productRepo.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return activeRepo()
+    .productRepo.toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
 }
 
 // Next to the app's own state (appStateDir): out of the checkout when it is
@@ -243,10 +325,19 @@ async function previewManifest(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): 
   const baseRef = `origin/${pr.baseRefName}`;
   const mergeBase = (await host().exec('git', ['merge-base', baseRef, pr.headRefOid], { cwd: repo })).stdout.trim();
   // Exit code 1 means there's a difference.
-  const changedByPr = await host().exec('git', ['diff', '--quiet', mergeBase, pr.headRefOid, '--', APP_MANIFEST_FILE], { cwd: repo })
-    .then(() => false, () => true);
-  const show = (ref: string) => host().exec('git', ['show', `${ref}:${APP_MANIFEST_FILE}`], { cwd: repo, maxBuffer: 10 * 1024 * 1024 })
-    .then(({ stdout }) => stdout, () => null);
+  const changedByPr = await host()
+    .exec('git', ['diff', '--quiet', mergeBase, pr.headRefOid, '--', APP_MANIFEST_FILE], { cwd: repo })
+    .then(
+      () => false,
+      () => true,
+    );
+  const show = (ref: string) =>
+    host()
+      .exec('git', ['show', `${ref}:${APP_MANIFEST_FILE}`], { cwd: repo, maxBuffer: 10 * 1024 * 1024 })
+      .then(
+        ({ stdout }) => stdout,
+        () => null,
+      );
   const base = await show(baseRef);
   const head = await show(pr.headRefOid);
   const chosen = chooseManifest(changedByPr, base, head);
@@ -260,7 +351,9 @@ async function previewManifest(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): 
 // app has to be named.
 async function prFiles(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): Promise<string[]> {
   try {
-    const mergeBase = (await host().exec('git', ['merge-base', `origin/${pr.baseRefName}`, pr.headRefOid], { cwd: activeRepo().productRepoPath })).stdout.trim();
+    const mergeBase = (
+      await host().exec('git', ['merge-base', `origin/${pr.baseRefName}`, pr.headRefOid], { cwd: activeRepo().productRepoPath })
+    ).stdout.trim();
     return await changedFiles(mergeBase, pr.headRefOid);
   } catch {
     return [];
@@ -290,8 +383,12 @@ export function resolvePreviewArgs(args: string | undefined, appNames: string[],
 
 async function isLiveWorktree(dir: string): Promise<boolean> {
   if (!(await host().fs.exists(dir))) return false;
-  return host().exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
-    .then(({ stdout }) => stdout.trim() === 'true', () => false);
+  return host()
+    .exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
+    .then(
+      ({ stdout }) => stdout.trim() === 'true',
+      () => false,
+    );
 }
 
 // In the image, the preview's checkout is a clone of a user of its own
@@ -336,7 +433,6 @@ async function ensurePreviewWorktree(prNumber: number, sha: string): Promise<str
   return dir;
 }
 
-
 // Unpublishes and stops whatever preview `dir` has up, keeping the worktree.
 // Never throws, like appDown.
 async function takeDownPreviewApp(dir: string): Promise<void> {
@@ -352,9 +448,7 @@ async function takeDownPreviewApp(dir: string): Promise<void> {
 // What prepare-preview-data left ready, or why it couldn't run — the preview
 // is delivered either way. `base`: the seeded records to try the PR with,
 // when the triage found the base seed enough and nothing was prepared.
-export type PreviewData =
-  | { preparado: string[]; noPreparado: string[]; base?: string[] }
-  | { error: string };
+export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[] } | { error: string };
 
 export interface PreviewResult {
   appName: string;
@@ -381,7 +475,7 @@ export function parsePreviewData(raw: string): { preparado: string[]; noPreparad
 const parseJsonObject = (raw: string): Record<string, unknown> | undefined => {
   try {
     const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }
@@ -394,7 +488,8 @@ async function knowledgeForPreview(appName: string, dir?: string): Promise<{ kno
   return knowledge ? { knowledge } : {};
 }
 
-const stringLines = (value: unknown) => (Array.isArray(value) ? value.filter((l): l is string => typeof l === 'string' && l.trim() !== '').map((l) => l.trim()) : []);
+const stringLines = (value: unknown) =>
+  Array.isArray(value) ? value.filter((l): l is string => typeof l === 'string' && l.trim() !== '').map((l) => l.trim()) : [];
 
 // Only an explicit true skips preparing the data.
 export function parsePreviewTriage(raw: string): { alcanzan: boolean; usar: string[] } {
@@ -411,7 +506,9 @@ async function withOutputDir<T>(prNumber: number, kind: string, run: (dir: strin
   try {
     return await run(dir);
   } finally {
-    await host().fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(dir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }
 
@@ -423,7 +520,8 @@ async function previewStack(dir: string) {
 
 function describeServices(ctx: TemplateContext): string {
   const compose = Object.entries(ctx.ports).flatMap(([service, byTarget]) =>
-    Object.entries(byTarget).map(([target, port]) => `- ${service}:${target} → http://127.0.0.1:${port}`));
+    Object.entries(byTarget).map(([target, port]) => `- ${service}:${target} → http://127.0.0.1:${port}`),
+  );
   const named = Object.entries(ctx.port).map(([name, port]) => `- ${name} → http://127.0.0.1:${port}`);
   return [...compose, ...named].join('\n');
 }
@@ -444,21 +542,27 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
     const app = await previewStack(session.dir);
     const catalog = await withOutputDir(prNumber, 'catalog', async (out) => {
       const outputPath = join(out, 'seed-catalog.yaml');
-      await runAgentTask(previewTask({
-        type: 'preview-seed-catalog',
-        prNumber,
-        appName: session.appName,
-        appPath: session.app.path,
-        checkoutDir: session.dir,
-        outputPath,
-        baseUrl: session.baseUrl,
-        services: describeServices(session.ctx),
-        app,
-        users: session.app.users,
-      }));
+      await runAgentTask(
+        previewTask({
+          type: 'preview-seed-catalog',
+          prNumber,
+          appName: session.appName,
+          appPath: session.app.path,
+          checkoutDir: session.dir,
+          outputPath,
+          baseUrl: session.baseUrl,
+          services: describeServices(session.ctx),
+          app,
+          users: session.app.users,
+        }),
+      );
       return parseSeedCatalog(await host().fs.readFile(outputPath, 'utf8'));
     });
-    await saveSeedCatalog(path, catalog, `${activeRepo().productRepo} · ${session.appName}: lo que traen los seeds base.\nLo escribió ronin en la preview del PR #${prNumber} (${sha.slice(0, 7)}), ${new Date().toISOString()}.`);
+    await saveSeedCatalog(
+      path,
+      catalog,
+      `${activeRepo().productRepo} · ${session.appName}: lo que traen los seeds base.\nLo escribió ronin en la preview del PR #${prNumber} (${sha.slice(0, 7)}), ${new Date().toISOString()}.`,
+    );
     log.info(`preview PR #${prNumber}: catálogo de seeds nuevo en ${path}`);
     return catalog;
   } catch (error) {
@@ -516,20 +620,22 @@ async function prepareData(opts: {
     const app = await previewStack(dir);
     const raw = await withOutputDir(prNumber, 'data', async (out) => {
       const outputPath = join(out, 'preview-data.json');
-      await runAgentTask(previewTask({
-        type: 'prepare-preview-data',
-        ...about,
-        appName: session.appName,
-        appPath: session.app.path,
-        outputPath,
-        ...(catalog ? { catalog } : {}),
-        ...(since ? { previous: since.previous } : {}),
-        ...(await knowledgeForPreview(session.appName, out)),
-        baseUrl: session.baseUrl,
-        services: describeServices(session.ctx),
-        app,
-        users: session.app.users,
-      }));
+      await runAgentTask(
+        previewTask({
+          type: 'prepare-preview-data',
+          ...about,
+          appName: session.appName,
+          appPath: session.app.path,
+          outputPath,
+          ...(catalog ? { catalog } : {}),
+          ...(since ? { previous: since.previous } : {}),
+          ...(await knowledgeForPreview(session.appName, out)),
+          baseUrl: session.baseUrl,
+          services: describeServices(session.ctx),
+          app,
+          users: session.app.users,
+        }),
+      );
       return host().fs.readFile(outputPath, 'utf8');
     });
     const data = parsePreviewData(raw);
@@ -546,13 +652,16 @@ async function prepareData(opts: {
     // The agent is told never to touch the code, and the dev server is
     // serving it: make sure of it. Ignored files (node_modules, .ronin-app)
     // stay.
-    await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir), true)
-      .catch((error) => log.error(`preview PR #${prNumber}: no se pudo limpiar el checkout`, error));
+    await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir), true).catch((error) =>
+      log.error(`preview PR #${prNumber}: no se pudo limpiar el checkout`, error),
+    );
   }
 }
 
 // Null when it couldn't decide: the data is prepared as if they weren't enough.
-async function triageData(task: Omit<Extract<PreviewTask, { type: 'preview-data-triage' }>, 'type' | 'outputPath'>): Promise<{ alcanzan: boolean; usar: string[] } | null> {
+async function triageData(
+  task: Omit<Extract<PreviewTask, { type: 'preview-data-triage' }>, 'type' | 'outputPath'>,
+): Promise<{ alcanzan: boolean; usar: string[] } | null> {
   try {
     const triage = await withOutputDir(task.prNumber, 'triage', async (out) => {
       const outputPath = join(out, 'preview-triage.json');
@@ -570,7 +679,7 @@ async function triageData(task: Omit<Extract<PreviewTask, { type: 'preview-data-
 // `startedAt`: when the preview first came up, for a rebuild that an update
 // fell back to — the TTL keeps counting from there.
 export async function startPreview(prNumber: number, pr: PrHead, args?: string, opts: { startedAt?: string; origin?: 'tablero' } = {}): Promise<PreviewResult> {
-  const publicHost = await tailnetHost();
+  const { publicHost, publicScheme } = await previewHost();
   const sha = pr.headRefOid;
   const existing = previewDirFor(prNumber);
   if (await host().fs.exists(existing)) await takeDownPreviewApp(existing);
@@ -590,7 +699,9 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
     await removeAppCheckout(dir, 'startPreview');
     const holders = slot.holders.map((n) => `#${n}`).join(', ');
     const max = config.previewMaxPerRepo;
-    throw new Error(`ya hay ${max} ${max === 1 ? 'preview activa' : 'previews activas'} en este repo (${holders}). Bajá una con \`/preview stop\` en su PR, o esperá a que se mergee o se cierre`);
+    throw new Error(
+      `ya hay ${max} ${max === 1 ? 'preview activa' : 'previews activas'} en este repo (${holders}). Bajá una con \`/preview stop\` en su PR, o esperá a que se mergee o se cierre`,
+    );
   }
   const range = parsePortRange(config.previewPortRange);
   const publicPort = () => reservations().allocatePort(range, owner);
@@ -598,7 +709,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
   try {
     // appUp tears down what it started if it fails.
     const as = await checkoutAgent(dir);
-    session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicPort, manifest, ...(as ? { as } : {}) });
+    session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicScheme, publicPort, manifest, ...(as ? { as } : {}) });
   } catch (error) {
     await reservations().releasePorts(dir);
     await reservations().releaseSlots(dir);
@@ -658,24 +769,32 @@ async function completeData(opts: {
 }): Promise<{ data: PreviewData } | { kept: string } | null> {
   const { prNumber, pr, session, from, instruction } = opts;
   const dataPath = join(session.stateDir, 'preview-data.json');
-  const previous = await host().fs.readFile(dataPath, 'utf8').then(parsePreviewData, () => null);
+  const previous = await host()
+    .fs.readFile(dataPath, 'utf8')
+    .then(parsePreviewData, () => null);
   if (!previous) return null;
   let decision: { completar: boolean; motivo: string };
   try {
     const stat = (await host().exec('git', ['diff', '--stat', from, pr.headRefOid], { cwd: activeRepo().productRepoPath })).stdout.trim();
     const knowledge = await knowledgeForPreview(session.appName);
-    decision = parseDataDecision(await withOutputDir(prNumber, 'delta', (outputDir) => runAgentTask(previewTask({
-      type: 'preview-data-delta',
-      prNumber,
-      checkoutDir: session.dir,
-      outputDir,
-      title: pr.title,
-      body: pr.body.split(HELP_FOOTER_MARKER)[0],
-      ...(instruction ? { instruction } : {}),
-      diff: { from, stat },
-      previous,
-      ...knowledge,
-    }))));
+    decision = parseDataDecision(
+      await withOutputDir(prNumber, 'delta', (outputDir) =>
+        runAgentTask(
+          previewTask({
+            type: 'preview-data-delta',
+            prNumber,
+            checkoutDir: session.dir,
+            outputDir,
+            title: pr.title,
+            body: pr.body.split(HELP_FOOTER_MARKER)[0],
+            ...(instruction ? { instruction } : {}),
+            diff: { from, stat },
+            previous,
+            ...knowledge,
+          }),
+        ),
+      ),
+    );
   } catch (error) {
     log.error(`preview PR #${prNumber}: no se pudo decidir si los commits nuevos necesitan más datos, quedan los que había`, error);
     return null;
@@ -689,7 +808,8 @@ async function completeData(opts: {
   // is still missing as of now.
   const merged = 'error' in data ? null : { preparado: [...previous.preparado, ...data.preparado], noPreparado: data.noPreparado };
   if (merged) {
-    await host().fs.writeFile(dataPath, JSON.stringify(merged, null, 2))
+    await host()
+      .fs.writeFile(dataPath, JSON.stringify(merged, null, 2))
       .catch((error) => log.error(`preview PR #${prNumber}: no se pudieron guardar los datos completados`, error));
   }
   // The tab shows all of what's ready; a failed completion keeps the earlier.
@@ -704,7 +824,9 @@ async function markPrepared(dir: string, data?: PreviewData): Promise<void> {
   if (!state || (!state.preparing && !data)) return;
   delete state.preparing;
   if (data) state.data = data;
-  await host().fs.writeFile(await previewStatePath(dir), JSON.stringify(state, null, 2)).catch((error) => log.error('preview: no se pudo marcar los datos como listos', error));
+  await host()
+    .fs.writeFile(await previewStatePath(dir), JSON.stringify(state, null, 2))
+    .catch((error) => log.error('preview: no se pudo marcar los datos como listos', error));
 }
 
 // --- moving to a new commit ---
@@ -749,7 +871,9 @@ export async function planInPlaceUpdate(
   }
   await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir));
   const manifest = await previewManifest(pr);
-  const used = await host().fs.readFile(await previewManifestPath(dir), 'utf8').catch(() => null);
+  const used = await host()
+    .fs.readFile(await previewManifestPath(dir), 'utf8')
+    .catch(() => null);
   if (used === null) return { reason: `no sé con qué ${APP_MANIFEST_FILE} se levantó` };
   if (manifest !== used) return { reason: `cambió el ${APP_MANIFEST_FILE}` };
   const app = parseAppManifest(manifest).apps[state.appName];
@@ -774,7 +898,10 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   await writePreviewState(dir, { ...state, updating: true });
   const rebuild = async (reason: string): Promise<PreviewUpdate> => {
     log.info(`preview PR #${prNumber}: reconstruyéndola de cero en ${pr.headRefOid.slice(0, 7)} (${reason})`);
-    const result = await startPreview(prNumber, pr, state.args, { ...(state.startedAt ? { startedAt: state.startedAt } : {}), ...(state.origin ? { origin: state.origin } : {}) });
+    const result = await startPreview(prNumber, pr, state.args, {
+      ...(state.startedAt ? { startedAt: state.startedAt } : {}),
+      ...(state.origin ? { origin: state.origin } : {}),
+    });
     return { kind: 'rebuilt', from, reason, result };
   };
   let plan: Awaited<ReturnType<typeof planInPlaceUpdate>>;
@@ -796,7 +923,9 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   log.info(`preview PR #${prNumber}: actualizada en el lugar a ${pr.headRefOid.slice(0, 7)}`);
   const update: PreviewUpdate = { kind: 'in-place', from, sha: pr.headRefOid, url: state.url, rerun: plan.steps.map(stepLabel) };
   if (!config.previewPrepareData) return update;
-  const completed = await withRunGroup(previewRunGroup(prNumber), () => completeData({ prNumber, pr, session, from, ...(state.instruction ? { instruction: state.instruction } : {}) }));
+  const completed = await withRunGroup(previewRunGroup(prNumber), () =>
+    completeData({ prNumber, pr, session, from, ...(state.instruction ? { instruction: state.instruction } : {}) }),
+  );
   if (!completed) return update;
   return 'data' in completed ? { ...update, data: completed.data } : { ...update, dataKept: completed.kept };
 }
@@ -853,6 +982,42 @@ export async function listPreviewStates(): Promise<PreviewState[]> {
   return states;
 }
 
+// A port of the preview range published to one the app listens on.
+export interface PreviewPublication {
+  public: number;
+  local: number;
+}
+
+// The active repo's previews' ports, as their states say: what the local
+// publisher opens in personal mode (#596).
+export async function publishedPreviewPorts(): Promise<PreviewPublication[]> {
+  const all: PreviewPublication[] = [];
+  for (const pr of await previewDirs()) all.push(...((await readPreviewState(previewDirFor(pr)))?.published ?? []));
+  return all;
+}
+
+// At boot in personal mode (#596): the active repo's previews that a state
+// still names went down with the container that ran their apps. They go
+// like a /preview stop, so their slot, ports and services free up.
+export async function stopLeftoverPreviews(): Promise<void> {
+  for (const pr of await previewDirs()) {
+    if (!(await readPreviewState(previewDirFor(pr)))) continue;
+    log.info(`preview PR #${pr}: su app no sigue arriba tras reiniciar ronin, bajándola`);
+    await stopPreview(pr);
+  }
+}
+
+async function previewDirs(): Promise<number[]> {
+  try {
+    return (await host().fs.readdir(activeRepo().worktreeBasePath)).flatMap((name) => {
+      const pr = previewPrFromDirName(name);
+      return pr === null ? [] : [pr];
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function sweepPreviews(now: Date = new Date()): Promise<void> {
   let entries: string[];
   try {
@@ -897,8 +1062,12 @@ async function expireIfDue(prNumber: number, now: Date): Promise<boolean> {
   if (now.getTime() - startedAt < ttlMinutes * 60_000) return false;
   log.info(`preview PR #${prNumber}: pasaron ${ttlMinutes} min desde que se levantó, bajándola`);
   await stopPreview(prNumber);
-  await commentOnSpecPr(prNumber, renderPreviewExpired(ttlMinutes, config.githubLogin))
-    .catch((error) => log.error(`preview PR #${prNumber}: no se pudo avisar que venció`, error));
+  // In personal mode (#596) the PR is the dev's, and so is the account: the
+  // preview's tab in the dashboard is where they see it went.
+  if (personal()) return true;
+  await commentOnSpecPr(prNumber, renderPreviewExpired(ttlMinutes, config.githubLogin)).catch((error) =>
+    log.error(`preview PR #${prNumber}: no se pudo avisar que venció`, error),
+  );
   return true;
 }
 
@@ -954,21 +1123,22 @@ function renderData(data: PreviewData | undefined): string[] {
 }
 
 export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
-  const lifetime = ttlMinutes > 0
-    ? `Se baja sola en ${describeTtl(ttlMinutes)}, o antes si el PR se mergea o se cierra.`
-    : 'Se baja sola cuando el PR se mergea o se cierra.';
+  const lifetime =
+    ttlMinutes > 0 ? `Se baja sola en ${describeTtl(ttlMinutes)}, o antes si el PR se mergea o se cierra.` : 'Se baja sola cuando el PR se mergea o se cierra.';
   const users = result.users.map((u) => `| ${u.role} | \`${u.username}\` | \`${u.password}\` |`);
   return [
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}**`,
     '',
-    `Commit \`${result.sha.slice(0, 7)}\`. Solo se abre desde la tailnet.`,
+    `Commit \`${result.sha.slice(0, 7)}\`. ${personal() ? 'Se abre en este equipo; desde otro, con un túnel SSH a su puerto.' : 'Solo se abre desde la tailnet.'}`,
     '',
     ...renderData(result.data),
     '| Rol | Usuario | Contraseña |',
     '|---|---|---|',
     ...users,
     '',
-    `${lifetime} Para bajarla antes: \`@${login} /preview stop\`. Con cada commit nuevo del PR se actualiza sola; \`/preview\` otra vez la levanta de cero. Lo que escribas después del comando (\`/preview <qué preparar>\`) se suma a lo que piden los pasos de prueba.`,
+    personal()
+      ? `${lifetime} Para bajarla antes, o levantarla de cero, usa sus acciones en el tablero. Con cada commit nuevo del pull request se actualiza sola.`
+      : `${lifetime} Para bajarla antes: \`@${login} /preview stop\`. Con cada commit nuevo del PR se actualiza sola; \`/preview\` otra vez la levanta de cero. Lo que escribas después del comando (\`/preview <qué preparar>\`) se suma a lo que piden los pasos de prueba.`,
   ].join('\n');
 }
 
@@ -979,16 +1149,21 @@ export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'cur
       `🔄 Actualicé la preview de este PR (${commits}) levantándola de cero, porque ${update.reason}: **${update.result.url}**`,
       '',
       ...renderData(update.result.data),
-    ].join('\n').trim();
+    ]
+      .join('\n')
+      .trim();
   }
-  const rerun = update.rerun.length > 0
-    ? `Volví a correr: ${update.rerun.map((s) => `*${s}*`).join(', ')}.`
-    : 'No hizo falta volver a correr ningún paso: los dev servers tomaron el cambio solos.';
+  const rerun =
+    update.rerun.length > 0
+      ? `Volví a correr: ${update.rerun.map((s) => `*${s}*`).join(', ')}.`
+      : 'No hizo falta volver a correr ningún paso: los dev servers tomaron el cambio solos.';
   return [
     `🔄 Actualicé la preview de este PR (${commits}), en la misma URL y con los mismos datos. ${rerun}`,
     ...(update.dataKept ? ['', `Los datos que ya había siguen sirviendo: ${update.dataKept}`] : []),
     ...(update.data ? ['', ...renderData(update.data)] : []),
-  ].join('\n').trim();
+  ]
+    .join('\n')
+    .trim();
 }
 
 export function renderPreviewUpdateFailed(error: Error): string {

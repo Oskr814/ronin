@@ -14,6 +14,8 @@
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
 # RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
+# The same with RONIN_PREVIEW_PORTS=<desde>-<hasta>, the previews' ports on
+# 127.0.0.1 (20000-20009 if not), if something of yours already uses those.
 # Stopping it, or starting it again over one that runs, waits for the runs
 # going on (up to 30 minutes): they aren't cut off.
 #
@@ -123,6 +125,10 @@ up() {
   # Another port, given once (RONIN_PORT=3941 scripts/local.sh): kept, as
   # compose reads it from the file every time after.
   [ -z "${RONIN_PORT:-}" ] || set_env RONIN_PORT "$RONIN_PORT"
+  if [ -n "${RONIN_PREVIEW_PORTS:-}" ]; then
+    [[ "$RONIN_PREVIEW_PORTS" =~ ^[0-9]+-[0-9]+$ ]] || { echo "ronin: RONIN_PREVIEW_PORTS va como desde-hasta, por ejemplo 20000-20009." >&2; exit 1; }
+    set_env RONIN_PREVIEW_PORTS "$RONIN_PREVIEW_PORTS"
+  fi
   [ -n "$(get_env RONIN_PG_PASSWORD)" ] || set_env RONIN_PG_PASSWORD "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
   # What opens the integrations' credentials in the base (#501): kept here,
   # never shown. Losing it is connecting GitHub and Claude again.

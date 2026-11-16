@@ -39,6 +39,7 @@ Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin
 
 - **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y vos sos el responsable de cada trabajo.
 - **Sin** reviews de PRs de otros, specs, exploraciones, portal, despliegues ni Linear.
+- **Las previews, en `127.0.0.1`:** ronin publica cada una con un proxy propio en vez de `tailscale serve`, en `http://preview.localhost:<puerto>`. `compose.local.yml` fija `PREVIEW_PORT_RANGE` en el rango que publica (`RONIN_PREVIEW_PORTS`, `20000-20009`) y `PREVIEW_MAX_PER_REPO` en `1`. `TAILSCALE_PREVIEWS_SOCKET` no se usa ([Previews en modo personal](/ronin/operar/modo-personal/#previews)).
 - **Lo que escribe ronin lleva su firma**, porque sale de tu cuenta: un pie «🤖 ronin, a pedido de @vos» en sus comentarios, reviews, PRs e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Lo que vos escribís desde el tablero no la lleva.
 
 - **Sin webhooks, una sonda:** ronin pregunta a GitHub si algo cambió en cada repo, cada minuto mientras un trabajo de ese repo está en curso o en revisión y cada 10 si no. Cuando algo cambió, hace una pasada de ese repo. La pasada completa de todos sigue cada `TICK_INTERVAL_MINUTES`. Lo que delegás lo toma en el momento.
@@ -127,7 +128,7 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 | `EXPLORE_NIGHT_WINDOW` | `01:00-06:00` | Cuándo se explora de noche. |
 | `EXPLORE_FUNCTIONS_PER_NIGHT` | `3` | El presupuesto de funciones por noche. |
 | `PREVIEW_PREPARE_DATA` | `true` | Preparar los datos de prueba del PR. En `false`, solo los seeds. |
-| `PREVIEW_PORT_RANGE` | `20000-20999` | Los puertos públicos de las previews en la tailnet. |
+| `PREVIEW_PORT_RANGE` | `20000-20999` | Los puertos públicos de las previews en la tailnet. En modo personal, en el `127.0.0.1` de la máquina. |
 | `TAILSCALE_PREVIEWS_SOCKET` | — | El socket del nodo de Tailscale de las previews, aparte del del tablero. En Docker lo fija `compose.yml`. Vacío, las previews van en el nodo de la máquina, el del tablero: funciona, pero es menos seguro. Ver [El nodo de las previews](/ronin/operar/docker/#el-nodo-de-las-previews). |
 | `PREVIEW_MAX_PER_REPO` | `2` | Previews a la vez por repo. |
 | `PREVIEW_TTL_MINUTES` | `60` | Cuánto vive una preview. En `0`, no vence. |
