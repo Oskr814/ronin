@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:net';
 
-const config = { githubLogin: 'ronin-agent', previewsTailscaleSocket: '' };
+const config = { githubLogin: 'ronin-agent', previewsTailscaleSocket: '', mode: 'team' };
 const info = vi.fn();
 const exec = vi.fn(async (..._args: unknown[]) => ({ stdout: JSON.stringify({ Self: { DNSName: 'ronin-previews.example.ts.net.' } }), stderr: '' }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: (...a: unknown[]) => info(...a) } }));
@@ -44,5 +45,21 @@ describe("the previews' Tailscale node", () => {
     ]);
     expect(info).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[0][0]).toContain('menos segura');
+  });
+});
+
+describe('personal mode (#596)', () => {
+  it('never goes to Tailscale: it waits for ronin to publish the port, and lets the publisher close it', async () => {
+    config.mode = 'personal';
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+
+    await servePort(port, 41234);
+    await unservePort(port);
+
+    expect(exec).not.toHaveBeenCalled();
+    await new Promise((resolve) => server.close(resolve));
+    config.mode = 'team';
   });
 });

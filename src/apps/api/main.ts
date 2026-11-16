@@ -30,6 +30,7 @@ import { startRunner, type WorkerJob } from './jobs/runner.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { drainOnSignals } from './jobs/stop.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
+import { startLocalPublisher } from '@domains/previews/local-publisher.js';
 
 // Personal mode (#503) has no public listener: no webhooks, no portal.
 const personal = config.mode === 'personal';
@@ -72,11 +73,16 @@ if (db) {
   } else {
     // Here the queue is this process's (personal mode, #503): stopping it
     // waits for what's running, as the runner's own process does.
+    // Previews go on the dev's 127.0.0.1 through this process (#596): the
+    // ones the last one left go before the queue starts, so a preview asked
+    // right away isn't taken for one of them.
+    const stopPublisher = personal ? await startLocalPublisher() : () => {};
     const stopScheduler = startScheduler(db);
     const stopRunner = startRunner(db);
     drainOnSignals('ronin', async () => {
       stopScheduler();
       await stopRunner();
+      stopPublisher();
     });
   }
 }

@@ -71,10 +71,22 @@ describe('the actions in personal mode', () => {
     expect(ids(actions)).toEqual(['assign', 'spike', 'close-issue']);
   });
 
-  it('leaves out previews and auto-merge on a PR: the dev merges it', () => {
+  it('offers a preview on a PR, on the machine itself (#596), and leaves out auto-merge: the dev merges it', () => {
     const actions = listActions({ kind: 'pr', number: 849 }, gh(), undefined, 'ana', APPS);
 
-    expect(ids(actions)).toEqual(['resolve-conflicts']);
+    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview']);
+  });
+
+  it('offers to take down a preview that is up', () => {
+    const actions = listActions(
+      { kind: 'pr', number: 849 },
+      gh({ previews: [{ prNumber: 849, appName: 'webapp', url: 'http://preview.localhost:20000' }] }),
+      undefined,
+      'ana',
+      APPS,
+    );
+
+    expect(ids(actions)).toContain('preview-stop');
   });
 
   it('delegates: the context as the dev, the issue into the model, and its work ready', async () => {

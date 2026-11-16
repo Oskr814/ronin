@@ -59,14 +59,16 @@ Los demás comandos del asistente:
 | `ronin` | Todo en un proceso: el tablero, el planificador, el tick y los agentes. |
 | `postgres` | [La base](/ronin/operar/base-de-datos/). Solo se alcanza desde adentro del compose. |
 | `docker` | Un Docker propio (Docker-in-Docker), para los servicios que levanta una corrida, como la base de tu app para sus tests. El socket de tu máquina nunca se monta. |
-| `net` | La red que comparten. Publica el tablero solo en el `127.0.0.1` de tu máquina, nunca en la red local. |
+| `net` | La red que comparten. Publica el tablero y los puertos de las [previews](#previews) solo en el `127.0.0.1` de tu máquina, nunca en la red local. |
 
 Lo que guarda:
 
 - **`.env.personal`**, en la carpeta de ronin, que solo leés vos: la contraseña de la base, la clave que cifra tus credenciales en la base (`RONIN_CONNECTIONS_KEY`) y tus repos. Tu token de `gh` no: `local.sh` se lo pasa al contenedor cada vez que lo levantás, y ronin lo guarda cifrado en su conexión de código. Si `.env.personal` lo tenía, de antes, lo saca.
 - **Los volúmenes:** la base, los datos (con `personal.json`: tu usuario y el secreto de la sesión), los clones de tus repos y la cuenta de Claude.
 
-Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` se da una vez (`RONIN_PORT=3941 scripts/local.sh`) y queda en `.env.personal`.
+Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`), `RONIN_PREVIEW_PORTS` (los puertos de las previews, `20000-20009`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` y `RONIN_PREVIEW_PORTS` se dan una vez (`RONIN_PORT=3941 RONIN_PREVIEW_PORTS=21000-21009 scripts/local.sh`) y quedan en `.env.personal`.
+
+Para correr una segunda instalación personal en la misma máquina (otra cuenta, o una versión de prueba), ponle en su `.env.personal` su propio `COMPOSE_PROJECT_NAME` y `RONIN_IMAGE_TAG`, además de otros puertos: si no, comparte el proyecto, los volúmenes y la imagen con la primera.
 
 ## Desde otra máquina
 
@@ -74,6 +76,12 @@ El tablero escucha solo en el `127.0.0.1` de la máquina donde corre ronin. Si e
 
 ```bash
 ssh -N -L 3940:127.0.0.1:3940 usuario@<máquina-de-ronin>
+```
+
+Para probar una [preview](#previews) desde la tuya, suma al túnel los puertos de las previews, con el mismo número en las dos puntas:
+
+```bash
+ssh -N -L 3940:127.0.0.1:3940 $(for p in $(seq 20000 20009); do printf -- '-L %s:127.0.0.1:%s ' $p $p; done) usuario@<máquina-de-ronin>
 ```
 
 Con el túnel abierto, abrí en tu navegador el enlace que imprime `scripts/local.sh` (o `scripts/local.sh open`, en la otra máquina). El puerto tiene que ser el mismo en las dos puntas: el tablero solo acepta `ronin.localhost`, `localhost` o `127.0.0.1` con su puerto. Con Chrome o Firefox, que guardan la sesión en `localhost` aunque sea http.
@@ -93,9 +101,21 @@ No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajar�
 - **Los bloqueos** se ven en el tablero. No hay correo.
 - **Sos el administrador** de tu tablero: ves todo Ajustes, también Workspaces, sin configurar nada.
 
+## Previews
+
+Una preview es la app de un pull request levantada para probarla ([Probar con preview](/ronin/guias/probar-con-preview/)). En modo personal se pide desde el tablero, en las **Acciones** del pull request, y se abre en `http://preview.localhost:<puerto>`, en tu máquina.
+
+- **Dónde corre:** la app, sus servidores de desarrollo y sus servicios corren adentro del contenedor de ronin y de su Docker. ronin publica cada puerto de la app en uno del rango `RONIN_PREVIEW_PORTS` (`20000-20009`), solo en el `127.0.0.1` de tu máquina. Si ya usas esos puertos, cámbialo (ver arriba).
+- **Una por repositorio:** la máquina es la tuya, y no se midió cuánto pesa una app con su base. Para levantar otra, baja la que está arriba.
+- **Sigue al pull request:** con cada commit nuevo se actualiza sola, cuando ronin ve el cambio (de 1 a 10 minutos, ver *Sin webhooks*). Se baja sola cuando el pull request se mergea o se cierra, una hora después de levantarse (`PREVIEW_TTL_MINUTES`), o con **Bajar la preview**. Al vencer no comenta en el pull request: deja de aparecer en el tablero.
+- **Al reiniciar ronin** (`scripts/local.sh` sobre uno que corre, o `stop`), las previews que estaban arriba se bajan: su app corría en el contenedor que se detuvo. Se vuelven a pedir desde el tablero.
+- **Cuánto cuesta:** preparar los datos que pide el pull request son unos US$0,35 y uno o dos minutos de agente por preview, de tu cuenta de Claude. Con `PREVIEW_PREPARE_DATA=false` en `.env.personal`, la preview es solo la app con sus seeds, sin agente.
+- **En `preview.localhost`, no en `localhost`:** Chrome y Firefox llevan cualquier `*.localhost` a tu máquina, también por el túnel SSH. Es otro host que el del tablero, así que la app del pull request no recibe tu sesión del tablero: las cookies no distinguen puertos. Si un servidor de desarrollo revisa el host de cada pedido, el manifiesto puede pasarle `{{publicHost}}` ([`ronin.app.json`](/ronin/referencia/app-json/)).
+- **http, no https:** el navegador trata `*.localhost` como un contexto seguro, así que la mayoría de las apps en desarrollo funcionan igual. Puede fallar una app que exige cookies `Secure` fuera de `localhost`, o un login con OAuth cuyo callback está registrado con otro host.
+
 ## Qué no hace
 
-- **Previews, prototipos y exploraciones:** necesitan un servidor.
+- **Prototipos y exploraciones:** necesitan un servidor.
 - **Reviews de PRs de otros, specs, el portal, los despliegues y Linear.**
 - **Enlazarse a un workspace de un servidor**, para que el servidor le pase trabajo a tu máquina: viene después.
 

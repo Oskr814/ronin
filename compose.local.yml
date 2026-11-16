@@ -1,10 +1,12 @@
 # ronin in personal mode (#503): one dev, on their machine, with their own
 # `gh auth token` and Claude account. No server: no tailnet, no webhooks, no
-# portal, no previews. Started and stopped by scripts/local.sh, which writes
+# portal. Previews go on the machine's own 127.0.0.1 (#596). Started and
+# stopped by scripts/local.sh, which writes
 # .env.personal and hands it your gh token; the guide: https://oskr814.github.io/ronin/operar/modo-personal/
 #
 #   net       holds the network the others share, and publishes the
-#             dashboard on the host's 127.0.0.1 only.
+#             dashboard and the previews' ports on the host's 127.0.0.1
+#             only.
 #   ronin     the server, the planner and the runner, in one process
 #             (`server`): the dashboard, the probes that replace the webhooks
 #             (#503), the tick and the agents.
@@ -34,6 +36,10 @@ x-ronin-env: &ronin-env
   DASHBOARD_LISTEN_HOST: 0.0.0.0
   SERVER_TAILNET_PORT: "3940"
   DASHBOARD_URL: http://ronin.localhost:${RONIN_PORT:-3940}
+  # Previews (#596): one per repo, on the ports net publishes. ronin
+  # forwards each to its app (domains/previews/local-publisher.ts).
+  PREVIEW_PORT_RANGE: ${RONIN_PREVIEW_PORTS:-20000-20009}
+  PREVIEW_MAX_PER_REPO: "1"
   DOCKER_HOST: tcp://localhost:2376
   DOCKER_TLS_VERIFY: "1"
   DOCKER_CERT_PATH: /certs/client
@@ -46,6 +52,9 @@ services:
     command: ["tail", "-f", "/dev/null"]
     ports:
       - "127.0.0.1:${RONIN_PORT:-3940}:3940"
+      # The previews' range, the same numbers inside and out: a preview's
+      # URL names the port it's published on.
+      - "127.0.0.1:${RONIN_PREVIEW_PORTS:-20000-20009}:${RONIN_PREVIEW_PORTS:-20000-20009}"
 
   ronin:
     build: .

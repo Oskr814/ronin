@@ -97,11 +97,11 @@ const DIRECT: ReadonlySet<ActionId> = new Set([
 ]);
 const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
 
-// What personal mode (#503) doesn't offer: what needs a server (previews,
-// explorations, prototypes), a spec, which goes on in comments and by
+// What personal mode (#503) doesn't offer: what needs a server
+// (explorations, prototypes), a spec, which goes on in comments and by
 // assignment, and auto-merge, which waits for an approval the dev can't give
-// their own PR.
-const NOT_PERSONAL: ReadonlySet<ActionId> = new Set(['preview', 'preview-stop', 'spec', 'prototype', 'explore', 'auto-merge-on', 'auto-merge-off']);
+// their own PR. Previews it does offer since #596, on the dev's 127.0.0.1.
+const NOT_PERSONAL: ReadonlySet<ActionId> = new Set(['spec', 'prototype', 'explore', 'auto-merge-on', 'auto-merge-off']);
 const personal = () => config.mode === 'personal';
 
 const MAX_TEXT = 4000;
