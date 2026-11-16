@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
 import { ghGraphql } from '@platform/github/github.js';
 import { readJson, writeJson } from '@platform/fs/atomic-json.js';
 import { parseRepo } from '@platform/github/rest.js';
@@ -40,7 +41,8 @@ export interface MPr {
   readyAt: string | null;
   requests: Array<{ reviewer: string; at: string }>;
   reviews: Array<{ author: string; state: string; at: string }>;
-  // How many ronin:attempts-<n> labels it got: fix attempts, by review or CI.
+  // Its fix attempts, by review or CI: the ronin:attempts-<n> labels it got
+  // or, since #501's B2c, the attempts of its change in the model.
   attempts: number;
   closes: number[];
 }
@@ -125,16 +127,32 @@ query($owner: String!, $repo: String!, $after: String) {
   }
 }`;
 
-interface RawEvent { __typename: string; createdAt?: string; label?: { name: string }; requestedReviewer?: { login?: string } | null }
+interface RawEvent {
+  __typename: string;
+  createdAt?: string;
+  label?: { name: string };
+  requestedReviewer?: { login?: string } | null;
+}
 export interface RawIssue {
-  number: number; title: string; createdAt: string; updatedAt: string; closedAt: string | null; stateReason: string | null;
+  number: number;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  stateReason: string | null;
   author: { login: string } | null;
   assignees: { nodes: Array<{ login: string }> };
   labels: { nodes: Array<{ name: string }> };
   timelineItems: { nodes: RawEvent[] };
 }
 export interface RawPr {
-  number: number; title: string; createdAt: string; updatedAt: string; mergedAt: string | null; closedAt: string | null; isDraft: boolean;
+  number: number;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  mergedAt: string | null;
+  closedAt: string | null;
+  isDraft: boolean;
   author: { login: string } | null;
   closingIssuesReferences: { nodes: Array<{ number: number }> };
   reviews: { nodes: Array<{ author: { login: string } | null; state: string; submittedAt: string | null }> };
@@ -175,7 +193,9 @@ export function toPr(raw: RawPr): MPr {
     draft: raw.isDraft,
     readyAt: ready.length ? ready[ready.length - 1] : null,
     // A team asked for review has no login: only people count.
-    requests: events.filter((e) => e.__typename === 'ReviewRequestedEvent' && e.requestedReviewer?.login && e.createdAt).map((e) => ({ reviewer: e.requestedReviewer!.login!, at: e.createdAt! })),
+    requests: events
+      .filter((e) => e.__typename === 'ReviewRequestedEvent' && e.requestedReviewer?.login && e.createdAt)
+      .map((e) => ({ reviewer: e.requestedReviewer!.login!, at: e.createdAt! })),
     // A pending review (not submitted yet) has no date.
     reviews: raw.reviews.nodes.filter((r) => r.submittedAt).map((r) => ({ author: r.author?.login ?? '', state: r.state, at: r.submittedAt! })),
     attempts: events.filter((e) => e.__typename === 'LabeledEvent' && ATTEMPTS_LABEL.test(e.label?.name ?? '')).length,
@@ -184,7 +204,14 @@ export function toPr(raw: RawPr): MPr {
 }
 
 // Pages newest-updated first until one older than `since` (epoch ms).
-async function pages<T extends { updatedAt: string }>(graphql: Graphql, query: string, field: string, owner: string, repo: string, since: number): Promise<T[]> {
+async function pages<T extends { updatedAt: string }>(
+  graphql: Graphql,
+  query: string,
+  field: string,
+  owner: string,
+  repo: string,
+  since: number,
+): Promise<T[]> {
   const out: T[] = [];
   let after: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -221,26 +248,61 @@ export function readRepoData(repo: string): Promise<RepoData | null> {
 }
 
 // Brings the repo's file up to date with GitHub and returns it.
-export async function syncRepo(repo: string, now = Date.now(), graphql: Graphql = ghGraphql): Promise<RepoData> {
+export async function syncRepo(repo: string, now = Date.now(), graphql: Graphql = ghGraphql, attempts: AttemptsOf = modelAttempts): Promise<RepoData> {
   const { owner, name } = parseRepo(repo);
   const previous = await readRepoData(repo);
   const since = previous ? Date.parse(previous.syncedAt) - OVERLAP_MS : now - HISTORY_DAYS * DAY;
   const data: RepoData = previous ?? { repo, syncedAt: '', issues: {}, prs: {}, releases: [] };
 
   const reads: Array<Promise<void>> = [
-    pages<RawIssue>(graphql, issuesQuery('[OPEN, CLOSED]'), 'issues', owner, name, since).then((list) => { for (const raw of list) data.issues[raw.number] = toIssue(raw); }),
-    pages<RawPr>(graphql, prsQuery('[OPEN, CLOSED, MERGED]'), 'pullRequests', owner, name, since).then((list) => { for (const raw of list) data.prs[raw.number] = toPr(raw); }),
-    releases(graphql, owner, name, now - HISTORY_DAYS * DAY).then((list) => { data.releases = list; }),
+    pages<RawIssue>(graphql, issuesQuery('[OPEN, CLOSED]'), 'issues', owner, name, since).then((list) => {
+      for (const raw of list) data.issues[raw.number] = toIssue(raw);
+    }),
+    pages<RawPr>(graphql, prsQuery('[OPEN, CLOSED, MERGED]'), 'pullRequests', owner, name, since).then((list) => {
+      for (const raw of list) data.prs[raw.number] = toPr(raw);
+    }),
+    releases(graphql, owner, name, now - HISTORY_DAYS * DAY).then((list) => {
+      data.releases = list;
+    }),
   ];
   // The first read: what's open, however long ago it last moved.
   if (!previous) {
     reads.push(
-      pages<RawIssue>(graphql, issuesQuery('[OPEN]'), 'issues', owner, name, 0).then((list) => { for (const raw of list) data.issues[raw.number] ??= toIssue(raw); }),
-      pages<RawPr>(graphql, prsQuery('[OPEN]'), 'pullRequests', owner, name, 0).then((list) => { for (const raw of list) data.prs[raw.number] ??= toPr(raw); }),
+      pages<RawIssue>(graphql, issuesQuery('[OPEN]'), 'issues', owner, name, 0).then((list) => {
+        for (const raw of list) data.issues[raw.number] ??= toIssue(raw);
+      }),
+      pages<RawPr>(graphql, prsQuery('[OPEN]'), 'pullRequests', owner, name, 0).then((list) => {
+        for (const raw of list) data.prs[raw.number] ??= toPr(raw);
+      }),
     );
   }
   await Promise.all(reads);
+  for (const [number, count] of await attempts(repo)) {
+    const pr = data.prs[number];
+    if (pr && count > pr.attempts) pr.attempts = count;
+  }
   data.syncedAt = new Date(now).toISOString();
   await writeJson(filePath(repo), data);
   return data;
+}
+
+// The attempts of each PR of the repo, by its number, as the model counts
+// them (#501, B2c): ronin no longer puts ronin:attempts-<n> on a PR.
+export type AttemptsOf = (repo: string) => Promise<Map<number, number>>;
+
+async function modelAttempts(repo: string): Promise<Map<number, number>> {
+  const db = getDb();
+  if (!db) return new Map();
+
+  const rows = await db
+    .selectFrom('changes')
+    .innerJoin('external_refs', (join) =>
+      join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
+    )
+    .select(['external_refs.external_id', 'changes.attempts'])
+    .where('external_refs.external_id', 'like', `${repo}#%`)
+    .where('changes.attempts', '>', 0)
+    .execute();
+
+  return new Map(rows.map((r) => [Number(r.external_id.slice(repo.length + 1)), r.attempts]));
 }

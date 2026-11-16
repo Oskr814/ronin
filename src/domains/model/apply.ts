@@ -40,11 +40,6 @@ export interface ApplyContext {
   requestByNumber: Map<number, string>;
   // When the last pass read GitHub; null on the first one.
   lastPassAt: string | null;
-  // Whether the model follows what the labels say of a work's state and its
-  // ronin:blocked. Not with reflect (§8 step 3): the labels are the model's
-  // reflection, and one still in the outbox would undo what the model
-  // decided. The difference is still noted.
-  follow: boolean;
 }
 
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
@@ -81,6 +76,9 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
   const prOfChange = new Map([...changeByKey].map(([key, id]) => [id, prNumberOf(key)]));
 
   const workIdByNumber = new Map<number, string>();
+  // The works this pass brought: all of them comes from GitHub, as it was
+  // before the model (an installation's first pass).
+  const brought = new Set<string>();
   for (const work of mapped.works) {
     const want: WorkFields = {
       title: work.title,
@@ -134,6 +132,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       });
 
       workIdByNumber.set(work.number, id);
+      brought.add(id);
       continue;
     }
 
@@ -143,42 +142,29 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     if (row.key !== work.key || row.body !== work.body) {
       await trx.updateTable('works').set({ key: work.key, body: work.body }).where('id', '=', row.id).execute();
     }
-    const diff = changedFields(want, { ...row, closed_at: iso(row.closed_at) });
+    // What ronin decides of a work it already has is the model's (#501,
+    // plan B, B2c): its state, its attempts and the runner that holds it.
+    // The labels only reflect them, and one still in the outbox would undo
+    // what the model decided, so the import neither copies nor compares
+    // them: it brings what a person changes on GitHub.
+    const have = { ...row, closed_at: iso(row.closed_at) };
+    const set = { ...want, state: row.state, closed_at: have.closed_at, attempts: row.attempts, runner_id: row.runner_id };
+    const diff = changedFields(set, have);
     if (!diff) {
       rec.count('works', 'unchanged');
       continue;
     }
 
-    const set = ctx.follow ? want : { ...want, state: row.state, closed_at: iso(row.closed_at) };
-    if (changedFields(set, { ...row, closed_at: iso(row.closed_at) })) {
-      await trx
-        .updateTable('works')
-        .set({ ...set, options: JSON.stringify(set.options), closed_at: date(set.closed_at), updated_at: new Date().toISOString() })
-        .where('id', '=', row.id)
-        .execute();
+    await trx
+      .updateTable('works')
+      .set({ ...set, options: JSON.stringify(set.options), closed_at: date(set.closed_at), updated_at: new Date().toISOString() })
+      .where('id', '=', row.id)
+      .execute();
+    rec.count('works', 'updated');
 
-      rec.count('works', 'updated');
-    } else rec.count('works', 'unchanged');
-
-    const { state: stateTo, ...rest } = diff.expected;
-    if (stateTo !== undefined) {
-      await rec.event('work', row.id, 'work.state_changed', { ref: work.key, from: diff.found.state, to: stateTo }, ctx.githubId);
-      diffs.push({
-        what: 'work.state',
-        ref: work.key,
-        class: classOf(work.touchedAt),
-        expected: stateTo,
-        found: diff.found.state,
-        entityType: 'work',
-        entityId: row.id,
-      });
-    }
-
-    if (Object.keys(rest).length) {
-      const found = Object.fromEntries(Object.keys(rest).map((k) => [k, diff.found[k]]));
-      await rec.event('work', row.id, 'work.updated', { ref: work.key, fields: Object.keys(rest) }, ctx.githubId);
-      diffs.push({ what: 'work.fields', ref: work.key, class: classOf(work.touchedAt), expected: rest, found, entityType: 'work', entityId: row.id });
-    }
+    const found = Object.fromEntries(Object.keys(diff.expected).map((k) => [k, diff.found[k]]));
+    await rec.event('work', row.id, 'work.updated', { ref: work.key, fields: Object.keys(diff.expected) }, ctx.githubId);
+    diffs.push({ what: 'work.fields', ref: work.key, class: classOf(work.touchedAt), expected: diff.expected, found, entityType: 'work', entityId: row.id });
   }
 
   const changeIdByNumber = new Map<number, string>();
@@ -234,7 +220,9 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
     }
 
     changeIdByNumber.set(change.number, row.id);
-    const diff = changedFields(want, row);
+    // Its attempts are the model's, as a work's (B2c).
+    const set = { ...want, attempts: row.attempts };
+    const diff = changedFields(set, row);
     if (!diff) {
       rec.count('changes', 'unchanged');
       continue;
@@ -242,7 +230,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
 
     await trx
       .updateTable('changes')
-      .set({ ...want, updated_at: new Date().toISOString() })
+      .set({ ...set, updated_at: new Date().toISOString() })
       .where('id', '=', row.id)
       .execute();
 
@@ -330,7 +318,7 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
       }
     } else rec.count('tasks', 'unchanged', have.length);
 
-    await syncBlocks(ctx, 'work', workId, work.key, work.blocks, cls, diffs);
+    await syncBlocks(ctx, 'work', workId, work.key, work.blocks, cls, diffs, brought.has(workId));
 
     // Its Linear issue, once per connection (the database refuses a second).
     if (work.linear) {
@@ -413,8 +401,9 @@ const IMPORT_EVENTS = { source: 'import' };
 
 // The open blocks the import manages (ronin:blocked, no responsible): opened,
 // brought up to date or resolved to say what GitHub says. A block of another
-// reason (one the core opens, later) is left alone, and so is a work's
-// ronin:blocked when the model doesn't follow the labels (ctx.follow).
+// reason (one the core opens) is left alone, and so is the ronin:blocked of
+// a work the model already had, which is the model's and only its
+// reflection (B2c): only a work the pass just brought takes it from GitHub.
 async function syncBlocks(
   ctx: ApplyContext,
   entityType: 'work' | 'change',
@@ -423,9 +412,12 @@ async function syncBlocks(
   want: MappedBlock[],
   cls: DiffClass,
   diffs: Diff[],
+  brought = false,
 ): Promise<void> {
   const { rec } = ctx;
-  const open = await rec.trx
+  const writes = (reason: string) => brought || entityType !== 'work' || reason !== BLOCK_LABELED;
+  want = want.filter((b) => writes(b.reason));
+  const managed = await rec.trx
     .selectFrom('blocks')
     .select(['id', 'reason', 'detail', 'unblock'])
     .where('entity_type', '=', entityType)
@@ -433,6 +425,7 @@ async function syncBlocks(
     .where('resolved_at', 'is', null)
     .where('reason', 'in', IMPORT_BLOCK_REASONS)
     .execute();
+  const open = managed.filter((b) => writes(b.reason));
 
   const view = (b: { reason: string; detail: string | null }) => ({ reason: b.reason, detail: b.detail });
   const sort = (list: Array<{ reason: string; detail: string | null }>) => [...list].map(view).sort((a, b) => a.reason.localeCompare(b.reason));
@@ -442,8 +435,7 @@ async function syncBlocks(
   }
 
   const on = { type: entityType, id: entityId };
-  const writes = (reason: string) => ctx.follow || entityType !== 'work' || reason !== BLOCK_LABELED;
-  for (const b of want.filter((b) => writes(b.reason))) {
+  for (const b of want) {
     const current = open.find((o) => o.reason === b.reason);
     if (current && current.detail === b.detail && same(current.unblock, b.unblock)) {
       rec.count('blocks', 'unchanged');
@@ -455,7 +447,7 @@ async function syncBlocks(
     rec.count('events', 'created');
   }
 
-  for (const gone of open.filter((o) => writes(o.reason) && !want.some((b) => b.reason === o.reason))) {
+  for (const gone of open.filter((o) => !want.some((b) => b.reason === o.reason))) {
     await resolveBlock(rec.trx, IMPORT_EVENTS, on, gone.reason, { payload: { ref: key } });
     rec.count('blocks', 'updated');
     rec.count('events', 'created');

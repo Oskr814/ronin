@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // The dashboard's actions in personal mode (#503): ronin's account is the
 // dev's, so an issue is delegated in ronin instead of assigned on GitHub.
 const calls = vi.hoisted(() => [] as string[]);
-const model = vi.hoisted(() => ({ written: true }));
+const model = vi.hoisted(() => ({ fail: false }));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ana', mode: 'personal' },
   LABEL_AUTO_MERGE: 'ronin:auto-merge',
@@ -11,12 +11,16 @@ vi.mock('@platform/config/config.js', () => ({
   LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
 }));
 vi.mock('@platform/github/github.js', () => ({
-  setIssueState: vi.fn(),
   addIssueLabel: async (issue: number, label: string) => calls.push(`label #${issue} ${label}`),
 }));
 vi.mock('@domains/model/run.js', () => ({ runModelImport: async (_db: unknown, opts: { repo: string }) => calls.push(`import ${opts.repo}`) }));
-vi.mock('@domains/model/double-write.js', () => ({
-  doubleWrite: () => ({ state: async (issue: number, label: string) => (calls.push(`state #${issue} ${label}`), model.written) }),
+vi.mock('@domains/model/writes.js', () => ({
+  modelWrites: () => ({
+    state: async (issue: number, label: string) => {
+      if (model.fail) throw new Error('no está en el modelo');
+      calls.push(`state #${issue} ${label}`);
+    },
+  }),
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
@@ -54,7 +58,7 @@ const ids = (actions: Array<{ id: string }>) => actions.map((a) => a.id);
 
 beforeEach(() => {
   calls.length = 0;
-  model.written = true;
+  model.fail = false;
 });
 
 describe('the actions in personal mode', () => {
@@ -97,7 +101,7 @@ describe('the actions in personal mode', () => {
   });
 
   it('says so when the model could not take it', async () => {
-    model.written = false;
+    model.fail = true;
 
     const delegating = runAction(ENTRY, { kind: 'issue', number: 901 }, unmanaged, undefined, SESSION, 'assign');
 

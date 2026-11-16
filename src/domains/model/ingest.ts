@@ -8,9 +8,8 @@ import { moveWork } from '@domains/work/work.js';
 import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { reflectWork } from './reflect.js';
 
-// What happened outside, in the tracker, to the works of a repo whose
-// labels are the model's reflection (#501, §8 step 3, `"model": {
-// "reflect": true }`), read with the issues connection's cursor
+// What happened outside, in the tracker, to the works of a repo, whose
+// labels are the model's reflection (#501, §8 step 3), read with the issues connection's cursor
 // (changedSince, sync_cursors) and applied to the model:
 // - A person took ronin:blocked off, or put it: the `labeled` block
 //   resolves or opens, as when the labels were the state.

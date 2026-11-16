@@ -105,11 +105,10 @@ El body lo genera el agente a partir de [`templates/tracking-issue.md`](../templ
 El estado en sí **no se infiere parseando el body** — vive en labels, que son consultables directamente vía `gh issue list --label`:
 
 - `ronin` — marca el issue como gestionado por el agente (para poder filtrar sin ambigüedad entre issues del repo).
-- `ronin:ready | ronin:in-progress | ronin:blocked | ronin:done` — estado actual, mutuamente excluyente, la swap-ea el supervisor (`setIssueState`). El PR del spec usa los mismos labels mientras se procesa (§1).
+- `ronin:ready | ronin:in-progress | ronin:blocked | ronin:done` — estado actual, mutuamente excluyente. Desde #501 (plan B, B2c) es el reflejo del estado del trabajo en el modelo, que el outbox escribe (`issues.reflectState`). El PR del spec usa los mismos labels mientras se procesa (§1), y esos los pone el supervisor (`setPrState`).
 - `ronin:stack-prs` — opt-in, la pone un humano a mano en el issue de tracking: habilita el modo apilado (§2) para ese issue. Sin ella, el default es secuencial.
 - `ronin:issue-fix` — la pone el supervisor en un issue asignado directamente (§1, variante), para distinguirlo del issue de tracking de un spec.
-- `ronin:runner-<RUNNER_ID>` — el claim de un runner sobre un issue (§9).
-- `ronin:attempts-N` — en un PR, el contador de intentos contra los límites de `docs/BLOCKING.md`.
+- `ronin:runner-<RUNNER_ID>` y `ronin:attempts-N` — el claim de un runner y el contador de intentos, hasta B2c. Hoy los dos viven en el modelo (`works.runner_id`, `works.attempts`, `changes.attempts`), y un issue o PR que todavía los tiene los conserva sin que nadie los lea.
 - `ronin:auto-merge` — en un PR: mergearlo apenas esté aprobado y en verde (§13). Lo pone ronin en sus PRs de slice, `/auto-merge` o un humano a mano.
 - `ronin:propuesta` / `ronin:idea` — en los issues que abre la exploración (§11).
 
@@ -169,7 +168,6 @@ Los módulos del núcleo (en `platform/` salvo que se indique otra carpeta); los
 - `actions/` — las acciones que un agente le pide a ronin, validadas y ejecutadas con su token (§7.3)
 - `agents/agent-task.ts` — corre una tarea de agente ya armada: su checkout (un worktree de su branch, un checkout que ya existe, la cabeza de un PR ajeno por SHA o la branch de un humano, separada), `claude -p` con el modelo y el esfuerzo de su tipo, el registro de la corrida, las métricas y la limpieza. No sabe de ningún tipo de tarea: cada feature arma los suyos en su `prompts.ts` (`slices/`: `plan`, `implement-slice`, `fix-issue`, `fix-e2e`, `write-spec`; `review/`: la review de PRs ajenos, `fix-review` y lo que responde a comentarios; `commands/`, `exploration/`, `portal/`, `preview/` y `updates/`, los de sus comandos y flujos), en inglés (ver §8)
 - `agents/prompts.ts` — lo que comparten los prompts: el cercado del texto que escribe la gente, las menciones con su hilo, la convención de commits y el recordatorio de las agent-notes, que llevan las tareas que cambian código para que el agente deje constancia de aprendizajes no-obvios en `docs/agent-notes/` del repo destino — ver [`docs/superpowers/specs/2026-08-18-agent-notes-design.md`](superpowers/specs/2026-08-18-agent-notes-design.md)
-- `state/claim.ts` — lock por label (`ronin:runner-<runner-id>`) + cache local (`.ronin-state.json`) para que dos supervisores no procesen el mismo issue — ver §9
 - `agents/run-record.ts` — el registro de cada corrida de agente en `logs/runs/`, que lee el tablero (§15.5)
 - `claude/claude-usage.ts` — el uso de cada cuenta de Claude, del `rate_limit_event` de cada corrida (§15.6)
 - `claude/claude-plans.ts` — el plan que paga cada cuenta de Claude, Max 5× si nadie lo eligió (§19.11)
@@ -297,14 +295,11 @@ Lo que el agente headless lee como instrucción va en español desde #257: las s
 
 ### 9. Concurrencia entre múltiples supervisores
 
-Implementado en `src/platform/state/claim.ts`, siguiendo el mismo patrón de "GitHub como estado" que el resto del sistema — sin base de datos ni lock service aparte, y sin jitter ni timestamps: un label de claim por runner más un cache local que evita repreguntarle a GitHub por algo que este runner ya sabe que es suyo.
+Desde #501 (plan B, B2c) el claim vive en el modelo: `works.runner_id`, que escriben `claim` y `release` de `domains/model/writes.ts`. La identidad del runner es `RUNNER_ID` (el usuario de GitHub de quien lo opera, ej. `oskr814`, requerido). Antes el lock era el label `ronin:runner-<runner-id>` con un cache en `.ronin-state.json` y un desempate releyendo los labels, porque `--add-label` no es compare-and-swap.
 
-La identidad del runner es `RUNNER_ID` (el usuario de GitHub de quien lo opera, ej. `oskr814`, requerido — no hay default de hostname porque no significaría nada para un humano leyendo el label) y el lock es el label `ronin:runner-<runner-id>`, que pone el propio `claim.ts` en el issue al procesarlo. Antes también servía para asignarle un spec a un runner; hoy eso se hace con Assignees (§1).
-
-- **Estado local** (`.ronin-state.json`, gitignored, no compartido entre runners): cache de qué issues ya reclamó este runner. Si un issue ya está ahí, ni siquiera se consulta GitHub — se procesa directo. Es solo una optimización, no la fuente de verdad: si el archivo se pierde o es la primera corrida, se re-deriva todo desde las labels reales.
-- Cuando el estado local no tiene el issue: si ya hay un `ronin:runner-*` de *otro* runner, se salta. Si no hay ninguno, agrega el propio y **relee** las labels — dos runners pueden pasar el chequeo y agregar su label en el mismo instante (`--add-label` no es compare-and-swap), así que el desempate es determinista: gana el `runner-id` alfabéticamente menor, sin esperar nada. El que pierde saca su propia label.
+- **Tomarlo:** en una transacción, con la fila del trabajo bloqueada (`for update`): si no lo tiene nadie, pasa a ser de este runner; si es de otro, se salta. Dos runners que lo intentan a la vez no pueden ganar los dos.
 - El **descubrimiento de un spec asignado también reclama de inmediato** (`discoverAssignedSpecs` marca el spec PR `in-progress` apenas lo detecta, antes de mergearlo) — así nunca hay una ventana donde algo exista y esté sin dueño.
-- El lock sobre un issue se **libera solo cuando deja de estar `in-progress`** (pasa a `blocked` o `done`) — mientras siga en curso, el mismo runner lo retiene sin volver a pelear por él en cada tick.
+- El lock sobre un trabajo se **libera solo cuando deja de trabajarse** (bloqueado, terminado o descartado) — mientras siga en curso o en revisión, el mismo runner lo retiene sin volver a pelear por él en cada tick.
 
 **Descubrimiento duplicado de un spec**: el PR del spec se marca `ronin:in-progress` antes de mergearlo, y `listAssignedSpecPrs` ignora los que ya tienen un label de estado, así que un tick siguiente (del mismo runner o de otro con la misma cuenta) no lo vuelve a tomar. Dos runners que lo lean en el mismo instante, antes de que el label exista, sí podrían crear dos issues: no hay compare-and-swap sobre el PR del spec. Lo que sigue siendo un problema de **proceso humano, no de concurrencia**: si alguien asigna dos PRs que describen el mismo trabajo, se procesan como dos specs distintos — no hay nada en el código que detecte esa duplicación de contenido.
 
@@ -854,7 +849,7 @@ Un solo lugar que sabe, por recurso, si hay cuota (`available`), si se agotó (`
 - **Novedades:** sin cuota no se toma ninguna entrada; una cortada devuelve el intento y no manda email.
 - **Lo que pide una persona y corre una sola vez** (resolver conflictos, presentar un PR, sus preguntas, prototipar o explorar desde un comando) responde con el mensaje del error, que dice cuándo vuelve la cuota, para pedirlo de nuevo. El asunto del commit de exploración tiene su texto de respaldo.
 - **Minutos de Actions:** no frenan a los agentes; el CI sigue como en #474.
-- **En el modelo propio** (#501): cuando el tick espera la cuota para un trabajo, o se la corta una corrida suya, la doble escritura le abre un bloqueo `quota_exhausted` (`domains/model/quota-blocks.ts`). Trae la cuenta en `detail`, y en `unblock` el reset (`resolveAt`), el recurso del registro y, si la hay, la ventana. Cuando la espera es de un PR, el evento lo nombra. Otra espera con el mismo reset no escribe nada; con un reset más tarde, lo corre. Al empezar cada tick, `settleQuotaBlocks` resuelve los que llegaron a su reset (`resolveDueBlocks`) y los de una cuenta que el registro ya da con cuota. La importación no lo compara, porque GitHub no lo muestra. Por ahora solo anota lo que hace el tick, que espera igual. Cuando los trabajos se asignen a un agente (S4), su responsable decide con este bloqueo si espera o pasa el trabajo a otro agente.
+- **En el modelo propio** (#501): cuando el tick espera la cuota para un trabajo, o se la corta una corrida suya, el tick le abre un bloqueo `quota_exhausted` en el modelo (`domains/model/quota-blocks.ts`). Trae la cuenta en `detail`, y en `unblock` el reset (`resolveAt`), el recurso del registro y, si la hay, la ventana. Cuando la espera es de un PR, el evento lo nombra. Otra espera con el mismo reset no escribe nada; con un reset más tarde, lo corre. Al empezar cada tick, `settleQuotaBlocks` resuelve los que llegaron a su reset (`resolveDueBlocks`) y los de una cuenta que el registro ya da con cuota. La importación no lo compara, porque GitHub no lo muestra. Por ahora solo anota lo que hace el tick, que espera igual. Cuando los trabajos se asignen a un agente (S4), su responsable decide con este bloqueo si espera o pasa el trabajo a otro agente.
 - **API de GitHub:** sin llamadas, el tick de un repo y sus eventos no recorren nada hasta el reset (`githubWait`), y lo dicen una vez.
 
 #### 15.7 Motivo de bloqueo y cola
@@ -1873,7 +1868,7 @@ Una sección del tablero, solo para admins, para entender cómo se mueve el trab
   - qué parte de lo resuelto es suyo;
   - cuánto terminó sin que le pusieran `ronin:blocked`;
   - sus PRs mergeados sin pedido de cambios;
-  - sus intentos de fix, contados como los labels `ronin:attempts-<n>` que recibió;
+  - sus intentos de fix: los labels `ronin:attempts-<n>` que recibió o, desde #501 (B2c), los intentos de su cambio en el modelo;
   - por qué se bloqueó, agrupado como en `docs/BLOCKING.md`.
 
 Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se prueban ahí, sin GitHub. Las rutas (`/api/metrics`, `/api/metrics/subscription`, solo administradores) están en `domains/metrics/routes.ts`, en Hono.

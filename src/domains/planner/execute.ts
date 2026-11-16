@@ -1,13 +1,12 @@
 import type { Action, BlockReason, Count, WorkSnapshot } from './decide.js';
 
-// Carries out what the planner decided (#501, S3 step 3, with
-// `"model": { "decide": true }`). The order and the bookkeeping are the
+// Carries out what the planner decided (#501, S3 step 3). The order and the bookkeeping are the
 // tick's: what a wait counts, the attempt and the failure counted before
 // fix-review or fix-e2e (and taken back if the quota cut it before it ran),
 // the counter of checks still running cleared once they concluded, the
-// block of a wait for the quota in the model. Each
-// effect is the caller's: today the same GitHub writes the tick makes, which
-// also write the model through the double write.
+// block of a wait for the quota in the model. Each effect is the caller's:
+// the tick writes the model (domains/model/writes.ts, plan B's B2c), and the
+// labels go out from it by the outbox.
 
 export interface Effects {
   startTask(position: number): Promise<void>;

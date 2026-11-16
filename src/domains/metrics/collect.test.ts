@@ -6,24 +6,48 @@ const DAY = 86_400_000;
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
 const rawIssue = (number: number, updatedDaysAgo: number, over: Partial<RawIssue> = {}): RawIssue => ({
-  number, title: `issue ${number}`, createdAt: ago(300 * DAY), updatedAt: ago(updatedDaysAgo * DAY), closedAt: null, stateReason: null,
-  author: { login: 'ana-dev' }, assignees: { nodes: [] }, labels: { nodes: [] }, timelineItems: { nodes: [] }, ...over,
+  number,
+  title: `issue ${number}`,
+  createdAt: ago(300 * DAY),
+  updatedAt: ago(updatedDaysAgo * DAY),
+  closedAt: null,
+  stateReason: null,
+  author: { login: 'ana-dev' },
+  assignees: { nodes: [] },
+  labels: { nodes: [] },
+  timelineItems: { nodes: [] },
+  ...over,
 });
 const rawPr = (number: number, updatedDaysAgo: number): RawPr => ({
-  number, title: `PR ${number}`, createdAt: ago(10 * DAY), updatedAt: ago(updatedDaysAgo * DAY), mergedAt: null, closedAt: null, isDraft: false,
-  author: { login: 'ana-dev' }, closingIssuesReferences: { nodes: [] }, reviews: { nodes: [] }, timelineItems: { nodes: [] },
+  number,
+  title: `PR ${number}`,
+  createdAt: ago(10 * DAY),
+  updatedAt: ago(updatedDaysAgo * DAY),
+  mergedAt: null,
+  closedAt: null,
+  isDraft: false,
+  author: { login: 'ana-dev' },
+  closingIssuesReferences: { nodes: [] },
+  reviews: { nodes: [] },
+  timelineItems: { nodes: [] },
 });
 
 describe('toIssue and toPr', () => {
   it('keep how an issue closed, when it was reopened and when it got ronin:blocked', () => {
-    const issue = toIssue(rawIssue(1, 1, {
-      closedAt: ago(DAY), stateReason: 'DUPLICATE', assignees: { nodes: [{ login: 'ronin-agent' }] },
-      timelineItems: { nodes: [
-        { __typename: 'ReopenedEvent', createdAt: ago(5 * DAY) },
-        { __typename: 'LabeledEvent', createdAt: ago(4 * DAY), label: { name: 'ronin:blocked' } },
-        { __typename: 'LabeledEvent', createdAt: ago(4 * DAY), label: { name: 'bug' } },
-      ] },
-    }));
+    const issue = toIssue(
+      rawIssue(1, 1, {
+        closedAt: ago(DAY),
+        stateReason: 'DUPLICATE',
+        assignees: { nodes: [{ login: 'ronin-agent' }] },
+        timelineItems: {
+          nodes: [
+            { __typename: 'ReopenedEvent', createdAt: ago(5 * DAY) },
+            { __typename: 'LabeledEvent', createdAt: ago(4 * DAY), label: { name: 'ronin:blocked' } },
+            { __typename: 'LabeledEvent', createdAt: ago(4 * DAY), label: { name: 'bug' } },
+          ],
+        },
+      }),
+    );
     expect(issue).toMatchObject({ reason: 'not_planned', assignees: ['ronin-agent'], reopenedAt: [ago(5 * DAY)], blockedAt: [ago(4 * DAY)] });
     expect(toIssue(rawIssue(2, 1, { closedAt: ago(DAY), stateReason: null })).reason).toBe('completed');
     expect(toIssue(rawIssue(3, 1)).reason).toBeNull();
@@ -31,7 +55,10 @@ describe('toIssue and toPr', () => {
 
   it("keep a PR's people review requests, its submitted reviews and its fix attempts", () => {
     const raw = rawPr(9, 1);
-    raw.reviews.nodes = [{ author: { login: 'beto-dev' }, state: 'APPROVED', submittedAt: ago(DAY) }, { author: { login: 'caro-dev' }, state: 'PENDING', submittedAt: null }];
+    raw.reviews.nodes = [
+      { author: { login: 'beto-dev' }, state: 'APPROVED', submittedAt: ago(DAY) },
+      { author: { login: 'caro-dev' }, state: 'PENDING', submittedAt: null },
+    ];
     raw.timelineItems.nodes = [
       { __typename: 'ReviewRequestedEvent', createdAt: ago(3 * DAY), requestedReviewer: { login: 'beto-dev' } },
       { __typename: 'ReviewRequestedEvent', createdAt: ago(3 * DAY), requestedReviewer: {} },
@@ -55,10 +82,25 @@ function fakeGithub(issues: RawIssue[], prs: RawPr[]) {
     const field = query.includes('releases(') ? 'releases' : query.includes('pullRequests(') ? 'pullRequests' : 'issues';
     const openOnly = /states: \[OPEN\]/.test(query);
     calls.push(`${field}${openOnly ? ':open' : ''}@${vars.after ?? 0}`);
-    if (field === 'releases') return { data: { repository: { releases: { nodes: [{ tagName: 'v1', createdAt: ago(DAY), publishedAt: ago(DAY), isPrerelease: false, isDraft: false }, { tagName: 'v2', createdAt: ago(DAY), publishedAt: null, isPrerelease: false, isDraft: true }], pageInfo: { hasNextPage: false, endCursor: null } } } } } as T;
+    if (field === 'releases')
+      return {
+        data: {
+          repository: {
+            releases: {
+              nodes: [
+                { tagName: 'v1', createdAt: ago(DAY), publishedAt: ago(DAY), isPrerelease: false, isDraft: false },
+                { tagName: 'v2', createdAt: ago(DAY), publishedAt: null, isPrerelease: false, isDraft: true },
+              ],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        },
+      } as T;
     const all = (field === 'issues' ? issues : prs).filter((n) => !openOnly || !n.closedAt).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
     const from = Number(vars.after ?? 0);
-    return { data: { repository: { [field]: { nodes: all.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < all.length, endCursor: String(from + 2) } } } } } as T;
+    return {
+      data: { repository: { [field]: { nodes: all.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < all.length, endCursor: String(from + 2) } } } },
+    } as T;
   };
   return { graphql: graphql as never, calls };
 }
@@ -85,5 +127,22 @@ describe('syncRepo', () => {
     expect(Object.keys(data.issues).sort()).toEqual(['1', '2', '3']);
     // The first page already reached what's older than the last read: no second one, and no open-only reads.
     expect(later.calls.filter((c) => c.startsWith('issues'))).toEqual(['issues@0']);
+  });
+
+  it("takes a PR's attempts from the model when they're more than its labels say (#501, B2c)", async () => {
+    const { graphql } = fakeGithub([], [rawPr(5, 2), rawPr(6, 3)]);
+
+    const data = await syncRepo(
+      'acme/tercera',
+      NOW,
+      graphql,
+      async () =>
+        new Map([
+          [5, 2],
+          [7, 4],
+        ]),
+    );
+
+    expect([data.prs[5].attempts, data.prs[6].attempts, data.prs[7]]).toEqual([2, 0, undefined]);
   });
 });

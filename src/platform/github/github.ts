@@ -202,11 +202,6 @@ export function attemptCountFromLabels(labels: string[]): number {
   return match ? Number(match[1]) : 0;
 }
 
-// Back to 0: the issue-level error counter counts errors in a row, not ever.
-export async function resetAttemptCount(number: number, current: number): Promise<void> {
-  await gh(['issue', 'edit', String(number), '--remove-label', `ronin:attempts-${current}`]);
-}
-
 // A failure of `gh` that a later retry fixes on its own: GitHub answering
 // 5xx, 429 or 499, its rate limits (the secondary one, and the primary one
 // once the hour resets, #508), or the network between here and GitHub.
@@ -218,38 +213,6 @@ const TRANSIENT_GH_RE =
 export function isTransientGhError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (error instanceof GithubApiError || /Command failed: gh\b/.test(message)) && (TRANSIENT_GH_RE.test(message) || PRIMARY_RATE_LIMIT_RE.test(message));
-}
-
-export async function getAttemptCount(prNumber: number): Promise<number> {
-  const stdout = await gh(['issue', 'view', String(prNumber), '--json', 'labels']);
-  const labels = (JSON.parse(stdout) as { labels: Array<{ name: string }> }).labels.map((l) => l.name);
-  const match = labels.map((l) => l.match(ATTEMPT_LABEL_RE)).find((m) => m !== null);
-  return match ? Number(match[1]) : 0;
-}
-
-export async function incrementAttemptCount(prNumber: number): Promise<number> {
-  const current = await getAttemptCount(prNumber);
-  const next = current + 1;
-  await ensureLabel(`ronin:attempts-${next}`);
-  // `gh issue edit`, not `gh pr edit` — see the note on setPrState below.
-  const args = ['issue', 'edit', String(prNumber), '--add-label', `ronin:attempts-${next}`];
-  if (current > 0) args.push('--remove-label', `ronin:attempts-${current}`);
-  await gh(args);
-  return next;
-}
-
-// One back: an attempt that didn't get to run (claude out of quota) doesn't
-// count. Returns the attempts left.
-export async function decrementAttemptCount(prNumber: number): Promise<number> {
-  const current = await getAttemptCount(prNumber);
-  if (current === 0) return 0;
-  const args = ['issue', 'edit', String(prNumber), '--remove-label', `ronin:attempts-${current}`];
-  if (current > 1) {
-    await ensureLabel(`ronin:attempts-${current - 1}`);
-    args.push('--add-label', `ronin:attempts-${current - 1}`);
-  }
-  await gh(args);
-  return current - 1;
 }
 
 export interface TrackingIssue {
@@ -288,19 +251,6 @@ export async function createTrackingIssue(title: string, body: string): Promise<
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}
-
-// Swaps the current ronin:* state label for `next`. Only one state label is
-// ever present at a time — see docs/DESIGN.md §2.1.
-export async function setIssueState(issueNumber: number, next: SpecStatus): Promise<void> {
-  const current = await gh(['issue', 'view', String(issueNumber), '--json', 'labels']);
-  const labels = (JSON.parse(current) as { labels: Array<{ name: string }> }).labels.map((l) => l.name);
-  const staleStateLabels = Object.values(LABEL_STATES).filter((l) => labels.includes(l) && l !== LABEL_STATES[next]);
-
-  await ensureLabel(LABEL_STATES[next]);
-  const args = ['issue', 'edit', String(issueNumber), '--add-label', LABEL_STATES[next]];
-  for (const stale of staleStateLabels) args.push('--remove-label', stale);
-  await gh(args);
 }
 
 export interface PullRequestStatus {
@@ -1424,13 +1374,12 @@ export async function listOpenUnmanagedIssues(): Promise<Array<BugIssue & { upda
     .map((issue) => ({ number: issue.number, title: issue.title, updatedAt: issue.updatedAt }));
 }
 
-// Swaps state labels on a spec PR the same way setIssueState does on a
-// tracking issue — same LABEL_STATES vocabulary applied to a different
-// resource type. PRs and issues share the same underlying label set (a PR
-// number is an issue number), so this reads/writes the identical data
-// setIssueState would for that number — no collision risk in practice
-// since a spec PR's number and its resulting tracking issue's number are
-// always different numbers.
+// Swaps state labels on a spec PR, with the LABEL_STATES vocabulary a
+// tracking issue's reflection uses (#501: the issue's labels come from the
+// model by the outbox; a spec PR's are still written here). PRs and issues
+// share the same underlying label set (a PR number is an issue number) — no
+// collision risk in practice since a spec PR's number and its resulting
+// tracking issue's number are always different numbers.
 //
 // Uses `gh issue edit`, not `gh pr edit`: `gh pr edit --add-label` on this
 // org currently fails with a GraphQL error from a deprecated Projects
@@ -2323,12 +2272,6 @@ export async function createIssue(title: string, body: string, labels: string[],
 export async function listIssuesWithLabel(label: string): Promise<Array<{ number: number; body: string; state: string }>> {
   const stdout = await gh(['issue', 'list', '--state', 'all', '--label', label, '--limit', '1000', '--json', 'number,body,state']);
   return JSON.parse(stdout) as Array<{ number: number; body: string; state: string }>;
-}
-
-// Closed as completed, as ronin: its last slice merged, or a spec's issue
-// whose work moved on to its tracking issue.
-export async function closeIssueCompleted(issueNumber: number): Promise<void> {
-  await ghApi(['api', '-X', 'PATCH', `repos/${activeRepo().productRepo}/issues/${issueNumber}`, '-f', 'state=closed', '-f', 'state_reason=completed']);
 }
 
 export async function commentOnIssue(issueNumber: number, body: string): Promise<void> {

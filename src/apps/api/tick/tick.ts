@@ -16,16 +16,12 @@ import {
   getSpecPathsFromPr,
   mergeSpecPr,
   commentOnSpecPr,
-  closeIssueCompleted,
   getIssueBody,
   setIssueBody,
   markPrReady,
   listAllOpenRoninPrs,
   retargetDependents,
-  setIssueState,
-  incrementAttemptCount,
   attemptCountFromLabels,
-  resetAttemptCount,
   isTransientGhError,
   getPullRequestStatus,
   setReviewStatus,
@@ -34,7 +30,6 @@ import {
   listIssueComments,
   changesRequestedOnHead,
   getFailedChecks,
-  decrementAttemptCount,
   type TrackingIssue,
   type PullRequestStatus,
   type Comment,
@@ -85,7 +80,6 @@ import {
   pruneInternalReviewedSha,
 } from '@platform/state/local-state.js';
 import { failureSignature, type FailureSignature } from '@platform/agents/failure-signature.js';
-import { tryClaim, releaseIfNoLongerInProgress } from '@platform/state/claim.js';
 import { removeWorktree, sweepOrphanedWorktrees } from '@platform/git/worktree.js';
 import { answerPrMentions, commentOrders, findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/index.js';
 import { withHelpFooter } from '@domains/commands/index.js';
@@ -113,10 +107,9 @@ import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge } from '@domains/commands/index.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
-import { doubleWrite } from '@domains/model/double-write.js';
+import { modelWrites } from '@domains/model/writes.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { plannerDeps } from './planner-deps.js';
-import { reflectOn } from '@domains/model/flag.js';
 import {
   closedOutsideIssues,
   delegatedIssues,
@@ -155,55 +148,31 @@ function prUrl(prNumber: number): string {
   return `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
 }
 
-// The state label, and the same in ronin's model when the repo has the
-// double write on (#501, §8 step 2): blocked opens the block notifyBlocker
-// just recorded. With reflect (§8 step 3) only the model is written, and
-// the labels go out from it by the outbox; if the model couldn't be
-// written, the labels as before, so GitHub doesn't fall behind. Returns
-// whether they go out from the model.
-async function setState(issueNumber: number, state: SpecStatus): Promise<boolean> {
-  const model = doubleWrite();
-  if (model.reflects) {
-    const written = state === 'blocked' ? await model.blocked(issueNumber) : await model.state(issueNumber, state);
-    if (written) return true;
-    log.info(`issue #${issueNumber}: el modelo no anotó el estado ${state}; pongo el label`);
-    await setIssueState(issueNumber, state);
-    return false;
-  }
-
-  await setIssueState(issueNumber, state);
-  if (state === 'blocked') await model.blocked(issueNumber);
-  await model.state(issueNumber, state);
-  return false;
+// The work's state, in the model (#501, plan B, B2c): the labels go out
+// from it, by the outbox, as its reflection. Blocked opens the block
+// notifyBlocker just recorded.
+async function setState(issueNumber: number, state: SpecStatus): Promise<void> {
+  await modelWrites().state(issueNumber, state);
 }
 
-// Done, and the issue closed: by the reflection of done when the labels go
-// out from the model, by ronin otherwise.
+// Done: its reflection closes the issue.
 async function finish(issueNumber: number): Promise<void> {
-  // Done first: closed while still in-progress, finishClosedIssues would take it too.
-  if (await setState(issueNumber, 'done')) return;
-  await closeIssueCompleted(issueNumber).catch((error) => log.error(`issue #${issueNumber}: no se pudo cerrar`, error));
+  await setState(issueNumber, 'done');
 }
 
-// One more attempt on a slice's PR (its ronin:attempts-N), and the same in
-// the model; returns the attempts.
+// One more attempt on a slice's PR, in the model; returns the attempts.
 async function countAttempt(issueNumber: number, prNumber: number): Promise<number> {
-  const attempts = await incrementAttemptCount(prNumber);
-  await doubleWrite().changeAttempts(issueNumber, prNumber, attempts);
-  return attempts;
+  return modelWrites().countChangeAttempt(issueNumber, prNumber, 1);
 }
 
 // One attempt back: it didn't get to run (claude out of quota).
 async function uncountAttempt(issueNumber: number, prNumber: number): Promise<void> {
-  const attempts = await decrementAttemptCount(prNumber);
-  await doubleWrite().changeAttempts(issueNumber, prNumber, attempts);
+  await modelWrites().countChangeAttempt(issueNumber, prNumber, -1);
 }
 
-// Claims the issue for this runner, and says so in the model.
+// Takes the issue's work for this runner, in the model.
 async function claim(issueNumber: number): Promise<boolean> {
-  const claimed = await tryClaim(issueNumber);
-  if (claimed) await doubleWrite().runner(issueNumber, config.runnerId);
-  return claimed;
+  return modelWrites().claim(issueNumber, config.runnerId);
 }
 
 // Exported for direct unit testing — otherwise only reachable through
@@ -351,7 +320,7 @@ async function runPlan(issueNumber: number, specPaths: string[], keepBody: boole
   const locked = await tryLockResource(issueResource(issueNumber));
   try {
     await runAgentTask(sliceTask({ type: 'plan', issueNumber, specPaths, keepBody }));
-    await doubleWrite().tasks(issueNumber, () => getSlices(issueNumber));
+    await modelWrites().tasks(issueNumber, () => getSlices(issueNumber));
   } finally {
     await removeWorktree(planBranch(issueNumber));
     if (locked) await unlockResource(issueResource(issueNumber));
@@ -432,7 +401,7 @@ async function startIssue(issue: { number: number; title: string }): Promise<Tra
     await addIssueLabel(issue.number, LABEL_MANAGED);
     await addIssueLabel(issue.number, LABEL_DIRECT_ISSUE);
     await seedSingleSlice(issue.number, `Fix — ${issue.title}`);
-    await doubleWrite().tasks(issue.number, () => getSlices(issue.number));
+    await modelWrites().tasks(issue.number, () => getSlices(issue.number));
     await setState(issue.number, 'in-progress');
     return {
       number: issue.number,
@@ -477,7 +446,7 @@ async function withLinearLinkFor(issue: TrackingIssue, pr: StackedPr): Promise<s
 // description: what every pass does with it first, whatever it decides.
 async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<void> {
   await recordSlicePr(issue.number, pr.sliceIndex, pr.number);
-  await doubleWrite().slicePr(issue.number, pr.sliceIndex, {
+  await modelWrites().slicePr(issue.number, pr.sliceIndex, {
     number: pr.number,
     url: prUrl(pr.number),
     branch: pr.headRefName,
@@ -614,7 +583,7 @@ async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[
     const merged = await getPullRequestStatus(slice.prNumber);
     if (merged.state !== 'MERGED') continue;
     await markSliceMerged(issue.number, slice.index);
-    await doubleWrite().sliceMerged(issue.number, slice.index, merged.number);
+    await modelWrites().sliceMerged(issue.number, slice.index, merged.number);
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
     log.info(`issue #${issue.number}: slice ${slice.index + 1} mergeada (PR #${merged.number})`);
@@ -651,12 +620,12 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
   }
 }
 
-// The issue's pass with the planner deciding (#501, S3 step 3,
-// `"model": { "decide": true }`). First what happened outside: merged
-// slices and the stack's PRs in the checklist and the model. With orders
-// in comments, their mentions too, which the tick answers. Then the planner
-// reads the model and decides, and domains/planner/execute.ts carries it
-// out with the same writes the tick makes, which also write the model.
+// The issue's pass with the planner deciding (#501, S3 step 3). First what
+// happened outside: merged slices and the stack's PRs in the checklist and
+// the model. With orders in comments, their mentions too, which the tick
+// answers. Then the planner reads the model and decides, and
+// domains/planner/execute.ts carries it out: the model is written (B2c),
+// and the labels go out from it by the outbox.
 //
 // Without orders in comments (§8 step 4) what's asked on a PR comes only
 // from the tablero, and the planner sees it: it answers that first, and
@@ -723,7 +692,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         await runInternalReview(issue.number, pr);
       } catch (error) {
         if (isQuotaWait(error)) {
-          await doubleWrite().quotaWait(issue.number, error, pr.number);
+          await modelWrites().quotaWait(issue.number, error, pr.number);
           logQuotaWait(`review interna PR #${pr.number}`, error);
         } else log.error(`review interna PR #${pr.number}: falló`, error);
         return;
@@ -758,7 +727,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     resetChecksPending: (change) => resetChecksPendingCount(numberOf(change)),
     waitQuota: async (change) => {
       const waiting = await quotaWait();
-      if (waiting) await doubleWrite().quotaWait(issue.number, waiting, change ? numberOf(change) : undefined);
+      if (waiting) await modelWrites().quotaWait(issue.number, waiting, change ? numberOf(change) : undefined);
     },
     isQuotaCut: isQuotaWait,
   };
@@ -778,7 +747,7 @@ async function onPr(issueNumber: number, prNumber: number, run: () => Promise<un
   try {
     await run();
   } catch (error) {
-    if (isQuotaWait(error)) await doubleWrite().quotaWait(issueNumber, error, prNumber);
+    if (isQuotaWait(error)) await modelWrites().quotaWait(issueNumber, error, prNumber);
     throw error;
   }
 }
@@ -793,10 +762,10 @@ async function onPr(issueNumber: number, prNumber: number, run: () => Promise<un
 export async function runIssueStep(issue: TrackingIssue, step: () => Promise<void>): Promise<void> {
   try {
     await step();
-    const attempts = attemptCountFromLabels(issue.labels);
-    if (attempts > 0) {
-      await resetAttemptCount(issue.number, attempts)
-        .then(() => doubleWrite().attempts(issue.number, 0))
+    // Its attempts come from the work (trackingIssueOf).
+    if (attemptCountFromLabels(issue.labels) > 0) {
+      await modelWrites()
+        .resetAttempts(issue.number)
         .catch((error) => log.info(`issue #${issue.number}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
     }
   } catch (error) {
@@ -804,7 +773,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     // skip this issue for this tick instead of blocking it on a human;
     // quota comes back and a later tick picks up where this left off.
     if (isQuotaWait(error)) {
-      await doubleWrite().quotaWait(issue.number, error);
+      await modelWrites().quotaWait(issue.number, error);
       logQuotaWait(`issue #${issue.number}`, error);
     } else if (isTransientGhError(error)) {
       // Same for GitHub or the network failing for a moment: not counted.
@@ -813,8 +782,8 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       );
     } else {
       const reason = `Excepción no manejada procesando el issue: ${(error as Error).message}`;
-      // This escalation path itself calls gh (incrementAttemptCount,
-      // notifyBlocker, setIssueState), and gh can fail transiently too (e.g.
+      // This escalation path itself writes (the attempts, the block) and
+      // calls gh (notifyBlocker), and gh can fail transiently too (e.g.
       // a bare HTTP 499 from `gh issue view` — a client-closed-request-style
       // network blip, not a real API error). Without this try/catch, that
       // second failure went unhandled here, escaped this function, and
@@ -824,8 +793,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       // AgentQuotaError above: log and let the next tick retry: it'll
       // re-run step() from scratch, so this issue isn't stuck either way.
       try {
-        const attempts = await incrementAttemptCount(issue.number);
-        await doubleWrite().attempts(issue.number, attempts);
+        const attempts = await modelWrites().countAttempt(issue.number);
         if (attempts <= config.issueErrorRetryLimit) {
           log.info(`issue #${issue.number}: ${reason} (intento ${attempts}/${config.issueErrorRetryLimit}, reintentando en un tick posterior)`);
         } else {
@@ -839,7 +807,9 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       }
     }
   }
-  if (await releaseIfNoLongerInProgress(issue.number)) await doubleWrite().runner(issue.number, null);
+  await modelWrites()
+    .release(issue.number, config.runnerId)
+    .catch((error) => log.error(`issue #${issue.number}: no se pudo soltar el trabajo`, error));
 }
 
 // One PR's review is fully independent of every other's and of the
@@ -1259,15 +1229,6 @@ async function startSlice(issue: TrackingIssue, index: number, title: string): P
   await setState(issue.number, 'blocked');
 }
 
-// The labels are the model's reflection (#501, §8 step 3).
-function safeReflectOn(): boolean {
-  try {
-    return reflectOn(activeRepo());
-  } catch {
-    return false;
-  }
-}
-
 // What a person did in the tracker since the last pass (domains/model/ingest.ts).
 async function ingestOutside(): Promise<void> {
   const db = getDb();
@@ -1372,36 +1333,14 @@ function commandJob(prNumber: number): TickJob {
   });
 }
 
-// A bug-fix PR's "Closes #N" (see
-// docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md) makes GitHub
-// close the issue as soon as a human merges it, and listTrackingIssues only
-// reads open issues, so the planner never sees it again to mark it done.
-// This finishes those off. One closed by hand with slices still unmerged is
-// done too, once none of them has a PR open: nothing will move it anymore,
-// and left in-progress it was read again every tick — 12 of them cost
-// northwind/shoppingcart 15 s a tick. One with a slice PR still open waits
-// for that PR.
+// The works whose issue was closed outside, in the tracker (their
+// closed_outside block, domains/model/ingest.ts), finished once no PR of
+// theirs is open: done, or discarded when closed as not planned. A
+// bug-fix PR's "Closes #N" closes the issue when a person merges it, and
+// one closed by hand with slices still unmerged is done too, once none of
+// them has a PR open: nothing will move it anymore. One with a slice PR
+// still open waits for that PR.
 export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<void> {
-  if (safeReflectOn()) return finishClosedWorks(openPrs);
-
-  const open = new Set(openPrs.map((pr) => pr.number));
-  for (const issue of await listTrackingIssues('in-progress', 'closed')) {
-    await syncMergedSlices(issue, openPrs);
-    const pending = (await getSlices(issue.number)).filter((slice) => !slice.checked);
-    if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;
-    await setState(issue.number, 'done');
-    log.info(
-      pending.length
-        ? `issue #${issue.number}: cerrado a mano con ${pending.length} slice(s) sin mergear y ningún PR abierto, done`
-        : `issue #${issue.number}: cerrado con todas sus slices mergeadas, done`,
-    );
-  }
-}
-
-// With reflect (#501, §8 step 3), the same from the model: the works whose
-// issue was closed outside (their closed_outside block), finished once no
-// PR of theirs is open: done, or discarded when closed as not planned.
-async function finishClosedWorks(openPrs: PullRequestStatus[]): Promise<void> {
   const db = getDb();
   if (!db) return;
 
@@ -1619,7 +1558,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     const discoveryStart = performance.now();
     if (runs('issues') || runs('idle-commands')) {
       // What a person did in the tracker, before deciding with the model.
-      if (safeReflectOn()) await ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error));
+      await ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error));
       inProgress = await inProgressIssues();
       // Merge in whatever this same run just moved to in-progress — GitHub's
       // issue-list-by-label query can lag a few seconds behind a label applied

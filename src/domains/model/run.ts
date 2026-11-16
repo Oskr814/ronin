@@ -9,7 +9,6 @@ import type { Db } from '@platform/db/db.js';
 import { readStateDb } from '@platform/state/local-state-db.js';
 import { applyRepo, type Diff } from './apply.js';
 import { bootstrap, importRequests, linkbackConnection, type ClaudeAccount } from './bootstrap.js';
-import { reflectOn } from './flag.js';
 import { readSnapshot } from './github-read.js';
 import { mapRepo, type Snapshot } from './mapping.js';
 import { Recorder, type Counts } from './recorder.js';
@@ -156,7 +155,6 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
           userByLogin: boot.userByLogin,
           requestByNumber,
           lastPassAt: prev?.lastPassAt ?? null,
-          follow: !reflectOn(entry),
         },
         mapped,
       );

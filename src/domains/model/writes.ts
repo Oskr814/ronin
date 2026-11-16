@@ -1,61 +1,53 @@
 import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
-import { activeRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
 import { getDb, type Db } from '@platform/db/db.js';
+import type { WorkState } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
 import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
-import { InvalidMoveError } from '@domains/work/states.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
-import { reflectOn } from './flag.js';
-import { BLOCK_LABELED, refKey } from './keys.js';
+import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork } from './reflect.js';
 
-// The double write (#501, docs/INTEGRATIONS.md §8 step 2): with
-// `"model": { "write": true }`, each decision the tick writes to GitHub
-// (a state label, a slice's PR, a merge, an attempt, a block) is also
-// written to the model by the core, at that moment. The labels and the
-// checklist still go out as before and still decide; the hourly import
-// keeps comparing, and its differences say whether the two agree.
+// What the tick and the dashboard write of a work (#501, plan B, B2c): the
+// model, and only the model. Each write goes through the core's state
+// machines, in a transaction that also queues the work's reflection in the
+// outbox (reflect.ts): the state labels and ronin:blocked go out from the
+// model to the tracker, in every installation. What isn't reflected stays
+// in the model only: the attempts, the runner that holds the work and the
+// wait for the quota.
 //
 // What it writes:
-// - The work's state, from the state label: in-progress is in review when
-//   every task still to merge has its change open and out of draft.
-//   Blocked isn't a state: the block is.
-// - Its tasks, from the checklist the plan or the seed wrote.
+// - The work's state: in progress is in review when every task still to
+//   merge has its change open and out of draft (settleProgress). Blocked
+//   isn't a state: the block is.
+// - Its tasks, from the checklist the plan or the seed wrote (B3 moves them
+//   to the model).
 // - A slice's open PR: its change (created if the model doesn't have it,
-//   with its draft and head, which the code integration says, §6) and the
-//   task in review; merged, both merged.
-// - The attempts (the issue's and each PR's), the runner that holds it, and
-//   the block of ronin:blocked (reason `labeled`, as the import writes it)
-//   and its unblocking.
-// - The block of a work whose agent had no quota (`quota_exhausted`,
-//   quota-blocks.ts): only in the model, since the tick waits without
-//   blocking on GitHub.
+//   with its draft and head) and the task in review; merged, both merged.
+// - The attempts (the work's and each change's), and the runner that holds
+//   the work.
+// - The block a person acts on (`labeled`, today's ronin:blocked) and its
+//   unblocking, and the block of a work whose agent had no quota
+//   (`quota_exhausted`, quota-blocks.ts).
 //
-// With `"model": { "reflect": true }` (§8 step 3), each write also queues
-// the work's reflection in the outbox, in its transaction (reflect.ts):
-// the state labels and ronin:blocked go out from the model, and the tick
-// stops writing them. A write says whether it was written, so the tick
-// writes the labels itself when it wasn't.
-//
-// It never fails the tick: an error is logged and the import catches up.
-// A move the state machine doesn't allow is written as a model.mismatch
-// event instead of a move. A work the model doesn't have yet (an issue the
-// tick just took) brings an import of its repo first, once per process.
+// A write that fails, fails its caller: the model is what decides, so the
+// step is retried rather than left half written. A move the state machine
+// doesn't allow throws InvalidMoveError. A work the model doesn't have yet
+// (the issue of a spec the tick just made) brings an import of its repo
+// first, once per work and process.
 
-export interface DoubleWriteDeps {
+export interface ModelWritesDeps {
   db: Db;
   repo: string;
   // What writes it: the tick, the dashboard.
   source: string;
   // Runs the import of the repo, for a work the model doesn't have yet.
   importRepo?: (repo: string) => Promise<void>;
-  // The state labels are the model's reflection (§8 step 3).
-  reflect?: boolean;
 }
 
 export interface SlicePr {
@@ -77,39 +69,39 @@ interface WorkRef {
   id: string;
   projectId: string | null;
   connectionId: string;
+  // Its issue's id in the tracker (owner/repo#N, ENG-12).
+  externalId: string;
 }
+
+// A runner keeps a work while it's being worked: in progress or in review,
+// without a block that stops it.
+const WORKING: WorkState[] = ['in_progress', 'in_review'];
 
 const imported = new Set<string>();
 
-export class DoubleWrite {
-  constructor(private readonly deps: DoubleWriteDeps) {}
-
-  // Whether the labels go out from the model: then the tick doesn't write them.
-  get reflects(): boolean {
-    return this.deps.reflect === true;
-  }
+export class ModelWrites {
+  constructor(private readonly deps: ModelWritesDeps) {}
 
   private get ctx(): EventContext {
     return { source: this.deps.source };
   }
 
-  // The state label the tick just put on the issue (with reflect, the one
-  // it would put).
-  async state(issue: number, label: SpecStatus): Promise<boolean> {
-    return this.on(issue, `estado ${label}`, async (trx, work) => {
-      if (label === 'blocked') return;
-      if (label === 'ready') return this.move(trx, work, 'ready', label);
-      if (label === 'done') return this.move(trx, work, 'done', label);
+  // The state the tick moves the issue to.
+  async state(issue: number, label: SpecStatus): Promise<void> {
+    if (label === 'blocked') return this.blocked(issue);
+
+    await this.on(issue, `estado ${label}`, async (trx, work) => {
+      if (label === 'ready') return void (await moveWork(trx, this.ctx, work.id, 'ready', { payload: { label } }));
+      if (label === 'done') return void (await moveWork(trx, this.ctx, work.id, 'done', { payload: { label } }));
 
       const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
-      if (state === 'in_progress' || state === 'in_review') await settleProgress(trx, this.ctx, work.id);
-      else await this.move(trx, work, 'in_progress', label).then(() => settleProgress(trx, this.ctx, work.id));
+      if (!WORKING.includes(state)) await moveWork(trx, this.ctx, work.id, 'in_progress', { payload: { label } });
+      await settleProgress(trx, this.ctx, work.id);
     });
   }
 
-  // The checklist the plan or the seed wrote, read only when the repo has
-  // the double write on: one task per slice, by position. A task already
-  // there keeps its state; its title follows.
+  // The checklist the plan or the seed wrote: one task per slice, by
+  // position. A task already there keeps its state; its title follows.
   async tasks(issue: number, read: () => Promise<ChecklistSlice[]>): Promise<void> {
     await this.on(issue, 'tareas', async (trx, work) => {
       const slices = await read();
@@ -153,7 +145,7 @@ export class DoubleWrite {
       if (task.change_id !== changeId) {
         await trx.updateTable('tasks').set({ change_id: changeId, updated_at: new Date().toISOString() }).where('id', '=', task.id).execute();
       }
-      await this.guard(trx, work, () => moveTask(trx, this.ctx, task.id, 'in_review', { payload: { pr: pr.number } }), 'in_review');
+      await moveTask(trx, this.ctx, task.id, 'in_review', { payload: { pr: pr.number } });
       await settleProgress(trx, this.ctx, work.id);
     });
   }
@@ -162,64 +154,106 @@ export class DoubleWrite {
   async sliceMerged(issue: number, index: number, prNumber: number): Promise<void> {
     await this.on(issue, `slice ${index + 1} mergeada`, async (trx, work) => {
       const changeId = await this.changeId(trx, prNumber);
-      if (changeId) await this.guard(trx, work, () => moveChange(trx, this.ctx, changeId, 'merged'), 'merged');
+      if (changeId) await moveChange(trx, this.ctx, changeId, 'merged');
 
       const task = await this.task(trx, work, index);
-      if (task) await this.guard(trx, work, () => moveTask(trx, this.ctx, task.id, 'merged', { payload: { pr: prNumber } }), 'merged');
+      if (task) await moveTask(trx, this.ctx, task.id, 'merged', { payload: { pr: prNumber } });
       await settleProgress(trx, this.ctx, work.id);
     });
   }
 
-  async attempts(issue: number, count: number): Promise<void> {
+  // One more error in a row on the work (or none: reset); returns how many.
+  async countAttempt(issue: number): Promise<number> {
+    return this.on(issue, 'intentos', async (trx, work) => {
+      const { attempts } = await trx
+        .updateTable('works')
+        .set((eb) => ({ attempts: eb('attempts', '+', 1), updated_at: new Date().toISOString() }))
+        .where('id', '=', work.id)
+        .returning('attempts')
+        .executeTakeFirstOrThrow();
+      await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.attempts', payload: { attempts } });
+      return attempts;
+    });
+  }
+
+  async resetAttempts(issue: number): Promise<void> {
     await this.on(issue, 'intentos', async (trx, work) => {
       const updated = await trx
         .updateTable('works')
-        .set({ attempts: count, updated_at: new Date().toISOString() })
+        .set({ attempts: 0, updated_at: new Date().toISOString() })
         .where('id', '=', work.id)
-        .where('attempts', '!=', count)
+        .where('attempts', '!=', 0)
         .executeTakeFirst();
       if (updated.numUpdatedRows > 0n)
-        await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.attempts', payload: { attempts: count } });
+        await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.attempts', payload: { attempts: 0 } });
     });
   }
 
-  // The attempts of a slice's PR (its ronin:attempts-N): fix-review,
-  // fix-e2e and the wait for its base count there.
-  async changeAttempts(issue: number, prNumber: number, count: number): Promise<void> {
-    await this.on(issue, `intentos del PR #${prNumber}`, async (trx) => {
+  // One attempt more (or back, when the quota cut it before it ran) on a
+  // slice's PR: fix-review, fix-e2e and the wait for its base count there.
+  // Returns how many; 0 for a PR the model doesn't have.
+  async countChangeAttempt(issue: number, prNumber: number, delta: 1 | -1): Promise<number> {
+    return this.on(issue, `intentos del PR #${prNumber}`, async (trx) => {
       const changeId = await this.changeId(trx, prNumber);
-      if (!changeId) return;
+      if (!changeId) return 0;
 
-      const updated = await trx
+      const row = await trx
         .updateTable('changes')
-        .set({ attempts: count, updated_at: new Date().toISOString() })
+        .set((eb) => ({ attempts: eb.fn('greatest', [eb('attempts', '+', delta), eb.lit(0)]), updated_at: new Date().toISOString() }))
         .where('id', '=', changeId)
-        .where('attempts', '!=', count)
-        .executeTakeFirst();
-      if (updated.numUpdatedRows > 0n)
-        await recordEvent(trx, this.ctx, { entity: { type: 'change', id: changeId }, kind: 'change.attempts', payload: { attempts: count } });
+        .returning('attempts')
+        .executeTakeFirstOrThrow();
+      await recordEvent(trx, this.ctx, { entity: { type: 'change', id: changeId }, kind: 'change.attempts', payload: { attempts: row.attempts } });
+      return row.attempts;
     });
   }
 
-  // The runner that holds the issue (ronin:runner-<id>), or none.
-  async runner(issue: number, runnerId: string | null): Promise<void> {
+  // Takes the work for this runner: whether it's its own now. Another
+  // runner's stays its own.
+  async claim(issue: number, runnerId: string): Promise<boolean> {
+    return this.on(issue, 'runner', async (trx, work) => {
+      const row = await trx.selectFrom('works').select('runner_id').where('id', '=', work.id).forUpdate().executeTakeFirstOrThrow();
+      if (row.runner_id === runnerId) return true;
+      if (row.runner_id !== null) return false;
+
+      await trx.updateTable('works').set({ runner_id: runnerId, updated_at: new Date().toISOString() }).where('id', '=', work.id).execute();
+      await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.runner', payload: { runner: runnerId } });
+      return true;
+    });
+  }
+
+  // Lets it go once it's no longer being worked (blocked, done, discarded),
+  // so another runner can take it when it comes back.
+  async release(issue: number, runnerId: string): Promise<void> {
     await this.on(issue, 'runner', async (trx, work) => {
       const updated = await trx
         .updateTable('works')
-        .set({ runner_id: runnerId, updated_at: new Date().toISOString() })
+        .set({ runner_id: null, updated_at: new Date().toISOString() })
         .where('id', '=', work.id)
-        .where((eb) => (runnerId === null ? eb('runner_id', 'is not', null) : eb.or([eb('runner_id', 'is', null), eb('runner_id', '!=', runnerId)])))
+        .where('runner_id', '=', runnerId)
+        .where(({ or, eb, exists, selectFrom }) =>
+          or([
+            eb('state', 'not in', WORKING),
+            exists(
+              selectFrom('blocks')
+                .select('blocks.id')
+                .whereRef('blocks.entity_id', '=', 'works.id')
+                .where('blocks.entity_type', '=', 'work')
+                .where('blocks.resolved_at', 'is', null)
+                .where('blocks.reason', 'not in', NON_STOPPING_BLOCK_REASONS),
+            ),
+          ]),
+        )
         .executeTakeFirst();
       if (updated.numUpdatedRows > 0n)
-        await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.runner', payload: { runner: runnerId } });
+        await recordEvent(trx, this.ctx, { entity: { type: 'work', id: work.id }, kind: 'work.runner', payload: { runner: null } });
     });
   }
 
-  // ronin:blocked, with the record notifyBlocker kept (repo_state): the
-  // block the import would write for it, with no reason when there's no
-  // record (as the import writes it then).
-  async blocked(issue: number): Promise<boolean> {
-    return this.on(issue, 'bloqueo', async (trx, work) => {
+  // Blocked for a person: the block ronin:blocked shows, with the record
+  // notifyBlocker kept (repo_state).
+  async blocked(issue: number): Promise<void> {
+    await this.on(issue, 'bloqueo', async (trx, work) => {
       const record = (await getBlocks())[issue];
 
       await openBlock(trx, this.ctx, {
@@ -231,11 +265,16 @@ export class DoubleWrite {
     });
   }
 
-  // A person put it back in the pipeline: by is their login.
-  async unblock(issue: number, by: string | null): Promise<boolean> {
-    return this.on(issue, 'destrabe', async (trx, work) => {
+  // A person put it back in the pipeline: by is their login. It's back in
+  // progress.
+  async unblock(issue: number, by: string | null): Promise<void> {
+    await this.on(issue, 'destrabe', async (trx, work) => {
       const user = by ? await this.userOf(trx, by) : null;
       await resolveBlock(trx, { ...this.ctx, onBehalfOf: user }, { type: 'work', id: work.id }, BLOCK_LABELED, { by: user });
+
+      const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
+      if (!WORKING.includes(state)) await moveWork(trx, this.ctx, work.id, 'in_progress', { payload: { by } });
+      await settleProgress(trx, this.ctx, work.id);
     });
   }
 
@@ -257,32 +296,24 @@ export class DoubleWrite {
     });
   }
 
-  // Whether it was written: false for a work the model doesn't have, or an error.
-  private async on(issue: number, what: string, write: (trx: Querier, work: WorkRef) => Promise<void>): Promise<boolean> {
-    try {
-      const work = await this.work(issue);
-      if (!work) {
-        log.info(`modelo: ${this.deps.repo}#${issue} no está en el modelo; no anoto ${what}`);
-        return false;
-      }
+  private async on<T>(issue: number, what: string, write: (trx: Querier, work: WorkRef) => Promise<T>): Promise<T> {
+    const work = await this.work(issue);
+    if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se pudo anotar ${what}`);
 
-      await this.deps.db.transaction().execute(async (trx) => {
-        await write(trx, work);
-        if (this.deps.reflect) await reflectWork(trx, { id: work.id, connectionId: work.connectionId, externalId: refKey(this.deps.repo, issue) });
-      });
-
-      return true;
-    } catch (error) {
-      log.error(`modelo: no se pudo anotar ${what} de ${this.deps.repo}#${issue}; lo corrige la importación`, error);
-      return false;
-    }
+    return this.deps.db.transaction().execute(async (trx) => {
+      const result = await write(trx, work);
+      await reflectWork(trx, { id: work.id, connectionId: work.connectionId, externalId: work.externalId });
+      return result;
+    });
   }
 
   private async work(issue: number): Promise<WorkRef | null> {
     const found = await this.lookup(issue);
-    if (found || !this.deps.importRepo || imported.has(this.deps.repo)) return found;
+    const key = refKey(this.deps.repo, issue);
+    if (found || !this.deps.importRepo || imported.has(key)) return found;
 
-    imported.add(this.deps.repo);
+    imported.add(key);
+    log.info(`modelo: ${key} todavía no está en el modelo; importo ${this.deps.repo}`);
     await this.deps.importRepo(this.deps.repo);
 
     return this.lookup(issue);
@@ -292,13 +323,13 @@ export class DoubleWrite {
     const row = await this.deps.db
       .selectFrom('external_refs')
       .innerJoin('works', 'works.id', 'external_refs.entity_id')
-      .select(['works.id', 'works.project_id', 'external_refs.connection_id'])
+      .select(['works.id', 'works.project_id', 'external_refs.connection_id', 'external_refs.external_id'])
       .where('external_refs.entity_type', '=', 'work')
       .where('external_refs.kind', '=', 'work')
       .where('external_refs.external_id', '=', refKey(this.deps.repo, issue))
       .executeTakeFirst();
 
-    return row ? { id: row.id, projectId: row.project_id, connectionId: row.connection_id } : null;
+    return row ? { id: row.id, projectId: row.project_id, connectionId: row.connection_id, externalId: row.external_id } : null;
   }
 
   private async changeId(trx: Querier, pr: number): Promise<string | null> {
@@ -368,47 +399,18 @@ export class DoubleWrite {
 
     return row?.user_id ?? null;
   }
-
-  private async move(trx: Querier, work: WorkRef, to: 'ready' | 'in_progress' | 'done', label: string): Promise<void> {
-    await this.guard(trx, work, () => moveWork(trx, this.ctx, work.id, to, { payload: { label } }), to);
-  }
-
-  // A move the state machine refuses is written as model.mismatch: the
-  // tick did something the core wouldn't, and that's what the double
-  // write is there to find.
-  private async guard(trx: Querier, work: WorkRef, move: () => Promise<unknown>, to: string): Promise<void> {
-    try {
-      await move();
-    } catch (error) {
-      if (!(error instanceof InvalidMoveError)) throw error;
-
-      log.info(`modelo: ${this.deps.repo} trabajo ${work.id}: ${error.message}`);
-      await recordEvent(trx, this.ctx, {
-        entity: { type: 'work', id: work.id },
-        kind: 'model.mismatch',
-        payload: { thing: error.thing, from: error.from, to },
-      });
-    }
-  }
 }
 
-// Writes nothing, says nothing was written, and doesn't reflect.
-const NONE = new Proxy({} as DoubleWrite, { get: (_, name) => (name === 'reflects' ? false : name === 'then' ? undefined : async () => false) });
-
-// The double write of the active repo, or one that does nothing when its
-// flag is off or there's no database.
-export function doubleWrite(source = 'tick'): DoubleWrite {
-  const entry = repoOrNull();
-  if (!entry) return NONE;
-
+// The writes of the active repo. Without a database ronin doesn't take
+// work (B2a), so there's nothing to write without one.
+export function modelWrites(source = 'tick'): ModelWrites {
   const db = getDb();
-  if (!db) return NONE;
+  if (!db) throw new Error('sin base de datos: ronin no trabaja issues sin su modelo');
 
-  return new DoubleWrite({
+  return new ModelWrites({
     db,
-    repo: entry.productRepo,
+    repo: activeRepo().productRepo,
     source,
-    reflect: reflectOn(entry),
     // Loaded only then: the import reads GitHub and the whole configuration.
     importRepo: async (repo) => {
       const { runModelImport } = await import('./run.js');
@@ -417,16 +419,7 @@ export function doubleWrite(source = 'tick'): DoubleWrite {
   });
 }
 
-// Outside withActiveRepo there's no repo to write for.
-function repoOrNull(): RepoEntry | null {
-  try {
-    return activeRepo();
-  } catch {
-    return null;
-  }
-}
-
-// For tests: as if no repo had been imported by this process.
+// For tests: as if no work had been imported by this process.
 export function forgetImports(): void {
   imported.clear();
 }

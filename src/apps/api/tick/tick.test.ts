@@ -22,6 +22,8 @@ vi.mock('@platform/config/config.js', () => ({
     retargetRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
     githubLogin: 'ronin',
+    runnerId: 'runner-1',
+    issueErrorRetryLimit: 3,
     // Needed by runJobs — with an undefined limit the pool starts nothing
     // and silently no-ops.
     tickConcurrency: 3,
@@ -94,9 +96,6 @@ vi.mock('@domains/slices/checklist.js', () => ({
 
 const addReaction = vi.fn();
 const retargetDependents = vi.fn();
-const incrementAttemptCount = vi.fn();
-const setIssueState = vi.fn();
-const closeIssueCompleted = vi.fn(async (..._args: unknown[]) => {});
 const getIssueBody = vi.fn(async (..._args: unknown[]) => '');
 const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
 const getPullRequestStatus = vi.fn();
@@ -106,10 +105,8 @@ const listExternalOpenReviewThreads = vi.fn();
 const setReviewStatus = vi.fn();
 const setPullRequestBody = vi.fn();
 const listIssueComments = vi.fn();
-const resetAttemptCount = vi.fn();
 const isTransientGhError = vi.fn();
 const getFailedChecks = vi.fn();
-const decrementAttemptCount = vi.fn();
 const listTrackingIssues = vi.fn();
 const listAssignedSpecPrs = vi.fn(async (): Promise<unknown[]> => []);
 const listAllOpenRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
@@ -120,14 +117,10 @@ vi.mock('@platform/github/github.js', () => ({
   setPrState: (...args: unknown[]) => setPrState(...args),
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
   attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
-  resetAttemptCount: (...args: unknown[]) => resetAttemptCount(...args),
   isTransientGhError: (...args: unknown[]) => isTransientGhError(...args),
   getIssueLabels: async () => ['ronin', 'ronin:in-progress'],
   addReaction: (...args: unknown[]) => addReaction(...args),
   retargetDependents: (...args: unknown[]) => retargetDependents(...args),
-  incrementAttemptCount: (...args: unknown[]) => incrementAttemptCount(...args),
-  setIssueState: (...args: unknown[]) => setIssueState(...args),
-  closeIssueCompleted: (...args: unknown[]) => closeIssueCompleted(...args),
   getIssueBody: (...args: unknown[]) => getIssueBody(...args),
   setIssueBody: (...args: unknown[]) => setIssueBody(...args),
   getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
@@ -139,7 +132,6 @@ vi.mock('@platform/github/github.js', () => ({
   listIssueComments: (...args: unknown[]) => listIssueComments(...args),
   changesRequestedOnHead: (...args: unknown[]) => changesRequestedOnHead(...args),
   getFailedChecks: (...args: unknown[]) => getFailedChecks(...args),
-  decrementAttemptCount: (...args: unknown[]) => decrementAttemptCount(...args),
 }));
 
 // Done-ness lives in the local state now (processed-comments.ts, tested on
@@ -231,25 +223,27 @@ vi.mock('@domains/commands/spike.js', () => ({
 
 // The planner deciding (#501, decide: true): what it decides comes from the test.
 const planWork = vi.fn();
-// The double write (#501): what the quota leaves in the model, and the
-// model's writes when the labels are its reflection (model.reflect, model.written).
+// The model's writes (#501, plan B, B2c): each one, as `name args…`, and
+// what the counters answer; the waits for the quota apart.
 const quotaWaits = vi.hoisted(() => [] as unknown[][]);
-const model = vi.hoisted(() => ({ reflect: false, written: true, writes: [] as string[] }));
-vi.mock('@domains/model/double-write.js', () => ({
-  doubleWrite: () =>
+const model = vi.hoisted(() => ({ writes: [] as string[], attempts: 1, claimed: true, fail: null as Error | null }));
+vi.mock('@domains/model/writes.js', () => ({
+  modelWrites: () =>
     new Proxy(
       {},
       {
         get: (_, name) =>
           name === 'then'
             ? undefined
-            : name === 'reflects'
-              ? model.reflect
-              : async (...args: unknown[]) => {
-                  if (name === 'quotaWait') quotaWaits.push(args);
-                  model.writes.push([String(name), ...args].join(' '));
-                  return model.written;
-                },
+            : async (...args: unknown[]) => {
+                if (model.fail) throw model.fail;
+                if (name === 'quotaWait') quotaWaits.push(args);
+                model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
+                if (name === 'claim') return model.claimed;
+                if (name === 'countAttempt') return model.attempts;
+                if (name === 'countChangeAttempt') return Math.max(0, args[2] as number);
+                return undefined;
+              },
       },
     ),
 }));
@@ -373,6 +367,7 @@ beforeEach(() => {
   gate.github = null;
   gate.posted = [];
   quotaWaits.length = 0;
+  Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
   Object.assign(model, { reflect: false, written: true, writes: [] });
   recordSlicePr.mockResolvedValue(undefined);
   setPullRequestBody.mockResolvedValue(undefined);
@@ -381,7 +376,6 @@ beforeEach(() => {
   isFixCommentsCommand.mockReturnValue(false);
   listExternalOpenReviewThreads.mockResolvedValue([]);
   worktreeDirFor.mockReturnValue('/tmp/worktree');
-  incrementAttemptCount.mockResolvedValue(1);
   getFailedChecks.mockResolvedValue([{ name: 'CI', log: '##[error]boom' }]);
   recordFailureSignature.mockResolvedValue(1);
   changesRequestedOnHead.mockResolvedValue(true);
@@ -415,52 +409,43 @@ describe('cycleFirst', () => {
   });
 });
 
-describe('finishClosedIssues — closed issues still labeled in-progress', () => {
+describe('finishClosedIssues — the works whose issue was closed outside', () => {
   const slice = (index: number, checked: boolean, prNumber: number | null) => ({ index, title: `Slice ${index + 1}`, checked, prNumber });
 
   beforeEach(() => {
-    listTrackingIssues.mockResolvedValue([issue()]);
+    Object.assign(ingest, { db: {}, closedOutside: [228, 240], finished: [] });
   });
 
-  it('marks done one whose slices all merged', async () => {
-    getSlices.mockResolvedValue([slice(0, true, 229)]);
-    await finishClosedIssues([]);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
+  afterEach(() => {
+    ingest.db = null;
   });
 
-  it('marks done one closed by hand with a slice never merged and no PR open', async () => {
+  it('finishes them once no PR of theirs is open, from the model and without reading the labels', async () => {
+    getSlices.mockImplementation(async (n: number) => (n === 228 ? [slice(0, true, 229)] : [slice(0, false, 241)]));
+
+    await finishClosedIssues([pr({ number: 241 })]);
+
+    expect(ingest.finished).toEqual([228]);
+    expect(listTrackingIssues).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
+  });
+
+  it('finishes one closed by hand with a slice never merged and no PR open', async () => {
+    ingest.closedOutside = [228];
     getSlices.mockResolvedValue([slice(0, true, 229), slice(1, false, 230), slice(2, false, null)]);
     getPullRequestStatus.mockResolvedValue(pr({ number: 230, state: 'CLOSED' }));
+
     await finishClosedIssues([]);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
+
+    expect(ingest.finished).toEqual([228]);
   });
 
-  it('waits while a pending slice still has its PR open', async () => {
-    getSlices.mockResolvedValue([slice(0, false, 229)]);
-    await finishClosedIssues([pr({ number: 229 })]);
-    expect(setIssueState).not.toHaveBeenCalled();
-    expect(getPullRequestStatus).not.toHaveBeenCalled();
-  });
+  it('does nothing without a database', async () => {
+    ingest.db = null;
 
-  describe('with reflect, from the model', () => {
-    beforeEach(() => {
-      activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', model: { write: true, decide: true, reflect: true } });
-      Object.assign(ingest, { db: {}, closedOutside: [228, 240], finished: [] });
-    });
+    await finishClosedIssues([]);
 
-    afterEach(() => {
-      ingest.db = null;
-    });
-
-    it('finishes the works closed outside once no PR of theirs is open, without reading the labels', async () => {
-      getSlices.mockImplementation(async (n: number) => (n === 228 ? [slice(0, true, 229)] : [slice(0, false, 241)]));
-
-      await finishClosedIssues([pr({ number: 241 })]);
-
-      expect(ingest.finished).toEqual([228]);
-      expect(listTrackingIssues).not.toHaveBeenCalledWith('in-progress', 'closed');
-      expect(setIssueState).not.toHaveBeenCalled();
-    });
+    expect(ingest.finished).toEqual([]);
   });
 });
 
@@ -511,7 +496,7 @@ describe('discoverAssignedIssues', () => {
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin');
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin:issue-fix');
     expect(seedSingleSlice).toHaveBeenCalledWith(500, 'Fix — Login redirects to 404');
-    expect(setIssueState).toHaveBeenCalledWith(500, 'in-progress');
+    expect(model.writes).toEqual(['tasks 500', 'state 500 in-progress']);
     // Returned so tickOneRepo can start this issue's first slice the same
     // tick, instead of waiting for a listTrackingIssues re-read that can lag
     // behind the label just applied above — see the function's doc comment.
@@ -527,7 +512,7 @@ describe('discoverAssignedIssues', () => {
 
     expect(addIssueLabel).not.toHaveBeenCalled();
     expect(seedSingleSlice).not.toHaveBeenCalled();
-    expect(setIssueState).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
   });
 
   // Regression: this function runs directly in tick(), outside runIssueStep's
@@ -536,12 +521,11 @@ describe('discoverAssignedIssues', () => {
   it('escalates instead of throwing when processing an assigned issue fails', async () => {
     listAssignedIssues.mockResolvedValue([{ number: 501, title: 'Crashes on load' }]);
     addIssueLabel.mockRejectedValueOnce(new Error('gh: HTTP 500'));
-    setIssueState.mockResolvedValue(undefined);
 
     await expect(discoverAssignedIssues()).resolves.toEqual([]);
 
     expect(notifyBlocker).toHaveBeenCalled();
-    expect(setIssueState).toHaveBeenCalledWith(501, 'blocked');
+    expect(model.writes).toEqual(['state 501 blocked']);
   });
 });
 
@@ -1018,40 +1002,46 @@ describe('specRevisionJobs (#241)', () => {
 });
 
 describe('runIssueStep', () => {
+  // Its attempts, from the work (trackingIssueOf).
   const issue = { number: 350, title: 't', url: 'u', labels: ['ronin', 'ronin:attempts-3'] };
 
   beforeEach(() => {
-    resetAttemptCount.mockReset().mockResolvedValue(undefined);
     isTransientGhError.mockReset().mockReturnValue(false);
-    incrementAttemptCount.mockReset().mockResolvedValue(1);
-    setIssueState.mockReset().mockResolvedValue(undefined);
   });
 
-  it('resets the error counter when the step goes through', async () => {
+  it('resets the error counter in the model when the step goes through, and lets the work go if it is no longer worked', async () => {
     await runIssueStep(issue, async () => {});
-    expect(resetAttemptCount).toHaveBeenCalledWith(350, 3);
+
+    expect(model.writes).toEqual(['resetAttempts 350', 'release 350 runner-1']);
   });
 
   it('leaves an issue without a counter alone', async () => {
     await runIssueStep({ ...issue, labels: ['ronin'] }, async () => {});
-    expect(resetAttemptCount).not.toHaveBeenCalled();
+
+    expect(model.writes).toEqual(['release 350 runner-1']);
   });
 
   it('does not count a transient GitHub error, nor block on it', async () => {
     isTransientGhError.mockReturnValue(true);
+
     await runIssueStep(issue, async () => {
       throw new Error('Command failed: gh issue view 350\nHTTP 500: 500 Internal Server Error');
     });
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-    expect(setIssueState).not.toHaveBeenCalled();
-    expect(resetAttemptCount).not.toHaveBeenCalled();
+
+    expect(model.writes).toEqual(['release 350 runner-1']);
   });
 
-  it('still counts any other error', async () => {
-    await runIssueStep(issue, async () => {
+  it('counts any other error in the model, and blocks once over the limit', async () => {
+    const fail = async () => {
       throw new Error('claude exited with code 1');
-    });
-    expect(incrementAttemptCount).toHaveBeenCalledWith(350);
+    };
+
+    await runIssueStep(issue, fail);
+    model.attempts = 99;
+    await runIssueStep(issue, fail);
+
+    expect(model.writes.filter((w) => !w.startsWith('release'))).toEqual(['countAttempt 350', 'countAttempt 350', 'state 350 blocked']);
+    expect(notifyBlocker).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1083,7 +1073,7 @@ describe('without Claude quota', () => {
       throw error;
     });
 
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
+    expect(model.writes.filter((w) => w.startsWith('countAttempt'))).toEqual([]);
     expect(notifyBlocker).not.toHaveBeenCalled();
     expect(quotaWaits).toEqual([[228, error]]);
   });
@@ -1303,8 +1293,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     await planIssue(issue({ labels: ['ronin:issue-fix'] }), []);
 
     expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ronin necesita información para seguir con este issue' }));
-    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
-    expect(notifyBlocker.mock.invocationCallOrder[0]).toBeLessThan(setIssueState.mock.invocationCallOrder[0]);
+    expect(model.writes).toContain('state 228 blocked');
   });
 
   it("blocks in the tick's words, after counting the attempt that went over", async () => {
@@ -1312,12 +1301,10 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
 
     await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
-    expect(incrementAttemptCount).toHaveBeenCalledWith(230);
     expect(notifyBlocker).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'Feedback de review sin converger tras el límite de intentos', excerpt: 'PR #230' }),
     );
-    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
-    expect(incrementAttemptCount.mock.invocationCallOrder[0]).toBeLessThan(notifyBlocker.mock.invocationCallOrder[0]);
+    expect(model.writes.filter((w) => !w.startsWith('slicePr'))).toEqual(['countChangeAttempt 228 230 1', 'state 228 blocked']);
   });
 
   it('runs fix-e2e counting the attempt and the failure, and takes both back when the quota cut it', async () => {
@@ -1329,7 +1316,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     await expect(run).rejects.toBeInstanceOf(AgentQuotaError);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', prNumber: 230 }));
     expect(recordFailureSignature).toHaveBeenCalledWith(230, 'abc');
-    expect(decrementAttemptCount).toHaveBeenCalledWith(230);
+    expect(model.writes.filter((w) => w.startsWith('countChangeAttempt'))).toEqual(['countChangeAttempt 228 230 1', 'countChangeAttempt 228 230 -1']);
     expect(forgetFailureSignature).toHaveBeenCalledWith(230, 'abc');
     expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
   });
@@ -1344,13 +1331,12 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(quotaWaits).toEqual([[228, gate.wait, 230]]);
   });
 
-  it('finishes the work: done first, then closes the issue', async () => {
+  it('finishes the work in the model, whose reflection closes the issue', async () => {
     planWork.mockResolvedValue(planned([{ kind: 'finish' }]));
 
     await planIssue(issue(), []);
 
-    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
-    expect(closeIssueCompleted).toHaveBeenCalledWith(228);
+    expect(model.writes).toEqual(['state 228 done']);
   });
 
   it('does nothing with an issue the model does not have yet', async () => {
@@ -1359,6 +1345,6 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     await planIssue(issue(), []);
 
     expect(runAgentTask).not.toHaveBeenCalled();
-    expect(setIssueState).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
   });
 });

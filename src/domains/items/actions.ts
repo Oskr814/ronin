@@ -1,7 +1,7 @@
 import { appsTouched } from '../product-app/manifest.js';
 import { config, LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
-import { addIssueLabel, setIssueState } from '@platform/github/github.js';
-import { doubleWrite } from '@domains/model/double-write.js';
+import { addIssueLabel } from '@platform/github/github.js';
+import { modelWrites } from '@domains/model/writes.js';
 import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -347,17 +347,16 @@ export class ActionError extends DomainError {
   }
 }
 
-// Back in the pipeline, as when someone moves the label by hand; with the
-// double write on (#501, §8 step 2), the model's block resolves too, with
-// who did it. With reflect (§8 step 3) the labels go out from the model;
-// if it couldn't be written, they're moved here as before.
+// Back in the pipeline, in the model (#501, plan B, B2c): the block
+// resolves with who did it, the work is in progress again, and the labels
+// follow by the outbox.
 async function unblockIssue(issue: number, login: string): Promise<void> {
-  const model = doubleWrite('dashboard');
-  if (!model.reflects) await setIssueState(issue, 'in-progress');
-
-  const unblocked = await model.unblock(issue, login);
-  const moved = await model.state(issue, 'in-progress');
-  if (model.reflects && !(unblocked && moved)) await setIssueState(issue, 'in-progress');
+  try {
+    await modelWrites('dashboard').unblock(issue, login);
+  } catch (error) {
+    log.error(`tablero: no se pudo destrabar #${issue} en el modelo`, error);
+    throw new ActionError(`No se pudo destrabar #${issue}: el modelo no lo anotó. Vuelve a intentarlo.`);
+  }
 }
 
 export async function runAction(
@@ -443,7 +442,12 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
     // Loaded only then: the import reads GitHub and the whole configuration.
     const { runModelImport } = await import('@domains/model/run.js');
     await runModelImport(db, { repo: entry.productRepo });
-    if (!(await doubleWrite('dashboard').state(issue, 'ready'))) throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Probá de nuevo.`);
+    await modelWrites('dashboard')
+      .state(issue, 'ready')
+      .catch((error) => {
+        log.error(`tablero: no se pudo delegar #${issue} en el modelo`, error);
+        throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Vuelve a intentarlo.`);
+      });
   });
   log.info(`tablero: ${login} le delegó ${entry.productRepo}#${issue} a ronin`);
 }
