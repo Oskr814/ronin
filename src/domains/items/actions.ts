@@ -6,7 +6,7 @@ import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
-import type { ItemDetail, ItemRef } from './detail.js';
+import { refIssue, refNumbers, type ItemDetail, type ItemRef } from './detail.js';
 import type { RepoGithub } from './github.js';
 import { assignIssue, closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
@@ -120,7 +120,7 @@ export function listActions(
   const pr = prNumber !== undefined ? gh?.prs.find((p) => p.number === prNumber) : undefined;
   const prDoc = detail?.pr;
   if (pr && prNumber !== undefined) {
-    const on = ref.kind === 'issue' ? ` en #${prNumber}` : '';
+    const on = ref.kind !== 'pr' ? ` en #${prNumber}` : '';
     const conflicting = prDoc?.mergeable === 'CONFLICTING';
     actions.push({
       id: 'resolve-conflicts',
@@ -196,6 +196,9 @@ export function listActions(
           },
     );
   }
+  // A work of another tracker (#501, B5b): only its PR's, for now. What's
+  // done to the work itself goes by the issues contract (B5c).
+  if (ref.kind === 'work') return finished(actions);
   const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
   const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
   if (open && !issue && !open.labels.includes(LABEL_MANAGED)) {
@@ -315,6 +318,10 @@ export function listActions(
       },
     });
   }
+  return finished(actions);
+}
+
+function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {
   return actions
     .filter((a) => !(personal() && NOT_PERSONAL.has(a.id)))
     .map((a) => ({
@@ -479,7 +486,7 @@ async function askRonin(
     await withActiveRepo(entry, () => clearInternalReviewFailure(action.target));
     await noteCommand(db, command.id, 'La review interna vuelve a correr en cuanto retome el issue. Si encuentra algo, lo arregla antes del merge.');
     const done = (await finishCommand(db, command.id))!;
-    const issue = ref?.kind === 'issue' ? ref.number : ref?.issue;
+    const issue = ref ? refIssue(ref) : undefined;
     await woken(['issues'], [...(issue !== undefined ? [issueResource(issue)] : []), prResource(action.target)]);
     log.info(`tablero: ${login} pidió la review interna de ${entry.productRepo}#${action.target} (comando ${command.id})`);
     return { command: done, existing: false };
@@ -489,7 +496,7 @@ async function askRonin(
   if (action.id === 'retry-writes' || action.id === 'discard-writes') {
     const retry = action.id === 'retry-writes';
     const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, requestedBy: login });
-    const numbers = [action.target, ...(ref?.pr !== undefined ? [ref.pr] : []), ...(ref?.issue !== undefined ? [ref.issue] : [])];
+    const numbers = [...new Set([action.target, ...(ref ? refNumbers(ref) : [])])];
     const handled = await unblockStuckWrites(db, entry.productRepo, numbers, retry ? 'retry' : 'discard', login);
     const them = handled === 1 ? 'La escritura' : `Las ${handled} escrituras`;
     await noteCommand(

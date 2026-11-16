@@ -47,10 +47,12 @@ export function withMarker(body: string, marker: string): string {
   return `${body}\n\n${marker}`;
 }
 
-interface RestComment {
+export interface RestComment {
   id: number;
   body: string | null;
   html_url: string;
+  user?: { login: string } | null;
+  created_at?: string;
 }
 
 // A comment on an issue or a pull request's conversation, once per key: the

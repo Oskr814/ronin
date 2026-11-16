@@ -41,6 +41,17 @@ export interface ExternalWork {
   updatedAt: Date;
 }
 
+// A comment on a work, as the tracker shows it (#501, B5b: the dashboard's
+// page of a work).
+export interface WorkComment {
+  ref: ExternalRef;
+  // Who wrote it, as the tracker names them: a GitHub login, a Linear
+  // name. null when it doesn't say (a deleted account).
+  author: string | null;
+  body: string;
+  createdAt: Date;
+}
+
 // What the tracker shows of a work (§6): its state, and whether it's
 // blocked (§3: an open block a person has to act on). How it shows the
 // block is each integration's: GitHub with a label.
@@ -72,6 +83,9 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // connection), and shows the block or takes it off. Already like that:
   // nothing. No way to the state: no_transition.
   reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void>;
+  // The work's comments, the oldest first: the last `last` (all of them
+  // without it). ronin's own come too, with the key's marker as written.
+  comments(ref: ExternalRef, opts?: { last?: number }): Promise<WorkComment[]>;
   // Returns the comment's ref. The key goes where the integration can keep
   // it (a hidden marker) and is looked for before writing.
   comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;

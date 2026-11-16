@@ -2,7 +2,7 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, TaskView, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
 import {
@@ -18,6 +18,7 @@ import {
   viewerOf,
   type FeedPosition,
   type Repo,
+  type RestComment,
   type RestIssue,
 } from './shared.js';
 
@@ -195,6 +196,20 @@ export class GithubIssues implements IssuesIntegration {
     if (next === body) return;
 
     await this.client.rest('PATCH', `/repos/${repo.fullName}/issues/${number}`, { body: next });
+  }
+
+  // The issue's conversation, every page of it: GitHub lists the oldest first.
+  async comments(ref: ExternalRef, opts: { last?: number } = {}): Promise<WorkComment[]> {
+    const { repo, number } = this.parseRef(ref);
+    await this.readIssue(repo, number);
+
+    const all = await this.client.paginate<RestComment>(`/repos/${repo.fullName}/issues/${number}/comments`);
+    return (opts.last !== undefined ? all.slice(-opts.last) : all).map((c) => ({
+      ref: commentRef(this.connectionId, { id: String(c.id), url: c.html_url }),
+      author: c.user?.login ?? null,
+      body: c.body ?? '',
+      createdAt: new Date(c.created_at ?? 0),
+    }));
   }
 
   async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
