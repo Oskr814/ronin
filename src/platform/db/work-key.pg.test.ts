@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from './db.js';
-import { TEST_DATABASE_URL, testDb } from './testing.js';
+import { changingSchema, TEST_DATABASE_URL, testDb } from './testing.js';
 
 // migrations/0031_work_key_and_body.ts (#501, plan B, step B1): each work
 // has its tracker's key; the ones there already take their GitHub ref's.
@@ -12,7 +12,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a work's key", () => {
 
   it("gives the works there are their GitHub ref as key, and not a Linear one's", async () => {
     const migration = await import('./migrations/0031_work_key_and_body.js');
-    await migration.down(db as never);
+    await changingSchema(() => migration.down(db as never));
     const connection = async (integration: string) =>
       (
         await db
@@ -40,7 +40,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a work's key", () => {
     await ref(both, github, 'northwind/tienda#552');
     await ref(onlyLinear, linear, 'ENG-13');
 
-    await migration.up(db as never);
+    await changingSchema(() => migration.up(db as never));
 
     const rows = await db.selectFrom('works').select(['title', 'key', 'body']).orderBy('id').execute();
     expect(rows).toEqual([

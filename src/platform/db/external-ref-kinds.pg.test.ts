@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from './db.js';
-import { TEST_DATABASE_URL, testDb } from './testing.js';
+import { changingSchema, TEST_DATABASE_URL, testDb } from './testing.js';
 
 // migrations/0026_external_ref_kinds.ts (#501): the refs the import wrote
 // with the integration's kinds take the contract's, and back.
@@ -30,9 +30,9 @@ describe.skipIf(!TEST_DATABASE_URL)('external refs with the contract kinds', () 
     const kinds = async () =>
       (await db.selectFrom('external_refs').select(['external_id', 'kind']).orderBy('external_id').execute()).map((r) => `${r.external_id} ${r.kind}`);
 
-    await migration.up(db as never);
+    await changingSchema(() => migration.up(db as never));
     const up = await kinds();
-    await migration.down(db as never);
+    await changingSchema(() => migration.down(db as never));
     const down = await kinds();
 
     expect(up).toEqual(['5001 comment', 'northwind/shoppingcart#10 work', 'northwind/shoppingcart#11 change']);

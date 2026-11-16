@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
 import type { Db } from './db.js';
-import { TEST_DATABASE_URL, testDb } from './testing.js';
+import { changingSchema, TEST_DATABASE_URL, testDb } from './testing.js';
 
 // migrations/0025_drop_api_budgets.ts (#508): the API fallback's counter
 // goes, and runs.billing stays for the runs that went by API before.
@@ -22,9 +22,9 @@ describe.skipIf(!TEST_DATABASE_URL)('without the API fallback', () => {
     );
 
     const before = await tableExists('api_budgets');
-    await migration.down(db as never);
+    await changingSchema(() => migration.down(db as never));
     const down = await tableExists('api_budgets');
-    await migration.up(db as never);
+    await changingSchema(() => migration.up(db as never));
 
     expect(before).toBe(false);
     expect(Number(billing.rows[0]?.n)).toBe(1);
