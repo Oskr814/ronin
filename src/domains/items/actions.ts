@@ -355,7 +355,7 @@ async function unblockIssue(issue: number, login: string): Promise<void> {
     await modelWrites('dashboard').unblock(issue, login);
   } catch (error) {
     log.error(`tablero: no se pudo destrabar #${issue} en el modelo`, error);
-    throw new ActionError(`No se pudo destrabar #${issue}: el modelo no lo anotó. Probá de nuevo.`);
+    throw new ActionError(`No se pudo destrabar #${issue}: el modelo no lo anotó. Vuelve a intentarlo.`);
   }
 }
 
@@ -446,7 +446,7 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
       .state(issue, 'ready')
       .catch((error) => {
         log.error(`tablero: no se pudo delegar #${issue} en el modelo`, error);
-        throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Probá de nuevo.`);
+        throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Vuelve a intentarlo.`);
       });
   });
   log.info(`tablero: ${login} le delegó ${entry.productRepo}#${issue} a ronin`);
