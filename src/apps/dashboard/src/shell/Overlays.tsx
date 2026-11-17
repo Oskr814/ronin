@@ -158,11 +158,11 @@ const KeysRow = ({ k, what }: { k: string; what: string }) => (
 );
 
 // A new issue (#100): created on GitHub as the person (never through
-// Linear), and then, if asked, assigned to ronin or with a /spike or /spec
-// commented as them.
+// Linear), and then, if asked, delegated to ronin (B5c) or with a /spike or
+// /spec commented as them.
 const AFTER: Array<[string, string, string]> = [
   ['none', 'Solo crearlo', 'Queda en GitHub (y en Linear, por la sincronización) para quien lo tome.'],
-  ['assign', 'Asignárselo a ronin', 'ronin lo toma como cualquier issue que le asignan: lo investiga, pregunta si le falta algo y abre un PR.'],
+  ['assign', 'Delegar a ronin', 'ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre un pull request.'],
   ['spike', 'Pedir un /spike', 'ronin investiga en solo lectura y agrega una sección de contexto al issue.'],
   ['spec', 'Pedir un /spec', 'ronin lo convierte en un spec, te pregunta lo que falte y abre un PR draft con el spec.'],
 ];
@@ -173,7 +173,7 @@ const AFTER_PERSONAL: Array<[string, string, string]> = [
   [
     'assign',
     'Delegar a ronin',
-    'ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre un PR. Un spike se pide después, desde Acciones del issue.',
+    'ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre un pull request. Un spike se pide después, desde Acciones del issue.',
   ],
 ];
 
@@ -343,15 +343,7 @@ export function NewIssue() {
               Cancelar
             </button>
             <button className="btn-s primary" id="ni-yes" disabled={n.sending || !n.title.trim() || (command && !n.app)} onClick={() => void sendNewIssue()}>
-              {n.sending
-                ? 'Creando…'
-                : n.after === 'assign'
-                  ? S.snap?.personal
-                    ? 'Crear y delegar a ronin'
-                    : 'Crear y asignar a ronin'
-                  : command
-                    ? `Crear y pedir /${n.after}`
-                    : 'Crear issue'}
+              {n.sending ? 'Creando…' : n.after === 'assign' ? 'Crear y delegar a ronin' : command ? `Crear y pedir /${n.after}` : 'Crear issue'}
             </button>
           </div>
         </div>

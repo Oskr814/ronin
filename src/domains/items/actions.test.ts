@@ -1,7 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@platform/github/github.js', () => ({}));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' }, LABEL_AUTO_MERGE: 'ronin:auto-merge', LABEL_MANAGED: 'ronin' }));
+vi.mock('@platform/github/github.js', () => ({ addIssueLabel: async (issue: number, label: string) => model.writes.push(`label ${issue} ${label}`) }));
+vi.mock('@domains/model/run.js', () => ({
+  runModelImport: async (_db: unknown, opts: { adopt?: number[] }) => model.writes.push(`import ${opts.adopt?.join(',')}`),
+}));
+// With a database only to delegate: without one, what goes straight to ronin is a comment.
+const db = vi.hoisted(() => ({ on: false }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => (db.on ? {} : null) }));
+vi.mock('@platform/config/config.js', () => ({
+  config: { githubLogin: 'ronin-agent' },
+  LABEL_AUTO_MERGE: 'ronin:auto-merge',
+  LABEL_MANAGED: 'ronin',
+  LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
+}));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
 // The model's writes (#501, B2c): the labels are their reflection.
@@ -10,7 +21,15 @@ vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
     unblock: async (...args: unknown[]) => {
       if (model.fail) throw new Error('sin el trabajo');
-      model.writes.push(['unblock', ...args].join(' '));
+      model.writes.push(['unblock', ...args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : a))].join(' '));
+    },
+    delegate: async (...args: unknown[]) => {
+      if (model.fail) throw new Error('sin el trabajo');
+      model.writes.push(['delegate', ...args].join(' '));
+    },
+    close: async (...args: unknown[]) => {
+      if (model.fail) throw new Error('sin el trabajo');
+      model.writes.push(['close', ...args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : a))].join(' '));
     },
   }),
 }));
@@ -56,15 +75,17 @@ const discussion = (number: number, extra: Record<string, unknown> = {}) => ({
 });
 const NEW_REF = { kind: 'issue' as const, number: 901 };
 const unmanaged = (labels: string[] = []) => gh({ openIssues: [{ number: 901, title: '', url: '', labels }] });
-const assign = vi.fn();
 const close = vi.fn();
 const APPS = ['webapp', 'backoffice'];
 const PR_REF = { kind: 'pr' as const, number: 849, issue: 844 };
 const ids = (actions: Array<{ id: string }>) => actions.map((a) => a.id);
+const TRACKER = { connectionId: 'c-linear', kind: 'work' as const, id: 'ENG-12' };
+const WORK_REF = { kind: 'work' as const, id: 'tienda/ENG-12', key: 'ENG-12', tracker: TRACKER };
+const WORK_DOC = { tracker: 'Linear', key: 'ENG-12', title: '', body: '', url: '', status: 'open' as const, stateName: 'Todo', comments: [] };
 
 beforeEach(() => {
   Object.assign(model, { fail: false, writes: [] });
-  assign.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/issues/901' });
+  db.on = false;
   close.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/issues/844' });
   post.mockReset().mockResolvedValue({ id: 77, url: 'https://github.com/acme/product/pull/849#issuecomment-77' });
 });
@@ -106,11 +127,12 @@ describe('listActions', () => {
 
   it("gives a blocked issue the way to unblock it, and its PR's commands aimed at the PR", () => {
     const actions = listActions({ kind: 'issue', number: 844, pr: 849 }, gh(), undefined, 'Oskr814');
-    expect(ids(actions)).toEqual(['unblock', 'resolve-conflicts', 'preview', 'auto-merge-on', 'close-issue']);
+    expect(ids(actions)).toEqual(['unblock', 'resolve-conflicts', 'preview', 'auto-merge-on', 'finish-work', 'discard-work']);
     expect(actions[0]).toMatchObject({ target: 844, text: { required: false }, preview: '…' });
     expect(actions[1]).toMatchObject({ target: 849, label: 'Resolver conflictos en #849' });
-    expect(actions[4]).toMatchObject({ target: 844, text: { required: false }, preview: '…' });
-    expect(actions[4].help).toContain('#849 queda abierto');
+    expect(actions[4]).toMatchObject({ label: 'Marcar como hecho', target: 844, text: { required: false }, preview: '…' });
+    expect(actions[5]).toMatchObject({ label: 'Descartar', target: 844, text: { required: false }, preview: '…' });
+    expect(actions[5].help).toContain('#849 queda abierto');
   });
 
   it("offers an issue ronin doesn't manage to assign it, and a spike, a prototype or an exploration on one of the repo's apps", () => {
@@ -123,12 +145,30 @@ describe('listActions', () => {
     expect(actions[4]).toMatchObject({ apps: APPS, text: { required: false }, preview: '@ronin-agent /explore {app} …' });
   });
 
-  it('offers only the assignment in a repo without apps, and only closing once ronin manages the issue', () => {
+  it('offers only delegating in a repo without apps, and only closing once ronin manages the issue', () => {
     expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'close-issue']);
     expect(ids(listActions(NEW_REF, unmanaged(['ronin']), undefined, 'Oskr814', APPS))).toEqual(['close-issue']);
     expect(
       ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '', labels: [] }] }), undefined, 'Oskr814', APPS)),
-    ).toEqual(['unblock', 'close-issue']);
+    ).toEqual(['unblock', 'finish-work', 'discard-work']);
+  });
+
+  it("offers only discarding a work of ronin's that didn't start yet", () => {
+    const waiting = gh({ issues: [{ ...gh().issues[0], status: 'other' as const }] });
+
+    expect(ids(listActions({ kind: 'issue', number: 844 }, waiting, undefined, 'Oskr814'))).toEqual(['discard-work']);
+  });
+
+  it('offers a work of another tracker its unblocking and its closing, without a text, straight to the model', () => {
+    const linear = gh({ issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'blocked' as const, slices: [] }] });
+
+    const actions = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814');
+
+    expect(ids(actions)).toEqual(['unblock', 'finish-work', 'discard-work']);
+    for (const action of actions) expect(action).not.toHaveProperty('target');
+    for (const action of actions) expect(action).not.toHaveProperty('text');
+    expect(actions[0].direct).toBeUndefined();
+    expect(actions[2].help).toContain('Linear lo muestra cerrado como no planeado');
   });
 
   it('offers nothing for a PR that is no longer open', () => {
@@ -151,8 +191,7 @@ describe('rerun-checks (#491)', () => {
       .fn()
       .mockResolvedValueOnce({ runs: 2, url: 'https://github.com/acme/product/pull/849/checks' })
       .mockResolvedValueOnce({ runs: 0, url: '' });
-    const run = () =>
-      runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post, [], undefined, undefined, undefined, undefined, rerun);
+    const run = () => runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post, [], undefined, undefined, undefined, rerun);
 
     const done = await run();
 
@@ -226,49 +265,74 @@ describe('runAction', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('assigns an issue to ronin as the person, after leaving the context as a plain comment', async () => {
-    const done = await runAction(
-      ENTRY,
-      NEW_REF,
-      unmanaged(),
-      undefined,
-      SESSION,
-      'assign',
-      ' el caso es un cliente sin pedidos ',
-      post,
-      APPS,
-      undefined,
-      assign,
-    );
+  it('delegates an issue to ronin in the model (B5c), after leaving the context as a plain comment as the person', async () => {
+    db.on = true;
+    post.mockImplementation(async () => model.writes.push('comment') && { id: 1, url: '' });
+
+    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', ' el caso es un cliente sin pedidos ', post, APPS);
+
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 901, 'el caso es un cliente sin pedidos');
-    expect(assign).toHaveBeenCalledWith('gho_user', 'acme/product', 901, ['ronin-agent']);
-    expect(post.mock.invocationCallOrder[0]).toBeLessThan(assign.mock.invocationCallOrder[0]);
-    expect(done.url).toBe('https://github.com/acme/product/issues/901');
+    expect(model.writes).toEqual(['comment', 'label 901 ronin', 'label 901 ronin:issue-fix', 'import 901', 'delegate 901 oskr814']);
   });
 
-  it('assigns without commenting when there is no context', async () => {
-    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', '', post, APPS, undefined, assign);
+  it('delegates without commenting when there is no context', async () => {
+    db.on = true;
+
+    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', '', post, APPS);
+
     expect(post).not.toHaveBeenCalled();
-    expect(assign).toHaveBeenCalledOnce();
+    expect(model.writes).toContain('delegate 901 oskr814');
+  });
+
+  it("closes a work of ronin's in the model, done or discarded, after leaving the reason as the person", async () => {
+    post.mockImplementation(async () => model.writes.push('comment') && { id: 1, url: 'https://github.com/acme/product/issues/844#issuecomment-1' });
+
+    const done = await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'discard-work', ' lo cubre otro ', post);
+    await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'finish-work', '', post);
+
+    expect(post).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'lo cubre otro');
+    expect(model.writes).toEqual(['comment', 'close 844 discarded oskr814', 'close 844 done oskr814']);
+    expect(done.url).toBe('https://github.com/acme/product/issues/844#issuecomment-1');
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('unblocks and closes a work of another tracker in the model, by its issue there', async () => {
+    const linear = gh({ issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'blocked' as const, slices: [] }] });
+    const detail = { fetchedAt: '', work: WORK_DOC };
+
+    await runAction(ENTRY, WORK_REF, linear, detail, SESSION, 'unblock', undefined, post);
+    await runAction(ENTRY, WORK_REF, linear, detail, SESSION, 'discard-work', undefined, post);
+
+    expect(model.writes).toEqual([`unblock ${JSON.stringify(TRACKER)} oskr814`, `close ${JSON.stringify(TRACKER)} discarded oskr814`]);
+    expect(post).not.toHaveBeenCalled();
+    await expect(runAction(ENTRY, WORK_REF, linear, detail, SESSION, 'unblock', 'una respuesta', post)).rejects.toThrow('no lleva texto');
+  });
+
+  it('says so when the model could not close it', async () => {
+    model.fail = true;
+
+    await expect(runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'discard-work', '', post)).rejects.toThrow(
+      'No se pudo cerrar #844',
+    );
   });
 
   it('writes a spike with its app and instruction on one line', async () => {
-    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', 'de dónde sale\nel total', post, APPS, 'backoffice', assign);
+    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', 'de dónde sale\nel total', post, APPS, 'backoffice');
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spike backoffice de dónde sale el total');
-    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', undefined, post, APPS, 'webapp', assign);
+    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', undefined, post, APPS, 'webapp');
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spike webapp');
-    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spec', 'en varias\nentregas', post, APPS, 'webapp', assign);
+    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spec', 'en varias\nentregas', post, APPS, 'webapp');
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spec webapp en varias entregas');
-    expect(assign).not.toHaveBeenCalled();
   });
 
   it("refuses a spike on an app the repo doesn't have", async () => {
-    await expect(runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', '', post, APPS, 'otra', assign)).rejects.toThrow('Falta la app');
+    await expect(runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', '', post, APPS, 'otra')).rejects.toThrow('Falta la app');
     expect(post).not.toHaveBeenCalled();
   });
 
   it('closes an issue as the person, after leaving the reason as a plain comment', async () => {
-    const done = await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', '  Lo cubre otro issue ', post, [], undefined, assign, close);
+    const done = await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', '  Lo cubre otro issue ', post, [], undefined, close);
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 901, 'Lo cubre otro issue');
     expect(close).toHaveBeenCalledWith('gho_user', 'acme/product', 901);
     expect(post.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
@@ -276,16 +340,14 @@ describe('runAction', () => {
   });
 
   it('closes without commenting when there is no reason', async () => {
-    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', '', post, [], undefined, assign, close);
+    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', '', post, [], undefined, close);
     expect(post).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
   });
 
   it('does not close when GitHub refused the reason', async () => {
     post.mockRejectedValueOnce(new Error('403'));
-    await expect(runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', 'motivo', post, [], undefined, assign, close)).rejects.toThrow(
-      '403',
-    );
+    await expect(runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', 'motivo', post, [], undefined, close)).rejects.toThrow('403');
     expect(close).not.toHaveBeenCalled();
   });
 

@@ -379,9 +379,10 @@ export async function discoverAssignedIssues(): Promise<TrackingIssue[]> {
   return started;
 }
 
-// In personal mode (#503) ronin's account is the dev's, so an issue assigned
-// to it is just the dev's: what ronin takes is what the dev delegated from
-// the dashboard, a work ready in the model (items/actions.ts, Delegar).
+// What a person delegated from the dashboard (items/actions.ts, Delegar a
+// ronin): a work ready in the model. In every mode since B5c; in personal
+// mode (#503) the only way, as ronin's account is the dev's and an issue
+// assigned to it is just the dev's.
 export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
   if (!db) return [];
@@ -1489,7 +1490,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     scope,
     'assign',
     async () => {
-      justStarted = personal ? await discoverDelegatedIssues() : [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())];
+      justStarted = [...(personal ? [] : [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())]), ...(await discoverDelegatedIssues())];
     },
     steps,
   );

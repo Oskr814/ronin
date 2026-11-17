@@ -1,14 +1,15 @@
 import { appsTouched } from '../product-app/manifest.js';
 import { config, LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
 import { addIssueLabel } from '@platform/github/github.js';
-import { modelWrites } from '@domains/model/writes.js';
+import { modelWrites, type ClosedAs, type WorkTarget } from '@domains/model/writes.js';
+import { InvalidMoveError } from '@domains/work/states.js';
 import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import { refIssue, refNumbers, type ItemDetail, type ItemRef } from './detail.js';
 import type { RepoGithub } from './github.js';
-import { assignIssue, closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
+import { closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand, type Command } from '@platform/commands/store.js';
@@ -30,12 +31,15 @@ import { launchPreviewWorker } from '../previews/index.js';
 // waiting for GitHub. Nothing is written on the issue or the PR; ronin's
 // answers are on the item's page.
 //
-// An issue ronin doesn't manage yet can be handed to it: assigned to
-// its account, which it takes like any issue assigned on GitHub
-// (discoverAssignedIssues) and, if what's asked isn't clear, asks on the
-// issue before touching code. Or a /spike first, on one of the repo's
-// apps, a /spec that turns it into a spec in a draft PR, or an /explore with the issue as its focus (#376). Any open issue can also be closed, as not planned, with
-// its reason as a comment first.
+// An issue ronin doesn't manage yet can be delegated to it: its work,
+// ready in the model, which the tick starts (discoverDelegatedIssues) and,
+// if what's asked isn't clear, asks on the issue before touching code
+// (B5c: in every mode, as personal mode did since #503). Or a /spike first,
+// on one of the repo's apps, a /spec that turns it into a spec in a draft
+// PR, or an /explore with the issue as its focus (#376). A work of ronin's
+// is closed in the model, as done or discarded, and the tracker reflects
+// it; any other open issue, on GitHub as the person, as not planned. Either
+// with its reason as a comment first, where the dashboard comments.
 
 export type ActionId =
   | 'resolve-conflicts'
@@ -50,6 +54,8 @@ export type ActionId =
   | 'prototype'
   | 'explore'
   | 'close-issue'
+  | 'finish-work'
+  | 'discard-work'
   | 'rerun-checks'
   | 'internal-review'
   | 'retry-writes'
@@ -61,8 +67,10 @@ export interface ActionView {
   // How it's written on GitHub, to recognize it.
   command: string;
   help: string;
-  // The issue or PR it acts on and comments on: an issue's actions on its PR go to the PR.
-  target: number;
+  // The issue or PR it acts on and comments on: an issue's actions on its PR
+  // go to the PR. None for what's done to a work of another tracker (B5c),
+  // which has no number.
+  target?: number;
   // Whether it takes words: what to prepare for a preview, the answer that unblocks an issue.
   text?: { required: boolean; label: string; placeholder: string };
   // The app it runs on, one of the repo's ronin.app.json: `{app}` in the preview stands for it.
@@ -196,24 +204,33 @@ export function listActions(
           },
     );
   }
-  // A work of another tracker (#501, B5b): only its PR's, for now. What's
-  // done to the work itself goes by the issues contract (B5c).
-  if (ref.kind === 'work') return finished(actions);
+  // A work of another tracker (#501, B5b): its PR's, and what the model
+  // does with it (B5c). Without a comment: the dashboard doesn't comment
+  // there until each person connects their account (#617).
+  if (ref.kind === 'work') {
+    const work = gh?.issues.find((i) => i.id === ref.id);
+    if (!work) return finished(actions);
+    const tracker = detail?.work?.tracker ?? 'el tracker';
+    if (work.status === 'blocked')
+      actions.unshift({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' });
+    actions.push(...closeWorkActions(work, undefined, tracker, ref.pr));
+    return finished(actions);
+  }
   const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
   const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
   if (open && !issue && !open.labels.includes(LABEL_MANAGED)) {
     const before: Array<Omit<ActionView, 'preview'>> = [
       {
         id: 'assign',
-        // In personal mode the account is the dev's: delegated in ronin, not assigned on GitHub.
-        label: personal() ? 'Delegar a ronin' : 'Asignar a ronin',
-        command: personal() ? 'delegar' : `assignee @${config.githubLogin}`,
+        // Delegated in the model (B5c), in every mode: the tracker shows it.
+        label: 'Delegar a ronin',
+        command: 'delegar',
         target: ref.number,
         primary: true,
-        help: 'Lo toma en el próximo tick: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un PR.',
+        help: 'Lo toma enseguida: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un pull request.',
         text: {
           required: false,
-          label: `Contexto para ronin (opcional): queda como comentario tuyo antes de ${personal() ? 'delegarlo' : 'asignarlo'}`,
+          label: 'Contexto para ronin (opcional): queda como comentario tuyo antes de delegarlo',
           placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
         },
       },
@@ -285,23 +302,10 @@ export function listActions(
       },
     );
   }
-  if (issue?.status === 'blocked') {
-    actions.unshift({
-      id: 'unblock',
-      label: 'Destrabar',
-      command: 'ronin:in-progress',
-      target: ref.number,
-      primary: true,
-      help: 'ronin lo vuelve a pasar a ronin:in-progress y lo retoma enseguida, con tu respuesta si hacía falta una.',
-      text: {
-        required: false,
-        label: 'Tu respuesta (opcional: no hace falta si ya se resolvió, por ejemplo si volvió la cuota)',
-        placeholder: 'Lo que hacía falta decidir o resolver',
-      },
-    });
-  }
-  // Last: the one that ends it.
-  if (issue || open) {
+  if (issue?.status === 'blocked') actions.unshift(unblockAction(ref.number));
+  // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
+  if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber));
+  else if (open) {
     actions.push({
       id: 'close-issue',
       label: 'Cerrar el issue',
@@ -321,13 +325,75 @@ export function listActions(
   return finished(actions);
 }
 
+// Destrabar: with the person's answer where the dashboard comments (an
+// issue of the repo, by its number); on a work of another tracker, without.
+function unblockAction(target: number | undefined): Omit<ActionView, 'preview'> {
+  return {
+    id: 'unblock',
+    label: 'Destrabar',
+    command: 'destrabar',
+    ...(target !== undefined ? { target } : {}),
+    primary: true,
+    help: 'ronin lo retoma enseguida, con tu respuesta si hacía falta una.',
+    ...(target !== undefined
+      ? {
+          text: {
+            required: false,
+            label: 'Tu respuesta (opcional: no hace falta si ya se resolvió, por ejemplo si volvió la cuota)',
+            placeholder: 'Lo que hacía falta decidir o resolver',
+          },
+        }
+      : {}),
+  };
+}
+
+// Closing one of ronin's works (B5c): done, once it started, or discarded.
+// `target`, the issue's number where the dashboard comments the reason.
+function closeWorkActions(work: { status: string }, target: number | undefined, tracker: string, pr: number | undefined): Array<Omit<ActionView, 'preview'>> {
+  const prs = pr !== undefined ? ` El pull request #${pr} queda abierto: para cerrarlo también, usa Cerrar en el pull request.` : '';
+  const why =
+    target !== undefined
+      ? {
+          text: {
+            required: false,
+            label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo',
+            placeholder: 'Por ejemplo: ya no hace falta, lo cubre otro issue',
+          },
+        }
+      : {};
+  return [
+    // One that didn't start yet can only be discarded.
+    ...(work.status !== 'other'
+      ? [
+          {
+            id: 'finish-work' as const,
+            label: 'Marcar como hecho',
+            command: 'hecho',
+            ...(target !== undefined ? { target } : {}),
+            help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como completado.${prs}`,
+            ...why,
+          },
+        ]
+      : []),
+    {
+      id: 'discard-work',
+      label: 'Descartar',
+      command: 'descartar',
+      ...(target !== undefined ? { target } : {}),
+      help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como no planeado.${prs}`,
+      ...why,
+    },
+  ];
+}
+
 function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {
   return actions
     .filter((a) => !(personal() && NOT_PERSONAL.has(a.id)))
     .map((a) => ({
       ...a,
       preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined),
-      ...(isDirect(a.id) ? { direct: true } : {}),
+      // What's done to a work of another tracker goes to the model right away.
+      ...(isDirect(a.id) && a.target !== undefined ? { direct: true } : {}),
     }));
 }
 
@@ -339,7 +405,7 @@ function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {
 // /spike, /spec or /explore takes its app and instruction on one line, as
 // "Nuevo issue" writes them.
 export function actionComment(action: Pick<ActionView, 'id' | 'command'>, text?: string, app?: string): string {
-  if (action.id === 'unblock' || action.id === 'assign' || action.id === 'close-issue') return text ?? '';
+  if (['unblock', 'assign', 'close-issue', 'finish-work', 'discard-work'].includes(action.id)) return text ?? '';
   if (action.id === 'rerun-checks' || action.id === 'retry-writes' || action.id === 'discard-writes') return '';
   // A preview keeps what to prepare below, on its own lines.
   if (app && action.id === 'preview') return `@${config.githubLogin} ${action.command} ${app}${text ? `\n\n${text}` : ''}`;
@@ -357,12 +423,25 @@ export class ActionError extends DomainError {
 // Back in the pipeline, in the model (#501, plan B, B2c): the block
 // resolves with who did it, the work is in progress again, and the labels
 // follow by the outbox.
-async function unblockIssue(issue: number, login: string): Promise<void> {
+async function unblockIssue(target: WorkTarget, login: string, name = `#${String(target)}`): Promise<void> {
   try {
-    await modelWrites('dashboard').unblock(issue, login);
+    await modelWrites('dashboard').unblock(target, login);
   } catch (error) {
-    log.error(`tablero: no se pudo destrabar #${issue} en el modelo`, error);
-    throw new ActionError(`No se pudo destrabar #${issue}: el modelo no lo anotó. Vuelve a intentarlo.`);
+    log.error(`tablero: no se pudo destrabar ${name} en el modelo`, error);
+    throw new ActionError(`No se pudo destrabar ${name}: el modelo no lo anotó. Vuelve a intentarlo.`);
+  }
+}
+
+// Closed by a person (B5c): done or discarded in the model, and the tracker
+// reflects it. One that didn't start yet can't be done.
+async function closeWork(target: WorkTarget, as: ClosedAs, login: string, name: string): Promise<void> {
+  try {
+    await modelWrites('dashboard').close(target, as, login);
+  } catch (error) {
+    if (error instanceof InvalidMoveError)
+      throw new ActionError(as === 'done' ? `${name} todavía no empezó: no se puede marcar como hecho. Se puede descartar.` : `${name} ya está cerrado.`);
+    log.error(`tablero: no se pudo cerrar ${name} en el modelo`, error);
+    throw new ActionError(`No se pudo cerrar ${name}: el modelo no lo anotó. Vuelve a intentarlo.`);
   }
 }
 
@@ -377,7 +456,6 @@ export async function runAction(
   post: (token: string, repo: string, number: number, body: string) => Promise<Posted> = commentOnIssue,
   apps: string[] = [],
   rawApp?: unknown,
-  assign: (token: string, repo: string, number: number, assignees: string[]) => Promise<{ url: string }> = assignIssue,
   close: (token: string, repo: string, number: number) => Promise<{ url: string }> = closeIssue,
   wake?: Wake,
   rerun: (token: string, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunFailedChecks,
@@ -391,57 +469,76 @@ export async function runAction(
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la app: una de ${action.apps.join(', ')}.`);
   if (action.apps && action.id !== 'preview') text = text.replace(/\s+/g, ' ');
 
-  if (action.direct) return askRonin(entry, action, session.login, text, app, wake, ref);
-  if (action.id === 'assign' && personal()) {
-    if (text) await post(session.token, entry.productRepo, action.target, text);
-    await delegateIssue(entry, action.target, session.login);
-    await (wake ?? (async () => {}))(entry.productRepo, [issueResource(action.target)], ['assign', 'issues']).catch((error) =>
-      log.error(`tablero: no se pudo despertar #${action.target}; lo toma el próximo tick`, error),
+  if (action.direct && action.target !== undefined) return askRonin(entry, { ...action, target: action.target }, session.login, text, app, wake, ref);
+  // What's done to a work of another tracker (B5c): no number, no comment.
+  if (action.target === undefined) {
+    if (ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    if (action.id === 'unblock') {
+      await withActiveRepo(entry, () => unblockIssue(ref.tracker, session.login, ref.key));
+      log.info(`tablero: ${session.login} destrabó ${ref.id}`);
+    } else if (action.id === 'finish-work' || action.id === 'discard-work') {
+      await withActiveRepo(entry, () => closeWork(ref.tracker, action.id === 'finish-work' ? 'done' : 'discarded', session.login, ref.key));
+      log.info(`tablero: ${session.login} cerró ${ref.id} (${action.id})`);
+    } else throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    await (wake ?? (async () => {}))(entry.productRepo, [], ['issues']).catch((error) => log.error(`tablero: no se pudo despertar ${ref.id}`, error));
+    return {};
+  }
+  const target = action.target;
+  if (action.id === 'assign') {
+    // The context first, so it's on the issue when ronin reads it.
+    if (text) await post(session.token, entry.productRepo, target, text);
+    await delegateIssue(entry, target, session.login);
+    await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['assign', 'issues']).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${target}; lo toma el próximo tick`, error),
     );
     return {};
   }
-  if (action.id === 'assign') {
-    // The context first, so it's on the issue when ronin reads it.
-    if (text) await post(session.token, entry.productRepo, action.target, text);
-    const assigned = await assign(session.token, entry.productRepo, action.target, [config.githubLogin]);
-    log.info(`tablero: ${session.login} le asignó ${entry.productRepo}#${action.target} a ronin`);
-    return assigned;
+  if (action.id === 'finish-work' || action.id === 'discard-work') {
+    // The reason first, so it's on the issue when it closes.
+    const posted = text ? await post(session.token, entry.productRepo, target, text) : undefined;
+    await withActiveRepo(entry, () => closeWork(target, action.id === 'finish-work' ? 'done' : 'discarded', session.login, `#${target}`));
+    await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['issues']).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${target}`, error),
+    );
+    log.info(`tablero: ${session.login} cerró ${entry.productRepo}#${target} (${action.id})`);
+    return posted ? { url: posted.url } : {};
   }
   if (action.id === 'rerun-checks') {
-    const { runs, url } = await rerun(session.token, entry.productRepo, action.target);
+    const { runs, url } = await rerun(session.token, entry.productRepo, target);
     if (runs === 0) throw new ActionError('GitHub no tiene corridas fallidas de Actions en el último commit: el check que falla no es de Actions.');
-    log.info(`tablero: ${session.login} relanzó ${runs} ${runs === 1 ? 'corrida' : 'corridas'} de ${entry.productRepo}#${action.target}`);
+    log.info(`tablero: ${session.login} relanzó ${runs} ${runs === 1 ? 'corrida' : 'corridas'} de ${entry.productRepo}#${target}`);
     return { url, runs };
   }
   if (action.id === 'close-issue') {
     // The reason first, so it's on the issue when it closes.
-    if (text) await post(session.token, entry.productRepo, action.target, text);
-    const closed = await close(session.token, entry.productRepo, action.target);
-    log.info(`tablero: ${session.login} cerró ${entry.productRepo}#${action.target}`);
+    if (text) await post(session.token, entry.productRepo, target, text);
+    const closed = await close(session.token, entry.productRepo, target);
+    log.info(`tablero: ${session.login} cerró ${entry.productRepo}#${target}`);
     return closed;
   }
   if (action.id === 'unblock' && !text) {
-    await withActiveRepo(entry, () => unblockIssue(action.target, session.login));
-    log.info(`tablero: ${session.login} destrabó ${entry.productRepo}#${action.target}, sin respuesta`);
+    await withActiveRepo(entry, () => unblockIssue(target, session.login));
+    log.info(`tablero: ${session.login} destrabó ${entry.productRepo}#${target}, sin respuesta`);
     return {};
   }
-  const posted = await post(session.token, entry.productRepo, action.target, actionComment(action, text || undefined, app || undefined));
-  log.info(`tablero: ${session.login} pidió ${action.id} en ${entry.productRepo}#${action.target} (${posted.url})`);
+  const posted = await post(session.token, entry.productRepo, target, actionComment(action, text || undefined, app || undefined));
+  log.info(`tablero: ${session.login} pidió ${action.id} en ${entry.productRepo}#${target} (${posted.url})`);
   // The answer is all the person writes; putting the issue back in the
   // pipeline is ronin's, as when someone moves the label by hand.
-  if (action.id === 'unblock') await withActiveRepo(entry, () => unblockIssue(action.target, session.login));
+  if (action.id === 'unblock') await withActiveRepo(entry, () => unblockIssue(target, session.login));
   return { url: posted.url };
 }
 
-// Delegated to ronin in personal mode (#503): ronin's account is the dev's,
-// so assigning it means nothing. The issue gets `ronin` (what the import and
+// Delegated to ronin (#503; in every mode since B5c): ready in the model,
+// and assigned to ronin's account where it has one to assign
+// (ModelWrites.delegate). The issue gets `ronin` (what the import and
 // the dashboard read as ronin's) and `ronin:issue-fix` (a work of its own
 // fix, as an assigned issue), the import brings it into the model, and
 // its work goes to ready: the next pass starts it (discoverDelegatedIssues),
 // and its reflection puts ronin:ready.
 export async function delegateIssue(entry: RepoEntry, issue: number, login: string): Promise<void> {
   const db = getDb();
-  if (!db) throw new ActionError('Para delegar en modo personal hace falta la base de datos.');
+  if (!db) throw new ActionError('Para delegar hace falta la base de datos.');
 
   await withActiveRepo(entry, async () => {
     await addIssueLabel(issue, LABEL_MANAGED);
@@ -452,7 +549,7 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
     // issues can be a team ronin's.
     await runModelImport(db, { repo: entry.productRepo, adopt: [issue] });
     await modelWrites('dashboard')
-      .state(issue, 'ready')
+      .delegate(issue, login)
       .catch((error) => {
         log.error(`tablero: no se pudo delegar #${issue} en el modelo`, error);
         throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Vuelve a intentarlo.`);
@@ -467,7 +564,7 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
 // it. Auto-merge, here: it's a label and an answer.
 async function askRonin(
   entry: RepoEntry,
-  action: ActionView,
+  action: ActionView & { target: number },
   login: string,
   text: string,
   app: string,

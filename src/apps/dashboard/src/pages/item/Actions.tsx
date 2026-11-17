@@ -100,6 +100,11 @@ export function menuKey(event: KeyboardEvent, pick: (id: string) => void, toggle
 // leave the dialog on "Comentando…" for good.
 const ACTION_TIMEOUT_MS = 30_000;
 
+// The ones that close the issue; and the ones that leave a comment only
+// when something was written.
+const CLOSES = new Set(['close-issue', 'finish-work', 'discard-work']);
+const SILENT = new Set(['assign', 'rerun-checks', ...CLOSES]);
+
 export interface Asked {
   item: string;
   action: Action;
@@ -149,26 +154,36 @@ export function ActionDialog({
           : action.preview.replace(/(\n\n| )?…$/, '')
   ).replace('{app}', app);
   const me = session.me;
-  const bot = v.detail?.data?.ronin ?? 'ronin';
-  // Assigning and closing comment only when there's something to say.
+  const tracker = v.detail?.data?.work?.tracker ?? 'GitHub';
+  const done = (action.id === 'finish-work' ? 'lo marcas como hecho' : 'lo descartas') + ': ronin deja de trabajarlo';
+  // Delegating and closing comment only when there's something to say; on a
+  // work of another tracker (no number), never.
   const said =
-    action.id === 'assign'
-      ? typed
-        ? `Comentás en #${action.target} y se lo asignás a @${bot}, como ${me}`
-        : `Se lo asignás a @${bot} como ${me}, sin comentario`
-      : action.id === 'close-issue'
+    action.target === undefined
+      ? action.id === 'unblock'
+        ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
+        : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
+      : action.id === 'assign'
         ? typed
-          ? `Comentás en #${action.target} y lo cerrás como no planeado, como ${me}`
-          : `Lo cerrás como no planeado, como ${me}, sin comentario`
-        : action.id === 'rerun-checks'
-          ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
-          : action.id === 'retry-writes'
-            ? `Se lo pedís a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
-            : action.id === 'discard-writes'
-              ? `Se lo pedís a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
-              : action.direct
-                ? `Se lo pedís a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
-                : `Comentás en #${action.target} como ${me}`;
+          ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
+          : `Se lo delegas a ronin como ${me}, sin comentario`
+        : action.id === 'close-issue'
+          ? typed
+            ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
+            : `Lo cierras como no planeado, como ${me}, sin comentario`
+          : action.id === 'finish-work' || action.id === 'discard-work'
+            ? typed
+              ? `Comentas en #${action.target} como ${me} y ${done}`
+              : `Como ${me}, sin comentario, ${done}`
+            : action.id === 'rerun-checks'
+              ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
+              : action.id === 'retry-writes'
+                ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
+                : action.id === 'discard-writes'
+                  ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
+                  : action.direct
+                    ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
+                    : `Comentas en #${action.target} como ${me}`;
   const disabled = Boolean(action.text?.required && !text.trim());
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
@@ -180,8 +195,9 @@ export function ActionDialog({
     sent.current = true;
     const body = { action: action.id, ...(text.trim() ? { text: text.trim() } : {}), ...(action.apps ? { app } : {}) };
     if (action.direct) return askRonin(body);
+    if (action.target === undefined) return toModel(body);
     const shown = clickTimer('accion');
-    const comments = !['assign', 'close-issue', 'rerun-checks'].includes(action.id) || Boolean(typed);
+    const comments = !SILENT.has(action.id) || Boolean(typed);
     const pending = addPending({
       repo: v.item.repo,
       number: action.target,
@@ -192,10 +208,14 @@ export function ActionDialog({
         : {
             note:
               action.id === 'assign'
-                ? `Se lo asignás a @${bot}.`
+                ? 'Se lo delegas a ronin.'
                 : action.id === 'rerun-checks'
-                  ? 'Relanzás los checks que fallaron.'
-                  : 'Lo cerrás como no planeado.',
+                  ? 'Relanzas los checks que fallaron.'
+                  : action.id === 'finish-work'
+                    ? 'Lo marcas como hecho.'
+                    : action.id === 'discard-work'
+                      ? 'Lo descartas.'
+                      : 'Lo cierras como no planeado.',
           }),
     });
     close();
@@ -209,8 +229,8 @@ export function ActionDialog({
       )) as { url?: string };
       shell.toast(
         action.id === 'assign'
-          ? `Listo: se lo asignaste a ronin. Lo toma en el próximo tick.`
-          : action.id === 'close-issue'
+          ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
+          : action.id === 'close-issue' || action.id === 'discard-work' || action.id === 'finish-work'
             ? `Listo: cerraste #${action.target}.`
             : action.id === 'rerun-checks'
               ? `Listo: GitHub vuelve a correr los checks que fallaron en #${action.target}.`
@@ -238,9 +258,34 @@ export function ActionDialog({
         : `No se pudo: ${err.message}`;
       if (lost) void reread(asked.item);
       shell.toast(
-        `No se pudo ${action.id === 'assign' ? 'asignar' : action.id === 'close-issue' ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} en #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
+        `No se pudo ${action.id === 'assign' ? 'delegar' : CLOSES.has(action.id) ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
       );
       reopen({ ...asked, retry: { text, app, error } });
+    }
+  };
+  // On a work of another tracker (B5c): straight to the model, with nothing
+  // to show in its conversation; the item, read again, says how it is.
+  const toModel = async (body: { action: string }) => {
+    const shown = clickTimer('accion');
+    close();
+    try {
+      await ok(
+        client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }),
+      );
+      shell.toast(
+        action.id === 'unblock' ? 'Listo: ronin retoma el trabajo.' : action.id === 'finish-work' ? 'Listo: lo marcaste como hecho.' : 'Listo: lo descartaste.',
+      );
+      shown(reread(asked.item));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
+      const err = e as Error;
+      const lost = err.name === 'TimeoutError' || err.name === 'AbortError' || err instanceof TypeError;
+      if (lost) void reread(asked.item);
+      shell.toast(`No se pudo: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
+      reopen({
+        ...asked,
+        retry: { text, app, error: lost ? 'No llegó la respuesta del servidor: mira el ítem antes de volver a intentar.' : `No se pudo: ${err.message}` },
+      });
     }
   };
   // Straight to ronin (#446): under the item's activity at once, as asked
@@ -251,7 +296,7 @@ export function ActionDialog({
     const pending: ItemCommand = {
       id: `pending-${Date.now()}`,
       repo: v.item.repo,
-      number: action.target,
+      number: action.target ?? 0,
       kind: action.id,
       args: { ...(body.app ? { app: body.app } : {}), ...(body.text ? { text: body.text } : {}) },
       requestedBy: me,
@@ -358,8 +403,8 @@ export function ActionDialog({
             <span className="kbd-hint">
               <kbd>Ctrl</kbd> <kbd>Enter</kbd> para{' '}
               {action.id === 'assign'
-                ? 'asignar'
-                : action.id === 'close-issue'
+                ? 'delegar'
+                : CLOSES.has(action.id)
                   ? 'cerrar'
                   : action.id === 'rerun-checks'
                     ? 'relanzar'
@@ -371,29 +416,33 @@ export function ActionDialog({
               Cancelar
             </button>
             <button
-              className={`btn-s ${action.id === 'close-issue' ? 'danger-solid' : 'primary'}`}
+              className={`btn-s ${action.id === 'close-issue' || action.id === 'discard-work' ? 'danger-solid' : 'primary'}`}
               id="dlg-yes"
               ref={action.text ? undefined : first}
               disabled={disabled}
               onClick={() => void send()}
             >
               {action.id === 'assign'
-                ? 'Asignar a ronin'
+                ? 'Delegar a ronin'
                 : action.id === 'close-issue'
                   ? 'Cerrar el issue'
-                  : action.id === 'rerun-checks'
-                    ? 'Relanzar'
-                    : action.id === 'unblock'
-                      ? action.direct
-                        ? 'Destrabar'
-                        : 'Comentar y destrabar'
-                      : action.id === 'retry-writes'
-                        ? 'Reintentar'
-                        : action.id === 'discard-writes'
-                          ? 'Descartar'
-                          : action.direct
-                            ? 'Pedir'
-                            : 'Comentar'}
+                  : action.id === 'finish-work'
+                    ? 'Marcar como hecho'
+                    : action.id === 'discard-work'
+                      ? 'Descartar'
+                      : action.id === 'rerun-checks'
+                        ? 'Relanzar'
+                        : action.id === 'unblock'
+                          ? action.direct
+                            ? 'Destrabar'
+                            : 'Comentar y destrabar'
+                          : action.id === 'retry-writes'
+                            ? 'Reintentar'
+                            : action.id === 'discard-writes'
+                              ? 'Descartar'
+                              : action.direct
+                                ? 'Pedir'
+                                : 'Comentar'}
             </button>
           </div>
         </div>

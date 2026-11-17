@@ -94,13 +94,16 @@ export async function workingWorks(db: Querier, repo: string): Promise<WorkingWo
   });
 }
 
-// The issues delegated to ronin and not started yet (#503, personal mode):
-// their works are ready, without a block that stops them. Their title too,
-// for the tick to start them.
+// The issues delegated to ronin and not started yet (#503; from the
+// dashboard in every mode since B5c): their works are ready, without a
+// block that stops them. A spec's tracking issue is ready only for a moment,
+// before the tick that made it starts it: never one of these. Their title
+// too, for the tick to start them.
 export async function delegatedIssues(db: Querier, repo: string): Promise<Array<{ number: number; title: string }>> {
   const rows = await workRefs(db, repo)
     .select('works.title')
     .where('works.state', '=', 'ready')
+    .where('works.origin', '!=', 'spec')
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(

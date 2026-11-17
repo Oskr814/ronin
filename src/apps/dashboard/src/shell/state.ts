@@ -390,7 +390,7 @@ export async function sendNewIssue() {
     S.newIssue = null;
     changed();
     toast(
-      `Listo: creaste #${created.number}${n.after === 'assign' ? (S.snap?.personal ? ' y se lo delegaste a ronin' : ' y se lo asignaste a ronin') : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allá.' : ''}`,
+      `Listo: creaste #${created.number}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allá.' : ''}`,
       created.url,
     );
     await refresh();

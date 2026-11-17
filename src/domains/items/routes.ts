@@ -75,6 +75,10 @@ const NO_ITEM = { error: 'ese ítem no es un issue ni un PR de un repo de ronin'
 const NO_PR = { error: 'ese ítem no tiene un PR de un repo de ronin' };
 const NO_EXPLORATION = { error: 'ese ítem no es un PR de exploración abierto de un repo de ronin' };
 const MAX_BODY = 16 * 1024;
+// The actions that close an issue, which a portal request's person hears
+// about with its reason; and the ones that change the sidebar's list.
+const CLOSING = new Set(['close-issue', 'finish-work', 'discard-work']);
+const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-work', 'unblock', 'rerun-checks']);
 
 // A change only as JSON: a form from another site can't send it, on top of
 // tailnet.ts's Origin check.
@@ -132,15 +136,13 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         const linear = await repoLinear(entry, await repoGithub(entry));
         const personal = config.mode === 'personal';
         const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning, personal);
-        // In personal mode (#503), delegated as from the issue's Acciones, and started now.
-        const delegate = personal
-          ? async (number: number) => {
-              await delegateIssue(entry, number, c.env.session.login);
-              await (wake ?? (async () => {}))(entry.productRepo, [issueResource(number)], ['assign', 'issues']).catch((error) =>
-                log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
-              );
-            }
-          : undefined;
+        // Delegated as from the issue's Acciones (B5c), and started now.
+        const delegate = async (number: number) => {
+          await delegateIssue(entry, number, c.env.session.login);
+          await (wake ?? (async () => {}))(entry.productRepo, [issueResource(number)], ['assign', 'issues']).catch((error) =>
+            log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
+          );
+        };
         const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin, delegate);
         // Listed right away, so it can be opened; the read that follows brings the rest.
         updateGithub(entry.productRepo, (gh) => ({
@@ -335,7 +337,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           // too, as when its PR is closed from the tablero (the decision).
           const reason = typeof text === 'string' ? text.trim() : '';
           const noted =
-            action === 'close-issue' && ctx.ref.kind === 'issue' && reason
+            CLOSING.has(action) && ctx.ref.kind === 'issue' && reason
               ? await noteClosing(ctx.entry.productRepo, { issue: ctx.ref.number }, reason, c.env.session.login)
               : null;
           try {
@@ -351,13 +353,12 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
               await repoApps(ctx.entry),
               app,
               undefined,
-              undefined,
               wake,
             );
             // The next read shows the comment and whatever the action changed.
             expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });
             // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.
-            if (action === 'assign' || action === 'close-issue' || action === 'rerun-checks') expireGithub(ctx.entry.productRepo);
+            if (CHANGES_LIST.has(action)) expireGithub(ctx.entry.productRepo);
             return c.json(done, 200);
           } catch (error) {
             if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));

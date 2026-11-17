@@ -4,6 +4,8 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { InvalidMoveError } from '@domains/work/states.js';
+import type { CodeIntegration } from '@platform/integrations/contract/code.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { ModelWrites, forgetImports } from './writes.js';
 import { settleQuotaBlocks } from './quota-blocks.js';
 
@@ -307,6 +309,117 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect(resolved.resolved_by_user_id).toBe(ana);
     expect((await workRow()).state).toBe('in_progress');
     expect(await kinds()).toEqual(['tick:block.opened', 'dashboard:block.resolved', 'dashboard:work.state']);
+  });
+
+  describe('what a person does from the dashboard (B5c)', () => {
+    const outbox = async () =>
+      (await db.selectFrom('outbox').select(['operation', 'payload', 'on_behalf_of_user_id']).orderBy('id').execute()).map((r) => ({
+        operation: r.operation,
+        payload: r.payload as Record<string, unknown>,
+        by: r.on_behalf_of_user_id,
+      }));
+    const issuesActing = (profile: 'service_account' | 'app' | 'personal', identity: { id: string; login: string } | null) => ({
+      issues: async () => ({ actor: { profile, distinctActor: profile !== 'personal', identity } }) as unknown as IssuesIntegration,
+      code: async () => ({}) as unknown as CodeIntegration,
+    });
+    let ana: string;
+
+    beforeEach(async () => {
+      ana = (await db.insertInto('users').values({ name: 'Ana' }).returning('id').executeTakeFirstOrThrow()).id;
+      await db.insertInto('identity_accounts').values({ user_id: ana, integration: 'github', external_id: '7', login: 'ana' }).execute();
+    });
+
+    it("delegates a work: ready, and assigned to ronin's account when it's a service account's", async () => {
+      const dashboard = new ModelWrites({
+        db,
+        repo: REPO,
+        source: 'dashboard',
+        integrations: issuesActing('service_account', { id: '99', login: 'ronin-bot' }),
+      });
+
+      await dashboard.delegate(12, 'ana');
+
+      expect((await workRow()).state).toBe('ready');
+      expect(await outbox()).toEqual([
+        {
+          operation: 'issues.assign',
+          payload: { ref: { connectionId: conn, kind: 'work', id: `${REPO}#12` }, who: { id: '99', login: 'ronin-bot' } },
+          by: ana,
+        },
+        { operation: 'issues.reflectState', payload: expect.objectContaining({ reflection: { state: 'ready', blocked: false } }), by: null },
+      ]);
+    });
+
+    it("delegates without assigning when ronin acts as an app or as the dev's own account", async () => {
+      await new ModelWrites({ db, repo: REPO, source: 'dashboard', integrations: issuesActing('app', { id: '5', login: 'ronin[bot]' }) }).delegate(12, 'ana');
+      const second = await addWork(13, 'new');
+      await new ModelWrites({ db, repo: REPO, source: 'dashboard', integrations: issuesActing('personal', { id: '7', login: 'ana' }) }).delegate(13, 'ana');
+
+      expect((await outbox()).map((w) => w.operation)).toEqual(['issues.reflectState', 'issues.reflectState']);
+      expect((await db.selectFrom('works').select('state').where('id', '=', second).executeTakeFirstOrThrow()).state).toBe('ready');
+    });
+
+    it('closes a work as done or discarded: its blocks resolve, its runner lets it go, and the tracker reflects it', async () => {
+      await model.state(12, 'in-progress');
+      await model.claim(12, 'runner-1');
+      await model.blocked(12);
+      const discarded = await addWork(13, 'ready');
+
+      await new ModelWrites({ db, repo: REPO, source: 'dashboard' }).close(12, 'done', 'ana');
+      await new ModelWrites({ db, repo: REPO, source: 'dashboard' }).close(13, 'discarded', null);
+
+      expect(await workRow()).toMatchObject({ state: 'done', runner_id: null });
+      expect((await db.selectFrom('works').select('state').where('id', '=', discarded).executeTakeFirstOrThrow()).state).toBe('discarded');
+      expect(await db.selectFrom('blocks').select(['resolved_by_user_id']).where('resolved_at', 'is not', null).execute()).toEqual([
+        { resolved_by_user_id: ana },
+      ]);
+      expect((await outbox()).map((w) => w.payload.reflection).slice(-2)).toEqual([
+        { state: 'done', blocked: false },
+        { state: 'discarded', blocked: false },
+      ]);
+    });
+
+    it("can't mark as done a work that didn't start", async () => {
+      await expect(new ModelWrites({ db, repo: REPO, source: 'dashboard' }).close(12, 'done', 'ana')).rejects.toBeInstanceOf(InvalidMoveError);
+
+      expect((await workRow()).state).toBe('new');
+    });
+
+    it('leaves out what a run still on it writes of its state once a person closed it', async () => {
+      await model.state(12, 'in-progress');
+      await new ModelWrites({ db, repo: REPO, source: 'dashboard' }).close(12, 'discarded', 'ana');
+
+      await model.state(12, 'in-progress');
+      await model.blocked(12);
+      await model.unblock(12, null);
+
+      expect((await workRow()).state).toBe('discarded');
+      expect(await db.selectFrom('blocks').select('id').execute()).toEqual([]);
+    });
+
+    it('unblocks and closes a work of another tracker by its issue there, without importing anything', async () => {
+      const linear = (
+        await db
+          .insertInto('connections')
+          .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'service_account', config: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      await db.updateTable('external_refs').set({ connection_id: linear, external_id: 'ENG-12' }).where('entity_id', '=', work).execute();
+      await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+      await db.insertInto('blocks').values({ entity_type: 'work', entity_id: work, reason: 'labeled', unblock: '{}' }).execute();
+      const dashboard = new ModelWrites({ db, repo: REPO, source: 'dashboard', importRepo: async (repo: string) => void imports.push(repo) });
+      const ref = { connectionId: linear, kind: 'work' as const, id: 'ENG-12' };
+
+      await dashboard.unblock(ref, 'ana');
+      const unblocked = await db.selectFrom('blocks').select('resolved_by_user_id').executeTakeFirstOrThrow();
+      await dashboard.close(ref, 'done', 'ana');
+
+      expect(unblocked.resolved_by_user_id).toBe(ana);
+      expect((await workRow()).state).toBe('done');
+      expect((await outbox()).at(-1)).toMatchObject({ payload: { ref, reflection: { state: 'done', blocked: false } } });
+      expect(imports).toEqual([]);
+    });
   });
 
   describe('a work whose agent ran out of quota', () => {
