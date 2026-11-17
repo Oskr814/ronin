@@ -12,4 +12,4 @@ if (config.mode !== 'personal') {
 }
 
 const link = await issueLoginLink(config.dashboard, { dataDir: resolve(process.env.RONIN_DATA_DIR || '.') });
-console.log(`Para entrar al tablero, abrí (vale 10 minutos y una sola vez):\n${link}`);
+console.log(`Para entrar al tablero, abre (vale 10 minutos y una sola vez):\n${link}`);

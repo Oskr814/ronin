@@ -20,15 +20,7 @@ import {
   type ReviewMode,
 } from './scope.js';
 import { pinReviewedSha } from '@platform/git/worktree.js';
-import {
-  neutralizeMentions,
-  renderClosing,
-  renderFindingComment,
-  renderReviewSummary,
-  reviewMarker,
-  type ClosingState,
-  type RenderContext,
-} from './render.js';
+import { neutralizeMentions, renderClosing, renderFindingComment, renderReviewSummary, reviewMarker, type ClosingState, type RenderContext } from './render.js';
 import type { ReviewCandidate } from './external.js';
 
 // The external review end to end: run the agent, validate the findings.json
@@ -102,24 +94,26 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
       : { mode: 'full' };
 
     const agentStart = Date.now();
-    await runAgentTask(reviewTask({
-      type: candidate.own ? 'internal-review' : 'external-review',
-      prNumber: candidate.prNumber,
-      headRefName: candidate.headRefName,
-      headSha: candidate.headSha,
-      baseRefName: candidate.baseRefName,
-      threadHistory: candidate.threadHistory,
-      mentions: candidate.mentions,
-      canExecute: candidate.canExecute,
-      criteria,
-      diff,
-      outputPath,
-      agentsPath,
-      scope:
-        scope.mode === 'incremental'
-          ? { mode: 'incremental', previousSha: candidate.previousSha!, changedLines: formatChangedLines(scope.changed) }
-          : { mode: 'full' },
-    }));
+    await runAgentTask(
+      reviewTask({
+        type: candidate.own ? 'internal-review' : 'external-review',
+        prNumber: candidate.prNumber,
+        headRefName: candidate.headRefName,
+        headSha: candidate.headSha,
+        baseRefName: candidate.baseRefName,
+        threadHistory: candidate.threadHistory,
+        mentions: candidate.mentions,
+        canExecute: candidate.canExecute,
+        criteria,
+        diff,
+        outputPath,
+        agentsPath,
+        scope:
+          scope.mode === 'incremental'
+            ? { mode: 'incremental', previousSha: candidate.previousSha!, changedLines: formatChangedLines(scope.changed) }
+            : { mode: 'full' },
+      }),
+    );
 
     const agentMs = Date.now() - agentStart;
 
@@ -134,14 +128,16 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
       openThreadIds: new Set(candidate.openThreads.map((t) => t.id)),
       allowVerified: candidate.canExecute,
     });
-    for (const d of dropped) log.info(`external-review PR #${candidate.prNumber}: descartado (${d.index >= 0 ? `hallazgo ${d.index}` : 'entrada'}): ${d.reason}`);
+    for (const d of dropped)
+      log.info(`external-review pull request #${candidate.prNumber}: descartado (${d.index >= 0 ? `hallazgo ${d.index}` : 'entrada'}): ${d.reason}`);
 
     // The scope rules and the dedupe are enforced here, whatever the agent
     // did with the same instructions in its prompt.
     const scoped = applyScopeRules(output.findings, scope);
     const deduped = dedupeAgainstOpenThreads(scoped.kept, candidate.threadHistory);
-    for (const d of scoped.dropped) log.info(`external-review PR #${candidate.prNumber}: descartado por alcance (${d.reason}): ${d.finding.title}`);
-    for (const d of deduped.dropped) log.info(`external-review PR #${candidate.prNumber}: descartado, repite el thread ${d.threadId}: ${d.finding.title}`);
+    for (const d of scoped.dropped) log.info(`external-review pull request #${candidate.prNumber}: descartado por alcance (${d.reason}): ${d.finding.title}`);
+    for (const d of deduped.dropped)
+      log.info(`external-review pull request #${candidate.prNumber}: descartado, repite el thread ${d.threadId}: ${d.finding.title}`);
     return {
       criteria,
       scope,
@@ -155,7 +151,9 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
       agentStart,
     };
   } finally {
-    await host().fs.rm(outputDir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(outputDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }
 
@@ -237,7 +235,7 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
     try {
       await resolveReviewThread(r.threadId);
     } catch (error) {
-      log.error(`external-review PR #${candidate.prNumber}: no se pudo resolver el thread ${r.threadId}`, error);
+      log.error(`external-review pull request #${candidate.prNumber}: no se pudo resolver el thread ${r.threadId}`, error);
     }
   }
   await postReview(candidate.prNumber, { commitId: candidate.headSha, body, comments });
@@ -247,7 +245,7 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
   // Keeps the reviewed commit around for the next incremental review; the
   // review is already published, so a failure here only costs that.
   await pinReviewedSha(candidate.prNumber, candidate.headSha).catch((error) =>
-    log.error(`external-review PR #${candidate.prNumber}: no se pudo fijar el SHA revisado`, error),
+    log.error(`external-review pull request #${candidate.prNumber}: no se pudo fijar el SHA revisado`, error),
   );
 }
 

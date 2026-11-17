@@ -38,7 +38,7 @@ async function withSliceIssues(scope: Scope): Promise<Scope> {
       const issue = issueFromSliceBranch((await getPrHead(pr)).headRefName);
       if (issue !== null) resources.push(`issue-${issue}`);
     } catch (error) {
-      log.info(`evento: no se pudo leer la rama del PR #${pr}, sigue sin su issue: ${(error as Error).message}`);
+      log.info(`evento: no se pudo leer la rama del pull request #${pr}, sigue sin su issue: ${(error as Error).message}`);
     }
   }
   return { ...scope, resources };
@@ -74,7 +74,10 @@ async function main(): Promise<void> {
     const scope = await withSliceIssues(request.scope);
     // At most one handler waiting per scope: the one already waiting reads
     // everything once it gets its turn, this event included.
-    const key = createHash('sha1').update(JSON.stringify([[...scope.flows].sort(), [...scope.resources].sort()])).digest('hex').slice(0, 12);
+    const key = createHash('sha1')
+      .update(JSON.stringify([[...scope.flows].sort(), [...scope.resources].sort()]))
+      .digest('hex')
+      .slice(0, 12);
     const waiting = `waiting-${key}`;
     if (!(await tryLockResource(waiting))) {
       log.info(`evento ${scope.resources.join(', ')}: ya hay otro esperando su turno para lo mismo, este no hace falta`);

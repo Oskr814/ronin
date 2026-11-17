@@ -85,7 +85,7 @@ export async function runInternalReview(issueNumber: number, pr: PullRequestStat
     }
     // Keeps the reviewed commit around for the next round, which is
     // incremental against it; a failure here only costs that.
-    await pinReviewedSha(pr.number, ended).catch((error) => log.error(`review interna PR #${pr.number}: no se pudo fijar el SHA revisado`, error));
+    await pinReviewedSha(pr.number, ended).catch((error) => log.error(`review interna pull request #${pr.number}: no se pudo fijar el SHA revisado`, error));
     await setInternalReview(pr.number, { reviewed: ended });
     const summary =
       toAttend.length === 0 ? 'Sin hallazgos para atender' : `${toAttend.length} ${toAttend.length === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;

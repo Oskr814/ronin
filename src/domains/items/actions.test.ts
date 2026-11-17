@@ -104,7 +104,7 @@ describe('listActions', () => {
     expect(of(listActions(PR_REF, gh(), changes(['apps/backoffice/src/a.tsx', 'packages/ui/b.tsx']), 'Oskr814', APPS, PATHS))).toMatchObject({
       apps: APPS,
       app: 'backoffice',
-      appNote: 'la que cambia el PR',
+      appNote: 'la que cambia el pull request',
       preview: '@ronin-agent /preview {app}\n\n…',
     });
     expect(of(listActions(PR_REF, gh(), changes(['apps/backoffice/a.ts', 'apps/webapp/b.ts']), 'Oskr814', APPS, PATHS))).not.toHaveProperty('app');
@@ -234,7 +234,7 @@ describe('runAction', () => {
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /preview\n\nun cliente con 12 pedidos');
     await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'preview', 'un cliente\ncon 12 pedidos', post, APPS, 'backoffice');
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /preview backoffice\n\nun cliente\ncon 12 pedidos');
-    await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'preview', '', post, APPS, 'otra')).rejects.toThrow('Falta la app');
+    await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'preview', '', post, APPS, 'otra')).rejects.toThrow('Falta la aplicación');
     await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'auto-merge-on', undefined, post);
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /auto-merge');
   });
@@ -327,7 +327,7 @@ describe('runAction', () => {
   });
 
   it("refuses a spike on an app the repo doesn't have", async () => {
-    await expect(runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', '', post, APPS, 'otra')).rejects.toThrow('Falta la app');
+    await expect(runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', '', post, APPS, 'otra')).rejects.toThrow('Falta la aplicación');
     expect(post).not.toHaveBeenCalled();
   });
 

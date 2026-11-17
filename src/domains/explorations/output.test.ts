@@ -1,5 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { capCandidates, clip, parseCandidate, parseFindingBody, parseFunctionResult, parseRedoResult, parseVerdicts, renderFindingBody, replaceAfterImage, replaceDraftPatch, replaceProposal, type Candidate } from './output.js';
+import {
+  capCandidates,
+  clip,
+  parseCandidate,
+  parseFindingBody,
+  parseFunctionResult,
+  parseRedoResult,
+  parseVerdicts,
+  renderFindingBody,
+  replaceAfterImage,
+  replaceDraftPatch,
+  replaceProposal,
+  type Candidate,
+} from './output.js';
 
 const out = '/w/exploration-out/run-1/pedidos.confirmar';
 
@@ -14,7 +27,10 @@ function raw(overrides: Record<string, unknown> = {}) {
     pasos: ['Abrir un pedido creado', 'Tocar Confirmar dos veces rápido'],
     observado: 'Aparecen dos pedidos confirmados',
     esperado: 'Uno solo',
-    evidencia: [{ tipo: 'screenshot', detalle: 'mobile/despues.png', nota: 'dos filas' }, { tipo: 'red', detalle: 'POST /Orders/Confirm x2' }],
+    evidencia: [
+      { tipo: 'screenshot', detalle: 'mobile/despues.png', nota: 'dos filas' },
+      { tipo: 'red', detalle: 'POST /Orders/Confirm x2' },
+    ],
     propuesta: 'Deshabilitar el botón mientras se confirma',
     ...overrides,
   };
@@ -28,13 +44,24 @@ describe('parseCandidate', () => {
   });
 
   it('never lets a path escape the output dir', () => {
-    const c = parseCandidate(raw({ evidencia: [{ tipo: 'screenshot', detalle: '../../../../.env' }, { tipo: 'consola', detalle: 'TypeError' }], despues: { imagen: '/etc/passwd.png' } }), 'pedidos.confirmar', out);
+    const c = parseCandidate(
+      raw({
+        evidencia: [
+          { tipo: 'screenshot', detalle: '../../../../.env' },
+          { tipo: 'consola', detalle: 'TypeError' },
+        ],
+        despues: { imagen: '/etc/passwd.png' },
+      }),
+      'pedidos.confirmar',
+      out,
+    );
     expect(c.evidencia).toEqual([{ tipo: 'consola', detalle: 'TypeError' }]);
     expect(c.despues).toBeUndefined();
   });
 
   it('keeps a title a bit over the 120 the prompt asks for whole', () => {
-    const titulo = "En el teléfono, el desglose de pagos muestra solo la fecha: el monto y la referencia quedan fuera de pantalla, y también el pendiente de la factura";
+    const titulo =
+      'En el teléfono, el desglose de pagos muestra solo la fecha: el monto y la referencia quedan fuera de pantalla, y también el pendiente de la factura';
     expect(titulo.length).toBe(147);
     expect(parseCandidate(raw({ titulo }), 'pedidos.confirmar', out).titulo).toBe(titulo);
   });
@@ -51,7 +78,11 @@ describe('parseCandidate', () => {
   it('rejects an idea without an after image and forces its severity to pulido', () => {
     expect(() => parseCandidate(raw({ tipo: 'idea' }), 'f', out)).toThrow(/después/);
     expect(() => parseCandidate(raw({ tipo: 'idea', despues: { imagen: 'despues/idea.txt' } }), 'f', out)).toThrow(/después/);
-    const idea = parseCandidate(raw({ tipo: 'idea', despues: { imagen: 'despues/idea.html', nota: 'con escáner' }, pasos: [], evidencia: [], gravedad: 'bug' }), 'f', out);
+    const idea = parseCandidate(
+      raw({ tipo: 'idea', despues: { imagen: 'despues/idea.html', nota: 'con escáner' }, pasos: [], evidencia: [], gravedad: 'bug' }),
+      'f',
+      out,
+    );
     expect(idea).toMatchObject({ senal: 'idea', gravedad: 'pulido', despues: { imagen: `${out}/despues/idea.html`, nota: 'con escáner' } });
   });
 
@@ -63,23 +94,32 @@ describe('parseCandidate', () => {
 
 describe('parseFunctionResult', () => {
   it('keeps valid candidates and reports why the rest were dropped', () => {
-    const { result, dropped } = parseFunctionResult(JSON.stringify({
-      tareas: [{ viewport: 'desktop', tarea: 'Confirmar un pedido', completada: true, pasos: 6 }, { viewport: 'tv' }],
-      candidatos: [raw(), raw({ evidencia: [] })],
-    }), 'pedidos.confirmar', out);
+    const { result, dropped } = parseFunctionResult(
+      JSON.stringify({
+        tareas: [{ viewport: 'desktop', tarea: 'Confirmar un pedido', completada: true, pasos: 6 }, { viewport: 'tv' }],
+        candidatos: [raw(), raw({ evidencia: [] })],
+      }),
+      'pedidos.confirmar',
+      out,
+    );
     expect(result.tareas).toEqual([{ viewport: 'desktop', tarea: 'Confirmar un pedido', completada: true, pasos: 6 }]);
     expect(result.candidatos).toHaveLength(1);
-    expect(dropped).toEqual(['candidato 1: un hallazgo necesita evidencia observada usando la app']);
+    expect(dropped).toEqual(['candidato 1: un hallazgo necesita evidencia observada usando la aplicación']);
   });
 });
 
 describe('parseVerdicts', () => {
   it('drops whatever got no verdict, and ignores out-of-range or malformed entries', () => {
-    const verdicts = parseVerdicts(JSON.stringify({ veredictos: [
-      { index: 0, veredicto: 'mantener', motivo: 'reproducido', gravedad: 'lenta' },
-      { index: 5, veredicto: 'mantener' },
-      { index: 1, veredicto: 'quizas' },
-    ] }), 3);
+    const verdicts = parseVerdicts(
+      JSON.stringify({
+        veredictos: [
+          { index: 0, veredicto: 'mantener', motivo: 'reproducido', gravedad: 'lenta' },
+          { index: 5, veredicto: 'mantener' },
+          { index: 1, veredicto: 'quizas' },
+        ],
+      }),
+      3,
+    );
     expect(verdicts).toEqual([
       { index: 0, veredicto: 'mantener', motivo: 'reproducido', gravedad: 'lenta' },
       { index: 1, veredicto: 'descartar', motivo: 'el evaluador no dio veredicto' },
@@ -130,12 +170,13 @@ describe('renderFindingBody', () => {
 describe('parseFindingBody', () => {
   const A = 'https://github.com/o/r/blob/abc/a.png?raw=true';
   const D = 'https://github.com/o/r/blob/abc/d.png?raw=true';
-  const rendered = () => renderFindingBody(parseCandidate(raw(), 'pedidos.confirmar', out), {
-    functionName: 'Confirmar pedido',
-    patch: '-a\n+b',
-    antes: [{ url: A, nota: 'dos filas' }, { url: 'https://github.com/o/r/blob/abc/a2.png?raw=true' }],
-    despues: { url: D, nota: 'botón deshabilitado' },
-  });
+  const rendered = () =>
+    renderFindingBody(parseCandidate(raw(), 'pedidos.confirmar', out), {
+      functionName: 'Confirmar pedido',
+      patch: '-a\n+b',
+      antes: [{ url: A, nota: 'dos filas' }, { url: 'https://github.com/o/r/blob/abc/a2.png?raw=true' }],
+      despues: { url: D, nota: 'botón deshabilitado' },
+    });
 
   it('reads back every part renderFindingBody writes', () => {
     expect(parseFindingBody(rendered())).toEqual({
@@ -152,7 +193,14 @@ describe('parseFindingBody', () => {
   });
 
   it('keeps up with an edited proposal, a redone after and a new patch', () => {
-    const body = replaceDraftPatch(replaceAfterImage(replaceProposal(rendered(), 'Mostrar un aviso\n\ny bloquear el botón'), { url: 'https://github.com/o/r/blob/def/d.png?raw=true' }, 'mobile'), '+c');
+    const body = replaceDraftPatch(
+      replaceAfterImage(
+        replaceProposal(rendered(), 'Mostrar un aviso\n\ny bloquear el botón'),
+        { url: 'https://github.com/o/r/blob/def/d.png?raw=true' },
+        'mobile',
+      ),
+      '+c',
+    );
     const parts = parseFindingBody(body);
     expect(parts.propuesta).toBe('Mostrar un aviso\n\ny bloquear el botón');
     expect(parts.despues).toEqual({ url: 'https://github.com/o/r/blob/def/d.png?raw=true' });
@@ -160,9 +208,21 @@ describe('parseFindingBody', () => {
   });
 
   it('leaves empty what an idea without steps or images does not have', () => {
-    const idea = parseCandidate(raw({ tipo: 'idea', senal: 'idea', pasos: [], observado: '', esperado: '', evidencia: [], despues: { imagen: 'd.html' } }), 'pedidos.confirmar', out);
+    const idea = parseCandidate(
+      raw({ tipo: 'idea', senal: 'idea', pasos: [], observado: '', esperado: '', evidencia: [], despues: { imagen: 'd.html' } }),
+      'pedidos.confirmar',
+      out,
+    );
     const parts = parseFindingBody(renderFindingBody(idea, { functionName: 'Confirmar pedido' }));
-    expect(parts).toMatchObject({ functionName: 'Confirmar pedido', pasos: [], observado: '', esperado: '', evidencia: [], antes: [], propuesta: 'Deshabilitar el botón mientras se confirma' });
+    expect(parts).toMatchObject({
+      functionName: 'Confirmar pedido',
+      pasos: [],
+      observado: '',
+      esperado: '',
+      evidencia: [],
+      antes: [],
+      propuesta: 'Deshabilitar el botón mientras se confirma',
+    });
     expect(parts.despues).toBeUndefined();
     expect(parts.parche).toBeUndefined();
   });
@@ -174,7 +234,8 @@ describe('parseFindingBody', () => {
 });
 
 describe('editing a finding body', () => {
-  const body = '## T\n\n### Propuesta\n\nVieja propuesta\n\n**Después**: viejo\n\n<img src="old" alt="viejo" width="720">\n\n<details><summary>Cambio borrador usado para el después</summary>\n\n</details>\n';
+  const body =
+    '## T\n\n### Propuesta\n\nVieja propuesta\n\n**Después**: viejo\n\n<img src="old" alt="viejo" width="720">\n\n<details><summary>Cambio borrador usado para el después</summary>\n\n</details>\n';
 
   it('swaps the after image, or adds one after the proposal', () => {
     const swapped = replaceAfterImage(body, { url: 'new', nota: 'nuevo' }, 'mobile');

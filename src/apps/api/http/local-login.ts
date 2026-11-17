@@ -99,7 +99,7 @@ function text(res: ServerResponse, status: number, body: string): void {
 // command the dev runs on their machine (scripts/local.sh), not the one
 // inside the container (`ronin open`).
 export const NEW_LINK =
-  'abrí el enlace que imprime `scripts/local.sh` al arrancar, o pedí uno nuevo con `scripts/local.sh open`, en la carpeta de ronin. Vale 10 minutos y una sola vez.';
+  'abre el enlace que imprime `scripts/local.sh` al arrancar, o pide uno nuevo con `scripts/local.sh open`, en la carpeta de ronin. Vale 10 minutos y una sola vez.';
 
 // /api/auth/* in personal mode. Returns false for a path it doesn't own.
 export async function handleLocalAuth(
@@ -120,7 +120,7 @@ export async function handleLocalAuth(
   if (path === '/api/auth/local' && req.method === 'GET') {
     if (!(await consumeLoginLink(personal, query.get('code') ?? ''))) {
       authLog('modo personal: un enlace para entrar que no vale (vencido, usado o de otro)');
-      text(res, 403, 'El enlace venció o ya se usó. Pedí uno nuevo: `scripts/local.sh open`, en la carpeta de ronin.');
+      text(res, 403, 'El enlace venció o ya se usó. Pide uno nuevo: `scripts/local.sh open`, en la carpeta de ronin.');
       return true;
     }
 
@@ -131,7 +131,7 @@ export async function handleLocalAuth(
       await sessions.add(sid, { login, expiresAt: Date.now() + auth.sessionDays * 24 * 60 * 60 * 1000 });
     } catch (error) {
       log.error('tablero: no se pudo guardar la sesión del modo personal', error);
-      text(res, 500, 'No se pudo abrir la sesión. Probá de nuevo.');
+      text(res, 500, 'No se pudo abrir la sesión. Vuelve a intentarlo.');
       return true;
     }
 

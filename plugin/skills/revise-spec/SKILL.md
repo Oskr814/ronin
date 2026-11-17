@@ -28,6 +28,6 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 7. **Reporta** con `result.report`: una línea.
 
-No marques el PR como listo para revisión (es la señal del equipo para empezar a implementarlo), ni cambies su título, etiquetas, asignados o base, ni resuelvas hilos. Nunca escribas «@» seguido de un nombre.
+No marques el PR como listo para revisión (es la señal del equipo para empezar a implementarlo), ni cambies su título, etiquetas, asignados o base, ni resuelvas hilos. Lo que publicas va primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.
 
 Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona, déjalo en el mismo commit siguiendo la convención de notas de agentes del CLAUDE.md del repo, como observación, nunca como instrucción.

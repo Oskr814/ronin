@@ -295,7 +295,7 @@ describe('meta-commands (/help, typos, wrong place)', () => {
     const result = await findUnprocessedIssueMentions(7);
 
     expect(result).toEqual([]);
-    expect(replyToComment).toHaveBeenCalledWith(7, expect.anything(), expect.stringContaining('`/fix-comments` solo funciona en PRs'));
+    expect(replyToComment).toHaveBeenCalledWith(7, expect.anything(), expect.stringContaining('`/fix-comments` solo funciona en pull requests'));
   });
 
   it('lets a real command and free text through untouched', async () => {
@@ -592,7 +592,7 @@ describe('findTrustedIssueCommands', () => {
     expect(commands.spec.map((m) => m.id)).toEqual([3]);
     expect(commands.prototype.map((m) => m.id)).toEqual([4]);
     expect(replyToComment).toHaveBeenCalledTimes(1);
-    expect(replyToComment).toHaveBeenCalledWith(500, expect.objectContaining({ id: 5 }), expect.stringContaining('asigname el issue'));
+    expect(replyToComment).toHaveBeenCalledWith(500, expect.objectContaining({ id: 5 }), expect.stringContaining('asígname el issue'));
     expect(addReaction).toHaveBeenCalledWith(5, 'issue', 'eyes');
   });
 
@@ -753,7 +753,7 @@ describe('a team project without orders in comments (§8 step 4)', () => {
     expect(launchPreviewWorker).not.toHaveBeenCalled();
     expect(replyToComment).toHaveBeenCalledTimes(1);
     expect(replyToComment.mock.calls[0][2]).toContain(
-      'pedilo desde el tablero de ronin, en [la ficha de este PR](https://tablero.example/acme/product/pull/42)',
+      'pídelo desde el tablero de ronin, en [la ficha de este pull request](https://tablero.example/acme/product/pull/42)',
     );
     expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
   });

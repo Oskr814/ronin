@@ -147,7 +147,7 @@ describe('runFindingDecision', () => {
   it('refuses a rejection without its reason, a finding already decided in the PR, or one it does not have', async () => {
     await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0017', decision: 'rechazar' })).rejects.toThrow('Falta el motivo.');
     await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0015', decision: 'aprobar' })).rejects.toThrow(
-      'F-0015 ya está rechazada en el PR.',
+      'F-0015 ya está rechazada en el pull request.',
     );
     await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0099', decision: 'aprobar' })).rejects.toBeInstanceOf(
       FindingCardActionError,

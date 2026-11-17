@@ -65,7 +65,7 @@ async function asked(ask: AskRonin, repo: string, prNumber: number, kind: string
   const { command } = await createCommand(ask.db, { repo, number: prNumber, kind, args, requestedBy: login });
   await ask
     .wake(repo, [`pr-${prNumber}`], ['exploration'])
-    .catch((error) => log.error(`tablero: no se pudo despertar el PR #${prNumber}; lo toma el próximo tick`, error));
+    .catch((error) => log.error(`tablero: no se pudo despertar el pull request #${prNumber}; lo toma el próximo tick`, error));
   return command;
 }
 
@@ -81,7 +81,7 @@ export async function runFindingCardAction(
   const action = ACTIONS.find((a) => a === request.action);
   if (!action) throw new FindingCardActionError('Esa acción no existe.');
   const card: FindingCard | undefined = review.fichas.find((f) => `${f.app}/${f.id}` === request.ficha);
-  if (!card) throw new FindingCardActionError('Esa ficha no está en este PR.');
+  if (!card) throw new FindingCardActionError('Esa ficha no está en este pull request.');
   if ((card.estado === 'rechazado' || card.estado === 'aprobado') && !ON_DECIDED.includes(action))
     throw new FindingCardActionError(`${card.id} ya está ${card.estado === 'rechazado' ? 'rechazada' : 'aprobada'}: solo se puede comentar.`);
   const text = typeof request.text === 'string' ? request.text.trim().slice(0, MAX_TEXT) : '';
@@ -155,8 +155,9 @@ export async function runFindingDecision(
   request: { ficha?: unknown; decision?: unknown; text?: unknown },
 ): Promise<{ decisiones: FindingDecision[] }> {
   const card = review.fichas.find((f) => `${f.app}/${f.id}` === request.ficha);
-  if (!card) throw new FindingCardActionError('Esa ficha no está en este PR.');
-  if (card.estado !== 'propuesto') throw new FindingCardActionError(`${card.id} ya está ${card.estado === 'rechazado' ? 'rechazada' : 'aprobada'} en el PR.`);
+  if (!card) throw new FindingCardActionError('Esa ficha no está en este pull request.');
+  if (card.estado !== 'propuesto')
+    throw new FindingCardActionError(`${card.id} ya está ${card.estado === 'rechazado' ? 'rechazada' : 'aprobada'} en el pull request.`);
   const key = `${card.app}/${card.id}`;
   if (request.decision === null) {
     await undecide(db, entry.productRepo, pr.number, key);
@@ -188,7 +189,7 @@ export async function runApprove(
 ): Promise<Posted> {
   const waiting = waitingOnRonin(review, config.githubLogin, pedidos);
   if (waiting.length > 0)
-    throw new FindingCardActionError(`ronin todavía está aplicando comentarios en ${waiting.map((f) => f.id).join(', ')}. Aprobá cuando responda.`);
+    throw new FindingCardActionError(`ronin todavía está aplicando comentarios en ${waiting.map((f) => f.id).join(', ')}. Aprueba cuando responda.`);
   const text = typeof request.text === 'string' ? request.text.trim().slice(0, MAX_TEXT) : '';
   const posted = await approve(session.token, entry.productRepo, pr.number, text || undefined);
   log.info(`tablero: ${session.login} aprobó ${entry.productRepo}#${pr.number} (${posted.url})`);

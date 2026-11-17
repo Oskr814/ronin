@@ -423,7 +423,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         .catch(() => {});
     if (checkout.kind === 'untrusted-pr-head') {
       await (as ? removeAgentPrClone(checkout.prNumber, checkout.dir) : removeExternalReviewWorktree(checkout.prNumber)).catch((cleanupError) =>
-        log.error(`${task.type} cleanup falló para PR #${checkout.prNumber}`, cleanupError),
+        log.error(`${task.type} cleanup falló para el pull request #${checkout.prNumber}`, cleanupError),
       );
     }
     // Same reasoning as the untrusted head's cleanup above: nothing retries
@@ -438,7 +438,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     }
     if (checkout.kind === 'pr-branch') {
       await (as ? removeAgentClone(branch) : removeTrustedFixWorktree(branch)).catch((cleanupError) =>
-        log.error(`${task.type} cleanup falló para PR #${prNumber}`, cleanupError),
+        log.error(`${task.type} cleanup falló para el pull request #${prNumber}`, cleanupError),
       );
     }
   }

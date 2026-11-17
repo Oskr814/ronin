@@ -29,4 +29,4 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 9. **Reporta** con `result.report` con `status: "done"`.
 
-Escribe en español lo que publicas. Nunca escribas «@» seguido de un nombre. No cambies etiquetas ni asignados del issue.
+Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre. No cambies etiquetas ni asignados del issue.

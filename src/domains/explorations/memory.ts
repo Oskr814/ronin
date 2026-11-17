@@ -33,15 +33,7 @@ export const CHARTERS = [
 ] as const;
 export type Charter = (typeof CHARTERS)[number];
 
-export const SIGNALS = [
-  'muchos-pasos',
-  'ida-y-vuelta',
-  'pantalla-cargada',
-  'bug',
-  'patron-global',
-  'inconsistencia',
-  'ui-muerta',
-] as const;
+export const SIGNALS = ['muchos-pasos', 'ida-y-vuelta', 'pantalla-cargada', 'bug', 'patron-global', 'inconsistencia', 'ui-muerta'] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 // Most severe first — the order findings are published and capped in.
@@ -140,22 +132,25 @@ export function parseInventory(raw: string): Inventory {
         if ((CHARTERS as readonly string[]).includes(charter) && typeof date === 'string') cobertura[viewport][charter as Charter] = date;
       }
     }
-    return [{
-      id: f.id,
-      nombre: typeof f.nombre === 'string' ? f.nombre : f.id,
-      rutas: asStringArray(f.rutas),
-      roles: asStringArray(f.roles),
-      archivos: asStringArray(f.archivos),
-      ...(typeof f.notas === 'string' && f.notas.trim() ? { notas: f.notas.trim() } : {}),
-      prioridad: f.prioridad === 'alta' || f.prioridad === 'excluida' ? f.prioridad : 'normal',
-      cobertura,
-      hallazgos: asStringArray(f.hallazgos),
-      ...(typeof f.retirada === 'string' ? { retirada: f.retirada } : {}),
-    }];
+    return [
+      {
+        id: f.id,
+        nombre: typeof f.nombre === 'string' ? f.nombre : f.id,
+        rutas: asStringArray(f.rutas),
+        roles: asStringArray(f.roles),
+        archivos: asStringArray(f.archivos),
+        ...(typeof f.notas === 'string' && f.notas.trim() ? { notas: f.notas.trim() } : {}),
+        prioridad: f.prioridad === 'alta' || f.prioridad === 'excluida' ? f.prioridad : 'normal',
+        cobertura,
+        hallazgos: asStringArray(f.hallazgos),
+        ...(typeof f.retirada === 'string' ? { retirada: f.retirada } : {}),
+      },
+    ];
   });
-  const actualizado = typeof doc.actualizado?.fecha === 'string' && typeof doc.actualizado?.sha === 'string'
-    ? { fecha: doc.actualizado.fecha, sha: doc.actualizado.sha }
-    : undefined;
+  const actualizado =
+    typeof doc.actualizado?.fecha === 'string' && typeof doc.actualizado?.sha === 'string'
+      ? { fecha: doc.actualizado.fecha, sha: doc.actualizado.sha }
+      : undefined;
   return { ...(actualizado ? { actualizado } : {}), funciones };
 }
 
@@ -245,7 +240,11 @@ export function normalizeHuella(huella: string): string[] {
 }
 
 function tokens(huella: string): Set<string> {
-  return new Set(normalizeHuella(huella).flatMap((part) => part.split('-')).filter((t) => t.length > 2));
+  return new Set(
+    normalizeHuella(huella)
+      .flatMap((part) => part.split('-'))
+      .filter((t) => t.length > 2),
+  );
 }
 
 export const HUELLA_SIMILARITY = 0.6;
@@ -282,7 +281,12 @@ export interface DiscoveredFunction {
 // the inventory: new ones are added, existing ones get their routes, roles
 // and files updated (never the team's notas/prioridad, never the coverage),
 // missing ones are marked retired and come back if they reappear.
-export function mergeInventory(inventory: Inventory, discovered: DiscoveredFunction[], today: string, sha: string): {
+export function mergeInventory(
+  inventory: Inventory,
+  discovered: DiscoveredFunction[],
+  today: string,
+  sha: string,
+): {
   inventory: Inventory;
   added: string[];
   retired: string[];
@@ -338,34 +342,40 @@ export function recordCoverage(
 
 const README = `# Exploración de ronin
 
-ronin levanta esta app, la usa como cada rol en desktop y mobile, y propone
+ronin levanta esta aplicación, la usa como cada rol en desktop y mobile, y propone
 mejoras con evidencia. Este directorio es su memoria (ver el diseño en
 Oskr814/ronin, docs/DESIGN.md §11):
 
-- \`inventory.yml\`: las funciones de la app, qué charters se aplicaron a cada
-  una y cuándo, y sus hallazgos. Podés editar \`notas\` (contexto que la app no
+- \`inventory.yml\`: las funciones de la aplicación, qué charters se aplicaron a cada
+  una y cuándo, y sus hallazgos. Puedes editar \`notas\` (contexto que la aplicación no
   muestra, p. ej. "bodega la usa desde el teléfono") y \`prioridad\`
   (\`normal\`, \`alta\` o \`excluida\`).
 - \`knowledge.md\`: lo que el equipo ya decidió. ronin no vuelve a proponer
-  nada de lo que está acá.
-- \`findings/\`: una ficha por hallazgo o idea. Para rechazar una, comentá en
-  el PR semanal sobre la ficha con el motivo.
+  nada de lo que está aquí.
+- \`findings/\`: una ficha por hallazgo o idea. Para rechazar una, comenta en
+  el pull request semanal sobre la ficha con el motivo.
 - \`runs/\`: el plan y el resultado de cada corrida.
 `;
 
 const KNOWLEDGE_TEMPLATE = `# Conocimiento del equipo
 
 Decisiones que ronin tiene que respetar al explorar: lo que ya está cubierto,
-lo que se descartó y por qué. Una línea por decisión; ronin agrega acá los
-rechazos del PR semanal.
+lo que se descartó y por qué. Una línea por decisión; ronin agrega aquí los
+rechazos del pull request semanal.
 
 `;
 
 export async function loadMemory(dir: string): Promise<ExplorationMemory> {
-  const inventory = await host().fs.readFile(join(dir, 'inventory.yml'), 'utf8').then(parseInventory, () => ({ funciones: [] }));
-  const knowledge = await host().fs.readFile(join(dir, 'knowledge.md'), 'utf8').catch(() => '');
+  const inventory = await host()
+    .fs.readFile(join(dir, 'inventory.yml'), 'utf8')
+    .then(parseInventory, () => ({ funciones: [] }));
+  const knowledge = await host()
+    .fs.readFile(join(dir, 'knowledge.md'), 'utf8')
+    .catch(() => '');
   const findings: FindingMeta[] = [];
-  const files = await host().fs.readdir(join(dir, 'findings')).catch(() => [] as string[]);
+  const files = await host()
+    .fs.readdir(join(dir, 'findings'))
+    .catch(() => [] as string[]);
   for (const file of files.filter((f) => f.endsWith('.md')).sort()) {
     try {
       const { body: _, ...meta } = parseFinding(await host().fs.readFile(join(dir, 'findings', file), 'utf8'));
@@ -382,8 +392,12 @@ export async function loadMemory(dir: string): Promise<ExplorationMemory> {
 export async function ensureMemoryDir(dir: string): Promise<void> {
   await host().fs.mkdir(join(dir, 'findings'), { recursive: true });
   await host().fs.mkdir(join(dir, 'runs'), { recursive: true });
-  await host().fs.writeFile(join(dir, 'README.md'), README, { flag: 'wx' }).catch(() => {});
-  await host().fs.writeFile(join(dir, 'knowledge.md'), KNOWLEDGE_TEMPLATE, { flag: 'wx' }).catch(() => {});
+  await host()
+    .fs.writeFile(join(dir, 'README.md'), README, { flag: 'wx' })
+    .catch(() => {});
+  await host()
+    .fs.writeFile(join(dir, 'knowledge.md'), KNOWLEDGE_TEMPLATE, { flag: 'wx' })
+    .catch(() => {});
 }
 
 export async function saveInventory(dir: string, inventory: Inventory): Promise<void> {
@@ -397,6 +411,8 @@ export async function writeFinding(dir: string, finding: Finding): Promise<strin
 }
 
 export async function appendKnowledge(dir: string, line: string): Promise<void> {
-  const current = await host().fs.readFile(join(dir, 'knowledge.md'), 'utf8').catch(() => KNOWLEDGE_TEMPLATE);
+  const current = await host()
+    .fs.readFile(join(dir, 'knowledge.md'), 'utf8')
+    .catch(() => KNOWLEDGE_TEMPLATE);
   await host().fs.writeFile(join(dir, 'knowledge.md'), `${current.trimEnd()}\n- ${line.trim()}\n`);
 }

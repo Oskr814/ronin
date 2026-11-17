@@ -204,7 +204,7 @@ export class ModelWrites {
   // (created if the model doesn't have it, else its draft and head brought
   // up to date) and the task, in review.
   async slicePr(issue: number, index: number, pr: SlicePr): Promise<void> {
-    await this.on(issue, `PR de la slice ${index + 1}`, async (trx, work) => {
+    await this.on(issue, `pull request de la slice ${index + 1}`, async (trx, work) => {
       const existing = await this.changeId(trx, pr.number);
       const changeId = existing ?? (await this.createChange(trx, work, pr));
       if (existing) await this.refreshChange(trx, existing, pr);
@@ -294,7 +294,7 @@ export class ModelWrites {
   // slice's PR: fix-review, fix-e2e and the wait for its base count there.
   // Returns how many; 0 for a PR the model doesn't have.
   async countChangeAttempt(issue: number, prNumber: number, delta: 1 | -1): Promise<number> {
-    return this.on(issue, `intentos del PR #${prNumber}`, async (trx) => {
+    return this.on(issue, `intentos del pull request #${prNumber}`, async (trx) => {
       const changeId = await this.changeId(trx, prNumber);
       if (!changeId) return 0;
 

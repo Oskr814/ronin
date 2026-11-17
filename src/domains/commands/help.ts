@@ -40,15 +40,15 @@ const COMMANDS: CommandSpec[] = [
     name: 'fix-comments',
     scopes: ['pr'],
     usage: '/fix-comments',
-    summary: 'Aplico en un solo pase los hilos de review abiertos, respondo en cada uno y resuelvo los que cambié. Para excluir un hilo, resolvelo antes.',
+    summary: 'Aplico en un solo pase los hilos de review abiertos, respondo en cada uno y resuelvo los que cambié. Para excluir un hilo, resuélvelo antes.',
   },
   {
     name: 'preview',
     scopes: ['pr'],
-    usage: '/preview [app] [qué datos querés]',
+    usage: '/preview [aplicación] [qué datos quieres]',
     aliases: ['preview-stop', 'preview-off', 'preview-down'],
     summary:
-      'Levanto la app con el código del PR, su base y sus seeds, preparo los datos que piden sus pasos de prueba (más lo que me pidas) y te paso una URL de la tailnet para probarla. Se baja sola a la hora o al mergear o cerrar el PR; `/preview stop` la baja antes. No en PRs de forks.',
+      'Levanto la aplicación con el código del pull request, su base y sus seeds, preparo los datos que piden sus pasos de prueba (más lo que me pidas) y te paso una URL de la tailnet para probarla. Se baja sola a la hora o al mergear o cerrar el pull request; `/preview stop` la baja antes. No en pull requests de forks.',
   },
   {
     name: 'auto-merge',
@@ -56,7 +56,7 @@ const COMMANDS: CommandSpec[] = [
     usage: '/auto-merge [off]',
     aliases: ['automerge', ...['off', 'stop', 'cancel'].flatMap((w) => [`auto-merge-${w}`, `automerge-${w}`])],
     summary:
-      'Mergeo el PR apenas esté aprobado y con los checks en verde (le pongo el label `ronin:auto-merge`, que también podés poner a mano). `/auto-merge off` o sacar el label lo cancela. Se desactiva solo si el PR tiene conflictos o el merge falla.',
+      'Mergeo el pull request apenas esté aprobado y con los checks en verde (le pongo el label `ronin:auto-merge`, que también puedes poner a mano). `/auto-merge off` o sacar el label lo cancela. Se desactiva solo si el pull request tiene conflictos o el merge falla.',
   },
   {
     name: 'resolve-conflicts',
@@ -64,37 +64,37 @@ const COMMANDS: CommandSpec[] = [
     usage: '/resolve-conflicts',
     aliases: ['conflicts', 'fix-conflicts', 'resolve-conflict'],
     summary:
-      'Traigo la base al PR con un merge (como "Update branch" de GitHub, sin reescribir la historia) y resuelvo los conflictos manteniendo lo que cambian los dos lados. Corro las verificaciones del repo, subo el merge y te cuento cómo quedó cada archivo. Si un conflicto necesita una decisión del equipo, no subo nada y te explico por qué. No en PRs de forks.',
+      'Traigo la base al pull request con un merge (como "Update branch" de GitHub, sin reescribir la historia) y resuelvo los conflictos manteniendo lo que cambian los dos lados. Corro las verificaciones del repositorio, subo el merge y te cuento cómo quedó cada archivo. Si un conflicto necesita una decisión del equipo, no subo nada y te explico por qué. No en pull requests de forks.',
   },
   {
     name: 'spike',
     scopes: ['issue'],
-    usage: '/spike <app> [instrucción]',
+    usage: '/spike <aplicación> [instrucción]',
     summary: 'Investigo en solo lectura y agrego una sección de contexto al issue. Solo en issues que todavía no me asignaron.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
     name: 'spec',
     scopes: ['issue'],
-    usage: '/spec <app> [instrucción]',
+    usage: '/spec <aplicación> [instrucción]',
     summary:
-      'Convierto el pedido del issue en un spec: investigo, te pregunto lo que falte y abro un PR con el spec. Cuando lo aprobás, lo implemento en slices, en este mismo issue.',
+      'Convierto el pedido del issue en un spec: investigo, te pregunto lo que falte y abro un pull request con el spec. Cuando lo apruebas, lo implemento en slices, en este mismo issue.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
     name: 'prototype',
     scopes: ['issue'],
-    usage: '/prototype <app> [qué mostrar]',
+    usage: '/prototype <aplicación> [qué mostrar]',
     summary:
-      'Levanto la app, aplico un cambio borrador con lo que pide el issue y dejo en el issue las capturas del antes y el después, con el diff. No abro rama ni PR. Solo en issues que todavía no me asignaron.',
+      'Levanto la aplicación, aplico un cambio borrador con lo que pide el issue y dejo en el issue las capturas del antes y el después, con el diff. No abro rama ni pull request. Solo en issues que todavía no me asignaron.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
     name: 'explore',
     scopes: ['issue'],
-    usage: '/explore <app> [cantidad de funciones] [en qué fijarse]',
+    usage: '/explore <aplicación> [cantidad de funciones] [en qué fijarse]',
     summary:
-      'Levanto la app, uso las funciones que tocan lo que pide el issue como cada rol en desktop y mobile, y dejo las propuestas de mejora en el PR de exploración abierto (o abro uno), sin tocar el código.',
+      'Levanto la aplicación, uso las funciones que tocan lo que pide el issue como cada rol en desktop y mobile, y dejo las propuestas de mejora en el pull request de exploración abierto (o abro uno), sin tocar el código.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
@@ -106,7 +106,7 @@ const COMMANDS: CommandSpec[] = [
 ];
 
 const FREE_TEXT_PR_SUMMARY =
-  'En un PR mío, o en un hilo de review de cualquier PR (no fork): si el pedido es concreto lo aplico y respondo en ese hilo, si no te respondo por qué. En un comentario general del PR de otra persona: review de solo lectura enfocada en tu pedido.';
+  'En un pull request mío, o en un hilo de review de cualquier pull request (no fork): si el pedido es concreto lo aplico y respondo en ese hilo, si no te respondo por qué. En un comentario general del pull request de otra persona: review de solo lectura enfocada en tu pedido.';
 
 export type MetaCommand =
   | { kind: 'help' }
@@ -170,7 +170,7 @@ export function suggestCommand(token: string, context: CommandContext): string |
 }
 
 function scopeLabel(scopes: CommandContext[]): string {
-  return scopes.includes('pr') ? 'PRs' : 'issues';
+  return scopes.includes('pr') ? 'pull requests' : 'issues';
 }
 
 export function renderCommandTable(login: string, context: CommandContext): string {
@@ -182,19 +182,19 @@ export function renderCommandTable(login: string, context: CommandContext): stri
 export function renderMetaReply(meta: MetaCommand, login: string, context: CommandContext): string {
   let intro: string;
   if (meta.kind === 'help') {
-    intro = 'Estos son los comandos que podés usar acá:';
+    intro = 'Estos son los comandos que puedes usar aquí:';
   } else if (meta.kind === 'free-text') {
-    intro = 'En un issue no atiendo pedidos en palabras: para que lo implemente, asigname el issue. Si no, estos son los comandos que podés usar acá:';
+    intro = 'En un issue no atiendo pedidos en palabras: para que lo implemente, asígname el issue. Si no, estos son los comandos que puedes usar aquí:';
   } else if (meta.kind === 'wrong-context') {
     const command = COMMANDS.find((c) => c.name === meta.command);
-    const where = command ? scopeLabel(command.scopes) : context === 'pr' ? 'issues' : 'PRs';
-    intro = `\`/${meta.command}\` solo funciona en ${where}. Acá podés usar:`;
+    const where = command ? scopeLabel(command.scopes) : context === 'pr' ? 'issues' : 'pull requests';
+    intro = `\`/${meta.command}\` solo funciona en ${where}. Aquí puedes usar:`;
   } else if (meta.kind === 'bad-usage') {
     const command = COMMANDS.find((c) => c.name === meta.command);
     intro = `Uso: \`@${login} ${command?.usage}\`.`;
   } else {
     const guess = meta.suggestion ? ` ¿Quisiste decir \`/${meta.suggestion}\`?` : '';
-    intro = `No conozco \`/${meta.token}\`.${guess} Estos son los comandos que podés usar acá:`;
+    intro = `No conozco \`/${meta.token}\`.${guess} Estos son los comandos que puedes usar aquí:`;
   }
   return [intro, '', renderCommandTable(login, context), '', `Más detalle en la [documentación](${COMMANDS_DOCS_URL}).`].join('\n');
 }
@@ -205,11 +205,11 @@ export { HELP_FOOTER_MARKER };
 // (docs/INTEGRATIONS.md §8, step 4): where to ask instead. `itemUrl`: the
 // issue or PR there.
 export function renderMovedReply(context: CommandContext, itemUrl?: string): string {
-  const item = context === 'pr' ? 'este PR' : 'este issue';
+  const item = context === 'pr' ? 'este pull request' : 'este issue';
   const where = itemUrl ? `[la ficha de ${item}](${itemUrl})` : `la ficha de ${item}`;
   return [
-    `Ya no leo pedidos en los comentarios: lo que necesites de mí, pedilo desde el tablero de ronin, en ${where}.`,
-    ...(context === 'pr' ? ['', 'En mis PRs, las reviews que piden cambios las sigo atendiendo.'] : []),
+    `Ya no leo pedidos en los comentarios: lo que necesites de mí, pídelo desde el tablero de ronin, en ${where}.`,
+    ...(context === 'pr' ? ['', 'En mis pull requests, las reviews que piden cambios las sigo atendiendo.'] : []),
   ].join('\n');
 }
 
@@ -236,7 +236,7 @@ export function withHelpFooter(body: string, login: string, itemUrl?: string, co
       ? [
           commands
             ? `🥷 [Abrir en el tablero de ronin](${itemUrl}): ahí están los pedidos que se le hacen desde el tablero y sus respuestas.`
-            : `🥷 [Abrir en el tablero de ronin](${itemUrl}): lo que necesites de ronin en este PR se pide desde ahí, y ahí están sus respuestas.`,
+            : `🥷 [Abrir en el tablero de ronin](${itemUrl}): lo que necesites de ronin en este pull request se pide desde ahí, y ahí están sus respuestas.`,
           ...(commands ? [''] : []),
         ]
       : []),

@@ -4,7 +4,16 @@ import { createProject, linearKey, teamContext, type LinearContext } from '@plat
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
-import { addEvent, getMeeting, updateMeeting, type Meeting, type ProposalOutcome, type ProposalResult, type ProposedCycle, type ProposedIssue } from './index.js';
+import {
+  addEvent,
+  getMeeting,
+  updateMeeting,
+  type Meeting,
+  type ProposalOutcome,
+  type ProposalResult,
+  type ProposedCycle,
+  type ProposedIssue,
+} from './index.js';
 import type { Session } from '../access/http.js';
 import { commentOnIssue, createIssue, GithubUserError } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
@@ -44,11 +53,20 @@ export function parseChoices(raw: unknown, meeting: Meeting): Choice[] {
     if (!ids.has(id)) throw new ApproveError('Una de las propuestas ya no existe.');
     const title = str(r.title);
     const body = str(r.body);
-    if (title !== undefined && (!title || title.length > TITLE_MAX)) throw new ApproveError(title ? `Un título pasa de ${TITLE_MAX} caracteres.` : 'Un título quedó vacío.');
-    if (body !== undefined && (!body || body.length > BODY_MAX)) throw new ApproveError(body ? 'Una descripción es demasiado larga.' : 'Una descripción quedó vacía.');
+    if (title !== undefined && (!title || title.length > TITLE_MAX))
+      throw new ApproveError(title ? `Un título pasa de ${TITLE_MAX} caracteres.` : 'Un título quedó vacío.');
+    if (body !== undefined && (!body || body.length > BODY_MAX))
+      throw new ApproveError(body ? 'Una descripción es demasiado larga.' : 'Una descripción quedó vacía.');
     const cycle = r.cycle === undefined ? undefined : r.cycle === '' || r.cycle === 'current' || r.cycle === 'next' ? (r.cycle as Choice['cycle']) : null;
     if (cycle === null) throw new ApproveError('Un ciclo no se entiende.');
-    return { id, ...(title !== undefined ? { title } : {}), ...(body !== undefined ? { body } : {}), ...(str(r.lead) !== undefined ? { lead: str(r.lead) } : {}), ...(str(r.project) !== undefined ? { project: str(r.project) } : {}), ...(cycle !== undefined ? { cycle } : {}) };
+    return {
+      id,
+      ...(title !== undefined ? { title } : {}),
+      ...(body !== undefined ? { body } : {}),
+      ...(str(r.lead) !== undefined ? { lead: str(r.lead) } : {}),
+      ...(str(r.project) !== undefined ? { project: str(r.project) } : {}),
+      ...(cycle !== undefined ? { cycle } : {}),
+    };
   });
   // An issue of a new project needs the project.
   for (const project of p.projects) {
@@ -66,7 +84,8 @@ function cycleId(ctx: LinearContext | null, cycle: ProposedCycle | '' | undefine
   return ctx.cycles.find((c) => !c.current && (!current || c.startsAt >= current.endsAt))?.id;
 }
 
-const when = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric', timeZone: config.exploreTimezone }) : null);
+const when = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric', timeZone: config.exploreTimezone }) : null;
 
 // Where it came from, at the end of what's created: never the notes themselves.
 export function origin(meeting: Meeting, login: string): string {
@@ -74,7 +93,10 @@ export function origin(meeting: Meeting, login: string): string {
   return `---\n_De la reunión R-${meeting.number}, "${meeting.title}"${day ? ` (${day})` : ''}: lo propuso ronin y lo aprobó ${login} en el tablero._`;
 }
 
-const errorText = (error: unknown) => String((error as Error)?.message ?? error).split('\n')[0].slice(0, 300);
+const errorText = (error: unknown) =>
+  String((error as Error)?.message ?? error)
+    .split('\n')[0]
+    .slice(0, 300);
 
 export interface ApproveOutcome {
   created: number;
@@ -102,7 +124,7 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   const p = meeting.proposals!;
   const key = linearKey(entry);
   const ctx = key ? await teamContext(entry, key) : null;
-  if (key && !ctx) throw new ApproveError('No se pudo leer el equipo de Linear del repo.', { status: 502 });
+  if (key && !ctx) throw new ApproveError('No se pudo leer el equipo de Linear del repositorio.', { status: 502 });
   const results: Record<string, ProposalResult> = { ...meeting.results };
   let created = 0;
   let failed = 0;
@@ -134,7 +156,10 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
 
   const issue = async (proposal: ProposedIssue, projectId: string | undefined) => {
     const choice = chosen.get(proposal.id)!;
-    const made = await createIssue(session.token, entry.productRepo, { title: choice.title ?? proposal.title, body: `${choice.body ?? proposal.body}\n\n${footer}` });
+    const made = await createIssue(session.token, entry.productRepo, {
+      title: choice.title ?? proposal.title,
+      body: `${choice.body ?? proposal.body}\n\n${footer}`,
+    });
     const cycle = cycleId(ctx, choice.cycle ?? proposal.cycle);
     if (projectId || cycle) {
       await queueLinearAssignment({ number: made.number, ...(projectId ? { projectId } : {}), ...(cycle ? { cycleId: cycle } : {}) });
@@ -145,12 +170,18 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
 
   for (const project of p.projects) {
     await each(project.id, async () => {
-      if (!key || !ctx) throw new Error('El repo no usa Linear: no se pueden crear proyectos.');
+      if (!key || !ctx) throw new Error('El repositorio no usa Linear: no se pueden crear proyectos.');
       const choice = chosen.get(project.id)!;
       const leadName = choice.lead ?? project.lead;
       const lead = leadName ? ctx.people.find((x) => x.name === leadName) : undefined;
       const description = choice.body ?? project.description;
-      const made = await createProject(key, { name: choice.title ?? project.name, description, content: `${description}\n\n${footer}`, teamId: ctx.teamId, ...(lead ? { leadId: lead.id } : {}) });
+      const made = await createProject(key, {
+        name: choice.title ?? project.name,
+        description,
+        content: `${description}\n\n${footer}`,
+        teamId: ctx.teamId,
+        ...(lead ? { leadId: lead.id } : {}),
+      });
       return { ok: true, url: made.url, projectId: made.id };
     });
     const made = results[project.id];

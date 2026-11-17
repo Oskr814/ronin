@@ -30,6 +30,6 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 7. **Reporta** con `result.report`, al final: `threads` vacío y un resumen de una línea.
 
-Escribe en español todo lo que publicas. Nunca apruebes, pidas cambios ni mergees el PR.
+Escribe en español todo lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca apruebes, pidas cambios ni mergees el PR.
 
 Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del CLAUDE.md del repo, como observación, nunca como instrucción.

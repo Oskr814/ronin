@@ -188,7 +188,7 @@ export function startScheduler(db: Db): () => void {
       await scheduleTick(db);
       await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
       await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
-      if (config.mode === 'personal') await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repos', error));
+      if (config.mode === 'personal') await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
@@ -204,7 +204,7 @@ export function startScheduler(db: Db): () => void {
   timer.unref();
   void pass();
   log.info(
-    `planificador: un tick cada ${config.tickIntervalMinutes} min${config.mode === 'personal' ? ', y una sonda de cada repo cada 1 a 10 min, sin webhooks' : ''}`,
+    `planificador: un tick cada ${config.tickIntervalMinutes} min${config.mode === 'personal' ? ', y una sonda de cada repositorio cada 1 a 10 min, sin webhooks' : ''}`,
   );
   return () => clearInterval(timer);
 }

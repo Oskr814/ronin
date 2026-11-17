@@ -405,7 +405,7 @@ export async function getFailedChecks(prNumber: number): Promise<FailedCheck[]> 
         );
         return { name, log: jobLog };
       } catch (error) {
-        log.info(`getFailedChecks: no se pudo leer el log del job ${jobId} (PR #${prNumber}): ${(error as Error).message}`);
+        log.info(`getFailedChecks: no se pudo leer el log del job ${jobId} (pull request #${prNumber}): ${(error as Error).message}`);
         return { name, log: '', ...((await ranOutOfMinutes(jobId)) ? { outOfMinutes: true } : {}) };
       }
     }),
@@ -468,7 +468,7 @@ const ISSUE_LIST_LIMIT = 1000;
 export async function listAllOpenRoninPrs(): Promise<PullRequestStatus[]> {
   const raw = (await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith('ronin/'));
   if (raw.length === PR_LIST_LIMIT) {
-    log.error(`listAllOpenRoninPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber PRs no traídos, subir PR_LIST_LIMIT`);
+    log.error(`listAllOpenRoninPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber pull requests no traídos, subir PR_LIST_LIMIT`);
   }
   return raw.map(toPullRequestStatus);
 }
@@ -1149,7 +1149,7 @@ export function isExternalReviewable(pr: RawExternalPrForFilter, botLogin: strin
 export async function listAllOpenExternalPrs(): Promise<ExternalPr[]> {
   const raw = await listOpenPrs<RawExternalPr>('number,isDraft,headRefName,headRefOid,baseRefName,author,isCrossRepository');
   if (raw.length === PR_LIST_LIMIT) {
-    log.error(`listAllOpenExternalPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber PRs no traídos, subir PR_LIST_LIMIT`);
+    log.error(`listAllOpenExternalPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber pull requests no traídos, subir PR_LIST_LIMIT`);
   }
   return raw
     .filter((pr) => isExternalReviewable(pr, config.githubLogin))
@@ -1898,7 +1898,7 @@ async function fetchReviewThreads(prNumber: number): Promise<FetchedThread[]> {
   // threads is pathological), but at least visible in the log instead of
   // silent — same treatment as PR_LIST_LIMIT above.
   if (nodes.length === REVIEW_THREADS_PAGE_SIZE) {
-    log.error(`fetchReviewThreads: PR #${prNumber} alcanzó el límite de ${REVIEW_THREADS_PAGE_SIZE} threads — puede haber threads no traídos`);
+    log.error(`fetchReviewThreads: pull request #${prNumber} alcanzó el límite de ${REVIEW_THREADS_PAGE_SIZE} threads — puede haber threads no traídos`);
   }
   return nodes
     .filter((t) => t.comments.nodes[0] != null)

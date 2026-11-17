@@ -102,7 +102,7 @@ switch (positionals[0]) {
   }
   case 'set-github-token': {
     const token = await readStdin();
-    if (!token) throw new Error('Pasá el token por stdin: … | pnpm connections set-github-token');
+    if (!token) throw new Error('Pasa el token por stdin: … | pnpm connections set-github-token');
     // The installation's GitHub connection, the one the workspaces share for their code.
     const code = await githubConnection(db);
     if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al importar el modelo.');

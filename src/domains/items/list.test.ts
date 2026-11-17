@@ -324,7 +324,7 @@ describe('buildItems', () => {
 
   it('includes the open exploration PR', () => {
     const [item] = buildItems([REPO], [], [github({ prs: [pr({ number: 878, title: 'Exploración', headRefName: 'ronin/exploration/2026-W42' })] })]);
-    expect(item).toMatchObject({ id: 'acme/product#878', kind: 'pr', status: 'waiting', note: 'PR de exploración abierto' });
+    expect(item).toMatchObject({ id: 'acme/product#878', kind: 'pr', status: 'waiting', note: 'pull request de exploración abierto' });
   });
 });
 

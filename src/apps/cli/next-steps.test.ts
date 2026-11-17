@@ -29,7 +29,7 @@ describe('nextSteps', () => {
   it('before the first import, only says to wait for it', () => {
     const steps = nextSteps({ workspace: false, missing: ['code', 'issues', 'agent'], personal: true });
 
-    expect(steps).toEqual([expect.stringContaining('importando tus repos')]);
+    expect(steps).toEqual([expect.stringContaining('importando tus repositorios')]);
   });
 
   it('says it is ready when nothing is missing', () => {

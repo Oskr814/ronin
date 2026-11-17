@@ -3,7 +3,17 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
 
-import { chooseManifest, describeTtl, parsePreviewData, parsePreviewTriage, previewPorts, previewPrFromDirName, renderPreviewFailed, renderPreviewReady, resolvePreviewArgs } from './preview.js';
+import {
+  chooseManifest,
+  describeTtl,
+  parsePreviewData,
+  parsePreviewTriage,
+  previewPorts,
+  previewPrFromDirName,
+  renderPreviewFailed,
+  renderPreviewReady,
+  resolvePreviewArgs,
+} from './preview.js';
 import { appsTouched } from '../product-app/manifest.js';
 import type { AppDefinition, TemplateContext } from '../product-app/manifest.js';
 
@@ -60,12 +70,15 @@ describe('previewPrFromDirName', () => {
 
 describe('renderPreviewReady', () => {
   it('gives the URL, the commit, every user, and how to take it down', () => {
-    const body = renderPreviewReady({
-      appName: 'backoffice',
-      sha: 'abcdef1234567',
-      url: 'https://runner.tail.ts.net:5173',
-      users: [{ role: 'Admin', username: 'admin@x.com', password: 'password' }],
-    }, 'ronin-agent');
+    const body = renderPreviewReady(
+      {
+        appName: 'backoffice',
+        sha: 'abcdef1234567',
+        url: 'https://runner.tail.ts.net:5173',
+        users: [{ role: 'Admin', username: 'admin@x.com', password: 'password' }],
+      },
+      'ronin-agent',
+    );
     expect(body).toContain('**https://runner.tail.ts.net:5173**');
     expect(body).toContain('`abcdef1`');
     expect(body).toContain('| Admin | `admin@x.com` | `password` |');
@@ -74,8 +87,8 @@ describe('renderPreviewReady', () => {
 
   it('says when it goes on its own', () => {
     const result = { appName: 'backoffice', sha: 'abcdef1234567', url: 'https://h:20001', users: [] };
-    expect(renderPreviewReady(result, 'r', 60)).toContain('Se baja sola en 1 hora, o antes si el PR se mergea o se cierra.');
-    expect(renderPreviewReady(result, 'r', 0)).toContain('Se baja sola cuando el PR se mergea o se cierra.');
+    expect(renderPreviewReady(result, 'r', 60)).toContain('Se baja sola en 1 hora, o antes si el pull request se mergea o se cierra.');
+    expect(renderPreviewReady(result, 'r', 0)).toContain('Se baja sola cuando el pull request se mergea o se cierra.');
   });
 });
 
@@ -92,19 +105,28 @@ describe('renderPreviewReady with prepared data', () => {
   const base = { appName: 'backoffice', sha: 'abcdef1234567', url: 'https://h:1', users: [] };
 
   it('lists what was prepared and what was not', () => {
-    const body = renderPreviewReady({ ...base, data: { preparado: ['Cliente Default Dev (/clientes/15) con 30 catálogos, 4 vencidos'], noPreparado: ['Un catálogo sin productos: la API no lo permite'] } }, 'ronin-agent');
-    expect(body).toContain('**Datos listos para probar el PR**\n- Cliente Default Dev (/clientes/15) con 30 catálogos, 4 vencidos');
+    const body = renderPreviewReady(
+      {
+        ...base,
+        data: {
+          preparado: ['Cliente Default Dev (/clientes/15) con 30 catálogos, 4 vencidos'],
+          noPreparado: ['Un catálogo sin productos: la API no lo permite'],
+        },
+      },
+      'ronin-agent',
+    );
+    expect(body).toContain('**Datos listos para probar el pull request**\n- Cliente Default Dev (/clientes/15) con 30 catálogos, 4 vencidos');
     expect(body).toContain('**Lo que no pude preparar**\n- Un catálogo sin productos: la API no lo permite');
   });
 
   it('says when nothing was needed, and when the preparation failed', () => {
     expect(renderPreviewReady({ ...base, data: { preparado: [], noPreparado: [] } }, 'r')).toContain('No hizo falta preparar datos');
-    expect(renderPreviewReady({ ...base, data: { error: 'timed out' } }, 'r')).toContain('No pude preparar los datos para probar el PR (timed out)');
+    expect(renderPreviewReady({ ...base, data: { error: 'timed out' } }, 'r')).toContain('No pude preparar los datos para probar el pull request (timed out)');
   });
 
   it('lists the seeded records to use when the base seed was enough', () => {
     const body = renderPreviewReady({ ...base, data: { preparado: [], noPreparado: [], base: ['Cliente Ejemplo: 14 catálogos, 3 vencidos'] } }, 'r');
-    expect(body).toContain('No hizo falta preparar datos: el PR se prueba con los seeds base.\n\n- Cliente Ejemplo: 14 catálogos, 3 vencidos\n');
+    expect(body).toContain('No hizo falta preparar datos: el pull request se prueba con los seeds base.\n\n- Cliente Ejemplo: 14 catálogos, 3 vencidos\n');
   });
 
   it('says nothing about data when it was not attempted', () => {
@@ -133,7 +155,10 @@ describe('resolvePreviewArgs', () => {
 
   it('takes the first word as the app only when the manifest has it', () => {
     expect(resolvePreviewArgs('Backoffice', ['backoffice', 'web'])).toEqual({ appName: 'backoffice' });
-    expect(resolvePreviewArgs('web un cliente con 40 catálogos', ['backoffice', 'web'])).toEqual({ appName: 'web', instruction: 'un cliente con 40 catálogos' });
+    expect(resolvePreviewArgs('web un cliente con 40 catálogos', ['backoffice', 'web'])).toEqual({
+      appName: 'web',
+      instruction: 'un cliente con 40 catálogos',
+    });
   });
 
   it('treats everything as the instruction when the first word is not an app', () => {
@@ -141,7 +166,7 @@ describe('resolvePreviewArgs', () => {
   });
 
   it('asks for the app when there are several and none was named', () => {
-    expect(() => resolvePreviewArgs('un cliente', ['backoffice', 'web'])).toThrow(/backoffice, web\) y este PR no toca/);
+    expect(() => resolvePreviewArgs('un cliente', ['backoffice', 'web'])).toThrow(/backoffice, web\) y este pull request no toca/);
     expect(() => resolvePreviewArgs(undefined, ['backoffice', 'web'], ['backoffice', 'web'])).toThrow(/toca backoffice y web/);
   });
 
@@ -165,7 +190,7 @@ describe('appsTouched', () => {
 describe('renderPreviewFailed', () => {
   it('puts the first line inline and the log tail in a collapsed block', () => {
     const body = renderPreviewFailed(new Error('"pnpm install" salió con código 1\nERR_PNPM_X\nmore'));
-    expect(body).toContain('No pude levantar la app: "pnpm install" salió con código 1');
+    expect(body).toContain('No pude levantar la aplicación: "pnpm install" salió con código 1');
     expect(body).toContain('<details>');
     expect(body).toContain('ERR_PNPM_X\nmore');
   });

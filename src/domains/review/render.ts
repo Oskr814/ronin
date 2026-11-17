@@ -25,25 +25,35 @@ const SEVERITY_EMOJI: Record<FindingSeverity, string> = { critical: '🔴', impo
 const SEVERITY_LABEL: Record<FindingSeverity, string> = { critical: 'Crítico', important: 'Importante', minor: 'Menor' };
 
 const ORIGIN_LABEL: Record<FindingOrigin, string> = {
-  new: 'Lo introduce este PR',
-  worsened: 'Lo empeora este PR',
-  preexisting: 'Ya existía antes de este PR',
+  new: 'Lo introduce este pull request',
+  worsened: 'Lo empeora este pull request',
+  preexisting: 'Ya existía antes de este pull request',
 };
 
 const PROMPT_TYPE_LINE: Record<FindingType, string> = {
   bug: 'Tipo: defecto — hay un escenario de falla concreto.',
-  decision: 'Tipo: decisión a confirmar — preguntá antes de cambiar si el comportamiento es intencional.',
+  decision: 'Tipo: decisión a confirmar — pregunta antes de cambiar si el comportamiento es intencional.',
   improvement: 'Tipo: mejora opcional.',
 };
-const PROMPT_VERIFY_FIRST =
-  'Antes de cambiar: confirmá que el escenario es posible leyendo el código. Si no lo es, no cambies nada y explicá por qué.';
+const PROMPT_VERIFY_FIRST = 'Antes de cambiar: confirma que el escenario es posible leyendo el código. Si no lo es, no cambies nada y explica por qué.';
 
 // GitHub's own review body limit is 65 536 characters; this leaves headroom.
 export const SUMMARY_MAX = 60_000;
 
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
-  cs: 'csharp', ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', py: 'python', sql: 'sql',
-  xml: 'xml', json: 'json', yml: 'yaml', yaml: 'yaml', sh: 'bash', md: 'markdown',
+  cs: 'csharp',
+  ts: 'ts',
+  tsx: 'tsx',
+  js: 'js',
+  jsx: 'jsx',
+  py: 'python',
+  sql: 'sql',
+  xml: 'xml',
+  json: 'json',
+  yml: 'yaml',
+  yaml: 'yaml',
+  sh: 'bash',
+  md: 'markdown',
 };
 
 // Everything published here derives from untrusted PR content: a bare
@@ -89,12 +99,14 @@ function locationLink(ctx: RenderContext, path: string, line: number): string {
 // Kept to characters that can't end an HTML comment ("--", ">") or split
 // the key=value list (spaces).
 export function slug(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'otro';
+  return (
+    text
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'otro'
+  );
 }
 
 // The review-level marker, first line of every review body ronin publishes:
@@ -150,9 +162,7 @@ function whereLine(finding: ReviewFinding, ctx: RenderContext): string {
     `${locationLink(ctx, finding.path, finding.line)}${atAnchor ? ` ${inline(atAnchor.note)}` : ''}`,
     ...finding.evidence.filter((e) => e !== atAnchor).map((e) => `${locationLink(ctx, e.path, e.line)} ${inline(e.note)}`),
   ];
-  const extra = (finding.extraLocations ?? []).filter(
-    (l) => !sameLocation(l, anchor) && !finding.evidence.some((e) => sameLocation(e, l)),
-  );
+  const extra = (finding.extraLocations ?? []).filter((l) => !sameLocation(l, anchor) && !finding.evidence.some((e) => sameLocation(e, l)));
   if (extra.length > 0) parts.push(`también ${extra.map((l) => locationLink(ctx, l.path, l.line)).join(', ')}`);
   return `**Dónde:** ${parts.join(' · ')}`;
 }
@@ -182,9 +192,7 @@ function details(summary: string, body: string): string {
 // The body of the copyable prompt, without its outer fence — shared by the
 // per-comment prompt and the combined one in the review summary.
 function agentPromptBody(finding: ReviewFinding): string {
-  const lines = [
-    `Revisá y, si corresponde, corregí este hallazgo en \`${finding.path}\` (línea ${finding.line}).`,
-  ];
+  const lines = [`Revisa y, si corresponde, corrige este hallazgo en \`${finding.path}\` (línea ${finding.line}).`];
   if (finding.extraLocations?.length) {
     lines.push(`También aplica en: ${finding.extraLocations.map((l) => `\`${l.path}:${l.line}\``).join(', ')}.`);
   }
@@ -211,10 +219,12 @@ export function renderAgentPrompt(finding: ReviewFinding): string {
 export function renderCombinedAgentPrompt(findings: ReviewFinding[]): string {
   const sections = findings.map((f, i) => `## ${i + 1}. ${inline(f.title)}\n\n${agentPromptBody(f)}`);
   const body = [
-    `Hay ${findings.length} hallazgos de review en este PR. Atendelos de a uno, en orden; cada uno indica si es un defecto, una decisión a confirmar o una mejora opcional.`,
+    `Hay ${findings.length} hallazgos de review en este pull request. Atiéndelos de a uno, en orden; cada uno indica si es un defecto, una decisión a confirmar o una mejora opcional.`,
     '',
     ...sections.flatMap((s) => [s, '']),
-  ].join('\n').trimEnd();
+  ]
+    .join('\n')
+    .trimEnd();
   return fenced(body, 'markdown', 4);
 }
 
@@ -226,7 +236,7 @@ export function renderFindingComment(finding: ReviewFinding, ctx: RenderContext,
   const includeDetail = opts.includeDetail ?? true;
   const includePrompt = opts.includePrompt ?? true;
   const visible = [sentence(finding.impact)];
-  if (finding.type === 'decision') visible.push('', '**Si es intencional:** resolvé el hilo.');
+  if (finding.type === 'decision') visible.push('', '**Si es intencional:** resuelve el hilo.');
 
   const detail: string[] = [`${TYPE_LABEL[finding.type]} · ${SEVERITY_LABEL[finding.severity]} · ${inline(finding.category)}`];
   const origin = originLine(finding);
@@ -237,9 +247,11 @@ export function renderFindingComment(finding: ReviewFinding, ctx: RenderContext,
   if (fix) detail.push(fix);
   if (finding.verification.status === 'verified') {
     const test = finding.verification.test;
-    detail.push(test
-      ? `**Verificación:** ✅ comprobado con un test que falla:\n\n${details(`\`${test.path}\``, `${fenced(neutralizeMentions(test.code), languageOf(test.path))}\n\n${fenced(neutralizeMentions(test.output))}`)}`
-      : '**Verificación:** ✅ comprobado con un test que falla.');
+    detail.push(
+      test
+        ? `**Verificación:** ✅ comprobado con un test que falla:\n\n${details(`\`${test.path}\``, `${fenced(neutralizeMentions(test.code), languageOf(test.path))}\n\n${fenced(neutralizeMentions(test.output))}`)}`
+        : '**Verificación:** ✅ comprobado con un test que falla.',
+    );
   } else {
     detail.push(reasonedNote(finding)!);
   }
@@ -270,7 +282,7 @@ function buildSummary(findings: ReviewFindings, ctx: RenderContext, level: 0 | 1
   const published = [...findings.inline, ...findings.outOfDiff];
   const lines: string[] = [];
   if (findings.outOfDiff.length > 0) {
-    lines.push('Estos apuntan a líneas que el PR no modifica, así que van aquí y no en la línea:');
+    lines.push('Estos apuntan a líneas que el pull request no modifica, así que van aquí y no en la línea:');
     for (const f of bySeverity(findings.outOfDiff)) {
       lines.push('', '---', '', renderFindingComment(f, ctx, { includeDetail: level < 2, includePrompt: level < 2 }));
     }

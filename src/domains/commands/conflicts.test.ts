@@ -110,7 +110,10 @@ describe('resolveConflicts', () => {
       expect(task.conflictedFiles).toEqual(['app.txt']);
       writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos (main + feature)\ntres\n');
       git(task.checkoutDir, 'add', 'app.txt');
-      writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: ['`app.txt`: junté los dos cambios'], revisar: [], verificacion: 'tests en verde' }));
+      writeFileSync(
+        task.outputPath,
+        JSON.stringify({ resuelto: true, archivos: ['`app.txt`: junté los dos cambios'], revisar: [], verificacion: 'tests en verde' }),
+      );
     });
 
     const outcome = await resolveConflicts(1, pr);
@@ -155,7 +158,16 @@ describe('resolveConflicts', () => {
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
     const before = git(origin, 'rev-parse', 'feature');
     runAgentTask.mockImplementation(async (task: { outputPath: string }) => {
-      writeFileSync(task.outputPath, JSON.stringify({ resuelto: false, archivos: [], revisar: ['los dos lados cambian el mismo cálculo'], verificacion: '', error: 'necesita una decisión del equipo' }));
+      writeFileSync(
+        task.outputPath,
+        JSON.stringify({
+          resuelto: false,
+          archivos: [],
+          revisar: ['los dos lados cambian el mismo cálculo'],
+          verificacion: '',
+          error: 'necesita una decisión del equipo',
+        }),
+      );
     });
 
     const outcome = await resolveConflicts(1, pr);
@@ -189,7 +201,7 @@ describe('resolveConflicts', () => {
   });
 });
 
-describe('resolveConflicts — in the agent\'s clone (#257)', () => {
+describe("resolveConflicts — in the agent's clone (#257)", () => {
   it('merges, lets the agent resolve, commits and pushes, with nothing of it in the shared repo', async () => {
     agent.user = { name: 'agent-test', uid: process.getuid!(), gid: process.getgid!(), home: process.env.HOME ?? tmpdir() };
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
@@ -209,7 +221,7 @@ describe('resolveConflicts — in the agent\'s clone (#257)', () => {
     expect(() => readFileSync(join(repo.worktreeBasePath, 'conflicts-pr-1', 'app.txt'))).toThrow();
     // A user of its own for the checkout, gone with it.
     const dir = join(repo.worktreeBasePath, 'conflicts-pr-1');
-    expect(leaseAgentUser).toHaveBeenCalledWith('conflictos PR #1', { checkout: dir });
+    expect(leaseAgentUser).toHaveBeenCalledWith('conflictos pull request #1', { checkout: dir });
     expect(releaseCheckout).toHaveBeenCalledWith(dir);
   });
 
@@ -227,8 +239,12 @@ describe('resolveConflicts — in the agent\'s clone (#257)', () => {
 
 describe('parseAgentResolution', () => {
   it('is only resolved when the agent says so and gives no error', () => {
-    expect(parseAgentResolution('{"resuelto": true, "archivos": ["a"], "revisar": [" b ", ""], "verificacion": " ok "}'))
-      .toEqual({ resuelto: true, archivos: ['a'], revisar: ['b'], verificacion: 'ok' });
+    expect(parseAgentResolution('{"resuelto": true, "archivos": ["a"], "revisar": [" b ", ""], "verificacion": " ok "}')).toEqual({
+      resuelto: true,
+      archivos: ['a'],
+      revisar: ['b'],
+      verificacion: 'ok',
+    });
     expect(parseAgentResolution('{"resuelto": true, "error": "no pude"}')).toMatchObject({ resuelto: false, error: 'no pude' });
     expect(parseAgentResolution('{"resuelto": "sí"}').resuelto).toBe(false);
   });
@@ -236,10 +252,16 @@ describe('parseAgentResolution', () => {
 
 describe('renderConflictsOutcome', () => {
   it('tells how each file was resolved and what to review', () => {
-    const text = renderConflictsOutcome({
-      kind: 'resolved', base: 'main', sha: 'abcdef1234', files: ['a.ts'],
-      resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
-    }, 'ronin');
+    const text = renderConflictsOutcome(
+      {
+        kind: 'resolved',
+        base: 'main',
+        sha: 'abcdef1234',
+        files: ['a.ts'],
+        resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
+      },
+      'ronin',
+    );
     expect(text).toContain('abcdef1');
     expect(text).toContain('- `a.ts`: junté los dos');
     expect(text).toContain('**Para revisar antes de mergear**\n- mirá el redondeo');

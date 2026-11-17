@@ -67,7 +67,7 @@ export async function repoApps(entry: RepoEntry): Promise<string[]> {
 
 export function parseNewIssue(raw: Record<string, unknown>, apps: string[], planning?: LinearPlanning, personal = false): NewIssue {
   if (personal && (raw.after === 'spike' || raw.after === 'spec'))
-    throw new NewIssueError(`En modo personal, /${raw.after} no se pide al crear el issue: crealo y pedí el spike desde Acciones del issue.`);
+    throw new NewIssueError(`En modo personal, /${raw.after} no se pide al crear el issue: créalo y pide el spike desde Acciones del issue.`);
   const linear: Pick<NewIssue, 'projectId' | 'cycleId'> = {};
   if (typeof raw.projectId === 'string' && raw.projectId) {
     if (!planning?.projects.some((p) => p.id === raw.projectId)) throw new NewIssueError('Ese proyecto de Linear ya no está activo.');
@@ -92,7 +92,9 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
   const app = typeof raw.app === 'string' ? raw.app : '';
   if (!apps.includes(app))
     throw new NewIssueError(
-      apps.length ? `/${after} necesita una de las apps del repo: ${apps.join(', ')}.` : `El repo no tiene ${APP_MANIFEST_FILE}: no hay apps para /${after}.`,
+      apps.length
+        ? `/${after} necesita una de las aplicaciones del repositorio: ${apps.join(', ')}.`
+        : `El repositorio no tiene ${APP_MANIFEST_FILE}: no hay aplicaciones para /${after}.`,
     );
   const instruction = typeof raw.instruction === 'string' ? raw.instruction.trim().replace(/\s+/g, ' ') : '';
   return { title, body, after, app, ...(instruction ? { instruction } : {}) };

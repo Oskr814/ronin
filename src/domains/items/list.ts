@@ -232,7 +232,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         url: pr.url,
         github: pr.isDraft ? 'draft' : 'open',
         status: itemRuns.length ? runStatus(itemRuns) : 'waiting',
-        note: 'PR de exploración abierto',
+        note: 'pull request de exploración abierto',
         ...(itemRuns[0] ? { lastRun: itemRuns[0] } : {}),
         runs: itemRuns.length,
         pr: prView(pr),
@@ -274,7 +274,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         openIssue?.title ??
         (number !== undefined ? gh?.closedTitles?.[number] : undefined) ??
         last.sliceTitle ??
-        (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `PR #${last.prNumber}` : last.label),
+        (last.issueNumber !== undefined ? `Issue #${last.issueNumber}` : last.prNumber !== undefined ? `Pull request #${last.prNumber}` : last.label),
       ...(open ? { url: open.url, pr: prView(open) } : {}),
       ...(state ? { github: state } : {}),
       status: runStatus(itemRuns),

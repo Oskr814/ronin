@@ -23,4 +23,4 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 6. **Reporta** con `result.report`: una línea sobre lo que encontraste.
 
-No cambies etiquetas ni asignados, ni abras un PR: el equipo decide cuándo el issue está listo para trabajarlo. Escribe en español. Nunca escribas «@» seguido de un nombre.
+No cambies etiquetas ni asignados, ni abras un PR: el equipo decide cuándo el issue está listo para trabajarlo. Escribe en español, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.

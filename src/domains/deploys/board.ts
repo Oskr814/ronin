@@ -196,7 +196,7 @@ export function parseRelease(body: Record<string, unknown>): ReleaseBody {
   const { tag, prs, prerelease, title, notes, fingerprint } = body;
   if (typeof tag !== 'string' || !tag.trim()) throw new DeployBoardError('falta el tag');
   if (prs !== 'all' && !(Array.isArray(prs) && prs.every((n) => Number.isInteger(n) && n > 0)))
-    throw new DeployBoardError('prs debe ser "all" o una lista de números de PR');
+    throw new DeployBoardError('prs debe ser "all" o una lista de números de pull request');
   if (prerelease !== undefined && typeof prerelease !== 'boolean') throw new DeployBoardError('prerelease debe ser true o false');
   for (const [name, value] of Object.entries({ title, notes, fingerprint })) {
     if (value !== undefined && typeof value !== 'string') throw new DeployBoardError(`${name} debe ser un texto`);

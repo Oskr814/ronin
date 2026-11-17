@@ -258,7 +258,7 @@ describe('a session that sees only some repos', () => {
     expect(up.status).toBe(200);
     expect(up.body).toMatchObject({ repo: SC, title: 'Llamada con bodega', by: 'valeria', status: 'pending', source: { kind: 'pasted' } });
     // Not to a repo it doesn't see.
-    expect((await call('/api/meetings', 'POST', { repo: BM, text: notes })).body).toEqual({ error: 'Elige un repo de los que ves.' });
+    expect((await call('/api/meetings', 'POST', { repo: BM, text: notes })).body).toEqual({ error: 'Elige un repositorio de los que ves.' });
     // The same notes again: which meeting has them.
     expect(await call('/api/meetings', 'POST', { repo: SC, text: `  ${notes}\n` })).toEqual({
       status: 409,

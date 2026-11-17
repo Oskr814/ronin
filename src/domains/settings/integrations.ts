@@ -161,12 +161,12 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 export async function setCodeToken(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   const db = needDb();
   if (config.mode === 'personal')
-    throw new SettingsError('en modo personal el token es el de `gh auth token`: cambialo con `gh auth login` y volvé a correr scripts/local.sh', {
+    throw new SettingsError('en modo personal el token es el de `gh auth token`: cámbialo con `gh auth login` y vuelve a correr scripts/local.sh', {
       status: 409,
     });
   if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
   const token = typeof body.token === 'string' ? body.token.trim() : '';
-  if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pegá el token, sin espacios');
+  if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pega el token, sin espacios');
 
   const workspace = await workspaceBySlug(db, slug);
   const code = await connectionRow(db, workspace?.code_connection_id ?? null);

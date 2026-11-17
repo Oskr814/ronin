@@ -170,7 +170,7 @@ describe('loadRepos', () => {
       ]),
     );
 
-    await expect(loadRepos()).rejects.toThrow('tiene el repo "a/b" duplicado');
+    await expect(loadRepos()).rejects.toThrow('tiene el repositorio "a/b" duplicado');
   });
 
   it('keeps a valid agent block and rejects a malformed one', async () => {

@@ -250,7 +250,7 @@ export async function handleAuth(
     const clearNext = cookie(NEXT_COOKIE, '', 0, '/api/auth');
     const state = query.get('state') ?? '';
     if (!expected || expected.length !== state.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(state))) {
-      text(res, 400, 'El login venció o no empezó acá. Volvé a entrar desde el tablero.');
+      text(res, 400, 'El login venció o no empezó aquí. Vuelve a entrar desde el tablero.');
       return true;
     }
     const code = query.get('code');
@@ -265,7 +265,7 @@ export async function handleAuth(
       login = (await github.userLogin(granted.token)).toLowerCase();
     } catch (error) {
       log.error('tablero: falló el login con GitHub', error);
-      text(res, 502, 'No se pudo completar el login con GitHub. Probá de nuevo.');
+      text(res, 502, 'No se pudo completar el login con GitHub. Vuelve a intentarlo.');
       return true;
     }
     const drop = () => github.revokeToken(granted.token, config).catch((error) => log.error(`tablero: no se pudo revocar el token de ${login}`, error));
@@ -273,14 +273,14 @@ export async function handleAuth(
     try {
       enters = mayEnter(config, login) && (await canEnter(login, granted.token));
     } catch (error) {
-      log.error(`tablero: no se pudo ver a qué repos tiene acceso ${login}`, error);
+      log.error(`tablero: no se pudo ver a qué repositorios tiene acceso ${login}`, error);
     }
     if (!enters) {
-      authLog(`login rechazado para ${login}: no es admin ni puede ver ningún repo`);
+      authLog(`login rechazado para ${login}: no es administrador ni puede ver ningún repositorio`);
       await drop();
       res
         .writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] })
-        .end(`${login} no tiene acceso a este tablero: hace falta poder gestionar issues (triage) en alguno de sus repos de GitHub.`);
+        .end(`${login} no tiene acceso a este tablero: hace falta poder gestionar issues (triage) en alguno de sus repositorios de GitHub.`);
       return true;
     }
     // The person can uncheck the scope on GitHub's page; without it the
@@ -290,7 +290,7 @@ export async function handleAuth(
       await drop();
       res
         .writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] })
-        .end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Volvé a entrar y aceptalo.`);
+        .end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Vuelve a entrar y acéptalo.`);
       return true;
     }
     // The new session on the server, and none of theirs from before: a
@@ -303,7 +303,7 @@ export async function handleAuth(
     } catch (error) {
       log.error(`tablero: no se pudo guardar la sesión de ${login}`, error);
       await drop();
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end('No se pudo abrir la sesión. Probá de nuevo.');
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end('No se pudo abrir la sesión. Vuelve a intentarlo.');
       return true;
     }
     const previous = cookies[SESSION_COOKIE] ?? cookies[LEGACY_SESSION_COOKIE];

@@ -24,7 +24,20 @@ const { runDecision } = await import('./decision.js');
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const SESSION = { login: 'ana-dev', token: 'gho_user' };
 const FILES = { fetchedAt: '', prId: 'PR_1', author: 'ronin-agent', headSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), files: [], threads: [] };
-const PR: Discussion = { number: 918, title: 't', body: '', author: 'ronin-agent', createdAt: '', url: '', state: 'OPEN', isDraft: false, labels: [], comments: [], mergeable: 'MERGEABLE', headRefName: 'ronin/912/slice-1' };
+const PR: Discussion = {
+  number: 918,
+  title: 't',
+  body: '',
+  author: 'ronin-agent',
+  createdAt: '',
+  url: '',
+  state: 'OPEN',
+  isDraft: false,
+  labels: [],
+  comments: [],
+  mergeable: 'MERGEABLE',
+  headRefName: 'ronin/912/slice-1',
+};
 const target = (pr: Partial<Discussion> = {}) => ({ prNumber: 918, issueNumber: 912, files: FILES, pr: { ...PR, ...pr } });
 
 describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
@@ -46,7 +59,14 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
 
   it('keeps an adjustment as a command and wakes the PR and its issue, without a comment', async () => {
     const done = await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Agregá un test para el total en cero' }, 'ronin-agent', wake);
-    expect(done.command).toMatchObject({ repo: 'acme/product', number: 918, kind: 'adjust', requestedBy: 'ana-dev', args: { text: 'Agregá un test para el total en cero' }, status: 'queued' });
+    expect(done.command).toMatchObject({
+      repo: 'acme/product',
+      number: 918,
+      kind: 'adjust',
+      requestedBy: 'ana-dev',
+      args: { text: 'Agregá un test para el total en cero' },
+      status: 'queued',
+    });
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
     expect(commentOnIssue).not.toHaveBeenCalled();
     const answered = await runDecision(ENTRY, target(), SESSION, { decision: 'answer', text: '1. Sí' }, 'ronin-agent', wake);
@@ -55,7 +75,14 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
   });
 
   it("asks it the same on a PR a person opened, waking the review's flow, which pushes to that branch", async () => {
-    const done = await runDecision(ENTRY, target({ author: 'ana-dev', headRefName: 'feat/telefono' }), SESSION, { decision: 'adjust', text: 'Agregá un test para el total en cero' }, 'ronin-agent', wake);
+    const done = await runDecision(
+      ENTRY,
+      target({ author: 'ana-dev', headRefName: 'feat/telefono' }),
+      SESSION,
+      { decision: 'adjust', text: 'Agregá un test para el total en cero' },
+      'ronin-agent',
+      wake,
+    );
     expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'Agregá un test para el total en cero' } });
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918'], ['review']);
   });
@@ -64,13 +91,22 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     pendingReview.mockResolvedValue({ id: 'R_1', threads: [] });
     const files = { ...FILES, files: [{ path: 'src/total.ts', status: 'modified' as const, additions: 1, deletions: 0 }] };
 
-    const done = await runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'Que redondee a dos decimales', path: 'src/total.ts', subject: 'line', side: 'RIGHT', line: 14, startLine: 12 }, 'ronin-agent', wake);
+    const done = await runDecision(
+      ENTRY,
+      { ...target(), files },
+      SESSION,
+      { decision: 'adjust-line', text: 'Que redondee a dos decimales', path: 'src/total.ts', subject: 'line', side: 'RIGHT', line: 14, startLine: 12 },
+      'ronin-agent',
+      wake,
+    );
 
     expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'En `src/total.ts`, líneas 12–14:\n\nQue redondee a dos decimales' } });
     expect(submitReview).not.toHaveBeenCalled();
     expect(commentOnIssue).not.toHaveBeenCalled();
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
-    await expect(runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'x', path: 'otro.ts', subject: 'file' }, 'ronin-agent', wake)).rejects.toThrow('el PR no cambia ese archivo');
+    await expect(
+      runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'x', path: 'otro.ts', subject: 'file' }, 'ronin-agent', wake),
+    ).rejects.toThrow('el pull request no cambia ese archivo');
   });
 
   it('keeps on GitHub what lives there: line comments from Archivos, a spec, or no way to wake the run', async () => {

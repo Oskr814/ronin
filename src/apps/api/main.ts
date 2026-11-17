@@ -133,7 +133,7 @@ if (missing.length > 0) {
     }
 
     issueLoginLink(config.dashboard, local)
-      .then((link) => log.info(`tablero en ${config.dashboard.url}. Para entrar, abrí (vale 10 minutos y una sola vez): ${link}`))
+      .then((link) => log.info(`tablero en ${config.dashboard.url}. Para entrar, abre (vale 10 minutos y una sola vez): ${link}`))
       .catch((error) => log.error('tablero: no se pudo hacer el enlace para entrar', error));
   });
   // Read before anyone asks (see warmDashboard).

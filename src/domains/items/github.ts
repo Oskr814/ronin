@@ -171,7 +171,7 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
 }
 
 const cache = new ReadCache<GithubRead>({
-  label: (repo) => `el repo ${repo}`,
+  label: (repo) => `el repositorio ${repo}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   failed: (previous, error) => ({
     ...(previous ?? { fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {}, blocks: {} }),

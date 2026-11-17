@@ -104,7 +104,11 @@ const empty = (): Knowledge => ({ screens: [], zones: [], traps: [], resolved: [
 const complete = (k: Knowledge): Knowledge => Object.assign(k, { ...empty(), ...k });
 export const isEmpty = (k: Knowledge) => !k.screens.length && !k.zones.length && !k.traps.length && !k.resolved.length;
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 // `appName` null: the repo's own (#442), next to its apps' folders.
 export function knowledgePath(appName: string | null, repo = activeRepo().productRepo): string {
@@ -112,7 +116,7 @@ export function knowledgePath(appName: string | null, repo = activeRepo().produc
   return join(config.knowledge.dataDir, slug(repo), slug(appName) || 'app', 'bitacora.json');
 }
 
-const nameOf = (appName: string | null) => appName ?? 'el repo';
+const nameOf = (appName: string | null) => appName ?? 'el repositorio';
 
 export function readKnowledge(appName: string | null): Promise<Knowledge> {
   return readJson(knowledgePath(appName), empty).then(complete, (error) => {
@@ -134,10 +138,11 @@ export async function baseCommit(): Promise<string> {
 export function prune(k: Knowledge, now = new Date()): void {
   complete(k);
   const cutoff = now.getTime() - UNUSED_DAYS * 24 * 3600_000;
-  const keep = <T extends Entry>(list: T[], max: number) => list
-    .filter((e) => Date.parse(e.usedAt) >= cutoff)
-    .sort((a, b) => b.usedAt.localeCompare(a.usedAt))
-    .slice(0, max);
+  const keep = <T extends Entry>(list: T[], max: number) =>
+    list
+      .filter((e) => Date.parse(e.usedAt) >= cutoff)
+      .sort((a, b) => b.usedAt.localeCompare(a.usedAt))
+      .slice(0, max);
   k.screens = keep(k.screens, LIMITS.screens);
   k.zones = keep(k.zones, LIMITS.zones);
   k.traps = keep(k.traps, LIMITS.traps);
@@ -157,7 +162,10 @@ export async function staleIds(k: Knowledge, ref?: string): Promise<Set<string>>
     const files = [...new Set(entries.flatMap((e) => e.files))];
     if (!files.length) continue;
     try {
-      const { stdout } = await host().exec('git', ['diff', '--name-only', commit, head, '--', ...files.map((f) => `:(literal)${f}`)], { cwd: repo.productRepoPath, maxBuffer: 4 * 1024 * 1024 });
+      const { stdout } = await host().exec('git', ['diff', '--name-only', commit, head, '--', ...files.map((f) => `:(literal)${f}`)], {
+        cwd: repo.productRepoPath,
+        maxBuffer: 4 * 1024 * 1024,
+      });
       const changed = new Set(stdout.split('\n').filter(Boolean));
       for (const e of entries) if (e.files.some((f) => changed.has(f))) stale.add(e.id);
     } catch {
@@ -174,10 +182,14 @@ const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1
 export function knowledgeIndex(k: Knowledge, stale: Set<string>): string {
   const mark = (id: string) => (stale.has(id) ? ' (a verificar)' : '');
   const sections = [
-    k.screens.length ? `Pantallas:\n${k.screens.map((s) => `- ${s.id} ${clip(s.name, 80)} — ${clip(s.route, 100)}${s.reach?.script ? ' [guion]' : ''}${mark(s.id)}`).join('\n')}` : '',
+    k.screens.length
+      ? `Pantallas:\n${k.screens.map((s) => `- ${s.id} ${clip(s.name, 80)} — ${clip(s.route, 100)}${s.reach?.script ? ' [guion]' : ''}${mark(s.id)}`).join('\n')}`
+      : '',
     k.zones.length ? `Zonas del código:\n${k.zones.map((z) => `- ${z.id} ${clip(z.name, 60)} — ${clip(z.summary, 110)}${mark(z.id)}`).join('\n')}` : '',
     k.traps.length ? `Trampas:\n${k.traps.map((t) => `- ${t.id} ${clip(t.text, 140)}${mark(t.id)}`).join('\n')}` : '',
-    k.resolved.length ? `Pedidos resueltos:\n${k.resolved.map((r) => `- P-${r.request} ${clip(r.summary, 80)} — ${clip(r.files.slice(0, 4).join(', '), 120)}${r.files.length > 4 ? '…' : ''}`).join('\n')}` : '',
+    k.resolved.length
+      ? `Pedidos resueltos:\n${k.resolved.map((r) => `- P-${r.request} ${clip(r.summary, 80)} — ${clip(r.files.slice(0, 4).join(', '), 120)}${r.files.length > 4 ? '…' : ''}`).join('\n')}`
+      : '',
   ].filter(Boolean);
   return clip(sections.join('\n\n'), MAX_INDEX);
 }
@@ -220,7 +232,10 @@ export async function knowledgeForRun(appName: string, dir?: string, use: Knowle
 }
 
 const strings = (value: unknown, max: number, each = 300): string[] =>
-  (Array.isArray(value) ? value : []).filter((v): v is string => typeof v === 'string' && Boolean(v.trim())).map((v) => clip(v.trim(), each)).slice(0, max);
+  (Array.isArray(value) ? value : [])
+    .filter((v): v is string => typeof v === 'string' && Boolean(v.trim()))
+    .map((v) => clip(v.trim(), each))
+    .slice(0, max);
 const text = (value: unknown, max: number): string | undefined => (typeof value === 'string' && value.trim() ? clip(value.trim(), max) : undefined);
 
 // The agent's "bitacora": only what has a usable shape. Undefined when
@@ -236,13 +251,15 @@ export function parseLearned(value: unknown): Learned | undefined {
     const name = text(s.nombre, 120);
     if (!route || !name) continue;
     const components = strings(s.componentes, 15);
-    const reach = typeof s.llegar === 'object' && s.llegar !== null ? s.llegar as Record<string, unknown> : {};
+    const reach = typeof s.llegar === 'object' && s.llegar !== null ? (s.llegar as Record<string, unknown>) : {};
     const steps = text(reach.pasos, 600);
     const role = text(reach.rol, 60);
     const viewport = reach.viewport === 'desktop' || reach.viewport === 'mobile' ? reach.viewport : undefined;
     screens.push({
       ...(text(s.id, 10) ? { id: text(s.id, 10) } : {}),
-      route, name, components,
+      route,
+      name,
+      components,
       endpoints: strings(s.endpoints, 15, 200),
       entities: strings(s.entidades, 15, 80),
       files: strings(s.archivos, 20).length ? strings(s.archivos, 20) : components,
@@ -324,11 +341,15 @@ export function mergeLearned(k: Knowledge, learned: Learned, commit: string, opt
 // the base branch — a preview's PR head (#437). What that PR changed then
 // stays to check until the base branch has the same files (staleIds).
 // `appName` null: the repo's own (#442).
-export async function saveLearned(appName: string | null, learned: Learned | undefined, opts: { script?: string; commit?: string; use?: KnowledgeUse } = {}): Promise<void> {
+export async function saveLearned(
+  appName: string | null,
+  learned: Learned | undefined,
+  opts: { script?: string; commit?: string; use?: KnowledgeUse } = {},
+): Promise<void> {
   if (!learned) return;
   try {
     if (!knowledgeOn(appName, opts.use ?? 'portal')) return;
-    const commit = opts.commit ?? await baseCommit();
+    const commit = opts.commit ?? (await baseCommit());
     await withJson(knowledgePath(appName), empty, (k) => mergeLearned(k, learned, commit, opts));
   } catch (error) {
     log.error(`bitácora: no se pudo guardar lo aprendido sobre ${nameOf(appName)}`, error);

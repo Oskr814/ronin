@@ -12,11 +12,28 @@ import { GithubUserError, SESSION_REVOKED } from '@platform/github/github-as-use
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/product' }] }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));
 // Opening by number asks GitHub what it is: here, nothing.
-vi.mock('@platform/github/github.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/github/github.js')>()), itemKindOf: async () => null }));
+vi.mock('@platform/github/github.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/github/github.js')>()),
+  itemKindOf: async () => null,
+}));
 
-const AUTH: AuthConfig = { url: 'https://media.example.ts.net:8443', githubClientId: 'cid', githubClientSecret: 'cs', sessionSecret: 's'.repeat(40), admins: ['oskr814'], allowedUsers: [], sessionDays: 7 };
+const AUTH: AuthConfig = {
+  url: 'https://media.example.ts.net:8443',
+  githubClientId: 'cid',
+  githubClientSecret: 'cs',
+  sessionSecret: 's'.repeat(40),
+  admins: ['oskr814'],
+  allowedUsers: [],
+  sessionDays: 7,
+};
 // What GitHub would say (access/access.ts): oskr814 is an admin, valeria can triage acme/product, nobody else sees anything.
-const access = vi.fn(async (s: { login: string }) => (s.login === 'oskr814' ? { admin: true, repos: [{ repo: 'acme/product', permission: 'admin-del-tablero' as const }] } : s.login === 'valeria' ? { admin: false, repos: [{ repo: 'acme/product', permission: 'triage' as const }] } : { admin: false, repos: [] }));
+const access = vi.fn(async (s: { login: string }) =>
+  s.login === 'oskr814'
+    ? { admin: true, repos: [{ repo: 'acme/product', permission: 'admin-del-tablero' as const }] }
+    : s.login === 'valeria'
+      ? { admin: false, repos: [{ repo: 'acme/product', permission: 'triage' as const }] }
+      : { admin: false, repos: [] },
+);
 const github: GithubOAuth = {
   exchangeCode: vi.fn(async () => ({ token: 'gho_token', scopes: ['repo'] })),
   userLogin: vi.fn(async () => 'Oskr814'),
@@ -25,11 +42,17 @@ const github: GithubOAuth = {
 
 const calls: string[] = [];
 const ledger: TokenLedger = {
-  issued: vi.fn(async (login: string, token: string) => { calls.push(`issued ${login} ${token}`); }),
-  revoked: vi.fn(async (token: string) => { calls.push(`revoked ${token}`); }),
+  issued: vi.fn(async (login: string, token: string) => {
+    calls.push(`issued ${login} ${token}`);
+  }),
+  revoked: vi.fn(async (token: string) => {
+    calls.push(`revoked ${token}`);
+  }),
   needed: vi.fn(async () => false),
 };
-vi.mocked(github.revokeToken).mockImplementation(async (token: string) => { calls.push(`revoke ${token}`); });
+vi.mocked(github.revokeToken).mockImplementation(async (token: string) => {
+  calls.push(`revoke ${token}`);
+});
 
 let server: Server;
 let base: string;
@@ -47,10 +70,17 @@ const SESSION_RE = /^__Host-ronin_session=[^;]/;
 async function logIn(cookie = '') {
   const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
   const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-  const own = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const own = login.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
   return fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: cookie ? `${own}; ${cookie}` : own } });
 }
-const sessionOf = (res: Response) => res.headers.getSetCookie().find((c) => SESSION_RE.test(c))!.split(';')[0];
+const sessionOf = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .find((c) => SESSION_RE.test(c))!
+    .split(';')[0];
 
 beforeAll(async () => {
   const web = mkdtempSync(join(tmpdir(), 'ronin-web-'));
@@ -128,7 +158,10 @@ describe('tailnet listener', () => {
     const back = async (next: string) => {
       const login = await fetch(`${base}/api/auth/login?next=${encodeURIComponent(next)}`, { redirect: 'manual' });
       const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-      const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+      const cookie = login.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
       const callback = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie } });
       expect(callback.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^__Secure-ronin_oauth_next=; .*Max-Age=0/));
       return callback.headers.get('location');
@@ -149,7 +182,10 @@ describe('tailnet listener', () => {
     vi.mocked(github.userLogin).mockResolvedValueOnce('Valeria');
     const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
     const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] } });
+    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
+      redirect: 'manual',
+      headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] },
+    });
     expect(res.status).toBe(302);
     expect(access).toHaveBeenCalledWith({ login: 'valeria', token: 'gho_token' });
   });
@@ -157,14 +193,17 @@ describe('tailnet listener', () => {
   it('answers 401 to a session that can no longer see any repo', async () => {
     const res = await fetch(`${base}/api/snapshot`, { headers: { cookie: session('gho_x', 'exvaleria') } });
     expect(res.status).toBe(401);
-    expect((await res.json()).error).toContain('ningún repo');
+    expect((await res.json()).error).toContain('ningún repositorio');
   });
 
   it('turns away someone who sees no repo on GitHub', async () => {
     vi.mocked(github.userLogin).mockResolvedValueOnce('intruso');
     const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
     const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] } });
+    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
+      redirect: 'manual',
+      headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] },
+    });
     expect(res.status).toBe(403);
     expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
     expect(github.revokeToken).toHaveBeenCalledWith('gho_token', AUTH);
@@ -174,7 +213,10 @@ describe('tailnet listener', () => {
     vi.mocked(github.exchangeCode).mockResolvedValueOnce({ token: 'gho_sin_repo', scopes: [] });
     const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
     const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] } });
+    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
+      redirect: 'manual',
+      headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] },
+    });
     expect(res.status).toBe(403);
     expect(await res.text()).toContain('"repo"');
     expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
@@ -185,7 +227,10 @@ describe('tailnet listener', () => {
     const again = async (cookie: string) => {
       const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
       const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-      const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${cookie}` } });
+      const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
+        redirect: 'manual',
+        headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${cookie}` },
+      });
       expect(res.status).toBe(302);
     };
     vi.mocked(github.revokeToken).mockClear();
@@ -201,11 +246,14 @@ describe('tailnet listener', () => {
 
   // The ledger moves the deploy decisions waiting on the old token first, and
   // only then is the old token revoked.
-  it('keeps the new token before revoking the browser\'s previous one, and forgets that one', async () => {
+  it("keeps the new token before revoking the browser's previous one, and forgets that one", async () => {
     calls.length = 0;
     const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
     const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${session('gho_anterior')}` } });
+    await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
+      redirect: 'manual',
+      headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${session('gho_anterior')}` },
+    });
     await vi.waitFor(() => expect(calls).toEqual(['issued oskr814 gho_token', 'revoke gho_anterior', 'revoked gho_anterior']));
   });
 
@@ -237,13 +285,25 @@ describe('tailnet listener', () => {
     expect(ok.status).toBe(204);
   });
 
-  it("takes an action only from the page itself, as JSON, with a session", async () => {
+  it('takes an action only from the page itself, as JSON, with a session', async () => {
     const url = `${base}/api/items/${encodeURIComponent('acme/product#12')}/actions`;
     const body = JSON.stringify({ action: 'resolve-conflicts' });
-    expect((await fetch(url, { method: 'POST', body, headers: { origin: 'https://evil.example', cookie: session(), 'content-type': 'application/json' } })).status).toBe(403);
+    expect(
+      (await fetch(url, { method: 'POST', body, headers: { origin: 'https://evil.example', cookie: session(), 'content-type': 'application/json' } })).status,
+    ).toBe(403);
     expect((await fetch(url, { method: 'POST', body, headers: { origin: AUTH.url, 'content-type': 'application/json' } })).status).toBe(401);
-    expect((await fetch(url, { method: 'POST', body: 'action=resolve-conflicts', headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/x-www-form-urlencoded' } })).status).toBe(415);
-    expect((await fetch(url, { method: 'POST', body: '{', headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/json' } })).status).toBe(400);
+    expect(
+      (
+        await fetch(url, {
+          method: 'POST',
+          body: 'action=resolve-conflicts',
+          headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/x-www-form-urlencoded' },
+        })
+      ).status,
+    ).toBe(415);
+    expect((await fetch(url, { method: 'POST', body: '{', headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/json' } })).status).toBe(
+      400,
+    );
     // Not an issue or PR GitHub knows of, nor one with runs.
     expect((await fetch(url, { method: 'POST', body, headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/json' } })).status).toBe(404);
   });

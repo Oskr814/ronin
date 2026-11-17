@@ -159,7 +159,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: s
 // anchored on the PR and has no business in a link we render.
 function repoPath(value: unknown, field: string): string {
   const path = str(value, field, 500);
-  if (path.startsWith('/') || path.split('/').includes('..')) throw new InvalidField(`${field} no es una ruta relativa al repo`);
+  if (path.startsWith('/') || path.split('/').includes('..')) throw new InvalidField(`${field} no es una ruta relativa al repositorio`);
   return path;
 }
 

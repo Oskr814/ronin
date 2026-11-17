@@ -51,7 +51,7 @@ async function reply(body: string, failed = false): Promise<void> {
     else if (request.action === 'update') await commentOnSpecPr(request.prNumber, body);
     else if (request.comment) await replyToComment(request.prNumber, request.comment, body);
   } catch (error) {
-    log.error(`preview PR #${request.prNumber}: no se pudo responder`, error);
+    log.error(`preview pull request #${request.prNumber}: no se pudo responder`, error);
   }
 }
 
@@ -68,7 +68,7 @@ async function update(): Promise<void> {
     try {
       outcome = await updatePreview(request.prNumber, pr);
     } catch (error) {
-      log.error(`preview PR #${request.prNumber}: no se pudo actualizar`, error);
+      log.error(`preview pull request #${request.prNumber}: no se pudo actualizar`, error);
       await reply(renderPreviewUpdateFailed(error as Error), true);
       return;
     }
@@ -83,17 +83,17 @@ async function run(): Promise<void> {
     return;
   }
   if (request.action === 'stop') {
-    await reply((await stopPreview(request.prNumber)) ? '🛑 Bajé la preview de este PR.' : 'Este PR no tiene una preview levantada.');
+    await reply((await stopPreview(request.prNumber)) ? '🛑 Bajé la preview de este pull request.' : 'Este pull request no tiene una preview levantada.');
     return;
   }
   const pr = await getPrHead(request.prNumber);
   if (pr.state !== 'OPEN') {
-    await reply('Este PR ya no está abierto, no levanto una preview.', true);
+    await reply('Este pull request ya no está abierto, no levanto una preview.', true);
     return;
   }
   // Same rule as everywhere else in ronin: a fork's code never runs here.
   if (pr.isCrossRepository) {
-    await reply('No levanto previews de PRs que vienen de un fork: su código no corre en el runner.', true);
+    await reply('No levanto previews de pull requests que vienen de un fork: su código no corre en el runner.', true);
     return;
   }
   await reply(renderPreviewStarting(pr.headRefOid, config.previewPrepareData));
@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   const db = getDb();
   if (command && db)
     await startCommand(db, command).catch((error) =>
-      log.error(`preview PR #${request.prNumber}: no se pudo marcar el comando ${command} como empezado`, error),
+      log.error(`preview pull request #${request.prNumber}: no se pudo marcar el comando ${command} como empezado`, error),
     );
   try {
     await withCommands(command ? [command] : [], () =>
@@ -118,13 +118,14 @@ async function main(): Promise<void> {
         if (!(await acquirePreviewLock(request.prNumber))) {
           // The update that holds the lock reads the PR's head again before it
           // lets go (see update), so this commit isn't lost.
-          if (request.action !== 'update') await reply('Ya estoy trabajando en la preview de este PR. Esperá a que termine y volvé a pedirla.', true);
+          if (request.action !== 'update')
+            await reply('Ya estoy trabajando en la preview de este pull request. Espera a que termine y vuelve a pedirla.', true);
           return;
         }
         try {
           await run();
         } catch (error) {
-          log.error(`preview PR #${request.prNumber} falló`, error);
+          log.error(`preview pull request #${request.prNumber} falló`, error);
           await reply(renderPreviewFailed(error as Error), true);
         } finally {
           await releasePreviewLock(request.prNumber);
@@ -137,7 +138,7 @@ async function main(): Promise<void> {
   } finally {
     if (command && db)
       await finishCommand(db, command, failure ? { error: failure } : {}).catch((error) =>
-        log.error(`preview PR #${request.prNumber}: no se pudo cerrar el comando ${command}`, error),
+        log.error(`preview pull request #${request.prNumber}: no se pudo cerrar el comando ${command}`, error),
       );
   }
 }

@@ -267,7 +267,7 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
       changed = true;
     }
   } else if (WORKING.includes(work.state) && !has(BLOCK_CLOSED_OUTSIDE)) {
-    log.info(`modelo: ${where}: se cerró afuera; termina cuando no le quede un PR abierto`);
+    log.info(`modelo: ${where}: se cerró afuera; termina cuando no le quede un pull request abierto`);
     await openBlock(trx, CTX, {
       on,
       reason: BLOCK_CLOSED_OUTSIDE,

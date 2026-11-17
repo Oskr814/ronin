@@ -2,7 +2,20 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { SettingsError, notificationsOf, record } from './settings.js';
-import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, permsFor, readTeam, SETS, withTeam, type Member, type RepoGrant, type TeamFile } from '../access/team.js';
+import {
+  applyTeam,
+  entryModeOf,
+  envAdmins,
+  isAdmin,
+  isSetName,
+  permsFor,
+  readTeam,
+  SETS,
+  withTeam,
+  type Member,
+  type RepoGrant,
+  type TeamFile,
+} from '../access/team.js';
 import { githubFetch } from '@platform/github/rest.js';
 
 // Ajustes → Usuarios (#174, stage 2), admins only:
@@ -46,10 +59,18 @@ const ENOUGH = ['triage', 'write', 'maintain', 'admin'];
 const githubLets = (role: string | null) => role !== null && ENOUGH.includes(role);
 
 async function rolesOf(login: string, entries: RepoEntry[]) {
-  return Promise.all(entries.map(async (entry) => [entry.productRepo, await githubRole(entry.productRepo, login).catch((error) => {
-    log.error(`usuarios: no se pudo leer el permiso de ${login} en ${entry.productRepo}`, error);
-    return undefined;
-  })] as const));
+  return Promise.all(
+    entries.map(
+      async (entry) =>
+        [
+          entry.productRepo,
+          await githubRole(entry.productRepo, login).catch((error) => {
+            log.error(`usuarios: no se pudo leer el permiso de ${login} en ${entry.productRepo}`, error);
+            return undefined;
+          }),
+        ] as const,
+    ),
+  );
 }
 
 function row(team: TeamFile, login: string) {
@@ -68,17 +89,34 @@ function row(team: TeamFile, login: string) {
 export async function usersView(entries: RepoEntry[]): Promise<unknown> {
   const team = await readTeam();
   const logins = [...new Set([...envAdmins(), ...Object.keys(team.people)])].sort();
-  const people = await Promise.all(logins.map(async (login) => {
-    const github = await rolesOf(login, entries);
-    return {
-      ...row(team, login),
-      repos: github.map(([repo, role]) => {
-        const grant = team.people[login]?.repos?.[repo];
-        return { repo, github: role ?? null, set: grant?.custom ? 'custom' : grant?.set ?? null, hidden: grant?.hidden === true, desplegar: grant?.desplegar === true };
-      }),
-    };
-  }));
-  return { entrada: entryModeOf(team), entradaSet: team.entrada !== undefined, porDefecto: team.porDefecto ?? 'todo', envAllowed: (process.env.DASHBOARD_ALLOWED_USERS ?? '').split(',').map((u) => u.trim().toLowerCase()).filter(Boolean), people };
+  const people = await Promise.all(
+    logins.map(async (login) => {
+      const github = await rolesOf(login, entries);
+      return {
+        ...row(team, login),
+        repos: github.map(([repo, role]) => {
+          const grant = team.people[login]?.repos?.[repo];
+          return {
+            repo,
+            github: role ?? null,
+            set: grant?.custom ? 'custom' : (grant?.set ?? null),
+            hidden: grant?.hidden === true,
+            desplegar: grant?.desplegar === true,
+          };
+        }),
+      };
+    }),
+  );
+  return {
+    entrada: entryModeOf(team),
+    entradaSet: team.entrada !== undefined,
+    porDefecto: team.porDefecto ?? 'todo',
+    envAllowed: (process.env.DASHBOARD_ALLOWED_USERS ?? '')
+      .split(',')
+      .map((u) => u.trim().toLowerCase())
+      .filter(Boolean),
+    people,
+  };
 }
 
 export async function userView(login: string, entries: RepoEntry[]): Promise<unknown | null> {
@@ -94,7 +132,14 @@ export async function userView(login: string, entries: RepoEntry[]): Promise<unk
     notificaciones: notificationsOf(team.people[login], entries),
     repos: github.map(([repo, role]) => {
       const grant = team.people[login]?.repos?.[repo] ?? {};
-      return { repo, github: role ?? null, githubLets: role === undefined ? null : githubLets(role), set: grant.custom ? 'custom' : grant.set ?? null, hidden: grant.hidden === true, perms: permsFor(team, login, repo) };
+      return {
+        repo,
+        github: role ?? null,
+        githubLets: role === undefined ? null : githubLets(role),
+        set: grant.custom ? 'custom' : (grant.set ?? null),
+        hidden: grant.hidden === true,
+        perms: permsFor(team, login, repo),
+      };
     }),
   };
 }
@@ -122,7 +167,8 @@ export async function addUser(admin: string, body: Record<string, unknown>): Pro
   return { login };
 }
 
-const setLabel = (grant: RepoGrant | undefined, team: TeamFile) => (grant?.custom ? 'Personalizado' : grant?.set ? SET_NAME[grant.set] : `Por defecto (${SET_NAME[team.porDefecto ?? 'todo']})`);
+const setLabel = (grant: RepoGrant | undefined, team: TeamFile) =>
+  grant?.custom ? 'Personalizado' : grant?.set ? SET_NAME[grant.set] : `Por defecto (${SET_NAME[team.porDefecto ?? 'todo']})`;
 
 // POST /api/settings/users/<login>: one change at a time, as the page saves.
 export async function updateUser(admin: string, login: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
@@ -134,14 +180,17 @@ export async function updateUser(admin: string, login: string, body: Record<stri
     if (body.role !== undefined) {
       if (body.role !== 'admin' && body.role !== 'member') throw new SettingsError('El rol es administrador o miembro.');
       if (envAdmins().includes(login)) throw new SettingsError('Es administrador por DASHBOARD_ADMINS: eso se cambia en .env, no aquí.', { status: 409 });
-      if (login === admin && body.role === 'member') throw new SettingsError('No puedes quitarte el rol de administrador a ti mismo: pídeselo a otro administrador.', { status: 409 });
-      if ((m.role ?? 'member') !== body.role) changes.push({ what: `${who} · rol`, from: m.role === 'admin' ? 'Administrador' : 'Miembro', to: body.role === 'admin' ? 'Administrador' : 'Miembro' });
+      if (login === admin && body.role === 'member')
+        throw new SettingsError('No puedes quitarte el rol de administrador a ti mismo: pídeselo a otro administrador.', { status: 409 });
+      if ((m.role ?? 'member') !== body.role)
+        changes.push({ what: `${who} · rol`, from: m.role === 'admin' ? 'Administrador' : 'Miembro', to: body.role === 'admin' ? 'Administrador' : 'Miembro' });
       m.role = body.role;
     }
     for (const field of ['name', 'email'] as const) {
       if (body[field] === undefined) continue;
       const value = typeof body[field] === 'string' ? (body[field] as string).trim() : null;
-      if (value === null || value.length > (field === 'name' ? 120 : 254)) throw new SettingsError(field === 'name' ? 'El nombre no es válido.' : 'El correo no es válido.');
+      if (value === null || value.length > (field === 'name' ? 120 : 254))
+        throw new SettingsError(field === 'name' ? 'El nombre no es válido.' : 'El correo no es válido.');
       const clean = field === 'email' ? value.toLowerCase() : value;
       if (field === 'email' && clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new SettingsError('Ese correo no es válido.');
       if ((m[field] ?? '') !== clean) changes.push({ what: `${who} · ${field === 'name' ? 'nombre' : 'correo'}`, from: m[field] ?? '—', to: clean || '—' });
@@ -151,7 +200,7 @@ export async function updateUser(admin: string, login: string, body: Record<stri
     if (body.repo !== undefined) {
       const change = (body.repo ?? {}) as Record<string, unknown>;
       const repo = typeof change.repo === 'string' ? change.repo : '';
-      if (!entries.some((e) => e.productRepo === repo)) throw new SettingsError('Ese repo no está en repos.json.');
+      if (!entries.some((e) => e.productRepo === repo)) throw new SettingsError('Ese repositorio no está en repos.json.');
       const before = m.repos?.[repo];
       const grant: RepoGrant = { ...(before ?? {}) };
       if (change.set !== undefined) {
@@ -162,11 +211,14 @@ export async function updateUser(admin: string, login: string, body: Record<stri
       }
       if (change.custom !== undefined) {
         const c = change.custom as Record<string, unknown> | null;
-        if (!c || typeof c !== 'object' || (['notas', 'aprobar', 'acciones'] as const).some((k) => typeof c[k] !== 'boolean')) throw new SettingsError('Faltan los permisos.');
+        if (!c || typeof c !== 'object' || (['notas', 'aprobar', 'acciones'] as const).some((k) => typeof c[k] !== 'boolean'))
+          throw new SettingsError('Faltan los permisos.');
         grant.custom = { notas: c.notas as boolean, aprobar: c.aprobar as boolean, acciones: c.acciones as boolean };
         delete grant.set;
         // Back to a set when it matches one: Personalizado only when it isn't one.
-        const same = (Object.keys(SETS) as Array<keyof typeof SETS>).find((name) => (['notas', 'aprobar', 'acciones'] as const).every((k) => SETS[name][k] === grant.custom![k]));
+        const same = (Object.keys(SETS) as Array<keyof typeof SETS>).find((name) =>
+          (['notas', 'aprobar', 'acciones'] as const).every((k) => SETS[name][k] === grant.custom![k]),
+        );
         if (same) {
           delete grant.custom;
           grant.set = same;
@@ -182,7 +234,8 @@ export async function updateUser(admin: string, login: string, body: Record<stri
         if (change.hidden) grant.hidden = true;
         else delete grant.hidden;
       }
-      const label = (g: RepoGrant | undefined) => [g?.hidden ? 'oculto' : setLabel(g, team), g?.desplegar ? `${PERM_NAME.desplegar}` : ''].filter(Boolean).join(' + ');
+      const label = (g: RepoGrant | undefined) =>
+        [g?.hidden ? 'oculto' : setLabel(g, team), g?.desplegar ? `${PERM_NAME.desplegar}` : ''].filter(Boolean).join(' + ');
       if (label(before) !== label(grant)) changes.push({ what: `${who} · ${repo}`, from: label(before), to: label(grant) });
       const repos = { ...(m.repos ?? {}) };
       if (Object.keys(grant).length) repos[repo] = grant;
@@ -220,7 +273,12 @@ export async function updateTeamDefaults(admin: string, body: Record<string, unk
     if (body.entrada !== undefined) {
       if (body.entrada !== 'github' && body.entrada !== 'lista') throw new SettingsError('La entrada es "github" o "lista".');
       const before = entryModeOf(team);
-      if (before !== body.entrada) changes.push({ what: 'Usuarios · Entrada', from: before === 'github' ? 'quien tenga acceso en GitHub' : 'solo la lista', to: body.entrada === 'github' ? 'quien tenga acceso en GitHub' : 'solo la lista' });
+      if (before !== body.entrada)
+        changes.push({
+          what: 'Usuarios · Entrada',
+          from: before === 'github' ? 'quien tenga acceso en GitHub' : 'solo la lista',
+          to: body.entrada === 'github' ? 'quien tenga acceso en GitHub' : 'solo la lista',
+        });
       team.entrada = body.entrada;
     }
     if (body.porDefecto !== undefined) {

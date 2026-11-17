@@ -306,7 +306,7 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
       }
       await notifyBlocker({
         issueUrl: prUrl(pr.number),
-        reason: `Excepción no manejada procesando el spec PR: ${(error as Error).message}`,
+        reason: `Excepción no manejada procesando el pull request del spec: ${(error as Error).message}`,
       });
       await setPrState(pr.number, 'blocked').catch(() => {});
     }
@@ -471,7 +471,7 @@ async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<void> {
     try {
       await setPullRequestBody(pr.number, bodyWithHelp);
     } catch (error) {
-      log.error(`no se pudo actualizar la descripción del PR #${pr.number}`, error);
+      log.error(`no se pudo actualizar la descripción del pull request #${pr.number}`, error);
     }
   }
 }
@@ -511,7 +511,7 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
   }
   try {
     if (mentions.length > 0) {
-      await setReviewStatus(pr.number, 'pending', 'ronin está revisando el PR…');
+      await setReviewStatus(pr.number, 'pending', 'ronin está revisando el pull request…');
       await runAgentTask(reviewTask({ type: 'review-request', issueNumber: issue.number, prNumber: pr.number, mentions }));
       await setReviewStatus(pr.number, 'success', 'Review posteada');
 
@@ -531,7 +531,9 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
     // that doesn't land shouldn't block the slice loop. Nothing was marked
     // done, so the next tick picks these same comments up again.
     if (isQuotaWait(error)) {
-      await postQuotaWait(pr.number, error, { sha: pr.headRefOid }).catch((e) => log.error(`PR #${pr.number}: no se pudo poner el estado de la cuota`, e));
+      await postQuotaWait(pr.number, error, { sha: pr.headRefOid }).catch((e) =>
+        log.error(`pull request #${pr.number}: no se pudo poner el estado de la cuota`, e),
+      );
       logQuotaWait(`review-request PR #${pr.number}`, error);
       await releaseTableroMentions(mentions.filter(isTableroMention).map((m) => m.id)).catch(() => {});
     } else {
@@ -559,7 +561,7 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
     // command comment(s) — same trade-off as review-request above.
     if (isQuotaWait(error)) {
       await postQuotaWait(pr.number, error, { sha: pr.headRefOid, context: 'ronin/fix-comments' }).catch((e) =>
-        log.error(`PR #${pr.number}: no se pudo poner el estado de la cuota`, e),
+        log.error(`pull request #${pr.number}: no se pudo poner el estado de la cuota`, e),
       );
       logQuotaWait(`fix-comments PR #${pr.number}`, error);
     } else {
@@ -606,9 +608,9 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
     case 'empty_checklist':
       return 'El trabajo no tiene slices: el plan nunca llegó a dejarlas';
     case 'orphan_task':
-      return 'Hay slices sin PR abierto ni mergear — probablemente una PR se cerró sin mergear';
+      return 'Hay slices sin pull request abierto ni mergeado: probablemente se cerró uno sin mergear';
     case 'base_not_root':
-      return `Base del PR del fondo del stack es "${pr?.baseRefName ?? '?'}", no "${rootBranchName()}" — el retarget automático nunca corrió`;
+      return `Base del pull request del fondo del stack es "${pr?.baseRefName ?? '?'}", no "${rootBranchName()}" — el retarget automático nunca corrió`;
     case 'review_not_converging':
       return 'Feedback de review sin converger tras el límite de intentos';
     case 'checks_never_reported':
@@ -640,7 +642,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
   for (const stacked of toStackedPrs(prsForIssue(allPrs, issue.number))) {
     await recordSlice(issue, stacked);
     if (!orders && !stacked.isDraft)
-      await answerPrMentions(stacked.number).catch((error) => log.error(`PR #${stacked.number}: no se pudieron contestar las menciones`, error));
+      await answerPrMentions(stacked.number).catch((error) => log.error(`pull request #${stacked.number}: no se pudieron contestar las menciones`, error));
     prs.set(stacked.number, stacked.isDraft || !orders ? stacked : await answerMentions(issue, stacked));
   }
 
@@ -828,13 +830,13 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
   const waiting = await quotaWait();
   if (waiting) {
     await postQuotaWait(candidate.prNumber, waiting, { sha: candidate.headSha }).catch((e) =>
-      log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+      log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
     );
     return;
   }
 
   try {
-    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está revisando el PR…', { sha: candidate.headSha });
+    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está revisando el pull request…', { sha: candidate.headSha });
     // The agent only writes findings.json; validating and publishing it
     // happens in domains/review/publish.ts. See
     // docs/DESIGN.md §4.1.
@@ -849,7 +851,7 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(candidate.prNumber, error, { sha: candidate.headSha }).catch((e) =>
-        log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+        log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
       );
       logQuotaWait(`external-review PR #${candidate.prNumber}`, error);
       return;
@@ -868,7 +870,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
   const waiting = await quotaWait();
   if (waiting) {
     await postQuotaWait(candidate.prNumber, waiting, { context: 'ronin/fix-comments' }).catch((e) =>
-      log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+      log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
     );
     return;
   }
@@ -897,7 +899,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(candidate.prNumber, error, { context: 'ronin/fix-comments' }).catch((e) =>
-        log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+        log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
       );
       await releaseTableroMentions(candidate.trigger.filter(isTableroMention).map((m) => m.id)).catch(() => {});
       logQuotaWait(`fix-comments-external PR #${candidate.prNumber}`, error);
@@ -917,7 +919,7 @@ export async function processThreadMentionCandidate(candidate: ThreadMentionCand
   const waiting = await quotaWait();
   if (waiting) {
     await postQuotaWait(candidate.prNumber, waiting, { context: 'ronin/thread-reply' }).catch((e) =>
-      log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+      log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
     );
     return;
   }
@@ -937,7 +939,7 @@ export async function processThreadMentionCandidate(candidate: ThreadMentionCand
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(candidate.prNumber, error, { context: 'ronin/thread-reply' }).catch((e) =>
-        log.error(`PR #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
+        log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
       );
       logQuotaWait(`thread-reply-external PR #${candidate.prNumber}`, error);
       return;
@@ -980,7 +982,7 @@ export async function specRevisionJobs(allPrs: PullRequestStatus[] | null, only?
       resources: [prResource(c.prNumber), issueResource(c.issueNumber)],
     }));
   } catch (error) {
-    log.info(`tick: no se pudieron buscar los comentarios en PRs de spec, reintentando en el próximo tick: ${(error as Error).message}`);
+    log.info(`tick: no se pudieron buscar los comentarios en pull requests de spec, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   }
 }
@@ -1086,7 +1088,7 @@ export async function launchPrototypeCandidate(candidate: PrototypeCandidate): P
 // command waits for a later tick (not marked done, so it's picked up again).
 export async function launchExploreCandidate(candidate: ExploreCandidate): Promise<void> {
   if (await exploreWorkerBusy()) {
-    log.info(`issue #${candidate.issueNumber}: /explore esperando, ya hay una exploración corriendo en este repo`);
+    log.info(`issue #${candidate.issueNumber}: /explore esperando, ya hay una exploración corriendo en este repositorio`);
     return;
   }
   // Asked from the tablero (#446): taken here, answered there by the worker.
@@ -1320,7 +1322,7 @@ export function idleCommandJobs(allPrs: PullRequestStatus[], inProgress: Trackin
       {
         ...prJob('idle-commands', pr.number, async () => {
           await findUnprocessedMentions(pr.number).catch((error) =>
-            log.error(`PR #${pr.number}: no se pudieron leer los comandos (issue #${issue} no está en curso)`, error),
+            log.error(`pull request #${pr.number}: no se pudieron leer los comandos (issue #${issue} no está en curso)`, error),
           );
         }),
         resources: [prResource(pr.number), issueResource(issue)],
@@ -1335,7 +1337,7 @@ export function idleCommandJobs(allPrs: PullRequestStatus[], inProgress: Trackin
 // flow; mentions.ts's claimComment keeps the two from answering one twice.
 function commandJob(prNumber: number): TickJob {
   return prJob('pr-commands', prNumber, async () => {
-    await findUnprocessedMentions(prNumber).catch((error) => log.error(`PR #${prNumber}: no se pudieron atender los comandos`, error));
+    await findUnprocessedMentions(prNumber).catch((error) => log.error(`pull request #${prNumber}: no se pudieron atender los comandos`, error));
   });
 }
 
@@ -1356,7 +1358,7 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
     await syncMergedSlices({ number, title: '', url: issueUrl(number), labels: [] }, openPrs);
     const pending = (await getSlices(number)).filter((slice) => !slice.checked);
     if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;
-    if (await finishClosedOutside(db, repo, number)) log.info(`issue #${number}: cerrado afuera y sin PRs abiertos, termina`);
+    if (await finishClosedOutside(db, repo, number)) log.info(`issue #${number}: cerrado afuera y sin pull requests abiertos, termina`);
   }
 }
 
@@ -1506,18 +1508,18 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     'sweeps',
     async () => {
       const open = await listAllOpenRoninPrs().catch((error) => {
-        log.error('no se pudieron leer los PRs abiertos de ronin', error);
+        log.error('no se pudieron leer los pull requests abiertos de ronin', error);
         return null;
       });
       if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
-      await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de PRs cerrados', error));
+      await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       try {
         if (!open) return;
         await sweepOrphanedWorktrees(open);
         await pruneFailureSignatures(open.map((pr) => pr.number));
         await pruneInternalReviewedSha(open.map((pr) => pr.number));
       } catch (error) {
-        log.error('worktrees: no se pudieron barrer los de PRs cerrados', error);
+        log.error('worktrees: no se pudieron barrer los de pull requests cerrados', error);
       }
     },
     steps,
@@ -1528,7 +1530,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     await repoStep(
       scope,
       'auto-merge',
-      () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los PRs con el label', error)),
+      () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con el label', error)),
       steps,
     );
   // A repo out of Actions minutes runs its CI on ronin's runner (#474).
@@ -1536,7 +1538,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     await repoStep(
       scope,
       'ci-quota',
-      () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)),
+      () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repositorio se le acabaron los minutos de Actions', error)),
       steps,
     );
   if (!personal)
@@ -1702,7 +1704,7 @@ const UNPINNED: Flow[] = ['ci-quota'];
 export async function runScoped(scope: Scope, onPinned: () => Promise<void> = async () => {}): Promise<void> {
   if (scope.flows.includes('ci-quota')) {
     await repoStep(scope, 'ci-quota', () =>
-      followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repo se le acabaron los minutos de Actions', error)),
+      followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repositorio se le acabaron los minutos de Actions', error)),
     );
   }
   const pinned = { ...scope, flows: scope.flows.filter((flow) => !UNPINNED.includes(flow)) };

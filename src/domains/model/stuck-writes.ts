@@ -17,10 +17,10 @@ const WHAT: Record<string, string> = {
   'issues.comment': 'un comentario en el issue',
   'issues.assign': 'el asignado del issue',
   'issues.reflectTasks': 'las tareas del issue',
-  'code.openChange': 'abrir el PR',
-  'code.updateChange': 'poner al día el PR',
-  'code.comment': 'un comentario en el PR',
-  'code.setStatus': 'un estado del PR',
+  'code.openChange': 'abrir el pull request',
+  'code.updateChange': 'poner al día el pull request',
+  'code.comment': 'un comentario en el pull request',
+  'code.setStatus': 'un estado del pull request',
   'notify.send': 'un aviso',
 };
 

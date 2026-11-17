@@ -35,7 +35,7 @@ describe('parseNewIssue', () => {
     expect(() => parseNewIssue({ title: ' ' }, [])).toThrow(NewIssueError);
     expect(() => parseNewIssue({ title: 'x', after: 'merge' }, [])).toThrow('No sé qué hacer');
     expect(() => parseNewIssue({ title: 'x', after: 'spike', app: 'otra' }, ['backoffice'])).toThrow('backoffice');
-    expect(() => parseNewIssue({ title: 'x', after: 'spec' }, [])).toThrow('no hay apps');
+    expect(() => parseNewIssue({ title: 'x', after: 'spec' }, [])).toThrow('no hay aplicaciones');
     expect(parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice', instruction: ' mirá\n el checkout ' }, ['backoffice'])).toMatchObject({
       app: 'backoffice',
       instruction: 'mirá el checkout',

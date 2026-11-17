@@ -255,7 +255,7 @@ export async function reconcileApproved(appName: string, memoryDir: string, chec
       () => false,
     );
   const changed = await approveFindings(memoryDir, onBase);
-  if (changed.length > 0) log.info(`exploración ${appName}: aprobadas por el merge del PR de exploración: ${changed.join(', ')}`);
+  if (changed.length > 0) log.info(`exploración ${appName}: aprobadas por el merge del pull request de exploración: ${changed.join(', ')}`);
   await openFindingIssues(appName, memoryDir, checkoutDir, baseBranchName(), (f) => changed.includes(f.id));
   return changed;
 }
@@ -275,22 +275,22 @@ export function renderDigest(opts: { since: string; branch: string; repo: string
     DIGEST_MARKER,
     `# Exploración de ronin — desde ${opts.since}`,
     '',
-    'ronin levantó la app, la usó como cada rol en desktop y mobile y propone lo de abajo. Cada propuesta tiene su ficha en el repo (memoria de la exploración), con las capturas del antes y, si ayuda a decidir, del después: abrí la ficha desde la tabla para verlas. Mientras este PR siga abierto, las corridas de cada noche se suman acá.',
+    'ronin levantó la aplicación, la usó como cada rol en desktop y mobile y propone lo de abajo. Cada propuesta tiene su ficha en el repositorio (memoria de la exploración), con las capturas del antes y, si ayuda a decidir, del después: abre la ficha desde la tabla para verlas. Mientras este pull request siga abierto, las corridas de cada noche se suman aquí.',
     '',
     '**Cómo revisar:**',
-    '- **Para rechazar una propuesta**, comentá en su ficha (en "Files changed") con el motivo, por ejemplo: "ya está cubierto". La marco como rechazada y la sumo a `knowledge.md` para no volver a proponerla.',
-    '- **Para corregir una propuesta**, comentá qué cambiar: ajusto la ficha y, si hace falta, rehago la captura del después. **Para pedir un issue aparte** a partir de una ficha, pedímelo en el comentario.',
-    '- **Para que una propuesta se desarrolle ya**, sin esperar a aprobar el PR, comentá en su ficha `Desarrollar ya.` (o `Desarrollar ya: <contexto>`): abro su issue en ese momento y me lo asigno.',
-    `- **Para decidir sobre varias propuestas a la vez** (por ejemplo, "los de mobile se resuelven con F-0003") o sobre lo que no querés que vuelva a proponer, dejá un comentario general en el PR mencionándome. Rechazo o corrijo las fichas que cubre y lo sumo a \`knowledge.md\`.`,
-    '- **Para aceptar el resto**, aprobá el PR cuando quieras. Marco como aprobadas las propuestas que sigan en pie, abro un issue por cada una y mergeo el PR; asignándome ese issue, la implemento.',
-    '- Los bugs de la app de gravedad alta ya tienen su issue abierto desde que se encontraron.',
+    '- **Para rechazar una propuesta**, comenta en su ficha (en "Files changed") con el motivo, por ejemplo: "ya está cubierto". La marco como rechazada y la sumo a `knowledge.md` para no volver a proponerla.',
+    '- **Para corregir una propuesta**, comenta qué cambiar: ajusto la ficha y, si hace falta, rehago la captura del después. **Para pedir un issue aparte** a partir de una ficha, pídemelo en el comentario.',
+    '- **Para que una propuesta se desarrolle ya**, sin esperar a aprobar el pull request, comenta en su ficha `Desarrollar ya.` (o `Desarrollar ya: <contexto>`): abro su issue en ese momento y me lo asigno.',
+    `- **Para decidir sobre varias propuestas a la vez** (por ejemplo, "los de mobile se resuelven con F-0003") o sobre lo que no quieres que vuelva a proponer, deja un comentario general en el pull request mencionándome. Rechazo o corrijo las fichas que cubre y lo sumo a \`knowledge.md\`.`,
+    '- **Para aceptar el resto**, aprueba el pull request cuando quieras. Marco como aprobadas las propuestas que sigan en pie, abro un issue por cada una y mergeo el pull request; asignándome ese issue, la implemento.',
+    '- Los bugs de la aplicación de gravedad alta ya tienen su issue abierto desde que se encontraron.',
     '',
   ];
   for (const { appName, memory, findingIds, runs } of opts.apps) {
     const mine = memory.findings.filter((f) => findingIds.has(f.id));
     lines.push(`## ${appName}`, '');
     if (mine.length === 0) {
-      lines.push('Sin propuestas en este PR.', '');
+      lines.push('Sin propuestas en este pull request.', '');
     } else {
       lines.push('| Ficha | Tipo | Gravedad | Propuesta | Función | Estado |', '|---|---|---|---|---|---|');
       for (const f of mine) {

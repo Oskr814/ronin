@@ -9,7 +9,20 @@ import { renderTemplate, type TemplateContext } from './manifest.js';
 // What would let a container out of the stack: onto the host's files
 // beyond the checkout, its devices, its namespaces, or another stack's
 // volumes.
-const ESCAPES = ['privileged', 'cap_add', 'devices', 'device_cgroup_rules', 'security_opt', 'pid', 'ipc', 'network_mode', 'userns_mode', 'uts', 'cgroup_parent', 'volumes_from'];
+const ESCAPES = [
+  'privileged',
+  'cap_add',
+  'devices',
+  'device_cgroup_rules',
+  'security_opt',
+  'pid',
+  'ipc',
+  'network_mode',
+  'userns_mode',
+  'uts',
+  'cgroup_parent',
+  'volumes_from',
+];
 
 // Of `docker compose config --format json --no-env-resolution`: every path
 // it reads or mounts inside `dir` — bind mounts, env files, build contexts,
@@ -18,7 +31,8 @@ const ESCAPES = ['privileged', 'cap_add', 'devices', 'device_cgroup_rules', 'sec
 export function confineCompose(resolved: any, dir: string): void {
   const problems: string[] = [];
   const inside = (source: unknown) => typeof source === 'string' && (source === dir || source.startsWith(`${dir}/`));
-  const outside = (what: string, source: unknown) => problems.push(`${what} ${typeof source === 'string' ? source : JSON.stringify(source)}, fuera del checkout`);
+  const outside = (what: string, source: unknown) =>
+    problems.push(`${what} ${typeof source === 'string' ? source : JSON.stringify(source)}, fuera del checkout`);
   for (const [name, service] of Object.entries<any>(resolved.services ?? {})) {
     for (const key of ESCAPES) if (service[key] !== undefined && service[key] !== false) problems.push(`${name}: ${key}`);
     for (const volume of Array.isArray(service.volumes) ? service.volumes : []) {
@@ -48,14 +62,24 @@ export function confineCompose(resolved: any, dir: string): void {
       if (item?.file !== undefined && !inside(item.file)) outside(`${kind} ${name}: lee`, item.file);
     }
   }
-  if (problems.length > 0) throw new Error(`el compose de la app pide más de lo que se le da en un checkout del agente: ${problems.join('; ')}`);
+  if (problems.length > 0) throw new Error(`el compose de la aplicación pide más de lo que se le da en un checkout del agente: ${problems.join('; ')}`);
 }
 
 const STEP_RE = /^\s*\{\{\s*compose\s*\}\}\s+([\s\S]*)$/;
 const SHELL = /[;&|<>()$`\\*?[\]{}~#!\n]/;
 // `docker compose exec`'s own options a step may use, and whether each
 // takes a value.
-const EXEC_OPTIONS: Record<string, boolean> = { '-T': false, '--no-TTY': false, '-e': true, '--env': true, '-u': true, '--user': true, '-w': true, '--workdir': true, '--index': true };
+const EXEC_OPTIONS: Record<string, boolean> = {
+  '-T': false,
+  '--no-TTY': false,
+  '-e': true,
+  '--env': true,
+  '-u': true,
+  '--user': true,
+  '-w': true,
+  '--workdir': true,
+  '--index': true,
+};
 
 // Words as sh would split them, for a step without anything of sh in it:
 // quotes are taken literally, and anything sh would expand or run is

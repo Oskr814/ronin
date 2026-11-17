@@ -140,7 +140,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await addWorkspace('ana-dev', { name: 'Contoso', slug: 'contoso' });
 
     const moved = (await moveRepoTo('ana-dev', 'contoso', { repo: 'acme/tienda' })) as { workspaces: Array<{ slug: string; repos: string[] }>; moved: unknown };
-    await expect(removeWorkspace('ana-dev', 'contoso')).rejects.toThrow('tiene repos');
+    await expect(removeWorkspace('ana-dev', 'contoso')).rejects.toThrow('tiene repositorios');
     await moveRepoTo('ana-dev', 'default', { repo: 'acme/tienda' });
     await removeWorkspace('ana-dev', 'contoso');
 

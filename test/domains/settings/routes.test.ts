@@ -15,7 +15,8 @@ const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', permission: 
 const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage' }] };
 const call = (path: string, init: RequestInit = {}, access = ADMIN) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
-const post = (path: string, body: unknown, access = ADMIN) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
+const post = (path: string, body: unknown, access = ADMIN) =>
+  call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
 
 beforeEach(async () => {
   await rm(config.settings.dataDir, { recursive: true, force: true });
@@ -27,7 +28,7 @@ describe('Ajustes from the dashboard, in Hono', () => {
     for (const [path, refusal] of [
       ['/api/settings/log', 'solo los administradores ven el registro'],
       ['/api/settings/connections', 'solo los administradores ven las conexiones'],
-      ['/api/settings/repos', 'solo los administradores cambian los repos'],
+      ['/api/settings/repos', 'solo los administradores cambian los repositorios'],
       ['/api/settings/accounts', 'solo los administradores ven las cuentas de Claude'],
       ['/api/settings/users', 'solo los administradores manejan los usuarios'],
     ]) {
@@ -54,7 +55,7 @@ describe('Ajustes from the dashboard, in Hono', () => {
 
   it('changes a setting, and the change is in the record', async () => {
     expect((await post('/api/settings/values', { key: 'portal.dailyLimit', value: 50 })).status).toBe(200);
-    const { registro } = await (await call('/api/settings/log')).json() as { registro: Array<{ login: string; to: string }> };
+    const { registro } = (await (await call('/api/settings/log')).json()) as { registro: Array<{ login: string; to: string }> };
     expect(registro[0]).toMatchObject({ login: 'oskr814', to: '50' });
   });
 

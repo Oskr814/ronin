@@ -335,7 +335,8 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
 
     const tasks: MappedTask[] = slices.map((slice) => {
       const recorded = slice.prNumber !== null ? prs.get(slice.prNumber) : undefined;
-      if (slice.prNumber !== null && !recorded) anomaly('pr.not_found', `la slice ${slice.index + 1} apunta al PR #${slice.prNumber}, que no se pudo leer`);
+      if (slice.prNumber !== null && !recorded)
+        anomaly('pr.not_found', `la slice ${slice.index + 1} apunta al pull request #${slice.prNumber}, que no se pudo leer`);
       const pr = recorded ?? (slice.checked ? undefined : byBranch.get(`ronin/${issue.number}/slice-${slice.index + 1}`));
       if (pr) touchedAt = later(touchedAt, pr.updatedAt);
       return { position: slice.index + 1, title: slice.title, state: taskStateOf(slice.checked, pr), prNumber: pr?.number ?? slice.prNumber };
@@ -426,7 +427,12 @@ export function mapRepo(snapshot: Snapshot, ctx: MappingContext): MappedRepo {
       const w = works.find((x) => x.number === work)!;
       w.touchedAt = later(w.touchedAt, pr.updatedAt);
     } else if (pr.labels.includes(LABEL_STATES.done) || pr.labels.includes(LABEL_STATES['in-progress'])) {
-      anomalies.push({ what: 'spec_pr.no_work', number: pr.number, detail: 'PR de spec empezado sin un trabajo que lo tenga', touchedAt: pr.updatedAt });
+      anomalies.push({
+        what: 'spec_pr.no_work',
+        number: pr.number,
+        detail: 'pull request de spec empezado sin un trabajo que lo tenga',
+        touchedAt: pr.updatedAt,
+      });
     }
   }
 

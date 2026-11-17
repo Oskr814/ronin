@@ -35,7 +35,7 @@ export async function loadRepos(): Promise<RepoEntry[]> {
 // dashboard's Ajustes → Repos, #174): what doesn't pass is never saved.
 export function validateRepos(parsed: unknown): RepoEntry[] {
   if (!Array.isArray(parsed) || parsed.length === 0) {
-    throw new Error(`${config.reposConfigPath} debe ser un array con al menos un repo`);
+    throw new Error(`${config.reposConfigPath} debe ser un array con al menos un repositorio`);
   }
 
   const entries = parsed.map((entry, i) => validateEntry(entry, i));
@@ -43,7 +43,7 @@ export function validateRepos(parsed: unknown): RepoEntry[] {
   const seen = new Set<string>();
   for (const entry of entries) {
     if (seen.has(entry.productRepo)) {
-      throw new Error(`${config.reposConfigPath} tiene el repo "${entry.productRepo}" duplicado — cada productRepo debe aparecer una sola vez`);
+      throw new Error(`${config.reposConfigPath} tiene el repositorio "${entry.productRepo}" duplicado — cada productRepo debe aparecer una sola vez`);
     }
     seen.add(entry.productRepo);
   }
@@ -62,7 +62,7 @@ function validateKnowledge(value: unknown, where: string): void {
     }
     if (key !== 'portalOff' && key !== 'previews') throw new Error(`${where}.${key} no existe (son portalOff, previews y code)`);
     if (!Array.isArray(list) || list.some((a) => typeof a !== 'string' || a.length === 0))
-      throw new Error(`${where}.${key} debe ser una lista de nombres de apps`);
+      throw new Error(`${where}.${key} debe ser una lista de nombres de aplicaciones`);
   }
 }
 
@@ -102,13 +102,13 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     throw new Error(`${config.reposConfigPath}[${index}].worktreeBaseRef debe ser un string si está presente`);
   }
   if (explore !== undefined && (!Array.isArray(explore) || explore.some((a) => typeof a !== 'string' || a.length === 0))) {
-    throw new Error(`${config.reposConfigPath}[${index}].explore debe ser una lista de nombres de apps (de ronin.app.json)`);
+    throw new Error(`${config.reposConfigPath}[${index}].explore debe ser una lista de nombres de aplicaciones (de ronin.app.json)`);
   }
   if (
     exploreNightlyOff !== undefined &&
     (!Array.isArray(exploreNightlyOff) || exploreNightlyOff.some((a) => typeof a !== 'string' || !((explore as string[] | undefined) ?? []).includes(a)))
   ) {
-    throw new Error(`${config.reposConfigPath}[${index}].exploreNightlyOff debe ser una lista de apps que están en explore`);
+    throw new Error(`${config.reposConfigPath}[${index}].exploreNightlyOff debe ser una lista de aplicaciones que están en explore`);
   }
   if (knowledge !== undefined) validateKnowledge(knowledge, `${config.reposConfigPath}[${index}].knowledge`);
   if (autoMerge !== undefined && typeof autoMerge !== 'boolean') {
@@ -149,7 +149,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
 
 function validateDeploy(deploy: unknown, where: string): DeployConfig {
   if (typeof deploy !== 'object' || deploy === null || Array.isArray(deploy))
-    throw new Error(`${where} debe ser un objeto ({} si no usa pre-releases ni PRs elegidos)`);
+    throw new Error(`${where} debe ser un objeto ({} si no usa pre-releases ni pull requests elegidos)`);
   const { prerelease, selective, auto, ...rest } = deploy as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: prerelease, selective, auto)`);
@@ -173,9 +173,10 @@ function validatePortal(portal: unknown, where: string): PortalRepoConfig {
   const { name, apps, notifyTo, ...rest } = portal as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: name, apps, notifyTo)`);
-  if (typeof name !== 'string' || !name.trim()) throw new Error(`${where}.name debe ser el nombre con el que el portal muestra el repo (p. ej. "Northwind")`);
+  if (typeof name !== 'string' || !name.trim())
+    throw new Error(`${where}.name debe ser el nombre con el que el portal muestra el repositorio (p. ej. "Northwind")`);
   if (typeof apps !== 'object' || apps === null || Array.isArray(apps) || Object.keys(apps).length === 0) {
-    throw new Error(`${where}.apps debe ser un objeto app de ronin.app.json → { name, description? }`);
+    throw new Error(`${where}.apps debe ser un objeto aplicación de ronin.app.json → { name, description? }`);
   }
   for (const [app, value] of Object.entries(apps)) {
     const { name: appName, description, ...extra } = (value ?? {}) as Record<string, unknown>;
@@ -208,7 +209,7 @@ function validateLinear(linear: unknown, where: string): NonNullable<RepoEntry['
   if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv))
     throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. LINEAR_API_KEY_NORTHWIND)`);
   if (explorationProject !== undefined && (!isStringMap(explorationProject) || Object.values(explorationProject).some((v) => !v.trim()))) {
-    throw new Error(`${where}.explorationProject debe ser un objeto app → proyecto de Linear (nombre o id)`);
+    throw new Error(`${where}.explorationProject debe ser un objeto aplicación → proyecto de Linear (nombre o id)`);
   }
   return { apiKeyEnv, ...(explorationProject !== undefined ? { explorationProject: explorationProject as Record<string, string> } : {}) };
 }

@@ -55,7 +55,14 @@ import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
 import { getDb } from '@platform/db/db.js';
 import type { Comment } from '@platform/github/github.js';
-import { claimTableroMentions, releaseTableroMentions, replyToAsker, settleTableroMention, tableroFichaComments, tableroGeneralComments } from '@platform/commands/mentions.js';
+import {
+  claimTableroMentions,
+  releaseTableroMentions,
+  replyToAsker,
+  settleTableroMention,
+  tableroFichaComments,
+  tableroGeneralComments,
+} from '@platform/commands/mentions.js';
 import { listDecisions, markApplied } from './decisions.js';
 
 // Exploration's moving parts glued to GitHub — docs/DESIGN.md §11.7:
@@ -120,26 +127,34 @@ export function renderRunReply(appName: string, run: PublishedRun): string {
   const explored = summary.outcomes.filter((o) => o.status === 'explorada').map((o) => `\`${o.planned.functionId}\` (${o.planned.charter})`);
   const failed = summary.outcomes.filter((o) => o.status === 'fallo').map((o) => `\`${o.planned.functionId}\``);
   const lines = summary.unfocused
-    ? [`No exploré \`${appName}\`: ${summary.unfocused}. Si el pedido es de otra app, pedímelo con esa; si es de esta, contame en qué pantalla está y volvé a pedirlo.`, '']
+    ? [
+        `No exploré \`${appName}\`: ${summary.unfocused}. Si el pedido es de otra aplicación, pídemelo con esa; si es de esta, cuéntame en qué pantalla está y vuelve a pedirlo.`,
+        '',
+      ]
     : [
         `Exploré \`${appName}\`${summary.focus?.issue ? ' con foco en lo que pide este issue' : ''}: ${explored.length > 0 ? explored.join(', ') : 'ninguna función'}${failed.length > 0 ? `; fallaron ${failed.join(', ')}` : ''}.`,
         '',
       ];
   if (summary.unfocused) return lines.join('\n').trim();
   if (summary.findings.length === 0 && summary.deferred.length > 0) {
-    lines.push(`Encontré ${summary.deferred.length} candidato(s), pero la cuenta de Claude se quedó sin cuota antes de evaluarlos. Los guardé: la próxima corrida de \`${appName}\` los evalúa y, si pasan, los suma al PR de exploración.`);
+    lines.push(
+      `Encontré ${summary.deferred.length} candidato(s), pero la cuenta de Claude se quedó sin cuota antes de evaluarlos. Los guardé: la próxima corrida de \`${appName}\` los evalúa y, si pasan, los suma al pull request de exploración.`,
+    );
     return lines.join('\n');
   }
   if (summary.findings.length === 0) {
-    lines.push(`No encontré nada que valga la pena proponer${summary.discarded.length > 0 ? ` (descarté ${summary.discarded.length} candidato(s); el detalle está en la corrida)` : ''}.`);
+    lines.push(
+      `No encontré nada que valga la pena proponer${summary.discarded.length > 0 ? ` (descarté ${summary.discarded.length} candidato(s); el detalle está en la corrida)` : ''}.`,
+    );
   } else {
     lines.push(`Propuestas (${summary.findings.length}):`, '');
     for (const f of summary.findings) {
       lines.push(`- **${f.id}** ${f.titulo} — \`${f.gravedad}\``);
     }
   }
-  lines.push('', `Están en el PR de exploración: #${run.prNumber}. Revisalas ahí: al aprobarlo abro un issue por cada una que siga en pie.`);
-  if (summary.deferred.length > 0) lines.push('', `Otros ${summary.deferred.length} candidato(s) esperan a la próxima corrida: la cuenta de Claude se quedó sin cuota antes de evaluarlos.`);
+  lines.push('', `Están en el pull request de exploración: #${run.prNumber}. Revísalas ahí: al aprobarlo abro un issue por cada una que siga en pie.`);
+  if (summary.deferred.length > 0)
+    lines.push('', `Otros ${summary.deferred.length} candidato(s) esperan a la próxima corrida: la cuenta de Claude se quedó sin cuota antes de evaluarlos.`);
   return lines.join('\n');
 }
 
@@ -185,12 +200,17 @@ function joinParts(parts: string[], and: string): string {
 export function runCommitChange(appName: string, runId: string, findings: Array<{ id: string; titulo: string; gravedad: string }>): CommitChange {
   const ids = findings.map((f) => f.id);
   return {
-    description: findings.length > 0
-      ? `An exploration run (${runId}) of the app "${appName}" adds these findings to the exploration memory:\n${findings.map((f) => `- ${f.id} [${f.gravedad}] ${f.titulo}`).join('\n')}`
-      : `An exploration run (${runId}) of the app "${appName}" found nothing new; only its run record and the app's function inventory change.`,
-    fallback: findings.length > 0
-      ? { en: `add ${findings.length} ${appName} finding${findings.length === 1 ? '' : 's'} (${idList(ids)})`, es: `agregar ${findings.length} hallazgo${findings.length === 1 ? '' : 's'} de ${appName} (${idList(ids)})` }
-      : { en: `record ${appName} run ${runId} with no new findings`, es: `registrar la corrida ${runId} de ${appName} sin hallazgos nuevos` },
+    description:
+      findings.length > 0
+        ? `An exploration run (${runId}) of the app "${appName}" adds these findings to the exploration memory:\n${findings.map((f) => `- ${f.id} [${f.gravedad}] ${f.titulo}`).join('\n')}`
+        : `An exploration run (${runId}) of the app "${appName}" found nothing new; only its run record and the app's function inventory change.`,
+    fallback:
+      findings.length > 0
+        ? {
+            en: `add ${findings.length} ${appName} finding${findings.length === 1 ? '' : 's'} (${idList(ids)})`,
+            es: `agregar ${findings.length} hallazgo${findings.length === 1 ? '' : 's'} de ${appName} (${idList(ids)})`,
+          }
+        : { en: `record ${appName} run ${runId} with no new findings`, es: `registrar la corrida ${runId} de ${appName} sin hallazgos nuevos` },
   };
 }
 
@@ -206,29 +226,50 @@ export function feedbackCommitChange(prNumber: number, changes: FeedbackChange[]
   const rejected = changes.filter((c) => c.kind === 'rechazada').map((c) => c.findingId);
   const edited = changes.filter((c) => c.kind === 'editada').map((c) => c.findingId);
   const apps = [...new Set(knowledge.map((k) => k.app))].sort();
-  const en = [...(rejected.length ? [`reject ${idList(rejected)}`] : []), ...(edited.length ? [`update ${idList(edited)}`] : []), ...(apps.length ? [`note team decisions for ${apps.join(', ')}`] : [])];
-  const es = [...(rejected.length ? [`rechazar ${idList(rejected)}`] : []), ...(edited.length ? [`corregir ${idList(edited)}`] : []), ...(apps.length ? [`anotar decisiones del equipo para ${apps.join(', ')}`] : [])];
+  const en = [
+    ...(rejected.length ? [`reject ${idList(rejected)}`] : []),
+    ...(edited.length ? [`update ${idList(edited)}`] : []),
+    ...(apps.length ? [`note team decisions for ${apps.join(', ')}`] : []),
+  ];
+  const es = [
+    ...(rejected.length ? [`rechazar ${idList(rejected)}`] : []),
+    ...(edited.length ? [`corregir ${idList(edited)}`] : []),
+    ...(apps.length ? [`anotar decisiones del equipo para ${apps.join(', ')}`] : []),
+  ];
   const lines = [
-    ...changes.map((c) => `- ${c.findingId} ("${c.titulo}") ${c.kind === 'rechazada' ? 'rejected' : 'edited'}: ${c.detail}${c.redo ? ' (its after image will be redone)' : ''}`),
+    ...changes.map(
+      (c) =>
+        `- ${c.findingId} ("${c.titulo}") ${c.kind === 'rechazada' ? 'rejected' : 'edited'}: ${c.detail}${c.redo ? ' (its after image will be redone)' : ''}`,
+    ),
     ...knowledge.map((k) => `- added to the ${k.app} knowledge file, so later explorations leave it alone: ${k.texto}`),
   ];
   return {
     description: `Applies review feedback from PR #${prNumber} to the exploration memory:\n${lines.join('\n')}`,
-    fallback: { en: `${joinParts(en, 'and')} from PR #${prNumber} review`, es: `${joinParts(es, 'y')} según la review del PR #${prNumber}` },
+    fallback: { en: `${joinParts(en, 'and')} from PR #${prNumber} review`, es: `${joinParts(es, 'y')} según la review del pull request #${prNumber}` },
   };
 }
 
-export function approveCommitChange(prNumber: number, approved: Array<{ id: string; titulo: string }>, rejected: Array<{ id: string; titulo: string; motivo: string }> = []): CommitChange {
+export function approveCommitChange(
+  prNumber: number,
+  approved: Array<{ id: string; titulo: string }>,
+  rejected: Array<{ id: string; titulo: string; motivo: string }> = [],
+): CommitChange {
   const ids = approved.map((a) => a.id);
   const out = rejected.map((r) => r.id);
-  const rejections = rejected.length ? `\n\nRejected by the team before approving, with the reason kept in the app's knowledge:\n${rejected.map((r) => `- ${r.id} ${r.titulo}: ${r.motivo}`).join('\n')}` : '';
+  const rejections = rejected.length
+    ? `\n\nRejected by the team before approving, with the reason kept in the app's knowledge:\n${rejected.map((r) => `- ${r.id} ${r.titulo}: ${r.motivo}`).join('\n')}`
+    : '';
   return {
     description: `PR #${prNumber} was approved: marks its findings still standing as approved and records the issue opened for each one:\n${approved.map((a) => `- ${a.id} ${a.titulo}`).join('\n')}${rejections}`,
-    fallback: ids.length > 0
-      ? { en: `approve ${idList(ids)}${out.length ? ` and reject ${idList(out)}` : ''} from PR #${prNumber}`, es: `aprobar ${idList(ids)}${out.length ? ` y rechazar ${idList(out)}` : ''} del PR #${prNumber}` }
-      : out.length > 0
-        ? { en: `reject ${idList(out)} from PR #${prNumber}`, es: `rechazar ${idList(out)} del PR #${prNumber}` }
-        : { en: `record the issues of PR #${prNumber}`, es: `anotar los issues del PR #${prNumber}` },
+    fallback:
+      ids.length > 0
+        ? {
+            en: `approve ${idList(ids)}${out.length ? ` and reject ${idList(out)}` : ''} from PR #${prNumber}`,
+            es: `aprobar ${idList(ids)}${out.length ? ` y rechazar ${idList(out)}` : ''} del pull request #${prNumber}`,
+          }
+        : out.length > 0
+          ? { en: `reject ${idList(out)} from PR #${prNumber}`, es: `rechazar ${idList(out)} del pull request #${prNumber}` }
+          : { en: `record the issues of PR #${prNumber}`, es: `anotar los issues del pull request #${prNumber}` },
   };
 }
 
@@ -250,7 +291,8 @@ type FichaComment = FileReviewComment & { kind?: 'command' };
 const askerOf = (c: { id: number; kind?: string }) => ({ id: c.id, kind: c.kind === 'command' ? ('command' as const) : ('review' as const) });
 const isCommand = (c: { kind?: string }) => c.kind === 'command';
 // Done with: marked on GitHub, or its command ended.
-const doneWith = (c: { id: number; kind?: string }, fallback: 'review' | 'issue' = 'review') => (isCommand(c) ? settleTableroMention(c) : markProcessed({ id: c.id, kind: fallback }));
+const doneWith = (c: { id: number; kind?: string }, fallback: 'review' | 'issue' = 'review') =>
+  isCommand(c) ? settleTableroMention(c) : markProcessed({ id: c.id, kind: fallback });
 // Earlier in the conversation: by when for one from the tablero, whose id isn't GitHub's.
 const before = (o: { id: number; createdAt?: string; kind?: string }, c: { id: number; createdAt?: string; kind?: string }) =>
   (isCommand(c) || isCommand(o)) && o.createdAt && c.createdAt ? o.createdAt < c.createdAt : o.id < c.id;
@@ -288,7 +330,15 @@ async function pendingFeedback(comments: FichaComment[]): Promise<PendingFeedbac
       .filter((o) => before(o, c) && findingOf(o.path)?.[1] === match[1] && findingOf(o.path)?.[2] === match[2])
       .sort((a, b) => (a.createdAt && b.createdAt ? a.createdAt.localeCompare(b.createdAt) : a.id - b.id))
       .map((o) => ({ autor: isBot(o.authorLogin) ? ('ronin' as const) : ('persona' as const), texto: o.body, mismoHilo: rootOf(o) === rootOf(c) }));
-    result.push({ commentId: c.id, app: match[1], findingId: match[2], author: c.authorLogin, body: c.body, conversacion, ...(isCommand(c) ? { command: true } : {}) });
+    result.push({
+      commentId: c.id,
+      app: match[1],
+      findingId: match[2],
+      author: c.authorLogin,
+      body: c.body,
+      conversacion,
+      ...(isCommand(c) ? { command: true } : {}),
+    });
   }
   return result;
 }
@@ -345,12 +395,19 @@ function clean(text: string): string {
 }
 
 export function renderRejectedIssueClose(findingId: string, prNumber: number, motivo: string): string {
-  return `Cierro este issue: la ficha ${findingId} se rechazó en el PR de exploración #${prNumber}. Motivo: ${motivo}\n\nSi igual hace falta, reabrilo.`;
+  return `Cierro este issue: la ficha ${findingId} se rechazó en el pull request de exploración #${prNumber}. Motivo: ${motivo}\n\nSi igual hace falta, se puede reabrir.`;
 }
 
 // A finding rejected, with its reason in the file and in the app's
 // knowledge, so it isn't proposed again.
-async function rejectFinding(memoryDir: string, path: string, findingId: string, reason: string, reviewed: { revisor: string; revisado: string }, prNumber: number): Promise<{ titulo: string; issue?: number }> {
+async function rejectFinding(
+  memoryDir: string,
+  path: string,
+  findingId: string,
+  reason: string,
+  reviewed: { revisor: string; revisado: string },
+  prNumber: number,
+): Promise<{ titulo: string; issue?: number }> {
   const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
   await host().fs.writeFile(path, serializeFinding({ ...finding, estado: 'rechazado', motivo: reason, ...reviewed }));
   await appendKnowledge(memoryDir, `${reason} (${findingId}, rechazada en #${prNumber})`);
@@ -375,14 +432,25 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
   }
   const cards: FindingSummary[] = [];
   if (general.length > 0) {
-    for (const app of apps) for (const f of (await loadMemory(memoryDirFor(batchDir, app))).findings) cards.push({ app, id: f.id, titulo: f.titulo, estado: f.estado, viewport: f.viewport });
+    for (const app of apps)
+      for (const f of (await loadMemory(memoryDirFor(batchDir, app))).findings)
+        cards.push({ app, id: f.id, titulo: f.titulo, estado: f.estado, viewport: f.viewport });
   }
   // A directory of its own: the agent writes only there (sealed, #257).
   const outDir = join(explorationOutDir(), `feedback-${pr.number}`);
   await host().fs.rm(outDir, { recursive: true, force: true });
   await host().fs.mkdir(outDir, { recursive: true });
   const outputPath = join(outDir, 'feedback.json');
-  await runAgentTask(explorationTask({ type: 'explore-feedback', prNumber: pr.number, checkoutDir: batchDir, comments, ...(general.length > 0 ? { general: general.map(({ author: _author, ...g }) => g), fichas: cards } : {}), outputPath }));
+  await runAgentTask(
+    explorationTask({
+      type: 'explore-feedback',
+      prNumber: pr.number,
+      checkoutDir: batchDir,
+      comments,
+      ...(general.length > 0 ? { general: general.map(({ author: _author, ...g }) => g), fichas: cards } : {}),
+      outputPath,
+    }),
+  );
   const parsed = JSON.parse(await host().fs.readFile(outputPath, 'utf8')) as { acciones?: FeedbackAction[] };
 
   const replies: Array<{ commentId: number; kind: 'issue' | 'review' | 'command'; body: string }> = [];
@@ -393,7 +461,14 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
   // away): closed once the rejection is committed.
   const toClose: Array<{ issue: number; findingId: string; motivo: string }> = [];
 
-  const applyToFinding = async (app: string, findingId: string, action: FindingAction, commentId: number, kind: 'issue' | 'review' | 'command', author: string): Promise<void> => {
+  const applyToFinding = async (
+    app: string,
+    findingId: string,
+    action: FindingAction,
+    commentId: number,
+    kind: 'issue' | 'review' | 'command',
+    author: string,
+  ): Promise<void> => {
     const reviewed = { revisor: author, revisado: new Date().toISOString() };
     const memoryDir = memoryDirFor(batchDir, app);
     const meta = (await loadMemory(memoryDir)).findings.find((f) => f.id === findingId);
@@ -411,9 +486,18 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
       if (title !== finding.titulo) body = body.replace(/^## .*$/m, `## ${title}`);
       // The file name follows the title: a new title moves the file.
       await host().fs.rm(path, { force: true });
-      await host().fs.writeFile(join(memoryDir, 'findings', findingFileName({ id: finding.id, titulo: title })), serializeFinding({ ...finding, titulo: title, body, ...reviewed }));
-      if (action.rehacerDespues?.trim()) redo.push({ app, findingId, instruction: action.rehacerDespues.trim().slice(0, 1200), commentId, ...(kind !== 'review' ? { kind } : {}) });
-      const what = [title !== finding.titulo ? `new title "${title}"` : '', action.propuesta?.trim() ? `new proposal: ${action.propuesta.trim().slice(0, 300)}` : ''].filter(Boolean).join('; ');
+      await host().fs.writeFile(
+        join(memoryDir, 'findings', findingFileName({ id: finding.id, titulo: title })),
+        serializeFinding({ ...finding, titulo: title, body, ...reviewed }),
+      );
+      if (action.rehacerDespues?.trim())
+        redo.push({ app, findingId, instruction: action.rehacerDespues.trim().slice(0, 1200), commentId, ...(kind !== 'review' ? { kind } : {}) });
+      const what = [
+        title !== finding.titulo ? `new title "${title}"` : '',
+        action.propuesta?.trim() ? `new proposal: ${action.propuesta.trim().slice(0, 300)}` : '',
+      ]
+        .filter(Boolean)
+        .join('; ');
       changes.push({ findingId, titulo: title, kind: 'editada', detail: what || 'proposal adjusted', redo: Boolean(action.rehacerDespues?.trim()) });
     }
   };
@@ -423,19 +507,27 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
   // ronin, like a finding's issue: asking for it in the PR is the decision.
   const openIssue = async (action: FeedbackAction, ref: string, reply: string, app: string | undefined): Promise<string> => {
     if (!action.issue?.titulo?.trim()) return reply;
-    const created = await createIssue(clean(action.issue.titulo.trim()).slice(0, 200), `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`, [], [config.githubLogin]).catch((error) => {
+    const created = await createIssue(
+      clean(action.issue.titulo.trim()).slice(0, 200),
+      `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`,
+      [],
+      [config.githubLogin],
+    ).catch((error) => {
       log.error(`exploración: no se pudo crear el issue pedido en el comentario ${action.commentId}`, error);
       return undefined;
     });
     if (created && app) await queueExplorationProject(app, created.number);
-    return created ? `${reply}\n\nAbrí #${created.number} y me lo asigné.`.trim() : `${reply}\n\nNo pude abrir el issue; el detalle está en el log del runner.`.trim();
+    return created
+      ? `${reply}\n\nAbrí #${created.number} y me lo asigné.`.trim()
+      : `${reply}\n\nNo pude abrir el issue; el detalle está en el log del runner.`.trim();
   };
 
   for (const p of pending) {
     const action = parsed.acciones?.find((a) => a.commentId === p.commentId);
     if (!action) continue;
     let reply = action.respuesta ? clean(action.respuesta) : '';
-    if (action.accion === 'crear-issue') reply = await openIssue(action, `Pedido en un comentario sobre la ficha ${p.findingId} del PR de exploración #${pr.number}.`, reply, p.app);
+    if (action.accion === 'crear-issue')
+      reply = await openIssue(action, `Pedido en un comentario sobre la ficha ${p.findingId} del pull request de exploración #${pr.number}.`, reply, p.app);
     else await applyToFinding(p.app, p.findingId, action, p.commentId, p.command ? 'command' : 'review', p.author);
     if (reply) replies.push({ commentId: p.commentId, kind: p.command ? 'command' : 'review', body: reply });
   }
@@ -457,17 +549,24 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
       await appendKnowledge(memoryDirFor(batchDir, app), `${texto} (pedido en #${pr.number})`);
       knowledge.push({ app, texto });
     }
-    if (action.issue) reply = await openIssue(action, `Pedido en un comentario del PR de exploración #${pr.number}.`, reply, appOf(undefined));
+    if (action.issue) reply = await openIssue(action, `Pedido en un comentario del pull request de exploración #${pr.number}.`, reply, appOf(undefined));
     if (reply) replies.push({ commentId: g.commentId, kind: g.command ? 'command' : 'issue', body: reply });
   }
 
-  if ((changes.length > 0 || knowledge.length > 0) && (await commitAndPush(batchDir, explorationBranch(batch), feedbackCommitChange(pr.number, changes, knowledge)))) await upsertExplorationPr(batch, batchDir);
+  if (
+    (changes.length > 0 || knowledge.length > 0) &&
+    (await commitAndPush(batchDir, explorationBranch(batch), feedbackCommitChange(pr.number, changes, knowledge)))
+  )
+    await upsertExplorationPr(batch, batchDir);
   for (const c of toClose) {
     await closeIssueNotPlanned(c.issue, renderRejectedIssueClose(c.findingId, pr.number, c.motivo))
       .then((closed) => closed && log.info(`exploración: issue #${c.issue} cerrado, ${c.findingId} se rechazó en #${pr.number}`))
       .catch((error) => log.error(`exploración: no se pudo cerrar el issue #${c.issue} de ${c.findingId}, rechazada`, error));
   }
-  for (const r of replies) await replyToAsker(pr.number, { id: r.commentId, kind: r.kind }, r.body).catch((error) => log.error(`exploración: no se pudo responder el comentario ${r.commentId}`, error));
+  for (const r of replies)
+    await replyToAsker(pr.number, { id: r.commentId, kind: r.kind }, r.body).catch((error) =>
+      log.error(`exploración: no se pudo responder el comentario ${r.commentId}`, error),
+    );
   for (const p of pending) await doneWith({ id: p.commentId, ...(p.command ? { kind: 'command' } : {}) }, 'review').catch(() => {});
   for (const g of general) await doneWith({ id: g.commentId, ...(g.command ? { kind: 'command' } : {}) }, 'issue').catch(() => {});
   return redo;
@@ -485,7 +584,13 @@ async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<vo
   const approved: Array<{ id: string; titulo: string }> = [];
   // Who approved the PR: the findings' reviewers.
   const revisor = await getDiscussion('pr', pr.number)
-    .then((d) => (d.decisions ?? []).filter((x) => x.state === 'APPROVED' && !isBot(x.author)).map((x) => x.author).join(', ') || undefined)
+    .then(
+      (d) =>
+        (d.decisions ?? [])
+          .filter((x) => x.state === 'APPROVED' && !isBot(x.author))
+          .map((x) => x.author)
+          .join(', ') || undefined,
+    )
     .catch(() => undefined);
   // Approved now, by the issue whose request they came from (#376).
   const byOrigin = new Map<number, Array<{ id: string; titulo: string; issue?: number }>>();
@@ -503,7 +608,14 @@ async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<vo
       const meta = metas.find((f) => f.id === id && f.estado === 'propuesto');
       if (!meta) continue;
       const motivo = (d.reason ?? '').trim().slice(0, 300) || 'Rechazada en la revisión.';
-      const finding = await rejectFinding(memoryDir, join(memoryDir, 'findings', findingFileName(meta)), id, motivo, { revisor: d.by, revisado: d.at }, pr.number);
+      const finding = await rejectFinding(
+        memoryDir,
+        join(memoryDir, 'findings', findingFileName(meta)),
+        id,
+        motivo,
+        { revisor: d.by, revisado: d.at },
+        pr.number,
+      );
       rejected.push({ id, titulo: finding.titulo, motivo, ...(finding.issue ? { issue: finding.issue } : {}) });
     }
     const ids = await approveFindings(memoryDir, () => true, revisor);
@@ -514,19 +626,27 @@ async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<vo
       byOrigin.set(f.origen!, [...(byOrigin.get(f.origen!) ?? []), { id: f.id, titulo: f.titulo, ...(f.issue ? { issue: f.issue } : {}) }]);
     }
   }
-  if (approved.length > 0) log.info(`exploración: PR #${pr.number} aprobado, fichas aprobadas: ${approved.map((a) => a.id).join(', ')}`);
-  if (rejected.length > 0) log.info(`exploración: PR #${pr.number}, rechazadas desde el tablero: ${rejected.map((r) => r.id).join(', ')}`);
+  if (approved.length > 0) log.info(`exploración: pull request #${pr.number} aprobado, fichas aprobadas: ${approved.map((a) => a.id).join(', ')}`);
+  if (rejected.length > 0) log.info(`exploración: pull request #${pr.number}, rechazadas desde el tablero: ${rejected.map((r) => r.id).join(', ')}`);
   if (await commitAndPush(batchDir, explorationBranch(batch), approveCommitChange(pr.number, approved, rejected))) await upsertExplorationPr(batch, batchDir);
-  if (db) await markApplied(db, repo, pr.number, decided.map((d) => d.ficha)).catch((error) => log.error(`exploración: no se pudieron marcar como escritas las decisiones del PR #${pr.number}`, error));
+  if (db)
+    await markApplied(
+      db,
+      repo,
+      pr.number,
+      decided.map((d) => d.ficha),
+    ).catch((error) => log.error(`exploración: no se pudieron marcar como escritas las decisiones del pull request #${pr.number}`, error));
   for (const r of rejected.filter((x) => x.issue)) {
-    await closeIssueNotPlanned(r.issue!, renderRejectedIssueClose(r.id, pr.number, r.motivo))
-      .catch((error) => log.error(`exploración: no se pudo cerrar el issue #${r.issue} de ${r.id}, rechazada`, error));
+    await closeIssueNotPlanned(r.issue!, renderRejectedIssueClose(r.id, pr.number, r.motivo)).catch((error) =>
+      log.error(`exploración: no se pudo cerrar el issue #${r.issue} de ${r.id}, rechazada`, error),
+    );
   }
   await mergePullRequest(pr.number);
-  log.info(`exploración: PR #${pr.number} mergeado`);
+  log.info(`exploración: pull request #${pr.number} mergeado`);
   for (const [issue, findings] of byOrigin) {
-    await commentOnIssue(issue, renderOriginReply(pr.number, findings))
-      .catch((error) => log.error(`exploración: no se pudo avisar en #${issue} lo aprobado del PR #${pr.number}`, error));
+    await commentOnIssue(issue, renderOriginReply(pr.number, findings)).catch((error) =>
+      log.error(`exploración: no se pudo avisar en #${issue} lo aprobado del pull request #${pr.number}`, error),
+    );
   }
 }
 
@@ -534,7 +654,7 @@ async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<vo
 // exploration PR is approved: which of its proposals stood, and their issues.
 export function renderOriginReply(prNumber: number, findings: Array<{ id: string; titulo: string; issue?: number }>): string {
   return [
-    `Se aprobó el PR de exploración #${prNumber}. De lo que se pidió acá quedaron en pie estas propuestas, cada una con su issue:`,
+    `Se aprobó el pull request de exploración #${prNumber}. De lo que se pidió aquí quedaron en pie estas propuestas, cada una con su issue:`,
     '',
     ...findings.map((f) => `- ${f.issue ? `#${f.issue}` : f.id} ${f.titulo}`),
   ].join('\n');
@@ -554,7 +674,7 @@ export function developCommitChange(prNumber: number, developed: Array<{ id: str
   const ids = developed.map((d) => d.id);
   return {
     description: `Before PR #${prNumber} is approved, these findings were sent to development: marks them approved and records the issue opened for each one:\n${developed.map((d) => `- ${d.id} ${d.titulo} (#${d.issue})`).join('\n')}`,
-    fallback: { en: `send ${idList(ids)} to development from PR #${prNumber}`, es: `mandar ${idList(ids)} a desarrollar desde el PR #${prNumber}` },
+    fallback: { en: `send ${idList(ids)} to development from PR #${prNumber}`, es: `mandar ${idList(ids)} a desarrollar desde el pull request #${prNumber}` },
   };
 }
 
@@ -579,7 +699,8 @@ export async function developNow(pr: PullRequestStatus, batch: string, comments:
   const batchDir = write ? await ensureBatchWorktree(batch) : undefined;
   const developed: Array<{ id: string; titulo: string; issue: number; commentId: number; c: FichaComment }> = [];
   const done: FichaComment[] = [];
-  const reply = (c: FichaComment, body: string) => replyToAsker(pr.number, askerOf(c), body).catch((error) => log.error(`exploración: no se pudo responder el comentario ${c.id}`, error));
+  const reply = (c: FichaComment, body: string) =>
+    replyToAsker(pr.number, askerOf(c), body).catch((error) => log.error(`exploración: no se pudo responder el comentario ${c.id}`, error));
   for (const { c, app, id, context } of asks) {
     // From the checkout when it can be written, and from the PR's branch otherwise.
     let path: string | undefined;
@@ -594,35 +715,47 @@ export async function developNow(pr: PullRequestStatus, batch: string, comments:
     }
     if (!raw) {
       if (batchDir) {
-        await reply(c, `No encuentro la ficha ${id} en este PR: no la mandé a desarrollar.`);
+        await reply(c, `No encuentro la ficha ${id} en este pull request: no la mandé a desarrollar.`);
         done.push(c);
       }
       continue;
     }
     const finding = parseFinding(raw);
     if (finding.estado === 'rechazado' || finding.issue) {
-      await reply(c, finding.issue ? `${id} ya tiene su issue: #${finding.issue}.` : `${id} está rechazada: no la mandé a desarrollar. Si igual hace falta, pedí un issue aparte.`);
+      await reply(
+        c,
+        finding.issue
+          ? `${id} ya tiene su issue: #${finding.issue}.`
+          : `${id} está rechazada: no la mandé a desarrollar. Si igual hace falta, pide un issue aparte.`,
+      );
       done.push(c);
       continue;
     }
     const note = [
-      `Se mandó a desarrollar desde el PR de exploración #${pr.number}, antes de aprobarlo, a pedido de ${c.authorLogin}.`,
+      `Se mandó a desarrollar desde el pull request de exploración #${pr.number}, antes de aprobarlo, a pedido de ${c.authorLogin}.`,
       ...(context ? ['', `Contexto: ${clean(context)}`] : []),
     ].join('\n');
     const issue = await ensureFindingIssue(app, finding, `https://github.com/${activeRepo().productRepo}/blob/${base}/${c.path}`, { existing, note });
     if (issue.created) {
       existing.push({ number: issue.number, body: findingIssueKey(app, id), state: 'OPEN' });
-      await reply(c, `Abrí #${issue.number} y me lo asigné: lo empiezo en el próximo tick. Al aprobar el PR, esta ficha no abre otro.${batchDir ? '' : ' La ficha queda aprobada cuando termine la exploración que está corriendo.'}`);
+      await reply(
+        c,
+        `Abrí #${issue.number} y me lo asigné: lo empiezo en el próximo tick. Al aprobar el pull request, esta ficha no abre otro.${batchDir ? '' : ' La ficha queda aprobada cuando termine la exploración que está corriendo.'}`,
+      );
     }
     if (!batchDir || !path) continue;
-    await host().fs.writeFile(path, serializeFinding({ ...finding, estado: 'aprobado', issue: issue.number, revisor: c.authorLogin, revisado: new Date().toISOString() }));
+    await host().fs.writeFile(
+      path,
+      serializeFinding({ ...finding, estado: 'aprobado', issue: issue.number, revisor: c.authorLogin, revisado: new Date().toISOString() }),
+    );
     developed.push({ id, titulo: finding.titulo, issue: issue.number, commentId: c.id, c });
   }
   if (batchDir && developed.length > 0 && (await commitAndPush(batchDir, explorationBranch(batch), developCommitChange(pr.number, developed)))) {
     await upsertExplorationPr(batch, batchDir);
   }
   for (const c of [...done, ...developed.map((d) => d.c)]) await doneWith(c).catch(() => {});
-  if (developed.length > 0) log.info(`exploración: PR #${pr.number}, mandadas a desarrollar: ${developed.map((d) => `${d.id} (#${d.issue})`).join(', ')}`);
+  if (developed.length > 0)
+    log.info(`exploración: pull request #${pr.number}, mandadas a desarrollar: ${developed.map((d) => `${d.id} (#${d.issue})`).join(', ')}`);
 }
 
 export async function processExplorationPr(pr: PullRequestStatus): Promise<void> {
@@ -638,9 +771,14 @@ export async function processExplorationPr(pr: PullRequestStatus): Promise<void>
   const askedGeneral = busy ? [] : await claimTableroMentions(await tableroGeneralComments(repo, pr.number, config.githubLogin));
   const comments: FichaComment[] = [...(await listFileReviewComments(pr.number)), ...askedFicha];
   try {
-    await developNow(pr, batch, comments, !busy).catch((error) => log.error(`exploración: no se pudo mandar a desarrollar desde el PR #${pr.number}`, error));
+    await developNow(pr, batch, comments, !busy).catch((error) =>
+      log.error(`exploración: no se pudo mandar a desarrollar desde el pull request #${pr.number}`, error),
+    );
     if (busy) return;
-    await withCommands([...askedFicha, ...askedGeneral].map((c) => c.id), () => feedbackAndMerge(pr, batch, comments, askedGeneral));
+    await withCommands(
+      [...askedFicha, ...askedGeneral].map((c) => c.id),
+      () => feedbackAndMerge(pr, batch, comments, askedGeneral),
+    );
   } catch (error) {
     // The agent failed: what was asked from the tablero waits for the next pass, saying so.
     for (const c of [...askedFicha, ...askedGeneral]) await settleTableroMention(c, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
@@ -659,7 +797,7 @@ async function feedbackAndMerge(pr: PullRequestStatus, batch: string, comments: 
   // PRs opened as drafts before batches were rolling.
   if (pr.isDraft) {
     await markPullRequestReady(pr.number);
-    log.info(`exploración: PR #${pr.number} listo para revisar`);
+    log.info(`exploración: pull request #${pr.number} listo para revisar`);
     return;
   }
   if (pr.reviewDecision === 'APPROVED') await approveAndMerge(pr, batch);
@@ -682,13 +820,16 @@ export async function redoAndPublish(redo: NonNullable<ExploreWorkerRequest['red
     const meta = (await loadMemory(memoryDirFor(batchDir, app))).findings.find((f) => f.id === id);
     redone.push({ id, titulo: meta?.titulo ?? id });
   }
-  if (redone.length > 0 && (await commitAndPush(batchDir, explorationBranch(redo.batch), redoCommitChange(redone)))) await upsertExplorationPr(redo.batch, batchDir);
+  if (redone.length > 0 && (await commitAndPush(batchDir, explorationBranch(redo.batch), redoCommitChange(redone))))
+    await upsertExplorationPr(redo.batch, batchDir);
   for (const item of redo.items) {
     const ok = done.has(`${item.app}/${item.findingId}`);
     const body = ok
       ? `Rehice la imagen del después de ${item.findingId}; ya está en la ficha.`
       : `No pude rehacer la imagen del después de ${item.findingId}; el detalle está en el log del runner.`;
-    await replyToAsker(redo.prNumber, { id: item.commentId, kind: item.kind ?? 'review' }, body).catch((error) => log.error(`exploración: no se pudo responder el comentario ${item.commentId}`, error));
+    await replyToAsker(redo.prNumber, { id: item.commentId, kind: item.kind ?? 'review' }, body).catch((error) =>
+      log.error(`exploración: no se pudo responder el comentario ${item.commentId}`, error),
+    );
   }
 }
 
@@ -745,4 +886,4 @@ export async function reactToTrigger(trigger: ExploreWorkerRequest['trigger'], e
 
 // Who asked for a focused run, to answer: the first comment, or the command from the tablero.
 export const triggerAsker = (trigger: NonNullable<ExploreWorkerRequest['trigger']>): { id: number; kind: 'issue' | 'command' } =>
-  (trigger.commentIds.length ? { id: trigger.commentIds[0], kind: 'issue' } : { id: trigger.commands![0], kind: 'command' });
+  trigger.commentIds.length ? { id: trigger.commentIds[0], kind: 'issue' } : { id: trigger.commands![0], kind: 'command' };

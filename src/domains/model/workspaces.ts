@@ -113,7 +113,7 @@ export async function renameWorkspace(db: Querier, slug: string, name: unknown, 
 
 // Only an empty one, and never `default`: its repos go elsewhere first.
 export async function deleteWorkspace(db: Querier, slug: string, by: string): Promise<void> {
-  if (slug === WORKSPACE_SLUG) throw new WorkspaceError('el workspace default no se borra: es donde entran los repos nuevos', 409);
+  if (slug === WORKSPACE_SLUG) throw new WorkspaceError('el workspace default no se borra: es donde entran los repositorios nuevos', 409);
   const workspace = await need(db, slug);
   const [projects, works, requests, items] = await Promise.all(
     (['projects', 'works', 'requests', 'tracker_items'] as const).map(async (table) =>
@@ -128,7 +128,7 @@ export async function deleteWorkspace(db: Querier, slug: string, by: string): Pr
       ),
     ),
   );
-  if (projects) throw new WorkspaceError('tiene repos: movelos a otro workspace antes de borrarlo', 409);
+  if (projects) throw new WorkspaceError('tiene repositorios: muévelos a otro workspace antes de borrarlo', 409);
   if (works || requests || items) throw new WorkspaceError('tiene trabajos o pedidos de antes: no se borra, para no perderlos', 409);
 
   await db.transaction().execute(async (trx) => {

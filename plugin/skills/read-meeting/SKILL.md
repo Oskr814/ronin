@@ -26,7 +26,7 @@ La corrida dice el máximo de cada lista. Cada elemento cita en `"citas"` los n�
 
 ## Cómo escribes
 
-En español, simple y preciso, para el equipo de desarrollo. Nunca escribas «@» seguido de un nombre. No copies datos personales de las notas (correos, teléfonos, montos de un cliente) en lo que propones.
+En español, simple y preciso, para el equipo de desarrollo, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre. No copies datos personales de las notas (correos, teléfonos, montos de un cliente) en lo que propones.
 
 ## La salida
 

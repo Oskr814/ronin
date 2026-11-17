@@ -49,7 +49,7 @@ const lineNumber = (value: unknown) => (Number.isInteger(value) && (value as num
 
 function spotOf(body: Record<string, unknown>, files: PrFiles): DiffSpot {
   const path = typeof body.path === 'string' ? body.path : '';
-  if (!files.files.some((f) => f.path === path)) throw new FilesActionError('el PR no cambia ese archivo');
+  if (!files.files.some((f) => f.path === path)) throw new FilesActionError('el pull request no cambia ese archivo');
   const commitId = typeof body.commitId === 'string' && /^[0-9a-f]{40}$/.test(body.commitId) ? body.commitId : '';
   if (!commitId) throw new FilesActionError('falta el commit del diff');
   if (body.subject === 'file') return { path, commitId, subject: 'file' };
@@ -103,7 +103,7 @@ export async function runFilesAction(
     }
     case 'reply': {
       const thread = files.threads.find((t) => t.comments.some((c) => c.id === body.commentId));
-      if (!thread) throw new FilesActionError('ese comentario no es de este PR');
+      if (!thread) throw new FilesActionError('ese comentario no es de este pull request');
       if (!body.review) return replyToReviewComment(session.token, repo, prNumber, body.commentId as number, text(body));
       return reviewed(async (pending, wrote) => {
         await wrote(addReviewReply(session.token, repo, await reviewFor(session, repo, pending, files, files.headSha, wrote), thread.id, text(body)));
@@ -111,12 +111,12 @@ export async function runFilesAction(
       });
     }
     case 'resolve': {
-      if (!files.threads.some((t) => t.id === body.threadId)) throw new FilesActionError('esa conversación no es de este PR');
+      if (!files.threads.some((t) => t.id === body.threadId)) throw new FilesActionError('esa conversación no es de este pull request');
       await setThreadResolved(session.token, repo, body.threadId as string, body.resolved !== false);
       return { ok: true };
     }
     case 'viewed': {
-      if (!files.files.some((f) => f.path === body.path) || !files.prId) throw new FilesActionError('el PR no cambia ese archivo');
+      if (!files.files.some((f) => f.path === body.path) || !files.prId) throw new FilesActionError('el pull request no cambia ese archivo');
       await setFileViewed(session.token, repo, files.prId, body.path as string, body.viewed !== false);
       return { ok: true };
     }
@@ -132,20 +132,20 @@ export async function runFilesAction(
       });
     case 'discard':
       return reviewed(async (pending, wrote) => {
-        if (!pending) throw new FilesActionError('no tenés una revisión empezada en este PR');
+        if (!pending) throw new FilesActionError('no tienes una revisión empezada en este pull request');
         await wrote(discardReview(session.token, repo, pending.id));
         return { ok: true as const };
       });
     case 'submit': {
       const event = EVENTS.find((e) => e === body.event);
-      if (!event) throw new FilesActionError('falta si comentás, aprobás o pedís cambios');
+      if (!event) throw new FilesActionError('falta si comentas, apruebas o pides cambios');
       // GitHub's rule, said before asking it.
-      if (event !== 'COMMENT' && same(files.author, session.login)) throw new FilesActionError('no podés aprobar ni pedir cambios en tu propio PR');
+      if (event !== 'COMMENT' && same(files.author, session.login)) throw new FilesActionError('no puedes aprobar ni pedir cambios en tu propio pull request');
       const summary = typeof body.text === 'string' ? body.text.trim() : '';
       if (summary.length > MAX_TEXT) throw new FilesActionError('el resumen es demasiado largo');
       const commitId = typeof body.commitId === 'string' && /^[0-9a-f]{40}$/.test(body.commitId) ? body.commitId : files.headSha;
       const sent = await reviewed(async (pending, wrote) => {
-        if (event === 'COMMENT' && !pending && !summary) throw new FilesActionError('no hay nada para mandar: comentá algo o escribí un resumen');
+        if (event === 'COMMENT' && !pending && !summary) throw new FilesActionError('no hay nada para mandar: comenta algo o escribe un resumen');
         return wrote(submitReview(session.token, repo, { prId: files.prId, commitId, ...(pending ? { pendingId: pending.id } : {}), event, body: summary }));
       });
       // ronin doesn't read a review's summary, only its comments, and only
