@@ -111,7 +111,7 @@ export async function setLinearKey(login: string, body: Record<string, unknown>,
   const db = needDb();
   if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
   const value = typeof body.key === 'string' ? body.key.trim() : '';
-  if (!value || value.length > 512 || /\s/.test(value)) throw new SettingsError('pegá la key, sin espacios');
+  if (!value || value.length > 512 || /\s/.test(value)) throw new SettingsError('pega la key, sin espacios');
   const check = await checkLinearKey(value);
   if (!check.ok || !check.org) throw new SettingsError(check.error ?? 'Linear no responde con esa key', { status: 422 });
 

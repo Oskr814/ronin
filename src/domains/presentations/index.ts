@@ -11,7 +11,7 @@ export { getPresentation } from './store.js';
 
 export function launchPresentWorker(request: PresentRequest): void {
   const pid = launchWorker('domains/presentations/worker', request);
-  log.info(`presentación: worker lanzado para el PR #${request.pr} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
+  log.info(`presentación: worker lanzado para el pull request #${request.pr} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 }
 
 export function launchAnswerWorker(request: AnswerRequest): void {

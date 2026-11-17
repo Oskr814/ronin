@@ -48,7 +48,18 @@ vi.mock('@platform/state/processed-comments.js', () => ({
 
 const { applyAutoMergeCommand, autoMergeBlockers, labelNewSlicePrs, sweepAutoMerge } = await import('./auto-merge.js');
 
-type Overrides = Partial<{ number: number; isDraft: boolean; reviewDecision: string; checksPassing: boolean; checksPending: boolean; mergeable: boolean; headRefName: string; headRefOid: string; baseRefName: string; body: string }>;
+type Overrides = Partial<{
+  number: number;
+  isDraft: boolean;
+  reviewDecision: string;
+  checksPassing: boolean;
+  checksPending: boolean;
+  mergeable: boolean;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName: string;
+  body: string;
+}>;
 
 function candidate(overrides: Overrides = {}, extra: { conflicting?: boolean; labels?: string[] } = {}) {
   const number = overrides.number ?? 10;
@@ -92,10 +103,15 @@ describe('autoMergeBlockers', () => {
   });
 
   it('waits for the approval, the checks and the draft', () => {
-    expect(autoMergeBlockers(candidate({ reviewDecision: 'REVIEW_REQUIRED', checksPending: true, checksPassing: false, isDraft: true }), none).waits)
-      .toEqual(['que deje de ser draft', 'una aprobación', 'que terminen los checks']);
-    expect(autoMergeBlockers(candidate({ reviewDecision: 'CHANGES_REQUESTED', checksPassing: false }), none).waits)
-      .toEqual(['que se resuelvan los cambios pedidos y lo aprueben', 'que pasen los checks que están fallando']);
+    expect(autoMergeBlockers(candidate({ reviewDecision: 'REVIEW_REQUIRED', checksPending: true, checksPassing: false, isDraft: true }), none).waits).toEqual([
+      'que deje de ser draft',
+      'una aprobación',
+      'que terminen los checks',
+    ]);
+    expect(autoMergeBlockers(candidate({ reviewDecision: 'CHANGES_REQUESTED', checksPassing: false }), none).waits).toEqual([
+      'que se resuelvan los cambios pedidos y lo aprueben',
+      'que pasen los checks que están fallando',
+    ]);
     expect(autoMergeBlockers(candidate({ mergeable: false }), none).waits).toEqual(['que GitHub lo dé por mergeable']);
   });
 
@@ -110,7 +126,7 @@ describe('autoMergeBlockers', () => {
 
   // #194: a slice PR of ronin's waits for its internal review on the head,
   // and for the questions it left in the description.
-  it('waits for the internal review of a slice PR\'s head', () => {
+  it("waits for the internal review of a slice PR's head", () => {
     const slice = candidate({ number: 20, headRefName: 'ronin/5/slice-1', headRefOid: 'h2' });
     expect(autoMergeBlockers(slice, none).waits).toEqual(['la review interna de ronin']);
     expect(autoMergeBlockers(slice, none, { 20: 'h1' }).waits).toEqual(['la review interna de ronin']);
@@ -177,7 +193,7 @@ describe('sweepAutoMerge', () => {
 
     expect(mergePullRequest).not.toHaveBeenCalled();
     expect(removeIssueLabel).toHaveBeenCalledWith(10, 'ronin:auto-merge');
-    expect(commentOnSpecPr).toHaveBeenCalledWith(10, expect.stringContaining('Desactivé el auto-merge de este PR: tiene conflictos'));
+    expect(commentOnSpecPr).toHaveBeenCalledWith(10, expect.stringContaining('Desactivé el auto-merge de este pull request: tiene conflictos'));
   });
 
   it('takes the label off when the merge fails, so it is not retried every tick', async () => {
@@ -219,7 +235,7 @@ describe('applyAutoMergeCommand', () => {
     await applyAutoMergeCommand(10, comment, 'on');
 
     expect(addIssueLabel).not.toHaveBeenCalled();
-    expect(replyToComment).toHaveBeenCalledWith(10, comment, expect.stringContaining('No activé el auto-merge: este PR tiene conflictos'));
+    expect(replyToComment).toHaveBeenCalledWith(10, comment, expect.stringContaining('No activé el auto-merge: este pull request tiene conflictos'));
   });
 
   it('turns it off, even when the label was not there', async () => {
@@ -242,14 +258,22 @@ describe('applyAutoMergeCommand', () => {
 
 describe('labelNewSlicePrs', () => {
   const slice = (number: number, extra: { conflicting?: boolean; labels?: string[] } = {}) =>
-    candidate({ number, headRefName: `ronin/50/slice-${number}`, reviewDecision: 'REVIEW_REQUIRED' }, { labels: [], ...extra }) as unknown as AutoMergeCandidate;
+    candidate(
+      { number, headRefName: `ronin/50/slice-${number}`, reviewDecision: 'REVIEW_REQUIRED' },
+      { labels: [], ...extra },
+    ) as unknown as AutoMergeCandidate;
 
   beforeEach(() => {
     defaulted = [];
   });
 
   it("labels a slice PR it hasn't seen, and only slice PRs", async () => {
-    const prs = [slice(3), candidate({ number: 4, headRefName: 'ronin/50/spec' }, { labels: [] }), candidate({ number: 5, headRefName: 'ronin/exploration/2026-10-12' }, { labels: [] }), candidate({ number: 6 }, { labels: [] })] as unknown as AutoMergeCandidate[];
+    const prs = [
+      slice(3),
+      candidate({ number: 4, headRefName: 'ronin/50/spec' }, { labels: [] }),
+      candidate({ number: 5, headRefName: 'ronin/exploration/2026-10-12' }, { labels: [] }),
+      candidate({ number: 6 }, { labels: [] }),
+    ] as unknown as AutoMergeCandidate[];
     await labelNewSlicePrs(prs);
     expect(addIssueLabel).toHaveBeenCalledTimes(1);
     expect(addIssueLabel).toHaveBeenCalledWith(3, 'ronin:auto-merge');

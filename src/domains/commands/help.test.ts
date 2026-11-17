@@ -61,7 +61,7 @@ describe('classifyMetaCommand', () => {
     expect(onIssue).toBeNull();
     expect(withoutApp).toMatchObject({ kind: 'bad-usage', command: 'prototype' });
     expect(onPr).toMatchObject({ kind: 'wrong-context', command: 'prototype' });
-    expect(renderCommandTable('ronin', 'issue')).toContain('`@ronin /prototype <app> [qué mostrar]`');
+    expect(renderCommandTable('ronin', 'issue')).toContain('`@ronin /prototype <aplicación> [qué mostrar]`');
   });
 
   it('lists the plain-words request on a PR only', () => {
@@ -125,7 +125,7 @@ describe('renderMetaReply', () => {
     expect(onPr).not.toContain('/spike');
 
     const onIssue = renderMetaReply({ kind: 'help' }, 'ronin', 'issue');
-    expect(onIssue).toContain('`@ronin /spike <app> [instrucción]`');
+    expect(onIssue).toContain('`@ronin /spike <aplicación> [instrucción]`');
     expect(onIssue).not.toContain('/fix-comments');
   });
 
@@ -137,7 +137,7 @@ describe('renderMetaReply', () => {
 
   it('shows the exact usage for a command missing a required argument', () => {
     const reply = renderMetaReply({ kind: 'bad-usage', command: 'spike' }, 'ronin', 'issue');
-    expect(reply).toContain('Uso: `@ronin /spike <app> [instrucción]`.');
+    expect(reply).toContain('Uso: `@ronin /spike <aplicación> [instrucción]`.');
   });
 });
 
@@ -163,7 +163,7 @@ describe('withHelpFooter', () => {
     const body = withHelpFooter('Descripción', 'ronin', 'https://tablero.example/acme/web/pull/42', false);
 
     expect(body).toBe(
-      `Descripción\n\n${HELP_FOOTER_MARKER}\n🥷 [Abrir en el tablero de ronin](https://tablero.example/acme/web/pull/42): lo que necesites de ronin en este PR se pide desde ahí, y ahí están sus respuestas.`,
+      `Descripción\n\n${HELP_FOOTER_MARKER}\n🥷 [Abrir en el tablero de ronin](https://tablero.example/acme/web/pull/42): lo que necesites de ronin en este pull request se pide desde ahí, y ahí están sus respuestas.`,
     );
   });
 });
@@ -173,13 +173,13 @@ describe('renderMovedReply', () => {
     const reply = renderMovedReply('pr', 'https://tablero.example/acme/web/pull/42');
 
     expect(reply).toBe(
-      'Ya no leo pedidos en los comentarios: lo que necesites de mí, pedilo desde el tablero de ronin, en [la ficha de este PR](https://tablero.example/acme/web/pull/42).\n\nEn mis PRs, las reviews que piden cambios las sigo atendiendo.',
+      'Ya no leo pedidos en los comentarios: lo que necesites de mí, pídelo desde el tablero de ronin, en [la ficha de este pull request](https://tablero.example/acme/web/pull/42).\n\nEn mis pull requests, las reviews que piden cambios las sigo atendiendo.',
     );
   });
 
   it('names the issue without a link when the tablero has no address', () => {
     const reply = renderMovedReply('issue');
 
-    expect(reply).toBe('Ya no leo pedidos en los comentarios: lo que necesites de mí, pedilo desde el tablero de ronin, en la ficha de este issue.');
+    expect(reply).toBe('Ya no leo pedidos en los comentarios: lo que necesites de mí, pídelo desde el tablero de ronin, en la ficha de este issue.');
   });
 });

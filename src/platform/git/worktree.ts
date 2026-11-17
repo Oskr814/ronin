@@ -281,7 +281,7 @@ export async function fetchPrHead(prNumber: number, sha: string): Promise<void> 
   try {
     await productGit(['fetch', 'origin', `pull/${prNumber}/head`]);
   } catch (error) {
-    log.info(`PR #${prNumber}: no pude traer refs/pull/${prNumber}/head; traigo ${sha.slice(0, 7)} por su SHA`);
+    log.info(`pull request #${prNumber}: no pude traer refs/pull/${prNumber}/head; traigo ${sha.slice(0, 7)} por su SHA`);
     await productGit(['fetch', 'origin', sha]).catch(() => {
       throw error;
     });

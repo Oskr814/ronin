@@ -136,7 +136,9 @@ export function listActions(
       command: '/resolve-conflicts',
       target: prNumber,
       primary: conflicting,
-      help: conflicting ? `Trae ${pr.baseRefName} al PR y resuelve lo que git no pudo.` : `No tiene conflictos con ${pr.baseRefName}: solo lo pone al día.`,
+      help: conflicting
+        ? `Trae ${pr.baseRefName} al pull request y resuelve lo que git no pudo.`
+        : `No tiene conflictos con ${pr.baseRefName}: solo lo pone al día.`,
     });
     // CI that failed for something outside the code (the Actions minutes, a flaky runner): run it again.
     const failed = pr.checks.filter((c) => c.outcome === 'failed').length;
@@ -163,14 +165,14 @@ export function listActions(
     // With several apps, which one: the one up now, or the only one the PR changes.
     const touched = apps.length > 1 && prDoc?.files ? appsTouched(Object.fromEntries(apps.map((a) => [a, { path: paths[a] ?? '' }])), prDoc.files) : [];
     const up = preview && apps.includes(preview.appName) ? preview.appName : undefined;
-    const pick = up ? { app: up, appNote: 'arriba ahora' } : touched.length === 1 ? { app: touched[0], appNote: 'la que cambia el PR' } : {};
+    const pick = up ? { app: up, appNote: 'arriba ahora' } : touched.length === 1 ? { app: touched[0], appNote: 'la que cambia el pull request' } : {};
     actions.push({
       id: 'preview',
       label: `${preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`,
       command: '/preview',
       target: prNumber,
       ...(apps.length > 1 ? { apps, ...pick } : {}),
-      help: preview ? 'La vuelve a levantar con el código de ahora.' : 'Con los datos que piden los pasos de prueba del PR.',
+      help: preview ? 'La vuelve a levantar con el código de ahora.' : 'Con los datos que piden los pasos de prueba del pull request.',
       text: {
         required: false,
         label: 'Qué preparar, además de los pasos de prueba (opcional)',
@@ -193,7 +195,7 @@ export function listActions(
             label: `Desactivar el auto-merge${on}`,
             command: '/auto-merge off',
             target: prNumber,
-            help: 'Saca el label: el PR espera a que alguien lo mergee.',
+            help: 'Saca el label: el pull request espera a que alguien lo mergee.',
           }
         : {
             id: 'auto-merge-on',
@@ -242,7 +244,7 @@ export function listActions(
         command: '/spike',
         target: ref.number,
         apps,
-        help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un PR.',
+        help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un pull request.',
         text: { required: false, label: 'Qué investigar (opcional)', placeholder: 'Por ejemplo: de dónde sale el total del checkout' },
       });
       before.push({
@@ -251,7 +253,7 @@ export function listActions(
         command: '/spec',
         target: ref.number,
         apps,
-        help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un PR draft con el spec. Lo implementa cuando marcás el PR ready for review.',
+        help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un pull request draft con el spec. Lo implementa cuando marcas el pull request ready for review.',
         text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
       });
       before.push({
@@ -260,7 +262,7 @@ export function listActions(
         command: '/prototype',
         target: ref.number,
         apps,
-        help: 'Levanta la app, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No lo toma ni abre rama ni PR.',
+        help: 'Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No lo toma ni abre rama ni pull request.',
         text: {
           required: false,
           label: 'Qué mostrar, además de lo que dice el issue (opcional)',
@@ -273,7 +275,7 @@ export function listActions(
         command: '/explore',
         target: ref.number,
         apps,
-        help: 'Usa la app como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el PR de exploración. No lo toma ni cambia el código.',
+        help: 'Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el pull request de exploración. No lo toma ni cambia el código.',
         text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
       });
     }
@@ -313,7 +315,7 @@ export function listActions(
       target: ref.number,
       help:
         prNumber !== undefined
-          ? `Lo cierra como no planeado. El PR #${prNumber} queda abierto: para cerrarlo también, usá Cerrar en el PR.`
+          ? `Lo cierra como no planeado. El pull request #${prNumber} queda abierto: para cerrarlo también, usa Cerrar en el pull request.`
           : 'Lo cierra como no planeado. ronin deja de trabajarlo.',
       text: {
         required: false,
@@ -466,7 +468,7 @@ export async function runAction(
   if (action.text?.required && !text) throw new ActionError('Falta el texto.');
   if (!action.text && text) throw new ActionError('Esta acción no lleva texto.');
   const app = typeof rawApp === 'string' ? rawApp : '';
-  if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la app: una de ${action.apps.join(', ')}.`);
+  if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
   if (action.apps && action.id !== 'preview') text = text.replace(/\s+/g, ' ');
 
   if (action.direct && action.target !== undefined) return askRonin(entry, { ...action, target: action.target }, session.login, text, app, wake, ref);
@@ -702,7 +704,7 @@ export async function runComment(
   post: (token: string, repo: string, number: number, body: string) => Promise<Posted> = commentOnIssue,
 ): Promise<{ url: string; number: number; comment: { author: string; body: string; createdAt: string; url: string } }> {
   const doc = on === 'issue' ? detail?.issue : detail?.pr;
-  if (!doc) throw new ActionError(on === 'issue' ? 'Este ítem no tiene un issue.' : 'Este ítem no tiene un PR.');
+  if (!doc) throw new ActionError(on === 'issue' ? 'Este ítem no tiene un issue.' : 'Este ítem no tiene un pull request.');
   const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (!text) throw new ActionError('Falta el texto.');
   const posted = await post(session.token, entry.productRepo, doc.number, text);

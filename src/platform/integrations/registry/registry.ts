@@ -170,7 +170,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     if (!name) throw new IntegrationError('unauthorized', `${row.name}: falta config.tokenEnv, la variable de entorno con el token`);
 
     const token = env[name];
-    if (!token) throw new IntegrationError('unauthorized', `${row.name}: falta el token; poné ${name} en el .env`);
+    if (!token) throw new IntegrationError('unauthorized', `${row.name}: falta el token; pon ${name} en el .env`);
 
     return token;
   }

@@ -124,13 +124,20 @@ export function parseCandidate(raw: unknown, functionId: string, outDir: string)
     if (!detalle) return [];
     return [{ tipo: kind, detalle, ...(typeof e.nota === 'string' && e.nota.trim() ? { nota: e.nota.trim().slice(0, LIMITS.paso) } : {}) }];
   });
-  if (tipo === 'hallazgo' && evidencia.length === 0) throw new Error('un hallazgo necesita evidencia observada usando la app');
+  if (tipo === 'hallazgo' && evidencia.length === 0) throw new Error('un hallazgo necesita evidencia observada usando la aplicación');
   const afterPath = isObject(raw.despues) ? insideDir(raw.despues.imagen, outDir) : undefined;
-  const after = afterPath && /\.(png|jpe?g|html?)$/i.test(afterPath)
-    ? { imagen: afterPath, ...(typeof raw.despues.nota === 'string' && raw.despues.nota.trim() ? { nota: raw.despues.nota.trim().slice(0, LIMITS.paso) } : {}) }
-    : undefined;
+  const after =
+    afterPath && /\.(png|jpe?g|html?)$/i.test(afterPath)
+      ? {
+          imagen: afterPath,
+          ...(typeof raw.despues.nota === 'string' && raw.despues.nota.trim() ? { nota: raw.despues.nota.trim().slice(0, LIMITS.paso) } : {}),
+        }
+      : undefined;
   if (tipo === 'idea' && !after) throw new Error('una idea necesita la imagen del después');
-  const huellaParts = String(raw.huella ?? '').split('|').map((p) => p.trim()).filter(Boolean);
+  const huellaParts = String(raw.huella ?? '')
+    .split('|')
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (huellaParts.length < 2) throw new Error('"huella" necesita al menos "<función>|<qué falla>"');
   if (huellaParts[0] !== functionId) huellaParts.unshift(functionId);
   return {
@@ -141,8 +148,10 @@ export function parseCandidate(raw: unknown, functionId: string, outDir: string)
     viewport: oneOf(raw.viewport, VIEWPORTS, 'viewport'),
     huella: huellaParts.join('|'),
     pasos: steps,
-    observado: tipo === 'idea' ? (typeof raw.observado === 'string' ? raw.observado.trim().slice(0, LIMITS.texto) : '') : text(raw.observado, 'observado', LIMITS.texto),
-    esperado: tipo === 'idea' ? (typeof raw.esperado === 'string' ? raw.esperado.trim().slice(0, LIMITS.texto) : '') : text(raw.esperado, 'esperado', LIMITS.texto),
+    observado:
+      tipo === 'idea' ? (typeof raw.observado === 'string' ? raw.observado.trim().slice(0, LIMITS.texto) : '') : text(raw.observado, 'observado', LIMITS.texto),
+    esperado:
+      tipo === 'idea' ? (typeof raw.esperado === 'string' ? raw.esperado.trim().slice(0, LIMITS.texto) : '') : text(raw.esperado, 'esperado', LIMITS.texto),
     evidencia,
     propuesta: text(raw.propuesta, 'propuesta', LIMITS.propuesta),
     ...(after ? { despues: after } : {}),
@@ -156,13 +165,15 @@ export function parseFunctionResult(raw: string, functionId: string, outDir: str
   const dropped: string[] = [];
   const tasks: TriedTask[] = (Array.isArray(parsed.tareas) ? parsed.tareas : []).flatMap((t: unknown): TriedTask[] => {
     if (!isObject(t) || !VIEWPORTS.includes(t.viewport) || typeof t.tarea !== 'string') return [];
-    return [{
-      viewport: t.viewport,
-      tarea: t.tarea.trim().slice(0, LIMITS.paso),
-      completada: t.completada === true,
-      pasos: Number.isFinite(t.pasos) ? Number(t.pasos) : 0,
-      ...(typeof t.notas === 'string' && t.notas.trim() ? { notas: t.notas.trim().slice(0, LIMITS.texto) } : {}),
-    }];
+    return [
+      {
+        viewport: t.viewport,
+        tarea: t.tarea.trim().slice(0, LIMITS.paso),
+        completada: t.completada === true,
+        pasos: Number.isFinite(t.pasos) ? Number(t.pasos) : 0,
+        ...(typeof t.notas === 'string' && t.notas.trim() ? { notas: t.notas.trim().slice(0, LIMITS.texto) } : {}),
+      },
+    ];
   });
   const candidatos: Candidate[] = [];
   (Array.isArray(parsed.candidatos) ? parsed.candidatos : []).forEach((c: unknown, i: number) => {
@@ -246,10 +257,7 @@ export function image(img: FindingImage, viewport: ViewportName): string {
 // The body of the finding's file in the repo. The screenshots are linked
 // from the evidence branch (evidence-store.ts); without them (not published)
 // their captions still say what they showed.
-export function renderFindingBody(
-  c: Candidate,
-  opts: { functionName: string; patch?: string; antes?: FindingImage[]; despues?: FindingImage },
-): string {
+export function renderFindingBody(c: Candidate, opts: { functionName: string; patch?: string; antes?: FindingImage[]; despues?: FindingImage }): string {
   const lines = [`## ${c.titulo}`, '', `**${SIGNAL_LABEL[c.senal]}** · gravedad \`${c.gravedad}\` · ${c.viewport} · ${opts.functionName}`, ''];
   if (c.pasos.length > 0) lines.push('### Cómo reproducirlo', '', ...c.pasos.map((p, i) => `${i + 1}. ${p}`), '');
   if (c.observado) lines.push(`**Qué pasa:** ${c.observado}`, '');
@@ -269,7 +277,8 @@ export function renderFindingBody(
   }
   lines.push('### Propuesta', '', c.propuesta, '');
   if (opts.despues) lines.push(`**Después**${opts.despues.nota ? `: ${opts.despues.nota}` : ''}`, '', image(opts.despues, c.viewport), '');
-  if (opts.patch) lines.push('<details><summary>Cambio borrador usado para el después</summary>', '', '```diff', opts.patch.trim(), '```', '', '</details>', '');
+  if (opts.patch)
+    lines.push('<details><summary>Cambio borrador usado para el después</summary>', '', '```diff', opts.patch.trim(), '```', '', '</details>', '');
   return lines.join('\n');
 }
 
@@ -311,7 +320,8 @@ export function parseFindingBody(body: string): FindingBodyParts {
   const text = `\n${body.replace(/\r\n/g, '\n')}`;
   const header = /^\*\*[^*\n]+\*\* · [^\n]* · (?:desktop|mobile) · ([^\n]+)$/m.exec(text);
   const beforeEvidence = text.split(/\n### (?:Evidencia|Propuesta)\n/)[0];
-  const field = (label: string) => new RegExp(`\\*\\*${label}:\\*\\* ([\\s\\S]*?)(?=\\n\\n\\*\\*Qué se esperaba:\\*\\*|\\n\\n### |\\n*$)`).exec(beforeEvidence)?.[1].trim() ?? '';
+  const field = (label: string) =>
+    new RegExp(`\\*\\*${label}:\\*\\* ([\\s\\S]*?)(?=\\n\\n\\*\\*Qué se esperaba:\\*\\*|\\n\\n### |\\n*$)`).exec(beforeEvidence)?.[1].trim() ?? '';
   const evidence = section(text, 'Evidencia');
   const proposal = section(text, 'Propuesta');
   const patch = /```diff\n([\s\S]*?)\n```/.exec(proposal)?.[1];

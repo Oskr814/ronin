@@ -55,7 +55,11 @@ export function composeFilesOf(manifest: string): string[] {
 
 // A command in a container, `docker <args> sh -c <command>`: its exit code
 // and the end of what it printed.
-async function inContainer(args: string[], command: string, opts: { cwd: string; checkoutDir: string; owner: AgentUser | null }): Promise<{ exitCode: number; output: string }> {
+async function inContainer(
+  args: string[],
+  command: string,
+  opts: { cwd: string; checkoutDir: string; owner: AgentUser | null },
+): Promise<{ exitCode: number; output: string }> {
   let exitCode = 0;
   let output: string;
   try {
@@ -63,7 +67,10 @@ async function inContainer(args: string[], command: string, opts: { cwd: string;
     // comes back is what it printed. Compose's own progress goes to
     // docker's stderr, kept only when the command didn't run.
     const done = await host().exec('docker', [...args, 'sh', '-c', `exec 2>&1; ${command}`], {
-      cwd: opts.cwd, env: appEnv(), timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
+      cwd: opts.cwd,
+      env: appEnv(),
+      timeout: RUN_TIMEOUT_MS,
+      maxBuffer: 64 * 1024 * 1024,
     });
     output = done.stdout;
   } catch (error) {
@@ -74,7 +81,10 @@ async function inContainer(args: string[], command: string, opts: { cwd: string;
   } finally {
     // What the container wrote in the checkout is root's: back to the
     // agent, or it can't change or delete it.
-    if (opts.owner) await host().exec('chown', ['-R', `${opts.owner.uid}:${opts.owner.gid}`, opts.checkoutDir]).catch(() => {});
+    if (opts.owner)
+      await host()
+        .exec('chown', ['-R', `${opts.owner.uid}:${opts.owner.gid}`, opts.checkoutDir])
+        .catch(() => {});
   }
   return { exitCode, output: output.length > OUTPUT_MAX ? `…${output.slice(-OUTPUT_MAX)}` : output };
 }
@@ -87,8 +97,8 @@ export function appStack(dir: string, owner: AgentUser | null): RunApp {
   return {
     async exec(service, command, oneOff) {
       const stack = await appCompose(dir);
-      if (!stack) throw new ActionRefused('la app de esta corrida no tiene un stack de compose');
-      if (!stack.services.includes(service)) throw new ActionRefused(`el compose de la app no tiene ${service}; tiene: ${stack.services.join(', ')}`);
+      if (!stack) throw new ActionRefused('la aplicación de esta corrida no tiene un stack de compose');
+      if (!stack.services.includes(service)) throw new ActionRefused(`el compose de la aplicación no tiene ${service}; tiene: ${stack.services.join(', ')}`);
       return inContainer([...stack.args, ...(oneOff ? ['run', '--rm', '-T'] : ['exec', '-T']), service], command, { cwd: dir, checkoutDir: dir, owner });
     },
   };
@@ -111,12 +121,16 @@ export function runServices(opts: { checkoutDir: string; owner: AgentUser | null
   const prepare = async (): Promise<Stack> => {
     await host().exec('git', ['fetch', 'origin'], { cwd: repo.productRepoPath });
     await host().exec('git', ['worktree', 'add', '--detach', baseDir, baseRef], { cwd: repo.productRepoPath });
-    const raw = await host().fs.readFile(join(baseDir, APP_MANIFEST_FILE), 'utf8').catch(() => null);
+    const raw = await host()
+      .fs.readFile(join(baseDir, APP_MANIFEST_FILE), 'utf8')
+      .catch(() => null);
     if (!raw) throw new ActionRefused(`la rama base no tiene ${APP_MANIFEST_FILE}: no hay servicios que levantar`);
     const files = composeFilesOf(raw);
     if (files.length === 0) throw new ActionRefused(`el ${APP_MANIFEST_FILE} de la rama base no nombra ningún compose`);
     const { stdout } = await host().exec('docker', ['compose', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], {
-      cwd: baseDir, env: appEnv(), maxBuffer: 16 * 1024 * 1024,
+      cwd: baseDir,
+      env: appEnv(),
+      maxBuffer: 16 * 1024 * 1024,
     });
     const { config: rewritten, ports } = await rewriteComposeConfig(JSON.parse(stdout), getFreePort);
     const file = join(baseDir, '.ronin-services.json');
@@ -148,10 +162,12 @@ export function runServices(opts: { checkoutDir: string; owner: AgentUser | null
       if (!stack) return;
       const s = await stack.catch(() => null);
       if (s) {
-        await host().exec('docker', [...compose(s), 'down', '--volumes', '--remove-orphans'], { cwd: baseDir, env: appEnv() })
+        await host()
+          .exec('docker', [...compose(s), 'down', '--volumes', '--remove-orphans'], { cwd: baseDir, env: appEnv() })
           .catch((error) => log.error(`servicios ${project}: 'docker compose down' falló`, error));
       }
-      await host().exec('git', ['worktree', 'remove', '--force', baseDir], { cwd: repo.productRepoPath })
+      await host()
+        .exec('git', ['worktree', 'remove', '--force', baseDir], { cwd: repo.productRepoPath })
         .catch((error) => log.error(`servicios ${project}: no se pudo quitar ${baseDir}`, error));
     },
   };

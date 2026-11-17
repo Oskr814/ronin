@@ -45,7 +45,7 @@ const rl = args.yes ? null : createInterface({ input: process.stdin, output: pro
 async function ask(q: Question): Promise<string> {
   if (!rl) {
     if (q.default !== undefined || q.optional) return q.default ?? '';
-    throw new Error(`Falta ${q.key}: pasalo con --set ${q.key}=… o corré sin --yes.`);
+    throw new Error(`Falta ${q.key}: pásalo con --set ${q.key}=… o corre sin --yes.`);
   }
   for (;;) {
     const answer = (await rl.question(`${q.prompt}${q.default ? ` [${q.default}]` : ''}: `)).trim() || q.default || '';
@@ -96,8 +96,17 @@ async function reposStep(): Promise<void> {
   let repos = args.repo;
   if (repos.length === 0 && rl) {
     if (existing.length > 0) console.log(`\nRepos en ${path}: ${existing.map((e) => e.productRepo).join(', ')}.`);
-    const answer = (await rl.question(existing.length > 0 ? 'Repos para sumar (owner/nombre, separados por coma; vacío: ninguno): ' : 'Repos que atiende ronin (owner/nombre, separados por coma): ')).trim();
-    repos = answer.split(',').map((r) => r.trim()).filter(Boolean);
+    const answer = (
+      await rl.question(
+        existing.length > 0
+          ? 'Repos para sumar (owner/nombre, separados por coma; vacío: ninguno): '
+          : 'Repos que atiende ronin (owner/nombre, separados por coma): ',
+      )
+    ).trim();
+    repos = answer
+      .split(',')
+      .map((r) => r.trim())
+      .filter(Boolean);
     const bad = repos.filter((r) => !isRepo(r));
     if (bad.length > 0) throw new Error(`No son owner/nombre: ${bad.join(', ')}`);
   }
@@ -107,7 +116,9 @@ async function reposStep(): Promise<void> {
     return;
   }
   await writeFileAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
-  console.log(`✓ ${path}: ${next.map((e) => e.productRepo).join(', ') || 'sin repos todavía'}. El resto de cada entrada, en https://oskr814.github.io/ronin/referencia/repos-json/`);
+  console.log(
+    `✓ ${path}: ${next.map((e) => e.productRepo).join(', ') || 'sin repositorios todavía'}. El resto de cada entrada, en https://oskr814.github.io/ronin/referencia/repos-json/`,
+  );
 }
 
 async function migrateStep(env: Record<string, string>): Promise<void> {

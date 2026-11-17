@@ -68,7 +68,7 @@ const inWorkspace = zValidator(
 
 export function settingsRoutes() {
   const json = () => jsonBody(256 * 1024, 'el pedido no llegó bien');
-  const repos = adminsOnly('solo los administradores cambian los repos');
+  const repos = adminsOnly('solo los administradores cambian los repositorios');
   const accounts = adminsOnly('solo los administradores ven las cuentas de Claude');
   const users = adminsOnly('solo los administradores manejan los usuarios');
   const settings = adminsOnly('solo los administradores cambian los ajustes');

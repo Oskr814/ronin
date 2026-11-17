@@ -87,7 +87,7 @@ describe('runDecision on a spec ronin wrote', () => {
     expect(submitReview).toHaveBeenLastCalledWith(
       'gho_user',
       'acme/product',
-      expect.objectContaining({ body: '@ronin-agent atendé los comentarios de esta revisión.' }),
+      expect.objectContaining({ body: '@ronin-agent atiende los comentarios de esta revisión.' }),
     );
   });
 
@@ -134,8 +134,8 @@ describe('runDecision', () => {
   });
 
   it('refuses an empty adjustment, and one that reads as a command', async () => {
-    await expect(run({ decision: 'adjust', text: '  ' })).rejects.toThrow('escribí qué debería cambiar ronin');
-    await expect(run({ decision: 'adjust', text: '/auto-merge' })).rejects.toThrow('usá Acciones');
+    await expect(run({ decision: 'adjust', text: '  ' })).rejects.toThrow('escribe qué debería cambiar ronin');
+    await expect(run({ decision: 'adjust', text: '/auto-merge' })).rejects.toThrow('usa Acciones');
     expect(commentOnIssue).not.toHaveBeenCalled();
   });
 

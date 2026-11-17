@@ -180,7 +180,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     await deleteWorkspace(db, 'contoso', 'carla');
 
     const names = (await listWorkspaces(db)).map((w) => w.name);
-    expect(refused).toEqual([expect.stringContaining('default no se borra'), expect.stringContaining('tiene repos')]);
+    expect(refused).toEqual([expect.stringContaining('default no se borra'), expect.stringContaining('tiene repositorios')]);
     expect(names).toEqual(['Northwind']);
   });
 });

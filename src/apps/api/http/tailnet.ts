@@ -123,7 +123,7 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
         throw error;
       }
       if (!access.admin && access.repos.length === 0) {
-        unauthorized('tu usuario de GitHub ya no puede ver ningún repo de este tablero');
+        unauthorized('tu usuario de GitHub ya no puede ver ningún repositorio de este tablero');
         return;
       }
       if (await handleDashboard(req, res, path, session, access)) return;

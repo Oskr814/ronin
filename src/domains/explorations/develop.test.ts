@@ -8,7 +8,9 @@ import { join } from 'node:path';
 
 let base = '';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: base }) }));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' } }));
+vi.mock('@platform/config/config.js', () => ({
+  config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
+}));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 const processed = new Set<number>();
 vi.mock('@platform/state/processed-comments.js', () => ({
@@ -41,12 +43,27 @@ const { developNow, developRequest } = await import('./flow.js');
 const { ensureMemoryDir, memoryDirFor, parseFinding, serializeFinding, writeFinding } = await import('./memory.js');
 
 const PR = { number: 840, headRefName: 'ronin/exploration/2026-10-14' } as any;
-const finding = (overrides: Record<string, unknown> = {}) => ({
-  id: 'F-0007', tipo: 'hallazgo', titulo: 'Doble toque duplica el pedido', funcion: 'pedidos.confirmar', senal: 'bug', gravedad: 'bug',
-  charter: 'interrupciones', viewport: 'mobile', rol: 'Sales', semilla: 1, fecha: '2026-10-14', estado: 'propuesto', huella: 'h', body: '## Doble toque\n\nx', ...overrides,
-}) as any;
+const finding = (overrides: Record<string, unknown> = {}) =>
+  ({
+    id: 'F-0007',
+    tipo: 'hallazgo',
+    titulo: 'Doble toque duplica el pedido',
+    funcion: 'pedidos.confirmar',
+    senal: 'bug',
+    gravedad: 'bug',
+    charter: 'interrupciones',
+    viewport: 'mobile',
+    rol: 'Sales',
+    semilla: 1,
+    fecha: '2026-10-14',
+    estado: 'propuesto',
+    huella: 'h',
+    body: '## Doble toque\n\nx',
+    ...overrides,
+  }) as any;
 const PATH = 'docs/exploration/backoffice/findings/F-0007-doble-toque-duplica-el-pedido.md';
-const comment = (id: number, body: string, extra: Record<string, unknown> = {}) => ({ id, kind: 'review', body, path: PATH, authorLogin: 'persona', reactionsEyes: 0, createdAt: '', ...extra }) as any;
+const comment = (id: number, body: string, extra: Record<string, unknown> = {}) =>
+  ({ id, kind: 'review', body, path: PATH, authorLogin: 'persona', reactionsEyes: 0, createdAt: '', ...extra }) as any;
 
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'ronin-develop-'));
@@ -76,12 +93,18 @@ describe('developNow', () => {
     await developNow(PR, '2026-10-14', [comment(5, 'Desarrollar ya: lo reportó un cliente')], true);
     const [app, sent, url, opts] = ensureFindingIssue.mock.calls[0];
     expect([app, sent.id, url]).toEqual(['backoffice', 'F-0007', `https://github.com/acme/tienda/blob/main/${PATH}`]);
-    expect(opts.note).toBe('Se mandó a desarrollar desde el PR de exploración #840, antes de aprobarlo, a pedido de persona.\n\nContexto: lo reportó un cliente');
+    expect(opts.note).toBe(
+      'Se mandó a desarrollar desde el pull request de exploración #840, antes de aprobarlo, a pedido de persona.\n\nContexto: lo reportó un cliente',
+    );
     const saved = parseFinding(await readFile(join(base, PATH), 'utf8'));
     expect(saved).toMatchObject({ estado: 'aprobado', issue: 77, revisor: 'persona' });
     expect(commitAndPush).toHaveBeenCalledTimes(1);
     expect(upsertExplorationPr).toHaveBeenCalledWith('2026-10-14', base);
-    expect(replyToComment).toHaveBeenCalledWith(840, { id: 5, kind: 'review' }, 'Abrí #77 y me lo asigné: lo empiezo en el próximo tick. Al aprobar el PR, esta ficha no abre otro.');
+    expect(replyToComment).toHaveBeenCalledWith(
+      840,
+      { id: 5, kind: 'review' },
+      'Abrí #77 y me lo asigné: lo empiezo en el próximo tick. Al aprobar el pull request, esta ficha no abre otro.',
+    );
     expect(processed.has(5)).toBe(true);
   });
 
@@ -112,12 +135,17 @@ describe('developNow', () => {
 
   it('ignores replies, other comments, ronin’s own and those already done', async () => {
     processed.add(9);
-    await developNow(PR, '2026-10-14', [
-      comment(5, 'Desarrollar ya.', { inReplyToId: 1 }),
-      comment(6, 'Rechazo esta ficha: no'),
-      comment(7, 'Desarrollar ya.', { authorLogin: 'ronin-agent' }),
-      comment(9, 'Desarrollar ya.'),
-    ], true);
+    await developNow(
+      PR,
+      '2026-10-14',
+      [
+        comment(5, 'Desarrollar ya.', { inReplyToId: 1 }),
+        comment(6, 'Rechazo esta ficha: no'),
+        comment(7, 'Desarrollar ya.', { authorLogin: 'ronin-agent' }),
+        comment(9, 'Desarrollar ya.'),
+      ],
+      true,
+    );
     expect(listIssuesWithLabel).not.toHaveBeenCalled();
     expect(ensureFindingIssue).not.toHaveBeenCalled();
   });

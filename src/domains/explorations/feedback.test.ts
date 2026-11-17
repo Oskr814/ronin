@@ -5,7 +5,9 @@ import { join } from 'node:path';
 
 let base = '';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' } }));
+vi.mock('@platform/config/config.js', () => ({
+  config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
+}));
 const gh = vi.hoisted(() => ({
   listFileReviewComments: vi.fn(),
   listIssueComments: vi.fn(),
@@ -17,7 +19,13 @@ const gh = vi.hoisted(() => ({
   markPullRequestReady: vi.fn(),
   mergePullRequest: vi.fn(),
   listOpenPrsByHeadPrefix: vi.fn(),
-  getDiscussion: vi.fn(async () => ({ decisions: [{ author: 'Oskr814', state: 'APPROVED' }, { author: 'ronin-agent', state: 'APPROVED' }, { author: 'otra', state: 'CHANGES_REQUESTED' }] })),
+  getDiscussion: vi.fn(async () => ({
+    decisions: [
+      { author: 'Oskr814', state: 'APPROVED' },
+      { author: 'ronin-agent', state: 'APPROVED' },
+      { author: 'otra', state: 'CHANGES_REQUESTED' },
+    ],
+  })),
 }));
 vi.mock('@platform/github/github.js', () => gh);
 const actions = vi.hoisted(() => ({ value: [] as unknown[], tasks: [] as any[] }));
@@ -66,7 +74,8 @@ vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
   claimTableroMentions: async (list: unknown[]) => list,
   releaseTableroMentions: async () => {},
   settleTableroMention: async (...args: unknown[]) => void asked.settled.push(args),
-  replyToAsker: async (n: number, c: { id: number; kind: string }, body: string) => (c.kind === 'command' ? asked.answered.push([c.id, body]) : gh.replyToComment(n, c, body)),
+  replyToAsker: async (n: number, c: { id: number; kind: string }, body: string) =>
+    c.kind === 'command' ? asked.answered.push([c.id, body]) : gh.replyToComment(n, c, body),
 }));
 const spawn = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -78,12 +87,24 @@ import { processExplorationPr } from './flow.js';
 import { ensureMemoryDir, loadMemory, memoryDirFor, writeFinding, type Finding } from './memory.js';
 
 const memoryDir = () => memoryDirFor(join(base, 'batch'), 'backoffice');
-const pr = (overrides: Record<string, unknown> = {}) => ({ number: 794, headRefName: 'ronin/exploration/2026-10-12', isDraft: false, reviewDecision: '', ...overrides }) as any;
+const pr = (overrides: Record<string, unknown> = {}) =>
+  ({ number: 794, headRefName: 'ronin/exploration/2026-10-12', isDraft: false, reviewDecision: '', ...overrides }) as any;
 
 function finding(id: string, titulo: string): Finding {
   return {
-    id, tipo: 'hallazgo', titulo, funcion: 'pedidos.agregar', senal: 'bug', gravedad: 'bug', charter: 'camino-feliz', viewport: 'desktop',
-    rol: 'Sales', semilla: 1, fecha: '2026-10-12', estado: 'propuesto', huella: `pedidos.agregar|${id}|x`,
+    id,
+    tipo: 'hallazgo',
+    titulo,
+    funcion: 'pedidos.agregar',
+    senal: 'bug',
+    gravedad: 'bug',
+    charter: 'camino-feliz',
+    viewport: 'desktop',
+    rol: 'Sales',
+    semilla: 1,
+    fecha: '2026-10-12',
+    estado: 'propuesto',
+    huella: `pedidos.agregar|${id}|x`,
     body: `## ${titulo}\n\n### Propuesta\n\nMostrar un aviso\n\n**Después**: botón\n\n<img src="u" alt="botón" width="720">\n`,
   };
 }
@@ -115,7 +136,16 @@ beforeEach(async () => {
 describe('processExplorationPr feedback', () => {
   it('edits a finding and hands the after image to the worker', async () => {
     gh.listFileReviewComments.mockResolvedValue([comment(11, 'F-0002', 'el botón del después está desalineado')]);
-    actions.value = [{ commentId: 11, accion: 'editar', titulo: 'Un error de búsqueda parece "sin coincidencias"', propuesta: 'Mostrar el error con reintentar', rehacerDespues: 'alinear Agregar', respuesta: 'Corregí la propuesta' }];
+    actions.value = [
+      {
+        commentId: 11,
+        accion: 'editar',
+        titulo: 'Un error de búsqueda parece "sin coincidencias"',
+        propuesta: 'Mostrar el error con reintentar',
+        rehacerDespues: 'alinear Agregar',
+        respuesta: 'Corregí la propuesta',
+      },
+    ];
 
     await processExplorationPr(pr());
 
@@ -124,26 +154,44 @@ describe('processExplorationPr feedback', () => {
     expect(edited.titulo).toBe('Un error de búsqueda parece "sin coincidencias"');
     const files = await readdir(join(memoryDir(), 'findings'));
     expect(files.filter((f) => f.startsWith('F-0002'))).toHaveLength(1);
-    const body = await readFile(join(memoryDir(), 'findings', files.find((f) => f.startsWith('F-0002'))!), 'utf8');
+    const body = await readFile(
+      join(
+        memoryDir(),
+        'findings',
+        files.find((f) => f.startsWith('F-0002'))!,
+      ),
+      'utf8',
+    );
     expect(body).toContain('## Un error de búsqueda parece "sin coincidencias"');
     expect(body).toContain('### Propuesta\n\nMostrar el error con reintentar\n');
     expect(body).toContain('**Después**: botón');
     expect(gh.replyToComment).toHaveBeenCalledWith(794, { id: 11, kind: 'review' }, 'Corregí la propuesta');
     const request = JSON.parse(spawn.mock.calls[0][1].at(-1));
-    expect(request.redo).toEqual({ prNumber: 794, batch: '2026-10-12', items: [{ app: 'backoffice', findingId: 'F-0002', instruction: 'alinear Agregar', commentId: 11 }] });
+    expect(request.redo).toEqual({
+      prNumber: 794,
+      batch: '2026-10-12',
+      items: [{ app: 'backoffice', findingId: 'F-0002', instruction: 'alinear Agregar', commentId: 11 }],
+    });
     expect(gh.mergePullRequest).not.toHaveBeenCalled();
   });
 
   it('opens the issue a comment asks for and says its number', async () => {
     gh.listFileReviewComments.mockResolvedValue([comment(12, 'F-0003', 'creá un issue para el endpoint nuevo')]);
-    actions.value = [{ commentId: 12, accion: 'crear-issue', issue: { titulo: 'Endpoint con la info mínima del cliente', cuerpo: 'Para @alguien: nombre, teléfono' }, respuesta: 'Listo' }];
+    actions.value = [
+      {
+        commentId: 12,
+        accion: 'crear-issue',
+        issue: { titulo: 'Endpoint con la info mínima del cliente', cuerpo: 'Para @alguien: nombre, teléfono' },
+        respuesta: 'Listo',
+      },
+    ];
 
     await processExplorationPr(pr());
 
     const [title, body, labels, assignees] = gh.createIssue.mock.calls[0];
     expect(title).toBe('Endpoint con la info mínima del cliente');
     expect(body).toContain('Para alguien: nombre, teléfono');
-    expect(body).toContain('ficha F-0003 del PR de exploración #794');
+    expect(body).toContain('ficha F-0003 del pull request de exploración #794');
     expect(labels).toEqual([]);
     expect(assignees).toEqual(['ronin-agent']);
     expect(gh.replyToComment.mock.calls[0][2]).toBe('Listo\n\nAbrí #795 y me lo asigné.');
@@ -153,8 +201,21 @@ describe('processExplorationPr feedback', () => {
   // #446: asked on a finding from the tablero, answered there, not on GitHub.
   it('applies what was asked on a finding from the tablero, with the earlier comments as its conversation, and answers it there', async () => {
     gh.listFileReviewComments.mockResolvedValue([{ ...comment(12, 'F-0003', 'esto pasa también en mobile'), createdAt: '2026-10-24T10:00:00Z' }]);
-    asked.ficha = [{ id: 7, kind: 'command', path: 'docs/exploration/backoffice/findings/F-0003-x.md', body: 'creá un issue para el endpoint nuevo', authorLogin: 'ana-dev', reactionsEyes: 0, createdAt: '2026-10-24T11:00:00Z' }];
-    actions.value = [{ commentId: 7, accion: 'crear-issue', issue: { titulo: 'Endpoint nuevo', cuerpo: 'Con el cliente' }, respuesta: 'Listo' }, { commentId: 12, accion: 'responder', respuesta: 'Sí, también.' }];
+    asked.ficha = [
+      {
+        id: 7,
+        kind: 'command',
+        path: 'docs/exploration/backoffice/findings/F-0003-x.md',
+        body: 'creá un issue para el endpoint nuevo',
+        authorLogin: 'ana-dev',
+        reactionsEyes: 0,
+        createdAt: '2026-10-24T11:00:00Z',
+      },
+    ];
+    actions.value = [
+      { commentId: 7, accion: 'crear-issue', issue: { titulo: 'Endpoint nuevo', cuerpo: 'Con el cliente' }, respuesta: 'Listo' },
+      { commentId: 12, accion: 'responder', respuesta: 'Sí, también.' },
+    ];
 
     await processExplorationPr(pr());
 
@@ -195,7 +256,7 @@ describe('processExplorationPr feedback', () => {
     const revisores = Object.fromEntries((await loadMemory(memoryDir())).findings.map((f) => [f.id, f.revisor]));
     expect(revisores).toEqual({ 'F-0002': 'Oskr814', 'F-0003': 'Oskr814', 'F-0004': undefined });
     expect(order).toEqual(['commit', 'merge']);
-    expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002, F-0003 del PR #794');
+    expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002, F-0003 del pull request #794');
     expect(prMod.upsertExplorationPr).toHaveBeenCalled();
   });
 });
@@ -205,17 +266,27 @@ describe('processExplorationPr — decisions from the tablero (#446)', () => {
     gh.listFileReviewComments.mockResolvedValue([]);
     await writeFinding(memoryDir(), { ...finding('F-0003', 'Cambiar de cliente pierde el pedido'), issue: 801 });
     decisions.listDecisions.mockResolvedValueOnce([
-      { ficha: 'backoffice/F-0003', decision: 'rechazar', reason: 'Lo resolvemos con otra ficha', by: 'beto-dev', at: '2026-10-24T15:00:00.000Z', applied: false },
+      {
+        ficha: 'backoffice/F-0003',
+        decision: 'rechazar',
+        reason: 'Lo resolvemos con otra ficha',
+        by: 'beto-dev',
+        at: '2026-10-24T15:00:00.000Z',
+        applied: false,
+      },
       { ficha: 'backoffice/F-0002', decision: 'aprobar', reason: null, by: 'ana-dev', at: '2026-10-24T15:01:00.000Z', applied: false },
     ]);
 
     await processExplorationPr(pr({ reviewDecision: 'APPROVED' }));
 
     const memory = await loadMemory(memoryDir());
-    expect(Object.fromEntries(memory.findings.map((f) => [f.id, [f.estado, f.revisor]]))).toEqual({ 'F-0002': ['aprobado', 'Oskr814'], 'F-0003': ['rechazado', 'beto-dev'] });
+    expect(Object.fromEntries(memory.findings.map((f) => [f.id, [f.estado, f.revisor]]))).toEqual({
+      'F-0002': ['aprobado', 'Oskr814'],
+      'F-0003': ['rechazado', 'beto-dev'],
+    });
     expect(await readFile(join(memoryDir(), 'knowledge.md'), 'utf8')).toContain('Lo resolvemos con otra ficha (F-0003, rechazada en #794)');
     expect(prMod.commitAndPush).toHaveBeenCalledTimes(1);
-    expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002 y rechazar F-0003 del PR #794');
+    expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002 y rechazar F-0003 del pull request #794');
     expect(decisions.markApplied).toHaveBeenCalledWith({}, 'northwind/shoppingcart', 794, ['backoffice/F-0003', 'backoffice/F-0002']);
     expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(801, expect.stringContaining('Lo resolvemos con otra ficha'));
     expect(gh.mergePullRequest).toHaveBeenCalledWith(794);
@@ -262,7 +333,14 @@ describe('processExplorationPr feedback — threads and earlier conversation', (
 });
 
 describe('processExplorationPr feedback — general comments', () => {
-  const general = (id: number, body: string, extra: Record<string, unknown> = {}) => ({ id, kind: 'issue', body, authorLogin: 'Oskr814', reactionsEyes: 0, ...extra });
+  const general = (id: number, body: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    kind: 'issue',
+    body,
+    authorLogin: 'Oskr814',
+    reactionsEyes: 0,
+    ...extra,
+  });
 
   it('rejects the findings a general comment covers, notes it in the knowledge, and answers before merging', async () => {
     gh.listFileReviewComments.mockResolvedValue([]);
@@ -271,12 +349,14 @@ describe('processExplorationPr feedback — general comments', () => {
       general(41, '@ronin-agent los de mobile se resuelven con F-0003, que no se vuelvan a proponer'),
       general(42, 'ronin respondió', { authorLogin: 'ronin-agent' }),
     ]);
-    actions.value = [{
-      commentId: 41,
-      fichas: [{ app: 'backoffice', findingId: 'F-0002', accion: 'rechazar', motivo: 'Se resuelve con F-0003 mientras no haya soporte móvil' }],
-      conocimiento: [{ app: 'backoffice', texto: 'Mientras no haya soporte móvil, no proponer arreglos de mobile' }],
-      respuesta: 'Rechacé F-0002 y lo anoté',
-    }];
+    actions.value = [
+      {
+        commentId: 41,
+        fichas: [{ app: 'backoffice', findingId: 'F-0002', accion: 'rechazar', motivo: 'Se resuelve con F-0003 mientras no haya soporte móvil' }],
+        conocimiento: [{ app: 'backoffice', texto: 'Mientras no haya soporte móvil, no proponer arreglos de mobile' }],
+        respuesta: 'Rechacé F-0002 y lo anoté',
+      },
+    ];
 
     await processExplorationPr(pr({ reviewDecision: 'APPROVED' }));
 
@@ -300,12 +380,21 @@ describe('processExplorationPr feedback — general comments', () => {
     await writeFinding(memoryDir(), { ...finding('F-0002', 'La búsqueda falla en silencio'), issue: 837 });
     gh.listFileReviewComments.mockResolvedValue([]);
     gh.listIssueComments.mockResolvedValue([general(41, '@ronin-agent F-0002 no se va a atender')]);
-    actions.value = [{ commentId: 41, fichas: [{ app: 'backoffice', findingId: 'F-0002', accion: 'rechazar', motivo: 'No se van a atender ediciones concurrentes' }], respuesta: 'Listo' }];
+    actions.value = [
+      {
+        commentId: 41,
+        fichas: [{ app: 'backoffice', findingId: 'F-0002', accion: 'rechazar', motivo: 'No se van a atender ediciones concurrentes' }],
+        respuesta: 'Listo',
+      },
+    ];
 
     await processExplorationPr(pr());
 
     expect(gh.closeIssueNotPlanned).toHaveBeenCalledTimes(1);
-    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(837, expect.stringContaining('la ficha F-0002 se rechazó en el PR de exploración #794. Motivo: No se van a atender ediciones concurrentes'));
+    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(
+      837,
+      expect.stringContaining('la ficha F-0002 se rechazó en el pull request de exploración #794. Motivo: No se van a atender ediciones concurrentes'),
+    );
     expect(prMod.commitAndPush.mock.invocationCallOrder[0]).toBeLessThan(gh.closeIssueNotPlanned.mock.invocationCallOrder[0]);
   });
 
@@ -349,7 +438,10 @@ describe('exploration commit changes', async () => {
       { findingId: 'F-0005', titulo: 'Botón', kind: 'editada', detail: 'new title "x"', redo: true },
     ]);
     expect(feedback.description).toContain('- F-0005 ("Botón") edited: new title "x" (its after image will be redone)');
-    expect(feedback.fallback).toEqual({ en: 'reject F-0003 and update F-0005 from PR #351 review', es: 'rechazar F-0003 y corregir F-0005 según la review del PR #351' });
+    expect(feedback.fallback).toEqual({
+      en: 'reject F-0003 and update F-0005 from PR #351 review',
+      es: 'rechazar F-0003 y corregir F-0005 según la review del pull request #351',
+    });
 
     expect(redoCommitChange([{ id: 'F-0006', titulo: 'Cola' }]).fallback.en).toBe('redo the after image of F-0006');
   });

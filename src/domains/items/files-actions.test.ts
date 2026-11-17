@@ -114,8 +114,8 @@ describe('runFilesAction', () => {
     await expect(run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'UP', line: 1, text: 'x' })).rejects.toThrow('línea');
     await expect(run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 2, startLine: 5, text: 'x' })).rejects.toThrow('línea');
     await expect(run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 2, text: '  ' })).rejects.toThrow('falta');
-    await expect(run({ action: 'reply', commentId: 5, text: 'x' })).rejects.toThrow('no es de este PR');
-    await expect(run({ action: 'resolve', threadId: 'PRRT_otro' })).rejects.toThrow('no es de este PR');
+    await expect(run({ action: 'reply', commentId: 5, text: 'x' })).rejects.toThrow('no es de este pull request');
+    await expect(run({ action: 'resolve', threadId: 'PRRT_otro' })).rejects.toThrow('no es de este pull request');
     await expect(run({ action: 'borrar' })).rejects.toThrow('no existe');
     expect(commentOnDiff).not.toHaveBeenCalled();
   });
@@ -160,7 +160,7 @@ describe('runFilesAction', () => {
     await run({ action: 'discard' });
     expect(discardReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_1');
     pendingReview.mockResolvedValue(null);
-    await expect(run({ action: 'discard' })).rejects.toThrow('no tenés');
+    await expect(run({ action: 'discard' })).rejects.toThrow('no tienes');
   });
 
   it('sends the pending review, and asks ronin for /fix-comments after when told to', async () => {
@@ -193,7 +193,7 @@ describe('runFilesAction', () => {
   });
 
   it("refuses what GitHub would: approving one's own PR, an empty comment review, an unknown event", async () => {
-    await expect(run({ action: 'submit', event: 'APPROVE' }, { ...FILES, author: 'Oskr814' })).rejects.toThrow('tu propio PR');
+    await expect(run({ action: 'submit', event: 'APPROVE' }, { ...FILES, author: 'Oskr814' })).rejects.toThrow('tu propio pull request');
     await expect(run({ action: 'submit', event: 'COMMENT', text: ' ' })).rejects.toThrow('nada para mandar');
     await expect(run({ action: 'submit', event: 'MERGE' })).rejects.toThrow('falta');
     // Commenting on one's own PR is fine.

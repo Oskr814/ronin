@@ -103,19 +103,20 @@ export async function sweepAutoMerge(): Promise<void> {
       continue;
     }
     if (blockers.waits.length > 0) {
-      log.info(`auto-merge PR #${prNumber}: esperando ${blockers.waits.join(', ')}`);
+      log.info(`auto-merge pull request #${prNumber}: esperando ${blockers.waits.join(', ')}`);
       continue;
     }
     try {
       await mergePullRequest(prNumber);
-      log.info(`auto-merge PR #${prNumber}: mergeado`);
+      log.info(`auto-merge pull request #${prNumber}: mergeado`);
     } catch (error) {
-      log.error(`auto-merge PR #${prNumber}: el merge falló`, error);
+      log.error(`auto-merge pull request #${prNumber}: el merge falló`, error);
       await turnOff(prNumber, `el merge falló (${(error as Error).message.split('\n')[0].slice(0, 300)})`);
       continue;
     }
-    await commentOnSpecPr(prNumber, renderAutoMerged())
-      .catch((error) => log.error(`auto-merge PR #${prNumber}: mergeado, pero no se pudo avisar en el PR`, error));
+    await commentOnSpecPr(prNumber, renderAutoMerged()).catch((error) =>
+      log.error(`auto-merge pull request #${prNumber}: mergeado, pero no se pudo avisar en el pull request`, error),
+    );
   }
 }
 
@@ -142,10 +143,10 @@ export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promis
     try {
       await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
       candidate.labels.push(LABEL_AUTO_MERGE);
-      log.info(`auto-merge PR #${prNumber}: activado por defecto`);
+      log.info(`auto-merge pull request #${prNumber}: activado por defecto`);
     } catch (error) {
       failed.add(prNumber);
-      log.error(`auto-merge PR #${prNumber}: no se pudo poner el label por defecto`, error);
+      log.error(`auto-merge pull request #${prNumber}: no se pudo poner el label por defecto`, error);
     }
   }
   await setAutoMergeDefaulted(open.filter((n) => !failed.has(n)));
@@ -155,9 +156,9 @@ async function turnOff(prNumber: number, reason: string): Promise<void> {
   try {
     await removeIssueLabel(prNumber, LABEL_AUTO_MERGE);
     await commentOnSpecPr(prNumber, renderAutoMergeDisabled(reason, config.githubLogin));
-    log.info(`auto-merge PR #${prNumber}: desactivado, ${reason}`);
+    log.info(`auto-merge pull request #${prNumber}: desactivado, ${reason}`);
   } catch (error) {
-    log.error(`auto-merge PR #${prNumber}: no se pudo desactivar (${reason})`, error);
+    log.error(`auto-merge pull request #${prNumber}: no se pudo desactivar (${reason})`, error);
   }
 }
 
@@ -178,15 +179,13 @@ export async function setAutoMerge(prNumber: number, action: AutoMergeAction): P
   if (action === 'off') {
     await removeIssueLabel(prNumber, LABEL_AUTO_MERGE).catch((error) => {
       // gh fails when the label isn't on the PR: that's already "off".
-      log.info(`auto-merge PR #${prNumber}: sacar el label falló, lo doy por apagado (${(error as Error).message.split('\n')[0]})`);
+      log.info(`auto-merge pull request #${prNumber}: sacar el label falló, lo doy por apagado (${(error as Error).message.split('\n')[0]})`);
     });
     return { reply: renderAutoMergeOff(login), refused: false };
   }
   const candidates = await listOpenPrsForAutoMerge();
   const candidate = candidates.find((c) => c.status.number === prNumber);
-  const blockers = candidate
-    ? autoMergeBlockers(candidate, headIndex(candidates))
-    : { disable: 'ya no está abierto', waits: [] };
+  const blockers = candidate ? autoMergeBlockers(candidate, headIndex(candidates)) : { disable: 'ya no está abierto', waits: [] };
   if (!blockers.disable) await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
   return { reply: renderAutoMergeOn(blockers, login), refused: Boolean(blockers.disable) };
 }
@@ -194,18 +193,16 @@ export async function setAutoMerge(prNumber: number, action: AutoMergeAction): P
 // --- replies ---
 
 export function renderAutoMergeOn(blockers: AutoMergeBlockers, login: string): string {
-  const cancel = `Para cancelarlo: \`@${login} /auto-merge off\`, o sacá el label \`${LABEL_AUTO_MERGE}\`.`;
+  const cancel = `Para cancelarlo: \`@${login} /auto-merge off\`, o saca el label \`${LABEL_AUTO_MERGE}\`.`;
   if (blockers.disable) {
-    return `⚠️ No activé el auto-merge: este PR ${blockers.disable}. Cuando esté resuelto, volvé a pedir \`@${login} /auto-merge\`.`;
+    return `⚠️ No activé el auto-merge: este pull request ${blockers.disable}. Cuando esté resuelto, vuelve a pedir \`@${login} /auto-merge\`.`;
   }
-  const status = blockers.waits.length === 0
-    ? 'Ya está aprobado y en verde: lo mergeo en el próximo tick.'
-    : `Falta: ${blockers.waits.join(', ')}.`;
-  return `🔀 Auto-merge activado: mergeo este PR apenas esté aprobado y con los checks en verde. ${status} ${cancel}`;
+  const status = blockers.waits.length === 0 ? 'Ya está aprobado y en verde: lo mergeo en el próximo tick.' : `Falta: ${blockers.waits.join(', ')}.`;
+  return `🔀 Auto-merge activado: mergeo este pull request apenas esté aprobado y con los checks en verde. ${status} ${cancel}`;
 }
 
 export function renderAutoMergeOff(login: string): string {
-  return `Auto-merge desactivado: este PR no se va a mergear solo. Para volver a activarlo: \`@${login} /auto-merge\`.`;
+  return `Auto-merge desactivado: este pull request no se va a mergear solo. Para volver a activarlo: \`@${login} /auto-merge\`.`;
 }
 
 export function renderAutoMerged(): string {
@@ -213,5 +210,5 @@ export function renderAutoMerged(): string {
 }
 
 export function renderAutoMergeDisabled(reason: string, login: string): string {
-  return `⚠️ Desactivé el auto-merge de este PR: ${reason}. Cuando esté resuelto, volvé a pedir \`@${login} /auto-merge\`.`;
+  return `⚠️ Desactivé el auto-merge de este pull request: ${reason}. Cuando esté resuelto, vuelve a pedir \`@${login} /auto-merge\`.`;
 }

@@ -15,14 +15,35 @@ vi.mock('@platform/linear/linear-assign.js', () => ({ queueExplorationProject: v
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { batchOfBranch, currentBatch, explorationBranch, findingIssueKey, findingsAddedOverBase, LABEL_PROPOSAL, openFindingIssues, renderDigest, renderFindingIssue } from './pr.js';
+import {
+  batchOfBranch,
+  currentBatch,
+  explorationBranch,
+  findingIssueKey,
+  findingsAddedOverBase,
+  LABEL_PROPOSAL,
+  openFindingIssues,
+  renderDigest,
+  renderFindingIssue,
+} from './pr.js';
 import { findingFileName, parseFinding, serializeFinding, type Finding, type FindingMeta } from './memory.js';
 
 function meta(overrides: Partial<FindingMeta> = {}): FindingMeta {
   return {
-    id: 'F-0007', tipo: 'hallazgo', titulo: 'Doble toque duplica el pedido', funcion: 'pedidos.confirmar', senal: 'bug', gravedad: 'bug',
-    charter: 'interrupciones', viewport: 'mobile', rol: 'Sales', semilla: 83121, fecha: '2026-10-14', estado: 'propuesto',
-    huella: 'pedidos.confirmar|doble-toque|duplicado', ...overrides,
+    id: 'F-0007',
+    tipo: 'hallazgo',
+    titulo: 'Doble toque duplica el pedido',
+    funcion: 'pedidos.confirmar',
+    senal: 'bug',
+    gravedad: 'bug',
+    charter: 'interrupciones',
+    viewport: 'mobile',
+    rol: 'Sales',
+    semilla: 83121,
+    fecha: '2026-10-14',
+    estado: 'propuesto',
+    huella: 'pedidos.confirmar|doble-toque|duplicado',
+    ...overrides,
   };
 }
 
@@ -47,7 +68,10 @@ describe('currentBatch', () => {
 
 describe('renderFindingIssue', () => {
   it('carries the finding with its images, where it came from and a searchable key', () => {
-    const finding: Finding = { ...meta(), body: '## Doble toque duplica el pedido\n\n### Cómo reproducirlo\n\n1. Tocar dos veces\n\n<img src="https://github.com/o/r/blob/abc/a.png?raw=true" alt="dos filas" width="320">' };
+    const finding: Finding = {
+      ...meta(),
+      body: '## Doble toque duplica el pedido\n\n### Cómo reproducirlo\n\n1. Tocar dos veces\n\n<img src="https://github.com/o/r/blob/abc/a.png?raw=true" alt="dos filas" width="320">',
+    };
     const { title, body } = renderFindingIssue('backoffice', finding, 'https://github.com/o/r/blob/b/f.md');
     expect(title).toBe('Doble toque duplica el pedido');
     expect(body.startsWith('### Cómo reproducirlo')).toBe(true);
@@ -67,7 +91,7 @@ describe('renderFindingIssue', () => {
 });
 
 describe('openFindingIssues', () => {
-  it('opens an approved finding\'s issue assigned to ronin, and writes its number into the finding', async () => {
+  it("opens an approved finding's issue assigned to ronin, and writes its number into the finding", async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ronin-findings-'));
     await mkdir(join(dir, 'findings'));
     const finding: Finding = { ...meta({ estado: 'aprobado' }), body: '## Doble toque duplica el pedido\n\nPasa al tocar dos veces.' };
@@ -102,13 +126,17 @@ describe('renderDigest', () => {
       ],
     };
     const digest = renderDigest({
-      since: '2026-10-12', branch: 'ronin/exploration/2026-10-12', repo: 'o/r',
+      since: '2026-10-12',
+      branch: 'ronin/exploration/2026-10-12',
+      repo: 'o/r',
       apps: [{ appName: 'backoffice', memory, findingIds: new Set(['F-0007', 'F-0008', 'F-0009', 'F-0010']), runs: ['2026-10-14-123'] }],
     });
     expect(digest).toContain('# Exploración de ronin — desde 2026-10-12');
-    expect(digest).toContain('comentá en su ficha');
+    expect(digest).toContain('comenta en su ficha');
     expect(digest).toContain('rehago la captura del después');
-    expect(digest).toContain('[F-0007](https://github.com/o/r/blob/ronin/exploration/2026-10-12/docs/exploration/backoffice/findings/F-0007-doble-toque-duplica-el-pedido.md)');
+    expect(digest).toContain(
+      '[F-0007](https://github.com/o/r/blob/ronin/exploration/2026-10-12/docs/exploration/backoffice/findings/F-0007-doble-toque-duplica-el-pedido.md)',
+    );
     expect(digest).toContain('Idea: escanear / código');
     expect(digest).toContain('rechazada: no hay lectores');
     expect(digest).toContain('issue #812');
@@ -119,10 +147,12 @@ describe('renderDigest', () => {
 
   it('says so when an app has nothing in this PR', () => {
     const digest = renderDigest({
-      since: '2026-10-12', branch: 'b', repo: 'o/r',
+      since: '2026-10-12',
+      branch: 'b',
+      repo: 'o/r',
       apps: [{ appName: 'backoffice', memory: { dir: '', inventory: { funciones: [] }, knowledge: '', findings: [] }, findingIds: new Set(), runs: [] }],
     });
-    expect(digest).toContain('Sin propuestas en este PR.');
+    expect(digest).toContain('Sin propuestas en este pull request.');
   });
 });
 

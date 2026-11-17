@@ -67,12 +67,23 @@ export function renderPrototypeComment(result: PrototypeResult, login: string, a
     if (before) lines.push(`**Antes**${before.nota ? `: ${before.nota}` : ''}`, '', imageTag(before), '');
     if (after) lines.push(`**Después**${after.nota ? `: ${after.nota}` : ''}`, '', imageTag(after), '');
   }
-  if (result.mensaje) lines.push('<details><summary>Para el equipo</summary>', '', result.resumen, ...(result.decidir?.length ? ['', '**Para decidir**', ...result.decidir.map((d) => `- ${d}`)] : []), '', '</details>', '');
+  if (result.mensaje)
+    lines.push(
+      '<details><summary>Para el equipo</summary>',
+      '',
+      result.resumen,
+      ...(result.decidir?.length ? ['', '**Para decidir**', ...result.decidir.map((d) => `- ${d}`)] : []),
+      '',
+      '</details>',
+      '',
+    );
   if (result.patch) {
     const patch = result.patch.length > MAX_PATCH ? `${result.patch.slice(0, MAX_PATCH)}\n… (recortado)` : result.patch;
     lines.push('<details><summary>Cambio borrador usado para el después</summary>', '', '```diff', patch, '```', '', '</details>', '');
   }
-  lines.push(`_Es un borrador para discutir: no hay rama ni PR. Para que lo implemente, asigname el issue; para otro prototipo, \`@${login} /prototype ${result.appName} <qué cambiar>\` acá mismo o **Prototipar** en el tablero._`);
+  lines.push(
+    `_Es un borrador para discutir: no hay rama ni pull request. Para que lo implemente, asígname el issue; para otro prototipo, \`@${login} /prototype ${result.appName} <qué cambiar>\` aquí mismo o **Prototipar** en el tablero._`,
+  );
   return lines.join('\n');
 }
 
@@ -111,18 +122,21 @@ export async function runIssuePrototype(request: Pick<PrototypeWorkerRequest, 'i
     {
       key: `issue-${issueNumber}`,
       appName,
-      task: async (base) => commandTask({
-        type: 'issue-prototype',
-        issueNumber,
-        title: issue?.title ?? '',
-        body: issue?.body ?? '',
-        ...(request.instruction ? { instruction: request.instruction } : {}),
-        ...base,
-        knowledge: await knowledgeForRun(appName, base.outDir),
-      }),
+      task: async (base) =>
+        commandTask({
+          type: 'issue-prototype',
+          issueNumber,
+          title: issue?.title ?? '',
+          body: issue?.body ?? '',
+          ...(request.instruction ? { instruction: request.instruction } : {}),
+          ...base,
+          knowledge: await knowledgeForRun(appName, base.outDir),
+        }),
     },
     async (draft) => {
-      await saveLearned(appName, draft.learned, draft.script ? { script: draft.script } : {}).catch((error) => log.error(`prototipo issue #${issueNumber}: no se pudo guardar la bitácora`, error));
+      await saveLearned(appName, draft.learned, draft.script ? { script: draft.script } : {}).catch((error) =>
+        log.error(`prototipo issue #${issueNumber}: no se pudo guardar la bitácora`, error),
+      );
       return {
         appName,
         resumen: draft.resumen,

@@ -254,7 +254,7 @@ export class GithubIssues implements IssuesIntegration {
   // A pull request's number is not_found: it isn't a work.
   private async readIssue(repo: Repo, number: number): Promise<RestIssue> {
     const { data } = await this.client.rest<RestIssue>('GET', `/repos/${repo.fullName}/issues/${number}`);
-    if (data.pull_request) throw new IntegrationError('not_found', `GitHub: ${repo.fullName}#${number} es un PR, no un issue`);
+    if (data.pull_request) throw new IntegrationError('not_found', `GitHub: ${repo.fullName}#${number} es un pull request, no un issue`);
 
     return data;
   }

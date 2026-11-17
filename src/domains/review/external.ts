@@ -47,7 +47,7 @@ async function resolvePreviousSha(prNumber: number, localSha: string | undefined
   if (await isCommitAvailable(sha)) return sha;
   await fetchCommit(sha);
   if (await isCommitAvailable(sha)) return sha;
-  log.info(`external-review PR #${prNumber}: el último SHA revisado (${sha.slice(0, 7)}) no está disponible, se revisa completo`);
+  log.info(`external-review pull request #${prNumber}: el último SHA revisado (${sha.slice(0, 7)}) no está disponible, se revisa completo`);
   return undefined;
 }
 
@@ -104,69 +104,70 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
   // handful of sequential `gh` calls, and one after another they were most of
   // an idle tick. Results are kept in the PRs' own order.
   const results: Array<{ review?: ReviewCandidate; fix?: TrustedFixCandidate; thread?: ThreadMentionCandidate }> = prs.map(() => ({}));
-  await runWithConcurrency(prs.map((pr, index) => ({ pr, index })), DISCOVERY_CONCURRENCY, async ({ pr, index }) => {
-    // Per-PR isolation: one flaky GraphQL/API call or malformed response must
-    // not throw out of the whole loop and zero out review for every other
-    // candidate this tick.
-    try {
-      // Listed once and used for both decisions below.
-      const [all, lastSha] = await Promise.all([findUnprocessedMentions(pr.number), getLastReviewedSha(pr.number)]);
-      // An adjustment asked from the tablero (#446) is a change ronin pushes:
-      // on a fork's branch it can't, and says so where it was asked.
-      const asked = all.filter(isTableroMention);
-      if (pr.isCrossRepository) for (const m of asked) await refuseTableroMention(m, 'Este PR viene de un fork: no puedo subir commits a su rama.');
-      const mentions = pr.isCrossRepository ? all.filter((m) => !isTableroMention(m)) : all;
-      // A fork's code stays untrusted no matter who comments — the trust
-      // check on the comment author never even runs for one, so a fork PR
-      // can only ever end up in reviewCandidates, never trustedFixCandidates.
-      if (!pr.isCrossRepository) {
-        const trigger = trustedFixCommands(mentions);
-        if (trigger.length > 0) {
-          // Every open thread, including ones ronin itself opened in an
-          // earlier automatic external-review pass — the trusted human
-          // triggering this command gets to decide the bot's own past
-          // findings are fair game too, unlike the internal fix-comments
-          // task (which only ever sees threads it didn't open itself).
-          const openThreads = await listAllOpenReviewThreads(pr.number);
-          results[index].fix = { prNumber: pr.number, headRefName: pr.headRefName, trigger, openThreads };
-          return;
+  await runWithConcurrency(
+    prs.map((pr, index) => ({ pr, index })),
+    DISCOVERY_CONCURRENCY,
+    async ({ pr, index }) => {
+      // Per-PR isolation: one flaky GraphQL/API call or malformed response must
+      // not throw out of the whole loop and zero out review for every other
+      // candidate this tick.
+      try {
+        // Listed once and used for both decisions below.
+        const [all, lastSha] = await Promise.all([findUnprocessedMentions(pr.number), getLastReviewedSha(pr.number)]);
+        // An adjustment asked from the tablero (#446) is a change ronin pushes:
+        // on a fork's branch it can't, and says so where it was asked.
+        const asked = all.filter(isTableroMention);
+        if (pr.isCrossRepository) for (const m of asked) await refuseTableroMention(m, 'Este pull request viene de un fork: no puedo subir commits a su rama.');
+        const mentions = pr.isCrossRepository ? all.filter((m) => !isTableroMention(m)) : all;
+        // A fork's code stays untrusted no matter who comments — the trust
+        // check on the comment author never even runs for one, so a fork PR
+        // can only ever end up in reviewCandidates, never trustedFixCandidates.
+        if (!pr.isCrossRepository) {
+          const trigger = trustedFixCommands(mentions);
+          if (trigger.length > 0) {
+            // Every open thread, including ones ronin itself opened in an
+            // earlier automatic external-review pass — the trusted human
+            // triggering this command gets to decide the bot's own past
+            // findings are fair game too, unlike the internal fix-comments
+            // task (which only ever sees threads it didn't open itself).
+            const openThreads = await listAllOpenReviewThreads(pr.number);
+            results[index].fix = { prNumber: pr.number, headRefName: pr.headRefName, trigger, openThreads };
+            return;
+          }
+          // One write flow per PR per tick, same as /fix-comments above: a
+          // review running alongside would read a head this run is about to
+          // amend. Any general mention waits for the next tick, still
+          // unprocessed (not marked done yet).
+          const threadMentions = trustedThreadMentions(mentions);
+          if (threadMentions.length > 0) {
+            results[index].thread = { prNumber: pr.number, headRefName: pr.headRefName, mentions: threadMentions };
+            return;
+          }
         }
-        // One write flow per PR per tick, same as /fix-comments above: a
-        // review running alongside would read a head this run is about to
-        // amend. Any general mention waits for the next tick, still
-        // unprocessed (not marked done yet).
-        const threadMentions = trustedThreadMentions(mentions);
-        if (threadMentions.length > 0) {
-          results[index].thread = { prNumber: pr.number, headRefName: pr.headRefName, mentions: threadMentions };
-          return;
-        }
+        // A comment mentioning the bot doesn't move headRefOid, so an unchanged
+        // SHA alone can't rule a PR out anymore — it also needs no pending
+        // @mention asking for a fresh look (see docs/superpowers/specs/2026-07-28-mention-review-design.md,
+        // whose in-repo counterpart this mirrors for PRs outside ronin's own
+        // stack).
+        if (lastSha === pr.headRefOid && mentions.length === 0) return;
+        const [threadHistory, previousSha] = await Promise.all([listBotReviewThreads(pr.number, config.githubLogin), resolvePreviousSha(pr.number, lastSha)]);
+        const openThreads = threadHistory.filter((t) => !t.isResolved).map((t) => ({ id: t.id, body: t.body, url: t.url }));
+        results[index].review = {
+          prNumber: pr.number,
+          headRefName: pr.headRefName,
+          headSha: pr.headRefOid,
+          baseRefName: pr.baseRefName,
+          ...(previousSha ? { previousSha } : {}),
+          threadHistory,
+          openThreads,
+          mentions,
+          canExecute: !pr.isCrossRepository,
+        };
+      } catch (error) {
+        log.error(`findPrsNeedingReview: pull request #${pr.number} falló al evaluar elegibilidad, se salta este tick`, error);
       }
-      // A comment mentioning the bot doesn't move headRefOid, so an unchanged
-      // SHA alone can't rule a PR out anymore — it also needs no pending
-      // @mention asking for a fresh look (see docs/superpowers/specs/2026-07-28-mention-review-design.md,
-      // whose in-repo counterpart this mirrors for PRs outside ronin's own
-      // stack).
-      if (lastSha === pr.headRefOid && mentions.length === 0) return;
-      const [threadHistory, previousSha] = await Promise.all([
-        listBotReviewThreads(pr.number, config.githubLogin),
-        resolvePreviousSha(pr.number, lastSha),
-      ]);
-      const openThreads = threadHistory.filter((t) => !t.isResolved).map((t) => ({ id: t.id, body: t.body, url: t.url }));
-      results[index].review = {
-        prNumber: pr.number,
-        headRefName: pr.headRefName,
-        headSha: pr.headRefOid,
-        baseRefName: pr.baseRefName,
-        ...(previousSha ? { previousSha } : {}),
-        threadHistory,
-        openThreads,
-        mentions,
-        canExecute: !pr.isCrossRepository,
-      };
-    } catch (error) {
-      log.error(`findPrsNeedingReview: PR #${pr.number} falló al evaluar elegibilidad, se salta este tick`, error);
-    }
-  });
+    },
+  );
   const reviewCandidates = results.flatMap((r) => (r.review ? [r.review] : []));
   const trustedFixCandidates = results.flatMap((r) => (r.fix ? [r.fix] : []));
   const threadMentionCandidates = results.flatMap((r) => (r.thread ? [r.thread] : []));

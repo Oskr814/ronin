@@ -52,8 +52,8 @@ describe('editRepo', () => {
     expect(sc).toMatchObject({ worktreeBaseRef: 'origin/develop', extra: 'se queda', claudeConfigDir: '/c', portal: { name: 'Northwind HN' } });
     expect(readdirSync(join(config.settings.dataDir, 'repos-json'))).toHaveLength(2);
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
-      `Repos · ${SC} · nombre en el portal: Northwind → Northwind HN`,
-      `Repos · ${SC} · rama base: la de .env (origin/main) → origin/develop`,
+      `Repositorios · ${SC} · nombre en el portal: Northwind → Northwind HN`,
+      `Repositorios · ${SC} · rama base: la de .env (origin/main) → origin/develop`,
     ]);
   });
 

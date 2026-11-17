@@ -23,15 +23,22 @@ import { followSoon } from './follow.js';
 
 const TAG_PROBLEM: Record<TagProblem, (pattern: string, last: string | null) => string> = {
   'pattern-invalid': (pattern) => `El patrón del tag (${pattern}) no sirve: revísalo en Ajustes → Repos.`,
-  'no-base': () => 'El repo no tiene un release anterior: el primero se publica a mano.',
-  'base-mismatch': (pattern, last) => `El último release (${last}) no encaja con el patrón del tag (${pattern}): publica uno a mano con ese formato o cambia el patrón.`,
+  'no-base': () => 'El repositorio no tiene un release anterior: el primero se publica a mano.',
+  'base-mismatch': (pattern, last) =>
+    `El último release (${last}) no encaja con el patrón del tag (${pattern}): publica uno a mano con ese formato o cambia el patrón.`,
 };
 
 // The requests whose merged PR may not be out yet: read before anything
 // that costs a fetch or GitHub, so a tick with nothing to deploy costs nothing.
 function waiting(requests: PortalRequest[], repo: string): PortalRequest[] {
-  return requests.filter((r) => r.repo === repo && r.status === 'done' && r.pr && !r.deployed
-    && !(r.events ?? []).some((e) => e.kind === 'deploy' && !e.prerelease && e.state !== 'failed'));
+  return requests.filter(
+    (r) =>
+      r.repo === repo &&
+      r.status === 'done' &&
+      r.pr &&
+      !r.deployed &&
+      !(r.events ?? []).some((e) => e.kind === 'deploy' && !e.prerelease && e.state !== 'failed'),
+  );
 }
 
 async function note(problem: string | null, tag?: string): Promise<void> {
@@ -51,12 +58,17 @@ async function leftOut(conflict: Extract<Problem, { kind: 'conflict' }>, base: s
   }
   const repo = activeRepo().productRepo;
   const text = [
-    `El despliegue automático de ${repo} dejó fuera el PR #${conflict.pr} (${fresh.map((r) => `pedido P-${r.number}`).join(', ')}): ${problemText(conflict)}`,
+    `El despliegue automático de ${repo} dejó fuera el pull request #${conflict.pr} (${fresh.map((r) => `pedido P-${r.number}`).join(', ')}): ${problemText(conflict)}`,
     'El resto de los pedidos sale igual. Este vuelve a intentarse en el próximo lote; si no se aplica solo, se despliega a mano desde Despliegues, con lo que le falta.',
     config.dashboard.url ? `${config.dashboard.url}/despliegues` : null,
-  ].filter(Boolean).join('\n\n');
-  await sendMail({ to: await recipientsFor(repo, activeRepo(), 'pedido-revisar'), subject: `[ronin] Despliegue automático: el PR #${conflict.pr} quedó fuera`, text })
-    .catch((error) => log.error(`deploy automático: no se pudo avisar que el PR #${conflict.pr} quedó fuera`, error));
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  await sendMail({
+    to: await recipientsFor(repo, activeRepo(), 'pedido-revisar'),
+    subject: `[ronin] Despliegue automático: el pull request #${conflict.pr} quedó fuera`,
+    text,
+  }).catch((error) => log.error(`deploy automático: no se pudo avisar que el pull request #${conflict.pr} quedó fuera`, error));
 }
 
 // Inside withActiveRepo. Never throws: what stood in the way is noted for
@@ -72,7 +84,7 @@ export async function autoDeploy(now = new Date()): Promise<void> {
       if ((await getAutoDeploy())?.problem) await note(null);
       return;
     }
-    if (!entry.deploy?.selective) return await note('El despliegue automático necesita «Solo los PRs que se elijan» (deploy.selective).');
+    if (!entry.deploy?.selective) return await note('El despliegue automático necesita «Solo lo que elijas» (deploy.selective).');
     const read = await readRepo();
     const pending = await pendingChanges({}, read);
     let prs = [...new Set(pending.changes.filter((c) => c.pr !== null && c.pedidos.length).map((c) => c.pr!))];
@@ -88,7 +100,7 @@ export async function autoDeploy(now = new Date()): Promise<void> {
       if (conflict?.pr && plan.base) {
         await leftOut(conflict, plan.base.tag, requests);
         prs = prs.filter((pr) => pr !== conflict.pr);
-        if (!prs.length) return await note(`Ningún PR de pedidos se aplica sobre ${plan.base.tag}: quedan para un despliegue a mano.`);
+        if (!prs.length) return await note(`Ningún pull request de pedidos se aplica sobre ${plan.base.tag}: quedan para un despliegue a mano.`);
         continue;
       }
       if (plan.problems.length) return await note(problemText(plan.problems[0]));

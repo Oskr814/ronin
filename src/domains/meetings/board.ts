@@ -20,7 +20,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 export async function parseUpload(body: Record<string, unknown>, entries: RepoEntry[], login: string): Promise<NewMeeting> {
   const repo = str(body.repo);
-  if (!entries.some((e) => e.productRepo === repo)) throw new MeetingUploadError('Elige un repo de los que ves.');
+  if (!entries.some((e) => e.productRepo === repo)) throw new MeetingUploadError('Elige un repositorio de los que ves.');
   const link = str(body.link);
   if (link && (link.length > LINK_MAX || !/^https?:\/\/\S+$/.test(link))) throw new MeetingUploadError('El link tiene que ser una dirección http o https.');
   const at = str(body.at);
@@ -28,7 +28,13 @@ export async function parseUpload(body: Record<string, unknown>, entries: RepoEn
   const text = typeof body.text === 'string' ? body.text : '';
   const file = body.file as { name?: unknown; data?: unknown } | undefined;
   if (Boolean(text.trim()) === Boolean(file)) throw new MeetingUploadError('Sube un archivo o pega el texto de las notas (uno de los dos).');
-  const base = { repo, by: login, ...(str(body.title) ? { title: str(body.title) } : {}), ...(at ? { at: new Date(at).toISOString() } : {}), ...(link ? { link } : {}) };
+  const base = {
+    repo,
+    by: login,
+    ...(str(body.title) ? { title: str(body.title) } : {}),
+    ...(at ? { at: new Date(at).toISOString() } : {}),
+    ...(link ? { link } : {}),
+  };
   try {
     if (!file) return { ...base, notes: extractPasted(text) };
     const match = typeof file.data === 'string' ? /^data:[\w.+/-]*;base64,([A-Za-z0-9+/=]+)$/.exec(file.data) : null;
@@ -67,7 +73,12 @@ export function meetingRow(m: Meeting): MeetingRow {
     source: { kind: m.source.kind, name: m.source.name ?? null, pages: m.source.pages ?? null },
     chars: m.chars,
     counts: m.proposals
-      ? { projects: m.proposals.projects.length, issues: m.proposals.issues.length + m.proposals.projects.reduce((sum, p) => sum + p.issues.length, 0), comments: m.proposals.comments.length, discarded: m.proposals.discarded.length }
+      ? {
+          projects: m.proposals.projects.length,
+          issues: m.proposals.issues.length + m.proposals.projects.reduce((sum, p) => sum + p.issues.length, 0),
+          comments: m.proposals.comments.length,
+          discarded: m.proposals.discarded.length,
+        }
       : null,
     createdAt: m.createdAt,
   };

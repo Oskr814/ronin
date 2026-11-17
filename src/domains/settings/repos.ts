@@ -43,7 +43,7 @@ async function linearProjects(entry: RepoEntry, now = Date.now()): Promise<strin
   const names = await teamPlanning(entry, key).then(
     (p) => (p?.projects ?? []).map((x) => x.name),
     (error) => {
-      log.error(`repos: no se pudieron leer los proyectos de Linear de ${entry.productRepo}`, error);
+      log.error(`repositorios: no se pudieron leer los proyectos de Linear de ${entry.productRepo}`, error);
       return cached?.names ?? [];
     },
   );
@@ -148,7 +148,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
 
   if (body.portalName !== undefined) {
     const name = str(body.portalName);
-    if (!portal) throw new SettingsError('Este repo no está en el portal: hace falta al menos una app en el portal.');
+    if (!portal) throw new SettingsError('Este repositorio no está en el portal: hace falta al menos una aplicación en el portal.');
     if (!name) throw new SettingsError('El nombre en el portal no puede quedar vacío.');
     if (portal.name !== name) changes.push({ what: 'nombre en el portal', from: portal.name, to: name });
     portal.name = name;
@@ -157,18 +157,19 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
   if (body.app !== undefined) {
     const app = (body.app ?? {}) as Record<string, unknown>;
     const id = str(app.id);
-    if (!id) throw new SettingsError('Falta la app.');
+    if (!id) throw new SettingsError('Falta la aplicación.');
     const known = manifest.includes(id) || Boolean(portal?.apps[id]) || ((raw.explore as string[] | undefined) ?? []).includes(id);
-    if (!known) throw new SettingsError(`${id} no está en el ronin.app.json del repo.`);
+    if (!known) throw new SettingsError(`${id} no está en el ronin.app.json del repositorio.`);
     if (app.portal !== undefined) {
       const on = app.portal === true;
       const was = Boolean(portal?.apps[id]);
       if (on && !was) {
-        if (!manifest.includes(id)) throw new SettingsError(`${id} ya no está en el ronin.app.json del repo: no se puede agregar al portal.`);
+        if (!manifest.includes(id)) throw new SettingsError(`${id} ya no está en el ronin.app.json del repositorio: no se puede agregar al portal.`);
         if (!portal) raw.portal = { name: raw.productRepo.split('/')[1], apps: { [id]: { name: id } } };
         else portal.apps[id] = { name: id };
       } else if (!on && was) {
-        if (Object.keys(portal!.apps).length === 1) throw new SettingsError('Es la única app del portal en este repo: el portal necesita al menos una.');
+        if (Object.keys(portal!.apps).length === 1)
+          throw new SettingsError('Es la única aplicación del portal en este repositorio: el portal necesita al menos una.');
         delete portal!.apps[id];
       }
       if (on !== was) changes.push({ what: `${id} · en el portal`, from: yesNo(was), to: yesNo(on) });
@@ -178,7 +179,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
       if (app[field] === undefined) continue;
       if (!portalApp) throw new SettingsError(`${id} no está en el portal.`);
       const value = str(app[field]) ?? '';
-      if (field === 'name' && !value) throw new SettingsError('El nombre de la app en el portal no puede quedar vacío.');
+      if (field === 'name' && !value) throw new SettingsError('El nombre de la aplicación en el portal no puede quedar vacío.');
       const before = portalApp[field] ?? '';
       if (value) portalApp[field] = value;
       else delete portalApp[field];
@@ -219,7 +220,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     }
     if (app.project !== undefined) {
       const linear = raw.linear as { apiKeyEnv: string; explorationProject?: Record<string, string> } | undefined;
-      if (!linear) throw new SettingsError('Este repo no tiene Linear.');
+      if (!linear) throw new SettingsError('Este repositorio no tiene Linear.');
       const project = app.project === null ? '' : (str(app.project) ?? '');
       const before = linear.explorationProject?.[id] ?? '';
       const map = { ...(linear.explorationProject ?? {}) };
@@ -258,7 +259,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     const before = raw.deploy as Deploy | undefined;
     if (d.on === false) delete raw.deploy;
     else {
-      if (d.on !== true && !before) throw new SettingsError('Este repo no se despliega desde ronin: primero hay que prenderlo.');
+      if (d.on !== true && !before) throw new SettingsError('Este repositorio no se despliega desde ronin: primero hay que prenderlo.');
       const next: Deploy = { ...(before ?? {}) };
       for (const k of ['prerelease', 'selective'] as const) {
         if (d[k] === true) next[k] = true;
@@ -267,12 +268,16 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
       if (auto) next.auto = { tag: auto };
       else if (auto !== undefined) delete next.auto;
       if (next.auto && !next.selective)
-        throw new SettingsError('El despliegue automático necesita «Solo lo que elijas»: el lote se arma con los PRs de los pedidos sobre el último release.');
+        throw new SettingsError(
+          'El despliegue automático necesita «Solo lo que elijas»: el lote se arma con los pull requests de los pedidos sobre el último release.',
+        );
       raw.deploy = next;
     }
     const label = (x: Deploy | undefined) =>
       x
-        ? ['sí', x.prerelease ? 'pre-release' : '', x.selective ? 'PRs elegidos' : '', x.auto ? `automático (${x.auto.tag})` : ''].filter(Boolean).join(', ')
+        ? ['sí', x.prerelease ? 'pre-release' : '', x.selective ? 'pull requests elegidos' : '', x.auto ? `automático (${x.auto.tag})` : '']
+            .filter(Boolean)
+            .join(', ')
         : 'no';
     if (label(before) !== label(raw.deploy as typeof before))
       changes.push({ what: 'despliegues', from: label(before), to: label(raw.deploy as typeof before) });
@@ -295,7 +300,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     // On is the default: only false is written.
     if (body.autoMerge) delete raw.autoMerge;
     else raw.autoMerge = false;
-    if (before !== body.autoMerge) changes.push({ what: 'auto-merge en los PRs de ronin', from: yesNo(before), to: yesNo(body.autoMerge) });
+    if (before !== body.autoMerge) changes.push({ what: 'auto-merge en los pull requests de ronin', from: yesNo(before), to: yesNo(body.autoMerge) });
   }
 
   // The bitácora in the runs that change code (#442): for the whole repo,
@@ -337,7 +342,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
   }
 
   if (body.notifyTo !== undefined) {
-    if (!portal) throw new SettingsError('Este repo no está en el portal.');
+    if (!portal) throw new SettingsError('Este repositorio no está en el portal.');
     if (!Array.isArray(body.notifyTo) || body.notifyTo.some((a) => typeof a !== 'string')) throw new SettingsError('notifyTo es una lista de correos.');
     const keep = (body.notifyTo as string[]).map((a) => a.trim()).filter(Boolean);
     // Only taking addresses off: who gets what is chosen in Notificaciones now.
@@ -353,7 +358,7 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
 
 export async function editRepo(admin: string, repo: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const entry = entries.find((e) => e.productRepo === repo);
-  if (!entry) throw new SettingsError('Ese repo no está en repos.json.', { status: 404 });
+  if (!entry) throw new SettingsError('Ese repositorio no está en repos.json.', { status: 404 });
   const manifest = await repoApps(entry);
   const changes = await withJson<Raw[], Array<{ what: string; from: string; to: string }>>(
     config.reposConfigPath,
@@ -362,7 +367,7 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
     },
     async (list) => {
       const raw = list.find((e) => e.productRepo === repo);
-      if (!raw) throw new SettingsError('Ese repo no está en repos.json.', { status: 404 });
+      if (!raw) throw new SettingsError('Ese repositorio no está en repos.json.', { status: 404 });
       const found = apply(raw, body, manifest);
       if (!found.length) return found;
       try {
@@ -374,7 +379,7 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
       return found;
     },
   );
-  for (const change of changes) await record({ login: admin, what: `Repos · ${repo} · ${change.what}`, from: change.from, to: change.to });
-  if (changes.length) log.info(`repos: ${admin} cambió ${repo} en repos.json: ${changes.map((c) => c.what).join(', ')}`);
+  for (const change of changes) await record({ login: admin, what: `Repositorios · ${repo} · ${change.what}`, from: change.from, to: change.to });
+  if (changes.length) log.info(`repositorios: ${admin} cambió ${repo} en repos.json: ${changes.map((c) => c.what).join(', ')}`);
   return { changed: changes.length };
 }

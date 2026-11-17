@@ -57,22 +57,41 @@ export async function answerQuestion(db: Db, req: AnswerRequest): Promise<void> 
     const transcriptPath = join(outDir, 'transcript.txt');
     if (transcript) await host().fs.writeFile(transcriptPath, transcript, { mode: 0o600 });
     const outputPath = join(outDir, 'answer.json');
-    await runAgentTask(answerTask({
-      type: 'present-answer', prNumber: q.pr, headSha: q.headSha, questionId: q.id, source: transcript ? 'run' : 'reading',
-      ...(req.issueNumber !== undefined ? { issueNumber: req.issueNumber } : {}),
-      path: q.path, part, question: q.question,
-      checkoutDir: join(activeRepo().worktreeBasePath, `present-answer-${q.id}`),
-      ...(file ? { diffPath } : {}), ...(transcript ? { transcriptPath } : {}), outputPath,
-      onRun: (runId) => noteQuestionRun(db, q.id, runId),
-    }));
-    const answer = parseAnswer(await host().fs.readFile(outputPath, 'utf8').catch(() => { throw new Error('el agente no dejó su respuesta'); }));
+    await runAgentTask(
+      answerTask({
+        type: 'present-answer',
+        prNumber: q.pr,
+        headSha: q.headSha,
+        questionId: q.id,
+        source: transcript ? 'run' : 'reading',
+        ...(req.issueNumber !== undefined ? { issueNumber: req.issueNumber } : {}),
+        path: q.path,
+        part,
+        question: q.question,
+        checkoutDir: join(activeRepo().worktreeBasePath, `present-answer-${q.id}`),
+        ...(file ? { diffPath } : {}),
+        ...(transcript ? { transcriptPath } : {}),
+        outputPath,
+        onRun: (runId) => noteQuestionRun(db, q.id, runId),
+      }),
+    );
+    const answer = parseAnswer(
+      await host()
+        .fs.readFile(outputPath, 'utf8')
+        .catch(() => {
+          throw new Error('el agente no dejó su respuesta');
+        }),
+    );
     await finishQuestion(db, q.id, { answer });
-    log.info(`presentación PR #${q.pr}: respondida la pregunta ${q.id}`);
+    log.info(`presentación pull request #${q.pr}: respondida la pregunta ${q.id}`);
   } catch (error) {
     log.error(`presentación: no se pudo responder la pregunta ${req.questionId}`, error);
-    await finishQuestion(db, req.questionId, { error: (error as Error).message.split('\n')[0].slice(0, 300) })
-      .catch((e) => log.error(`presentación: no se pudo guardar la falla de la pregunta ${req.questionId}`, e));
+    await finishQuestion(db, req.questionId, { error: (error as Error).message.split('\n')[0].slice(0, 300) }).catch((e) =>
+      log.error(`presentación: no se pudo guardar la falla de la pregunta ${req.questionId}`, e),
+    );
   } finally {
-    await host().fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(outDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }

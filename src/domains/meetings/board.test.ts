@@ -10,17 +10,38 @@ const dataUrl = (text: string, type = 'text/markdown') => `data:${type};base64,$
 
 describe('parseUpload', () => {
   it('takes a file, by what it is and not what the browser says', async () => {
-    const up = await parseUpload({ repo: SC, file: { name: '../../notas\u0000.md', data: dataUrl(`# Notas\n\n${NOTES}`, 'application/pdf') }, link: 'https://meet.google.com/abc', at: '2026-10-16T15:00:00-06:00' }, ENTRIES, 'Oskr814');
-    expect(up).toMatchObject({ repo: SC, by: 'Oskr814', link: 'https://meet.google.com/abc', at: '2026-10-16T21:00:00.000Z', notes: { kind: 'text', text: `# Notas\n\n${NOTES}` }, file: { name: '.._.._notas_.md' } });
+    const up = await parseUpload(
+      {
+        repo: SC,
+        file: { name: '../../notas\u0000.md', data: dataUrl(`# Notas\n\n${NOTES}`, 'application/pdf') },
+        link: 'https://meet.google.com/abc',
+        at: '2026-10-16T15:00:00-06:00',
+      },
+      ENTRIES,
+      'Oskr814',
+    );
+    expect(up).toMatchObject({
+      repo: SC,
+      by: 'Oskr814',
+      link: 'https://meet.google.com/abc',
+      at: '2026-10-16T21:00:00.000Z',
+      notes: { kind: 'text', text: `# Notas\n\n${NOTES}` },
+      file: { name: '.._.._notas_.md' },
+    });
   });
 
   it('takes pasted text', async () => {
-    expect(await parseUpload({ repo: SC, text: NOTES, title: ' Reunión ' }, ENTRIES, 'a')).toEqual({ repo: SC, by: 'a', title: 'Reunión', notes: { kind: 'text', text: NOTES } });
+    expect(await parseUpload({ repo: SC, text: NOTES, title: ' Reunión ' }, ENTRIES, 'a')).toEqual({
+      repo: SC,
+      by: 'a',
+      title: 'Reunión',
+      notes: { kind: 'text', text: NOTES },
+    });
   });
 
   it('says what is wrong', async () => {
     const bad = (body: Record<string, unknown>) => parseUpload(body, ENTRIES, 'a');
-    await expect(bad({ repo: 'otro/repo', text: NOTES })).rejects.toThrow('Elige un repo');
+    await expect(bad({ repo: 'otro/repo', text: NOTES })).rejects.toThrow('Elige un repositorio');
     await expect(bad({ repo: SC })).rejects.toThrow('uno de los dos');
     await expect(bad({ repo: SC, text: NOTES, file: { name: 'a', data: dataUrl(NOTES) } })).rejects.toThrow('uno de los dos');
     await expect(bad({ repo: SC, text: NOTES, link: 'javascript:alert(1)' })).rejects.toThrow('http o https');

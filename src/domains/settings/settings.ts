@@ -206,7 +206,7 @@ export async function saveProfile(
     if (body.linear !== undefined) {
       const { repo, id } = (body.linear ?? {}) as { repo?: unknown; id?: unknown };
       const team = teams.find((t) => t.repo === repo);
-      if (!team) throw new SettingsError('Ese repo no tiene Linear, o no lo ves.');
+      if (!team) throw new SettingsError('Ese repositorio no tiene Linear, o no lo ves.');
       const person = id === null || id === '' ? null : team.people.find((x) => x.id === id);
       if (person === undefined) throw new SettingsError('Esa persona no está en el equipo de Linear.');
       const linear = { ...(p.linear ?? {}) };
@@ -241,7 +241,7 @@ const EVENT_NAME: Record<string, string> = {
 // see. The first change in a repo saves their defaults with it.
 export async function saveNotifications(login: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const entry = entries.find((e) => e.productRepo === body.repo);
-  if (!entry) throw new SettingsError('Ese repo no está entre los que ves.');
+  if (!entry) throw new SettingsError('Ese repositorio no está entre los que ves.');
   if (!isEvent(body.event)) throw new SettingsError('Ese aviso no existe.');
   if (typeof body.on !== 'boolean') throw new SettingsError('Falta si lo quieres o no.');
   const event = body.event;

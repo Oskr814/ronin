@@ -384,7 +384,7 @@ export class GithubCode implements CodeIntegration {
       number,
     });
     const node = data?.repository?.pullRequest;
-    if (!node) throw new IntegrationError('not_found', `GitHub: no hay un PR ${repo.fullName}#${number}`);
+    if (!node) throw new IntegrationError('not_found', `GitHub: no hay un pull request ${repo.fullName}#${number}`);
 
     return node;
   }
@@ -437,7 +437,7 @@ export class GithubCode implements CodeIntegration {
 
   private parseRef(ref: ExternalRef): { repo: Repo; number: number } {
     const key = ref.connectionId === this.connectionId && ref.kind === 'change' ? parseKey(ref.id) : null;
-    if (!key) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un PR de la conexión ${this.connectionId}`);
+    if (!key) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un pull request de la conexión ${this.connectionId}`);
 
     return key;
   }

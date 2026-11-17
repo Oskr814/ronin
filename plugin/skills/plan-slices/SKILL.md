@@ -21,4 +21,4 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 5. **Reporta** con `result.report`: cuántas slices y una línea sobre el orden.
 
-Escribe en español lo que publicas. Nunca escribas «@» seguido de un nombre.
+Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.

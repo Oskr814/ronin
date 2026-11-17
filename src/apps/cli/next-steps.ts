@@ -16,7 +16,7 @@ export interface Situation {
 export function nextSteps({ workspace, missing, personal, slug }: Situation): string[] {
   if (!workspace)
     return [
-      'ronin está importando tus repos por primera vez: el workspace sale de ahí. Cuando termine, ' +
+      'ronin está importando tus repositorios por primera vez: el workspace sale de ahí. Cuando termine, ' +
         (personal ? '`scripts/local.sh connections` dice qué falta.' : '`node dist/apps/cli/connections.js` dice qué falta.'),
     ];
 
@@ -24,17 +24,17 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
   const flag = slug && slug !== 'default' ? ` --workspace ${slug}` : '';
   const step: Record<Missing, string> = {
     key:
-      'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, volvé a correrlo.' : ': la genera scripts/docker.sh init.'),
+      'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, vuelve a correrlo.' : ': la genera scripts/docker.sh init.'),
     code: personal
-      ? 'Tu token de gh no quedó en la conexión de código: mirá `scripts/local.sh logs`, y volvé a correr scripts/local.sh.'
-      : `Conectá GitHub: en el tablero, Ajustes → Workspaces → el workspace → GitHub, o \`… | ${cli} set-github-token\`.`,
-    issues: `Elegí la integración de issues: en el tablero, Ajustes → Workspaces → el workspace → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
+      ? 'Tu token de gh no quedó en la conexión de código: revisa `scripts/local.sh logs` y vuelve a correr scripts/local.sh.'
+      : `Conecta GitHub: en el tablero, Ajustes → Workspaces → el workspace → GitHub, o \`… | ${cli} set-github-token\`.`,
+    issues: `Elige la integración de issues: en el tablero, Ajustes → Workspaces → el workspace → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
     agent: personal
-      ? 'Conectá tu cuenta de Claude: corré `claude setup-token` y pegá el token en el tablero, en Ajustes → Workspaces → el workspace → Claude (la cuenta default).'
-      : 'Conectá un agente: el token de una cuenta de Claude en Ajustes → Workspaces → el workspace → Claude.',
+      ? 'Conecta tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en Ajustes → Workspaces → el workspace → Claude (la cuenta default).'
+      : 'Conecta un agente: el token de una cuenta de Claude en Ajustes → Workspaces → el workspace → Claude.',
   };
 
   if (!missing.length)
-    return [personal ? 'Listo: ronin toma trabajo. Para trabajar, abrí un issue en el tablero y elegí Delegar a ronin.' : 'Listo: ronin toma trabajo.'];
+    return [personal ? 'Listo: ronin toma trabajo. Para trabajar, abre un issue en el tablero y elige Delegar a ronin.' : 'Listo: ronin toma trabajo.'];
   return missing.map((m) => step[m]);
 }

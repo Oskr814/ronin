@@ -21,43 +21,49 @@ import { answerer } from '@platform/commands/answer.js';
 
 const request = workerRequest<ConflictsWorkerRequest>();
 
-const answer = answerer(request.command, (body) => (request.comment ? replyToComment(request.prNumber, request.comment, body) : Promise.resolve()), `conflictos PR #${request.prNumber}`);
+const answer = answerer(
+  request.command,
+  (body) => (request.comment ? replyToComment(request.prNumber, request.comment, body) : Promise.resolve()),
+  `conflictos pull request #${request.prNumber}`,
+);
 const reply = (body: string, failed = false) => answer.say(body, failed);
 
 async function run(): Promise<void> {
   const pr = await getPrHead(request.prNumber);
   if (pr.state !== 'OPEN') {
-    await reply('Este PR ya no está abierto, no resuelvo sus conflictos.', true);
+    await reply('Este pull request ya no está abierto, no resuelvo sus conflictos.', true);
     return;
   }
   // A fork's branch isn't ronin's to push to, and its code never runs here.
   if (pr.isCrossRepository) {
-    await reply('No resuelvo conflictos de PRs que vienen de un fork: no puedo subir a su rama.', true);
+    await reply('No resuelvo conflictos de pull requests que vienen de un fork: no puedo subir a su rama.', true);
     return;
   }
   await reply(renderConflictsStarting(pr.baseRefName));
   const outcome = await resolveConflicts(request.prNumber, pr);
-  log.info(`conflictos PR #${request.prNumber}: ${outcome.kind}`);
+  log.info(`conflictos pull request #${request.prNumber}: ${outcome.kind}`);
   await reply(renderConflictsOutcome(outcome, config.githubLogin), outcome.kind === 'branch-moved' || outcome.kind === 'unresolved');
 }
 
 async function main(): Promise<void> {
   await answer.start();
   try {
-    await withCommands(request.command ? [request.command] : [], () => withProductRepo(request.repo, async () => {
-      if (!(await acquireConflictsLock(request.prNumber))) {
-        await reply('Ya estoy resolviendo los conflictos de este PR. Esperá a que termine.', true);
-        return;
-      }
-      try {
-        await run();
-      } catch (error) {
-        log.error(`conflictos PR #${request.prNumber} falló`, error);
-        await reply(renderConflictsFailed(error as Error), true);
-      } finally {
-        await releaseConflictsLock(request.prNumber);
-      }
-    }));
+    await withCommands(request.command ? [request.command] : [], () =>
+      withProductRepo(request.repo, async () => {
+        if (!(await acquireConflictsLock(request.prNumber))) {
+          await reply('Ya estoy resolviendo los conflictos de este pull request. Espera a que termine.', true);
+          return;
+        }
+        try {
+          await run();
+        } catch (error) {
+          log.error(`conflictos pull request #${request.prNumber} falló`, error);
+          await reply(renderConflictsFailed(error as Error), true);
+        } finally {
+          await releaseConflictsLock(request.prNumber);
+        }
+      }),
+    );
   } finally {
     await answer.done();
   }

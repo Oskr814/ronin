@@ -48,7 +48,7 @@ export async function findSpecRevisionCandidates(prs: PullRequestStatus[], only?
       const mentions = (await findUnprocessedMentions(spec.prNumber)).filter((m) => m.authorLogin !== '');
       if (mentions.length) candidates.push({ ...spec, mentions });
     } catch (error) {
-      log.error(`spec PR #${spec.prNumber}: no se pudieron leer las menciones`, error);
+      log.error(`pull request de spec #${spec.prNumber}: no se pudieron leer las menciones`, error);
     }
   }
   return candidates;
@@ -63,7 +63,7 @@ export async function processSpecRevision(candidate: SpecRevisionCandidate): Pro
   const waiting = await quotaWait();
   if (waiting) {
     await postQuotaWait(prNumber, waiting, { context: SPEC_STATUS_CONTEXT }).catch((e) =>
-      log.error(`spec PR #${prNumber}: no se pudo poner el estado de la cuota`, e),
+      log.error(`pull request de spec #${prNumber}: no se pudo poner el estado de la cuota`, e),
     );
     return;
   }
@@ -76,7 +76,7 @@ export async function processSpecRevision(candidate: SpecRevisionCandidate): Pro
     const mockup = join(outDir, 'mockup.html');
     if (await host().fs.exists(mockup)) {
       const url = await publishMockup(issueNumber, mockup, outDir).catch((error: unknown) => {
-        log.error(`spec PR #${prNumber}: no se pudo publicar el mockup`, error);
+        log.error(`pull request de spec #${prNumber}: no se pudo publicar el mockup`, error);
         return undefined;
       });
       if (url) await commentOnIssue(prNumber, `Mockup actualizado:\n\n<img src="${url}" alt="Mockup del spec" width="720">`);
@@ -86,12 +86,12 @@ export async function processSpecRevision(candidate: SpecRevisionCandidate): Pro
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(prNumber, error, { context: SPEC_STATUS_CONTEXT }).catch((e) =>
-        log.error(`spec PR #${prNumber}: no se pudo poner el estado de la cuota`, e),
+        log.error(`pull request de spec #${prNumber}: no se pudo poner el estado de la cuota`, e),
       );
-      logQuotaWait(`revise-spec PR #${prNumber}`, error);
+      logQuotaWait(`revise-spec pull request #${prNumber}`, error);
       return;
     }
     await setReviewStatus(prNumber, 'error', 'No se pudo atender el comentario: ver el log', { context: SPEC_STATUS_CONTEXT });
-    log.error(`revise-spec falló para el PR #${prNumber}`, error);
+    log.error(`revise-spec falló para el pull request #${prNumber}`, error);
   }
 }

@@ -85,7 +85,7 @@ export async function removeWorkspace(login: string, slug: string): Promise<unkn
 export async function moveRepoTo(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
   const repo = typeof body.repo === 'string' ? body.repo.trim() : '';
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new SettingsError('el repo va como owner/nombre');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new SettingsError('el repositorio va como owner/nombre');
   const from = (await listWorkspaces(db)).find((w) => w.repos.includes(repo));
   const { moved, active } = await run(() => moveRepo(db, repo, slug, login));
   if (moved) {

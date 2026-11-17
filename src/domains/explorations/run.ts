@@ -517,7 +517,7 @@ async function planFocus(opts: {
   }
   const parsed = parseFocusPlan(raw, { inventory: opts.inventory, pool: picked.map((f) => f.id), allowNew, roles: opts.roles, max, seed: opts.seed });
   for (const d of parsed.dropped) log.info(`exploración ${opts.appName}: el foco nombró algo que no se explora (${d})`);
-  return { ...parsed, motivo: parsed.plan.functions.length === 0 ? (parsed.motivo ?? 'ninguna función de la app encaja con el pedido') : undefined };
+  return { ...parsed, motivo: parsed.plan.functions.length === 0 ? (parsed.motivo ?? 'ninguna función de la aplicación encaja con el pedido') : undefined };
 }
 
 // At most this many "before" screenshots per finding reach the team.

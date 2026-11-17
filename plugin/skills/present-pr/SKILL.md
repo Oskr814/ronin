@@ -49,7 +49,7 @@ En las partes importantes, hasta tres preguntas que alguien que revisa podría h
 
 ## Cómo escribes
 
-En español, simple y directo, como le hablarías a un compañero que va a revisar. Markdown en línea: `código`, **negrita**. Sin títulos ni listas largas dentro de una parte. Nunca escribas «@» seguido de un nombre. Las partes comunes en una oración; las importantes, en dos a cinco.
+En español, simple y directo, como le hablarías a un compañero que va a revisar: de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Markdown en línea: `código`, **negrita**. Sin títulos ni listas largas dentro de una parte. Nunca escribas «@» seguido de un nombre. Las partes comunes en una oración; las importantes, en dos a cinco.
 
 ## La salida
 

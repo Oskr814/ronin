@@ -70,7 +70,7 @@ export type PreviewWorkerRequest =
 
 export function launchPreviewWorker(request: PreviewWorkerRequest): void {
   const pid = launchWorker('domains/previews/worker', request);
-  log.info(`preview: worker lanzado para el PR #${request.prNumber} (${request.action}, ${pid ? `pid ${pid}` : 'en la cola del runner'})`);
+  log.info(`preview: worker lanzado para el pull request #${request.prNumber} (${request.action}, ${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 }
 
 // Its own directory name, so neither sweepOrphanedWorktrees (ronin-<n>-…)
@@ -301,7 +301,7 @@ function stepTemplates(step: AppStep): string[] {
 // calls), or anything the manifest marks `{{public.…}}` explicitly.
 export function previewPorts(session: Pick<AppSession, 'app' | 'ctx' | 'baseUrl'>): number[] {
   const basePort = Number(new URL(session.baseUrl).port);
-  if (!basePort) throw new Error(`el baseUrl de la app (${session.baseUrl}) no tiene un puerto explícito`);
+  if (!basePort) throw new Error(`el baseUrl de la aplicación (${session.baseUrl}) no tiene un puerto explícito`);
   const declared = session.app.steps.flatMap(stepTemplates).flatMap((t) => publicPortsIn(t, session.ctx));
   return [...new Set([basePort, ...declared])];
 }
@@ -341,8 +341,8 @@ async function previewManifest(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): 
   const base = await show(baseRef);
   const head = await show(pr.headRefOid);
   const chosen = chooseManifest(changedByPr, base, head);
-  if (!chosen) throw new Error(`ni este PR ni \`${pr.baseRefName}\` tienen un ${APP_MANIFEST_FILE}: no sé cómo levantar la app`);
-  log.info(`preview: ${APP_MANIFEST_FILE} ${chosen.from === 'pr' ? 'del PR' : `de ${pr.baseRefName}`}`);
+  if (!chosen) throw new Error(`ni este pull request ni \`${pr.baseRefName}\` tienen un ${APP_MANIFEST_FILE}: no sé cómo levantar la aplicación`);
+  log.info(`preview: ${APP_MANIFEST_FILE} ${chosen.from === 'pr' ? 'del pull request' : `de ${pr.baseRefName}`}`);
   return chosen.raw;
 }
 
@@ -375,8 +375,8 @@ export function resolvePreviewArgs(args: string | undefined, appNames: string[],
   }
   const only = appNames.length === 1 ? appNames[0] : touched.length === 1 ? touched[0] : null;
   if (!only) {
-    const which = touched.length > 1 ? `y este PR toca ${touched.join(' y ')}` : 'y este PR no toca la carpeta de ninguna';
-    throw new Error(`hay varias apps en ${APP_MANIFEST_FILE} (${appNames.join(', ')}) ${which}: pedí \`/preview <app>\``);
+    const which = touched.length > 1 ? `y este pull request toca ${touched.join(' y ')}` : 'y este pull request no toca la carpeta de ninguna';
+    throw new Error(`hay varias aplicaciones en ${APP_MANIFEST_FILE} (${appNames.join(', ')}) ${which}: pide \`/preview <app>\``);
   }
   return text ? { appName: only, instruction: text } : { appName: only };
 }
@@ -426,7 +426,7 @@ async function ensurePreviewWorktree(prNumber: number, sha: string): Promise<str
   if (await host().fs.exists(dir)) await removeAppCheckout(dir, 'ensurePreviewWorktree');
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
   if (agents) {
-    await leasedCloneAt(dir, sha, `preview PR #${prNumber}`);
+    await leasedCloneAt(dir, sha, `preview pull request #${prNumber}`);
     return dir;
   }
   await host().exec('git', ['worktree', 'add', '--detach', dir, sha], { cwd: repo });
@@ -536,7 +536,7 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
     const path = await seedCatalogPath(sha, session.appName, session.app);
     const existing = await readSeedCatalog(path);
     if (existing) {
-      log.info(`preview PR #${prNumber}: catálogo de seeds ${path}`);
+      log.info(`preview pull request #${prNumber}: catálogo de seeds ${path}`);
       return existing;
     }
     const app = await previewStack(session.dir);
@@ -561,12 +561,12 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
     await saveSeedCatalog(
       path,
       catalog,
-      `${activeRepo().productRepo} · ${session.appName}: lo que traen los seeds base.\nLo escribió ronin en la preview del PR #${prNumber} (${sha.slice(0, 7)}), ${new Date().toISOString()}.`,
+      `${activeRepo().productRepo} · ${session.appName}: lo que traen los seeds base.\nLo escribió ronin en la preview del pull request #${prNumber} (${sha.slice(0, 7)}), ${new Date().toISOString()}.`,
     );
-    log.info(`preview PR #${prNumber}: catálogo de seeds nuevo en ${path}`);
+    log.info(`preview pull request #${prNumber}: catálogo de seeds nuevo en ${path}`);
     return catalog;
   } catch (error) {
-    log.error(`preview PR #${prNumber}: no se pudo leer ni escribir el catálogo de seeds`, error);
+    log.error(`preview pull request #${prNumber}: no se pudo leer ni escribir el catálogo de seeds`, error);
     return null;
   }
 }
@@ -646,14 +646,14 @@ async function prepareData(opts: {
     if (!since) await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
     return data;
   } catch (error) {
-    log.error(`preview PR #${prNumber}: no se pudieron preparar los datos`, error);
+    log.error(`preview pull request #${prNumber}: no se pudieron preparar los datos`, error);
     return { error: (error as Error).message.split('\n')[0].slice(0, 300) };
   } finally {
     // The agent is told never to touch the code, and the dev server is
     // serving it: make sure of it. Ignored files (node_modules, .ronin-app)
     // stay.
     await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir), true).catch((error) =>
-      log.error(`preview PR #${prNumber}: no se pudo limpiar el checkout`, error),
+      log.error(`preview pull request #${prNumber}: no se pudo limpiar el checkout`, error),
     );
   }
 }
@@ -668,10 +668,10 @@ async function triageData(
       await runAgentTask(previewTask({ type: 'preview-data-triage', ...task, outputPath }));
       return parsePreviewTriage(await host().fs.readFile(outputPath, 'utf8'));
     });
-    log.info(`preview PR #${task.prNumber}: ${triage.alcanzan ? 'los seeds base alcanzan' : 'hay que preparar datos'}`);
+    log.info(`preview pull request #${task.prNumber}: ${triage.alcanzan ? 'los seeds base alcanzan' : 'hay que preparar datos'}`);
     return triage;
   } catch (error) {
-    log.error(`preview PR #${task.prNumber}: no se pudo decidir si alcanzan los seeds base`, error);
+    log.error(`preview pull request #${task.prNumber}: no se pudo decidir si alcanzan los seeds base`, error);
     return null;
   }
 }
@@ -700,7 +700,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
     const holders = slot.holders.map((n) => `#${n}`).join(', ');
     const max = config.previewMaxPerRepo;
     throw new Error(
-      `ya hay ${max} ${max === 1 ? 'preview activa' : 'previews activas'} en este repo (${holders}). Bajá una con \`/preview stop\` en su PR, o esperá a que se mergee o se cierre`,
+      `ya hay ${max} ${max === 1 ? 'preview activa' : 'previews activas'} en este repositorio (${holders}). Se puede bajar una con \`/preview stop\` en su pull request, o esperar a que se mergee o se cierre`,
     );
   }
   const range = parsePortRange(config.previewPortRange);
@@ -740,7 +740,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
     await writePreviewState(dir, state);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
     for (const p of published) await servePort(p.public, p.local);
-    log.info(`preview PR #${prNumber}: ${appName} arriba en ${url}`);
+    log.info(`preview pull request #${prNumber}: ${appName} arriba en ${url}`);
     result = { appName, sha, url, users: session.app.users };
   } catch (error) {
     await takeDownPreviewApp(dir);
@@ -796,10 +796,10 @@ async function completeData(opts: {
       ),
     );
   } catch (error) {
-    log.error(`preview PR #${prNumber}: no se pudo decidir si los commits nuevos necesitan más datos, quedan los que había`, error);
+    log.error(`preview pull request #${prNumber}: no se pudo decidir si los commits nuevos necesitan más datos, quedan los que había`, error);
     return null;
   }
-  log.info(`preview PR #${prNumber}: ${decision.completar ? 'completando los datos' : 'los datos siguen sirviendo'} (${decision.motivo})`);
+  log.info(`preview pull request #${prNumber}: ${decision.completar ? 'completando los datos' : 'los datos siguen sirviendo'} (${decision.motivo})`);
   if (!decision.completar) return { kept: decision.motivo };
   const state = await readPreviewState(session.dir);
   if (state) await writePreviewState(session.dir, { ...state, preparing: true });
@@ -810,7 +810,7 @@ async function completeData(opts: {
   if (merged) {
     await host()
       .fs.writeFile(dataPath, JSON.stringify(merged, null, 2))
-      .catch((error) => log.error(`preview PR #${prNumber}: no se pudieron guardar los datos completados`, error));
+      .catch((error) => log.error(`preview pull request #${prNumber}: no se pudieron guardar los datos completados`, error));
   }
   // The tab shows all of what's ready; a failed completion keeps the earlier.
   await markPrepared(session.dir, merged ?? undefined);
@@ -877,8 +877,8 @@ export async function planInPlaceUpdate(
   if (used === null) return { reason: `no sé con qué ${APP_MANIFEST_FILE} se levantó` };
   if (manifest !== used) return { reason: `cambió el ${APP_MANIFEST_FILE}` };
   const app = parseAppManifest(manifest).apps[state.appName];
-  if (!app) return { reason: `el ${APP_MANIFEST_FILE} ya no define la app "${state.appName}"` };
-  if (app.compose?.files.some((file) => changed.includes(normalize(file)))) return { reason: 'cambió el compose de la app' };
+  if (!app) return { reason: `el ${APP_MANIFEST_FILE} ya no define la aplicación "${state.appName}"` };
+  if (app.compose?.files.some((file) => changed.includes(normalize(file)))) return { reason: 'cambió el compose de la aplicación' };
   const steps = stepsToRerun(app, changed);
   if (!steps) return { reason: `ningún paso del ${APP_MANIFEST_FILE} dice cuándo volver a correr (\`rerunOn\`)` };
   return { app, steps };
@@ -897,7 +897,7 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   if (from === pr.headRefOid) return { kind: 'current' };
   await writePreviewState(dir, { ...state, updating: true });
   const rebuild = async (reason: string): Promise<PreviewUpdate> => {
-    log.info(`preview PR #${prNumber}: reconstruyéndola de cero en ${pr.headRefOid.slice(0, 7)} (${reason})`);
+    log.info(`preview pull request #${prNumber}: reconstruyéndola de cero en ${pr.headRefOid.slice(0, 7)} (${reason})`);
     const result = await startPreview(prNumber, pr, state.args, {
       ...(state.startedAt ? { startedAt: state.startedAt } : {}),
       ...(state.origin ? { origin: state.origin } : {}),
@@ -915,12 +915,12 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   try {
     session = await appRerun(dir, plan.app, plan.steps);
   } catch (error) {
-    log.error(`preview PR #${prNumber}: la actualización en el lugar falló`, error);
+    log.error(`preview pull request #${prNumber}: la actualización en el lugar falló`, error);
     return rebuild((error as Error).message.split('\n')[0].slice(0, 200));
   }
   const { updating: _, ...rest } = (await readPreviewState(dir)) ?? state;
   await writePreviewState(dir, { ...rest, sha: pr.headRefOid, updatedAt: new Date().toISOString() });
-  log.info(`preview PR #${prNumber}: actualizada en el lugar a ${pr.headRefOid.slice(0, 7)}`);
+  log.info(`preview pull request #${prNumber}: actualizada en el lugar a ${pr.headRefOid.slice(0, 7)}`);
   const update: PreviewUpdate = { kind: 'in-place', from, sha: pr.headRefOid, url: state.url, rerun: plan.steps.map(stepLabel) };
   if (!config.previewPrepareData) return update;
   const completed = await withRunGroup(previewRunGroup(prNumber), () =>
@@ -937,7 +937,7 @@ export async function stopPreview(prNumber: number): Promise<boolean> {
   await takeDownPreviewApp(dir);
   await reservations().releaseSlots(dir);
   await removeAppCheckout(dir, 'stopPreview');
-  log.info(`preview PR #${prNumber}: bajada y worktree borrado`);
+  log.info(`preview pull request #${prNumber}: bajada y worktree borrado`);
   return true;
 }
 
@@ -1002,7 +1002,7 @@ export async function publishedPreviewPorts(): Promise<PreviewPublication[]> {
 export async function stopLeftoverPreviews(): Promise<void> {
   for (const pr of await previewDirs()) {
     if (!(await readPreviewState(previewDirFor(pr)))) continue;
-    log.info(`preview PR #${pr}: su app no sigue arriba tras reiniciar ronin, bajándola`);
+    log.info(`preview pull request #${pr}: su aplicación no sigue arriba tras reiniciar ronin, bajándola`);
     await stopPreview(pr);
   }
 }
@@ -1035,12 +1035,12 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
     if (await previewWorkerBusy(pr)) continue;
     const head = heads.get(pr);
     if (head === undefined) {
-      log.info(`preview PR #${pr}: el PR ya no está abierto, bajando su preview`);
+      log.info(`preview pull request #${pr}: el pull request ya no está abierto, bajando su preview`);
       await stopPreview(pr);
     } else if (!(await expireIfDue(pr, now))) {
       const state = await readPreviewState(previewDirFor(pr));
       if (state && state.sha !== head) {
-        log.info(`preview PR #${pr}: quedó atrás de ${head.slice(0, 7)}, actualizándola`);
+        log.info(`preview pull request #${pr}: quedó atrás de ${head.slice(0, 7)}, actualizándola`);
         launchUpdate(pr);
       }
     }
@@ -1060,13 +1060,13 @@ async function expireIfDue(prNumber: number, now: Date): Promise<boolean> {
     return false;
   }
   if (now.getTime() - startedAt < ttlMinutes * 60_000) return false;
-  log.info(`preview PR #${prNumber}: pasaron ${ttlMinutes} min desde que se levantó, bajándola`);
+  log.info(`preview pull request #${prNumber}: pasaron ${ttlMinutes} min desde que se levantó, bajándola`);
   await stopPreview(prNumber);
   // In personal mode (#596) the PR is the dev's, and so is the account: the
   // preview's tab in the dashboard is where they see it went.
   if (personal()) return true;
   await commentOnSpecPr(prNumber, renderPreviewExpired(ttlMinutes, config.githubLogin)).catch((error) =>
-    log.error(`preview PR #${prNumber}: no se pudo avisar que venció`, error),
+    log.error(`preview pull request #${prNumber}: no se pudo avisar que venció`, error),
   );
   return true;
 }
@@ -1075,7 +1075,7 @@ function launchUpdate(prNumber: number): void {
   try {
     launchPreviewWorker({ repo: activeRepo().productRepo, prNumber, action: 'update' });
   } catch (error) {
-    log.error(`preview PR #${prNumber}: no se pudo lanzar la actualización`, error);
+    log.error(`preview pull request #${prNumber}: no se pudo lanzar la actualización`, error);
   }
 }
 
@@ -1088,7 +1088,7 @@ function launchUpdate(prNumber: number): void {
 export async function launchPreviewUpdates(prs: number[]): Promise<void> {
   for (const pr of prs) {
     if (!(await readPreviewState(previewDirFor(pr))) || (await previewWorkerBusy(pr))) continue;
-    log.info(`preview PR #${pr}: commit nuevo, actualizándola`);
+    log.info(`preview pull request #${pr}: commit nuevo, actualizándola`);
     launchUpdate(pr);
   }
 }
@@ -1101,30 +1101,32 @@ export function describeTtl(minutes: number): string {
 }
 
 export function renderPreviewExpired(ttlMinutes: number, login: string): string {
-  return `⌛ Bajé la preview de este PR: llevaba ${describeTtl(ttlMinutes)} arriba. Pedí \`@${login} /preview\` para levantarla de nuevo.`;
+  return `⌛ Bajé la preview de este pull request: llevaba ${describeTtl(ttlMinutes)} arriba. Pide \`@${login} /preview\` para levantarla de nuevo.`;
 }
 
 export function renderPreviewStarting(sha: string, withData: boolean): string {
-  const data = withData ? ', y después preparo los datos para probar este PR' : '';
-  return `⏳ Levantando la app con el código de \`${sha.slice(0, 7)}\` (dependencias, base y seeds${data}). Te aviso acá cuando esté.`;
+  const data = withData ? ', y después preparo los datos para probar este pull request' : '';
+  return `⏳ Levantando la aplicación con el código de \`${sha.slice(0, 7)}\` (dependencias, base y seeds${data}). Te aviso aquí cuando esté.`;
 }
 
 function renderData(data: PreviewData | undefined): string[] {
   if (!data) return [];
-  if ('error' in data) return [`⚠️ No pude preparar los datos para probar el PR (${data.error}): la app tiene solo los seeds base.`, ''];
+  if ('error' in data) return [`⚠️ No pude preparar los datos para probar el pull request (${data.error}): la aplicación tiene solo los seeds base.`, ''];
   if (data.preparado.length === 0 && data.noPreparado.length === 0) {
     const base = data.base ?? [];
-    return ['No hizo falta preparar datos: el PR se prueba con los seeds base.', ...(base.length > 0 ? ['', ...base.map((l) => `- ${l}`)] : []), ''];
+    return ['No hizo falta preparar datos: el pull request se prueba con los seeds base.', ...(base.length > 0 ? ['', ...base.map((l) => `- ${l}`)] : []), ''];
   }
   return [
-    ...(data.preparado.length > 0 ? ['**Datos listos para probar el PR**', ...data.preparado.map((l) => `- ${l}`), ''] : []),
+    ...(data.preparado.length > 0 ? ['**Datos listos para probar el pull request**', ...data.preparado.map((l) => `- ${l}`), ''] : []),
     ...(data.noPreparado.length > 0 ? ['**Lo que no pude preparar**', ...data.noPreparado.map((l) => `- ${l}`), ''] : []),
   ];
 }
 
 export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
   const lifetime =
-    ttlMinutes > 0 ? `Se baja sola en ${describeTtl(ttlMinutes)}, o antes si el PR se mergea o se cierra.` : 'Se baja sola cuando el PR se mergea o se cierra.';
+    ttlMinutes > 0
+      ? `Se baja sola en ${describeTtl(ttlMinutes)}, o antes si el pull request se mergea o se cierra.`
+      : 'Se baja sola cuando el pull request se mergea o se cierra.';
   const users = result.users.map((u) => `| ${u.role} | \`${u.username}\` | \`${u.password}\` |`);
   return [
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}**`,
@@ -1138,7 +1140,7 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
     '',
     personal()
       ? `${lifetime} Para bajarla antes, o levantarla de cero, usa sus acciones en el tablero. Con cada commit nuevo del pull request se actualiza sola.`
-      : `${lifetime} Para bajarla antes: \`@${login} /preview stop\`. Con cada commit nuevo del PR se actualiza sola; \`/preview\` otra vez la levanta de cero. Lo que escribas después del comando (\`/preview <qué preparar>\`) se suma a lo que piden los pasos de prueba.`,
+      : `${lifetime} Para bajarla antes: \`@${login} /preview stop\`. Con cada commit nuevo del pull request se actualiza sola; \`/preview\` otra vez la levanta de cero. Lo que escribas después del comando (\`/preview <qué preparar>\`) se suma a lo que piden los pasos de prueba.`,
   ].join('\n');
 }
 
@@ -1146,7 +1148,7 @@ export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'cur
   const commits = `\`${update.from.slice(0, 7)}\` → \`${(update.kind === 'in-place' ? update.sha : update.result.sha).slice(0, 7)}\``;
   if (update.kind === 'rebuilt') {
     return [
-      `🔄 Actualicé la preview de este PR (${commits}) levantándola de cero, porque ${update.reason}: **${update.result.url}**`,
+      `🔄 Actualicé la preview de este pull request (${commits}) levantándola de cero, porque ${update.reason}: **${update.result.url}**`,
       '',
       ...renderData(update.result.data),
     ]
@@ -1158,7 +1160,7 @@ export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'cur
       ? `Volví a correr: ${update.rerun.map((s) => `*${s}*`).join(', ')}.`
       : 'No hizo falta volver a correr ningún paso: los dev servers tomaron el cambio solos.';
   return [
-    `🔄 Actualicé la preview de este PR (${commits}), en la misma URL y con los mismos datos. ${rerun}`,
+    `🔄 Actualicé la preview de este pull request (${commits}), en la misma URL y con los mismos datos. ${rerun}`,
     ...(update.dataKept ? ['', `Los datos que ya había siguen sirviendo: ${update.dataKept}`] : []),
     ...(update.data ? ['', ...renderData(update.data)] : []),
   ]
@@ -1167,14 +1169,14 @@ export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'cur
 }
 
 export function renderPreviewUpdateFailed(error: Error): string {
-  return renderPreviewFailed(error).replace('❌ No pude levantar la app:', '❌ No pude actualizar la preview con el commit nuevo, y quedó abajo:');
+  return renderPreviewFailed(error).replace('❌ No pude levantar la aplicación:', '❌ No pude actualizar la preview con el commit nuevo, y quedó abajo:');
 }
 
 export function renderPreviewFailed(error: Error): string {
   const [first, ...rest] = error.message.split('\n');
   const detail = rest.join('\n').trim();
   return [
-    `❌ No pude levantar la app: ${first.slice(0, 300)}`,
+    `❌ No pude levantar la aplicación: ${first.slice(0, 300)}`,
     ...(detail ? ['', '<details><summary>Últimas líneas del log</summary>', '', '```', detail.slice(-3000), '```', '</details>'] : []),
   ].join('\n');
 }

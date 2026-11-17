@@ -17,10 +17,13 @@ export interface Posted {
 // GitHub turned down the person's token: it was revoked, by them, by
 // ronin, or by GitHub past ten tokens (apps/api/http/tokens.ts). Their
 // dashboard session itself may still be valid.
-export const SESSION_REVOKED = 'GitHub ya no acepta tu sesión: se revocó su token. Volvé a entrar.';
+export const SESSION_REVOKED = 'GitHub ya no acepta tu sesión: se revocó su token. Vuelve a entrar.';
 
 export class GithubUserError extends DomainError {
-  constructor(message: string, readonly relogin = false) {
+  constructor(
+    message: string,
+    readonly relogin = false,
+  ) {
     super(message, { status: relogin ? 401 : 502 });
   }
 }
@@ -29,11 +32,20 @@ async function call<T>(token: string, method: string, path: string, body?: unkno
   const response = await githubFetch(path, { token, method, body });
   if (response.ok) return (await response.json()) as T;
   // A 422 says what was wrong in `errors` (a line outside the diff), not in `message`.
-  const said = await response.json().then((b: { message?: string; errors?: Array<string | { message?: string }> }) => [b?.message, ...(b?.errors ?? []).map((e) => (typeof e === 'string' ? e : e?.message))].filter(Boolean).join(': ') || undefined).catch(() => undefined);
+  const said = await response
+    .json()
+    .then(
+      (b: { message?: string; errors?: Array<string | { message?: string }> }) =>
+        [b?.message, ...(b?.errors ?? []).map((e) => (typeof e === 'string' ? e : e?.message))].filter(Boolean).join(': ') || undefined,
+    )
+    .catch(() => undefined);
   if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
   const repo = path.split('/').slice(2, 4).join('/');
   // An org that restricts OAuth apps answers 403, or 404 for a private repo.
-  if (response.status === 403 || response.status === 404) throw new GithubUserError(`GitHub no te deja escribir en ${repo}${said ? ` (${said})` : ''}. Si la organización restringe las apps, hay que aprobar el tablero en su configuración.`);
+  if (response.status === 403 || response.status === 404)
+    throw new GithubUserError(
+      `GitHub no te deja escribir en ${repo}${said ? ` (${said})` : ''}. Si la organización restringe las aplicaciones, hay que aprobar el tablero en su configuración.`,
+    );
   throw new GithubUserError(`GitHub respondió ${response.status}${said ? `: ${said}` : ''}.`);
 }
 
@@ -46,14 +58,22 @@ export async function commentOnIssue(token: string, repo: string, number: number
 // changed" leaves one: on the PR's current head.
 export async function commentOnFile(token: string, repo: string, prNumber: number, path: string, body: string): Promise<Posted> {
   const pr = await call<{ head: { sha: string } }>(token, 'GET', `/repos/${repo}/pulls/${prNumber}`);
-  const created = await call<{ id: number; html_url: string }>(token, 'POST', `/repos/${repo}/pulls/${prNumber}/comments`, { body, commit_id: pr.head.sha, path, subject_type: 'file' });
+  const created = await call<{ id: number; html_url: string }>(token, 'POST', `/repos/${repo}/pulls/${prNumber}/comments`, {
+    body,
+    commit_id: pr.head.sha,
+    path,
+    subject_type: 'file',
+  });
   return { id: created.id, url: created.html_url };
 }
 
 // An approving review of the PR, as the person: what GitHub's "Review
 // changes → Approve" sends.
 export async function approvePr(token: string, repo: string, prNumber: number, body?: string): Promise<Posted> {
-  const created = await call<{ id: number; html_url: string }>(token, 'POST', `/repos/${repo}/pulls/${prNumber}/reviews`, { event: 'APPROVE', ...(body ? { body } : {}) });
+  const created = await call<{ id: number; html_url: string }>(token, 'POST', `/repos/${repo}/pulls/${prNumber}/reviews`, {
+    event: 'APPROVE',
+    ...(body ? { body } : {}),
+  });
   return { id: created.id, url: created.html_url };
 }
 
@@ -71,7 +91,11 @@ export async function closeIssue(token: string, repo: string, number: number): P
 }
 
 // A new issue, as the person; `assignees` set at creation (ronin, to take it).
-export async function createIssue(token: string, repo: string, issue: { title: string; body: string; assignees?: string[] }): Promise<{ number: number; url: string }> {
+export async function createIssue(
+  token: string,
+  repo: string,
+  issue: { title: string; body: string; assignees?: string[] },
+): Promise<{ number: number; url: string }> {
   const created = await call<{ number: number; html_url: string }>(token, 'POST', `/repos/${repo}/issues`, issue);
   return { number: created.number, url: created.html_url };
 }
@@ -81,7 +105,11 @@ export async function createIssue(token: string, repo: string, issue: { title: s
 // runs it sent again; 0 when none had failed.
 export async function rerunFailedChecks(token: string, repo: string, prNumber: number): Promise<{ runs: number; url: string }> {
   const pr = await call<{ head: { sha: string }; html_url: string }>(token, 'GET', `/repos/${repo}/pulls/${prNumber}`);
-  const { workflow_runs: runs } = await call<{ workflow_runs: Array<{ id: number; status: string; conclusion: string | null }> }>(token, 'GET', `/repos/${repo}/actions/runs?head_sha=${pr.head.sha}&per_page=100`);
+  const { workflow_runs: runs } = await call<{ workflow_runs: Array<{ id: number; status: string; conclusion: string | null }> }>(
+    token,
+    'GET',
+    `/repos/${repo}/actions/runs?head_sha=${pr.head.sha}&per_page=100`,
+  );
   const failed = runs.filter((r) => r.status === 'completed' && ['failure', 'cancelled', 'timed_out', 'startup_failure'].includes(r.conclusion ?? ''));
   for (const run of failed) {
     const response = await githubFetch(`/repos/${repo}/actions/runs/${run.id}/rerun-failed-jobs`, { token, method: 'POST' });
@@ -105,7 +133,9 @@ async function graphql<T>(token: string, query: string, variables: Record<string
   const body = (await response.json().catch(() => ({}))) as { data?: T; errors?: Array<{ message: string; type?: string }> };
   if (body.errors?.length) {
     const forbidden = body.errors.some((e) => e.type === 'FORBIDDEN' || e.type === 'NOT_FOUND');
-    throw new GithubUserError(forbidden ? `GitHub no te deja hacer eso en ${repo} (${body.errors[0].message}).` : `GitHub respondió: ${body.errors[0].message}`);
+    throw new GithubUserError(
+      forbidden ? `GitHub no te deja hacer eso en ${repo} (${body.errors[0].message}).` : `GitHub respondió: ${body.errors[0].message}`,
+    );
   }
   if (!response.ok || !body.data) throw new GithubUserError(`GitHub respondió ${response.status}.`);
   return body.data;
@@ -124,10 +154,20 @@ export interface DiffSpot {
 }
 
 export async function commentOnDiff(token: string, repo: string, prNumber: number, spot: DiffSpot, body: string): Promise<Posted> {
-  const where = spot.subject === 'file'
-    ? { subject_type: 'file' }
-    : { line: spot.line, side: spot.side, ...(spot.startLine !== undefined && spot.startLine !== spot.line ? { start_line: spot.startLine, start_side: spot.side } : {}) };
-  const created = await call<{ id: number; html_url: string }>(token, 'POST', `/repos/${repo}/pulls/${prNumber}/comments`, { body, commit_id: spot.commitId, path: spot.path, ...where });
+  const where =
+    spot.subject === 'file'
+      ? { subject_type: 'file' }
+      : {
+          line: spot.line,
+          side: spot.side,
+          ...(spot.startLine !== undefined && spot.startLine !== spot.line ? { start_line: spot.startLine, start_side: spot.side } : {}),
+        };
+  const created = await call<{ id: number; html_url: string }>(token, 'POST', `/repos/${repo}/pulls/${prNumber}/comments`, {
+    body,
+    commit_id: spot.commitId,
+    path: spot.path,
+    ...where,
+  });
   return { id: created.id, url: created.html_url };
 }
 
@@ -158,7 +198,16 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
 // one that changed since goes back to unviewed (DISMISSED).
 export async function viewedFiles(token: string, repo: string, prNumber: number): Promise<string[]> {
   const { owner, name } = parseRepo(repo);
-  type Page = { repository: { pullRequest: { files: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ path: string; viewerViewedState: 'VIEWED' | 'UNVIEWED' | 'DISMISSED' }> } } } };
+  type Page = {
+    repository: {
+      pullRequest: {
+        files: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: Array<{ path: string; viewerViewedState: 'VIEWED' | 'UNVIEWED' | 'DISMISSED' }>;
+        };
+      };
+    };
+  };
   const viewed: string[] = [];
   let after: string | null = null;
   do {
@@ -172,7 +221,12 @@ export async function viewedFiles(token: string, repo: string, prNumber: number)
 
 export async function setFileViewed(token: string, repo: string, prId: string, path: string, viewed: boolean): Promise<void> {
   const mutation = viewed ? 'markFileAsViewed' : 'unmarkFileAsViewed';
-  await graphql(token, `mutation($id: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`, { id: prId, path }, repo);
+  await graphql(
+    token,
+    `mutation($id: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`,
+    { id: prId, path },
+    repo,
+  );
 }
 
 // ---------- the person's pending review (#111)
@@ -224,8 +278,24 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
 
 export async function pendingReview(token: string, repo: string, prNumber: number): Promise<PendingReview | null> {
   const { owner, name } = parseRepo(repo);
-  type Node = { id: string; path: string; subjectType: 'LINE' | 'FILE'; diffSide: 'LEFT' | 'RIGHT'; line: number | null; startLine: number | null; originalLine: number | null; comments: { nodes: Array<{ id: string; databaseId: number; body: string; createdAt: string; state: 'PENDING' | 'SUBMITTED' }> } };
-  type Page = { repository: { pullRequest: { reviews: { nodes: Array<{ id: string; viewerDidAuthor: boolean }> }; reviewThreads: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] } } } };
+  type Node = {
+    id: string;
+    path: string;
+    subjectType: 'LINE' | 'FILE';
+    diffSide: 'LEFT' | 'RIGHT';
+    line: number | null;
+    startLine: number | null;
+    originalLine: number | null;
+    comments: { nodes: Array<{ id: string; databaseId: number; body: string; createdAt: string; state: 'PENDING' | 'SUBMITTED' }> };
+  };
+  type Page = {
+    repository: {
+      pullRequest: {
+        reviews: { nodes: Array<{ id: string; viewerDidAuthor: boolean }> };
+        reviewThreads: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] };
+      };
+    };
+  };
   let review: string | undefined;
   const threads: PendingThread[] = [];
   let after: string | null = null;
@@ -257,42 +327,152 @@ export async function pendingReview(token: string, repo: string, prNumber: numbe
 
 // A pending review on the commit the person is looking at.
 export async function startReview(token: string, repo: string, prId: string, commitId: string): Promise<string> {
-  const data = await graphql<{ addPullRequestReview: { pullRequestReview: { id: string } } }>(token, `mutation($pr: ID!, $commit: GitObjectID!) { addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit }) { pullRequestReview { id } } }`, { pr: prId, commit: commitId }, repo);
+  const data = await graphql<{ addPullRequestReview: { pullRequestReview: { id: string } } }>(
+    token,
+    `
+      mutation ($pr: ID!, $commit: GitObjectID!) {
+        addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit }) {
+          pullRequestReview {
+            id
+          }
+        }
+      }
+    `,
+    { pr: prId, commit: commitId },
+    repo,
+  );
   return data.addPullRequestReview.pullRequestReview.id;
 }
 
 export async function addReviewThread(token: string, repo: string, reviewId: string, spot: DiffSpot, body: string): Promise<void> {
-  const where = spot.subject === 'file'
-    ? { subjectType: 'FILE' }
-    : { subjectType: 'LINE', line: spot.line, side: spot.side, ...(spot.startLine !== undefined && spot.startLine !== spot.line ? { startLine: spot.startLine, startSide: spot.side } : {}) };
-  await graphql(token, `mutation($input: AddPullRequestReviewThreadInput!) { addPullRequestReviewThread(input: $input) { thread { id } } }`, { input: { pullRequestReviewId: reviewId, path: spot.path, body, ...where } }, repo);
+  const where =
+    spot.subject === 'file'
+      ? { subjectType: 'FILE' }
+      : {
+          subjectType: 'LINE',
+          line: spot.line,
+          side: spot.side,
+          ...(spot.startLine !== undefined && spot.startLine !== spot.line ? { startLine: spot.startLine, startSide: spot.side } : {}),
+        };
+  await graphql(
+    token,
+    `
+      mutation ($input: AddPullRequestReviewThreadInput!) {
+        addPullRequestReviewThread(input: $input) {
+          thread {
+            id
+          }
+        }
+      }
+    `,
+    { input: { pullRequestReviewId: reviewId, path: spot.path, body, ...where } },
+    repo,
+  );
 }
 
 export async function addReviewReply(token: string, repo: string, reviewId: string, threadId: string, body: string): Promise<void> {
-  await graphql(token, `mutation($review: ID!, $thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewId: $review, pullRequestReviewThreadId: $thread, body: $body }) { comment { id } } }`, { review: reviewId, thread: threadId, body }, repo);
+  await graphql(
+    token,
+    `
+      mutation ($review: ID!, $thread: ID!, $body: String!) {
+        addPullRequestReviewThreadReply(input: { pullRequestReviewId: $review, pullRequestReviewThreadId: $thread, body: $body }) {
+          comment {
+            id
+          }
+        }
+      }
+    `,
+    { review: reviewId, thread: threadId, body },
+    repo,
+  );
 }
 
 export async function editReviewComment(token: string, repo: string, nodeId: string, body: string): Promise<void> {
-  await graphql(token, `mutation($id: ID!, $body: String!) { updatePullRequestReviewComment(input: { pullRequestReviewCommentId: $id, body: $body }) { pullRequestReviewComment { id } } }`, { id: nodeId, body }, repo);
+  await graphql(
+    token,
+    `
+      mutation ($id: ID!, $body: String!) {
+        updatePullRequestReviewComment(input: { pullRequestReviewCommentId: $id, body: $body }) {
+          pullRequestReviewComment {
+            id
+          }
+        }
+      }
+    `,
+    { id: nodeId, body },
+    repo,
+  );
 }
 
 export async function deleteReviewComment(token: string, repo: string, nodeId: string): Promise<void> {
-  await graphql(token, `mutation($id: ID!) { deletePullRequestReviewComment(input: { id: $id }) { clientMutationId } }`, { id: nodeId }, repo);
+  await graphql(
+    token,
+    `
+      mutation ($id: ID!) {
+        deletePullRequestReviewComment(input: { id: $id }) {
+          clientMutationId
+        }
+      }
+    `,
+    { id: nodeId },
+    repo,
+  );
 }
 
 export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
 
 // Sends the pending review, or, with none, a review with only its summary
 // (an approval without comments).
-export async function submitReview(token: string, repo: string, review: { prId: string; commitId: string; pendingId?: string; event: ReviewEvent; body: string }): Promise<{ url: string }> {
+export async function submitReview(
+  token: string,
+  repo: string,
+  review: { prId: string; commitId: string; pendingId?: string; event: ReviewEvent; body: string },
+): Promise<{ url: string }> {
   if (review.pendingId) {
-    const data = await graphql<{ submitPullRequestReview: { pullRequestReview: { url: string } } }>(token, `mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) { submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) { pullRequestReview { url } } }`, { id: review.pendingId, event: review.event, body: review.body || null }, repo);
+    const data = await graphql<{ submitPullRequestReview: { pullRequestReview: { url: string } } }>(
+      token,
+      `
+        mutation ($id: ID!, $event: PullRequestReviewEvent!, $body: String) {
+          submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) {
+            pullRequestReview {
+              url
+            }
+          }
+        }
+      `,
+      { id: review.pendingId, event: review.event, body: review.body || null },
+      repo,
+    );
     return { url: data.submitPullRequestReview.pullRequestReview.url };
   }
-  const data = await graphql<{ addPullRequestReview: { pullRequestReview: { url: string } } }>(token, `mutation($pr: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) { addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit, event: $event, body: $body }) { pullRequestReview { url } } }`, { pr: review.prId, commit: review.commitId, event: review.event, body: review.body || null }, repo);
+  const data = await graphql<{ addPullRequestReview: { pullRequestReview: { url: string } } }>(
+    token,
+    `
+      mutation ($pr: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) {
+        addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit, event: $event, body: $body }) {
+          pullRequestReview {
+            url
+          }
+        }
+      }
+    `,
+    { pr: review.prId, commit: review.commitId, event: review.event, body: review.body || null },
+    repo,
+  );
   return { url: data.addPullRequestReview.pullRequestReview.url };
 }
 
 export async function discardReview(token: string, repo: string, reviewId: string): Promise<void> {
-  await graphql(token, `mutation($id: ID!) { deletePullRequestReview(input: { pullRequestReviewId: $id }) { clientMutationId } }`, { id: reviewId }, repo);
+  await graphql(
+    token,
+    `
+      mutation ($id: ID!) {
+        deletePullRequestReview(input: { pullRequestReviewId: $id }) {
+          clientMutationId
+        }
+      }
+    `,
+    { id: reviewId },
+    repo,
+  );
 }

@@ -71,9 +71,9 @@ import {
 // An item's id is "<owner>/<repo>#<n>", or "<repo>:<task>:<label>" for a run
 // about neither; URI-encoded as one segment.
 
-const NO_ITEM = { error: 'ese ítem no es un issue ni un PR de un repo de ronin' };
-const NO_PR = { error: 'ese ítem no tiene un PR de un repo de ronin' };
-const NO_EXPLORATION = { error: 'ese ítem no es un PR de exploración abierto de un repo de ronin' };
+const NO_ITEM = { error: 'ese ítem no es un issue ni un pull request de un repositorio de ronin' };
+const NO_PR = { error: 'ese ítem no tiene un pull request de un repositorio de ronin' };
+const NO_EXPLORATION = { error: 'ese ítem no es un pull request de exploración abierto de un repositorio de ronin' };
 const MAX_BODY = 16 * 1024;
 // The actions that close an issue, which a portal request's person hears
 // about with its reason; and the ones that change the sidebar's list.
@@ -130,7 +130,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       .post('/repos/:owner/:name/issues', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const repo = repoParam(c);
         const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-        if (!entry) return c.json({ error: 'ese repo no está en repos.json' }, 404);
+        if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
         const linear = await repoLinear(entry, await repoGithub(entry));
@@ -218,7 +218,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         if (!ctx) return c.json(NO_PR, 404);
         const path = c.req.valid('query').path ?? '';
         const file = ctx.files.files.find((f) => f.path === path);
-        if (!file || file.status === 'removed' || !ctx.files.headSha) return c.json({ error: 'el PR no cambia ese archivo' }, 404);
+        if (!file || file.status === 'removed' || !ctx.files.headSha) return c.json({ error: 'el pull request no cambia ese archivo' }, 404);
         try {
           const text = await fileContent(ctx.entry, ctx.files.headSha, path);
           if (text === null) return c.json({ error: 'el archivo es demasiado grande para mostrarlo entero' }, 413);
@@ -261,8 +261,8 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
         const db = getDb();
-        if (!db) return c.json({ error: 'presentar un PR necesita la base de datos de ronin' }, 409);
-        if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del PR'}` }, 502);
+        if (!db) return c.json({ error: 'presentar un pull request necesita la base de datos de ronin' }, 409);
+        if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del pull request'}` }, 502);
         const repo = ctx.entry.productRepo;
         const { row, existing } = await requestPresentation(db, {
           repo,

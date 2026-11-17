@@ -381,10 +381,10 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
     const baseUrl = renderTemplate(app.baseUrl, ctx).replace(/\/$/, '');
     await waitForUrl(baseUrl, 120_000);
     await writeState(dir, { ...state, baseUrl, ctx });
-    log.info(`app ${appName}: arriba en ${baseUrl}`);
+    log.info(`aplicación ${appName}: arriba en ${baseUrl}`);
     return { appName, app, dir, baseUrl, ctx, stateDir };
   } catch (error) {
-    log.error(`app ${appName}: no levantó, bajando lo que alcanzó a arrancar`, error);
+    log.error(`aplicación ${appName}: no levantó, bajando lo que alcanzó a arrancar`, error);
     await appDown(dir);
     throw error;
   }
@@ -398,7 +398,7 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
 // The log of this run is <stateDir>/rerun.log.
 export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]): Promise<AppSession> {
   const state = await readState(dir);
-  if (!state?.baseUrl || !state.ctx) throw new Error(`no hay una app arriba en ${dir}`);
+  if (!state?.baseUrl || !state.ctx) throw new Error(`no hay una aplicación arriba en ${dir}`);
   const { ctx, baseUrl } = state;
   const logFile = join(await stateDirOf(dir), 'rerun.log');
   await host().fs.writeFile(logFile, '');
@@ -411,7 +411,7 @@ export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]
   }
   await waitForUrl(baseUrl, 120_000);
   await writeState(dir, state);
-  log.info(`app ${state.appName}: actualizada en ${baseUrl} (${steps.length === 0 ? 'sin pasos' : steps.map(stepLabel).join(', ')})`);
+  log.info(`aplicación ${state.appName}: actualizada en ${baseUrl} (${steps.length === 0 ? 'sin pasos' : steps.map(stepLabel).join(', ')})`);
   return { appName: state.appName, app, dir, baseUrl, ctx, stateDir: await stateDirOf(dir) };
 }
 

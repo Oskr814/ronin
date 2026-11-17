@@ -65,7 +65,13 @@ const isBig = (r: PortalRequest) => r.status === 'big' || (Boolean(r.issue) && !
 
 // A stretch of a request's way: whose wait it is, from when to when.
 type Whose = 'ronin' | 'persona' | 'equipo' | 'entrega';
-interface Stretch { key: string; whose: Whose; label: string; from: number; to: number }
+interface Stretch {
+  key: string;
+  whose: Whose;
+  label: string;
+  from: number;
+  to: number;
+}
 
 function stretches(r: PortalRequest): Stretch[] {
   const out: Stretch[] = [];
@@ -85,15 +91,19 @@ function stretches(r: PortalRequest): Stretch[] {
   const end = ending(r);
   if (r.devDecision && r.devDecision.kind !== 'decline' && end?.how === 'delivered') add('hacer', 'equipo', 'Hacerlo y mergearlo', t(r.devDecision.at), end.at);
   if (isBig(r) && end && (end.how === 'delivered' || end.how === 'declined')) add('grande', 'equipo', 'Resolver un pedido grande', teamAt(r), end.at);
-  if (r.deployed && end?.how === 'delivered') add('desplegar', 'entrega', 'Del merge a la app', end.at, t(r.deployed.at));
+  if (r.deployed && end?.how === 'delivered') add('desplegar', 'entrega', 'Del merge a la aplicación', end.at, t(r.deployed.at));
   return out;
 }
 
 const STRETCHES: Array<[string, Whose, string]> = [
-  ['leer', 'ronin', 'Leerlo y decidir qué es'], ['prototipo', 'ronin', 'Armar el prototipo'], ['reproducir', 'ronin', 'Reproducir el error'],
+  ['leer', 'ronin', 'Leerlo y decidir qué es'],
+  ['prototipo', 'ronin', 'Armar el prototipo'],
+  ['reproducir', 'ronin', 'Reproducir el error'],
   ['aprobar', 'persona', 'Aprobar la propuesta'],
-  ['decidir', 'equipo', 'Decidir si se hace'], ['hacer', 'equipo', 'Hacerlo y mergearlo'], ['grande', 'equipo', 'Resolver un pedido grande'],
-  ['desplegar', 'entrega', 'Del merge a la app'],
+  ['decidir', 'equipo', 'Decidir si se hace'],
+  ['hacer', 'equipo', 'Hacerlo y mergearlo'],
+  ['grande', 'equipo', 'Resolver un pedido grande'],
+  ['desplegar', 'entrega', 'Del merge a la aplicación'],
 ];
 
 const share = (n: number, of: number) => (of ? n / of : null);
@@ -116,7 +126,10 @@ function totals(requests: PortalRequest[], a: number, b: number): Totals {
   const ends = requests.map((r) => ({ r, end: ending(r) })).filter((x) => x.end && within(x.end.at, a, b));
   const delivered = ends.filter((x) => x.end!.how === 'delivered');
   const times = delivered.map((x) => x.end!.at - t(x.r.createdAt));
-  const decided = requests.filter((r) => r.devDecision && within(t(r.devDecision.at), a, b)).map((r) => t(r.devDecision!.at) - awaitingDevAt(r)).filter(Number.isFinite);
+  const decided = requests
+    .filter((r) => r.devDecision && within(t(r.devDecision.at), a, b))
+    .map((r) => t(r.devDecision!.at) - awaitingDevAt(r))
+    .filter(Number.isFinite);
   return {
     opened: requests.filter((r) => within(t(r.createdAt), a, b)).length,
     delivered: delivered.length,
@@ -130,7 +143,9 @@ function totals(requests: PortalRequest[], a: number, b: number): Totals {
 }
 
 export function computeRequestMetrics({ requests, people, assignees, days, now }: RequestMetricsInput) {
-  const a = now - days * DAY, b = now, pa = a - days * DAY;
+  const a = now - days * DAY,
+    b = now,
+    pa = a - days * DAY;
   const all = requests.map((r) => ({ r, s: stretches(r) }));
   const ownersOf = (r: PortalRequest) => (r.issue ? assignees(r.repo, r.issue.number) : []);
 
@@ -145,10 +160,45 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
 
   // Who of the team: the dev who decided, the owner of a big one, who wrote
   // to the person, took a prioritario away or closed it from the tablero.
-  const team = new Map<string, { login: string; decisions: number; deploy: number; review: number; decline: number; decideTimes: number[]; bigOpen: number; bigOldest: number | null; bigClosed: number; bigTimes: number[]; messages: number; unprioritized: number; closed: number }>();
+  const team = new Map<
+    string,
+    {
+      login: string;
+      decisions: number;
+      deploy: number;
+      review: number;
+      decline: number;
+      decideTimes: number[];
+      bigOpen: number;
+      bigOldest: number | null;
+      bigClosed: number;
+      bigTimes: number[];
+      messages: number;
+      unprioritized: number;
+      closed: number;
+    }
+  >();
   const of = (login: string) => {
     let p = team.get(login);
-    if (!p) team.set(login, (p = { login, decisions: 0, deploy: 0, review: 0, decline: 0, decideTimes: [], bigOpen: 0, bigOldest: null, bigClosed: 0, bigTimes: [], messages: 0, unprioritized: 0, closed: 0 }));
+    if (!p)
+      team.set(
+        login,
+        (p = {
+          login,
+          decisions: 0,
+          deploy: 0,
+          review: 0,
+          decline: 0,
+          decideTimes: [],
+          bigOpen: 0,
+          bigOldest: null,
+          bigClosed: 0,
+          bigTimes: [],
+          messages: 0,
+          unprioritized: 0,
+          closed: 0,
+        }),
+      );
     return p;
   };
   for (const r of requests) {
@@ -183,9 +233,20 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
   }
 
   // Each account of the portal: what it asked and how it went, prioritarios included.
-  const accounts = new Map<string, { id: string; name: string; opened: number; delivered: number; prioritized: number; unprioritized: number; dropped: number }>();
+  const accounts = new Map<
+    string,
+    { id: string; name: string; opened: number; delivered: number; prioritized: number; unprioritized: number; dropped: number }
+  >();
   for (const r of requests) {
-    const acc = accounts.get(r.userId) ?? { id: r.userId, name: people.get(r.userId) ?? 'Cuenta borrada', opened: 0, delivered: 0, prioritized: 0, unprioritized: 0, dropped: 0 };
+    const acc = accounts.get(r.userId) ?? {
+      id: r.userId,
+      name: people.get(r.userId) ?? 'Cuenta borrada',
+      opened: 0,
+      delivered: 0,
+      prioritized: 0,
+      unprioritized: 0,
+      dropped: 0,
+    };
     const end = ending(r);
     if (within(t(r.createdAt), a, b)) acc.opened++;
     if (end && within(end.at, a, b)) {
@@ -202,7 +263,13 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
   // Prioritarios (#430): how many, how many taken away, and whether a dev
   // decides them sooner.
   const marked = requests.filter((r) => r.priority && within(t(r.priority.at), a, b));
-  const decideOf = (pick: (r: PortalRequest) => boolean) => median(requests.filter((r) => r.devDecision && within(t(r.devDecision.at), a, b) && pick(r)).map((r) => t(r.devDecision!.at) - awaitingDevAt(r)).filter(Number.isFinite));
+  const decideOf = (pick: (r: PortalRequest) => boolean) =>
+    median(
+      requests
+        .filter((r) => r.devDecision && within(t(r.devDecision.at), a, b) && pick(r))
+        .map((r) => t(r.devDecision!.at) - awaitingDevAt(r))
+        .filter(Number.isFinite),
+    );
 
   // What came out of it.
   const decidedByPerson = requests.filter((r) => r.decision && within(t(r.decision.at), a, b));
@@ -224,7 +291,14 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
     if (x.opened || x.delivered) apps.set(key, x);
   }
 
-  const item = (r: PortalRequest, since: number) => ({ number: r.number, repo: r.repo, title: r.title, person: people.get(r.userId) ?? 'Cuenta borrada', since: new Date(since).toISOString(), prioritized: Boolean(r.priority && !r.priority.removed) });
+  const item = (r: PortalRequest, since: number) => ({
+    number: r.number,
+    repo: r.repo,
+    title: r.title,
+    person: people.get(r.userId) ?? 'Cuenta borrada',
+    since: new Date(since).toISOString(),
+    prioritized: Boolean(r.priority && !r.priority.removed),
+  });
   const oldestFirst = <T extends { since: string }>(xs: T[]) => xs.sort((x, y) => x.since.localeCompare(y.since));
   const slowDev = oldestFirst(waitingDev.map((r) => item(r, awaitingDevAt(r))).filter((x) => now - t(x.since) > DEV_WAIT_MS));
   const unowned = oldestFirst(bigOpen.filter((r) => !ownersOf(r).length).map((r) => item(r, Number.isFinite(teamAt(r)) ? teamAt(r) : t(r.createdAt))));
@@ -241,14 +315,23 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
       return { from: new Date(bk.a).toISOString(), to: new Date(bk.b).toISOString(), opened: x.opened, delivered: x.delivered, deliverMedian: x.deliverMedian };
     }),
     times,
-    team: [...team.values()].map(({ decideTimes, bigTimes, ...p }) => ({ ...p, decideMedian: median(decideTimes), bigMedian: median(bigTimes) })).sort((x, y) => y.decisions + y.bigClosed - (x.decisions + x.bigClosed) || x.login.localeCompare(y.login)),
+    team: [...team.values()]
+      .map(({ decideTimes, bigTimes, ...p }) => ({ ...p, decideMedian: median(decideTimes), bigMedian: median(bigTimes) }))
+      .sort((x, y) => y.decisions + y.bigClosed - (x.decisions + x.bigClosed) || x.login.localeCompare(y.login)),
     accounts: [...accounts.values()].sort((x, y) => y.opened - x.opened || y.prioritized - x.prioritized || x.name.localeCompare(y.name, 'es')),
-    priority: { marked: marked.length, removed: marked.filter((r) => r.priority!.removed).length, decideMedian: decideOf((r) => Boolean(r.priority && !r.priority.removed)), normalDecideMedian: decideOf((r) => !r.priority || Boolean(r.priority.removed)) },
+    priority: {
+      marked: marked.length,
+      removed: marked.filter((r) => r.priority!.removed).length,
+      decideMedian: decideOf((r) => Boolean(r.priority && !r.priority.removed)),
+      normalDecideMedian: decideOf((r) => !r.priority || Boolean(r.priority.removed)),
+    },
     quality: {
       proposalsDecided: decidedByPerson.length,
       rejectedShare: share(decidedByPerson.filter((r) => r.decision!.kind === 'rejected').length, decidedByPerson.length),
       // Proposals each one took, with or without a prototype.
-      proposalsPerRequest: decidedByPerson.length ? decidedByPerson.reduce((sum, r) => sum + (r.prototypes?.length ?? 0) + (r.proposals ?? 0), 0) / decidedByPerson.length : null,
+      proposalsPerRequest: decidedByPerson.length
+        ? decidedByPerson.reduce((sum, r) => sum + (r.prototypes?.length ?? 0) + (r.proposals ?? 0), 0) / decidedByPerson.length
+        : null,
       devDecided: devDecided.length,
       declinedShare: share(devDecided.filter((r) => r.devDecision!.kind === 'decline').length, devDecided.length),
       bugs: bugs.length,
@@ -256,11 +339,16 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
       deploys: deploys.length,
       deploysFailed: deploys.filter((e) => e.state === 'failed').length,
     },
-    apps: [...apps.values()].map(({ times: xs, ...x }) => ({ ...x, deliverMedian: median(xs) })).sort((x, y) => y.opened - x.opened || x.app.localeCompare(y.app)),
+    apps: [...apps.values()]
+      .map(({ times: xs, ...x }) => ({ ...x, deliverMedian: median(xs) }))
+      .sort((x, y) => y.opened - x.opened || x.app.localeCompare(y.app)),
     health: {
-      slowDev: slowDev.slice(0, LIST), slowDevTotal: slowDev.length,
-      unowned: unowned.slice(0, LIST), unownedTotal: unowned.length,
-      unanswered: unanswered.slice(0, LIST), unansweredTotal: unanswered.length,
+      slowDev: slowDev.slice(0, LIST),
+      slowDevTotal: slowDev.length,
+      unowned: unowned.slice(0, LIST),
+      unownedTotal: unowned.length,
+      unanswered: unanswered.slice(0, LIST),
+      unansweredTotal: unanswered.length,
     },
   };
 }

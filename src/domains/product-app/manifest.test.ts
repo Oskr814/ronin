@@ -58,7 +58,7 @@ describe('parseAppManifest', () => {
   });
 
   it('rejects a manifest with no apps', () => {
-    expect(() => parseAppManifest('{"apps":{}}')).toThrow(/al menos una app/);
+    expect(() => parseAppManifest('{"apps":{}}')).toThrow(/al menos una aplicación/);
   });
 
   it('rejects invalid JSON', () => {

@@ -85,7 +85,7 @@ async function askRonin(
   const woken = same(target.pr.author, botLogin)
     ? wake(repo, [prResource(target.prNumber), ...(target.issueNumber !== undefined ? [issueResource(target.issueNumber)] : [])])
     : wake(repo, [prResource(target.prNumber)], ['review']);
-  await woken.catch((error) => log.error(`tablero: no se pudo despertar el PR #${target.prNumber}; lo toma el próximo tick`, error));
+  await woken.catch((error) => log.error(`tablero: no se pudo despertar el pull request #${target.prNumber}; lo toma el próximo tick`, error));
   log.info(`tablero: ${login} pidió ${kind} en ${repo}#${target.prNumber} (comando ${command.id})`);
   return { command };
 }
@@ -94,12 +94,12 @@ async function askRonin(
 // in the PR's version (or in the one before), for the agent to find them.
 function whereOf(body: Record<string, unknown>, files: PrFiles): string {
   const path = typeof body.path === 'string' ? body.path : '';
-  if (!files.files.some((f) => f.path === path)) throw new DecisionError('el PR no cambia ese archivo');
+  if (!files.files.some((f) => f.path === path)) throw new DecisionError('el pull request no cambia ese archivo');
   if (body.subject === 'file') return `En \`${path}\`:`;
   const line = Number.isInteger(body.line) && (body.line as number) > 0 ? (body.line as number) : 0;
   const start = Number.isInteger(body.startLine) && (body.startLine as number) > 0 && (body.startLine as number) < line ? (body.startLine as number) : 0;
   if (!line) throw new DecisionError('esa línea no es del diff');
-  const before = body.side === 'LEFT' ? ', en la versión anterior al PR' : '';
+  const before = body.side === 'LEFT' ? ', en la versión anterior al pull request' : '';
   return `En \`${path}\`, ${start ? `líneas ${start}–${line}` : `línea ${line}`}${before}:`;
 }
 
@@ -119,7 +119,7 @@ export async function runDecision(
 ): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
-  if (!decidable(pr)) throw new DecisionError('esto es solo para los PRs abiertos que no son borrador');
+  if (!decidable(pr)) throw new DecisionError('esto es solo para los pull requests abiertos que no son borrador');
   // Only approving, adjusting and closing carry the pending review; the rest never reads it.
   if (!PENDING_DECISIONS.includes(String(body.decision))) return decide(null, (write) => write);
   return withPending(
@@ -159,7 +159,7 @@ export async function runDecision(
       case 'adjust': {
         const text = textOf(body);
         // After the mention, a "/" would read as one of its commands.
-        if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usá Acciones');
+        if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usa Acciones');
         // With line comments, they're sent as a review and /fix-comments takes
         // them all, with the text as its trigger comment; without, the text
         // alone is a mention: the review-request flow.
@@ -172,7 +172,7 @@ export async function runDecision(
               commitId: files.headSha,
               pendingId: pending.id,
               event: 'COMMENT',
-              body: `@${botLogin} ${text || 'atendé los comentarios de esta revisión.'}`,
+              body: `@${botLogin} ${text || 'atiende los comentarios de esta revisión.'}`,
             }),
           );
         }
@@ -180,20 +180,20 @@ export async function runDecision(
           await wrote(submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' }));
           return commentOnIssue(session.token, repo, prNumber, `@${botLogin} /fix-comments${text ? `\n\n${text}` : ''}`);
         }
-        if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
+        if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
         if (wake && getDb() && !isSpecPr(pr)) return wrote(askRonin(repo, target, session.login, 'adjust', text, wake, botLogin));
         return wrote(commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`));
       }
       case 'adjust-line': {
         const text = textOf(body);
-        if (!text) throw new DecisionError('escribí qué debería cambiar ronin');
+        if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
         const asked = `${whereOf(body, files)}\n\n${text}`;
         if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
         return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${asked}`);
       }
       case 'answer': {
         const text = textOf(body);
-        if (!text) throw new DecisionError('elegí o escribí al menos una respuesta');
+        if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
         if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
         return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
       }

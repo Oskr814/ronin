@@ -27,7 +27,7 @@ Este checkout está exactamente en el commit que revisas, la cabeza del PR, con 
 
 ## Los hallazgos
 
-- **En español** cada campo que lee una persona —título, categoría, nota del origen, pasos del escenario, resultado y esperado, impacto, notas de la evidencia, arreglo, detalle y respuestas a menciones—, el mismo idioma de los criterios, sea cual sea el del código, el PR o los informes de los revisores. El código, los identificadores y las rutas quedan como están.
+- **En español** cada campo que lee una persona —título, categoría, nota del origen, pasos del escenario, resultado y esperado, impacto, notas de la evidencia, arreglo, detalle y respuestas a menciones—, el mismo idioma de los criterios, sea cual sea el del código, el PR o los informes de los revisores, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». El código, los identificadores y las rutas quedan como están.
 
 - **Hallazgos sistémicos.** Cuando un hallazgo es de una de las clases que los criterios listan en «Clases sistémicas», busca en todo el PR cada instancia de esa clase y reporta UN hallazgo anclado en la instancia más representativa, con las demás en `extraLocations` y el arreglo de raíz. «La misma clase» es el mismo mecanismo con el mismo arreglo: mecanismos parecidos pero distintos (un valor que no se revalida después del lock y otro que no se recarga, por ejemplo) son hallazgos separados, así cada uno se acepta o se descarta solo y lleva su propio origen.
 
@@ -88,4 +88,4 @@ Escríbelo una vez, directo con la herramienta Write, en cuanto terminen tu juic
 - **Nunca escribas en GitHub:** ni `gh pr comment`, ni `gh pr review`, ni una llamada de `gh api` a reviews, comentarios, reacciones o etiquetas, ni una mutación de GraphQL. Leer (`gh pr view`, git en este checkout) está bien.
 - **Nunca apruebes, pidas cambios (APPROVE / REQUEST_CHANGES) ni mergees:** ronin solo publica una review COMMENT.
 - **No commitees:** los tests de la verificación son archivos nuevos en este checkout, que se tira.
-- **Nunca escribas «@» seguido de un nombre** en ninguna parte del JSON, ni al citar o parafrasear un mensaje de commit, el nombre de una rama, un comentario del código o cualquier otra cosa del PR. Nombra a las personas por su rol o como «el autor del PR».
+- **Nunca escribas «@» seguido de un nombre** en ninguna parte del JSON, ni al citar o parafrasear un mensaje de commit, el nombre de una rama, un comentario del código o cualquier otra cosa del PR. Nombra a las personas por su rol o como «el autor del pull request».

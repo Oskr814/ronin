@@ -10,7 +10,8 @@ const CATEGORIES: Array<[RegExp, string]> = [
   [/E2E|falla de CI/i, 'E2E que no converge'],
   [/retarget/i, 'Stack sin retarget'],
   // The first, as the blocks said it before B3 (#501).
-  [/checklist de slices|no tiene slices|slices sin PR/i, 'Plan vacío o slices huérfanas'],
+  // «PR» in the blocks recorded before #611.
+  [/checklist de slices|no tiene slices|slices sin (PR|pull request)/i, 'Plan vacío o slices huérfanas'],
   [/Excepción no manejada/i, 'Errores repetidos'],
 ];
 

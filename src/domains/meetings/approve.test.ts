@@ -176,7 +176,7 @@ describe('approveMeeting', () => {
     const n = await meeting();
     const out = await approveMeeting({ ...ENTRY, linear: undefined } as RepoEntry, n, SESSION, [{ id: 'p1' }, { id: 'c1' }]);
     expect(out).toEqual({ created: 1, failed: 1, status: 'review' });
-    expect((await getMeeting(n))!.results!.p1).toMatchObject({ ok: false, error: 'El repo no usa Linear: no se pueden crear proyectos.' });
+    expect((await getMeeting(n))!.results!.p1).toMatchObject({ ok: false, error: 'El repositorio no usa Linear: no se pueden crear proyectos.' });
     expect(queueLinearAssignment).not.toHaveBeenCalled();
   });
 });

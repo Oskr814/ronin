@@ -5,14 +5,25 @@ import { join } from 'node:path';
 
 let base = '';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' } }));
+vi.mock('@platform/config/config.js', () => ({
+  config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
+}));
 vi.mock('@platform/github/github.js', () => ({}));
 vi.mock('@platform/agents/agent-task.js', () => ({}));
 vi.mock('../product-app/runtime.js', () => ({}));
 vi.mock('./run.js', () => ({}));
 vi.mock('./inventory.js', () => ({ explorationOutDir: () => base }));
 
-import { acquireExploreLock, explorationDay, exploreWorkerBusy, issueRequest, releaseExploreLock, renderOriginReply, renderRunReply, type PublishedRun } from './flow.js';
+import {
+  acquireExploreLock,
+  explorationDay,
+  exploreWorkerBusy,
+  issueRequest,
+  releaseExploreLock,
+  renderOriginReply,
+  renderRunReply,
+  type PublishedRun,
+} from './flow.js';
 
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'ronin-flow-'));
@@ -42,7 +53,11 @@ describe('renderRunReply', () => {
     prNumber: 820,
     batch: '2026-10-12',
     summary: {
-      runId: '2026-10-12-7', seed: 7, plan: { seed: 7, functions: [] }, runFile: '/r.md', inventory: { added: [], retired: [], refreshed: false },
+      runId: '2026-10-12-7',
+      seed: 7,
+      plan: { seed: 7, functions: [] },
+      runFile: '/r.md',
+      inventory: { added: [], retired: [], refreshed: false },
       outcomes: [
         { planned: { functionId: 'pedidos.confirmar', charter: 'interrupciones', role: 'Sales', reason: 'nueva' }, status: 'explorada', tareas: [] },
         { planned: { functionId: 'pedidos.surtir', charter: 'volumen', role: 'Sales', reason: 'azar' }, status: 'fallo', tareas: [], error: 'x' },
@@ -58,7 +73,7 @@ describe('renderRunReply', () => {
     expect(reply).toContain('`pedidos.confirmar` (interrupciones); fallaron `pedidos.surtir`');
     expect(reply).toContain('- **F-0001** Doble toque — `bug`\n');
     expect(reply).not.toContain('issue #');
-    expect(reply).toContain('#820. Revisalas ahí: al aprobarlo abro un issue por cada una que siga en pie.');
+    expect(reply).toContain('#820. Revísalas ahí: al aprobarlo abro un issue por cada una que siga en pie.');
   });
 
   it('is honest when nothing made it', () => {
@@ -67,7 +82,10 @@ describe('renderRunReply', () => {
 
   it('says what waits for quota, with or without findings', () => {
     const waiting = run([]);
-    waiting.summary.deferred = [{ titulo: 'a', funcion: 'f' }, { titulo: 'b', funcion: 'f' }];
+    waiting.summary.deferred = [
+      { titulo: 'a', funcion: 'f' },
+      { titulo: 'b', funcion: 'f' },
+    ];
     expect(renderRunReply('backoffice', waiting)).toContain('Encontré 2 candidato(s), pero la cuenta de Claude se quedó sin cuota antes de evaluarlos.');
     const some = run([{ id: 'F-0001', titulo: 'Doble toque', gravedad: 'bug' }]);
     some.summary.deferred = [{ titulo: 'a', funcion: 'f' }];
@@ -79,7 +97,9 @@ describe('renderRunReply', () => {
     focused.summary.focus = { text: 'x', issue: 31 };
     expect(renderRunReply('backoffice', focused)).toContain('Exploré `backoffice` con foco en lo que pide este issue:');
     focused.summary.unfocused = 'el pedido es de otra app';
-    expect(renderRunReply('backoffice', focused)).toBe('No exploré `backoffice`: el pedido es de otra app. Si el pedido es de otra app, pedímelo con esa; si es de esta, contame en qué pantalla está y volvé a pedirlo.');
+    expect(renderRunReply('backoffice', focused)).toBe(
+      'No exploré `backoffice`: el pedido es de otra app. Si el pedido es de otra aplicación, pídemelo con esa; si es de esta, cuéntame en qué pantalla está y vuelve a pedirlo.',
+    );
   });
 });
 
@@ -97,7 +117,9 @@ describe('issueRequest', () => {
         comment('persona', '@ronin-agent /explore webapp 4 y mirá el rango también', 9),
       ],
     });
-    expect(text).toBe('# Los formularios ocupan mucho\n\nEn el teléfono hay que hacer scroll todo el rato.\n\nSobre todo los numéricos.\n\ny mirá el rango también');
+    expect(text).toBe(
+      '# Los formularios ocupan mucho\n\nEn el teléfono hay que hacer scroll todo el rato.\n\nSobre todo los numéricos.\n\ny mirá el rango también',
+    );
   });
 
   it('is nothing when the issue only has a title and the command: that run goes as at night', () => {
@@ -107,8 +129,14 @@ describe('issueRequest', () => {
 
 describe('renderOriginReply', () => {
   it('lists what stood with its issue', () => {
-    expect(renderOriginReply(840, [{ id: 'F-0002', titulo: 'Signos en una fila', issue: 77 }, { id: 'F-0003', titulo: 'Sin issue' }]))
-      .toBe('Se aprobó el PR de exploración #840. De lo que se pidió acá quedaron en pie estas propuestas, cada una con su issue:\n\n- #77 Signos en una fila\n- F-0003 Sin issue');
+    expect(
+      renderOriginReply(840, [
+        { id: 'F-0002', titulo: 'Signos en una fila', issue: 77 },
+        { id: 'F-0003', titulo: 'Sin issue' },
+      ]),
+    ).toBe(
+      'Se aprobó el pull request de exploración #840. De lo que se pidió aquí quedaron en pie estas propuestas, cada una con su issue:\n\n- #77 Signos en una fila\n- F-0003 Sin issue',
+    );
   });
 });
 

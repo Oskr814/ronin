@@ -76,16 +76,27 @@ interface PrLike extends ExplorationPr {
 // The snapshot's rows: cheap, from what the snapshot already read. `live`:
 // the apps whose worker is up by their record (liveRuns), since when — its
 // first agent only starts once the app is up, minutes later.
-export function explorationRows(entries: RepoEntry[], prsByRepo: Map<string, PrLike[]>, runs: RunSummary[], live = new Map<string, string>()): ExplorationRow[] {
+export function explorationRows(
+  entries: RepoEntry[],
+  prsByRepo: Map<string, PrLike[]>,
+  runs: RunSummary[],
+  live = new Map<string, string>(),
+): ExplorationRow[] {
   return entries.flatMap((entry) => {
     const repo = entry.productRepo;
     const open = (prsByRepo.get(repo) ?? []).find(isExplorationPr);
     const pr = open ? { number: open.number, id: `${repo}#${open.number}`, title: open.title, ...(open.url ? { url: open.url } : {}) } : null;
     return (entry.explore ?? []).map((app) => {
-      const agent = appRuns(runs, repo, app).filter((run) => run.state === 'running').sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      const agent = appRuns(runs, repo, app)
+        .filter((run) => run.state === 'running')
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
       const fn = agent && runApp(agent)?.fn;
       const since = live.get(`${repo}|${app}`);
-      const running = agent ? { since: since ?? agent.startedAt, ...(agent.lastStep ? { step: agent.lastStep } : {}), ...(fn ? { fn } : {}) } : since ? { since } : null;
+      const running = agent
+        ? { since: since ?? agent.startedAt, ...(agent.lastStep ? { step: agent.lastStep } : {}), ...(fn ? { fn } : {}) }
+        : since
+          ? { since }
+          : null;
       return { repo, app, pr, running };
     });
   });
@@ -140,7 +151,13 @@ export function nextNightly(now: Date, window: NightWindow, timezone: string, la
 
 // GET /api/explorations: the rows with each PR's findings counted, the last
 // run and the next one.
-export async function explorationList(entries: RepoEntry[], rows: ExplorationRow[], runs: RunSummary[], prsByRepo: Map<string, PrLike[]>, now = new Date()): Promise<ExplorationListRow[]> {
+export async function explorationList(
+  entries: RepoEntry[],
+  rows: ExplorationRow[],
+  runs: RunSummary[],
+  prsByRepo: Map<string, PrLike[]>,
+  now = new Date(),
+): Promise<ExplorationListRow[]> {
   let window: NightWindow | null = null;
   try {
     window = parseNightWindow(config.exploreNightWindow);
@@ -151,27 +168,29 @@ export async function explorationList(entries: RepoEntry[], rows: ExplorationRow
   for (const entry of entries) {
     if (entry.explore?.length) nights.set(entry.productRepo, await withActiveRepo(entry, () => getNightlyExploration()).catch(() => ({})));
   }
-  return Promise.all(rows.map(async (row) => {
-    const entry = entries.find((e) => e.productRepo === row.repo)!;
-    const last = appRuns(runs, row.repo, row.app).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-    const nightly = !(entry.exploreNightlyOff ?? []).includes(row.app);
-    let cardCounts: FindingCardCounts | null = null;
-    let error: string | undefined;
-    const pr = row.pr && (prsByRepo.get(row.repo) ?? []).find((p) => p.number === row.pr!.number);
-    if (pr) {
-      const review = await explorationReview(entry, pr);
-      cardCounts = countFindingCards(review.fichas.filter((f) => f.app === row.app));
-      if (review.error) error = review.error;
-    }
-    return {
-      ...row,
-      lastRun: last ? { at: last.startedAt, state: last.state } : null,
-      nightly,
-      next: window && nightly ? nextNightly(now, window, config.exploreTimezone, nights.get(row.repo)?.[row.app]) : null,
-      fichas: cardCounts,
-      ...(error ? { error } : {}),
-    };
-  }));
+  return Promise.all(
+    rows.map(async (row) => {
+      const entry = entries.find((e) => e.productRepo === row.repo)!;
+      const last = appRuns(runs, row.repo, row.app).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      const nightly = !(entry.exploreNightlyOff ?? []).includes(row.app);
+      let cardCounts: FindingCardCounts | null = null;
+      let error: string | undefined;
+      const pr = row.pr && (prsByRepo.get(row.repo) ?? []).find((p) => p.number === row.pr!.number);
+      if (pr) {
+        const review = await explorationReview(entry, pr);
+        cardCounts = countFindingCards(review.fichas.filter((f) => f.app === row.app));
+        if (review.error) error = review.error;
+      }
+      return {
+        ...row,
+        lastRun: last ? { at: last.startedAt, state: last.state } : null,
+        nightly,
+        next: window && nightly ? nextNightly(now, window, config.exploreTimezone, nights.get(row.repo)?.[row.app]) : null,
+        fichas: cardCounts,
+        ...(error ? { error } : {}),
+      };
+    }),
+  );
 }
 
 // ---------- Corridas (#155, 2/4)
@@ -219,8 +238,13 @@ const LEGACY_GAP_MS = 30 * 60_000;
 const agentOf = (run: RunSummary): ExplorationRunAgent => {
   const fn = runApp(run)?.fn;
   return {
-    runId: run.runId, taskType: run.taskType, state: run.state, startedAt: run.startedAt,
-    ...(fn ? { fn } : {}), ...(run.durationMs !== undefined ? { durationMs: run.durationMs } : {}), ...(run.costUsd !== undefined ? { costUsd: run.costUsd } : {}),
+    runId: run.runId,
+    taskType: run.taskType,
+    state: run.state,
+    startedAt: run.startedAt,
+    ...(fn ? { fn } : {}),
+    ...(run.durationMs !== undefined ? { durationMs: run.durationMs } : {}),
+    ...(run.costUsd !== undefined ? { costUsd: run.costUsd } : {}),
   };
 };
 const cost = (agents: ExplorationRunAgent[]) => agents.reduce((sum, a) => sum + (a.costUsd ?? 0), 0);
@@ -233,13 +257,18 @@ export function buildExplorationRuns(records: ExplorationRunRecord[], agentRuns:
   const explorationRuns: ExplorationRun[] = records.map((rec) => {
     const from = Date.parse(rec.startedAt);
     const to = rec.endedAt ? Date.parse(rec.endedAt) : now;
-    const agents = runs.filter((r) => !used.has(r.runId) && Date.parse(r.startedAt) >= from && Date.parse(r.startedAt) <= to).map((r) => {
-      used.add(r.runId);
-      return agentOf(r);
-    });
+    const agents = runs
+      .filter((r) => !used.has(r.runId) && Date.parse(r.startedAt) >= from && Date.parse(r.startedAt) <= to)
+      .map((r) => {
+        used.add(r.runId);
+        return agentOf(r);
+      });
     const state = rec.state === 'running' && !busy ? 'cut' : rec.state;
     return {
-      id: rec.id, trigger: rec.trigger, startedAt: rec.startedAt, state,
+      id: rec.id,
+      trigger: rec.trigger,
+      startedAt: rec.startedAt,
+      state,
       ...(rec.endedAt ? { endedAt: rec.endedAt } : {}),
       ...(rec.error ? { error: rec.error } : {}),
       ...(rec.runId ? { runId: rec.runId } : {}),
@@ -266,10 +295,12 @@ export function buildExplorationRuns(records: ExplorationRunRecord[], agentRuns:
   for (const group of groups) {
     const agents = group.map(agentOf);
     const failed = group.find((r) => r.state !== 'ok' && r.state !== 'running');
-    const fnState = (fn: string) => (group.some((r) => runApp(r)?.fn === fn && r.state === 'ok') ? 'explorada' as const : 'fallo' as const);
+    const fnState = (fn: string) => (group.some((r) => runApp(r)?.fn === fn && r.state === 'ok') ? ('explorada' as const) : ('fallo' as const));
     const lastRun = group.at(-1)!;
     explorationRuns.push({
-      id: `legacy-${group[0].runId}`, trigger: { kind: 'desconocido' }, startedAt: group[0].startedAt,
+      id: `legacy-${group[0].runId}`,
+      trigger: { kind: 'desconocido' },
+      startedAt: group[0].startedAt,
       ...(lastRun.state !== 'running' ? { endedAt: lastRun.endedAt ?? lastRun.startedAt } : {}),
       state: group.some((r) => r.state === 'running') ? 'running' : failed ? 'error' : 'ok',
       ...(failed?.error ? { error: failed.error.split('\n')[0].slice(0, 300) } : {}),
@@ -329,9 +360,16 @@ export function inventoryViewFrom(raw: string): Pick<InventoryView, 'actualizado
       }
       const dates = Object.values(charters).sort();
       return {
-        id: f.id, nombre: f.nombre, rutas: f.rutas, prioridad: f.prioridad,
-        ...(f.notas ? { notas: f.notas } : {}), ...(f.retirada ? { retirada: f.retirada } : {}),
-        charters, viewports, ...(dates.length ? { ultima: dates.at(-1) } : {}), hallazgos: f.hallazgos.length,
+        id: f.id,
+        nombre: f.nombre,
+        rutas: f.rutas,
+        prioridad: f.prioridad,
+        ...(f.notas ? { notas: f.notas } : {}),
+        ...(f.retirada ? { retirada: f.retirada } : {}),
+        charters,
+        viewports,
+        ...(dates.length ? { ultima: dates.at(-1) } : {}),
+        hallazgos: f.hallazgos.length,
       };
     }),
   };
@@ -357,7 +395,8 @@ export async function inventoryViewOf(entry: RepoEntry, app: string, pr: Pick<Ex
 // the day's work uses too.
 
 // Each repo's open PRs, from its GitHub read (items/github.ts), by repo.
-export const prsOf = <P>(entries: Array<{ productRepo: string }>, github: Array<{ prs: P[] } | null | undefined>) => new Map(entries.map((entry, i) => [entry.productRepo, github[i]?.prs ?? []]));
+export const prsOf = <P>(entries: Array<{ productRepo: string }>, github: Array<{ prs: P[] } | null | undefined>) =>
+  new Map(entries.map((entry, i) => [entry.productRepo, github[i]?.prs ?? []]));
 
 export class ExploreNowError extends DomainError {}
 
@@ -379,17 +418,23 @@ export const EXPLORE_NOW_HOURS = [1, 2, 4];
 
 export function parseExploreNow(body: Record<string, unknown>): ExploreNow {
   const n = body.maxFunctions ?? config.exploreFunctionsPerNight;
-  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > EXPLORE_NOW_MAX_FUNCTIONS) throw new ExploreNowError(`la cantidad de funciones va de 1 a ${EXPLORE_NOW_MAX_FUNCTIONS}`);
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > EXPLORE_NOW_MAX_FUNCTIONS)
+    throw new ExploreNowError(`la cantidad de funciones va de 1 a ${EXPLORE_NOW_MAX_FUNCTIONS}`);
   const hours = body.hours ?? null;
-  if (hours !== null && !EXPLORE_NOW_HOURS.includes(hours as number)) throw new ExploreNowError(`el tope de tiempo es de ${EXPLORE_NOW_HOURS.join(', ')} horas, o ninguno`);
+  if (hours !== null && !EXPLORE_NOW_HOURS.includes(hours as number))
+    throw new ExploreNowError(`el tope de tiempo es de ${EXPLORE_NOW_HOURS.join(', ')} horas, o ninguno`);
   if (body.tonight !== undefined && typeof body.tonight !== 'boolean') throw new ExploreNowError('"tonight" es sí o no');
   const functions = body.functions ?? [];
   if (!Array.isArray(functions) || functions.some((f) => typeof f !== 'string' || !f) || functions.length > EXPLORE_NOW_MAX_FUNCTIONS) {
     throw new ExploreNowError(`"functions" es una lista de hasta ${EXPLORE_NOW_MAX_FUNCTIONS} funciones del inventario`);
   }
   const text = body.focus ?? '';
-  if (typeof text !== 'string' || text.length > EXPLORE_NOW_FOCUS_MAX) throw new ExploreNowError(`el foco es un texto de hasta ${EXPLORE_NOW_FOCUS_MAX} caracteres`);
-  const focus: ExploreFocus = { ...(functions.length ? { functions: [...new Set(functions as string[])] } : {}), ...(text.trim() ? { text: text.trim() } : {}) };
+  if (typeof text !== 'string' || text.length > EXPLORE_NOW_FOCUS_MAX)
+    throw new ExploreNowError(`el foco es un texto de hasta ${EXPLORE_NOW_FOCUS_MAX} caracteres`);
+  const focus: ExploreFocus = {
+    ...(functions.length ? { functions: [...new Set(functions as string[])] } : {}),
+    ...(text.trim() ? { text: text.trim() } : {}),
+  };
   return { maxFunctions: n, hours: hours as number | null, tonight: body.tonight !== false, ...(hasFocus(focus) ? { focus } : {}) };
 }
 
@@ -405,13 +450,20 @@ export interface ExploreNowDeps {
   markNight: (night: string) => Promise<void>;
 }
 
-export async function exploreNow(entry: RepoEntry, app: string, login: string, ask: ExploreNow, now = new Date(), deps?: Partial<ExploreNowDeps>): Promise<{ until?: string; night?: string }> {
+export async function exploreNow(
+  entry: RepoEntry,
+  app: string,
+  login: string,
+  ask: ExploreNow,
+  now = new Date(),
+  deps?: Partial<ExploreNowDeps>,
+): Promise<{ until?: string; night?: string }> {
   const repo = entry.productRepo;
   const busy = deps?.busy ?? (() => withActiveRepo(entry, () => exploreWorkerBusy()));
   const launch = deps?.launch ?? launchExploreWorker;
   const markNight = deps?.markNight ?? ((night: string) => withActiveRepo(entry, () => setNightlyExploration(app, night)));
   if (now.getTime() - (launchedAt.get(repo) ?? 0) < LAUNCH_GRACE_MS || (await busy())) {
-    throw new ExploreNowError(`ya hay una exploración corriendo en ${repo}: una por repo a la vez`, { status: 409 });
+    throw new ExploreNowError(`ya hay una exploración corriendo en ${repo}: una por repositorio a la vez`, { status: 409 });
   }
   let night: string | undefined;
   if (ask.tonight) {

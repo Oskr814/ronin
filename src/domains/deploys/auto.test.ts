@@ -22,7 +22,9 @@ vi.mock('@platform/notify/notifications.js', () => ({ recipientsFor: async () =>
 let autoState: { at: string; problem: string | null; tag?: string } | undefined;
 vi.mock('@platform/state/local-state.js', () => ({
   getAutoDeploy: async () => autoState,
-  setAutoDeploy: async (next: typeof autoState) => { autoState = { ...next!, ...(next!.tag ?? autoState?.tag ? { tag: next!.tag ?? autoState?.tag } : {}) }; },
+  setAutoDeploy: async (next: typeof autoState) => {
+    autoState = { ...next!, ...((next!.tag ?? autoState?.tag) ? { tag: next!.tag ?? autoState?.tag } : {}) };
+  },
 }));
 
 // Invented requests: P-7 is PR #3 (applies), P-9 is PR #2 (needs #1, not a request's).
@@ -74,7 +76,12 @@ beforeEach(async () => {
   await git(seed, ['remote', 'add', 'origin', origin]);
   await git(seed, ['push', '-q', 'origin', 'main', '--tags']);
   await execFileAsync('git', ['clone', '-q', origin, clone]);
-  entry = { productRepo: 'acme/app', productRepoPath: clone, worktreeBaseRef: 'origin/main', deploy: { selective: true, auto: { tag: 'v{major}.{minor}.{patch+1}' } } };
+  entry = {
+    productRepo: 'acme/app',
+    productRepoPath: clone,
+    worktreeBaseRef: 'origin/main',
+    deploy: { selective: true, auto: { tag: 'v{major}.{minor}.{patch+1}' } },
+  };
   requests = [
     { number: 7, repo: 'acme/app', pr: 3, status: 'done', events: [] },
     { number: 9, repo: 'acme/app', pr: 2, status: 'done', events: [] },
@@ -105,7 +112,7 @@ describe('the automatic deploy of the requests (#353)', () => {
     // P-9's PR needs #1, which isn't a request's: out, said on it and to the team.
     expect(requests[1].events).toEqual([expect.objectContaining({ kind: 'deploy-skipped', base: 'v1.4.7', files: ['a.txt'], needs: [1] })]);
     expect(sendMail).toHaveBeenCalledOnce();
-    expect(sendMail.mock.calls[0][0]).toMatchObject({ to: 'equipo@example.com', subject: expect.stringContaining('PR #2 quedó fuera') });
+    expect(sendMail.mock.calls[0][0]).toMatchObject({ to: 'equipo@example.com', subject: expect.stringContaining('pull request #2 quedó fuera') });
   });
 
   it("costs nothing when no request's merged PR is waiting", async () => {
@@ -127,6 +134,6 @@ describe('the automatic deploy of the requests (#353)', () => {
     entry.deploy = { auto: { tag: 'v{major}.{minor}.{patch+1}' } };
     await run();
     expect(createRelease).not.toHaveBeenCalled();
-    expect(autoState?.problem).toMatch(/Solo los PRs que se elijan/);
+    expect(autoState?.problem).toMatch(/Solo lo que elijas/);
   });
 });

@@ -56,10 +56,12 @@ export const PR_BODY_RULE =
   '"## Qué cambió" (the changes, as a short list someone can follow without reading the diff); ' +
   '"## Cómo se verificó" (each check you actually ran and its result — tests, a build, the app opened in a preview — and, said plainly, what you did not verify; ' +
   `it ends with how to try the change, collapsed: a line "<details><summary>${TEST_STEPS_TITLE}</summary>", a blank line, "**Datos:**" and a list of what has to exist first — records, their states and how many, e.g. "un cliente con más de 12 catálogos, 3 vencidos" ("Los del seed base." if nothing else) —, "**Pasos:**" and a numbered list where each step says with which role, on which screen or path, what to do and what should be seen, and a last line "</details>"; ` +
-  'if there is nothing to try in the app (a refactor, a script, the CI), only "No hay nada que probar en la app: <why>." inside it; invented data only, the preview prepares exactly these); ' +
+  'if there is nothing to try in the app (a refactor, a script, the CI), only "No hay nada que probar en la aplicación: <why>." inside it; invented data only, the preview prepares exactly these); ' +
   '"## Decisiones propias" (every choice the request did not settle and you made on your own, each with the reason; "Ninguna." if there were none); ' +
   '"## Fuera de alcance" (what you noticed but left alone on purpose, e.g. the same problem somewhere else; "Nada." if nothing). ' +
-  'No other sections, and no closing reference ("Closes #N", "Fixes #N"): ronin puts the line that ties the PR to its issue on top. Screenshots go under "## Qué cambió".';
+  'No other sections, and no closing reference ("Closes #N", "Fixes #N"): ronin puts the line that ties the PR to its issue on top. Screenshots go under "## Qué cambió". ' +
+  // The tone of what people read (#611, AGENTS.md «El tono»).
+  'People read it: impersonal first and, when you address someone, «tú» without voseo; whole words («repositorio», «aplicación», «pull request»), never «repo», «app» or «PR».';
 
 export const AGENT_NOTES_REMINDER =
   'If you are committing code changes for this task and learned something ' +
