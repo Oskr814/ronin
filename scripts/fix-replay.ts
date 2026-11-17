@@ -69,7 +69,7 @@ await withActiveRepo(repo, async () => {
     .filter((l) => l.trim() !== '')
     .map((l) => JSON.parse(l) as RawComment);
   const trigger = all.find((c) => c.id === Number(values.trigger));
-  if (!trigger) throw new Error(`no encontré el comentario ${values.trigger} entre los comentarios inline del PR`);
+  if (!trigger) throw new Error(`no encontré el comentario ${values.trigger} entre los comentarios inline del pull request`);
   const before = all.filter((c) => c.created_at < trigger.created_at);
   const threads = values.thread!.map((id) => {
     const c = before.find((x) => x.id === Number(id));
@@ -127,7 +127,7 @@ await withActiveRepo(repo, async () => {
   ].join('\n');
   await writeFile(join(outDir, 'prompt.md'), replayPrompt);
 
-  console.log(`Replay PR #${prNumber} @ ${startSha.slice(0, 7)} — ${threads.length} hilo(s) — salida en ${outDir}`);
+  console.log(`Replay del pull request #${prNumber} @ ${startSha.slice(0, 7)} — ${threads.length} hilo(s) — salida en ${outDir}`);
   const env: NodeJS.ProcessEnv = { ...process.env, GH_CONFIG_DIR: ghConfig };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;

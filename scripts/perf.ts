@@ -53,8 +53,8 @@ const BUDGETS: Array<{ name: string; of: (r: Run) => number; max: number }> = [
   { name: 'Abrir el tablero', of: (r) => r.open.ms, max: 1000 },
   { name: 'Abrir el tablero, con caché', of: (r) => r.reload.ms, max: 300 },
   { name: 'Abrir un issue de la barra', of: (r) => r.item.ms, max: 500 },
-  { name: 'Abrir un PR por su enlace', of: (r) => r.link.ms, max: 500 },
-  { name: 'Archivos de un PR grande', of: (r) => r.files.ms, max: 1000 },
+  { name: 'Abrir un pull request por su enlace', of: (r) => r.link.ms, max: 500 },
+  { name: 'Archivos de un pull request grande', of: (r) => r.files.ms, max: 1000 },
   { name: 'Archivos: la mayor tarea', of: (r) => r.files.longestTaskMs, max: 200 },
   { name: 'Recorrer Archivos: la mayor tarea', of: (r) => r.scroll.longestTaskMs, max: 200 },
 ];
@@ -244,11 +244,11 @@ function report(runs: Run[], cpu: number, screens: number): void {
     runs.map((r) => r.item),
   );
   row(
-    'Abrir un PR por su enlace',
+    'Abrir un pull request por su enlace',
     runs.map((r) => r.link),
   );
   row(
-    'Archivos del PR',
+    'Archivos del pull request',
     runs.map((r) => r.files),
   );
   row(

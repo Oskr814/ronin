@@ -90,6 +90,30 @@ describe('what the check finds', () => {
     expect(scan('src/domains/x/z.tsx', text)).toEqual([]);
   });
 
+  it('reads what a shell script prints, not its comments or its variables', () => {
+    const found = scan(
+      'scripts/x.sh',
+      [
+        '# Abrí el repo: a comment.',
+        'echo "Abrí el tablero y elegí el repo."',
+        'echo "ronin: creé $ENV_FILE en el repositorio."',
+        "cat <<'EOF'",
+        'Para levantar la app:',
+        '  docker compose up -d',
+        'EOF',
+        '# tone: keep, what not to write.',
+        'echo "no se escribe acá"',
+      ].join('\n'),
+    );
+
+    expect(found).toEqual([
+      { kind: 'voseo', word: 'Abrí' },
+      { kind: 'voseo', word: 'elegí' },
+      { kind: 'abreviatura', word: 'repo' },
+      { kind: 'abreviatura', word: 'app' },
+    ]);
+  });
+
   it("reads a site page's prose, not its code blocks, its links or its imports", () => {
     const found = scan(
       'docs/site/src/content/docs/x.mdx',
@@ -99,6 +123,8 @@ describe('what the check finds', () => {
         '---',
         "import { Aside } from '@astrojs/starlight/components';",
         'Elegí el [repositorio](/ronin/repos/) y abrí el PR.',
+        '<!-- tone: keep, quoted as what not to write. -->',
+        'Se dice «aquí», no «acá».',
         '```sh',
         'pnpm app repo',
         '```',
