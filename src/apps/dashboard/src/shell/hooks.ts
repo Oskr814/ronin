@@ -32,6 +32,8 @@ import {
   xplRows,
 } from './state.js';
 import type { ItemViewMode } from './state.js';
+import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
+import { wordsOf, type Words } from '@apps/dashboard/src/lib/words.js';
 
 // What the pages (pages/) read of the shell around them, and what they ask of
 // it. They read with hooks: the snapshot and what was read of an item from
@@ -117,6 +119,13 @@ export function useSession() {
     // What a repo's Linear team offers to plan with, if it has one.
     planning: (repo: string): LinearPlanning | null => snap.linear?.find((l) => l.repo === repo)?.planning ?? null,
   };
+}
+
+// How a repo's integrations name a change and an issue (#611): «el pull
+// request #12» in a repo on GitHub.
+export function useWords() {
+  const vocabulary = useSnapshot().vocabulary as Record<string, Vocabulary> | undefined;
+  return (repo: string): Words => wordsOf(vocabulary?.[repo]);
 }
 
 // A repo's color in the sidebar.
