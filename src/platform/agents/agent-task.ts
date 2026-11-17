@@ -36,6 +36,7 @@ import {
   type RunCheckout,
   type RunKnowledge,
   type RunTasks,
+  type RunComment,
   type RunOpenChange,
   type RunServices,
   type RunTools,
@@ -123,6 +124,9 @@ export interface PreparedTask {
   tasks?: RunTasks;
   // How the PR of a work's task opens (pr.create).
   openChange?: RunOpenChange;
+  // How a comment on the work's issue goes out, when it isn't one of the
+  // repo's on GitHub (issue.comment, #501 B6a).
+  comment?: RunComment;
   // A run that only reads and leaves its result in files (#257): sealed,
   // as the agent's user, with the read token, writing only in outputDir —
   // which it gets for the run, with whatever ronin put there for it to
@@ -259,6 +263,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     knowledge,
     tasks,
     openChange,
+    comment,
     sealed,
     ...prepared
   } = preparedTask;
@@ -346,6 +351,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
           ...(knowledge ? { knowledge } : {}),
           ...(tasks ? { tasks } : {}),
           ...(openChange ? { openChange } : {}),
+          ...(comment ? { comment } : {}),
         },
         `${task.type} #${tag}`,
         trailer,
@@ -390,9 +396,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // ask for one already read it: the run's last line (RONIN_STATUS).
     const status = server?.report()?.status;
     if (server) logActions(server, `${task.type} for ${label}`, actions?.allowed ?? []);
-    const unasked = server && issueNumber !== undefined ? needsInfoWithoutQuestions(server.calls, server.report()) : null;
+    const unasked = server && (issueNumber !== undefined || comment) ? needsInfoWithoutQuestions(server.calls, server.report()) : null;
     if (unasked) {
-      await postIssueComment(issueNumber!, unasked).catch((error) =>
+      await (comment ? comment(unasked) : postIssueComment(issueNumber!, unasked)).catch((error) =>
         log.error(`${task.type} for ${label}: no se pudo dejar en el issue lo que reportó`, error),
       );
     }

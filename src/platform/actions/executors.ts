@@ -119,6 +119,10 @@ export type RunTasks = (titles: string[]) => Promise<void>;
 // in the model.
 export type RunOpenChange = (input: { title: string; body: string }) => Promise<{ number: number; url: string }>;
 
+// How a comment on the run's work goes out when it isn't a GitHub issue
+// of the repo (#501, B6a): through its issues integration.
+export type RunComment = (body: string) => Promise<{ url?: string }>;
+
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
   services?: RunServices;
@@ -126,6 +130,7 @@ export interface RunTools {
   knowledge?: RunKnowledge;
   tasks?: RunTasks;
   openChange?: RunOpenChange;
+  comment?: RunComment;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -237,7 +242,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks, openChange }: RunTools = {},
+  { services, app, knowledge, tasks, openChange, comment }: RunTools = {},
 ): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -284,10 +289,18 @@ export async function executeAction(
         await answerTableroMention(asked.id, action.input.body);
         return {};
       }
-      return { url: (await postIssueComment(scope.issue!.number, action.input.body)).url };
+      const number = scope.issue!.number;
+      if (number === null) {
+        // tone: keep, an answer to the agent.
+        if (!comment) throw new ActionRefused('esta corrida no puede comentar en el issue de su trabajo');
+        return await comment(action.input.body);
+      }
+      return { url: (await postIssueComment(number, action.input.body)).url };
     }
     case 'issue.update-body': {
       const issue = scope.issue!;
+      // tone: keep, an answer to the agent.
+      if (issue.number === null) throw new ActionRefused('la descripción de este issue no se cambia desde una corrida');
       const next = issue.body === 'append' ? `${(await getIssueBody(issue.number)).trimEnd()}\n\n${action.input.body}` : action.input.body;
       await setIssueBody(issue.number, next);
       return {};

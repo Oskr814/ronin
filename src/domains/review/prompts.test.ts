@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 // What a review does is in its skill (#257); the prompt carries the run.
 const skill = readFileSync('plugin/skills/review-pr/SKILL.md', 'utf8');
-import { sliceTask } from '../slices/prompts.js';
+import { githubTaskIssue, sliceTask } from '../slices/prompts.js';
 
 vi.mock('@platform/config/config.js', () => ({
   config: {
@@ -891,7 +891,7 @@ describe('runAgentTask — the self-review', () => {
 
   it('is not added to tasks that do not answer a review', async () => {
     runAgent.mockClear();
-    await run(sliceTask({ type: 'fix-e2e', issueNumber: 228, prNumber: 229 }));
+    await run(sliceTask({ type: 'fix-e2e', issue: githubTaskIssue(228), prNumber: 229 }));
     const prompt = runAgent.mock.calls[0][0].prompt as string;
     expect(prompt).not.toContain('Self-review');
     expect(loadReviewCriteria).not.toHaveBeenCalled();

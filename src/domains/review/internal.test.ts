@@ -106,7 +106,7 @@ describe('internalReviewDue', () => {
 
 describe('runInternalReview', () => {
   it("reviews the head as ronin's own, publishing nothing, and records it when there is nothing to attend", async () => {
-    await runInternalReview(7, pr);
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
     expect(reviewPr).toHaveBeenCalledWith(
       expect.objectContaining({ prNumber: 40, headSha: 'head1', own: true, threadHistory: [], mentions: [], canExecute: true }),
@@ -126,9 +126,9 @@ describe('runInternalReview', () => {
       agentMs: 1,
     });
 
-    await runInternalReview(7, pr);
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
-    expect(runAgentTask).toHaveBeenCalledWith({ type: 'fix-internal-review', issueNumber: 7, prNumber: 40, findings: [bug, decision] });
+    expect(runAgentTask).toHaveBeenCalledWith({ type: 'fix-internal-review', issueNumber: 7, issueKey: 'acme/web#7', prNumber: 40, findings: [bug, decision] });
     expect(pinReviewedSha).toHaveBeenCalledWith(40, 'head2');
     expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head2' });
     expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', '2 hallazgos atendidos', { sha: 'head2', context: 'ronin/review-interna' });
@@ -137,7 +137,7 @@ describe('runInternalReview', () => {
   it('reviews only what changed since the last reviewed commit, when it is still around', async () => {
     reviews = { reviewed: { 40: 'head0' }, failed: {}, seeded: true };
 
-    await runInternalReview(7, pr);
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
     expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ previousSha: 'head0' }));
   });
@@ -146,7 +146,7 @@ describe('runInternalReview', () => {
     reviews = { reviewed: { 40: 'head0' }, failed: {}, seeded: true };
     isCommitAvailable.mockResolvedValue(false);
 
-    await runInternalReview(7, pr);
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
     expect(fetchCommit).toHaveBeenCalledWith('head0');
     expect(reviewPr.mock.calls[0][0]).not.toHaveProperty('previousSha');
@@ -155,7 +155,7 @@ describe('runInternalReview', () => {
   it('records a failure on the head without marking the commit failed, and rethrows (#491)', async () => {
     reviewPr.mockRejectedValue(new Error('timeout'));
 
-    await expect(runInternalReview(7, pr)).rejects.toThrow('timeout');
+    await expect(runInternalReview({ number: 7, key: 'acme/web#7' }, pr)).rejects.toThrow('timeout');
 
     expect(setInternalReview).toHaveBeenCalledWith(40, { failed: 'head1' });
     expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', expect.stringContaining('no corrió'), { sha: 'head1', context: 'ronin/review-interna' });
@@ -168,7 +168,7 @@ describe('runInternalReview without Claude quota', () => {
   it("doesn't start, marks nothing, and leaves a pending status with the reset", async () => {
     gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
 
-    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(AgentQuotaError);
+    await expect(runInternalReview({ number: 7, key: 'acme/web#7' }, pr)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(reviewPr).not.toHaveBeenCalled();
     expect(setInternalReview).not.toHaveBeenCalled();
@@ -180,7 +180,7 @@ describe('runInternalReview without Claude quota', () => {
   it('cut by the limit, stays due instead of failed, with no green "no corrió"', async () => {
     reviewPr.mockRejectedValueOnce(new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' }));
 
-    await expect(runInternalReview(7, pr)).rejects.toBeInstanceOf(AgentQuotaError);
+    await expect(runInternalReview({ number: 7, key: 'acme/web#7' }, pr)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(setInternalReview).not.toHaveBeenCalled();
     expect(setReviewStatus).not.toHaveBeenCalledWith(40, 'success', expect.anything(), expect.anything());

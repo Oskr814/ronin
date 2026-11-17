@@ -50,7 +50,7 @@ import {
   withSlots,
 } from '@platform/locks/locks.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask } from '@domains/slices/index.js';
+import { sliceTask, type TaskIssue } from '@domains/slices/index.js';
 import { reviewTask } from '@domains/review/index.js';
 import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
@@ -64,9 +64,11 @@ import {
   prsForIssue,
   planBranch,
   spikeBranch,
-  issueFromSliceBranch,
+  workBranchOf,
   issueFromSpecBranch,
   sliceIndexFromBranch,
+  branchIdOf,
+  type BranchId,
   type StackedPr,
 } from '@domains/slices/index.js';
 import {
@@ -107,6 +109,7 @@ import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge } from '@domains/commands/index.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
 import { modelWrites, type ModelSlice } from '@domains/model/writes.js';
+import type { WorkTarget } from '@domains/model/keys.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { plannerDeps } from './planner-deps.js';
 import {
@@ -116,6 +119,7 @@ import {
   ingestTracker,
   issuesConnectionOf,
   workingWorks,
+  type TickWork,
   type WorkingWork,
 } from '@domains/model/ingest.js';
 import { describeAction, type BlockReason } from '@domains/planner/decide.js';
@@ -134,6 +138,18 @@ import { host } from '@platform/host/host.js';
 // instead of silently running old logic — see
 // docs/superpowers/specs/2026-07-28-stacked-prs-design.md, discovered while
 // debugging issue #228 stalling on stale code.
+// How the model, the branches and the logs name a work (#501, B6a): its
+// GitHub issue's number on GitHub Issues; its ref and its key on another
+// tracker.
+export const targetOf = (issue: TrackingIssue): WorkTarget => issue.number ?? issue.work!.ref;
+export const branchOf = (issue: TrackingIssue): BranchId => issue.number ?? branchIdOf(issue.work!.key);
+export const nameOf = (issue: TrackingIssue): string => (issue.number !== null ? `issue #${issue.number}` : issue.work!.key);
+const keyOf = (issue: TrackingIssue): string => issue.work?.key ?? `${activeRepo().productRepo}#${issue.number}`;
+// The task's issue (prompts.ts).
+const taskIssueOf = (issue: TrackingIssue): TaskIssue => ({ number: issue.number, target: targetOf(issue), branch: branchOf(issue), key: keyOf(issue) });
+// What a review run on a PR of the work says of its issue.
+const reviewIssueOf = (issue: TrackingIssue) => ({ issueNumber: issue.number, issueKey: keyOf(issue) });
+
 async function currentCommit(): Promise<string> {
   try {
     const { stdout } = await host().exec('git', ['rev-parse', '--short', 'HEAD']);
@@ -150,34 +166,34 @@ function prUrl(prNumber: number): string {
 // The work's state, in the model (#501, plan B, B2c): the labels go out
 // from it, by the outbox, as its reflection. Blocked opens the block
 // notifyBlocker just recorded.
-async function setState(issueNumber: number, state: SpecStatus): Promise<void> {
-  await modelWrites().state(issueNumber, state);
+async function setState(work: WorkTarget, state: SpecStatus): Promise<void> {
+  await modelWrites().state(work, state);
 }
 
 // Done: its reflection closes the issue.
-async function finish(issueNumber: number): Promise<void> {
-  await setState(issueNumber, 'done');
+async function finish(work: WorkTarget): Promise<void> {
+  await setState(work, 'done');
 }
 
 // One more attempt on a slice's PR, in the model; returns the attempts.
-async function countAttempt(issueNumber: number, prNumber: number): Promise<number> {
-  return modelWrites().countChangeAttempt(issueNumber, prNumber, 1);
+async function countAttempt(work: WorkTarget, prNumber: number): Promise<number> {
+  return modelWrites().countChangeAttempt(work, prNumber, 1);
 }
 
 // One attempt back: it didn't get to run (claude out of quota).
-async function uncountAttempt(issueNumber: number, prNumber: number): Promise<void> {
-  await modelWrites().countChangeAttempt(issueNumber, prNumber, -1);
+async function uncountAttempt(work: WorkTarget, prNumber: number): Promise<void> {
+  await modelWrites().countChangeAttempt(work, prNumber, -1);
 }
 
 // Takes the issue's work for this runner, in the model.
-async function claim(issueNumber: number): Promise<boolean> {
-  return modelWrites().claim(issueNumber, config.runnerId);
+async function claim(work: WorkTarget): Promise<boolean> {
+  return modelWrites().claim(work, config.runnerId);
 }
 
 // The work's tasks, from the model (B3): the issue's checklist is only
 // their reflection.
-async function getSlices(issueNumber: number): Promise<ModelSlice[]> {
-  return modelWrites().slices(issueNumber);
+async function getSlices(work: WorkTarget): Promise<ModelSlice[]> {
+  return modelWrites().slices(work);
 }
 
 // Exported for direct unit testing — otherwise only reachable through
@@ -226,8 +242,8 @@ export async function adoptSpecOrigin(origin: number, specPaths: string[]): Prom
 // Exported for direct unit testing.
 export function agentTaskFor(issue: TrackingIssue, sliceIndex: number, sliceTitle: string): AgentTask {
   return issue.labels.includes(LABEL_DIRECT_ISSUE)
-    ? sliceTask({ type: 'fix-issue', issueNumber: issue.number, sliceIndex, sliceTitle })
-    : sliceTask({ type: 'implement-slice', issueNumber: issue.number, sliceIndex, sliceTitle });
+    ? sliceTask({ type: 'fix-issue', issue: taskIssueOf(issue), sliceIndex, sliceTitle })
+    : sliceTask({ type: 'implement-slice', issue: taskIssueOf(issue), sliceIndex, sliceTitle });
 }
 
 // Reads the RONIN_STATUS marker a 'fix-issue' run ends its response with
@@ -396,29 +412,29 @@ export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
 }
 
 // An issue handed to ronin, as the single slice of its own fix. Null when
-// it couldn't start: it's blocked, with the reason.
-async function startIssue(issue: { number: number; title: string }): Promise<TrackingIssue | null> {
+// it couldn't start: it's blocked, with the reason. One of the repo's on
+// GitHub gets ronin's labels; one of another tracker shows it as the model
+// reflects it (#501, B6a).
+async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pick<TickWork, 'ref' | 'key' | 'url'>>): Promise<TrackingIssue | null> {
+  const issue = trackingIssueOf({ url: null, ...work, origin: 'issue', options: {}, attempts: 0 });
   try {
     // Added first, before anything else can fail, so a partial failure
     // still leaves the issue ronin-managed (and therefore reachable via
     // listTrackingIssues once set to blocked below) instead of retried
     // forever as "not yet picked up".
-    await addIssueLabel(issue.number, LABEL_MANAGED);
-    await addIssueLabel(issue.number, LABEL_DIRECT_ISSUE);
-    await modelWrites().seedTask(issue.number, `Fix — ${issue.title}`);
-    await setState(issue.number, 'in-progress');
-    return {
-      number: issue.number,
-      title: issue.title,
-      url: issueUrl(issue.number),
-      labels: [LABEL_MANAGED, LABEL_DIRECT_ISSUE, LABEL_STATES['in-progress']],
-    };
+    if (work.number !== null) {
+      await addIssueLabel(work.number, LABEL_MANAGED);
+      await addIssueLabel(work.number, LABEL_DIRECT_ISSUE);
+    }
+    await modelWrites().seedTask(targetOf(issue), `Fix — ${work.title}`);
+    await setState(targetOf(issue), 'in-progress');
+    return { ...issue, labels: [LABEL_MANAGED, LABEL_DIRECT_ISSUE, LABEL_STATES['in-progress']] };
   } catch (error) {
     await notifyBlocker({
-      issueUrl: issueUrl(issue.number),
+      issueUrl: issue.url,
       reason: `Excepción no manejada procesando el issue asignado: ${(error as Error).message}`,
     });
-    await setState(issue.number, 'blocked').catch(() => {});
+    await setState(targetOf(issue), 'blocked').catch(() => {});
     return null;
   }
 }
@@ -435,13 +451,15 @@ function rootBranchName(): string {
 // the Linear bot's comment on the issue; an issue without one leaves the body
 // as is.
 async function withLinearLinkFor(issue: TrackingIssue, pr: StackedPr): Promise<string> {
+  // A work of another tracker carries its reference from openChange (B4).
+  if (issue.number === null) return pr.body;
   try {
     const id = linearIdInPr(pr.body) ?? linearRefFrom((await listIssueComments(issue.number)).map((c) => ({ author: c.authorLogin, body: c.body })))?.id;
     if (!id) return pr.body;
-    const slices = await getSlices(issue.number);
+    const slices = await getSlices(targetOf(issue));
     return withLinearLink(pr.body, id, pr.sliceIndex === slices.length - 1);
   } catch (error) {
-    log.error(`no se pudo leer el issue de Linear de #${issue.number}`, error);
+    log.error(`no se pudo leer el issue de Linear de ${nameOf(issue)}`, error);
     return pr.body;
   }
 }
@@ -449,7 +467,7 @@ async function withLinearLinkFor(issue: TrackingIssue, pr: StackedPr): Promise<s
 // The slice's PR in the model, and the footer of its
 // description: what every pass does with it first, whatever it decides.
 async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<void> {
-  await modelWrites().slicePr(issue.number, pr.sliceIndex, {
+  await modelWrites().slicePr(targetOf(issue), pr.sliceIndex, {
     number: pr.number,
     url: prUrl(pr.number),
     branch: pr.headRefName,
@@ -512,7 +530,7 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
   try {
     if (mentions.length > 0) {
       await setReviewStatus(pr.number, 'pending', 'ronin está revisando el pull request…');
-      await runAgentTask(reviewTask({ type: 'review-request', issueNumber: issue.number, prNumber: pr.number, mentions }));
+      await runAgentTask(reviewTask({ type: 'review-request', ...reviewIssueOf(issue), prNumber: pr.number, mentions }));
       await setReviewStatus(pr.number, 'success', 'Review posteada');
 
       for (const m of mentions) await (isTableroMention(m) ? settleTableroMention(m) : markProcessed(m));
@@ -549,7 +567,7 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
     if (commandMentions.length > 0) {
       const openThreads = await listExternalOpenReviewThreads(pr.number, config.githubLogin);
       await setReviewStatus(pr.number, 'pending', 'ronin está resolviendo comentarios…', { context: 'ronin/fix-comments' });
-      await runAgentTask(reviewTask({ type: 'fix-comments', issueNumber: issue.number, prNumber: pr.number, trigger: commandMentions, openThreads }));
+      await runAgentTask(reviewTask({ type: 'fix-comments', ...reviewIssueOf(issue), prNumber: pr.number, trigger: commandMentions, openThreads }));
       await setReviewStatus(pr.number, 'success', 'Comentarios atendidos', { context: 'ronin/fix-comments' });
       for (const m of commandMentions) await markProcessed(m);
       // Same staleness concern as the review-request re-read above: this run
@@ -583,14 +601,14 @@ async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<Stac
 async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[]): Promise<PullRequestStatus[]> {
   const open = new Set(allPrs.map((p) => p.number));
   let prs = allPrs;
-  for (const slice of await getSlices(issue.number)) {
+  for (const slice of await getSlices(targetOf(issue))) {
     if (slice.checked || slice.prNumber === null || open.has(slice.prNumber)) continue;
     const merged = await getPullRequestStatus(slice.prNumber);
     if (merged.state !== 'MERGED') continue;
-    await modelWrites().sliceMerged(issue.number, slice.index, merged.number);
+    await modelWrites().sliceMerged(targetOf(issue), slice.index, merged.number);
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
-    log.info(`issue #${issue.number}: slice ${slice.index + 1} mergeada (pull request #${merged.number})`);
+    log.info(`${nameOf(issue)}: slice ${slice.index + 1} mergeada (pull request #${merged.number})`);
   }
   return prs;
 }
@@ -598,7 +616,9 @@ async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[
 // Whether the issue comes from a spec whose plan can run again: a direct
 // issue has none.
 function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
-  return async () => !issue.labels.includes(LABEL_DIRECT_ISSUE) && specPathsOf(await getIssueBody(issue.number)).length > 0;
+  // A spec's tracking issue is one of the repo's on GitHub (B7 brings the rest).
+  const number = issue.number;
+  return async () => number !== null && !issue.labels.includes(LABEL_DIRECT_ISSUE) && specPathsOf(await getIssueBody(number)).length > 0;
 }
 
 // Why the planner blocks, in the words the tick uses for each case
@@ -639,23 +659,23 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
   const orders = commentOrders();
   const allPrs = await syncMergedSlices(issue, openPrs);
   const prs = new Map<number, StackedPr>();
-  for (const stacked of toStackedPrs(prsForIssue(allPrs, issue.number))) {
+  for (const stacked of toStackedPrs(prsForIssue(allPrs, branchOf(issue)))) {
     await recordSlice(issue, stacked);
     if (!orders && !stacked.isDraft)
       await answerPrMentions(stacked.number).catch((error) => log.error(`pull request #${stacked.number}: no se pudieron contestar las menciones`, error));
     prs.set(stacked.number, stacked.isDraft || !orders ? stacked : await answerMentions(issue, stacked));
   }
 
-  let planned = await planWork(plannerDeps(hasSpec(issue), { requests: !orders }), issue.number);
+  let planned = await planWork(plannerDeps(hasSpec(issue), { requests: !orders }), targetOf(issue));
   if (!planned) {
-    log.info(`issue #${issue.number}: el modelo todavía no lo tiene; el planificador lo toma en la próxima pasada`);
+    log.info(`${nameOf(issue)}: el modelo todavía no lo tiene; el planificador lo toma en la próxima pasada`);
     return;
   }
-  log.info(`issue #${issue.number}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
+  log.info(`${nameOf(issue)}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
 
   const numberOf = (change: string) => {
     const number = planned!.numbers.get(change);
-    if (number === undefined) throw new Error(`el planificador nombró ${change}, que no está entre los cambios abiertos de #${issue.number}`);
+    if (number === undefined) throw new Error(`el planificador nombró ${change}, que no está entre los cambios abiertos de ${nameOf(issue)}`);
     return number;
   };
   const prOf = async (change: string): Promise<StackedPr> => {
@@ -668,18 +688,19 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
 
   const effects: Effects = {
     startTask: async (position) => {
-      const slice = (await getSlices(issue.number)).find((s) => s.index === position - 1);
-      if (!slice) throw new Error(`issue #${issue.number}: el checklist no tiene la slice ${position}`);
-      log.info(`issue #${issue.number}: arrancando slice ${position} (${slice.title})`);
+      const slice = (await getSlices(targetOf(issue))).find((s) => s.index === position - 1);
+      if (!slice) throw new Error(`${nameOf(issue)}: el checklist no tiene la slice ${position}`);
+      log.info(`${nameOf(issue)}: arrancando slice ${position} (${slice.title})`);
       await startSlice(issue, slice.index, slice.title);
     },
     plan: async () => {
-      log.info(`issue #${issue.number}: sin slices y con spec, vuelvo a correr su plan`);
+      log.info(`${nameOf(issue)}: sin slices y con spec, vuelvo a correr su plan`);
+      if (issue.number === null) throw new Error(`${nameOf(issue)}: el plan de un spec es de un issue de GitHub`);
       await runPlan(issue.number, specPathsOf(await getIssueBody(issue.number)));
     },
     finish: async () => {
-      log.info(`issue #${issue.number}: todas las slices mergeadas, done`);
-      await finish(issue.number);
+      log.info(`${nameOf(issue)}: todas las slices mergeadas, done`);
+      await finish(targetOf(issue));
     },
     block: async (reason, change) => {
       const pr = change ? await prOf(change) : null;
@@ -688,15 +709,15 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         ...(pr ? { prUrl: prUrl(pr.number), excerpt: `Pull request #${pr.number}` } : {}),
         reason: blockReason(reason, pr),
       });
-      await setState(issue.number, 'blocked');
+      await setState(targetOf(issue), 'blocked');
     },
     internalReview: async (change) => {
       const pr = await prOf(change);
       try {
-        await runInternalReview(issue.number, pr);
+        await runInternalReview({ number: issue.number, key: keyOf(issue) }, pr);
       } catch (error) {
         if (isQuotaWait(error)) {
-          await modelWrites().quotaWait(issue.number, error, pr.number);
+          await modelWrites().quotaWait(targetOf(issue), error, pr.number);
           logQuotaWait(`review interna del pull request #${pr.number}`, error);
         } else log.error(`review interna del pull request #${pr.number}: falló`, error);
         return;
@@ -710,11 +731,11 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     fixReview: async (change) => {
       const number = numberOf(change);
       const openThreads = await listExternalOpenReviewThreads(number, config.githubLogin);
-      await onPr(issue.number, number, () => runAgentTask(reviewTask({ type: 'fix-review', issueNumber: issue.number, prNumber: number, openThreads })));
+      await onPr(targetOf(issue), number, () => runAgentTask(reviewTask({ type: 'fix-review', ...reviewIssueOf(issue), prNumber: number, openThreads })));
     },
     fixChecks: async (change) => {
       const number = numberOf(change);
-      await onPr(issue.number, number, () => runAgentTask(sliceTask({ type: 'fix-e2e', issueNumber: issue.number, prNumber: number })));
+      await onPr(targetOf(issue), number, () => runAgentTask(sliceTask({ type: 'fix-e2e', issue: taskIssueOf(issue), prNumber: number })));
     },
     // As the tick answers them: its status on the PR, the run, and the PR read again.
     answer: async (change) => {
@@ -722,11 +743,11 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       prs.set(pr.number, await answerMentions(issue, pr));
     },
     count: async (change, what) => {
-      if (what === 'attempts') await countAttempt(issue.number, numberOf(change));
+      if (what === 'attempts') await countAttempt(targetOf(issue), numberOf(change));
       else await incrementChecksPendingCount(numberOf(change));
     },
     uncount: async (change) => {
-      await uncountAttempt(issue.number, numberOf(change)).catch((e) =>
+      await uncountAttempt(targetOf(issue), numberOf(change)).catch((e) =>
         log.info(`${change}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
       );
     },
@@ -735,7 +756,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     resetChecksPending: (change) => resetChecksPendingCount(numberOf(change)),
     waitQuota: async (change) => {
       const waiting = await quotaWait();
-      if (waiting) await modelWrites().quotaWait(issue.number, waiting, change ? numberOf(change) : undefined);
+      if (waiting) await modelWrites().quotaWait(targetOf(issue), waiting, change ? numberOf(change) : undefined);
     },
     isQuotaCut: isQuotaWait,
   };
@@ -743,19 +764,19 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
   if (!planned.actions.some((a) => a.kind === 'answer')) return;
 
   // Answered: the rest, with the PRs as they are now.
-  planned = await planWork(plannerDeps(hasSpec(issue), { requests: false }), issue.number);
+  planned = await planWork(plannerDeps(hasSpec(issue), { requests: false }), targetOf(issue));
   if (!planned) return;
-  log.info(`issue #${issue.number}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
+  log.info(`${nameOf(issue)}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
   await execute(planned.snapshot, planned.actions, effects);
 }
 
 // An agent's run on a PR of the issue: cut by the quota, the work's block
 // in the model names the PR. The error goes on to the caller.
-async function onPr(issueNumber: number, prNumber: number, run: () => Promise<unknown>): Promise<void> {
+async function onPr(work: WorkTarget, prNumber: number, run: () => Promise<unknown>): Promise<void> {
   try {
     await run();
   } catch (error) {
-    if (isQuotaWait(error)) await modelWrites().quotaWait(issueNumber, error, prNumber);
+    if (isQuotaWait(error)) await modelWrites().quotaWait(work, error, prNumber);
     throw error;
   }
 }
@@ -773,20 +794,20 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     // Its attempts come from the work (trackingIssueOf).
     if (attemptCountFromLabels(issue.labels) > 0) {
       await modelWrites()
-        .resetAttempts(issue.number)
-        .catch((error) => log.info(`issue #${issue.number}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
+        .resetAttempts(targetOf(issue))
+        .catch((error) => log.info(`${nameOf(issue)}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
     }
   } catch (error) {
     // A monthly spend/usage cap is transient and resolves on its own —
     // skip this issue for this tick instead of blocking it on a human;
     // quota comes back and a later tick picks up where this left off.
     if (isQuotaWait(error)) {
-      await modelWrites().quotaWait(issue.number, error);
-      logQuotaWait(`issue #${issue.number}`, error);
+      await modelWrites().quotaWait(targetOf(issue), error);
+      logQuotaWait(`${nameOf(issue)}`, error);
     } else if (isTransientGhError(error)) {
       // Same for GitHub or the network failing for a moment: not counted.
       log.info(
-        `issue #${issue.number}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,
+        `${nameOf(issue)}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,
       );
     } else {
       const reason = `Excepción no manejada procesando el issue: ${(error as Error).message}`;
@@ -801,23 +822,23 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
       // AgentQuotaError above: log and let the next tick retry: it'll
       // re-run step() from scratch, so this issue isn't stuck either way.
       try {
-        const attempts = await modelWrites().countAttempt(issue.number);
+        const attempts = await modelWrites().countAttempt(targetOf(issue));
         if (attempts <= config.issueErrorRetryLimit) {
-          log.info(`issue #${issue.number}: ${reason} (intento ${attempts}/${config.issueErrorRetryLimit}, reintentando en un tick posterior)`);
+          log.info(`${nameOf(issue)}: ${reason} (intento ${attempts}/${config.issueErrorRetryLimit}, reintentando en un tick posterior)`);
         } else {
           await notifyBlocker({ issueUrl: issue.url, reason });
-          await setState(issue.number, 'blocked');
+          await setState(targetOf(issue), 'blocked');
         }
       } catch (escalationError) {
         log.info(
-          `issue #${issue.number}: ${reason} (además falló el manejo de la excepción: ${(escalationError as Error).message}; reintentando en un tick posterior)`,
+          `${nameOf(issue)}: ${reason} (además falló el manejo de la excepción: ${(escalationError as Error).message}; reintentando en un tick posterior)`,
         );
       }
     }
   }
   await modelWrites()
-    .release(issue.number, config.runnerId)
-    .catch((error) => log.error(`issue #${issue.number}: no se pudo soltar el trabajo`, error));
+    .release(targetOf(issue), config.runnerId)
+    .catch((error) => log.error(`${nameOf(issue)}: no se pudo soltar el trabajo`, error));
 }
 
 // One PR's review is fully independent of every other's and of the
@@ -1203,11 +1224,11 @@ function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus[]): Ti
     kind: 'issue',
     label: `#${issue.number}`,
     // Ahead when one of its PRs waits on ronin for a person (#508).
-    priority: issueJobPriority(prsForIssue(allPrs, issue.number)),
-    lock: issueResource(issue.number),
-    resources: [issueResource(issue.number), ...prsForIssue(allPrs, issue.number).map((pr) => prResource(pr.number))],
+    priority: issueJobPriority(prsForIssue(allPrs, branchOf(issue))),
+    lock: issueResource(branchOf(issue)),
+    resources: [issueResource(branchOf(issue)), ...prsForIssue(allPrs, branchOf(issue)).map((pr) => prResource(pr.number))],
     run: async () => {
-      if (!(await claim(issue.number))) return; // another runner already owns this one
+      if (!(await claim(targetOf(issue)))) return; // another runner already owns this one
       // The planner decides and acts (#501): the only path, with the model.
       await runIssueStep(issue, () => planIssue(issue, allPrs));
     },
@@ -1234,7 +1255,7 @@ async function startSlice(issue: TrackingIssue, index: number, title: string): P
     reason: 'ronin necesita información para seguir con este issue',
     excerpt: 'Lo que falta está en el issue: respóndelo ahí.',
   });
-  await setState(issue.number, 'blocked');
+  await setState(targetOf(issue), 'blocked');
 }
 
 // What a person did in the tracker since the last pass (domains/model/ingest.ts).
@@ -1268,7 +1289,7 @@ async function inProgressIssues(): Promise<TrackingIssue[]> {
     works.map(async (work) => {
       try {
         const issues = await registry.resolve(work.connectionId, 'issues');
-        const ext = await issues.get({ connectionId: work.connectionId, kind: 'work', id: work.key });
+        const ext = await issues.get({ connectionId: work.connectionId, kind: 'work', id: work.ref.id });
         if (ext.status === 'closed') {
           log.info(`issue #${work.number}: está cerrado en el tracker, no se trabaja (lo termina el barrido de los cerrados)`);
           return null;
@@ -1290,11 +1311,15 @@ async function inProgressIssues(): Promise<TrackingIssue[]> {
 // read from GitHub are what the work says (#501, plan B, B2b). A work that
 // didn't come from a spec is a direct issue (fix-issue, its one slice);
 // its attempts and whether its slices stack are the work's.
-export function trackingIssueOf(work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'>): TrackingIssue {
+export function trackingIssueOf(
+  work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'> & Partial<Pick<WorkingWork, 'ref' | 'key'>>,
+): TrackingIssue {
+  if (work.number === null && (!work.ref || !work.key)) throw new Error(`un trabajo sin issue de GitHub necesita su referencia y su clave`);
   return {
     number: work.number,
     title: work.title,
-    url: work.url ?? issueUrl(work.number),
+    url: work.url ?? (work.number !== null ? issueUrl(work.number) : ''),
+    ...(work.number === null ? { work: { ref: work.ref!, key: work.key! } } : {}),
     labels: [
       LABEL_MANAGED,
       LABEL_STATES['in-progress'],
@@ -1314,18 +1339,18 @@ export function trackingIssueOf(work: Pick<WorkingWork, 'number' | 'title' | 'ur
 // here for those PRs. A request in plain words waits for the issue to be
 // back in progress, as before.
 export function idleCommandJobs(allPrs: PullRequestStatus[], inProgress: TrackingIssue[]): TickJob[] {
-  const active = new Set(inProgress.map((issue) => issue.number));
+  const active = new Set(inProgress.map((issue) => String(branchOf(issue))));
   return allPrs.flatMap((pr) => {
-    const issue = issueFromSliceBranch(pr.headRefName);
-    if (issue === null || active.has(issue)) return [];
+    const work = workBranchOf(pr.headRefName);
+    if (work === null || active.has(work)) return [];
     return [
       {
         ...prJob('idle-commands', pr.number, async () => {
           await findUnprocessedMentions(pr.number).catch((error) =>
-            log.error(`pull request #${pr.number}: no se pudieron leer los comandos (issue #${issue} no está en curso)`, error),
+            log.error(`pull request #${pr.number}: no se pudieron leer los comandos (su trabajo no está en curso)`, error),
           );
         }),
-        resources: [prResource(pr.number), issueResource(issue)],
+        resources: [prResource(pr.number), issueResource(work)],
       },
     ];
   });
@@ -1354,11 +1379,12 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
 
   const repo = activeRepo().productRepo;
   const open = new Set(openPrs.map((pr) => pr.number));
-  for (const number of await closedOutsideIssues(db, repo)) {
-    await syncMergedSlices({ number, title: '', url: issueUrl(number), labels: [] }, openPrs);
-    const pending = (await getSlices(number)).filter((slice) => !slice.checked);
+  for (const work of await closedOutsideIssues(db, repo)) {
+    const issue = trackingIssueOf({ ...work, origin: 'issue', options: {}, attempts: 0 });
+    await syncMergedSlices(issue, openPrs);
+    const pending = (await getSlices(targetOf(issue))).filter((slice) => !slice.checked);
     if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;
-    if (await finishClosedOutside(db, repo, number)) log.info(`issue #${number}: cerrado afuera y sin pull requests abiertos, termina`);
+    if (await finishClosedOutside(db, repo, targetOf(issue))) log.info(`${nameOf(issue)}: cerrado afuera y sin pull requests abiertos, termina`);
   }
 }
 
@@ -1416,7 +1442,8 @@ async function repoStep(scope: Scope | undefined, flow: Flow, fn: () => Promise<
 }
 
 function numbersOf(resources: string[], prefix: 'pr' | 'issue'): number[] {
-  return resources.flatMap((r) => (r.startsWith(`${prefix}-`) ? [Number(r.slice(prefix.length + 1))] : []));
+  // An issue of another tracker (issue-eng-12) isn't a number of the repo's.
+  return resources.flatMap((r) => (r.startsWith(`${prefix}-`) && /^\d+$/.test(r.slice(prefix.length + 1)) ? [Number(r.slice(prefix.length + 1))] : []));
 }
 
 // The issues of the repo's current Linear cycle first (#101), each group in
@@ -1430,9 +1457,9 @@ export async function cycleFirst(issues: TrackingIssue[]): Promise<TrackingIssue
   try {
     const cycle = await currentCycle(activeRepo(), key);
     const inCycle = new Set(cycle?.issues.flatMap((i) => (i.githubNumber !== undefined ? [i.githubNumber] : [])) ?? []);
-    const first = issues.filter((i) => inCycle.has(i.number));
+    const first = issues.filter((i) => i.number !== null && inCycle.has(i.number));
     if (first.length > 0) log.info(`ciclo ${cycle!.number} de Linear: primero ${first.map((i) => `#${i.number}`).join(', ')}`);
-    return [...first, ...issues.filter((i) => !inCycle.has(i.number))];
+    return [...first, ...issues.filter((i) => !first.includes(i))];
   } catch (error) {
     log.info(`Linear: no se pudo leer el ciclo actual, sigue el orden de siempre (${(error as Error).message.split('\n')[0]})`);
     return issues;
@@ -1557,7 +1584,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
 
   // What this run's jobs are narrowed to — the event's resources, plus any
   // issue its assignment just started.
-  const resources = scope ? [...scope.resources, ...justStarted.map((issue) => issueResource(issue.number))] : null;
+  const resources = scope ? [...scope.resources, ...justStarted.map((issue) => issueResource(branchOf(issue)))] : null;
   let inProgress: TrackingIssue[] = [];
   let allPrs: PullRequestStatus[] | null = null;
   let discoveryMs: number | undefined;

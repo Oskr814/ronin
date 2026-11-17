@@ -1,4 +1,5 @@
 import { decide, type Action, type Failure, type Limits } from './decide.js';
+import type { WorkTarget } from '@domains/model/keys.js';
 import { readSnapshot, type ReadWork, type SnapshotDeps } from './snapshot.js';
 
 // The planner over one work (#501, S3 step 3): read its snapshot, decide,
@@ -15,8 +16,8 @@ export interface Planned extends ReadWork {
   actions: Action[];
 }
 
-export async function planWork(deps: PlannerDeps, issue: number): Promise<Planned | null> {
-  const read = await readSnapshot(deps, issue);
+export async function planWork(deps: PlannerDeps, work: WorkTarget): Promise<Planned | null> {
+  const read = await readSnapshot(deps, work);
   if (!read) return null;
 
   const actions = decide(read.snapshot, deps.limits);

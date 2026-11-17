@@ -45,7 +45,7 @@ async function previousReviewed(prNumber: number): Promise<string | undefined> {
 // (#508): the commit stays unreviewed, its status says until when, it runs
 // once the quota is back, and auto-merge waits for it. Either way it throws
 // the AgentQuotaError.
-export async function runInternalReview(issueNumber: number, pr: PullRequestStatus): Promise<void> {
+export async function runInternalReview(issue: { number: number | null; key: string }, pr: PullRequestStatus): Promise<void> {
   const head = pr.headRefOid;
   const waiting = await quotaWait();
   if (waiting) {
@@ -80,7 +80,7 @@ export async function runInternalReview(issueNumber: number, pr: PullRequestStat
 
     let ended = head;
     if (toAttend.length > 0) {
-      await runAgentTask(reviewTask({ type: 'fix-internal-review', issueNumber, prNumber: pr.number, findings: toAttend }));
+      await runAgentTask(reviewTask({ type: 'fix-internal-review', issueNumber: issue.number, issueKey: issue.key, prNumber: pr.number, findings: toAttend }));
       ended = (await getPullRequestStatus(pr.number)).headRefOid;
     }
     // Keeps the reviewed commit around for the next round, which is

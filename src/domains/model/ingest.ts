@@ -1,11 +1,12 @@
 import type { Db } from '@platform/db/db.js';
 import type { WorkState } from '@platform/db/schema.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, WorkReflection } from '@platform/integrations/contract/issues.js';
 import { log } from '@platform/logger.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import type { EventContext, Querier } from '@domains/work/events.js';
 import { moveWork } from '@domains/work/work.js';
-import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS } from './keys.js';
+import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refOfTarget, type WorkTarget } from './keys.js';
 import { reflectWork } from './reflect.js';
 
 // What happened outside, in the tracker, to the works of a repo, whose
@@ -32,19 +33,39 @@ export const ingestScope = (repo: string) => `ingest:${repo}`;
 // The issues the planner takes in a repo: their works are in progress or
 // in review, without an open block other than the quota's or a missing
 // responsible.
-export async function workingIssues(db: Querier, repo: string): Promise<Set<number>> {
-  return new Set((await workingWorks(db, repo)).map((w) => w.number));
+export async function workingIssues(db: Querier, repo: string): Promise<Set<string>> {
+  return new Set((await workingWorks(db, repo)).map((w) => w.workId));
+}
+
+// A work as the tick takes it (#501, B6a): its issue in its tracker (the
+// ref and the key people call it by, ENG-12 or owner/repo#552), and the
+// number of that issue when it's one of the repo's on GitHub (null on
+// another tracker).
+export interface TickWork {
+  workId: string;
+  number: number | null;
+  ref: ExternalRef;
+  key: string;
+  title: string;
+  url: string | null;
+}
+
+function tickWork(r: { workId: string; externalId: string; connectionId: string; workKey: string | null; title: string; url: string | null }): TickWork {
+  return {
+    workId: r.workId,
+    number: numberOf(r.externalId),
+    ref: { connectionId: r.connectionId, kind: 'work', id: r.externalId },
+    key: r.workKey ?? r.externalId,
+    title: r.title,
+    url: r.url,
+  };
 }
 
 // The same works, with what the tick needs of each to work on it (#501,
-// plan B, B2b): its issue on GitHub (number, key, url and connection), its
-// title and description, where it came from and its attempts. From the
-// model, not from the labels.
-export interface WorkingWork {
-  workId: string;
-  number: number;
-  key: string;
-  url: string | null;
+// plan B, B2b): its issue (TickWork) and its url, its title and
+// description, where it came from and its attempts. From the model, not
+// from the labels.
+export interface WorkingWork extends TickWork {
   connectionId: string;
   title: string;
   body: string | null;
@@ -62,7 +83,8 @@ export async function workingWorks(db: Querier, repo: string): Promise<WorkingWo
     )
     .select([
       'works.id as workId',
-      'external_refs.external_id as key',
+      'external_refs.external_id as externalId',
+      'works.key as workKey',
       'external_refs.url',
       'external_refs.connection_id as connectionId',
       'works.title',
@@ -88,20 +110,16 @@ export async function workingWorks(db: Querier, repo: string): Promise<WorkingWo
     .orderBy('works.id')
     .execute();
 
-  return rows.flatMap((r) => {
-    const number = numberOf(r.key);
-    return number === null ? [] : [{ ...r, number }];
-  });
+  return rows.map((r) => ({ ...r, ...tickWork(r) }));
 }
 
 // The issues delegated to ronin and not started yet (#503; from the
 // dashboard in every mode since B5c): their works are ready, without a
 // block that stops them. A spec's tracking issue is ready only for a moment,
-// before the tick that made it starts it: never one of these. Their title
-// too, for the tick to start them.
-export async function delegatedIssues(db: Querier, repo: string): Promise<Array<{ number: number; title: string }>> {
+// before the tick that made it starts it: never one of these.
+export async function delegatedIssues(db: Querier, repo: string): Promise<TickWork[]> {
   const rows = await workRefs(db, repo)
-    .select('works.title')
+    .select(['works.title', 'works.key as workKey', 'external_refs.connection_id as connectionId', 'external_refs.url'])
     .where('works.state', '=', 'ready')
     .where('works.origin', '!=', 'spec')
     .where(({ not, exists, selectFrom }) =>
@@ -119,21 +137,19 @@ export async function delegatedIssues(db: Querier, repo: string): Promise<Array<
     .orderBy('works.created_at')
     .execute();
 
-  return rows.flatMap((r) => {
-    const number = numberOf(r.external_id);
-    return number === null ? [] : [{ number, title: r.title }];
-  });
+  return rows.map((r) => tickWork({ ...r, workId: r.id, externalId: r.external_id }));
 }
 
 // The issues closed outside that wait for a PR of theirs.
-export async function closedOutsideIssues(db: Querier, repo: string): Promise<number[]> {
+export async function closedOutsideIssues(db: Querier, repo: string): Promise<TickWork[]> {
   const rows = await workRefs(db, repo)
+    .select(['works.title', 'works.key as workKey', 'external_refs.connection_id as connectionId', 'external_refs.url'])
     .innerJoin('blocks', (join) => join.onRef('blocks.entity_id', '=', 'works.id').on('blocks.entity_type', '=', 'work'))
     .where('blocks.reason', '=', BLOCK_CLOSED_OUTSIDE)
     .where('blocks.resolved_at', 'is', null)
     .execute();
 
-  return rows.map((r) => numberOf(r.external_id)).filter((n): n is number => n !== null);
+  return rows.map((r) => tickWork({ ...r, workId: r.id, externalId: r.external_id }));
 }
 
 // The connection a repo's works come from, for its cursor; null before the import.
@@ -188,12 +204,12 @@ export async function ingestTracker(opts: IngestOptions): Promise<IngestSummary>
 }
 
 // Done or discarded, as it was closed; its block resolves. Returns whether it moved.
-export async function finishClosedOutside(db: Db, repo: string, issue: number): Promise<boolean> {
+export async function finishClosedOutside(db: Db, repo: string, target: WorkTarget): Promise<boolean> {
+  const { connectionId, externalId } = refOfTarget(repo, target);
   return db.transaction().execute(async (trx) => {
-    const work = await workRefs(trx, repo)
-      .select(['works.state', 'external_refs.connection_id'])
-      .where('external_refs.external_id', '=', `${repo}#${issue}`)
-      .executeTakeFirst();
+    let query = workRefs(trx, repo).select(['works.state', 'external_refs.connection_id']).where('external_refs.external_id', '=', externalId);
+    if (connectionId) query = query.where('external_refs.connection_id', '=', connectionId);
+    const work = await query.executeTakeFirst();
     if (!work) return false;
 
     const block = await trx

@@ -200,6 +200,97 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect((await tasks()).map((t) => t.state)).toEqual(['pending', 'in_review']);
   });
 
+  // #501, B6a: the tick works a work of another tracker by its issue there,
+  // without importing anything.
+  describe('a work of another tracker', () => {
+    let linear: string;
+    let code: string;
+    const ref = () => ({ connectionId: linear, kind: 'work' as const, id: 'b6a-uuid' });
+    const said: unknown[] = [];
+    const tracker = () => ({
+      changeReference: async () => 'Fixes ENG-12',
+      comment: async (on: unknown, body: string, key: string) => (
+        said.push([on, body, key]),
+        { connectionId: linear, kind: 'comment', id: 'c1', url: 'https://linear.app/x/c1' }
+      ),
+      get: async (on: unknown) => ({ ref: on, key: 'ENG-12', title: 'El total', body: 'Que sume el IVA', url: 'https://linear.app/x/ENG-12' }),
+      comments: async (_on: unknown, opts: unknown) => [{ author: 'Ana', body: `los últimos ${JSON.stringify(opts)}`, createdAt: new Date(0) }],
+    });
+    let other: ModelWrites;
+
+    beforeEach(async () => {
+      said.length = 0;
+      linear = (
+        await db
+          .insertInto('connections')
+          .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'personal', config: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      code = (
+        await db
+          .insertInto('connections')
+          .values({ integration: 'github', name: 'Código', roles: ['code'], actor_profile: 'service_account', config: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      await db.updateTable('workspaces').set({ code_connection_id: code }).execute();
+      await db.updateTable('external_refs').set({ connection_id: linear, external_id: 'b6a-uuid' }).where('entity_id', '=', work).execute();
+      await db.updateTable('works').set({ key: 'ENG-12' }).where('id', '=', work).execute();
+      other = new ModelWrites({
+        db,
+        repo: REPO,
+        source: 'tick',
+        importRepo: async (repo: string) => void imports.push(repo),
+        integrations: {
+          issues: async () => tracker() as never,
+          code: async (id) =>
+            ({
+              openChange: async (input: { body: string }) => (
+                said.push([id, input.body]),
+                { connectionId: id, kind: 'change', id: `${REPO}#40`, url: `https://github.com/${REPO}/pull/40` }
+              ),
+            }) as never,
+        },
+      });
+    });
+
+    it('seeds its task, starts it and opens its change with the reference of its tracker', async () => {
+      await other.seedTask(ref(), 'Fix — El total');
+      await other.state(ref(), 'in-progress');
+
+      const opened = await other.openChange(ref(), 0, {
+        branch: 'ronin/eng-12/slice-1',
+        base: 'main',
+        title: 'El total',
+        body: '## Qué cambió',
+        draft: false,
+        closes: true,
+      });
+
+      expect(opened).toEqual({ number: 40, url: `https://github.com/${REPO}/pull/40` });
+      expect(said).toEqual([[code, 'Fixes ENG-12 <!-- ronin:work -->\n\n## Qué cambió']]);
+      expect(await other.slices(ref())).toEqual([{ index: 0, title: 'Fix — El total', checked: false, prNumber: 40 }]);
+      expect((await workRow()).state).toBe('in_review');
+      expect(imports).toEqual([]);
+    });
+
+    it('comments on its issue there once per text, and reads the issue and its last comments', async () => {
+      await other.comment(ref(), 'Una pregunta');
+      await other.comment(ref(), 'Una pregunta');
+
+      const read = await other.conversation(ref(), 5);
+
+      expect(said).toHaveLength(2);
+      expect(said[0]).toEqual([ref(), 'Una pregunta', expect.stringMatching(new RegExp(`^comment:${work}:`))]);
+      expect(said[1]).toEqual(said[0]);
+      expect(read).toEqual({
+        work: expect.objectContaining({ key: 'ENG-12', title: 'El total' }),
+        comments: [{ author: 'Ana', body: 'los últimos {"last":5}', createdAt: new Date(0) }],
+      });
+    });
+  });
+
   it('reads the tasks as slices: merged or not, and their PR', async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
     await model.planTasks(12, titles);

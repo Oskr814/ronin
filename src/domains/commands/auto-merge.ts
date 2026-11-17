@@ -14,7 +14,7 @@ import { getAutoMergeDefaulted, getInternalReviews, seedInternalReviews, setAuto
 import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { issueFromSliceBranch } from '../slices/stack.js';
+import { workBranchOf } from '../slices/stack.js';
 
 // `@ronin-agent /auto-merge` on a PR, ronin's take on GitHub's auto-merge
 // (an Enterprise/paid-plan feature): the PR is merged as soon as it's
@@ -66,7 +66,7 @@ export function autoMergeBlockers(
   if (pr.checksPending) waits.push('que terminen los checks');
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
-  if (issueFromSliceBranch(pr.headRefName) !== null) {
+  if (workBranchOf(pr.headRefName) !== null) {
     if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna de ronin');
     if (openQuestions(pr.body)) waits.push('que se respondan las preguntas de la descripción');
   }
@@ -91,7 +91,7 @@ export async function sweepAutoMerge(): Promise<void> {
   // for it (seedInternalReviews): only new work goes through it.
   let internal = await getInternalReviews();
   if (!internal.seeded) {
-    await seedInternalReviews(candidates.filter((c) => issueFromSliceBranch(c.status.headRefName) !== null).map((c) => c.status));
+    await seedInternalReviews(candidates.filter((c) => workBranchOf(c.status.headRefName) !== null).map((c) => c.status));
     internal = await getInternalReviews();
   }
   const { reviewed, failed } = internal;
@@ -126,7 +126,7 @@ export async function sweepAutoMerge(): Promise<void> {
 // first run only records the open ones, so turning this on doesn't merge
 // what was already waiting for review. `candidates` is updated in place.
 export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promise<void> {
-  const slices = candidates.filter((c) => issueFromSliceBranch(c.status.headRefName) !== null);
+  const slices = candidates.filter((c) => workBranchOf(c.status.headRefName) !== null);
   const seen = await getAutoMergeDefaulted();
   const open = slices.map((c) => c.status.number);
   if (seen === undefined) {

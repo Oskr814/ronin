@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config, LABEL_MANAGED, LABEL_STATES, type SpecStatus } from '../config/config.js';
 import { signature, withSignature } from '../integrations/contract/signature.js';
+import type { ExternalRef } from '../integrations/contract/common.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
 import type { FailedCheck } from '../agents/failure-signature.js';
@@ -216,10 +217,15 @@ export function isTransientGhError(error: unknown): boolean {
 }
 
 export interface TrackingIssue {
-  number: number;
+  // The number of the active repo's issue on GitHub; null for a work of
+  // another tracker (#501, B6a), which `work` names.
+  number: number | null;
   title: string;
   url: string;
   labels: string[];
+  // The work it is in the model, on any tracker: its issue's ref and the
+  // key people call it by (ENG-12). Without it, the issue `number`.
+  work?: { ref: ExternalRef; key: string };
 }
 
 // GraphQL, not `gh issue list --label` (issuesByLabel): its two labels

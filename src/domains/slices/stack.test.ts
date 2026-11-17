@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import type { PullRequestStatus } from '@platform/github/github.js';
-import { branchIdOf, sliceBranch, sliceIndexFromBranch, toStackedPrs, pickBottomPr, baseBranchFor, prsForIssue } from './stack.js';
+import { branchIdOf, sliceBranch, sliceIndexFromBranch, toStackedPrs, pickBottomPr, baseBranchFor, prsForIssue, workBranchOf } from './stack.js';
+
+describe('workBranchOf', () => {
+  it('says whose a slice branch is, on any tracker, and nothing of another branch (#501, B6a)', () => {
+    expect([workBranchOf('ronin/350/slice-1'), workBranchOf('ronin/eng-12/slice-2'), workBranchOf('ronin/eng-12/plan'), workBranchOf('feature/x')]).toEqual([
+      '350',
+      'eng-12',
+      null,
+      null,
+    ]);
+  });
+});
 
 describe('sliceBranch / sliceIndexFromBranch', () => {
   it('round-trips a slice index through a branch name', () => {

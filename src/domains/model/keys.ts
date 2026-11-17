@@ -3,7 +3,19 @@
 // the reasons of the blocks the import opens and resolves: ronin:blocked,
 // with the reason repo_state kept (detail), and a work no person is
 // responsible for (§5).
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+
 export const refKey = (repo: string, number: number) => `${repo}#${number}`;
+
+// A work, as the core names it (#501, B6a): the number of one of the
+// active repo's issues on GitHub, or its issue in any tracker.
+export type WorkTarget = number | ExternalRef;
+
+// How external_refs finds it: the connection, when the target says it, and
+// the issue's id there.
+export function refOfTarget(repo: string, target: WorkTarget): { connectionId: string | null; externalId: string } {
+  return typeof target === 'number' ? { connectionId: null, externalId: refKey(repo, target) } : { connectionId: target.connectionId, externalId: target.id };
+}
 
 export const BLOCK_LABELED = 'labeled';
 export const BLOCK_MISSING_RESPONSIBLE = 'missing_responsible';
