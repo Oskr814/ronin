@@ -45,9 +45,27 @@ const GITHUB: Vocabulary = {
   issue: { one: 'issue', many: 'issues', article: 'el', prefix: '#' },
 };
 
+// Where there's no integration to ask: the model's words.
+const NEUTRAL: Vocabulary = {
+  change: { one: 'cambio', many: 'cambios', article: 'el', prefix: '#' },
+  issue: { one: 'issue', many: 'issues', article: 'el', prefix: '#' },
+};
+
 export function wordsOf(vocabulary: Vocabulary | undefined): Words {
   const v = vocabulary ?? GITHUB;
   return { change: said(v.change), issue: said(v.issue) };
+}
+
+// The words of a page about several repos (Hoy, Métricas): theirs when they
+// all say the same, the model's («cambio») when they don't.
+export function commonWords(vocabularies: Array<Vocabulary | undefined>): Words {
+  const all = vocabularies.map((v) => v ?? GITHUB);
+  const same = (pick: (v: Vocabulary) => string) => all.every((v) => pick(v) === pick(all[0]));
+  if (!all.length) return wordsOf(GITHUB);
+  return {
+    change: said(same((v) => v.change.one) ? all[0].change : NEUTRAL.change),
+    issue: said(same((v) => v.issue.one) ? all[0].issue : NEUTRAL.issue),
+  };
 }
 
 // A sentence's first letter, capitalized: «El pull request #12».

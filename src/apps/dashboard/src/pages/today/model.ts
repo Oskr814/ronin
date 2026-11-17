@@ -46,9 +46,20 @@ export function attention(snap: Snapshot, now: number) {
   const items = snap.items;
   const blocked = items.filter((i) => i.status === 'blocked');
   const waitedSince = (i: Item) => Date.parse(i.lastRun?.endedAt ?? i.lastRun?.startedAt ?? '') || now;
-  const review = items.filter((i) => i.kind === 'issue' && i.slices?.length && i.status === 'waiting' && i.pr && !i.pr.isDraft && i.pr.reviewDecision !== 'CHANGES_REQUESTED'
-    && !i.pr.checks.some((c) => c.outcome !== 'passed')).sort((a, b) => waitedSince(a) - waitedSince(b));
-  const exploration = items.filter((i) => i.kind === 'pr' && i.note === 'PR de exploración abierto');
+  const review = items
+    .filter(
+      (i) =>
+        i.kind === 'issue' &&
+        i.slices?.length &&
+        i.status === 'waiting' &&
+        i.pr &&
+        !i.pr.isDraft &&
+        i.pr.reviewDecision !== 'CHANGES_REQUESTED' &&
+        !i.pr.checks.some((c) => c.outcome !== 'passed'),
+    )
+    .sort((a, b) => waitedSince(a) - waitedSince(b));
+  // The note is the server's (domains/items/list.ts), in the change's words.
+  const exploration = items.filter((i) => i.kind === 'pr' && Boolean(i.note?.endsWith('de exploración abierto')));
   return { blocked, review, exploration, previews: snap.previews, waitedSince };
 }
 export type Attention = ReturnType<typeof attention>;

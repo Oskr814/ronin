@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { typeName } from '@apps/dashboard/src/lib/runs.js';
 import { Fixed, onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
-import { SETTINGS, word, type Page, type Setting, type Task, type Value } from './model.js';
+import { settings, word, type Page, type Setting, type Task, type Value } from './model.js';
 
 // The sections made of settings (General, Exploración, Previews, and the
 // agents' models in Integraciones):
@@ -14,6 +14,7 @@ function useSetValue() {
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();
+  const named = settings(useCommonWords());
   return (key: string, value: Value | null) =>
     change(async () => {
       if (Number.isNaN(value)) throw new Error('Tiene que ser un número entero.');
@@ -21,7 +22,7 @@ function useSetValue() {
       queryClient.setQueryData<Page>(['settings'], (d) => d && { ...d, valores: d.valores.map((s) => (s.key === key ? setting : s)) });
       shell.toast(
         value === null
-          ? `${SETTINGS[key]?.[0] ?? key}: vuelve al de ${setting.source === 'env' ? '.env' : 'por defecto'} (${word(setting.value)}).`
+          ? `${named[key]?.[0] ?? key}: vuelve al de ${setting.source === 'env' ? '.env' : 'por defecto'} (${word(setting.value)}).`
           : 'Guardado. Vale desde ahora.',
       );
     });
@@ -29,7 +30,7 @@ function useSetValue() {
 
 function SettingRow({ s }: { s: Setting }) {
   const save = useSetValue();
-  const [label, desc, unit] = SETTINGS[s.key] ?? [s.key, '', ''];
+  const [label, desc, unit] = settings(useCommonWords())[s.key] ?? [s.key, '', ''];
   const from = (source: string) => (source === 'env' ? '.env dice' : 'por defecto');
   const src =
     s.source === 'tablero' ? (
@@ -213,8 +214,8 @@ export function AgentModels({ d }: { d: Page }) {
       <section className="aj-sec">
         <h2>Por tipo de tarea</h2>
         <p className="aj-d">
-          Gana sobre el de arriba y sobre <code>AGENT_MODEL_&lt;TIPO&gt;</code> de .env. Un repo puede tener los suyos en{' '}
-          <SectionLink to="repos">Repos</SectionLink>.
+          Gana sobre el de arriba y sobre <code>AGENT_MODEL_&lt;TIPO&gt;</code> de .env. Un repositorio puede tener los suyos en{' '}
+          <SectionLink to="repos">Repositorios</SectionLink>.
         </p>
         <div className="aj-card">
           <table className="aj-tbl aj-tasks">
@@ -243,7 +244,8 @@ export function Exploration({ d }: { d: Page }) {
     <>
       <h1>Exploración</h1>
       <p className="lead">
-        La exploración nocturna y <code>/explore</code>. Qué apps se exploran se elige en cada repo, en <SectionLink to="repos">Repos</SectionLink>.
+        La exploración nocturna y <code>/explore</code>. Qué aplicaciones se exploran se elige en cada repositorio, en{' '}
+        <SectionLink to="repos">Repositorios</SectionLink>.
       </p>
       <Sec title="Noche">
         {row('explore.timezone')}
@@ -262,11 +264,12 @@ export function Exploration({ d }: { d: Page }) {
 
 export function Previews({ d }: { d: Page }) {
   const row = settingOf(d);
+  const w = useCommonWords();
   return (
     <>
       <h1>Previews</h1>
       <p className="lead">
-        <code>/preview</code> en un PR levanta la app en la tailnet.
+        <code>/preview</code> en {w.change.a} levanta la aplicación en la tailnet.
       </p>
       <Sec title="Previews">
         {row('preview.prepareData')}

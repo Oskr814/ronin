@@ -30,7 +30,7 @@ export const slugOf = (name: string) =>
 
 // Whether it takes work, and what it lacks; one without repos has nothing to work on.
 function State({ w }: { w: WorkspaceRow }) {
-  if (w.ready === null) return <span className="int-chip">Sin repos</span>;
+  if (w.ready === null) return <span className="int-chip">Sin repositorios</span>;
   if (w.ready) return <span className="int-chip ok">● Toma trabajo</span>;
   return <span className="int-chip bad">○ Falta {missingText(w.missing)}</span>;
 }
@@ -79,7 +79,7 @@ export function WorkspaceList({ data }: { data: Data }) {
       setName('');
       setSlug('');
       setSlugTouched(false);
-      shell.toast(`Listo: ${name.trim()} está creado. Ahora sumale sus repos y elegí sus integraciones.`);
+      shell.toast(`Listo: ${name.trim()} está creado. Ahora agrégale sus repositorios y elige sus integraciones.`);
       shell.openSettings('workspaces', finalSlug);
     });
   const open = (w: WorkspaceRow) => shell.openSettings('workspaces', w.slug);
@@ -88,8 +88,9 @@ export function WorkspaceList({ data }: { data: Data }) {
     <>
       <h1>Workspaces</h1>
       <p className="lead">
-        Un workspace por equipo, con sus repos y sus integraciones: de dónde salen los issues, el código y los agentes. Las credenciales son de la instalación:
-        el mismo GitHub sirve a todos para el código, y cada uno elige sus issues. Los repos nuevos de <code>repos.json</code> entran en el primero.
+        Un workspace por equipo, con sus repositorios y sus integraciones: de dónde salen los issues, el código y los agentes. Las credenciales son de la
+        instalación: el mismo GitHub sirve a todos para el código, y cada uno elige sus issues. Los repositorios nuevos de <code>repos.json</code> entran en el
+        primero.
       </p>
       <div className="ws-list">
         {d.workspaces.map((w) => (
@@ -115,7 +116,7 @@ export function WorkspaceList({ data }: { data: Data }) {
         ))}
       </div>
 
-      <Sec title="Nuevo workspace" lead="Empieza vacío: después le movés sus repos y elegís sus integraciones.">
+      <Sec title="Nuevo workspace" lead="Empieza vacío: después se le mueven sus repositorios y se eligen sus integraciones.">
         <Row
           label="Nombre"
           desc="Cómo se lo ve en el tablero."
@@ -230,7 +231,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
     });
   const remove = () =>
     change(async () => {
-      if (!confirm(`¿Borrar el workspace ${w.name}? No tiene repos; sus integraciones elegidas se pierden.`)) return;
+      if (!confirm(`¿Borrar el workspace ${w.name}? No tiene repositorios; sus integraciones elegidas se pierden.`)) return;
       put((await ok(client.api.settings.workspaces[':slug'].delete.$post({ param }))) as unknown as WorkspacesData);
       shell.toast(`Listo: ${w.name} ya no existe.`);
       shell.openSettings('workspaces');
@@ -243,8 +244,8 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       {crumbs}
       <h1>{w.name}</h1>
       <p className="lead">
-        Con qué trabaja ronin en sus repos, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en ellos. Cada
-        integración se configura en su página.
+        Con qué trabaja ronin en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en
+        ellos. Cada integración se configura en su página.
       </p>
       {x ? (
         x.db ? (
@@ -304,12 +305,12 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
         ))}
         {elsewhere.length ? (
           <Row
-            label="Sumar un repo"
+            label="Agregar un repositorio"
             desc="De otro workspace."
             ctl={
               <select
                 className="aj-in"
-                aria-label="Sumar un repo"
+                aria-label="Agregar un repositorio"
                 data-ajwsadd
                 value=""
                 onChange={(event) => {
@@ -326,14 +327,14 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
             }
           />
         ) : null}
-        {!w.repos.length && !elsewhere.length ? <Row label="Sin repos" ctl={<span className="aj-ro">—</span>} /> : null}
+        {!w.repos.length && !elsewhere.length ? <Row label="Sin repositorios" ctl={<span className="aj-ro">—</span>} /> : null}
       </Sec>
 
       <Sec title="General">
         <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
         <Row
           label="Slug"
-          desc={slug === 'default' ? 'Donde entran los repos nuevos de repos.json.' : '--workspace en la terminal.'}
+          desc={slug === 'default' ? 'Donde entran los repositorios nuevos de repos.json.' : '--workspace en la terminal.'}
           ctl={<span className="aj-ro">{w.slug}</span>}
         />
       </Sec>
@@ -342,7 +343,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
         <Sec title="Borrar">
           <Row
             label="Borrar el workspace"
-            desc={w.repos.length ? 'Primero mové sus repos a otro workspace.' : 'No tiene repos. No se puede deshacer.'}
+            desc={w.repos.length ? 'Primero hay que mover sus repositorios a otro workspace.' : 'No tiene repositorios. No se puede deshacer.'}
             ctl={
               <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
                 Borrar

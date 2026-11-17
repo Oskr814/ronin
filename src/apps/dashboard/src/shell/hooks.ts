@@ -30,10 +30,11 @@ import {
   viewOf,
   xplOfItem,
   xplRows,
+  wordsOfRepo,
 } from './state.js';
 import type { ItemViewMode } from './state.js';
 import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
-import { wordsOf, type Words } from '@apps/dashboard/src/lib/words.js';
+import { commonWords, wordsOf, type Words } from '@apps/dashboard/src/lib/words.js';
 
 // What the pages (pages/) read of the shell around them, and what they ask of
 // it. They read with hooks: the snapshot and what was read of an item from
@@ -126,6 +127,13 @@ export function useSession() {
 export function useWords() {
   const vocabulary = useSnapshot().vocabulary as Record<string, Vocabulary> | undefined;
   return (repo: string): Words => wordsOf(vocabulary?.[repo]);
+}
+
+// The words of a page about several repos: the visible ones, unless it says which.
+export function useCommonWords(repos?: string[]): Words {
+  const snap = useSnapshot();
+  const vocabulary = snap.vocabulary as Record<string, Vocabulary> | undefined;
+  return commonWords((repos ?? snap.repos).map((repo) => vocabulary?.[repo]));
 }
 
 // A repo's color in the sidebar.
@@ -235,7 +243,7 @@ export function useItem(key: string): ItemView | null {
     if (!item) return null;
     const d = detail.data;
     const exploration = xplOfItem(key, xplRows(snap));
-    const tabs = d ? docTabsOf(item, d, Boolean(exploration), hasPreviewTab(item, listed, commands.data ?? [])) : [];
+    const tabs = d ? docTabsOf(item, d, Boolean(exploration), hasPreviewTab(item, listed, commands.data ?? []), wordsOfRepo(item.repo)) : [];
     return {
       item,
       detail: detailOf(detail),

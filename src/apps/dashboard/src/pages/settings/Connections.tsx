@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Row, Sec, SectionLink, Source, useChange } from './parts.js';
 import { hhmm, what } from './model.js';
 import type { Data } from './Settings.js';
@@ -103,6 +103,7 @@ export function Installation({ data }: { data: Data }) {
 
 // Registro: every change made in Ajustes. It isn't deleted.
 export function Log({ data }: { data: Data }) {
+  const words = useCommonWords();
   const list = data.log;
   const rows = !list ? (
     <div className="aj-row">
@@ -120,7 +121,7 @@ export function Log({ data }: { data: Data }) {
         </span>
         <span className="w">{e.login}</span>
         <div>
-          <b>{what(e.what)}</b>
+          <b>{what(e.what, words)}</b>
           <div>
             <span className="from">{e.from}</span> → <span className="to">{e.to}</span>
           </div>

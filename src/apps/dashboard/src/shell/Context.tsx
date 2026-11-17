@@ -4,6 +4,8 @@ import { dayMonth, when } from '../lib/format.js';
 import { clock, Dot, duration, money, RunDot, runTitle } from '../lib/runs.js';
 import { short } from '@ui/time.js';
 import { Live } from './Live.js';
+import { useWords } from './hooks.js';
+import { capital, type Words } from '../lib/words.js';
 import { slowTickText } from './StatusBar.js';
 import { cycleName, SliceMark } from './Sidebar.js';
 import {
@@ -28,12 +30,12 @@ import {
 // runner, the previews and what was read of GitHub and Linear. On a phone,
 // under the item's page.
 
-const SLICE_STATE: Record<string, [string, string]> = {
+const sliceState = (w: Words): Record<string, [string, string]> => ({
   merged: ['ok', 'mergeada'],
   open: ['warn', 'abierta'],
   pending: ['pending', 'pendiente'],
-  closed: ['crit', 'PR cerrado sin mergear'],
-};
+  closed: ['crit', `${w.change.one} cerrado sin mergear`],
+});
 // A pending check is GitHub's, not ronin's work: it doesn't spin (#519).
 const CHECK_STATE: Record<string, [string, string]> = { passed: ['ok', 'pasó'], pending: ['run', 'corriendo'], failed: ['crit', 'falló'] };
 // A cycle ends at midnight: its last day is the one before.
@@ -47,16 +49,17 @@ function githubUrl(item: Item & { url?: string }) {
 }
 
 function GithubCtx({ item }: { item: Item }) {
+  const w = useWords()(item.repo);
   const url = githubUrl(item);
   if (!url) return null;
   return (
     <section>
       <h3>GitHub</h3>
       <dl className="kv">
-        <dt>{item.kind === 'pr' ? 'PR' : 'Issue'}</dt>
+        <dt>{item.kind === 'pr' ? capital(w.change.one) : 'Issue'}</dt>
         <dd>
           <a href={url} target="_blank" rel="noopener">
-            #{item.number} ↗
+            {(item.kind === 'pr' ? w.change : w.issue).ref(item.number ?? '')} ↗
           </a>
         </dd>
       </dl>
@@ -129,6 +132,7 @@ function LinearCtx({ item }: { item: Item }) {
 // try: the URL is shown as such, not as a link to open yet. While it moves
 // to a new commit of the PR it still answers, on the commit it had.
 function Preview({ item, preview }: { item: Item; preview: NonNullable<Item['preview']> }) {
+  const w = useWords()(item.repo);
   const left = preview.expiresAt ? Date.parse(preview.expiresAt) - Date.now() : null;
   const safe = /^https?:\/\//.test(preview.url);
   const host = preview.url.replace(/^https?:\/\//, '');
@@ -147,14 +151,14 @@ function Preview({ item, preview }: { item: Item; preview: NonNullable<Item['pre
       {preview.updating ? (
         <div className="pv-prep">
           <Dot cls="run" />
-          <span>Actualizándose con el commit nuevo del PR.</span>
+          <span>{`Actualizándose con el commit nuevo ${w.change.of}.`}</span>
         </div>
       ) : null}
       {preview.preparing ? (
         <>
           <div className="pv-prep">
             <Dot cls="run" />
-            <span>Preparando los datos para probar el PR. La URL queda lista cuando termine.</span>
+            <span>{`Preparando los datos para probar ${w.change.the}. La URL queda lista cuando termine.`}</span>
           </div>
           {safe ? <span className="url off">{host}</span> : null}
         </>
@@ -201,7 +205,7 @@ function QuotaWait({ item }: { item: Item }) {
     <section>
       <h3>Espera cuota de Claude</h3>
       <div className="why">
-        <b>Hasta {when(wait.resetAt)}.</b> {window} de la cuenta del repo: ronin no lanza agentes hasta entonces, y esperar no gasta intentos.
+        <b>Hasta {when(wait.resetAt)}.</b> {window} de la cuenta del repositorio: ronin no lanza agentes hasta entonces, y esperar no gasta intentos.
         {wait.resetEstimated ? ' La hora es estimada: ronin vuelve a probar entonces.' : ''}
       </div>
     </section>
@@ -209,6 +213,7 @@ function QuotaWait({ item }: { item: Item }) {
 }
 
 export function ItemCtx({ item }: { item: Item }) {
+  const w = useWords()(item.repo);
   const runs = itemRuns(item);
   const shown = runs.length ? runs[Math.min(S.runIdx[item.id] ?? 0, runs.length - 1)] : null;
   const cost = runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
@@ -242,14 +247,14 @@ export function ItemCtx({ item }: { item: Item }) {
           <h3>Slices</h3>
           <div className="parent">
             <RunDot state={item.status} still />
-            <span>#{item.number}</span>
+            <span>{w.issue.ref(item.number ?? '')}</span>
             <small>
               {merged} de {item.slices.length} {item.slices.length === 1 ? 'mergeada' : 'mergeadas'}
             </small>
           </div>
           <div className="kidsx">
             {item.slices.map((slice) => {
-              const [, text] = SLICE_STATE[slice.status];
+              const [, text] = sliceState(w)[slice.status];
               const link = slice.prNumber ? prUrl(item.repo, slice.prNumber) : null;
               const detail =
                 slice.status === 'open'
@@ -262,9 +267,13 @@ export function ItemCtx({ item }: { item: Item }) {
                   : '';
               return (
                 <div key={slice.index} className={`sl ${slice.status === 'pending' ? 'pending' : ''}`}>
-                  <SliceMark slice={slice} />
+                  <SliceMark slice={slice} repo={item.repo} />
                   {slice.prNumber !== null ? (
-                    <button className="slt" title={`Abrir el PR #${slice.prNumber}`} onClick={() => void openSlice(item, slice.prNumber)}>
+                    <button
+                      className="slt"
+                      title={`Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}`}
+                      onClick={() => void openSlice(item, slice.prNumber)}
+                    >
                       {slice.index + 1}. {slice.title}
                     </button>
                   ) : (
@@ -274,7 +283,7 @@ export function ItemCtx({ item }: { item: Item }) {
                   )}
                   {link ? (
                     <a href={link} target="_blank" rel="noopener">
-                      #{slice.prNumber} ↗
+                      {w.change.ref(slice.prNumber!)} ↗
                     </a>
                   ) : (
                     <span />
@@ -291,7 +300,7 @@ export function ItemCtx({ item }: { item: Item }) {
       ) : null}
       {item.pr?.checks?.length ? (
         <section>
-          <h3>Checks de #{item.pr.number}</h3>
+          <h3>Checks de {w.change.ref(item.pr.number)}</h3>
           <ul className="checks">
             {item.pr.checks.map((check, i) => (
               <li key={i}>
@@ -369,7 +378,7 @@ export function ItemCtx({ item }: { item: Item }) {
 
 // What this session sees and why (#106): everything as an admin, or the
 // repos GitHub says it can at least triage.
-const PERMISSION: Record<string, string> = { triage: 'triage', push: 'escritura', maintain: 'maintain', admin: 'admin' };
+const PERMISSION: Record<string, string> = { triage: 'triage', push: 'escritura', maintain: 'maintain', admin: 'administrador' };
 function Access() {
   const access = S.snap!.access;
   if (!access) return null;
@@ -378,7 +387,7 @@ function Access() {
       <section>
         <h3>Tu acceso</h3>
         <p className="note" style={{ margin: 0 }}>
-          Sos administrador del tablero: ves todos los repos.
+          Eres administrador del tablero: ves todos los repositorios.
         </p>
       </section>
     );
@@ -399,8 +408,8 @@ function Access() {
         ))}
       </dl>
       <p className="note">
-        Ves los repos en los que podés gestionar issues (triage o más) en GitHub. Se vuelve a consultar cada 10 minutos: si te dan o te sacan acceso, el tablero
-        lo sigue.
+        Ves los repositorios en los que puedes gestionar issues (triage o más) en GitHub. Se vuelve a consultar cada 10 minutos: si te dan o te sacan acceso, el
+        tablero lo sigue.
       </p>
     </section>
   );
@@ -409,6 +418,7 @@ function Access() {
 const lines = (parts: ReactNode[]) => parts.flatMap((part, i) => (i ? [<br key={`b${i}`} />, part] : [part]));
 
 function Runner() {
+  const words = useWords();
   const snap = S.snap!;
   const { tick, slots } = snap.runner;
   const repos = (slots.repos ?? []).map((r) => `${repoShort(r.repo)}: ${r.used} de ${r.limit}`);
@@ -432,7 +442,7 @@ function Runner() {
           ) : null}
           <dt>Último evento</dt>
           <dd>{tick.lastEventAt ? `hace ${short(Date.now() - Date.parse(tick.lastEventAt))}` : 'sin datos hoy'}</dd>
-          <dt>Repos</dt>
+          <dt>Repositorios</dt>
           <dd>
             {lines(
               snap.repos.map((repo) => (
@@ -451,7 +461,7 @@ function Runner() {
           snap.previews.map((p, i) => (
             <div key={i} className="pv-row">
               <div>
-                {p.appName} con #{p.prNumber}{' '}
+                {p.appName} con {words(p.repo).change.ref(p.prNumber)}{' '}
                 <span className="m">
                   {repoShort(p.repo)}
                   {p.updating ? ', actualizando' : p.preparing ? ', preparando datos' : ''}

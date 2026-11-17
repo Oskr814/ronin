@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '../Item.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
+import { wordsOf } from '@apps/dashboard/src/lib/words.js';
 import { threadIssue } from './Diff.js';
 import { detail, doc, itemRead } from '../test-view.js';
 
@@ -313,7 +314,7 @@ describe('Archivos', () => {
         { id: 2, author: '', body: 'De acuerdo, `@scope/pkg` ya lo tiene.', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r10' },
       ],
     };
-    expect(threadIssue(t)).toEqual({
+    expect(threadIssue(t, wordsOf(undefined))).toEqual({
       title: 'abrí un issue: extraer el formateo',
       body: '> **ana-dev:**\n> `@ronin-agent` abrí un issue: extraer el formateo\n> de fechas\n>\n> **alguien:**\n> De acuerdo, `@scope/pkg` ya lo tiene.\n\n---\nSurgió en #7, en [este hilo](https://github.com/acme/tienda/pull/7#discussion_r9) sobre `api/a.ts`.',
     });
@@ -506,7 +507,7 @@ describe('Archivos', () => {
             subject: 'line',
             side: 'RIGHT',
             line: 1,
-            text: '¿Por qué por fecha?\n\n> Lo pidió `@ana-dev` en el issue.\n> — ronin, en la presentación del PR',
+            text: '¿Por qué por fecha?\n\n> Lo pidió `@ana-dev` en el issue.\n> — ronin, en la presentación del pull request',
             review: true,
           },
         ],

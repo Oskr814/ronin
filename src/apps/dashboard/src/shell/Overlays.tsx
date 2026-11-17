@@ -5,6 +5,8 @@ import { LinearIcon } from '../lib/github.js';
 import { dayMonth } from '../lib/format.js';
 import { endDay } from './Context.js';
 import { cycleName } from './Sidebar.js';
+import { useCommonWords, useWords } from './hooks.js';
+import { capital, type Words } from '../lib/words.js';
 import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, loginHref, md, repoShort, S, sendNewIssue, toggleKeysHelp } from './state.js';
 
 // What opens on top of the page, on the body: a note, the keys' help, a new
@@ -44,14 +46,14 @@ export function Relogin() {
     return createPortal(
       <div id="relogin" className="relogin" role="alert">
         <span>
-          {S.relogin} Lo que escribiste sigue acá: entrá en otra pestaña y volvé a enviarlo. {LINK_ENTRY}
+          {S.relogin} Lo que escribiste sigue aquí: entra en otra pestaña y vuelve a enviarlo. {LINK_ENTRY}
         </span>
       </div>,
       document.body,
     );
   return createPortal(
     <div id="relogin" className="relogin" role="alert">
-      <span>{S.relogin} Lo que escribiste sigue acá: entrá en otra pestaña y volvé a enviarlo.</span>
+      <span>{S.relogin} Lo que escribiste sigue aquí: entra en otra pestaña y vuelve a enviarlo.</span>
       <a
         className="btn-s primary"
         href={loginHref()}
@@ -68,7 +70,7 @@ export function Relogin() {
   );
 }
 
-const KEYS_HELP: Array<[string, Array<[string, string]>]> = [
+const keysHelp = (w: Words): Array<[string, Array<[string, string]>]> => [
   [
     'Moverse',
     [
@@ -76,15 +78,15 @@ const KEYS_HELP: Array<[string, Array<[string, string]>]> = [
       ['j / k', 'Siguiente / anterior sección, comentario, archivo o ficha'],
       ['d / u', 'Media página abajo / arriba'],
       ['gg / G', 'Al inicio / al final'],
-      [']p / [p', 'Siguiente / anterior PR de ronin que espera una decisión'],
+      [']p / [p', `Siguiente / anterior ${w.change.one} de ronin que espera una decisión`],
     ],
   ],
   [
-    'En un PR de ronin',
+    `En ${w.change.a} de ronin`,
     [
       ['A', 'Aprobar: aprueba y mergea (↵ confirma)'],
       ['P', 'Ajustar: le pide un cambio a ronin (Ctrl ↵ manda)'],
-      ['X', 'Cerrar el PR (Ctrl ↵ confirma)'],
+      ['X', `Cerrar ${w.change.the} (Ctrl ↵ confirma)`],
       ['1 – 3', 'Fuera del texto del ajuste: sumar una sugerencia'],
       ['I', 'Fuera del texto del cierre: cerrar también el issue, o no'],
     ],
@@ -98,12 +100,12 @@ const KEYS_HELP: Array<[string, Array<[string, string]>]> = [
       ['Ctrl ↵', 'En el diálogo de la acción: comentar'],
     ],
   ],
-  ['En Issue o PR', [['c', 'Escribir un comentario al pie de la conversación (Ctrl ↵ lo manda, Esc sale del cuadro)']]],
+  [`En Issue o ${capital(w.change.one)}`, [['c', 'Escribir un comentario al pie de la conversación (Ctrl ↵ lo manda, Esc sale del cuadro)']]],
   [
     'En Archivos',
     [
       ['v', 'Marcar el archivo como visto'],
-      ['r', 'Revisión, en los PRs de personas'],
+      ['r', `Revisión, en ${w.change.many} de personas`],
       ['← →', 'Presentando: la parte anterior o la siguiente'],
       ['Esc', 'Salir de la presentación'],
     ],
@@ -119,6 +121,7 @@ const KEYS_HELP: Array<[string, Array<[string, string]>]> = [
 const Keys = ({ k }: { k: string }) => <>{k.split(' ').flatMap((x, i) => [i ? ' ' : null, /^[/–]$/.test(x) ? x : <kbd key={i}>{x}</kbd>])}</>;
 
 export function KeysHelp() {
+  const w = useCommonWords();
   if (!S.keysHelp) return null;
   return createPortal(
     <div
@@ -130,7 +133,7 @@ export function KeysHelp() {
     >
       <div className="dlg keys-dlg" role="dialog" aria-modal="true" aria-labelledby="keys-t">
         <h2 id="keys-t">Atajos</h2>
-        {KEYS_HELP.map(([h, rows]) => (
+        {keysHelp(w).map(([h, rows]) => (
           <KeysGroup key={h} h={h} rows={rows} />
         ))}
       </div>
@@ -160,24 +163,22 @@ const KeysRow = ({ k, what }: { k: string; what: string }) => (
 // A new issue (#100): created on GitHub as the person (never through
 // Linear), and then, if asked, delegated to ronin (B5c) or with a /spike or
 // /spec commented as them.
-const AFTER: Array<[string, string, string]> = [
-  ['none', 'Solo crearlo', 'Queda en GitHub (y en Linear, por la sincronización) para quien lo tome.'],
-  ['assign', 'Delegar a ronin', 'ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre un pull request.'],
-  ['spike', 'Pedir un /spike', 'ronin investiga en solo lectura y agrega una sección de contexto al issue.'],
-  ['spec', 'Pedir un /spec', 'ronin lo convierte en un spec, te pregunta lo que falte y abre un PR draft con el spec.'],
-];
 // In personal mode (#503) ronin's account is yours and it reads no
 // comments: it's delegated, and a spike is asked later from Acciones.
-const AFTER_PERSONAL: Array<[string, string, string]> = [
-  AFTER[0],
-  [
-    'assign',
-    'Delegar a ronin',
-    'ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre un pull request. Un spike se pide después, desde Acciones del issue.',
-  ],
-];
+function afterOptions(w: Words, personal: boolean): Array<[string, string, string]> {
+  const none: [string, string, string] = ['none', 'Solo crearlo', 'Queda en GitHub (y en Linear, por la sincronización) para quien lo tome.'];
+  const takes = `ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre ${w.change.a}.`;
+  if (personal) return [none, ['assign', 'Delegar a ronin', `${takes} Un spike se pide después, desde Acciones del issue.`]];
+  return [
+    none,
+    ['assign', 'Delegar a ronin', takes],
+    ['spike', 'Pedir un /spike', 'ronin investiga en solo lectura y agrega una sección de contexto al issue.'],
+    ['spec', 'Pedir un /spec', `ronin lo convierte en un spec, te pregunta lo que falte y abre ${w.change.a} en borrador con el spec.`],
+  ];
+}
 
 export function NewIssue() {
+  const words = useWords();
   const n = S.newIssue;
   const title = useRef<HTMLInputElement>(null);
   const open = Boolean(n);
@@ -185,6 +186,7 @@ export function NewIssue() {
     if (open) title.current?.focus();
   }, [open]);
   if (!n) return null;
+  const w = words(n.repo);
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[n.repo] ?? [];
   // With Linear (#101): the project and the cycle it goes in, both optional.
   const planning = linearRepos().find((l) => l.repo === n.repo)?.planning;
@@ -293,14 +295,14 @@ export function NewIssue() {
           ) : null}
           <fieldset className="ni-after">
             <legend>Después de crearlo</legend>
-            {(S.snap?.personal ? AFTER_PERSONAL : AFTER).map(([id, label, help]) => {
+            {afterOptions(w, Boolean(S.snap?.personal)).map(([id, label, help]) => {
               const off = (id === 'spike' || id === 'spec') && !apps.length;
               return (
                 <label key={id} className="check">
                   <input type="radio" name="ni-after" value={id} disabled={off} checked={n.after === id} onChange={() => set({ after: id })} />
                   <span>
                     {label}
-                    <small>{off ? 'El repo no tiene ronin.app.json: no hay apps para pedirlo.' : help}</small>
+                    <small>{off ? 'El repositorio no tiene ronin.app.json: no hay aplicaciones para pedirlo.' : help}</small>
                   </span>
                 </label>
               );
@@ -308,7 +310,7 @@ export function NewIssue() {
           </fieldset>
           <div className="ni-cmd" id="ni-cmd" hidden={!command}>
             <label className="field">
-              <span>App</span>
+              <span>Aplicación</span>
               <select id="ni-app" value={n.app} onChange={(e) => set({ app: e.target.value })}>
                 {apps.map((a) => (
                   <option key={a}>{a}</option>
@@ -327,7 +329,7 @@ export function NewIssue() {
               />
             </label>
             <div className="prev">
-              <div className="lbl">Comentás en el issue como {S.snap?.me ?? ''}</div>
+              <div className="lbl">Comentas en el issue como {S.snap?.me ?? ''}</div>
               <code id="ni-line">
                 {command
                   ? `@${S.snap?.ronin ?? 'ronin'} /${n.after} ${n.app}${n.instruction.trim() ? ` ${n.instruction.trim().replace(/\s+/g, ' ')}` : ''}`

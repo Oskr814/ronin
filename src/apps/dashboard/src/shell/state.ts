@@ -4,6 +4,8 @@ import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/b
 import { isMobile } from '../lib/format.js';
 import { docOf as docShown, docTabsOf, hasPreviewTab, sameLogin } from '../lib/item.js';
 import { md as markdown } from '../lib/md.js';
+import { commonWords, wordsOf, type Words } from '../lib/words.js';
+import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
 
 // The dashboard's shell (#65): what it has open, the routes, and what reads
 // the API for the sidebar, the context column and an item's page. What it
@@ -152,11 +154,11 @@ async function sessionEnded(response: Response) {
   const body = (await response.json().catch(() => null)) as { error?: string; entry?: string } | null;
   if (body?.entry === 'link') S.entry = 'link';
   const why = body?.error;
-  return why && why !== 'sin sesión' ? why : 'Tu sesión del tablero venció. Volvé a entrar.';
+  return why && why !== 'sin sesión' ? why : 'Tu sesión del tablero venció. Vuelve a entrar.';
 }
 
 // Personal mode's way in (#503): there's no button, just the command.
-export const LINK_ENTRY = 'En la carpeta de ronin, corré scripts/local.sh open y abrí el enlace que imprime. Vale 10 minutos y una sola vez.';
+export const LINK_ENTRY = 'En la carpeta de ronin, corre scripts/local.sh open y abre el enlace que imprime. Vale 10 minutos y una sola vez.';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
@@ -254,7 +256,12 @@ export const viewOf = (item: Item) => S.view[item.id] ?? (item.kind === 'other' 
 // The tab its page shows, once its detail is read.
 export function docOf(item: Item): string | null {
   const d = detailOf(item.id);
-  return d ? docShown(docTabsOf(item, d, Boolean(xplOfItem(item.id)), hasPreviewTab(item, itemRuns(item), itemCommands(item.id))), S.doc[item.id]) : null;
+  return d
+    ? docShown(
+        docTabsOf(item, d, Boolean(xplOfItem(item.id)), hasPreviewTab(item, itemRuns(item), itemCommands(item.id)), wordsOfRepo(item.repo)),
+        S.doc[item.id],
+      )
+    : null;
 }
 
 // ---------- deciding, reviewing (#195, #111)
@@ -264,6 +271,13 @@ function awaitsDecision(item: Item) {
   const pr = item.pr;
   return Boolean(pr && S.snap?.ronin) && sameLogin(pr!.author, S.snap!.ronin) && !pr!.isDraft && pr!.reviewDecision !== 'APPROVED' && item.status !== 'running';
 }
+
+// How a repo's integrations name a change and an issue (#611), from the
+// snapshot: the words of plain functions, outside React (shell/hooks.ts has
+// the components').
+const vocabularyOf = (repo: string) => (S.snap?.vocabulary as Record<string, Vocabulary> | undefined)?.[repo];
+export const wordsOfRepo = (repo: string): Words => wordsOf(vocabularyOf(repo));
+const commonWordsOfSnap = (): Words => commonWords((S.snap?.repos ?? []).map(vocabularyOf));
 
 // In the sidebar's order: repo by repo, as listed. From where the page is,
 // so one just decided (no longer waiting) still moves on.
@@ -276,7 +290,7 @@ export function movePr(step: 1 | -1) {
     const i = listed[((at < 0 ? (step > 0 ? -1 : 0) : at) + step * k + listed.length * k) % listed.length];
     if (awaitsDecision(i) && !here(i)) return void select(i.id);
   }
-  toast('Ningún otro PR de ronin espera una decisión.');
+  toast(`Ningún otro ${commonWordsOfSnap().change.one} de ronin espera una decisión.`);
 }
 
 // An approval or a request for changes shows on the PR's chips at once,
@@ -390,7 +404,7 @@ export async function sendNewIssue() {
     S.newIssue = null;
     changed();
     toast(
-      `Listo: creaste #${created.number}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allá.' : ''}`,
+      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.number)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
       created.url,
     );
     await refresh();
@@ -588,7 +602,7 @@ export const AJ_SECTIONS: Record<string, { name: string; icon: string; admin?: b
     admin: true,
   },
   workspaces: { name: 'Workspaces', icon: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>', admin: true },
-  repos: { name: 'Repos', icon: '<path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/>', admin: true },
+  repos: { name: 'Repositorios', icon: '<path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/>', admin: true },
   exploracion: { name: 'Exploración', icon: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M14 8l-2 4-4 2 2-4z"/>', admin: true },
   previews: { name: 'Previews', icon: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', admin: true },
   instalacion: {

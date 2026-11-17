@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useProjectColor, useRepoColor, useSession, useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
+import { useProjectColor, useRepoColor, useSession, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
 import { XplHead } from '../explorations/model.js';
 import { DecideBar, DecidedNote, type Decide } from './Decide.js';
 import { checksChip, Chips, GhPill, itemRef, runNames, type ItemPage } from './model.js';
@@ -51,6 +52,7 @@ export function ReviewButton({ v, review, at, button }: { v: ItemPage; review: R
 function HeadMore({ url, general, repo, app }: { url: string | null; general: () => void; repo: string; app: string }) {
   const shell = useShell();
   const session = useSession();
+  const w = useWords()(repo);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -87,7 +89,7 @@ function HeadMore({ url, general, repo, app }: { url: string | null; general: ()
           )}
           {url && (
             <a role="menuitem" className="menu-link" href={url} target="_blank" rel="noopener">
-              <b>Abrir el PR en GitHub ↗</b>
+              <b>Abrir {w.change.the} en GitHub ↗</b>
             </a>
           )}
         </div>
@@ -119,6 +121,7 @@ export function Head({
   const repoColor = useRepoColor();
   const snap = useSnapshot();
   const { item } = v;
+  const w = useWords()(item.repo);
   // A slice's PR says whose and which one, and goes back to its issue.
   const spec = item.kind === 'pr' ? snap.items.find((i) => i.repo === item.repo && i.slices?.some((s) => s.prNumber === item.number)) : undefined;
   const slice = spec?.slices?.find((s) => s.prNumber === item.number);
@@ -129,7 +132,7 @@ export function Head({
     </button>
   );
   const finish = d?.exploration && (
-    <button className="act-btn" title="Termina la revisión: aprueba las fichas que quedan y mergea el PR" onClick={() => explore('approve')}>
+    <button className="act-btn" title={`Termina la revisión: aprueba las fichas que quedan y mergea ${w.change.the}`} onClick={() => explore('approve')}>
       Finalizar…
     </button>
   );
@@ -148,7 +151,7 @@ export function Head({
           <>
             {url && (
               <a className="gh hide-m" href={url} target="_blank" rel="noopener">
-                PR #{item.number} ↗
+                {capital(w.change.one)} {w.change.ref(item.number!)} ↗
               </a>
             )}
             {general}
@@ -211,7 +214,7 @@ export function Head({
               review.open('head');
             }}
           >
-            {reviewLabel(v)} ▾
+            {reviewLabel(v, w)} ▾
           </button>
         )
       }
@@ -221,7 +224,7 @@ export function Head({
     <div className="head">
       <div className="crumb">
         <i style={{ background: repoColor(item.repo) }} />
-        {item.repo} · {item.kind === 'pr' ? 'Pull request' : item.kind === 'issue' ? 'Issue' : 'Tarea'}
+        {item.repo} · {item.kind === 'pr' ? capital(w.change.one) : item.kind === 'issue' ? capital(w.issue.one) : 'Tarea'}
       </div>
       <div className="row">
         <h1>
@@ -229,7 +232,7 @@ export function Head({
           {(item.number !== undefined || item.key) && (
             <>
               {' '}
-              <span className="n">{itemRef(item, runNames.kind)}</span>
+              <span className="n">{itemRef(item, runNames.kind, w)}</span>
             </>
           )}
         </h1>
@@ -264,7 +267,7 @@ export function Head({
           <span key={i}>{f}</span>
         ))}
       </div>
-      <DecidedNote id={item.id} />
+      <DecidedNote id={item.id} repo={item.repo} />
     </div>
   );
 }

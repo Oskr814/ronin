@@ -19,11 +19,14 @@ beforeEach(() => {
   today = DATA.today;
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(DATA.now) });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), 'http://x');
-    asked.push(url.pathname);
-    return new Response(JSON.stringify(today), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://x');
+      asked.push(url.pathname);
+      return new Response(JSON.stringify(today), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -35,10 +38,11 @@ afterEach(() => {
 function show(snap: Snapshot = DATA.snapshot) {
   const view = showPage(<Today />, { snap });
   // The shell draws again: another snapshot, another project in the sidebar.
-  const redraw = (next: { snap?: Snapshot; project?: string }) => act(() => {
-    if (next.snap) queryClient.setQueryData(SNAPSHOT_KEY, next.snap);
-    if (next.project !== undefined) setProject(next.project);
-  });
+  const redraw = (next: { snap?: Snapshot; project?: string }) =>
+    act(() => {
+      if (next.snap) queryClient.setQueryData(SNAPSHOT_KEY, next.snap);
+      if (next.project !== undefined) setProject(next.project);
+    });
   return { ...view, redraw };
 }
 
@@ -48,7 +52,9 @@ describe('Hoy, in React', () => {
     expect(screen.getByText('Cargando…')).toBeTruthy();
     await waitFor(() => expect(container.querySelector('.tiles')).not.toBeNull());
     expect(asked).toEqual(['/api/today']);
-    expect(container.querySelector('.lead')?.textContent).toBe('Miércoles, 21 de octubre · 1 agente trabajando, 1 issue espera una respuesta, 5 PRs esperan tu review o tu merge.');
+    expect(container.querySelector('.lead')?.textContent).toBe(
+      'Miércoles, 21 de octubre · 1 agente trabajando, 1 issue espera una respuesta, 5 pull requests esperan tu review o tu merge.',
+    );
     expect([...container.querySelectorAll('.tile .v')].map((e) => e.textContent)).toEqual(['11', '80%', '16 min', 'US$4,25']);
     expect(container.querySelectorAll('.tile')[3].querySelector('.d')?.textContent).toBe('ayer US$3,90, 3 con error, 1 sin cuota');
     // Four of ronin's five PRs, the one that waits longest first.

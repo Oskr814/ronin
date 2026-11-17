@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useCommonWords, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import { Logo } from '@apps/dashboard/src/lib/logos.js';
+import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { AccountCards, plansLead } from './Accounts.js';
 import { AgentModels } from './Values.js';
@@ -38,7 +39,7 @@ interface Card {
 
 // The integrations each role can have, today and coming. GitHub is two:
 // the code and the issues, with one page.
-const CATALOG: Array<{ role: RoleKey; title: string; lead: string; cards: Card[] }> = [
+const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: string; cards: Card[] }> => [
   {
     role: 'issues',
     title: 'Issues',
@@ -52,7 +53,7 @@ const CATALOG: Array<{ role: RoleKey; title: string; lead: string; cards: Card[]
   {
     role: 'code',
     title: 'Código',
-    lead: 'Una, obligatoria: los repos, las ramas y los PRs.',
+    lead: `Una, obligatoria: los repositorios, las ramas y los ${words.change.many}.`,
     cards: [
       { id: 'github', name: 'GitHub', logo: 'github', page: 'github' },
       { id: 'gitlab', name: 'GitLab', logo: 'gitlab' },
@@ -121,6 +122,7 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
 // Each role with its cards: whether it's set up, and each integration's state for it.
 export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
   const shell = useShell();
+  const words = useCommonWords(x.code?.repos);
   const agents = data.accounts?.cuentas.filter((a) => a.tokenSet).length ?? 0;
   const github = x.code?.github ?? null;
 
@@ -146,7 +148,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
 
   return (
     <>
-      {CATALOG.map((section) => {
+      {catalog(words).map((section) => {
         const [good, label] = role(section.role);
         return (
           <section key={section.role} className="aj-sec int-role" data-role={section.title}>
@@ -197,6 +199,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
 
 function Github({ x }: { x: IntegrationsData }) {
   const shell = useShell();
+  const words = useCommonWords(x.code?.repos);
   const queryClient = useQueryClient();
   const change = useChange();
   const [busy, setBusy] = useState(false);
@@ -249,11 +252,13 @@ function Github({ x }: { x: IntegrationsData }) {
   ) : (
     <span className="bad">○ Sin credencial</span>
   );
-  const repos = code?.repos.length ? code.repos.join(', ') : 'Ninguno todavía: se suman en repos.json.';
+  const repos = code?.repos.length ? code.repos.join(', ') : 'Ninguno todavía: se agregan en repos.json.';
 
   return (
     <>
-      <p className="lead">Los repos, las ramas y los PRs, y si se elige, también los issues: con la misma conexión, sin otra credencial.</p>
+      <p className="lead">
+        Los repositorios, las ramas y los {words.change.many}, y si se elige, también los issues: con la misma conexión, sin otra credencial.
+      </p>
       <Missing x={x} />
 
       <section className="aj-sec int-role" data-role="Código">
@@ -264,7 +269,7 @@ function Github({ x }: { x: IntegrationsData }) {
         <div className="aj-card">
           <Row
             label="Cuenta"
-            desc={github?.login ? `La cuenta ${github.login}.` : 'Una cuenta de GitHub con acceso a los repos.'}
+            desc={github?.login ? `La cuenta ${github.login}.` : 'Una cuenta de GitHub con acceso a los repositorios.'}
             ctl={answers}
             src={
               <button data-inttest disabled={busy} onClick={test}>
@@ -283,7 +288,7 @@ function Github({ x }: { x: IntegrationsData }) {
               }
             />
           ) : null}
-          <Row label="Repos" desc="Cada uno es un proyecto del workspace." ctl={<span className="aj-ro">{repos}</span>} />
+          <Row label="Repositorios" desc="Cada uno es un proyecto del workspace." ctl={<span className="aj-ro">{repos}</span>} />
           {x.personal ? (
             <Row
               label="Token"
@@ -322,8 +327,8 @@ function Github({ x }: { x: IntegrationsData }) {
         <div className="aj-card">
           {x.issues?.integration === 'github' ? (
             <>
-              <Row label="GitHub Issues" desc="Los issues de los repos del código, con la misma conexión." ctl={answers} />
-              <Row label="Alcance" desc="Los repos del workspace." ctl={<span className="aj-ro">{repos}</span>} />
+              <Row label="GitHub Issues" desc="Los issues de los repositorios del código, con la misma conexión." ctl={answers} />
+              <Row label="Alcance" desc="Los repositorios del workspace." ctl={<span className="aj-ro">{repos}</span>} />
               <Row
                 label="Dejar de usar"
                 desc="Sin integración de issues, ronin no toma trabajo hasta que se elija otra."
@@ -339,9 +344,9 @@ function Github({ x }: { x: IntegrationsData }) {
               label="GitHub Issues"
               desc={
                 x.issues
-                  ? `Los issues vienen de ${x.issues.name}: para usar los de GitHub, primero dejá de usar esa.`
+                  ? `Los issues vienen de ${x.issues.name}: para usar los de GitHub, primero hay que dejar de usar esa.`
                   : x.options.github
-                    ? 'Los issues de los repos del código, con la misma conexión de GitHub. ronin no la elige solo.'
+                    ? 'Los issues de los repositorios del código, con la misma conexión de GitHub. ronin no la elige solo.'
                     : 'Hace falta que el código sea de GitHub, con su credencial.'
               }
               ctl={
@@ -408,6 +413,7 @@ function Linear({ x }: { x: IntegrationsData }) {
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();
+  const words = useCommonWords(x.issues?.repos ?? x.code?.repos);
   const view = useSettingsView().workspace;
   const workspace = view === 'default' ? null : view;
   const put = (next: IntegrationsData) => queryClient.setQueryData(keyOf(workspace), next);
@@ -425,7 +431,9 @@ function Linear({ x }: { x: IntegrationsData }) {
       el.value = '';
       put(next);
       shell.toast(
-        next.linear?.scope ? `Guardado: Linear queda conectado, con el equipo ${next.linear.scope.teamKey}.` : 'Guardado: elegí el equipo de este workspace.',
+        next.linear?.scope
+          ? `Guardado: Linear queda conectado, con el equipo ${next.linear.scope.teamKey}.`
+          : 'Guardado: falta elegir el equipo de este workspace.',
       );
     });
   const setTeam = (team: string) =>
@@ -519,7 +527,7 @@ function Linear({ x }: { x: IntegrationsData }) {
       <Sec title="Issues">
         <Row
           label="Usar Linear para los issues"
-          desc="Cuando ronin pueda tomar trabajo desde Linear: delegar un issue del equipo y reflejar ahí su estado, el PR y los bloqueos."
+          desc={`Cuando ronin pueda tomar trabajo desde Linear: delegar un issue del equipo y reflejar ahí su estado, ${words.change.the} y los bloqueos.`}
           ctl={<span className="aj-ro">Próximamente</span>}
         />
       </Sec>

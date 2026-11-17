@@ -33,32 +33,28 @@ import {
   xplRows,
   xplToDecide,
 } from './state.js';
-import type { ExplorationRow } from './hooks.js';
+import { type ExplorationRow, useCommonWords, useWords } from './hooks.js';
+import { capital, type Words } from '../lib/words.js';
 
 // The sidebar: where to go (Hoy, what runs, the queue, the pages), Linear's
 // filter, and the work, repo by repo. Ajustes has its own.
 
-const SLICE_STATE: Record<string, [string, string]> = {
-  merged: ['ok', 'mergeada'],
-  open: ['warn', 'abierta'],
-  pending: ['pending', 'pendiente'],
-  closed: ['crit', 'PR cerrado sin mergear'],
-};
 export const cycleName = (c: { name?: string; number: number }) => c.name || `Ciclo ${c.number}`;
 
 type Slice = NonNullable<Item['slices']>[number];
 // A slice: its PR's icon, or the pending dot while it has none.
-export const SliceMark = ({ slice }: { slice: Slice }) =>
+export const SliceMark = ({ slice, repo }: { slice: Slice; repo?: string }) =>
   slice.status === 'pending' ? (
-    <Dot cls={SLICE_STATE.pending[0]} />
+    <Dot cls="pending" />
   ) : (
-    <GhIcon kind="pr" state={slice.status === 'open' ? (slice.draft ? 'draft' : 'open') : slice.status} />
+    <GhIcon kind="pr" state={slice.status === 'open' ? (slice.draft ? 'draft' : 'open') : slice.status} repo={repo} />
   );
 
-export function itemRef(item: Item) {
+// In its repo's words (#611): «#12», «pull request #12».
+export function itemRef(item: Item, w: Words) {
   // A work of another tracker has no issue number: its key (ENG-12, #501).
-  if (item.kind === 'issue') return item.number !== undefined ? `#${item.number}` : (item.key ?? '');
-  if (item.kind === 'pr') return `PR #${item.number}`;
+  if (item.kind === 'issue') return item.number !== undefined ? w.issue.ref(item.number) : (item.key ?? '');
+  if (item.kind === 'pr') return `${w.change.one} ${w.change.ref(item.number ?? '')}`;
   return item.lastRun ? runKind(item.lastRun) : '';
 }
 
@@ -77,12 +73,13 @@ function itemLast(item: Item) {
 
 // An issue with an open PR shows it with GitHub's PR icon (open or draft)
 // right after its own number.
-function itemSub(item: Item): ReactNode[] {
-  const parts: ReactNode[] = [itemRef(item)];
+function itemSub(item: Item, w: Words): ReactNode[] {
+  const parts: ReactNode[] = [itemRef(item, w)];
   if (item.kind === 'issue' && item.pr)
     parts.push(
       <span className="ipr">
-        <GhIcon kind="pr" state={item.pr.isDraft ? 'draft' : 'open'} />#{item.pr.number}
+        <GhIcon kind="pr" state={item.pr.isDraft ? 'draft' : 'open'} repo={item.repo} />
+        {w.change.ref(item.pr.number)}
         {item.pr.author && item.pr.author !== 'ronin-agent' ? ` de ${item.pr.author}` : ''}
       </span>,
     );
@@ -102,14 +99,11 @@ const EXPLORE_ICON = (
 
 // An item's preview, on its sidebar row: ready to open, or still on its way
 // (its data being prepared, or moving to a new commit).
-function PreviewTag({ preview }: { preview: Item['preview'] }) {
+function PreviewTag({ preview, w }: { preview: Item['preview']; w: Words }) {
   if (!preview) return null;
   const ready = !preview.preparing && !preview.updating;
-  const title = ready
-    ? `Preview de #${preview.prNumber} lista`
-    : preview.preparing
-      ? `Preview de #${preview.prNumber}: preparando los datos`
-      : `Preview de #${preview.prNumber}: actualizándose`;
+  const of = w.change.ref(preview.prNumber);
+  const title = ready ? `Preview de ${of} lista` : preview.preparing ? `Preview de ${of}: preparando los datos` : `Preview de ${of}: actualizándose`;
   return (
     <span className={`pvtag ${ready ? 'ok' : 'prep'}`} title={title}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -132,6 +126,7 @@ const seenStatus = new Map<string, string>();
 
 // `hit`: the PR number the search found the issue by, whose slice shows highlighted.
 function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
+  const w = useWords()(item.repo);
   const flash = useFlash(item.id, item.status, seenStatus, (status) => NOTICED.includes(status));
   useEffect(() => {
     if (flash && item.status === 'blocked') announce(`${item.title}: quedó bloqueado.`);
@@ -149,7 +144,7 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
         className={`item ${item.pinned ? 'pinned' : ''}${flash ? ' flash' : ''}`}
         data-id={item.id}
         aria-current={S.sel === item.id}
-        title={item.pinned ? 'PR de exploración: sus fichas se revisan acá' : undefined}
+        title={item.pinned ? `${capital(w.change.one)} de exploración: sus fichas se revisan aquí` : undefined}
         onClick={() => void select(item.id)}
       >
         {/* The open one's page says it's going on: its row doesn't spin too (#519). */}
@@ -157,14 +152,14 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
         <span className="t">{item.title}</span>
         <Live className="age" since={item.status === 'running' && item.lastRun ? item.lastRun.startedAt : undefined} text={itemAge(item)} />
         <span className="sub">
-          <PreviewTag preview={item.preview} />
+          <PreviewTag preview={item.preview} w={w} />
           {pedido ? (
             <span className="pd-pn" title={`Del pedido P-${pedido.number} del portal`}>
               P-{pedido.number}
             </span>
           ) : null}
-          <GhIcon kind={item.kind} state={item.github} />
-          {itemSub(item)}
+          <GhIcon kind={item.kind} state={item.github} repo={item.repo} />
+          {itemSub(item, w)}
           {item.linear && (
             <>
               , <span className="red">{item.linear.id}</span>
@@ -190,14 +185,14 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
               className={`kid ${hit && slice.prNumber === hit ? 'hit' : ''}`}
               data-id={item.id}
               aria-current={slicePr(slice) === S.sel}
-              title={slice.prNumber !== null ? `Abrir el PR #${slice.prNumber}` : undefined}
+              title={slice.prNumber !== null ? `Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}` : undefined}
               onClick={() => void openSlice(item, slice.prNumber)}
             >
-              <SliceMark slice={slice} />
+              <SliceMark slice={slice} repo={item.repo} />
               <span className="t">
                 {slice.index + 1}. {slice.title}
               </span>
-              <span className="age">{slice.prNumber ? `#${slice.prNumber}` : ''}</span>
+              <span className="age">{slice.prNumber ? w.change.ref(slice.prNumber) : ''}</span>
             </button>
           ))}
         </div>
@@ -208,6 +203,7 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
 
 // An app a repo explores (#155): exploring it now, findings to decide on, or nothing pending.
 function XplRow({ r }: { r: ExplorationRow }) {
+  const w = useWords()(r.repo);
   const c = xplCounts(r);
   const current = S.page === 'exploracion' && S.xpl.repo === r.repo && S.xpl.app === r.app;
   // Open, its page says it's exploring: the row doesn't spin too (#519).
@@ -215,19 +211,19 @@ function XplRow({ r }: { r: ExplorationRow }) {
   const sub = r.running
     ? `explorando${r.running.fn ? ` ${r.running.fn}` : ''}`
     : !r.pr
-      ? 'sin PR de exploración'
+      ? `sin ${w.change.one} de exploración`
       : c
         ? c.decidir
           ? `${c.decidir} ${c.decidir === 1 ? 'ficha' : 'fichas'} por decidir`
           : c.esperando
             ? 'esperando a ronin'
             : 'nada por decidir'
-        : `PR #${r.pr.number}`;
+        : `${w.change.one} ${w.change.ref(r.pr.number)}`;
   return (
     <button className="item" data-xpl={`${r.repo}|${r.app}`} aria-current={current} onClick={() => openExploration(r.repo, r.app)}>
       <Dot cls={tone} />
       <span className="t">{r.app}</span>
-      <span className="age">{r.pr ? `#${r.pr.number}` : ''}</span>
+      <span className="age">{r.pr ? w.change.ref(r.pr.number) : ''}</span>
       <span className="sub">
         {repoShort(r.repo)}, {sub}
       </span>
@@ -451,6 +447,7 @@ function Scope() {
 }
 
 function Tree() {
+  const words = useWords();
   const snap = S.snap!;
   if (S.page === 'ajustes') return <div className="tree" id="tree" />;
   if (S.filter === 'queue') {
@@ -493,7 +490,7 @@ function Tree() {
       ? Number(num)
       : null;
   const matchQ = (item: Item) =>
-    `${item.title} ${itemRef(item)} ${item.number ?? ''} ${item.linear?.id ?? ''}`.toLowerCase().includes(q) || prHit(item) !== null;
+    `${item.title} ${itemRef(item, words(item.repo))} ${item.number ?? ''} ${item.linear?.id ?? ''}`.toLowerCase().includes(q) || prHit(item) !== null;
   // Without searching, the listed ones (ronin's issues, the ones it worked
   // on that are still open, the exploration PR) and the one open on the
   // page; searching, or filtering by a Linear cycle or project, every open
@@ -576,6 +573,7 @@ function Tree() {
 }
 
 export function Sidebar() {
+  const w = useCommonWords();
   return (
     <aside className="side" aria-label="Trabajo de ronin">
       <div className="brand">
@@ -597,7 +595,7 @@ export function Sidebar() {
         </svg>
         <input
           id="q"
-          placeholder="Buscar un issue (título, número o PR)"
+          placeholder={`Buscar un issue (título, número o ${w.change.one})`}
           aria-label="Buscar"
           value={S.q}
           onChange={(e) => {

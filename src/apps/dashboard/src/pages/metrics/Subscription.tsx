@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { ApiError, client, ok, type SubscriptionAccount } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { typeName } from '@apps/dashboard/src/lib/runs.js';
 import { DAY_MS, isMobile, pct } from '@apps/dashboard/src/lib/format.js';
 import { tip } from '@apps/dashboard/src/lib/tip.js';
@@ -195,6 +195,7 @@ function WeeksChart({ c }: { c: SubscriptionAccount }) {
 
 function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
   const shell = useShell();
+  const words = useCommonWords();
   const w = c.week;
   const tile = (label: string, value: ReactNode, detail: ReactNode, extra: ReactNode = null) => (
     <div className="tile">
@@ -419,7 +420,7 @@ function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
           )}
           {s.byRepo.length > 1 ? (
             <div className="mt-sub" style={{ marginTop: '12px' }}>
-              Por repo:{' '}
+              Por repositorio:{' '}
               {s.byRepo.map((x, i) => (
                 <span key={x.key}>
                   {i ? ' · ' : ''}
@@ -441,10 +442,12 @@ function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
           </h3>
           <div className="su-facts">
             {fact('Por issue resuelto', r.issue, r.issue.count === 1 ? 'issue' : 'issues')}
-            {fact('Por PR mergeado', r.pr, r.pr.count === 1 ? 'PR' : 'PRs')}
+            {fact(`Por ${words.change.one} mergeado`, r.pr, r.pr.count === 1 ? words.change.one : words.change.many)}
             {fact('Por pedido del portal', r.portal, r.portal.count === 1 ? 'pedido' : 'pedidos')}
           </div>
-          <p className="mt-sub">Suma las corridas del issue, de su PR y de sus reviews, también las que fallaron. Solo cuenta lo que ronin trabajó.</p>
+          <p className="mt-sub">
+            Suma las corridas del issue, de su {words.change.one} y de sus reviews, también las que fallaron. Solo cuenta lo que ronin trabajó.
+          </p>
         </section>
       </div>
     </section>

@@ -1,8 +1,9 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
-import { useMarkdown, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useMarkdown, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
 import { landOn } from '@apps/dashboard/src/lib/motion.js';
 import { keepView, useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { itemParam, oneOr, type ItemPage } from '../model.js';
@@ -85,6 +86,7 @@ const TALK = (
 export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null> }) {
   const shell = useShell();
   const session = useSession();
+  const w = useWords()(v.item.repo);
   const qc = useQueryClient();
   const key = v.item.id;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -240,7 +242,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     const now = making(prow);
     if (wasMaking.current && !now && asking) {
       setAsking(false);
-      shell.toast(prow?.status === 'ready' ? 'Lista la presentación: tocá Presentar.' : `No se pudo presentar: ${prow?.error ?? 'la corrida falló'}`);
+      shell.toast(prow?.status === 'ready' ? 'Lista la presentación: se abre con Presentar.' : `No se pudo presentar: ${prow?.error ?? 'la corrida falló'}`);
     }
     wasMaking.current = now;
   });
@@ -307,7 +309,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const askRonin = async () => {
     const c = comp;
     if (!c || c.sending || c.reply || c.edit) return;
-    if (!c.text.trim()) return setComp({ ...c, error: 'Escribí qué debería cambiar ronin.' });
+    if (!c.text.trim()) return setComp({ ...c, error: 'Falta escribir qué debería cambiar ronin.' });
     setComp({ ...c, sending: 'ronin', error: null });
     const spot = c.subject === 'line' ? { side: c.side, line: c.line, ...(c.startLine ? { startLine: c.startLine } : {}) } : {};
     try {
@@ -319,7 +321,10 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       )) as { url?: string; command?: ItemCommand };
       setComp(null);
       if (sent.command) showCommand(key, sent.command);
-      shell.toast(sent.command ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.' : 'Listo: se lo pediste a ronin en el PR.', sent.url);
+      shell.toast(
+        sent.command ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.' : `Listo: se lo pediste a ronin en ${w.change.the}.`,
+        sent.url,
+      );
     } catch (e) {
       if (!failed(e)) setComp({ ...c, sending: false, error: `No se pudo: ${(e as Error).message}` });
     }
@@ -337,7 +342,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     const c = comp;
     if (!c || c.sending || !data) return;
     const m = how ?? (c.edit ? 'edit' : 'review');
-    if (!c.text.trim()) return setComp({ ...c, error: 'Escribí algo primero.' });
+    if (!c.text.trim()) return setComp({ ...c, error: 'Falta el texto.' });
     const rev = m === 'review' ? { review: true } : {};
     const body = c.edit
       ? { action: 'pending-edit', commentId: c.edit, text: c.text }
@@ -385,7 +390,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           (r) => withThreads(r, add),
           () => action(body),
         );
-        shell.toast(c.reply ? 'Respondiste en el hilo.' : 'Comentaste en el PR.', posted?.url);
+        shell.toast(c.reply ? 'Respondiste en el hilo.' : `Comentaste en ${w.change.the}.`, posted?.url);
         shown(rereadFiles(qc, shell, key));
       } catch (e) {
         if (failed(e)) return;
@@ -562,7 +567,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   if (!files.length)
     return (
       <div className="doc" id="doc">
-        <div className="empty">{data.error ? `GitHub no respondió: ${data.error}` : <b>Este PR no cambia ningún archivo</b>}</div>
+        <div className="empty">{data.error ? `GitHub no respondió: ${data.error}` : <b>{capital(w.change.the)} no cambia ningún archivo</b>}</div>
       </div>
     );
 
@@ -738,9 +743,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           }),
         canAsk,
         canComment: stale
-          ? 'La presentación es de una versión anterior: sus líneas pueden no coincidir con el PR'
+          ? `La presentación es de una versión anterior: sus líneas pueden no coincidir con ${w.change.the}`
           : !canAsk
-            ? 'Comentar necesita el permiso de acciones en el repo'
+            ? 'Comentar necesita el permiso de acciones en el repositorio'
             : null,
         async ask(question) {
           try {
@@ -763,7 +768,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               side: old ? 'LEFT' : 'RIGHT',
               line: to,
               ...(from !== to ? { startLine: from } : {}),
-              text: questionComment(question, answer),
+              text: questionComment(question, answer, w),
               review: true,
             });
             shell.toast(review0 ? 'Sumado a tu revisión.' : `Empezaste una revisión: nadie la ve hasta que la mandes${v.decidable ? ' con Ajustar' : ''}.`);
@@ -837,6 +842,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             </button>
           </span>
           <PresentButton
+            repo={v.item.repo}
             row={prow}
             stale={stale}
             presenting={presenting}
@@ -861,7 +867,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             </a>
           )}
         </div>
-        {presenting && <TourBanner row={prow!} stale={stale} canAsk={canAsk} redo={() => void ask(true)} />}
+        {presenting && <TourBanner repo={v.item.repo} row={prow!} stale={stale} canAsk={canAsk} redo={() => void ask(true)} />}
         <div className="fcards" ref={cardsRef}>
           {files.map((f) => (
             <FileCard
@@ -1201,7 +1207,7 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
           <span className="bad">{c.error}</span>
         ) : (
           <span className="m">
-            {c.reply ? '' : c.subject === 'line' ? 'Shift+clic en otro número para elegir varias líneas. ' : ''}Comentás como {session.me}.
+            {c.reply ? '' : c.subject === 'line' ? 'Shift+clic en otro número para elegir varias líneas. ' : ''}Comentas como {session.me}.
           </span>
         )}
         <button className="btn-s" onClick={() => ctx.setComp(null)}>

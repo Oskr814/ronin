@@ -95,7 +95,7 @@ function Login() {
         {S.entry === 'link' ? (
           <p id="login-link">{LINK_ENTRY}</p>
         ) : (
-          <p>Entrá con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde acá, GitHub lo muestra a tu nombre.</p>
+          <p>Entra con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde aquí, GitHub lo muestra a tu nombre.</p>
         )}
         <p className="bad" id="login-why" hidden={!S.login?.why}>
           {S.login?.why ?? ''}

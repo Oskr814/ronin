@@ -7,7 +7,8 @@ vi.mock('./decisions.js', () => store);
 const createCommand = vi.hoisted(() => vi.fn(async (_db: unknown, given: Record<string, unknown>) => ({ command: { id: '5', ...given }, existing: false })));
 vi.mock('@platform/commands/store.js', () => ({ createCommand }));
 
-const { findingCardComment, generalComment, runApprove, runFindingCardAction, runFindingDecision, runGeneralComment, waitingOnRonin, FindingCardActionError } = await import('./review-actions.js');
+const { findingCardComment, generalComment, runApprove, runFindingCardAction, runFindingDecision, runGeneralComment, waitingOnRonin, FindingCardActionError } =
+  await import('./review-actions.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' } as any;
 const PR = { number: 840, headRefName: 'ronin/exploration/2026-10-14', baseRefName: 'main' };
@@ -23,9 +24,11 @@ beforeEach(() => {
 describe('findingCardComment', () => {
   it('says in plain words what it asks for, as someone would in "Files changed"', () => {
     expect(findingCardComment('rechazar', 'Muy poco probable')).toBe('Rechazo esta ficha: Muy poco probable');
-    expect(findingCardComment('cambios', 'Que el aviso diga el motivo', true)).toBe('Que el aviso diga el motivo\n\nTambién hay que rehacer la captura del después.');
+    expect(findingCardComment('cambios', 'Que el aviso diga el motivo', true)).toBe(
+      'Que el aviso diga el motivo\n\nTambién hay que rehacer la captura del después.',
+    );
     expect(findingCardComment('cambios', 'Solo el texto')).toBe('Solo el texto');
-    expect(findingCardComment('issue', 'revisar los toasts de catálogos')).toBe('Abrí un issue aparte: revisar los toasts de catálogos');
+    expect(findingCardComment('issue', 'revisar los toasts de catálogos')).toBe('Abre un issue aparte: revisar los toasts de catálogos');
     expect(findingCardComment('pregunta', '¿Pasa como Sales?')).toBe('¿Pasa como Sales?');
     expect(findingCardComment('desarrollar', '')).toBe('Desarrollar ya.');
     expect(findingCardComment('desarrollar', 'es urgente')).toBe('Desarrollar ya: es urgente');
@@ -34,19 +37,36 @@ describe('findingCardComment', () => {
 
 describe('runFindingCardAction', () => {
   it('comments on the finding file of the PR, as the person', async () => {
-    const done = await runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'cambios', ficha: 'backoffice/F-0017', text: '  Que el aviso diga el motivo ', redo: true }, post);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 840, 'docs/exploration/backoffice/findings/F-0017-x.md', 'Que el aviso diga el motivo\n\nTambién hay que rehacer la captura del después.');
+    const done = await runFindingCardAction(
+      ENTRY,
+      PR,
+      REVIEW,
+      SESSION,
+      { action: 'cambios', ficha: 'backoffice/F-0017', text: '  Que el aviso diga el motivo ', redo: true },
+      post,
+    );
+    expect(post).toHaveBeenCalledWith(
+      'gho_user',
+      'acme/product',
+      840,
+      'docs/exploration/backoffice/findings/F-0017-x.md',
+      'Que el aviso diga el motivo\n\nTambién hay que rehacer la captura del después.',
+    );
     expect(done).toEqual({ id: 9, url: 'https://github.com/acme/product/pull/840#discussion_r9', ficha: 'backoffice/F-0017' });
   });
 
   it('sends a finding to development with or without context, never one already decided', async () => {
     await runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'desarrollar', ficha: 'backoffice/F-0017' }, post);
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 840, 'docs/exploration/backoffice/findings/F-0017-x.md', 'Desarrollar ya.');
-    await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'desarrollar', ficha: 'backoffice/F-0015' }, post)).rejects.toThrow('ya está rechazada');
+    await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'desarrollar', ficha: 'backoffice/F-0015' }, post)).rejects.toThrow(
+      'ya está rechazada',
+    );
   });
 
   it('only lets people talk on a finding already decided', async () => {
-    await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'rechazar', ficha: 'backoffice/F-0015', text: 'otra vez' }, post)).rejects.toThrow('ya está rechazada');
+    await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'rechazar', ficha: 'backoffice/F-0015', text: 'otra vez' }, post)).rejects.toThrow(
+      'ya está rechazada',
+    );
     await runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'pregunta', ficha: 'backoffice/F-0015', text: '¿Por qué?' }, post);
     expect(post).toHaveBeenCalledTimes(1);
   });
@@ -57,7 +77,8 @@ describe('runFindingCardAction', () => {
       { action: 'rechazar', ficha: 'backoffice/F-9999', text: 'x' },
       { action: 'rechazar', ficha: 'backoffice/F-0017', text: '   ' },
       { action: 'rechazar', ficha: 'backoffice/F-0017', text: 'x', redo: true },
-    ]) await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, request, post)).rejects.toBeInstanceOf(FindingCardActionError);
+    ])
+      await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, request, post)).rejects.toBeInstanceOf(FindingCardActionError);
     expect(post).not.toHaveBeenCalled();
   });
 });
@@ -76,13 +97,16 @@ describe('runApprove', () => {
   const withComments = (comments: unknown[], estado = 'propuesto') => ({ ...ficha('F-0018', estado), comments });
 
   it('tells which findings still wait on ronin: a new comment, or a reply that mentions it, with nothing from ronin after', () => {
-    const review = { ...REVIEW, fichas: [
-      withComments([c(1, 'oskr814')]),
-      { ...withComments([c(2, 'oskr814'), c(3, 'ronin-agent', 'listo', 2)]), id: 'F-0019' },
-      { ...withComments([c(4, 'oskr814'), c(5, 'ronin-agent', 'listo', 4), c(6, 'otra', 'de acuerdo', 4)]), id: 'F-0020' },
-      { ...withComments([c(7, 'oskr814'), c(8, 'ronin-agent', 'listo', 7), c(9, 'oskr814', '@ronin-agent y el título?', 7)]), id: 'F-0021' },
-      { ...withComments([c(10, 'oskr814')], 'rechazado'), id: 'F-0022' },
-    ] };
+    const review = {
+      ...REVIEW,
+      fichas: [
+        withComments([c(1, 'oskr814')]),
+        { ...withComments([c(2, 'oskr814'), c(3, 'ronin-agent', 'listo', 2)]), id: 'F-0019' },
+        { ...withComments([c(4, 'oskr814'), c(5, 'ronin-agent', 'listo', 4), c(6, 'otra', 'de acuerdo', 4)]), id: 'F-0020' },
+        { ...withComments([c(7, 'oskr814'), c(8, 'ronin-agent', 'listo', 7), c(9, 'oskr814', '@ronin-agent y el título?', 7)]), id: 'F-0021' },
+        { ...withComments([c(10, 'oskr814')], 'rechazado'), id: 'F-0022' },
+      ],
+    };
     expect(waitingOnRonin(review as any).map((f) => f.id)).toEqual(['F-0018', 'F-0021']);
   });
 
@@ -122,9 +146,15 @@ describe('runFindingDecision', () => {
 
   it('refuses a rejection without its reason, a finding already decided in the PR, or one it does not have', async () => {
     await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0017', decision: 'rechazar' })).rejects.toThrow('Falta el motivo.');
-    await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0015', decision: 'aprobar' })).rejects.toThrow('F-0015 ya está rechazada en el PR.');
-    await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0099', decision: 'aprobar' })).rejects.toBeInstanceOf(FindingCardActionError);
-    await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0017', decision: 'otra' })).rejects.toThrow('Esa decisión no existe.');
+    await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0015', decision: 'aprobar' })).rejects.toThrow(
+      'F-0015 ya está rechazada en el PR.',
+    );
+    await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0099', decision: 'aprobar' })).rejects.toBeInstanceOf(
+      FindingCardActionError,
+    );
+    await expect(runFindingDecision(db, ENTRY, PR, REVIEW, SESSION, { ficha: 'backoffice/F-0017', decision: 'otra' })).rejects.toThrow(
+      'Esa decisión no existe.',
+    );
     expect(store.decide).not.toHaveBeenCalled();
   });
 });
@@ -139,9 +169,30 @@ describe('asking on the findings straight to ronin', () => {
   });
 
   it('keeps a finding’s request with the words its comment would have, and wakes the PR’s pass', async () => {
-    const done = await runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'cambios', ficha: 'backoffice/F-0017', text: 'Que diga el límite', redo: true }, post, ask);
+    const done = await runFindingCardAction(
+      ENTRY,
+      PR,
+      REVIEW,
+      SESSION,
+      { action: 'cambios', ficha: 'backoffice/F-0017', text: 'Que diga el límite', redo: true },
+      post,
+      ask,
+    );
     expect(post).not.toHaveBeenCalled();
-    expect(createCommand.mock.calls[0][1]).toEqual({ repo: 'acme/product', number: 840, kind: 'ficha', requestedBy: 'oskr814', args: { ficha: 'backoffice/F-0017', path: 'docs/exploration/backoffice/findings/F-0017-x.md', action: 'cambios', text: 'Que diga el límite', redo: true, body: 'Que diga el límite\n\nTambién hay que rehacer la captura del después.' } });
+    expect(createCommand.mock.calls[0][1]).toEqual({
+      repo: 'acme/product',
+      number: 840,
+      kind: 'ficha',
+      requestedBy: 'oskr814',
+      args: {
+        ficha: 'backoffice/F-0017',
+        path: 'docs/exploration/backoffice/findings/F-0017-x.md',
+        action: 'cambios',
+        text: 'Que diga el límite',
+        redo: true,
+        body: 'Que diga el límite\n\nTambién hay que rehacer la captura del después.',
+      },
+    });
     expect(done).toMatchObject({ ficha: 'backoffice/F-0017', command: { id: '5' } });
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-840'], ['exploration']);
     await runGeneralComment(ENTRY, PR, SESSION, { text: 'Las de mobile van juntas' }, post, ask);

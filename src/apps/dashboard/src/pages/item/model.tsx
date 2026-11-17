@@ -1,7 +1,8 @@
 import { sameLogin } from '@apps/dashboard/src/lib/item.js';
 import { groupName, runKind, runTitle } from '@apps/dashboard/src/lib/runs.js';
-import { type ItemDetail, type ItemRun, type ItemView, type SnapshotItem, useItem } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, type ItemRun, type ItemView, type SnapshotItem, useItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { GhIcon } from '@apps/dashboard/src/lib/github.js';
+import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import type { FilesView } from './files/model.js';
 
 // What an item's page (#85) shares: the item as the shell has it, how its
@@ -57,25 +58,26 @@ function ghStateOf(item: SnapshotItem, d: ItemDetail | null | undefined): string
   return doc.stateReason === 'NOT_PLANNED' ? 'not_planned' : 'completed';
 }
 
-const PILL: Record<string, Record<string, [string, string, string]>> = {
+const pills = (w: Words): Record<string, Record<string, [string, string, string]>> => ({
   issue: {
-    open: ['open', 'Abierto', 'Issue abierto'],
-    completed: ['done', 'Cerrado', 'Issue cerrado como completado'],
-    not_planned: ['neutral', 'No planeado', 'Issue cerrado como no planeado'],
+    open: ['open', 'Abierto', `${capital(w.issue.one)} abierto`],
+    completed: ['done', 'Cerrado', `${capital(w.issue.one)} cerrado como completado`],
+    not_planned: ['neutral', 'No planeado', `${capital(w.issue.one)} cerrado como no planeado`],
   },
   pr: {
-    open: ['open', 'Abierto', 'PR abierto'],
-    draft: ['neutral', 'Draft', 'PR en draft'],
-    merged: ['done', 'Mergeado', 'PR mergeado'],
-    closed: ['closed', 'Cerrado', 'PR cerrado sin mergear'],
+    open: ['open', 'Abierto', `${capital(w.change.one)} abierto`],
+    draft: ['neutral', 'Draft', `${capital(w.change.one)} en draft`],
+    merged: ['done', 'Mergeado', `${capital(w.change.one)} mergeado`],
+    closed: ['closed', 'Cerrado', `${capital(w.change.one)} cerrado sin mergear`],
   },
-};
+});
 
 // The item's state as GitHub's pill at the head of its page: "Abierto",
 // "Cerrado", "Mergeado"…
 export function GhPill({ item, d }: { item: SnapshotItem; d: ItemDetail | null | undefined }) {
+  const w = useWords()(item.repo);
   const state = ghStateOf(item, d);
-  const info = state ? PILL[item.kind]?.[state] : undefined;
+  const info = state ? pills(w)[item.kind]?.[state] : undefined;
   return info ? (
     <span className={`ghs ${info[0]}`} title={info[2]}>
       <GhIcon kind={item.kind} state={state} />
@@ -84,9 +86,9 @@ export function GhPill({ item, d }: { item: SnapshotItem; d: ItemDetail | null |
   ) : null;
 }
 
-export function itemRef(item: SnapshotItem, runKind: (run: ItemRun) => string): string {
-  if (item.kind === 'issue') return item.number !== undefined ? `#${item.number}` : (item.key ?? '');
-  if (item.kind === 'pr') return `PR #${item.number}`;
+export function itemRef(item: SnapshotItem, runKind: (run: ItemRun) => string, w: Words): string {
+  if (item.kind === 'issue') return item.number !== undefined ? w.issue.ref(item.number) : (item.key ?? '');
+  if (item.kind === 'pr') return w.change.ref(item.number!);
   return item.lastRun ? runKind(item.lastRun as ItemRun) : '';
 }
 
