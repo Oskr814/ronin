@@ -2,7 +2,7 @@ import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import { itemKey, type RunState, type RunSummary } from '../runs/data.js';
-import type { PreviewView, RepoGithub } from './github.js';
+import type { IssueView, PreviewView, RepoGithub } from './github.js';
 
 // The dashboard's sidebar (#65, #100): every open issue of each repo, put
 // together from GitHub (the issues, ronin's slices, the open PRs and the
@@ -46,6 +46,9 @@ export interface Item {
   id: string;
   repo: string;
   number?: number;
+  // ronin's work's key in its tracker (owner/repo#552, ENG-12): what the
+  // dashboard shows of it (#501, B5).
+  key?: string;
   kind: 'issue' | 'pr' | 'other';
   title: string;
   url?: string;
@@ -108,8 +111,12 @@ function byKey(runs: RunSummary[]): Map<string, RunSummary[]> {
 // PRs. A run on a slice PR alone (/resolve-conflicts, a preview's data) is
 // keyed by the PR, but it's work on the issue: it shows there, not as an
 // item of its own (#85).
-export function issueRunKeys(repo: string, issue: { number: number; slices: Array<{ prNumber: number | null }> }): string[] {
-  return [`${repo}#${issue.number}`, ...issue.slices.flatMap((s) => (s.prNumber !== null ? [`${repo}#${s.prNumber}`] : []))];
+export function issueRunKeys(
+  repo: string,
+  issue: { number: number; slices: Array<{ prNumber: number | null }> } | { id: string; slices: Array<{ prNumber: number | null }> },
+): string[] {
+  const own = 'id' in issue ? issue.id : `${repo}#${issue.number}`;
+  return [own, ...issue.slices.flatMap((s) => (s.prNumber !== null ? [`${repo}#${s.prNumber}`] : []))];
 }
 
 // The PRs of an issue, by the links the repo read made (linkPrs).
@@ -148,14 +155,19 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
     const prs = new Map(gh.prs.map((pr) => [pr.number, pr]));
     const previewFor = (numbers: number[]) => gh.previews.find((p) => numbers.includes(p.prNumber));
 
-    const managed = new Map(gh.issues.map((issue) => [issue.number, issue]));
-    const issues = [...gh.issues, ...gh.openIssues.filter((issue) => !managed.has(issue.number))];
+    // ronin's works (the model's, works.ts), then every other open issue.
+    const managed = new Set(gh.issues.flatMap((work) => (work.number !== undefined ? [work.number] : [])));
+    const issues = [
+      ...gh.issues.map((work) => ({ own: work as IssueView | undefined, id: work.id, number: work.number, title: work.title, url: work.url })),
+      ...gh.openIssues
+        .filter((issue) => !managed.has(issue.number))
+        .map((issue) => ({ own: undefined, id: `${repo}#${issue.number}`, number: issue.number as number | undefined, title: issue.title, url: issue.url })),
+    ];
     for (const issue of issues) {
-      const own = managed.get(issue.number);
+      const { own, id } = issue;
       const tracked = own !== undefined && own.status !== 'other';
-      const id = `${repo}#${issue.number}`;
-      const linked = linkedPrs(gh, issue.number);
-      const keys = [...new Set([...issueRunKeys(repo, { number: issue.number, slices: own?.slices ?? [] }), ...linked.map((n) => `${repo}#${n}`)])];
+      const linked = issue.number !== undefined ? linkedPrs(gh, issue.number) : [];
+      const keys = [...new Set([...issueRunKeys(repo, { id, slices: own?.slices ?? [] }), ...linked.map((n) => `${repo}#${n}`)])];
       for (const key of keys) seen.add(key);
       const itemRuns = keys.flatMap((key) => runsByKey.get(key) ?? []).sort(newestFirst);
       const slices: SliceView[] = (own?.slices ?? []).map((slice) => {
@@ -184,7 +196,9 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       items.push({
         id,
         repo,
-        number: issue.number,
+        ...(issue.number !== undefined ? { number: issue.number } : {}),
+        // A work's key in its tracker (#501, B5): owner/repo#552, ENG-12.
+        ...(own ? { key: own.key } : {}),
         kind: 'issue',
         title: issue.title,
         url: issue.url,
@@ -196,7 +210,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         ...(slices.length ? { slices } : {}),
         ...(movingPr ? { pr: prView(movingPr) } : {}),
         ...(preview ? { preview } : {}),
-        ...(blocked && gh.blocks[issue.number] ? { block: gh.blocks[issue.number] } : {}),
+        ...(blocked && issue.number !== undefined && gh.blocks[issue.number] ? { block: gh.blocks[issue.number] } : {}),
         listed: own !== undefined || itemRuns.length > 0,
         ...(linked.length ? { prs: linked } : {}),
       });

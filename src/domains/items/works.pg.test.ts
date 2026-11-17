@@ -1,0 +1,168 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { WorkState } from '@platform/db/schema.js';
+import { modelWorks } from './works.js';
+
+// ronin's works for the dashboard (#501, B5), against a real Postgres: the
+// sidebar lists what the model has, not what the tracker's labels say.
+describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let github: string;
+  let linear: string;
+  let workspace: string;
+  let project: string;
+  const REPO = 'contoso/contoso';
+
+  beforeAll(async () => ({ db, drop } = await testDb()));
+  afterAll(async () => drop());
+
+  beforeEach(async () => {
+    for (const table of ['blocks', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
+      await db.deleteFrom(table).execute();
+    }
+    const connection = async (integration: string, roles: Array<'issues' | 'code'>) =>
+      (
+        await db
+          .insertInto('connections')
+          .values({ integration, name: integration, roles, actor_profile: 'service_account', config: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+    github = await connection('github', ['issues', 'code']);
+    linear = await connection('linear', ['issues']);
+    workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({ slug: 'tienda', name: 'Tienda', issues_scope: '{}', issues_connection_id: github, code_connection_id: github })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
+  });
+
+  async function addWork(key: string, state: WorkState, opts: { connection?: string; url?: string; title?: string } = {}): Promise<string> {
+    const { id } = await db
+      .insertInto('works')
+      .values({ workspace_id: workspace, project_id: project, key, title: opts.title ?? key, origin: 'assigned', state, options: '{}' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('external_refs')
+      .values({ entity_type: 'work', entity_id: id, connection_id: opts.connection ?? github, kind: 'work', external_id: key, url: opts.url ?? null })
+      .execute();
+    return id;
+  }
+
+  async function addTask(work: string, position: number, state: 'pending' | 'in_review' | 'merged', pr?: string): Promise<void> {
+    let changeId: string | null = null;
+    if (pr) {
+      changeId = (
+        await db
+          .insertInto('changes')
+          .values({ project_id: project, work_id: work, branch: `ronin/x/slice-${position}`, state: state === 'merged' ? 'merged' : 'open' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      await db
+        .insertInto('external_refs')
+        .values({ entity_type: 'change', entity_id: changeId, connection_id: github, kind: 'change', external_id: pr })
+        .execute();
+    }
+    await db
+      .insertInto('tasks')
+      .values({ work_id: work, position, title: `Tarea ${position}`, state, change_id: changeId })
+      .execute();
+  }
+
+  it('lists the open works with their state, their tasks and the PR of each, as the slices the sidebar shows', async () => {
+    const work = await addWork(`${REPO}#12`, 'in_progress', { url: 'https://github.com/contoso/contoso/issues/12', title: 'El total' });
+    await addTask(work, 1, 'merged', `${REPO}#20`);
+    await addTask(work, 2, 'in_review', `${REPO}#21`);
+    await addTask(work, 3, 'pending');
+
+    const works = await modelWorks(db, REPO);
+
+    expect(works).toEqual([
+      {
+        id: `${REPO}#12`,
+        key: `${REPO}#12`,
+        number: 12,
+        title: 'El total',
+        url: 'https://github.com/contoso/contoso/issues/12',
+        status: 'in-progress',
+        slices: [
+          { index: 0, title: 'Tarea 1', checked: true, prNumber: 20 },
+          { index: 1, title: 'Tarea 2', checked: false, prNumber: 21 },
+          { index: 2, title: 'Tarea 3', checked: false, prNumber: null },
+        ],
+      },
+    ]);
+  });
+
+  it('leaves out the done and the discarded, and tells waiting from in progress', async () => {
+    await addWork(`${REPO}#1`, 'done');
+    await addWork(`${REPO}#2`, 'discarded');
+    await addWork(`${REPO}#3`, 'ready');
+    await addWork(`${REPO}#4`, 'in_review');
+
+    const works = await modelWorks(db, REPO);
+
+    expect(works.map((w) => [w.number, w.status])).toEqual(
+      expect.arrayContaining([
+        [3, 'other'],
+        [4, 'in-progress'],
+      ]),
+    );
+    expect(works).toHaveLength(2);
+  });
+
+  it('shows as blocked only what a person has to act on, as the tracker does', async () => {
+    const labeled = await addWork(`${REPO}#5`, 'in_progress');
+    const quota = await addWork(`${REPO}#6`, 'in_progress');
+    const solved = await addWork(`${REPO}#7`, 'in_progress');
+    await db
+      .insertInto('blocks')
+      .values([
+        { entity_type: 'work', entity_id: labeled, reason: 'labeled', unblock: '{}' },
+        { entity_type: 'work', entity_id: quota, reason: 'quota_exhausted', unblock: '{}' },
+        { entity_type: 'work', entity_id: solved, reason: 'labeled', unblock: '{}', resolved_at: new Date() },
+      ])
+      .execute();
+
+    const works = await modelWorks(db, REPO);
+
+    expect(Object.fromEntries(works.map((w) => [w.number, w.status]))).toEqual({ 5: 'blocked', 6: 'in-progress', 7: 'in-progress' });
+  });
+
+  it("names a work of another tracker by its workspace and key, with no issue number and its tracker's link", async () => {
+    await db.updateTable('workspaces').set({ issues_connection_id: linear }).where('id', '=', workspace).execute();
+    const work = await addWork('ENG-12', 'in_progress', { connection: linear, url: 'https://linear.app/northwind/issue/ENG-12' });
+    // The same work, as GitHub's import once read it: not its tracker anymore.
+    await db
+      .insertInto('external_refs')
+      .values({ entity_type: 'work', entity_id: work, connection_id: github, kind: 'work', external_id: `${REPO}#30`, url: 'https://github.com/x' })
+      .execute();
+
+    const [found] = await modelWorks(db, REPO);
+
+    expect(found).toMatchObject({ id: 'tienda/ENG-12', key: 'ENG-12', url: 'https://linear.app/northwind/issue/ENG-12' });
+    expect(found.number).toBeUndefined();
+  });
+
+  it("names only its own repo's issues by number", async () => {
+    await addWork('northwind/tracker#9', 'ready');
+
+    const [found] = await modelWorks(db, REPO);
+
+    expect(found).toMatchObject({ id: 'northwind/tracker#9', key: 'northwind/tracker#9' });
+    expect(found.number).toBeUndefined();
+  });
+
+  it("lists nothing of another repo's project", async () => {
+    await addWork(`${REPO}#12`, 'in_progress');
+
+    expect(await modelWorks(db, 'northwind/shoppingcart')).toEqual([]);
+  });
+});

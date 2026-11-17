@@ -1,43 +1,42 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const listOpenManagedIssues = vi.fn();
 const listOpenPrsWithChecks = vi.fn();
 const listOpenIssues = vi.fn();
 const listPrClosingIssues = vi.fn();
 const listRecentlyClosed = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
   listRecentlyClosed: () => listRecentlyClosed(),
-  listOpenManagedIssues: () => listOpenManagedIssues(),
   listOpenPrsWithChecks: () => listOpenPrsWithChecks(),
   listOpenIssues: () => listOpenIssues(),
   listPrClosingIssues: () => listPrClosingIssues(),
 }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => ({}) }));
-const mode = vi.hoisted(() => ({ value: 'team' as string, own: [] as number[] }));
-vi.mock('@platform/config/config.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@platform/config/config.js')>();
-  return { ...actual, config: new Proxy(actual.config, { get: (target, key) => (key === 'mode' ? mode.value : Reflect.get(target, key)) }) };
-});
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
-vi.mock('@domains/model/ingest.js', () => ({ modelIssueNumbers: async () => mode.own }));
+// ronin's works come from the model (#501, B5): works.ts, tested against the database.
+const modelWorks = vi.fn();
+vi.mock('./works.js', () => ({ modelWorks: (...args: unknown[]) => modelWorks(...args) }));
 const listPreviewStates = vi.fn();
 vi.mock('../previews/index.js', () => ({ listPreviewStates: () => listPreviewStates() }));
 
 const { linkPrs, repoGithub, resetGithubCache } = await import('./github.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
+const WORK_879 = {
+  id: 'acme/product#879',
+  key: 'acme/product#879',
+  number: 879,
+  title: 'Validar stock',
+  url: 'u',
+  status: 'in-progress' as const,
+  slices: [
+    { index: 0, title: 'Reserva', checked: true, prNumber: 881 },
+    { index: 1, title: 'Validar', checked: false, prNumber: null },
+  ],
+};
 
 beforeEach(() => {
   resetGithubCache();
-  listOpenManagedIssues.mockReset().mockResolvedValue([
-    {
-      number: 879,
-      title: 'Validar stock',
-      url: 'u',
-      labels: ['ronin', 'ronin:in-progress'],
-      body: '- [x] Slice 1: Reserva — PR: #881\n- [ ] Slice 2: Validar — PR: _pending_',
-    },
-  ]);
+  modelWorks.mockReset().mockResolvedValue([WORK_879]);
   listOpenPrsWithChecks.mockReset().mockResolvedValue([]);
   listOpenIssues.mockReset().mockResolvedValue([
     { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] },
@@ -70,48 +69,37 @@ describe('repoGithub', () => {
     expect(fresh?.closed).toEqual({});
   });
 
-  it('reads the issues with their slices', async () => {
-    const data = await repoGithub(ENTRY);
-    expect(data?.issues).toEqual([
-      {
-        number: 879,
-        title: 'Validar stock',
-        url: 'u',
-        status: 'in-progress',
-        direct: false,
-        slices: [
-          { index: 0, title: 'Reserva', checked: true, prNumber: 881 },
-          { index: 1, title: 'Validar', checked: false, prNumber: null },
-        ],
-      },
-    ]);
+  it("lists ronin's works from the model, read again on every call while GitHub's read is fresh", async () => {
+    const now = Date.now();
+    const first = await repoGithub(ENTRY, 0, now);
+    modelWorks.mockResolvedValue([]);
+
+    const after = await repoGithub(ENTRY, 0, now + 1000);
+
+    expect(first?.issues).toEqual([WORK_879]);
+    expect(after?.issues).toEqual([]);
+    expect(listOpenIssues).toHaveBeenCalledTimes(1);
+    expect(modelWorks).toHaveBeenCalledWith(expect.anything(), 'acme/product');
   });
 
-  it("in personal mode lists only the issues the dev delegated, not a team ronin's (#592)", async () => {
-    listOpenManagedIssues.mockResolvedValue([
-      { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin', 'ronin:in-progress'], body: '' },
-      { number: 880, title: 'Del equipo', url: 'v', labels: ['ronin', 'ronin:in-progress'], body: '' },
-    ]);
-    mode.value = 'personal';
-    mode.own = [879];
-    try {
-      const data = await repoGithub(ENTRY);
+  it('still answers when the model cannot be read: without works, and says so in the log', async () => {
+    modelWorks.mockRejectedValue(new Error('connection refused'));
 
-      expect(data?.issues.map((i) => i.number)).toEqual([879]);
-    } finally {
-      mode.value = 'team';
-    }
+    const data = await repoGithub(ENTRY);
+
+    expect(data?.issues).toEqual([]);
+    expect(data?.openIssues).toHaveLength(2);
   });
 
   it('reuses a read while it is fresh, and reads again once a run changed after it', async () => {
     const now = Date.now();
     await repoGithub(ENTRY, 0, now);
     await repoGithub(ENTRY, 0, now + 1000);
-    expect(listOpenManagedIssues).toHaveBeenCalledTimes(1);
+    expect(listOpenIssues).toHaveBeenCalledTimes(1);
 
     // A run ended after the read: the next call serves the old read and starts a new one.
     await repoGithub(ENTRY, now + 60_000, now + 2000);
-    await vi.waitFor(() => expect(listOpenManagedIssues).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(listOpenIssues).toHaveBeenCalledTimes(2));
   });
 
   it('reads the previews again on every call, while the GitHub read is still fresh', async () => {
@@ -125,12 +113,12 @@ describe('repoGithub', () => {
     // Moving to a new commit.
     listPreviewStates.mockResolvedValue([{ ...preview, updating: true }]);
     expect((await repoGithub(ENTRY, 0, now + 2000))?.previews?.[0]).toMatchObject({ sha: 'abc', updating: true });
-    expect(listOpenManagedIssues).toHaveBeenCalledTimes(1);
+    expect(listOpenIssues).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the last good read when GitHub fails, with the error', async () => {
     await repoGithub(ENTRY);
-    listOpenManagedIssues.mockRejectedValueOnce(new Error('HTTP 502: Bad Gateway\nmore'));
+    listOpenIssues.mockRejectedValueOnce(new Error('HTTP 502: Bad Gateway\nmore'));
     await repoGithub(ENTRY, Date.now() + 60_000);
     await vi.waitFor(async () => expect((await repoGithub(ENTRY))?.error).toBe('HTTP 502: Bad Gateway'));
     expect((await repoGithub(ENTRY))?.issues).toHaveLength(1);

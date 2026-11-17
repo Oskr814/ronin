@@ -38,7 +38,8 @@ const GH = {
       title: 'Pedidos',
       url: '',
       status: 'in-progress' as const,
-      direct: false,
+      id: 'acme/product#844',
+      key: 'acme/product#844',
       slices: [
         { index: 0, title: 'Columnas', checked: true, prNumber: 801 },
         { index: 1, title: 'Endpoint', checked: false, prNumber: 849 },

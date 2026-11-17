@@ -38,7 +38,7 @@ const gh = (over: Record<string, unknown> = {}) => ({
   previews: [],
   openIssues: [],
   prIssue: {},
-  issues: [{ number: 844, title: '', url: '', status: 'blocked' as const, direct: false, slices: [] }],
+  issues: [{ number: 844, title: '', url: '', status: 'blocked' as const, id: 'acme/product#844', key: 'acme/product#844', slices: [] }],
   prs: [pr(849)],
   ...over,
 });

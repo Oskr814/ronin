@@ -127,7 +127,10 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
   // Phase 4 (#446): the rest of the actions, straight to ronin too.
   const SESSION = { login: 'ana-dev', token: 't' };
   const UNMANAGED = { ...gh(), openIssues: [{ number: 901, title: '', url: '', labels: [] }] };
-  const BLOCKED = { ...gh(), issues: [{ number: 844, title: '', url: '', status: 'blocked' as const, direct: false, slices: [] }] };
+  const BLOCKED = {
+    ...gh(),
+    issues: [{ number: 844, title: '', url: '', status: 'blocked' as const, id: 'acme/product#844', key: 'acme/product#844', slices: [] }],
+  };
 
   it('resolves conflicts in its worker, and turns auto-merge on here, answering in the command', async () => {
     const conflicts = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'resolve-conflicts', undefined, vi.fn());
