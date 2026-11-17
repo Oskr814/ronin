@@ -36,7 +36,7 @@ function UsageMeter({ usage, quota }: { usage: Usage; quota: Quota | undefined }
         <span className={five !== null && five >= 0.75 ? 'hot' : ''} style={{ width: `${five === null ? 0 : Math.min(100, five * 100)}%` }} />
       </span>
       <b>{value}</b>
-      {week !== null ? <span className="hide-m">{pct(week)} sem</span> : null}
+      {week !== null ? <span className="hide-m">{pct(week)} semana</span> : null}
     </span>
   );
 }

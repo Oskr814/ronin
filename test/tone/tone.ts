@@ -133,7 +133,7 @@ function prose(text: string): string {
     .replace(/\$\{[^}]*\}/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ')
     .replace(/\]\([^)]*\)/g, '] ')
-    .replace(/<[^>\n]*>/g, ' ')
+    .replace(/<[^>\n]*>|&lt;[^&\n]*&gt;/g, ' ')
     .replace(/\S*[/\\]\S*/g, ' ')
     .replace(/\S+\.(json|ts|tsx|md|mdx|yml|yaml|sh|env|js)\b/g, ' ')
     .replace(/(^|\s)-{1,2}[\w-]+/g, ' ')
@@ -155,6 +155,13 @@ function wordsOf(text: string, file: string, line: number, pullRequestCounts: bo
   return found;
 }
 
+// A JSX element's classes: `className="app menu"`, also in a template or a condition.
+function inClassName(node: ts.Node): boolean {
+  for (let at: ts.Node | undefined = node.parent; at && !ts.isJsxElement(at) && !ts.isSourceFile(at); at = at.parent)
+    if (ts.isJsxAttribute(at)) return at.name.getText() === 'className';
+  return false;
+}
+
 // The text of the strings, the templates and the JSX of a TypeScript file.
 function scanCode(file: string, text: string): Finding[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -163,7 +170,10 @@ function scanCode(file: string, text: string): Finding[] {
   const found: Finding[] = [];
   const lines = text.split('\n');
   const check = (node: ts.Node, value: string) => {
-    if (!/\s/.test(value.trim()) || !SPANISH.test(value)) return;
+    // In the dashboard and the portal, every string with a space is for a
+    // person, also a short label without a common word («Presentar PR»);
+    // a class name isn't.
+    if (!/\s/.test(value.trim()) || (!ui && !SPANISH.test(value)) || inClassName(node)) return;
     // Written for an agent, not a person, and marked so by hand.
     const at = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
     if (KEEP.test(lines[at - 1] ?? '') || KEEP.test(lines[at] ?? '')) return;

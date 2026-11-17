@@ -1306,7 +1306,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
     expect(notifyBlocker).toHaveBeenCalledWith(
-      expect.objectContaining({ reason: 'Feedback de review sin converger tras el límite de intentos', excerpt: 'PR #230' }),
+      expect.objectContaining({ reason: 'Feedback de review sin converger tras el límite de intentos', excerpt: 'Pull request #230' }),
     );
     expect(model.writes.filter((w) => !w.startsWith('slicePr'))).toEqual(['countChangeAttempt 228 230 1', 'state 228 blocked']);
   });
