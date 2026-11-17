@@ -41,6 +41,7 @@ function said(term: Term): Said {
 
 // GitHub's, for a repo the snapshot hasn't named yet.
 const GITHUB: Vocabulary = {
+  // tone: keep, the integration's word, written once here.
   change: { one: 'pull request', many: 'pull requests', article: 'el', prefix: '#' },
   issue: { one: 'issue', many: 'issues', article: 'el', prefix: '#' },
 };

@@ -83,6 +83,18 @@ describe('what the check finds', () => {
     ]);
   });
 
+  it('finds a short label of the dashboard, without a common word, and not a class name', () => {
+    const found = scan(
+      'src/apps/dashboard/src/x.tsx',
+      ["const a = { 'present-pr': 'Presentar PR' };", 'const b = <div className={`app ${open ? "menu" : ""}`}>Las app abiertas</div>;'].join('\n'),
+    );
+
+    expect(found).toEqual([
+      { kind: 'abreviatura', word: 'PR' },
+      { kind: 'abreviatura', word: 'app' },
+    ]);
+  });
+
   it('finds «pull request» written by hand only in the dashboard and the portal, which take it from the integration', () => {
     const text = `const a = <p>Se abre el pull request con el cambio.</p>;`;
 

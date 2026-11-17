@@ -102,7 +102,7 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
   const lines = [
     `Motivo: ${notification.reason}`,
     `Issue: ${notification.issueUrl}`,
-    notification.prUrl ? `PR: ${notification.prUrl}` : null,
+    notification.prUrl ? `Pull request: ${notification.prUrl}` : null,
     notification.excerpt ? `\n${notification.excerpt}` : null,
   ].filter((line): line is string => line !== null);
 

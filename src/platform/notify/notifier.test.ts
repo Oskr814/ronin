@@ -69,7 +69,7 @@ describe('notifyBlocker — reason kept for the dashboard', () => {
       issueUrl: 'https://github.com/a/b/issues/401',
       prUrl: 'https://github.com/a/b/pull/409',
       reason: 'e2e falla 3 veces',
-      excerpt: 'PR #409, 3 intentos',
+      excerpt: 'Pull request #409, 3 intentos',
     });
     expect(recordBlock).toHaveBeenCalledWith(
       401,
@@ -77,7 +77,7 @@ describe('notifyBlocker — reason kept for the dashboard', () => {
         reason: 'e2e falla 3 veces',
         url: 'https://github.com/a/b/issues/401',
         prUrl: 'https://github.com/a/b/pull/409',
-        excerpt: 'PR #409, 3 intentos',
+        excerpt: 'Pull request #409, 3 intentos',
         at: expect.any(String),
       },
       expect.any(Number),

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { useCommonWords } from '@apps/dashboard/src/shell/hooks.js';
 
 // An agent's run as the pages that list them show it (a portal request's,
 // a meeting's): its card, its transcript and how it ended, written as app.js
@@ -69,7 +70,7 @@ const TYPE: Record<string, string> = {
   'issue-prototype': 'Prototipo',
   'portal-reproduce': 'Reproducción del portal',
   'meeting-read': 'Lectura de reunión',
-  'present-pr': 'Presentar PR',
+  'present-pr': 'Presentar el cambio',
   'present-answer': 'Pregunta de la presentación',
 };
 export const typeName = (type: string) => TYPE[type] ?? type;
@@ -126,6 +127,7 @@ export interface RunLike {
 
 // Still while it runs: the page's «Ahora» card is the one that spins (#519).
 export function RunCard({ run, onOpen }: { run: RunLike; onOpen: (runId: string) => void }) {
+  const common = useCommonWords();
   const live = run.state === 'running';
   const facts = [
     run.durationMs !== undefined ? duration(run.durationMs) : null,
@@ -139,7 +141,7 @@ export function RunCard({ run, onOpen }: { run: RunLike; onOpen: (runId: string)
       <RunDot state={run.state} still />
       <span className="nm">
         {typeName(run.taskType)}
-        {run.issueNumber ? ` · #${run.issueNumber}` : run.prNumber ? ` · PR #${run.prNumber}` : ''}
+        {run.issueNumber ? ` · #${run.issueNumber}` : run.prNumber ? ` · ${common.change.one} ${common.change.ref(run.prNumber)}` : ''}
       </span>
       <span className="st">{live ? <Since at={run.startedAt} /> : facts}</span>
       <button className="go" onClick={() => onOpen(run.runId)}>

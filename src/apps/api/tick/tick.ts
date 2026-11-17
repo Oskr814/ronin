@@ -590,7 +590,7 @@ async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[
     await modelWrites().sliceMerged(issue.number, slice.index, merged.number);
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
-    log.info(`issue #${issue.number}: slice ${slice.index + 1} mergeada (PR #${merged.number})`);
+    log.info(`issue #${issue.number}: slice ${slice.index + 1} mergeada (pull request #${merged.number})`);
   }
   return prs;
 }
@@ -685,7 +685,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       const pr = change ? await prOf(change) : null;
       await notifyBlocker({
         issueUrl: issue.url,
-        ...(pr ? { prUrl: prUrl(pr.number), excerpt: `PR #${pr.number}` } : {}),
+        ...(pr ? { prUrl: prUrl(pr.number), excerpt: `Pull request #${pr.number}` } : {}),
         reason: blockReason(reason, pr),
       });
       await setState(issue.number, 'blocked');
@@ -697,8 +697,8 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       } catch (error) {
         if (isQuotaWait(error)) {
           await modelWrites().quotaWait(issue.number, error, pr.number);
-          logQuotaWait(`review interna PR #${pr.number}`, error);
-        } else log.error(`review interna PR #${pr.number}: falló`, error);
+          logQuotaWait(`review interna del pull request #${pr.number}`, error);
+        } else log.error(`review interna del pull request #${pr.number}: falló`, error);
         return;
       }
       // Personal mode has no auto-merge (#592): the dev merges, and the
@@ -1120,7 +1120,7 @@ export async function explorationPrJobs(): Promise<TickJob[]> {
     return [];
   }
   return prs.map((pr) =>
-    prJob('exploration-pr', pr.number, () => processExplorationPr(pr).catch((error) => log.error(`exploración: PR #${pr.number} falló`, error))),
+    prJob('exploration-pr', pr.number, () => processExplorationPr(pr).catch((error) => log.error(`exploración: el pull request #${pr.number} falló`, error))),
   );
 }
 
@@ -1165,7 +1165,7 @@ export interface TickJob extends Job {
 }
 
 function prJob(kind: string, prNumber: number, run: () => Promise<void>): TickJob {
-  return { kind, label: `PR #${prNumber}`, lock: prResource(prNumber), resources: [prResource(prNumber)], run };
+  return { kind, label: `pull request #${prNumber}`, lock: prResource(prNumber), resources: [prResource(prNumber)], run };
 }
 
 function issueJob(kind: string, issueNumber: number, run: () => Promise<void>): TickJob {
