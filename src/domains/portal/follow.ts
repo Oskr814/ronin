@@ -27,7 +27,8 @@ export const PR_READY_REPLY = 'Ya hice el cambio. Ahora una persona del equipo l
 export const DONE_REPLY = '¡Listo! El cambio ya está hecho y sale en la próxima actualización de la aplicación.';
 export const DEPLOY_READY_REPLY = 'Ya hice el cambio. Sale apenas pasen las pruebas automáticas; te aviso por correo cuando esté listo.';
 export const FIX_DEPLOY_REPLY = 'Ya corregí el error. El arreglo sale apenas pasen las pruebas automáticas; te aviso por correo cuando esté listo.';
-export const FIX_READY_REPLY = 'Ya corregí el error. Ahora una persona del equipo revisa el arreglo antes de publicarlo; te aviso por correo cuando esté listo.';
+export const FIX_READY_REPLY =
+  'Ya corregí el error. Ahora una persona del equipo revisa el arreglo antes de publicarlo; te aviso por correo cuando esté listo.';
 export const FIXED_REPLY = '¡Listo! El error ya está corregido y el arreglo sale en la próxima actualización de la aplicación.';
 export const RESOLVED_REPLY = 'El equipo de desarrollo resolvió tu pedido. Si era un cambio en la aplicación, sale en una próxima actualización.';
 export const DECLINED_REPLY = 'El equipo de desarrollo revisó tu pedido y decidió no hacerlo por ahora. Si necesitas algo más, puedes enviar un pedido nuevo.';
@@ -48,7 +49,12 @@ export function closedReply(status: 'resolved' | 'declined', note: string): stri
 // closed, so it's there whichever sees it closed first (a webhook, the tick).
 // Null when no open request is behind it.
 export async function noteClosing(repo: string, ref: { issue?: number; pr?: number }, text: string, by: string): Promise<number | null> {
-  const request = (await listRequests()).find((r) => r.repo === repo && FOLLOWED.includes(r.status) && ((ref.issue !== undefined && r.issue?.number === ref.issue) || (ref.pr !== undefined && r.pr === ref.pr)));
+  const request = (await listRequests()).find(
+    (r) =>
+      r.repo === repo &&
+      FOLLOWED.includes(r.status) &&
+      ((ref.issue !== undefined && r.issue?.number === ref.issue) || (ref.pr !== undefined && r.pr === ref.pr)),
+  );
   if (!request) return null;
   await updateRequest(request.number, (r) => {
     r.closeNote = { text, by, at: new Date().toISOString() };
@@ -90,7 +96,13 @@ async function close(request: PortalRequest, status: 'done' | 'resolved' | 'decl
 // it touched (#412). A failure only costs that line.
 async function noteResolved(request: PortalRequest, pr: number): Promise<void> {
   try {
-    await saveResolved(request.app, { request: request.number, summary: request.title, files: await getPrFileNames(pr), pr, mergedAt: new Date().toISOString() });
+    await saveResolved(request.app, {
+      request: request.number,
+      summary: request.title,
+      files: await getPrFileNames(pr),
+      pr,
+      mergedAt: new Date().toISOString(),
+    });
   } catch (error) {
     log.error(`portal: no se pudo anotar en la bitácora el pedido P-${request.number}`, error);
   }
@@ -104,7 +116,6 @@ async function closedAs(request: PortalRequest): Promise<'done' | 'resolved' | '
   return RONINS.includes(request.status) ? 'done' : 'resolved';
 }
 
-
 // The PR of a request a dev chose to deploy (#353), approved as them: then
 // auto-merge merges it on green CI. Null when nobody chose that; false when
 // their token no longer works (they logged out, it was revoked): the PR
@@ -115,11 +126,16 @@ async function approveAsDecider(request: PortalRequest, pr: number): Promise<boo
   let ok = false;
   if (token) {
     try {
-      await approvePr(token, activeRepo().productRepo, pr, `Aprobado desde el tablero al decidir el pedido P-${request.number} del portal (Aprobar y desplegar).`);
+      await approvePr(
+        token,
+        activeRepo().productRepo,
+        pr,
+        `Aprobado desde el tablero al decidir el pedido P-${request.number} del portal (Aprobar y desplegar).`,
+      );
       ok = true;
-      log.info(`portal: el PR #${pr} del pedido P-${request.number} quedó aprobado a nombre de ${request.devDecision.by}`);
+      log.info(`portal: el pull request #${pr} del pedido P-${request.number} quedó aprobado a nombre de ${request.devDecision.by}`);
     } catch (error) {
-      log.error(`portal: no se pudo aprobar el PR #${pr} a nombre de ${request.devDecision.by}`, error);
+      log.error(`portal: no se pudo aprobar el pull request #${pr} a nombre de ${request.devDecision.by}`, error);
     }
   }
   await dropDeciderToken(request.number);
@@ -146,15 +162,14 @@ export async function followPortalIssues(): Promise<void> {
         if (pr.state === 'MERGED') {
           await close(request, 'done');
           await noteResolved(request, request.pr);
-        }
-        else if (pr.state === 'CLOSED') {
+        } else if (pr.state === 'CLOSED') {
           // Closed without merging: whatever PR closes the issue next is the one.
           await updateRequest(request.number, (r) => {
             if (!unchanged(r, request)) return;
             addEvent(r, { kind: 'pr-closed', number: request.pr! });
             delete r.pr;
           });
-          log.info(`portal: el PR #${request.pr} del pedido P-${request.number} se cerró sin merge`);
+          log.info(`portal: el pull request #${request.pr} del pedido P-${request.number} se cerró sin merge`);
         }
         continue;
       }
@@ -169,12 +184,17 @@ export async function followPortalIssues(): Promise<void> {
             r.pr = Number(pr);
             addEvent(r, { kind: 'pr', number: r.pr });
             if (approved !== null) addEvent(r, { kind: 'pr-approved', number: r.pr, by: r.devDecision!.by, ok: approved });
-            addRoninMessage(r, approved ? (r.status === 'fixing' ? FIX_DEPLOY_REPLY : DEPLOY_READY_REPLY) : r.status === 'fixing' ? FIX_READY_REPLY : PR_READY_REPLY);
+            addRoninMessage(
+              r,
+              approved ? (r.status === 'fixing' ? FIX_DEPLOY_REPLY : DEPLOY_READY_REPLY) : r.status === 'fixing' ? FIX_READY_REPLY : PR_READY_REPLY,
+            );
             return r;
           });
           if (!updated) continue;
-          log.info(`portal: el pedido P-${request.number} tiene el PR #${pr}, con ${LABEL_AUTO_MERGE}`);
-          await sendPortalMails(updated, [{ ...teamPrMail(updated, await getUser(updated.userId), await teamTo('pedido-revisar'), `https://github.com/${repo}/pull/${pr}`), team: true }]);
+          log.info(`portal: el pedido P-${request.number} tiene el pull request #${pr}, con ${LABEL_AUTO_MERGE}`);
+          await sendPortalMails(updated, [
+            { ...teamPrMail(updated, await getUser(updated.userId), await teamTo('pedido-revisar'), `https://github.com/${repo}/pull/${pr}`), team: true },
+          ]);
           continue;
         }
       }

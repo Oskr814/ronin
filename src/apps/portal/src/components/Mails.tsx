@@ -8,9 +8,17 @@ import { client, ok, type Me } from '../api.js';
 type Topic = keyof Me['mails'];
 
 const GROUPS: [Topic, string, string][] = [
-  ['answer', 'Cuando te preguntamos algo o te escribimos', 'Una pregunta de ronin, la propuesta, el prototipo, el recordatorio de que tu pedido espera y los mensajes del equipo. Apagado, entra al portal para verlos: un pedido sin respuesta se cancela solo.'],
-  ['updates', 'Novedades de tus pedidos', 'Cuando lo recibe el equipo, cuando queda listo para la próxima actualización, y cuando se resuelve, se cierra o se cancela.'],
-  ['deployed', 'Cuando sale una actualización', 'Cuando una actualización de tus apps ya está en la aplicación.'],
+  [
+    'answer',
+    'Cuando te preguntamos algo o te escribimos',
+    'Una pregunta de ronin, la propuesta, el prototipo, el recordatorio de que tu pedido espera y los mensajes del equipo. Apagado, entra al portal para verlos: un pedido sin respuesta se cancela solo.',
+  ],
+  [
+    'updates',
+    'Novedades de tus pedidos',
+    'Cuando lo recibe el equipo, cuando queda listo para la próxima actualización, y cuando se resuelve, se cierra o se cancela.',
+  ],
+  ['deployed', 'Cuando sale una actualización', 'Cuando una actualización de tus aplicaciones ya está en la aplicación.'],
 ];
 
 export function Mails({ me, onClose }: { me: Me; onClose: () => void }) {
@@ -31,15 +39,27 @@ export function Mails({ me, onClose }: { me: Me; onClose: () => void }) {
   };
   return (
     <section className="mails" aria-labelledby="mails-t">
-      <div className="mails-h"><h3 id="mails-t">Correos</h3><button className="btn" onClick={onClose}>Listo</button></div>
+      <div className="mails-h">
+        <h3 id="mails-t">Correos</h3>
+        <button className="btn" onClick={onClose}>
+          Listo
+        </button>
+      </div>
       {GROUPS.map(([topic, label, help]) => (
         <label key={topic} className="mail-opt">
           <input type="checkbox" role="switch" checked={me.mails[topic]} onChange={() => void toggle(topic)} />
-          <span><b>{label}</b><small>{help}</small></span>
+          <span>
+            <b>{label}</b>
+            <small>{help}</small>
+          </span>
         </label>
       ))}
       <p className="mails-f">La invitación y el cambio de contraseña siempre llegan.</p>
-      {error && <p className="bad" role="alert">{error}</p>}
+      {error && (
+        <p className="bad" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

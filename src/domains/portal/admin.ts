@@ -50,7 +50,7 @@ function fields(body: Record<string, unknown>, entries: RepoEntry[], creating: b
   }
   if (creating || body.grants !== undefined) {
     const grants = validGrants(body.grants ?? [], entries);
-    if (!grants) throw new PortalAdminError('Alguna de las apps no está en el portal (portal.apps de repos.json).');
+    if (!grants) throw new PortalAdminError('Alguna de las aplicaciones no está en el portal (portal.apps de repos.json).');
     out.grants = grants;
   }
   if (body.dailyLimit !== undefined) {
@@ -66,13 +66,18 @@ function fields(body: Record<string, unknown>, entries: RepoEntry[], creating: b
 
 // What an edit changed, in words, for the Registro.
 function accountChanges(before: PortalUser, after: PortalUser): Array<{ what: string; from: string; to: string }> {
-  const apps = (u: PortalUser) => u.grants.map((g) => `${g.repo}:${g.app}`).sort().join(', ') || 'ninguna';
+  const apps = (u: PortalUser) =>
+    u.grants
+      .map((g) => `${g.repo}:${g.app}`)
+      .sort()
+      .join(', ') || 'ninguna';
   const limit = (u: PortalUser) => (u.dailyLimit === undefined ? 'el de General' : String(u.dailyLimit));
   const changes = [];
   if (before.name !== after.name) changes.push({ what: 'nombre', from: before.name, to: after.name });
   if (apps(before) !== apps(after)) changes.push({ what: 'apps', from: apps(before), to: apps(after) });
   if (limit(before) !== limit(after)) changes.push({ what: 'pedidos por día', from: limit(before), to: limit(after) });
-  if (before.disabled !== after.disabled) changes.push({ what: 'cuenta', from: before.disabled ? 'desactivada' : 'activa', to: after.disabled ? 'desactivada' : 'activa' });
+  if (before.disabled !== after.disabled)
+    changes.push({ what: 'cuenta', from: before.disabled ? 'desactivada' : 'activa', to: after.disabled ? 'desactivada' : 'activa' });
   return changes;
 }
 
@@ -106,7 +111,12 @@ export function sendAccountLink(ctx: PortalAdminContext, id: string) {
     const user = await getUser(id);
     if (!user) throw new PortalAdminError('No existe esa cuenta.', { status: 404 });
     const { sent, url } = await sendPasswordLink(user, user.passwordHash ? 'reset' : 'invite', { portalUrl: ctx.url, entries: ctx.entries, send: ctx.send });
-    await record({ login: ctx.admin, what: `Usuarios · ${user.email}`, from: '—', to: user.passwordHash ? 'enlace para nueva contraseña' : 'invitación de nuevo' });
+    await record({
+      login: ctx.admin,
+      what: `Usuarios · ${user.email}`,
+      from: '—',
+      to: user.passwordHash ? 'enlace para nueva contraseña' : 'invitación de nuevo',
+    });
     return { user: adminView((await getUser(user.id)) ?? user), ...linkResult(sent, url) };
   });
 }
@@ -115,8 +125,12 @@ export function editAccount(ctx: PortalAdminContext, id: string, body: Record<st
   return change(ctx, async () => {
     const before = await getUser(id);
     const user = await updateUser(id, fields(body, ctx.entries, false));
-    if (before) for (const change of accountChanges(before, user)) await record({ login: ctx.admin, what: `Usuarios · ${user.email} · ${change.what}`, from: change.from, to: change.to });
-    log.info(`portal: ${ctx.admin} cambió la cuenta de ${user.email}${body.disabled === true ? ' (desactivada)' : body.disabled === false ? ' (reactivada)' : ''}`);
+    if (before)
+      for (const change of accountChanges(before, user))
+        await record({ login: ctx.admin, what: `Usuarios · ${user.email} · ${change.what}`, from: change.from, to: change.to });
+    log.info(
+      `portal: ${ctx.admin} cambió la cuenta de ${user.email}${body.disabled === true ? ' (desactivada)' : body.disabled === false ? ' (reactivada)' : ''}`,
+    );
     return { user: adminView(user) };
   });
 }
