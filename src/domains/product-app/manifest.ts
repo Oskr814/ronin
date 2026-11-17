@@ -235,7 +235,7 @@ export function parseAppManifest(raw: string): AppManifest {
     throw new Error(`${APP_MANIFEST_FILE} no es JSON válido: ${(error as Error).message}`);
   }
   if (!isObject(parsed) || !isObject(parsed.apps) || Object.keys(parsed.apps).length === 0) {
-    throw new Error(`${APP_MANIFEST_FILE} debe tener "apps" con al menos una aplicación`);
+    throw new Error(`${APP_MANIFEST_FILE} debe tener \`apps\` con al menos una aplicación`);
   }
   const apps: Record<string, AppDefinition> = {};
   for (const [name, app] of Object.entries(parsed.apps)) apps[name] = parseApp(app, `${APP_MANIFEST_FILE}.apps.${name}`);

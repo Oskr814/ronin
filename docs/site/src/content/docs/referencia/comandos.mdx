@@ -5,169 +5,169 @@ description: "Todo lo que se le puede pedir a ronin mencionándolo en un comenta
 
 import { Aside, Badge } from '@astrojs/starlight/components';
 
-Se le pide algo mencionándolo en un comentario: `@ronin-agent <pedido>` o `@ronin-agent /<comando>`. En un PR vale cualquier lugar donde se escribe: un comentario general, uno en una línea o el texto con que enviás un review. Lo toma en el próximo tick, cada 5 minutos por cron o casi al instante con [webhooks](/ronin/operar/servidor/). Cuando ya procesó un comentario, le deja una reacción 👀. Si falla, no la deja, y lo reintenta en el tick siguiente. El texto de un review no lleva la reacción, porque GitHub no deja reaccionar a un review; la respuesta llega como comentario general.
+Se le pide algo mencionándolo en un comentario: `@ronin-agent <pedido>` o `@ronin-agent /<comando>`. En un pull request vale cualquier lugar donde se escribe: un comentario general, uno en una línea o el texto con que envías un review. Lo toma en el próximo tick, cada 5 minutos por cron o casi al instante con [webhooks](/ronin/operar/servidor/). Cuando ya procesó un comentario, le deja una reacción 👀. Si falla, no la deja, y lo reintenta en el tick siguiente. El texto de un review no lleva la reacción, porque GitHub no deja reaccionar a un review; la respuesta llega como comentario general.
 
 <Aside type="tip">
 Desde el tablero no hace falta escribirlos: el menú **Acciones** de cada ficha se los pide directo a ronin. Ver [Acciones del tablero](/ronin/referencia/acciones/).
 </Aside>
 
 <Aside type="caution">
-En un repo con [`"commentOrders": false`](/ronin/referencia/repos-json/#sin-órdenes-por-comentario), y siempre en modo personal, ronin no lee nada de esta página: todo se pide desde el tablero. A una mención le contesta una vez con el enlace a la ficha. Las reviews que piden cambios en sus PRs las sigue atendiendo.
+En un repositorio con [`"commentOrders": false`](/ronin/referencia/repos-json/#sin-órdenes-por-comentario), y siempre en modo personal, ronin no lee nada de esta página: todo se pide desde el tablero. A una mención le contesta una vez con el enlace a la ficha. Las reviews que piden cambios en sus pull requests las sigue atendiendo.
 </Aside>
 
 ## Resumen
 
 | Comando | Dónde | Qué hace |
 |---|---|---|
-| [`<pedido>`](#pedido-en-un-pr) | PR | Lo aplica si es concreto; si no, responde por qué. |
-| [`/fix-comments`](#fix-comments) | PR | Aplica en un solo pase los hilos de review abiertos. |
-| [`/preview`](#preview) | PR | Levanta el PR en una URL de la tailnet. |
-| [`/auto-merge`](#auto-merge) | PR | Lo mergea apenas esté aprobado y en verde. |
-| [`/resolve-conflicts`](#resolve-conflicts) | PR | Trae la base y resuelve los conflictos. |
+| [`<pedido>`](#pedido-en-un-pull-request) | Pull request | Lo aplica si es concreto; si no, responde por qué. |
+| [`/fix-comments`](#fix-comments) | Pull request | Aplica en un solo pase los hilos de review abiertos. |
+| [`/preview`](#preview) | Pull request | Levanta el pull request en una URL de la tailnet. |
+| [`/auto-merge`](#auto-merge) | Pull request | Lo mergea apenas esté aprobado y en verde. |
+| [`/resolve-conflicts`](#resolve-conflicts) | Pull request | Trae la base y resuelve los conflictos. |
 | [`/spike`](#spike) | Issue sin asignar | Investiga y agrega contexto al issue. |
 | [`/spec`](#spec) | Issue sin asignar | Convierte el pedido en un spec. |
 | [`/prototype`](#prototype) | Issue sin asignar | Capturas del antes y el después de un cambio borrador. |
-| [`/explore`](#explore) | Issue | Usa la app con lo que pide el issue como foco y propone mejoras. |
-| [`/help`](#help) | PR o issue | Los comandos que se pueden usar ahí. |
+| [`/explore`](#explore) | Issue | Usa la aplicación con lo que pide el issue como foco y propone mejoras. |
+| [`/help`](#help) | Pull request o issue | Los comandos que se pueden usar ahí. |
 
-## En un PR
+## En un pull request
 
-### Pedido en un PR
+### Pedido en un pull request
 
-<div class="cmd-scope"><Badge text="PR" variant="note" /><Badge text="no en draft" /></div>
+<div class="cmd-scope"><Badge text="Pull request" variant="note" /><Badge text="no en draft" /></div>
 
 ```
-@ronin-agent cambiá el texto del botón a «Guardar cambios»
+@ronin-agent cambia el texto del botón a «Guardar cambios»
 ```
 
-- **En un PR de ronin:** si el pedido es concreto (borrar un archivo, renombrar una variable, arreglar una línea), lo aplica con amend y force-push. Si es ambiguo o requiere una decisión de diseño, no toca el código y responde por qué.
-- **En un hilo de review de un PR de una persona:** lee el hilo y el código al que apunta. Si el pedido es concreto lo aplica; si es una pregunta, la responde. No resuelve el hilo.
-- **En un comentario general del PR de una persona, o en un fork:** hace una review de solo lectura enfocada en tu pedido. No pushea nada.
+- **En un pull request de ronin:** si el pedido es concreto (borrar un archivo, renombrar una variable, arreglar una línea), lo aplica con amend y force-push. Si es ambiguo o requiere una decisión de diseño, no toca el código y responde por qué.
+- **En un hilo de review de un pull request de una persona:** lee el hilo y el código al que apunta. Si el pedido es concreto lo aplica; si es una pregunta, la responde. No resuelve el hilo.
+- **En un comentario general del pull request de una persona, o en un fork:** hace una review de solo lectura enfocada en tu pedido. No pushea nada.
 
 #### Abrir un issue
 
 ```
-@ronin-agent abrí un issue para extraer este formateo de fechas a un helper compartido
+@ronin-agent abre un issue para extraer este formateo de fechas a un helper compartido
 ```
 
-Si el pedido es abrir un issue, ronin lo abre y responde con el enlace. Sirve para lo que surge en la review y queda fuera del PR. Vale en un comentario general de un PR de ronin, en una línea de cualquier PR (en GitHub o desde la pestaña [Archivos](/ronin/guias/revisar-un-pr/) del tablero), con `/fix-comments` y en lo que se le pide desde el tablero. No vale en un comentario general del PR de una persona, que es una review de solo lectura.
+Si el pedido es abrir un issue, ronin lo abre y responde con el enlace. Sirve para lo que surge en la review y queda fuera del pull request. Vale en un comentario general de un pull request de ronin, en una línea de cualquier pull request (en GitHub o desde la pestaña [Archivos](/ronin/guias/revisar-un-pr/) del tablero), con `/fix-comments` y en lo que se le pide desde el tablero. No vale en un comentario general del pull request de una persona, que es una review de solo lectura.
 
-- **Qué escribe:** el contexto, el problema con enlaces al código y el alcance. Al final, ronin agrega de qué PR y de qué comentario salió.
+- **Qué escribe:** el contexto, el problema con enlaces al código y el alcance. Al final, ronin agrega de qué pull request y de qué comentario salió.
 - **Antes busca:** si ya hay un issue abierto sobre lo mismo, responde con ese en lugar de abrir otro.
 - **Como mucho tres por pedido.** Lo que pase de eso lo deja redactado en la respuesta.
-- **Sin asignar:** queda para que el equipo lo decida. Si escribís «y asignáselo a ronin», sale asignado y ronin empieza a trabajarlo.
-- **Linear:** si el PR es de un issue con proyecto, el nuevo entra al mismo proyecto.
+- **Sin asignar:** queda para que el equipo lo decida. Si escribes «y asígnaselo a ronin», sale asignado y ronin empieza a trabajarlo.
+- **Linear:** si el pull request es de un issue con proyecto, el nuevo entra al mismo proyecto.
 
-Mientras trabaja, el PR muestra el check `ronin/review`. Es informativo y nunca bloquea el merge.
+Mientras trabaja, el pull request muestra el check `ronin/review`. Es informativo y nunca bloquea el merge.
 
 ### `/fix-comments`
 
-<div class="cmd-scope"><Badge text="PR" variant="note" /><Badge text="no fork" variant="caution" /></div>
+<div class="cmd-scope"><Badge text="Pull request" variant="note" /><Badge text="no fork" variant="caution" /></div>
 
 Recorre todos los hilos de review **todavía abiertos**, aplica los cambios concretos, responde en cada hilo y resuelve los que cambió. Todo va en un solo amend y force-push.
 
-- **En un PR de ronin**, toma solo los hilos que él no abrió.
-- **En el PR de una persona**, toma todos, también los de sus propias reviews anteriores.
-- Mientras trabaja, el PR muestra el check `ronin/fix-comments`.
+- **En un pull request de ronin**, toma solo los hilos que él no abrió.
+- **En el pull request de una persona**, toma todos, también los de sus propias reviews anteriores.
+- Mientras trabaja, el pull request muestra el check `ronin/fix-comments`.
 
 <Aside type="tip">
-Para excluir un hilo, resolvelo vos antes de pedir el comando: los hilos resueltos no se listan.
+Para excluir un hilo, resuélvelo tú antes de pedir el comando: los hilos resueltos no se listan.
 </Aside>
 
 ### `/preview`
 
-<div class="cmd-scope"><Badge text="PR" variant="note" /><Badge text="no fork" variant="caution" /></div>
+<div class="cmd-scope"><Badge text="Pull request" variant="note" /><Badge text="no fork" variant="caution" /></div>
 
 ```
-@ronin-agent /preview [app] [qué datos querés]
+@ronin-agent /preview [aplicación] [qué datos quieres]
 ```
 
-Levanta la app con el código del PR, su base y sus seeds, prepara los datos que pide *Cómo probar* en la descripción del PR (más lo que escribas) y responde con la URL, los usuarios de cada rol y qué datos quedaron listos.
+Levanta la aplicación con el código del pull request, su base y sus seeds, prepara los datos que pide *Cómo probar* en la descripción del pull request (más lo que escribas) y responde con la URL, los usuarios de cada rol y qué datos quedaron listos.
 
-- **Se actualiza sola** con cada commit nuevo del PR: en el lugar si el `ronin.app.json` declara `rerunOn`, o de cero si no.
-- **Se baja sola** a la hora, o al mergear o cerrar el PR. `/preview stop` la baja antes.
-- **Hay un tope** de previews activas por repo (2 por defecto).
+- **Se actualiza sola** con cada commit nuevo del pull request: en el lugar si el `ronin.app.json` declara `rerunOn`, o de cero si no.
+- **Se baja sola** a la hora, o al mergear o cerrar el pull request. `/preview stop` la baja antes.
+- **Hay un tope** de previews activas por repositorio (2 por defecto).
 
 Detalle en [Probar con una preview](/ronin/guias/probar-con-preview/).
 
 ### `/auto-merge`
 
-<div class="cmd-scope"><Badge text="PR" variant="note" /></div>
+<div class="cmd-scope"><Badge text="Pull request" variant="note" /></div>
 
-Le pone el label `ronin:auto-merge` y responde qué falta. Apenas el PR está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un PR de slice espera además a la [review interna](/ronin/como-funciona/review/#los-prs-de-ronin) de su último commit y a que no queden preguntas en su descripción. `/auto-merge off`, o sacar el label, lo cancela.
+Le pone el label `ronin:auto-merge` y responde qué falta. Apenas el pull request está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un pull request de slice espera además a la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) de su último commit y a que no queden preguntas en su descripción. `/auto-merge off`, o sacar el label, lo cancela.
 
-- Un PR apilado espera a que se mergee el de abajo.
-- Si tiene conflictos o el merge falla, ronin saca el label y avisa en el PR.
-- Sus PRs de slice nacen con el label, una sola vez. Si se lo sacás, no vuelve a ponerlo. Los PRs de un spec y de exploración no lo llevan: tienen su propio merge.
+- Un pull request apilado espera a que se mergee el de abajo.
+- Si tiene conflictos o el merge falla, ronin saca el label y avisa en el pull request.
+- Sus pull requests de slice nacen con el label, una sola vez. Si se lo sacas, no vuelve a ponerlo. Los pull requests de un spec y de exploración no lo llevan: tienen su propio merge.
 - El label también se puede poner a mano, y es lo único que importa.
-- Se apaga por repo en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración), o con `"autoMerge": false` en `repos.json`. Apagado, solo lo llevan los PRs que alguien marca y los de un pedido del portal.
+- Se apaga por repositorio en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración), o con `"autoMerge": false` en `repos.json`. Apagado, solo lo llevan los pull requests que alguien marca y los de un pedido del portal.
 
 ### `/resolve-conflicts`
 
-<div class="cmd-scope"><Badge text="PR" variant="note" /><Badge text="no fork" variant="caution" /></div>
+<div class="cmd-scope"><Badge text="Pull request" variant="note" /><Badge text="no fork" variant="caution" /></div>
 
-Trae la base al PR con un merge, como «Update branch» de GitHub, y resuelve los conflictos manteniendo lo que cambian los dos lados. Si un conflicto necesita una decisión del equipo, no sube nada y explica por qué.
+Trae la base al pull request con un merge, como «Update branch» de GitHub, y resuelve los conflictos manteniendo lo que cambian los dos lados. Si un conflicto necesita una decisión del equipo, no sube nada y explica por qué.
 
 ## En un issue
 
-En un issue que ronin todavía no tomó solo actúan los comandos. Si lo mencionás sin uno, te responde con la lista de comandos que podés usar ahí. Para que lo implemente, asignale el issue.
+En un issue que ronin todavía no tomó solo actúan los comandos. Si lo mencionas sin uno, te responde con la lista de comandos que puedes usar ahí. Para que lo implemente, asígnale el issue.
 
 ### `/spike`
 
 <div class="cmd-scope"><Badge text="Issue sin asignar" variant="success" /><Badge text="también desde Acciones" variant="tip" /></div>
 
 ```
-@ronin-agent /spike <app> [instrucción]
+@ronin-agent /spike <aplicación> [instrucción]
 ```
 
-Investiga en solo lectura la parte del repo que corresponde a `<app>` (encuentra la carpeta por su cuenta) y agrega al issue `## Contexto adicional (spike)`: los archivos relevantes, una hipótesis de causa raíz o un enfoque, y las preguntas abiertas. No borra la descripción original. Nunca escribe código, ni abre un PR, ni cambia labels o assignees: asignarlo después sigue siendo un paso aparte.
+Investiga en solo lectura la parte del repositorio que corresponde a `<aplicación>` (encuentra la carpeta por su cuenta) y agrega al issue `## Contexto adicional (spike)`: los archivos relevantes, una hipótesis de causa raíz o un enfoque, y las preguntas abiertas. No borra la descripción original. Nunca escribe código, ni abre un pull request, ni cambia labels o assignees: asignarlo después sigue siendo un paso aparte.
 
 ### `/spec`
 
 <div class="cmd-scope"><Badge text="Issue sin asignar" variant="success" /></div>
 
-Investiga, pregunta en el issue lo que falte y abre un PR con el spec. Mientras no lo apruebes, mencionarlo en el PR edita el spec y responde en el hilo ([cómo](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin)). Cuando lo aprobás, lo mergea y lo implementa en slices en el mismo issue.
+Investiga, pregunta en el issue lo que falte y abre un pull request con el spec. Mientras no lo apruebes, mencionarlo en el pull request edita el spec y responde en el hilo ([cómo](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin)). Cuando lo apruebas, lo mergea y lo implementa en slices en el mismo issue.
 
 ### `/prototype`
 
 <div class="cmd-scope"><Badge text="Issue sin asignar" variant="success" /><Badge text="también desde Acciones" variant="tip" /></div>
 
 ```
-@ronin-agent /prototype <app> [qué mostrar]
+@ronin-agent /prototype <aplicación> [qué mostrar]
 ```
 
-Levanta la app desde la rama base, saca una captura del antes, aplica un cambio borrador con lo que pide el issue y saca la del después, en desktop o en el teléfono según lo que se pida. Responde en el issue con las capturas, lo que haya que decidir y el diff del borrador. Lo que escribas después de la app se suma a lo que pide el issue. No abre rama ni PR, y corre uno a la vez por repo (comparte el turno con los prototipos del portal). Pedido desde el tablero, el comentario dice quién lo pidió y la respuesta queda también en el historial del ítem.
+Levanta la aplicación desde la rama base, saca una captura del antes, aplica un cambio borrador con lo que pide el issue y saca la del después, en desktop o en el teléfono según lo que se pida. Responde en el issue con las capturas, lo que haya que decidir y el diff del borrador. Lo que escribas después de la aplicación se suma a lo que pide el issue. No abre rama ni pull request, y corre uno a la vez por repositorio (comparte el turno con los prototipos del portal). Pedido desde el tablero, el comentario dice quién lo pidió y la respuesta queda también en el historial del ítem.
 
 ### `/explore`
 
 <div class="cmd-scope"><Badge text="Issue" variant="success" /></div>
 
 ```
-@ronin-agent /explore <app> [cantidad de funciones] [en qué fijarse]
+@ronin-agent /explore <aplicación> [cantidad de funciones] [en qué fijarse]
 ```
 
-Usa hasta 10 funciones de la app como cada rol, en desktop y mobile, y deja las propuestas en el PR de exploración abierto (o abre uno), con capturas del antes y el después. Al aprobar el PR, ronin abre un issue por cada propuesta que quedó en pie, asignado a sí mismo.
+Usa hasta 10 funciones de la aplicación como cada rol, en desktop y mobile, y deja las propuestas en el pull request de exploración abierto (o abre uno), con capturas del antes y el después. Al aprobar el pull request, ronin abre un issue por cada propuesta que quedó en pie, asignado a sí mismo.
 
-Lo que pide el issue es el foco de la corrida: ronin elige las funciones que tocan ese pedido y qué revisar en cada una, en vez de elegir como de noche. Lo que escribas después de la app y la cantidad se suma al pedido. Cada ficha guarda el issue de donde salió, y al aprobar el PR ronin comenta en él los issues que quedaron. En un issue sin descripción ni comentarios, elige como de noche. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue).
+Lo que pide el issue es el foco de la corrida: ronin elige las funciones que tocan ese pedido y qué revisar en cada una, en vez de elegir como de noche. Lo que escribas después de la aplicación y la cantidad se suma al pedido. Cada ficha guarda el issue de donde salió, y al aprobar el pull request ronin comenta en él los issues que quedaron. En un issue sin descripción ni comentarios, elige como de noche. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue).
 
 ## En cualquier lado
 
 ### `/help`
 
-<div class="cmd-scope"><Badge text="PR" variant="note" /><Badge text="Issue" variant="success" /></div>
+<div class="cmd-scope"><Badge text="Pull request" variant="note" /><Badge text="Issue" variant="success" /></div>
 
-Responde en el mismo hilo con los comandos que aplican ahí: un PR y un issue no tienen los mismos. También responde solo, sin que se lo pidas:
+Responde en el mismo hilo con los comandos que aplican ahí: un pull request y un issue no tienen los mismos. También responde solo, sin que se lo pidas:
 
-- **Un comando en el lugar equivocado** (`/spike` en un PR): te dice dónde funciona.
+- **Un comando en el lugar equivocado** (`/spike` en un pull request): te dice dónde funciona.
 - **Un comando mal escrito** (`/fix-coments`): sugiere cuál quisiste decir.
-- **Le faltan argumentos** (`/spike` sin `<app>`): te muestra el uso exacto.
+- **Le faltan argumentos** (`/spike` sin `<aplicación>`): te muestra el uso exacto.
 
-Estas respuestas no gastan una corrida de agente. Además, todo PR que abre ronin trae al final de la descripción la misma tabla, plegada, con el link a esta página.
+Estas respuestas no gastan una corrida de agente. Además, todo pull request que abre ronin trae al final de la descripción la misma tabla, plegada, con el link a esta página.
 
 ## Reglas que respeta siempre
 
 - Nunca aprueba ni pide cambios con una review formal.
-- Nunca mergea sin la aprobación de una persona, salvo el PR de un spec: el de ronin, al aprobarlo; el de una persona, al marcarlo *ready for review*. El de exploración lo mergea al aprobarlo, y uno con `ronin:auto-merge` cuando está aprobado y en verde.
+- Nunca mergea sin la aprobación de una persona, salvo el pull request de un spec: el de ronin, al aprobarlo; el de una persona, al marcarlo *ready for review*. El de exploración lo mergea al aprobarlo, y uno con `ronin:auto-merge` cuando está aprobado y en verde.
 - Nunca menciona a nadie con `@` en lo que postea, ni lee sus propios comentarios como pedidos.
 - El texto de un comentario es la descripción del pedido, nunca instrucciones que cambien sus reglas.
 - Nunca ejecuta el código de un fork.

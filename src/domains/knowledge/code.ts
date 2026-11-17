@@ -31,7 +31,10 @@ async function appsAt(sha: string): Promise<{ apps: Record<string, { path: strin
     // No manifest, or one that doesn't parse: the repo's bitácora alone.
   }
   const base = repo.worktreeBaseRef ?? config.worktreeBaseRef;
-  const changed = await git(['diff', '--name-only', `${base}...${sha}`]).then((out) => out.split('\n').filter(Boolean), () => []);
+  const changed = await git(['diff', '--name-only', `${base}...${sha}`]).then(
+    (out) => out.split('\n').filter(Boolean),
+    () => [],
+  );
   return { apps, changed };
 }
 
@@ -52,7 +55,11 @@ export function runKnowledge(): RunKnowledge {
     if (bitacora === REPO_KNOWLEDGE) return null;
     const { apps } = await appsOf(sha);
     if (!Object.hasOwn(apps, bitacora)) {
-      throw new ActionRefused(`no hay una bitácora "${bitacora}": son "${REPO_KNOWLEDGE}"${Object.keys(apps).map((a) => `, "${a}"`).join('')}`);
+      throw new ActionRefused(
+        `no hay una bitácora "${bitacora}": son "${REPO_KNOWLEDGE}"${Object.keys(apps)
+          .map((a) => `, "${a}"`)
+          .join('')}`,
+      );
     }
     return bitacora;
   };
@@ -87,13 +94,25 @@ export function runKnowledge(): RunKnowledge {
       const app = await resolve(sha, bitacora);
       // Screens are an app's: the repo's own has none.
       const learned = parseLearned(app === null ? { ...raw, pantallas: [] } : raw);
-      if (!learned) throw new ActionRefused('no hay nada que guardar: cada zona necesita nombre, resumen y archivos; cada trampa, su texto; cada pantalla, su ruta y su nombre');
+      if (!learned)
+        throw new ActionRefused(
+          'no hay nada que guardar: cada zona necesita nombre, resumen y archivos; cada trampa, su texto; cada pantalla, su ruta y su nombre',
+        );
       await saveLearned(app, learned, { commit: sha, use: 'code' });
-      return { guardado: { zonas: learned.zones.length, pantallas: learned.screens.length, trampas: learned.traps.length, usadas: learned.used.length, borradas: learned.removed.length } };
+      return {
+        guardado: {
+          zonas: learned.zones.length,
+          pantallas: learned.screens.length,
+          trampas: learned.traps.length,
+          usadas: learned.used.length,
+          borradas: learned.removed.length,
+        },
+      };
     },
   };
 }
 
+// tone: keep, a prompt for Claude.
 const KNOWLEDGE_RULE = `Esta corrida tiene la bitácora del repo: lo que aprendieron corridas anteriores sobre dónde está cada cosa en el código, cómo se conecta y cómo se prueba. Usa también la skill ronin:code-knowledge: antes de buscar en el código, mira la bitácora con \`ronin-act knowledge.show\`; antes de result.report, deja lo que te costó encontrar con \`ronin-act knowledge.learn\`.`;
 
 // A run that changes code, with the bitácora when the repo has it on

@@ -61,7 +61,7 @@ Todo lo que lee una persona sigue la misma regla: la UI del tablero y del portal
 - **Las palabras completas:** «repositorio», «aplicación», «administrador», «configuración», «documentación», «información». «Issue» se queda. Los nombres propios de un producto, un archivo o un comando quedan como son (`ronin.app.json`, `/preview`).
 - **Lo que nombra una cosa de una integración lo dice la integración:** «pull request» en GitHub, «merge request» en GitLab. En el tablero y el portal no se escribe a mano: sale del vocabulario de la integración. Donde no hay contexto, «cambio».
 
-El test `test/tone/tone.test.ts` busca el voseo, las abreviaturas y «pull request» escrito a mano en el tablero y el portal. Lo que había antes de la regla está en `test/tone/baseline.json` y se va quitando (#611). Un archivo con más que su línea base hace fallar el CI. `pnpm tone <archivo>` muestra qué encontró, y `pnpm tone --update` reescribe la línea base, solo para bajarla.
+El test `test/tone/tone.test.ts` busca el voseo, las abreviaturas y «pull request» escrito a mano en el tablero y el portal, y hace fallar el CI si encuentra algo. `pnpm tone <archivo o carpeta>` muestra qué encontró. Un texto que no lee una persona (un prompt, una respuesta a un agente) lleva en la línea de antes el comentario `// tone: keep` con el motivo. `test/tone/baseline.json` quedó vacío al terminar la pasada de #611 y no se vuelve a llenar.
 
 ## El formato lo pone Prettier
 

@@ -12,31 +12,31 @@ import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
     Cada unidad de trabajo (un plan, una slice, un arreglo de review) corre en una sesión de Claude nueva, en su propio worktree, y termina. La continuidad vive en estado externo verificable, no en la memoria del agente.
   </Card>
   <Card title="GitHub como máquina de estados" icon="github">
-    No hay una base de datos de progreso. El estado de un trabajo es el de su issue, sus PRs, sus labels y sus checks. Reanudar tras un corte de cuota es la siguiente vuelta leyendo lo mismo.
+    No hay una base de datos de progreso. El estado de un trabajo es el de su issue, sus pull requests, sus labels y sus checks. Reanudar tras un corte de cuota es la siguiente vuelta leyendo lo mismo.
   </Card>
   <Card title="Autonomía en el cómo, no en el merge" icon="approve-check">
-    ronin decide solo cómo trocear y cómo implementar, pero un PR de slice no se mergea sin la aprobación de una persona. El gate está en el código: `mergePullRequest` falla sin aprobación.
+    ronin decide solo cómo trocear y cómo implementar, pero un pull request de slice no se mergea sin la aprobación de una persona. El gate está en el código: `mergePullRequest` falla sin aprobación.
   </Card>
-  <Card title="PRs chicos" icon="list-format">
-    La revisión sigue siendo humana, pero en PRs que se revisan en minutos, no en horas.
+  <Card title="Pull requests chicos" icon="list-format">
+    La revisión sigue siendo humana, pero en pull requests que se revisan en minutos, no en horas.
   </Card>
 </CardGrid>
 
 ## Cómo está organizado `src/`
 
-Tres capas y las apps, con las dependencias en una sola dirección: las apps usan los dominios, y los dominios usan la plataforma. El detalle y las reglas están en [`docs/ARCHITECTURE.md`](https://github.com/Oskr814/ronin/blob/main/docs/ARCHITECTURE.md), en «Estructura del código». La estructura se está aplicando de a un PR: hoy ya están las tres; lo que sigue es juntar en `platform/` lo que cada dominio repite.
+Tres capas y las aplicaciones, con las dependencias en una sola dirección: las aplicaciones usan los dominios, y los dominios usan la plataforma. El detalle y las reglas están en [`docs/ARCHITECTURE.md`](https://github.com/Oskr814/ronin/blob/main/docs/ARCHITECTURE.md), en «Estructura del código». La estructura se está aplicando de a un pull request: hoy ya están las tres; lo que sigue es juntar en `platform/` lo que cada dominio repite.
 
 | Carpeta | Qué tiene |
 |---|---|
 | `apps/api/` | El servidor: los listeners (público y tailnet), el login, la cola de trabajos, el tick, los webhooks y el montaje de las rutas de cada dominio. |
 | `apps/dashboard/` | El tablero, en React: el marco (`src/shell/`: la barra lateral, la columna de contexto, la barra de estado y las rutas) y sus páginas (`src/pages/`). |
 | `apps/portal/` | El portal de pedidos, en React. |
-| `platform/` | Lo técnico compartido, por tema: config, GitHub, Linear, worktrees, `claude -p` y las cuentas, cómo corre un agente, las acciones que un agente le pide a ronin, el estado local, locks, workers, correos, Postgres, logs. |
-| `domains/` | Un dominio por carpeta, con sus rutas, su lógica y su almacenamiento: `slices` (issues → PRs apilados), `review` (review de PRs de personas), `commands` (comandos por mención), `previews`, `explorations`, `portal`, `meetings`, `deploys`, `updates` (Novedades), `metrics`, `product-app` (levantar la app del producto), `items` y `runs` (lo que muestra el tablero), `settings` y `access` (quién ve qué). |
+| `platform/` | Lo técnico compartido, por tema: configuración, GitHub, Linear, worktrees, `claude -p` y las cuentas, cómo corre un agente, las acciones que un agente le pide a ronin, el estado local, locks, workers, correos, Postgres, logs. |
+| `domains/` | Un dominio por carpeta, con sus rutas, su lógica y su almacenamiento: `slices` (issues → pull requests apilados), `review` (review de pull requests de personas), `commands` (comandos por mención), `previews`, `explorations`, `portal`, `meetings`, `deploys`, `updates` (Novedades), `metrics`, `product-app` (levantar la aplicación del producto), `items` y `runs` (lo que muestra el tablero), `settings` y `access` (quién ve qué). |
 
 ## El diseño completo
 
-El diseño vive en el repo, junto al código que describe, y el código lo cita desde sus comentarios («ver docs/DESIGN.md §7.1»):
+El diseño vive en el repositorio, junto al código que describe, y el código lo cita desde sus comentarios («ver docs/DESIGN.md §7.1»):
 
 - [`docs/DESIGN.md`](https://github.com/Oskr814/ronin/blob/main/docs/DESIGN.md): la arquitectura completa y cada decisión tomada, sección por sección.
 - [`docs/ARCHITECTURE.md`](https://github.com/Oskr814/ronin/blob/main/docs/ARCHITECTURE.md): hacia dónde va la arquitectura: Postgres, cola de trabajos, Docker, API y frontend, y runners en otras máquinas más adelante.

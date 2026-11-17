@@ -1,19 +1,19 @@
 ---
 title: "Linear"
-description: "Qué aprovechan ronin y el tablero si el repo sincroniza sus issues con Linear."
+description: "Qué aprovechan ronin y el tablero si el repositorio sincroniza sus issues con Linear."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Si el repo sincroniza sus issues con Linear, ronin y el tablero lo aprovechan. GitHub sigue siendo la fuente de verdad: ronin nunca crea un issue en Linear, la sincronización lo hace.
+Si el repositorio sincroniza sus issues con Linear, ronin y el tablero lo aprovechan. GitHub sigue siendo la fuente de verdad: ronin nunca crea un issue en Linear, la sincronización lo hace.
 
 ## Sin configurar nada
 
-Cada PR de slice lleva `Part of ENG-n` (o `Fixes ENG-n` en la última), así Linear lo muestra en su issue y lo mueve de estado. La ficha del tablero muestra `ENG-n ↗`.
+Cada pull request de slice lleva `Part of ENG-n` (o `Fixes ENG-n` en la última), así Linear lo muestra en su issue y lo mueve de estado. La ficha del tablero muestra `ENG-n ↗`.
 
 ## Con una API key del workspace
 
-En la entrada del repo en [`repos.json`](/ronin/referencia/repos-json/):
+En la entrada del repositorio en [`repos.json`](/ronin/referencia/repos-json/):
 
 ```json
 "linear": { "apiKeyEnv": "LINEAR_API_KEY_ACME" }
@@ -28,7 +28,7 @@ y la key en `.env` (*Linear → Settings → Security & access → Personal API 
 - **Nuevo issue** deja elegir el proyecto y el ciclo. ronin se los pone apenas la sincronización lo crea en Linear.
 - **Un `/spec`** se implementa en el mismo issue de donde salió, así que conserva su proyecto y su ciclo.
 - **Las reuniones** pueden proponer proyectos nuevos. Ver [Planificar desde una reunión](/ronin/guias/reuniones/).
-- Opcional: los issues que abre la exploración van a un proyecto fijo por app, con `"explorationProject": { "backoffice": "<proyecto>" }` dentro de `linear`.
+- Opcional: los issues que abre la exploración van a un proyecto fijo por aplicación, con `"explorationProject": { "backoffice": "<proyecto>" }` dentro de `linear`.
 
 <Aside type="note">
 Sin key, nada de esto aparece y el tablero funciona igual.
