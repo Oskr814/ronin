@@ -51,6 +51,18 @@ El código va en inglés: los nombres de archivos y carpetas, las rutas de la AP
 
 Lo que ya está guardado se queda como está: las tablas y columnas, los nombres de las migraciones aplicadas, y los valores y claves de los datos (los permisos del equipo, los archivos de datos, las claves del JSON que devuelven los agentes). Una tabla o migración nueva va en inglés.
 
+## El tono
+
+Todo lo que lee una persona sigue la misma regla: la UI del tablero y del portal, los correos, los mensajes de error de la API, los logs, lo que ronin escribe en GitHub y el sitio de documentación. Los prompts de los agentes quedan fuera, porque le hablan a Claude, pero lo que los agentes escriben en GitHub sí la sigue.
+
+- **Primero, lo impersonal:** «Falta el texto», «No se pudo guardar. Se puede volver a intentar».
+- **Botones, menús y títulos,** en infinitivo o con un sustantivo: «Guardar», «Volver a intentar», «Nuevo workspace».
+- **Cuando hace falta dirigirse a la persona, «tú»,** sin voseo ni regionalismos: «Selecciona», «Vuelve a intentarlo», «Inicia sesión», «aquí» (no «acá»).
+- **Las palabras completas:** «repositorio», «aplicación», «administrador», «configuración», «documentación», «información». «Issue» se queda. Los nombres propios de un producto, un archivo o un comando quedan como son (`ronin.app.json`, `/preview`).
+- **Lo que nombra una cosa de una integración lo dice la integración:** «pull request» en GitHub, «merge request» en GitLab. En el tablero y el portal no se escribe a mano: sale del vocabulario de la integración. Donde no hay contexto, «cambio».
+
+El test `test/tone/tone.test.ts` busca el voseo, las abreviaturas y «pull request» escrito a mano en el tablero y el portal. Lo que había antes de la regla está en `test/tone/baseline.json` y se va quitando (#611). Un archivo con más que su línea base hace fallar el CI. `pnpm tone <archivo>` muestra qué encontró, y `pnpm tone --update` reescribe la línea base, solo para bajarla.
+
 ## El formato lo pone Prettier
 
 Antes de subir, corre `pnpm format`: formatea con Prettier los archivos que cambia la rama, y el CI rechaza un PR que los deja sin formatear. Contra `main`, `BASE=origin/main pnpm format`. Los archivos que el PR no toca no se formatean: eso va en un PR propio (#505), para que la review vea solo el cambio.

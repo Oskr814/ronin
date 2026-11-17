@@ -1,0 +1,106 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { countsOf, scanFile, scanTone, type Finding } from './tone.js';
+
+// The tone of what ronin writes (#611, AGENTS.md «El tono»): what was there
+// before the rule is in baseline.json, and goes as each part is rewritten.
+// A file with more than its baseline fails; one with less, too, so the
+// baseline only goes down (`pnpm tone --update`).
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BASELINE = JSON.parse(readFileSync(resolve(import.meta.dirname, 'baseline.json'), 'utf8')) as Record<string, number>;
+
+describe('the tone', () => {
+  it('adds nothing to what was there before the rule, and the baseline keeps up with what goes', () => {
+    const found = scanTone(ROOT);
+    const counts = countsOf(found);
+
+    const over = Object.entries(counts).filter(([file, n]) => n > (BASELINE[file] ?? 0));
+    const shown = over.flatMap(([file]) => found.filter((f) => f.file === file).map((f) => `${f.file}:${f.line} ${f.kind}: ${f.word}`));
+    expect(shown, 'Con voseo, abreviaturas o «pull request» a mano (AGENTS.md, «El tono»). `pnpm tone <archivo>` los muestra.').toEqual([]);
+    const under = Object.keys(BASELINE).filter((file) => (counts[file] ?? 0) < BASELINE[file]);
+    expect(under, 'Quedan menos que en test/tone/baseline.json: bájala con `pnpm tone --update`.').toEqual([]);
+  });
+});
+
+describe('what the check finds', () => {
+  // What it finds in a file written for the test, under a temporary root.
+  const scan = (file: string, text: string): Array<Pick<Finding, 'kind' | 'word'>> => {
+    const root = mkdtempSync(join(tmpdir(), 'ronin-tone-'));
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+    return scanFile(root, file).map(({ kind, word }) => ({ kind, word }));
+  };
+
+  it('finds the voseo, and not the «tú» nor the words that end like it', () => {
+    const found = scan(
+      'src/apps/dashboard/src/x.tsx',
+      `const a = 'Probá de nuevo: podés elegir el repositorio acá.'; const b = 'Prueba de nuevo: está más claro después.';`,
+    );
+
+    expect(found).toEqual([
+      { kind: 'voseo', word: 'Probá' },
+      { kind: 'voseo', word: 'podés' },
+      { kind: 'voseo', word: 'acá' },
+    ]);
+  });
+
+  it('lets ronin talk in the first person where it writes as itself, and not in the dashboard', () => {
+    const text = `const a = 'Abrí el PR con lo que pediste y escribí el resumen en el issue.';`;
+
+    expect(scan('src/domains/x/comment.ts', text).map((f) => f.word)).toEqual(['PR']);
+    expect(scan('src/apps/dashboard/src/y.tsx', text).map((f) => f.word)).toEqual(['Abrí', 'PR', 'escribí']);
+  });
+
+  it('finds the abbreviations in prose, not in code, file names, flags or English', () => {
+    const found = scan(
+      'src/domains/x/messages.ts',
+      [
+        "const a = 'No se pudo leer el repo ni la app del PR.';",
+        "const b = 'Falta el archivo `repos.json` en el repositorio: corre --repo con ronin.app.json';",
+        "const c = 'repo';",
+        "const d = 'the repo has no app';",
+        'const e = `Se bajó la app ${app} del repositorio`;',
+      ].join('\n'),
+    );
+
+    expect(found).toEqual([
+      { kind: 'abreviatura', word: 'repo' },
+      { kind: 'abreviatura', word: 'app' },
+      { kind: 'abreviatura', word: 'PR' },
+      { kind: 'abreviatura', word: 'app' },
+    ]);
+  });
+
+  it('finds «pull request» written by hand only in the dashboard and the portal, which take it from the integration', () => {
+    const text = `const a = <p>Se abre el pull request con el cambio.</p>;`;
+
+    expect(scan('src/apps/portal/src/z.tsx', text)).toEqual([{ kind: 'pull request', word: 'pull request' }]);
+    expect(scan('src/domains/x/z.tsx', text)).toEqual([]);
+  });
+
+  it("reads a site page's prose, not its code blocks, its links or its imports", () => {
+    const found = scan(
+      'docs/site/src/content/docs/x.mdx',
+      [
+        '---',
+        'title: "El repo"',
+        '---',
+        "import { Aside } from '@astrojs/starlight/components';",
+        'Elegí el [repositorio](/ronin/repos/) y abrí el PR.',
+        '```sh',
+        'pnpm app repo',
+        '```',
+      ].join('\n'),
+    );
+
+    expect(found).toEqual([
+      { kind: 'abreviatura', word: 'repo' },
+      { kind: 'voseo', word: 'Elegí' },
+      { kind: 'voseo', word: 'abrí' },
+      { kind: 'abreviatura', word: 'PR' },
+    ]);
+  });
+});
