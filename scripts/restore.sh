@@ -80,7 +80,7 @@ open_file "$src/files.tar.gz$ext" | docker compose run --rm --no-deps -T --entry
 cat <<'EOF'
 Listo. Para levantar ronin:
   docker compose up -d
-Al arrancar clona los repos de repos.json y pone la base al día. Después, un
+Al arrancar clona los repositorios de repos.json y pone la base al día. Después, un
 login de Claude por cuenta:
   docker compose exec ronin claude
 EOF

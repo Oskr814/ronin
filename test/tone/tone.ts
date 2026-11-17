@@ -7,9 +7,10 @@ import ts from 'typescript';
 // pull request, a merge request) taken from its vocabulary, not written by
 // hand in the dashboard or the portal. This finds what breaks it in the text
 // a person reads: the strings and the JSX of src/ (the dashboard, the
-// portal, the API's messages, what ronin writes on GitHub, the logs) and the
-// documentation site's pages. The agents' prompts talk to Claude, not to a
-// person: they're left out.
+// portal, the API's messages, what ronin writes on GitHub, the logs), what
+// the scripts of scripts/ print, AGENTS.md and the documentation site's
+// pages. The agents' prompts talk to Claude, not to a person: they're left
+// out.
 //
 // It's a heuristic, not a grammar: a string counts when it reads as Spanish
 // prose (it has a space and a common Spanish word), and what's inside
@@ -73,11 +74,27 @@ const NOT_VOSEO = new Set([
 // The voseo's imperative of -er and -ir verbs ends like the first person of
 // the past (abrí: «abre» and «abrí el pull request»). ronin talks about what
 // it did in the first person, on GitHub and in its logs; the dashboard,
-// the portal and the site never do. So these count only there.
+// the portal, the site, the scripts and AGENTS.md never do. So these count
+// only there.
 const FIRST_PERSON_TOO = /[íé]$/;
-const NO_FIRST_PERSON = /^(src\/apps\/(dashboard|portal)\/|docs\/site\/)/;
+const NO_FIRST_PERSON = /^(src\/apps\/(dashboard|portal)\/|docs\/site\/|scripts\/|AGENTS\.md$)/;
 // Words of the first person that also end in -é or -í, wherever they are.
-const FIRST_PERSON = new Set(['envié', 'cambié', 'descarté', 'avisé', 'encontré', 'intenté', 'bajé', 'entendí', 'decidí', 'construí', 'leí', 'creí', 'mergeé']);
+const FIRST_PERSON = new Set([
+  'envié',
+  'cambié',
+  'descarté',
+  'avisé',
+  'encontré',
+  'intenté',
+  'bajé',
+  'entendí',
+  'decidí',
+  'construí',
+  'leí',
+  'creí',
+  'creé',
+  'mergeé',
+]);
 
 // The voseo's imperative with a pronoun, which has no accent: the ones
 // ronin has used.
@@ -85,9 +102,11 @@ const VOSEO_WITH_PRONOUN =
   /^(respald|fij|destrab|aprob|sum|resolv|ped|cerr|coment|marc|mencion|invit|mand|borr|restaur|expon|baj|respond|asign|dej|avis|mov|present|cambi|sac|cre|prob|us|abr|elegi|escrib|mir|guard|pas|agreg|arm|copi|peg|corr|pon|hac|decid|activ|desactiv|configur|reinici|levant|prend|apag|instal|actualiz|revis|abrí|cancel|complet)(a|e|i)(lo|la|los|las|le|les|me|nos|selo|sela)$/;
 const VOSEO_EXTRA = new Set(['vos', 'acá', 'fijate', 'acordate', 'andá', 'dale', 'decime', 'avisame', 'mirá']);
 
-// A string a person never reads (a prompt, an answer to an agent) is
-// marked with this comment on the line before it, or on its own line.
-const KEEP = /\/\/\s*tone: keep\b/;
+// A string a person never reads (a prompt, an answer to an agent), or a
+// word quoted as what not to write, is marked with this comment on the line
+// before it, or on its own line: `// tone: keep` in TypeScript, `# tone: keep`
+// in a shell script, `<!-- tone: keep -->` in a page.
+const KEEP = /(\/\/|#|<!--)\s*tone: keep\b/;
 
 const ABBREVIATIONS = /^(repo|repos|app|apps|admin|admins|config|configs|docs|info|PR|PRs)$/;
 
@@ -161,29 +180,60 @@ function scanCode(file: string, text: string): Finding[] {
   return found;
 }
 
-// A page of the site: its prose, without the frontmatter's keys, the code
-// blocks or the imports.
+// A page of the site, or AGENTS.md: its prose, without the frontmatter's
+// keys, the code blocks or the imports.
 function scanPage(file: string, text: string): Finding[] {
   const found: Finding[] = [];
+  const lines = text.split('\n');
   let fenced = false;
-  for (const [i, raw] of text.split('\n').entries()) {
+  for (const [i, raw] of lines.entries()) {
     if (/^\s*(```|~~~)/.test(raw)) {
       fenced = !fenced;
       continue;
     }
     if (fenced || /^(import|export) /.test(raw) || /^---\s*$/.test(raw)) continue;
+    if (KEEP.test(raw) || KEEP.test(lines[i - 1] ?? '')) continue;
     const line = raw.replace(/^(title|description|label):\s*/, '');
     found.push(...wordsOf(line, file, i + 1, false));
   }
   return found;
 }
 
-// What's checked: the code of src/ that isn't a test or a prompt, and the
-// site's pages.
+// What a shell script prints: its quoted strings and its heredocs, not its
+// comments. A string counts as in the code: when it reads as Spanish prose.
+function scanShell(file: string, text: string): Finding[] {
+  const found: Finding[] = [];
+  const lines = text.split('\n');
+  let heredoc: string | null = null;
+  for (const [i, raw] of lines.entries()) {
+    const kept = KEEP.test(lines[i - 1] ?? '');
+    if (heredoc !== null) {
+      if (raw.trim() === heredoc) heredoc = null;
+      else if (!kept && /\s/.test(raw.trim()) && SPANISH.test(raw)) found.push(...wordsOf(raw, file, i + 1, false));
+      continue;
+    }
+    if (/^\s*#/.test(raw)) continue;
+    const opens = raw.match(/<<-?\s*['"]?(\w+)['"]?/);
+    if (opens && !raw.includes('<<<')) heredoc = opens[1];
+    if (kept) continue;
+    for (const match of raw.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)) {
+      const value = (match[1] ?? match[2]).replace(/\$\{?\w+\}?|\$\([^)]*\)/g, ' ');
+      if (/\s/.test(value.trim()) && SPANISH.test(value)) found.push(...wordsOf(value, file, i + 1, false));
+    }
+  }
+  return found;
+}
+
+// What's checked: the code of src/ that isn't a test or a prompt, the
+// scripts of scripts/, AGENTS.md and the site's pages.
 export function toneFiles(root: string): string[] {
-  const listed = execFileSync('git', ['ls-files', '--', 'src', 'docs/site/src/content/docs'], { cwd: root, encoding: 'utf8' }).split('\n');
+  const listed = execFileSync('git', ['ls-files', '--', 'src', 'scripts', 'AGENTS.md', 'docs/site/src/content/docs'], { cwd: root, encoding: 'utf8' }).split(
+    '\n',
+  );
   return listed.filter(
     (f) =>
+      f === 'AGENTS.md' ||
+      /^scripts\/[^/]+\.(ts|sh)$/.test(f) ||
       (/^src\/.*\.(ts|tsx)$/.test(f) &&
         !/\.(test|spec)\.tsx?$/.test(f) &&
         !/(^|\/)prompts\.ts$/.test(f) &&
@@ -197,7 +247,8 @@ export function toneFiles(root: string): string[] {
 
 export function scanFile(root: string, file: string): Finding[] {
   const text = readFileSync(`${root}/${file}`, 'utf8');
-  return /\.mdx?$/.test(file) ? scanPage(file, text) : scanCode(file, text);
+  if (/\.mdx?$/.test(file)) return scanPage(file, text);
+  return file.endsWith('.sh') ? scanShell(file, text) : scanCode(file, text);
 }
 
 export function scanTone(root: string): Finding[] {

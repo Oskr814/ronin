@@ -60,7 +60,7 @@ unset_env() {
 # (compose.local.yml): in the environment of this run, never in a file.
 gh_token() {
   RONIN_GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)"
-  [ -n "$RONIN_GITHUB_TOKEN" ] || { echo "ronin: gh no tiene una sesión. Entrá con: gh auth login" >&2; exit 1; }
+  [ -n "$RONIN_GITHUB_TOKEN" ] || { echo "ronin: gh no tiene una sesión. Para entrar: gh auth login" >&2; exit 1; }
   export RONIN_GITHUB_TOKEN
 }
 
@@ -82,11 +82,11 @@ print_link() {
     sleep 2
   done
   if [ -z "$link" ]; then
-    echo "ronin: no vi el enlace todavía. Pedí uno con: scripts/local.sh open"
+    echo "ronin: no vi el enlace todavía. Para pedir uno: scripts/local.sh open"
     return
   fi
   echo
-  echo "Abrí el tablero (vale 10 minutos y una sola vez):"
+  echo "Abre el tablero (el enlace vale 10 minutos y una sola vez):"
   echo "  $link"
 }
 
@@ -103,7 +103,7 @@ print_next() {
   done
   echo
   if [ "$code" != 0 ] && [ "$code" != 3 ]; then
-    echo "ronin: no pude ver qué le falta. Mirá: scripts/local.sh connections"
+    echo "ronin: no pude ver qué le falta. Para verlo: scripts/local.sh connections"
     return
   fi
   echo "$out" | sed 's/^/- /'
@@ -111,7 +111,7 @@ print_next() {
 
 up() {
   need docker "Instalá Docker: https://docs.docker.com/get-docker/"
-  need gh "Instalá la CLI de GitHub (https://cli.github.com) y entrá con: gh auth login"
+  need gh "Instala la CLI de GitHub (https://cli.github.com) y entra con: gh auth login"
   docker compose version >/dev/null 2>&1 || { echo "ronin: falta Docker Compose v2 (docker compose)." >&2; exit 1; }
 
   local login
@@ -119,7 +119,7 @@ up() {
   login="$(gh api user -q .login)"
   echo "ronin: vas a trabajar como $login (el token de tu gh)."
 
-  [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo lees vos)."; }
+  [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo puedes leer tú)."; }
   # Before #501 the token was kept here: now it goes sealed in the base.
   unset_env RONIN_GITHUB_TOKEN
   # Another port, given once (RONIN_PORT=3941 scripts/local.sh): kept, as
@@ -138,9 +138,9 @@ up() {
     local here repos
     here=""
     [ "$CALLER" = "$PWD" ] || here="$(git -C "$CALLER" remote get-url origin 2>/dev/null | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##' || true)"
-    read -r -p "¿Qué repos atiende ronin? (owner/nombre, separados por coma)${here:+ [$here]}: " repos
+    read -r -p "¿Qué repositorios atiende ronin? (owner/nombre, separados por coma)${here:+ [$here]}: " repos
     repos="${repos:-$here}"
-    [ -n "$repos" ] || { echo "ronin: hace falta al menos un repo." >&2; exit 1; }
+    [ -n "$repos" ] || { echo "ronin: hace falta al menos un repositorio." >&2; exit 1; }
     valid_repos "$repos"
     set_env RONIN_PERSONAL_REPOS "$repos"
   fi
@@ -162,7 +162,7 @@ case "${1:-up}" in
     gh_token
     echo "ronin: espera a que terminen las corridas en curso antes de arrancar de nuevo (hasta 30 minutos)."
     compose up -d ronin
-    echo "ronin: repos sumados. Los clona al arrancar."
+    echo "ronin: repositorios sumados. Los clona al arrancar."
     ;;
   logs) compose logs -f ronin ;;
   connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;
