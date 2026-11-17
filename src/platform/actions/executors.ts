@@ -270,6 +270,7 @@ export async function executeAction(
       // Only once its branch is on origin: GitHub won't open it otherwise,
       // and the agent should hear why.
       const pushed = await rootGit(checkout.repo, ['ls-remote', 'origin', `refs/heads/${scope.headRef}`]);
+      // tone: keep, an answer to the agent.
       if (!pushed) throw new ActionRefused('la rama no está en GitHub todavía: súbela con git.push antes de abrir el PR');
       if (openChange) return await openChange({ title: action.input.title, body: action.input.body });
       const number = await createPullRequest({ head: scope.headRef!, base: pr.base, title: action.input.title, body: action.input.body, draft: pr.draft });
@@ -329,6 +330,7 @@ export async function executeAction(
       if (!services) throw new ActionRefused('esta corrida no tiene servicios');
       return await services.run(action.input.service, action.input.command);
     case 'app.exec':
+      // tone: keep, an answer to the agent.
       if (!app) throw new ActionRefused('esta corrida no tiene una app levantada');
       return await app.exec(action.input.service, action.input.command, action.input.oneOff);
     case 'knowledge.show':

@@ -1,11 +1,11 @@
 ---
 title: "Darle trabajo"
-description: "Asignarle a ronin un issue o un spec, desde el tablero o desde GitHub, y darle forma antes si hace falta."
+description: "Delegarle a ronin un issue o un spec, desde el tablero o desde GitHub, y darle forma antes si hace falta."
 ---
 
 import { Aside, Steps, Tabs, TabItem, Badge } from '@astrojs/starlight/components';
 
-Hay dos formas de darle trabajo: **un issue**, para un cambio acotado, o **un spec**, para algo grande que conviene trocear en varios PRs.
+Hay dos formas de darle trabajo: **un issue**, para un cambio acotado, o **un spec**, para algo grande que conviene trocear en varios pull requests.
 
 ## Un issue
 
@@ -13,15 +13,15 @@ ronin lo lee entero, con sus comentarios, y:
 
 - si es un bug, busca la causa raíz antes de tocar código;
 - si le falta información, comenta en el issue pidiendo exactamente lo que necesita y espera (ver [Cuándo se bloquea](/ronin/referencia/bloqueos/));
-- si está claro, abre un PR con `Closes #<n>`.
+- si está claro, abre un pull request con `Closes #<n>`.
 
 <Tabs syncKey="donde">
   <TabItem label="Desde el tablero" icon="laptop">
     <Steps>
 
-    1. Abrí la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar a ronin**, destacada.
+    1. Abre la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar a ronin**, destacada.
 
-    2. Si querés, escribí un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo pensás, usá el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
+    2. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
 
     3. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
 
@@ -30,50 +30,50 @@ ronin lo lee entero, con sus comentarios, y:
     ![El diálogo Delegar a ronin, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
   </TabItem>
   <TabItem label="Desde GitHub" icon="github">
-    Asigná el issue a `ronin-agent` con el picker de **Assignees**. Si querés dejarle contexto, comentalo en el issue antes, sin mencionarlo: a una mención sin comando te responde con la lista de comandos.
+    Asigna el issue a `ronin-agent` con el picker de **Assignees**. Si quieres dejarle contexto, coméntalo en el issue antes, sin mencionarlo: a una mención sin comando te responde con la lista de comandos.
   </TabItem>
 </Tabs>
 
 <Aside type="note">
-Un issue nuevo también se puede crear y asignar de una: el botón **+** de cada repo, en la barra lateral del tablero, lo crea a tu nombre y, si lo elegís, se lo asigna a ronin.
+Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de cada repositorio, en la barra lateral del tablero, lo crea a tu nombre y, si lo eliges, se lo delega a ronin.
 </Aside>
 
 ### Darle forma antes de asignarlo
 
-En un issue que ronin todavía no tomó, podés pedirle que investigue, que te muestre el cambio en capturas o que escriba un spec, sin que lo implemente:
+En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te muestre el cambio en capturas o que escriba un spec, sin que lo implemente:
 
 | | Qué hace | Desde el tablero | Desde GitHub |
 |---|---|---|---|
-| **Investigar** | Lee el código en solo lectura y agrega al issue una sección de contexto: archivos, hipótesis, preguntas abiertas. | *Acciones* → **Investigar (spike)**, eligiendo la app | `@ronin-agent /spike <app> [qué]` |
-| **Prototipar** | Levanta la app, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni PR. | *Acciones* → **Prototipar**, eligiendo la app | `@ronin-agent /prototype <app> [qué mostrar]` |
-| **Un spec** | Convierte el pedido en un spec y abre un PR con él. Al aprobarlo, lo implementa en slices en el mismo issue. | *Acciones* → **Pedir un spec**, eligiendo la app | `@ronin-agent /spec <app> [qué]` |
+| **Investigar** | Lee el código en solo lectura y agrega al issue una sección de contexto: archivos, hipótesis, preguntas abiertas. | *Acciones* → **Investigar (spike)**, eligiendo la aplicación | `@ronin-agent /spike <aplicación> [qué]` |
+| **Prototipar** | Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. | *Acciones* → **Prototipar**, eligiendo la aplicación | `@ronin-agent /prototype <aplicación> [qué mostrar]` |
+| **Un spec** | Convierte el pedido en un spec y abre un pull request con él. Al aprobarlo, lo implementa en slices en el mismo issue. | *Acciones* → **Pedir un spec**, eligiendo la aplicación | `@ronin-agent /spec <aplicación> [qué]` |
 
 ## Un spec
 
 <Steps>
 
-1. Escribí el spec como `.md` en `docs/ronin/specs/` del repo del producto, en un PR **draft**.
+1. Escribe el spec como `.md` en `docs/ronin/specs/` del repositorio del producto, en un pull request **draft**.
 
-2. Asigná ese PR a `ronin-agent`.
+2. Asigna ese pull request a `ronin-agent`.
 
-3. Cuando esté listo, marcalo **ready for review**. Esa es la señal de arranque: mientras siga en draft, ronin lo ignora y podés seguir iterando.
+3. Cuando esté listo, márcalo **ready for review**. Esa es la señal de arranque: mientras siga en draft, ronin lo ignora y puedes seguir iterando.
 
-4. En el próximo tick, ronin mergea el spec, arma el plan en un issue de tracking y abre un PR por slice.
+4. En el próximo tick, ronin mergea el spec, arma el plan en un issue de tracking y abre un pull request por slice.
 
 </Steps>
 
 ### Un spec que escribió ronin
 
-Con `/spec`, ronin abre el PR por vos, asignado a su cuenta. Mientras no lo apruebes, podés conversarlo ahí: **Ajustar** (`P`) en el tablero, o mencioná a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que enviás tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
+Con `/spec`, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, puedes conversarlo ahí: **Ajustar** (`P`) en el tablero, o menciona a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que envías tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
 
-- si le pedís un cambio, edita el spec en un commit nuevo, sin reescribir lo anterior;
+- si le pides un cambio, edita el spec en un commit nuevo, sin reescribir lo anterior;
 - te contesta en el mismo hilo qué cambió, o responde la pregunta;
 - si le falta algo para decidir, te lo pregunta.
 
-Mientras trabaja, el PR muestra el estado `ronin/spec`.
+Mientras trabaja, el pull request muestra el estado `ronin/spec`.
 
-Cuando esté listo, **aprobalo**: **Aprobar** (`A`) en la ficha del issue o del PR, o *Approve* en GitHub. Es la señal de arranque, y ningún comentario la reemplaza. ronin mergea el spec y sigue en **el mismo issue**: agrega al final de la descripción los enlaces al spec y el checklist de slices, sin tocar lo que escribió la persona, y abre un PR por slice. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto.
+Cuando esté listo, **apruébalo**: **Aprobar** (`A`) en la ficha del issue o del pull request, o *Approve* en GitHub. Es la señal de arranque, y ningún comentario la reemplaza. ronin mergea el spec y sigue en **el mismo issue**: agrega al final de la descripción los enlaces al spec y el checklist de slices, sin tocar lo que escribió la persona, y abre un pull request por slice. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto.
 
-Si lo cerrás con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar también el issue* viene desmarcada) y se puede volver a pedir el `/spec`. Un spec viejo que todavía esté en draft también se aprueba así: ronin lo saca de draft antes de mergearlo.
+Si lo cierras con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar también el issue* viene desmarcada) y se puede volver a pedir el `/spec`. Un spec viejo que todavía esté en draft también se aprueba así: ronin lo saca de draft antes de mergearlo.
 
-Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Con el label <Badge text="ronin:stack-prs" variant="note" /> en el issue de tracking, las apila sin esperar. Los PRs de slice salen con [auto-merge](/ronin/referencia/comandos/#auto-merge).
+Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Con el label <Badge text="ronin:stack-prs" variant="note" /> en el issue de tracking, las apila sin esperar. Los pull requests de slice salen con [auto-merge](/ronin/referencia/comandos/#auto-merge).

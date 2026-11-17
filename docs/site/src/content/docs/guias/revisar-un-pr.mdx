@@ -1,34 +1,34 @@
 ---
-title: "Revisar el PR de una persona"
+title: "Revisar el pull request de una persona"
 description: "La pestaña Archivos del tablero: comentar líneas, sugerir cambios y mandar la revisión, a tu nombre en GitHub."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-La pestaña **Archivos** de la ficha de un PR es el *Files changed* de GitHub dentro del tablero. En un issue, muestra los del PR que avanza. Así se comentan las líneas de cualquier PR. Un PR abierto que no es borrador, lo haya abierto ronin o una persona, tiene en el encabezado **Cerrar**, **Ajustar** y **Aprobar**: ver [Decidir un PR](/ronin/guias/decidir-un-pr/). **Terminar revisión** queda para los PRs en borrador.
+La pestaña **Archivos** de la ficha de un pull request es el *Files changed* de GitHub dentro del tablero. En un issue, muestra los del pull request que avanza. Así se comentan las líneas de cualquier pull request. Un pull request abierto que no es borrador, lo haya abierto ronin o una persona, tiene en el encabezado **Cerrar**, **Ajustar** y **Aprobar**: ver [Decidir un pull request](/ronin/guias/decidir-un-pr/). **Terminar revisión** queda para los pull requests en borrador.
 
 ![La pestaña Archivos: los archivos por carpeta y el diff con una conversación bajo su línea](../../../assets/capturas/archivos.png)
 
-- **A la izquierda**, los archivos por carpeta, con filtro, sus `+`/`−`, las conversaciones sin resolver, lo que tenés pendiente (✎) y cuántos marcaste como vistos.
-- **A la derecha**, el diff, unificado o lado a lado, con cada conversación bajo su línea. *Mostrar más líneas* abre el código de alrededor. Los diffs muy grandes y los archivos vistos empiezan plegados. En un PR con muchos archivos, cada uno se dibuja cuando te acercás a él, así que la búsqueda del navegador (Ctrl+F) encuentra solo los que ya se dibujaron: los que pasaste y los que tenés cerca. Para ir a uno, usá el filtro de la izquierda.
+- **A la izquierda**, los archivos por carpeta, con filtro, sus `+`/`−`, las conversaciones sin resolver, lo que tienes pendiente (✎) y cuántos marcaste como vistos.
+- **A la derecha**, el diff, unificado o lado a lado, con cada conversación bajo su línea. *Mostrar más líneas* abre el código de alrededor. Los diffs muy grandes y los archivos vistos empiezan plegados. En un pull request con muchos archivos, cada uno se dibuja cuando te acercas a él, así que la búsqueda del navegador (Ctrl+F) encuentra solo los que ya se dibujaron: los que pasaste y los que tienes cerca. Para ir a uno, usa el filtro de la izquierda.
 - `j`/`k` pasa de archivo, `v` lo marca como visto y salta al siguiente, `r` abre la revisión.
 - **Presentar** hace que ronin te recorra el cambio parte por parte: ver abajo.
 
-## Que ronin presente el PR
+## Que ronin presente el pull request
 
-**Presentar**, en la barra de Archivos, hace que ronin recorra el cambio de punta a punta, como cuando alguien presenta su PR a sus compañeros: qué cambió, qué se decidió y por qué, qué se descartó y qué sentido tiene cada parámetro. Revisar después de eso es más fácil que leer el diff de corrido.
+**Presentar**, en la barra de Archivos, hace que ronin recorra el cambio de punta a punta, como cuando alguien presenta su pull request a sus compañeros: qué cambió, qué se decidió y por qué, qué se descartó y qué sentido tiene cada parámetro. Revisar después de eso es más fácil que leer el diff de corrido.
 
-![ronin presenta un PR: el recorrido a la izquierda y un globo junto a las líneas que explica](../../../assets/capturas/presentar.png)
+![ronin presenta un pull request: el recorrido a la izquierda y un globo junto a las líneas que explica](../../../assets/capturas/presentar.png)
 
-- **La primera vez se pide:** ronin tarda unos minutos en armarla y la barra dice *ronin arma la presentación…*. Pedirla necesita el permiso de *acciones* en el repo; verla, no. Queda guardada para quien entre después.
-- **El recorrido:** primero un resumen del PR, después archivo por archivo, en el orden en que conviene contarlo. Cada archivo empieza con lo que contiene y sigue con **todas** sus partes, en orden. Las comunes se explican en una línea; las importantes, a fondo y con su etiqueta: *Decisión*, *Alternativa descartada*, *Riesgo o caso borde*, *Parámetro*, *Cómo se prueba* o *Falta probar*.
+- **La primera vez se pide:** ronin tarda unos minutos en armarla y la barra dice *ronin arma la presentación…*. Pedirla necesita el permiso de *acciones* en el repositorio; verla, no. Queda guardada para quien entre después.
+- **El recorrido:** primero un resumen del pull request, después archivo por archivo, en el orden en que conviene contarlo. Cada archivo empieza con lo que contiene y sigue con **todas** sus partes, en orden. Las comunes se explican en una línea; las importantes, a fondo y con su etiqueta: *Decisión*, *Alternativa descartada*, *Riesgo o caso borde*, *Parámetro*, *Cómo se prueba* o *Falta probar*.
 - **El globo** está junto a las líneas que explica (debajo, en pantallas angostas). Esas líneas quedan resaltadas sin perder su verde o su rojo, y el resto del archivo, atenuado. Solo está abierto el archivo que se recorre; los demás se abren con un clic en su cabecera. **Panel** muestra la explicación en una columna a la derecha en vez del globo.
 - **A la izquierda**, cuánto del código cambiado explica la presentación, los archivos con sus partes y las del archivo actual, con un punto de color en las importantes, para saltar a cualquiera. Lo que ninguna parte explica se marca en rojo en el diff.
 - `←` y `→` pasan de parte (al terminar un archivo, al siguiente) y `Esc` sale.
-- **Preguntar,** en el globo de una parte, muestra las preguntas que ronin sugiere con su respuesta, las que hizo el equipo y un cuadro para preguntar algo propio. ronin responde en un minuto o dos, con el código, el issue y, en sus PRs, lo que dijo mientras lo escribía. Preguntar necesita el permiso de *acciones*.
+- **Preguntar,** en el globo de una parte, muestra las preguntas que ronin sugiere con su respuesta, las que hizo el equipo y un cuadro para preguntar algo propio. ronin responde en un minuto o dos, con el código, el issue y, en sus pull requests, lo que dijo mientras lo escribía. Preguntar necesita el permiso de *acciones*.
 - **Comentar en estas líneas** suma la pregunta y la respuesta a tu revisión, en las líneas de esa parte: queda *Pendiente* hasta que la mandes, como cualquier comentario. En una presentación de una versión anterior no se puede, porque las líneas pueden no coincidir.
 - **Me convence** marca la parte como revisada. Es solo tuyo: la barra lateral la tilda y cuenta cuántas partes te convencen.
-- **De dónde sale:** en un PR de ronin, de lo que dijo e hizo en las corridas que escribieron el código, así que las decisiones y lo que descartó son los reales. En el PR de una persona es una lectura de ronin, y la presentación lo dice arriba: «Una lectura de ronin, no la del autor».
+- **De dónde sale:** en un pull request de ronin, de lo que dijo e hizo en las corridas que escribieron el código, así que las decisiones y lo que descartó son los reales. En el pull request de una persona es una lectura de ronin, y la presentación lo dice arriba: «Una lectura de ronin, no la del autor».
 - **Si llega un commit nuevo,** la presentación queda como de una versión anterior: se puede seguir viendo (algunas líneas pueden no coincidir) o **Rehacer la presentación**.
 
 ## Comentar
@@ -37,30 +37,30 @@ Todo queda en GitHub a tu nombre, igual que en *Files changed*:
 
 | Qué | Cómo |
 |---|---|
-| **Comentar una línea** | Clic en su número. Con Shift+clic en otro número elegís varias. |
+| **Comentar una línea** | Clic en su número. Con Shift+clic en otro número eliges varias. |
 | **Comentar el archivo** | **Comentar archivo**, en su encabezado. |
 | **Sugerir un cambio** | **± Sugerir cambio**, en el editor: pone el código de esas líneas para editarlo. En GitHub queda como sugerencia, con el botón para aplicarla. |
 | **Conversaciones** | **Responder…**, **Resolver conversación** o **Reabrir**. |
-| **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del PR. Se crea a tu nombre. Para que lo escriba ronin, mirando el código, mencionalo en el hilo: [Abrir un issue](/ronin/referencia/comandos/#abrir-un-issue). |
+| **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del pull request. Se crea a tu nombre. Para que lo escriba ronin, mirando el código, menciónalo en el hilo: [Abrir un issue](/ronin/referencia/comandos/#abrir-un-issue). |
 | **Visto** | El mismo *Viewed* de GitHub. Si el archivo cambia, GitHub lo vuelve a marcar sin ver. |
 
-Un comentario que mandás ya, una respuesta, resolver o reabrir una conversación y borrar un comentario de tu revisión se ven en el momento, sin esperar a GitHub: lo que se está mandando dice *enviando…*. Si GitHub no lo toma, vuelve como estaba y el editor se abre con tu texto.
+Un comentario que mandas ya, una respuesta, resolver o reabrir una conversación y borrar un comentario de tu revisión se ven en el momento, sin esperar a GitHub: lo que se está mandando dice *enviando…*. Si GitHub no lo toma, vuelve como estaba y el editor se abre con tu texto.
 
 ## La revisión
 
-Como en GitHub, podés **Comentar ya** o **Empezar una revisión**. Si lo que querés es que ronin lo cambie, **Pedírselo a ronin** se lo manda directo, con el archivo y las líneas (ver [Ajustar con comentarios en líneas](/ronin/guias/decidir-un-pr/#ajustar-con-comentarios-en-líneas)). Una revisión empezada es la revisión pendiente de GitHub: lo que sumás queda como *Pendiente* (con editar y borrar), nadie más lo ve, y la encontrás igual en github.com o en otro dispositivo.
+Como en GitHub, puedes **Comentar ya** o **Empezar una revisión**. Si lo que quieres es que ronin lo cambie, **Pedírselo a ronin** se lo manda directo, con el archivo y las líneas (ver [Ajustar con comentarios en líneas](/ronin/guias/decidir-un-pr/#ajustar-con-comentarios-en-líneas)). Una revisión empezada es la revisión pendiente de GitHub: lo que sumas queda como *Pendiente* (con editar y borrar), nadie más lo ve, y la encuentras igual en github.com o en otro dispositivo.
 
 Para mandarla, **Terminar revisión ▾** (arriba en la ficha, en la barra de Archivos, o `r`):
 
 - un resumen opcional;
-- **Comentar**, **Aprobar** o **Pedir cambios**. En tu propio PR solo podés comentar: GitHub no deja aprobarlo ni pedirle cambios;
+- **Comentar**, **Aprobar** o **Pedir cambios**. En tu propio pull request solo puedes comentar: GitHub no deja aprobarlo ni pedirle cambios;
 - en un draft de ronin, **Que ronin los atienda ahora**: después de la revisión comenta `@ronin-agent /fix-comments` a tu nombre. Hace falta porque ronin no lee el resumen de una revisión;
 - **Descartar** borra la revisión pendiente con todo lo que tenía.
 
-Al mandarla, el panel se cierra y la conversación del PR la muestra *enviando…*. Al aprobar o pedir cambios, el tablero lo muestra enseguida (*aprobado*, *cambios pedidos*) en la ficha, la lista, *Hoy* y el pedido, sin esperar a la próxima lectura de GitHub. Si GitHub no la toma, se deshace y el panel vuelve con el resumen y el motivo.
+Al mandarla, el panel se cierra y la conversación del pull request la muestra *enviando…*. Al aprobar o pedir cambios, el tablero lo muestra enseguida (*aprobado*, *cambios pedidos*) en la ficha, la lista, *Hoy* y el pedido, sin esperar a la próxima lectura de GitHub. Si GitHub no la toma, se deshace y el panel vuelve con el resumen y el motivo.
 
 <Aside type="tip" title="Que ronin aplique los comentarios">
-En el PR de una persona (no fork), `@ronin-agent /fix-comments` aplica en un solo pase todos los hilos abiertos. Ver [`/fix-comments`](/ronin/referencia/comandos/#fix-comments).
+En el pull request de una persona (no fork), `@ronin-agent /fix-comments` aplica en un solo pase todos los hilos abiertos. Ver [`/fix-comments`](/ronin/referencia/comandos/#fix-comments).
 </Aside>
 
-En un PR de exploración la revisión no aparece: se aprueba desde **Fichas**. Ver [Explorar una app](/ronin/guias/explorar-una-app/).
+En un pull request de exploración la revisión no aparece: se aprueba desde **Fichas**. Ver [Explorar una aplicación](/ronin/guias/explorar-una-app/).

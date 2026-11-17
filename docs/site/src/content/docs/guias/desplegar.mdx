@@ -1,17 +1,17 @@
 ---
 title: "Desplegar"
-description: "Publicar un release de cada repo desde el tablero, con todo lo mergeado o solo los PRs que elijas."
+description: "Publicar un release de cada repositorio desde el tablero, con todo lo mergeado o solo los pull requests que elijas."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-**Despliegues**, arriba a la izquierda en el tablero, publica los releases de cada repo. Un despliegue es un release de GitHub: ronin sube el tag que escribas y crea el release, y el workflow del repo hace el resto (construir, desplegar). La ven los administradores y quien tenga permiso de desplegar ese repo en [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
+**Despliegues**, arriba a la izquierda en el tablero, publica los releases de cada repositorio. Un despliegue es un release de GitHub: ronin sube el tag que escribas y crea el release, y el workflow del repositorio hace el resto (construir, desplegar). La ven los administradores y quien tenga permiso de desplegar ese repositorio en [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
 
-## Cada repo
+## Cada repositorio
 
-Cada repo con `deploy` en [`repos.json`](/ronin/referencia/repos-json/) tiene su tarjeta:
+Cada repositorio con `deploy` en [`repos.json`](/ronin/referencia/repos-json/) tiene su tarjeta:
 
-- **Lo mergeado sin desplegar,** un cambio por PR, con las apps que toca y «del pedido P-n» si salió del portal. Donde el repo lo permite, cada PR tiene **Desplegar solo este**.
+- **Lo mergeado sin desplegar,** un cambio por pull request, con las aplicaciones que toca y «del pedido P-n» si salió del portal. Donde el repositorio lo permite, cada pull request tiene **Desplegar solo este**.
 - **Los últimos releases,** con *Latest*, *Pre-release*, *Solo elegidos* o *Pedidos, automático*, cuándo se publicaron y quién.
 - **Si los pedidos no se despliegan solos** donde está prendido (abajo), por qué: el último release no encaja con el patrón del tag, por ejemplo. Los que publicó ronin muestran el estado de su workflow (en curso, desplegado, falló), con un enlace a cada run, y qué pedidos llevaron.
 
@@ -21,11 +21,11 @@ Cada repo con `deploy` en [`repos.json`](/ronin/referencia/repos-json/) tiene su
 
 1. **Nuevo despliegue** abre un diálogo como *Draft a new release* de GitHub.
 
-2. **Tag:** lo escribís vos, con el último release a la vista. Avisa si ya existe o no es válido. Si el repo usa **pre-releases** (por ejemplo, para QA), se marca ahí.
+2. **Tag:** lo escribes tú, con el último release a la vista. Avisa si ya existe o no es válido. Si el repositorio usa **pre-releases** (por ejemplo, para QA), se marca ahí.
 
-3. **Qué entra:** *Todo lo de la rama* o, donde el repo lo permite, **Solo lo que elijas**, con una casilla por PR. Con *Solo lo que elijas*, ronin aplica esos PRs sobre el último release y prueba que entren limpio. Si uno choca, dice en qué archivos y qué otro PR tenés que elegir también.
+3. **Qué entra:** *Todo lo de la rama* o, donde el repositorio lo permite, **Solo lo que elijas**, con una casilla por pull request. Con *Solo lo que elijas*, ronin aplica esos pull requests sobre el último release y prueba que entren limpio. Si uno choca, dice en qué archivos y qué otro pull request tienes que elegir también.
 
-4. **Título y notas:** **Generar notas** pone la lista de lo que entra. Si las dejás vacías, ronin pone esa lista.
+4. **Título y notas:** **Generar notas** pone la lista de lo que entra. Si las dejas vacías, ronin pone esa lista.
 
 5. **Publicar** se habilita cuando ronin terminó de revisarlo y no hay problemas. Publica exactamente lo que viste: si mientras tanto se mergeó algo o salió otro release, te lo vuelve a mostrar.
 
@@ -33,42 +33,42 @@ Cada repo con `deploy` en [`repos.json`](/ronin/referencia/repos-json/) tiene su
 
 **ronin sigue el workflow** apenas publica el release, desde el tablero o en el despliegue automático, hasta que termina.
 
-**Cuando termina bien,** cada pedido del portal que entró en el release lo anota en su actividad. También los pedidos grandes, los que tomó el equipo: cuentan en el release que lleva el último de sus PRs, una vez cerrado su issue. La actualización aparece en [Novedades](/ronin/guias/pedidos-del-portal/#novedades) del portal, y les llega un correo, una sola vez, a todas las personas con acceso a una aplicación que toca. Un pre-release solo se anota, sin correo.
+**Cuando termina bien,** cada pedido del portal que entró en el release lo anota en su actividad. También los pedidos grandes, los que tomó el equipo: cuentan en el release que lleva el último de sus pull requests, una vez cerrado su issue. La actualización aparece en [Novedades](/ronin/guias/pedidos-del-portal/#novedades) del portal, y les llega un correo, una sola vez, a todas las personas con acceso a una aplicación que toca. Un pre-release solo se anota, sin correo.
 
 **Un release hecho directo en GitHub** también cuenta. En cada tick, ronin busca los releases de las últimas 24 horas que no publicó él, arma lo que trae cada uno desde el release anterior y lo sigue igual. En la lista figura como publicado por *GitHub*.
 
-**Si el workflow falla,** podés volver a correrlo desde GitHub (*Re-run jobs*). ronin lo sigue mirando durante 30 días: si termina bien, queda *desplegado* y avisa a sus pedidos.
+**Si el workflow falla,** puedes volver a correrlo desde GitHub (*Re-run jobs*). ronin lo sigue mirando durante 30 días: si termina bien, queda *desplegado* y avisa a sus pedidos.
 
 ## Los pedidos, solos
 
-Donde se prende, los PRs de [pedidos del portal](/ronin/guias/pedidos-del-portal/) mergeados se despliegan sin que nadie publique nada. En cada tick (cada 30 minutos), si hay alguno sin desplegar, ronin publica un release **solo con esos PRs**, como *Solo lo que elijas*, sobre el último release:
+Donde se prende, los pull requests de [pedidos del portal](/ronin/guias/pedidos-del-portal/) mergeados se despliegan sin que nadie publique nada. En cada tick (cada 30 minutos), si hay alguno sin desplegar, ronin publica un release **solo con esos pull requests**, como *Solo lo que elijas*, sobre el último release:
 
 - **Lo que no es de un pedido no entra:** sigue saliendo en los releases que publiques a mano.
-- **Es un release, no un pre-release,** aunque el repo use pre-releases: un dev ya aprobó cada pedido.
-- **Si un PR choca** al aplicarlo sobre el último release, queda fuera del lote y el resto sale. El pedido dice por qué en su actividad, y al equipo le llega un correo, una sola vez por release base. En el próximo lote se intenta de nuevo; si sigue chocando, se despliega a mano con lo que le falta.
-- **Uno a la vez por repo,** con el mismo lock que un despliegue del tablero. Lo publica ronin, y sigue igual que los demás: su workflow, el registro en el pedido y el correo «Ya está en la aplicación».
+- **Es un release, no un pre-release,** aunque el repositorio use pre-releases: un dev ya aprobó cada pedido.
+- **Si un pull request choca** al aplicarlo sobre el último release, queda fuera del lote y el resto sale. El pedido dice por qué en su actividad, y al equipo le llega un correo, una sola vez por release base. En el próximo lote se intenta de nuevo; si sigue chocando, se despliega a mano con lo que le falta.
+- **Uno a la vez por repositorio,** con el mismo lock que un despliegue del tablero. Lo publica ronin, y sigue igual que los demás: su workflow, el registro en el pedido y el correo «Ya está en la aplicación».
 
 **El tag** sale de un patrón con marcadores:
 - `{major}`, `{minor}` y `{patch}` se leen del último release, y se les suma lo que digas: `v{major}.{minor}.{patch+1}` después de `v1.4.7` da `v1.4.8`.
 - `{yyyy}`, `{mm}` y `{dd}` son la fecha del lote, y `{n}` el número de lote del día: `{yyyy}.{mm}.{dd}-{n}` da `2026.10.22-1`, y el segundo del día, `2026.10.22-2`.
 
-Si el último release no encaja con el patrón, o el repo todavía no tiene releases, no se despliega solo: la tarjeta del repo dice por qué.
+Si el último release no encaja con el patrón, o el repositorio todavía no tiene releases, no se despliega solo: la tarjeta del repositorio dice por qué.
 
 ## Activarlo
 
-1. En `repos.json`, un bloque `deploy` en cada repo que se despliega desde ronin:
+1. En `repos.json`, un bloque `deploy` en cada repositorio que se despliega desde ronin:
 
    ```json
    "deploy": { "prerelease": true, "selective": true }
    ```
 
-   - `prerelease`: el repo despliega pre-releases.
-   - `selective`: un release puede llevar solo algunos PRs. Solo si el workflow del repo despliega el commit al que apunta el tag aunque no esté en la rama.
+   - `prerelease`: el repositorio despliega pre-releases.
+   - `selective`: un release puede llevar solo algunos pull requests. Solo si el workflow del repositorio despliega el commit al que apunta el tag aunque no esté en la rama.
    - `auto`: los pedidos se despliegan solos (arriba), con el patrón de su tag: `"auto": { "tag": "v{major}.{minor}.{patch+1}" }`. Necesita `selective`. Apagado si no está.
 
    Todo esto se puede cambiar también en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración).
 
-2. Qué llevó cada release lo guarda [la base de datos](/ronin/operar/base-de-datos/) o, sin ella, `DEPLOYS_DATA_DIR` (por defecto `deploys-data`). Es la única copia: respaldala.
+2. Qué llevó cada release lo guarda [la base de datos](/ronin/operar/base-de-datos/) o, sin ella, `DEPLOYS_DATA_DIR` (por defecto `deploys-data`). Es la única copia: respáldala.
 
 3. Que los [webhooks](/ronin/operar/servidor/) reciban `workflow_run`. Sin eso, ronin sigue el workflow con el tick, cada 30 minutos.
 

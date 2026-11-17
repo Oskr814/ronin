@@ -1,13 +1,13 @@
 ---
 title: "ronin.app.json"
-description: "El manifiesto en el repo del producto que dice cómo levantar cada app, para previews, prototipos y exploración."
+description: "El manifiesto en el repositorio del producto que dice cómo levantar cada aplicación, para previews, prototipos y exploración."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-`ronin.app.json`, en la raíz del repo del producto, dice cómo levantar cada app en un worktree aislado. Lo necesitan [`/preview`](/ronin/guias/probar-con-preview/), `/prototype`, `/spike` (para elegir la app), la [exploración](/ronin/guias/explorar-una-app/) y el portal. Lo escribe el equipo del repo, y sus comandos corren en el runner con la misma confianza que el `CLAUDE.md` del repo.
+`ronin.app.json`, en la raíz del repositorio del producto, dice cómo levantar cada aplicación en un worktree aislado. Lo necesitan [`/preview`](/ronin/guias/probar-con-preview/), `/prototype`, `/spike` (para elegir la aplicación), la [exploración](/ronin/guias/explorar-una-app/) y el portal. Lo escribe el equipo del repositorio, y sus comandos corren en el runner con la misma confianza que el `CLAUDE.md` del repositorio.
 
-Se lee del checkout que se levanta: una rama puede cambiar cómo arranca su propia app.
+Se lee del checkout que se levanta: una rama puede cambiar cómo arranca su propia aplicación.
 
 ```json
 {
@@ -41,14 +41,14 @@ Se lee del checkout que se levanta: una rama puede cambiar cómo arranca su prop
 }
 ```
 
-## Campos de una app
+## Campos de una aplicación
 
 | Campo | Qué es |
 |---|---|
-| `path` | La carpeta de la app en el repo. La exploración la usa para saber qué funciones cambiaron, y `/preview` sin app para saber cuál levantar cuando hay varias. |
-| `compose.files` | Los compose de la app. ronin los levanta con los puertos publicados remapeados a puertos libres, para no chocar con el stack de desarrollo de nadie. |
+| `path` | La carpeta de la aplicación en el repositorio. La exploración la usa para saber qué funciones cambiaron, y `/preview` sin aplicación para saber cuál levantar cuando hay varias. |
+| `compose.files` | Los compose de la aplicación. ronin los levanta con los puertos publicados remapeados a puertos libres, para no chocar con el stack de desarrollo de nadie. |
 | `steps` | Cómo levantarla, en orden (abajo). |
-| `baseUrl` | Dónde responde la app una vez arriba. |
+| `baseUrl` | Dónde responde la aplicación una vez arriba. |
 | `homePath` | Adónde llega un usuario logueado. La exploración empieza ahí. |
 | `users` | Un usuario de prueba por rol: `role`, `username`, `password` y, opcional, `notes` sobre quién usa ese rol y cómo. **Siempre de seed, nunca reales.** |
 | `login` | Los pasos del login en el navegador (Playwright): `goto`, `fill`, `click`, `waitForUrl`, `waitFor`. `{{username}}` y `{{password}}` se llenan por usuario. |
@@ -59,7 +59,7 @@ Se lee del checkout que se levanta: una rama puede cambiar cómo arranca su prop
 
 | Paso | Qué hace |
 |---|---|
-| `{ "compose": "up" }` | Levanta los compose de la app. |
+| `{ "compose": "up" }` | Levanta los compose de la aplicación. |
 | `{ "run": "…" }` | Un comando que tiene que terminar: instalar, migrar, sembrar. Acepta `name`, `cwd`, `env` y `timeoutSeconds`. |
 | `{ "start": "…", "name": "…" }` | Un proceso que queda corriendo, como un dev server. Acepta `cwd` y `env`. |
 | `{ "wait": "<url>" }` | Espera a que la URL responda, por ejemplo una API que migra al arrancar. Acepta `timeoutSeconds`. |
@@ -72,16 +72,16 @@ Los comandos, el `env` y las URLs de los pasos aceptan variables:
 |---|---|
 | `{{ports.<servicio>.<puerto>}}` | El puerto libre al que ronin remapeó ese puerto publicado del compose. |
 | `{{port.<nombre>}}` | Un puerto libre reservado con ese nombre, por ejemplo para un dev server. |
-| `{{public.ports.…}}`, `{{public.port.…}}` | La URL en la que responde ese puerto para quien mira la app. En una preview, la de la tailnet por HTTPS; si no, `http://127.0.0.1:<puerto>`. |
+| `{{public.ports.…}}`, `{{public.port.…}}` | La URL en la que responde ese puerto para quien mira la aplicación. En una preview, la de la tailnet por HTTPS; si no, `http://127.0.0.1:<puerto>`. |
 | `{{local.ports.…}}`, `{{local.port.…}}` | El mismo puerto que sin `local.`, para una URL que tiene que quedar en `127.0.0.1` (abajo). |
 | `{{publicHost}}` | El host de la tailnet en una preview, para un dev server que valida el header `Host`. |
-| `{{compose}}`, `{{dir}}` | El comando de `docker compose` del stack de la app y la carpeta del checkout. |
+| `{{compose}}`, `{{dir}}` | El comando de `docker compose` del stack de la aplicación y la carpeta del checkout. |
 
-En el `env` de un `start`, toda URL `http://127.0.0.1:{{port…}}` o `http://localhost:{{port…}}` se vuelve la URL pública de ese puerto: es la que el proceso le pasa al navegador, como la API que llama una SPA. Si quien la llama es el servidor de la app (una server action de Next.js, un middleware), tiene que quedar local: el runner no alcanza su propia URL de la tailnet desde adentro de su contenedor. Para eso, `http://127.0.0.1:{{local.port.api}}`.
+En el `env` de un `start`, toda URL `http://127.0.0.1:{{port…}}` o `http://localhost:{{port…}}` se vuelve la URL pública de ese puerto: es la que el proceso le pasa al navegador, como la API que llama una SPA. Si quien la llama es el servidor de la aplicación (una server action de Next.js, un middleware), tiene que quedar local: el runner no alcanza su propia URL de la tailnet desde adentro de su contenedor. Para eso, `http://127.0.0.1:{{local.port.api}}`.
 
 ### rerunOn
 
-Cualquier paso puede llevar `rerunOn`: globs sobre las rutas del repo que dicen cuándo tiene que volver a correr si la app ya está arriba y el checkout pasa a otro commit. Es lo que permite que una preview se [actualice en el lugar](/ronin/guias/probar-con-preview/#se-actualiza-sola) con cada commit nuevo del PR:
+Cualquier paso puede llevar `rerunOn`: globs sobre las rutas del repositorio que dicen cuándo tiene que volver a correr si la aplicación ya está arriba y el checkout pasa a otro commit. Es lo que permite que una preview se [actualice en el lugar](/ronin/guias/probar-con-preview/#se-actualiza-sola) con cada commit nuevo del pull request:
 
 - un `run` vuelve a correr su comando, `compose` corre `compose up -d --build`, `start` reinicia ese proceso y `wait` vuelve a esperar, en el orden del manifiesto;
 - un paso sin `rerunOn` no se repite, porque los dev servers recompilan solos lo que cambia en el código;

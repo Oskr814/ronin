@@ -5,18 +5,18 @@ description: "Cuándo ronin se detiene y le avisa a una persona, y cuándo solo 
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-«Bloqueado» significa que **ronin no puede seguir sin una decisión humana**. No es lo mismo que «esperando»: un PR esperando review o un CI corriendo son parte normal del ciclo y no generan aviso.
+«Bloqueado» significa que **ronin no puede seguir sin una decisión humana**. No es lo mismo que «esperando»: un pull request esperando review o un CI corriendo son parte normal del ciclo y no generan aviso.
 
 ## Se bloquea y avisa
 
 | Motivo | Cuándo |
 |---|---|
 | **E2E que no converge** | Los checks de una slice siguen fallando después de 2 intentos de fix. |
-| **Review que no converge** | El PR sigue con cambios pedidos después de 3 intentos de fix. |
+| **Review que no converge** | El pull request sigue con cambios pedidos después de 3 intentos de fix. |
 | **CI que nunca termina** | Los checks siguen pendientes durante 60 ticks, unas 5 horas. |
-| **Stack sin retarget** | El PR del fondo del stack sigue apuntando a una rama que no es la raíz. |
+| **Stack sin retarget** | El pull request del fondo del stack sigue apuntando a una rama que no es la raíz. |
 | **Errores repetidos** | Procesar el issue falla varias veces seguidas con un error inesperado. |
-| **Plan vacío o slices huérfanas** | El plan no dejó slices, o quedan slices sin mergear y ningún PR abierto. |
+| **Plan vacío o slices huérfanas** | El plan no dejó slices, o quedan slices sin mergear y ningún pull request abierto. |
 | **Falta información** | A un issue asignado le falta contexto para actuar sin adivinar. Las preguntas quedan en el issue. |
 
 <Aside type="note">
@@ -25,22 +25,22 @@ Un pedido que contradice el spec no bloquea: si trae una razón concreta lo apli
 
 ## Solo espera
 
-- Un PR esperando review o aprobación.
+- Un pull request esperando review o aprobación.
 - El CI corriendo o en cola.
 - Comentarios de review accionables: los resuelve y sigue.
-- Un PR aprobado y en verde esperando que alguien lo mergee.
+- Un pull request aprobado y en verde esperando que alguien lo mergee.
 - La cuota de Claude agotada: no arranca nada, no gasta intentos y se reanuda solo cuando vuelve. El tablero dice hasta cuándo, y los checks de ronin quedan pendientes, nunca en rojo.
 - La API de GitHub sin llamadas: espera a que se reinicie.
 
 ## Qué ves y cómo destrabarlo
 
-El issue recibe el label `ronin:blocked`, y llega un email a quien eligió *Bloqueos* en [Ajustes → Notificaciones](/ronin/operar/ajustes/), con el link al issue y al PR, el motivo en una oración y el detalle, como cuántos intentos lleva contra qué límite.
+El issue recibe el label `ronin:blocked`, y llega un email a quien eligió *Bloqueos* en [Ajustes → Notificaciones](/ronin/operar/ajustes/), con el link al issue y al pull request, el motivo en una oración y el detalle, como cuántos intentos lleva contra qué límite.
 
 <Steps>
 
-1. Resolvé lo que falta. Si son preguntas, respondelas en el issue.
+1. Resuelve lo que falta. Si son preguntas, respóndelas en el issue.
 
-2. Volvé a pasar el issue a `ronin:in-progress`. En el tablero, un issue bloqueado muestra una franja bajo la cabecera, en cualquier pestaña, con el motivo y **Destrabar**: mueve el label y ronin lo retoma en ese momento. La respuesta es opcional; si el bloqueo se resolvió solo, destrabalo sin escribir nada. Si movés el label a mano en GitHub, ronin también lo retoma enseguida.
+2. Vuelve a pasar el issue a `ronin:in-progress`. En el tablero, un issue bloqueado muestra una franja bajo la cabecera, en cualquier pestaña, con el motivo y **Destrabar**: mueve el label y ronin lo retoma en ese momento. La respuesta es opcional; si el bloqueo se resolvió solo, destrábalo sin escribir nada. Si mueves el label a mano en GitHub, ronin también lo retoma enseguida.
 
 </Steps>
 

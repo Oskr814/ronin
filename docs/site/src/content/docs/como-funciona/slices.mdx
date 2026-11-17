@@ -1,17 +1,17 @@
 ---
 title: "Specs y slices"
-description: "Cómo un spec se convierte en un plan de slices en un issue y en PRs chicos, en secuencia o apilados."
+description: "Cómo un spec se convierte en un plan de slices en un issue y en pull requests chicos, en secuencia o apilados."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas, cada una con su PR, que se revisan en minutos.
+Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas, cada una con su pull request, que se revisan en minutos.
 
-## De un spec a PRs
+## De un spec a pull requests
 
 <Steps>
 
-1. **El spec es un PR** en el repo del producto, con un `.md` en `docs/ronin/specs/`, asignado a `ronin-agent`. Uno que escribió ronin con `/spec` sale de un issue; uno que escribe una persona va en draft mientras lo escribe.
+1. **El spec es un pull request** en el repositorio del producto, con un `.md` en `docs/ronin/specs/`, asignado a `ronin-agent`. Uno que escribió ronin con `/spec` sale de un issue; uno que escribe una persona va en draft mientras lo escribe.
 
 2. **La señal de arranque.** Al spec de ronin, **aprobarlo** (**Aprobar** en el tablero, o *Approve* en GitHub). Al de una persona, marcarlo ***ready for review***. ronin le pone `ronin:in-progress` y lo mergea, porque es documentación: el gate de aprobación es para el código.
 
@@ -19,32 +19,32 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 
 4. **El plan:** un agente lee el spec y el código, y parte el trabajo en slices. ronin las guarda como las tareas del trabajo y las muestra en el issue como un checklist, en la sección `## Slices`. En el issue de donde salió el spec, agrega esa sección al final, sin tocar la descripción. El checklist lo escribe ronin: si lo editas a mano, ronin lo vuelve a escribir en el siguiente cambio de una slice.
 
-5. **Una slice, un PR**, en una rama `ronin/<issue>/slice-<n>`. ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el PR de una slice nunca cierra el issue. Cada PR sale con [`ronin:auto-merge`](/ronin/referencia/comandos/#auto-merge): aprobado y en verde, se mergea solo.
+5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`. ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Cada pull request sale con [`ronin:auto-merge`](/ronin/referencia/comandos/#auto-merge): aprobado y en verde, se mergea solo.
 
 6. **Al mergearse la última**, el issue pasa a `ronin:done` y ronin lo cierra como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que su pedido está resuelto.
 
 </Steps>
 
-Si una persona **cierra el issue a mano** antes de terminar, ronin lo pasa a `ronin:done` en el siguiente tick, salvo que le quede un PR abierto: en ese caso espera a ese PR. Si después se reabre, ronin no lo retoma solo: para eso hay que volver a ponerle `ronin:in-progress`.
+Si una persona **cierra el issue a mano** antes de terminar, ronin lo pasa a `ronin:done` en el siguiente tick, salvo que le quede un pull request abierto: en ese caso espera a ese pull request. Si después se reabre, ronin no lo retoma solo: para eso hay que volver a ponerle `ronin:in-progress`.
 
 Un **issue asignado directamente** sigue el mismo camino con una sola slice: el issue es su propio issue de tracking.
 
 ## En secuencia o apiladas
 
-- **Por defecto, en secuencia:** la siguiente slice arranca cuando no queda ningún PR abierto del issue, es decir, cuando se mergeó la anterior.
-- **Con `ronin:stack-prs`** en el issue de tracking, apiladas: cada PR se abre sobre la rama de la slice anterior, sin esperar el merge. Al mergearse una, ronin mueve a su base los PRs de arriba.
+- **Por defecto, en secuencia:** la siguiente slice arranca cuando no queda ningún pull request abierto del issue, es decir, cuando se mergeó la anterior.
+- **Con `ronin:stack-prs`** en el issue de tracking, apiladas: cada pull request se abre sobre la rama de la slice anterior, sin esperar el merge. Al mergearse una, ronin mueve a su base los pull requests de arriba.
 
-ronin no rebasea los PRs contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [`/resolve-conflicts`](/ronin/referencia/comandos/#resolve-conflicts).
+ronin no rebasea los pull requests contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [`/resolve-conflicts`](/ronin/referencia/comandos/#resolve-conflicts).
 
 ## Mientras tanto
 
-En cada vuelta, ronin mira el PR de la slice en curso:
+En cada vuelta, ronin mira el pull request de la slice en curso:
 
 | Si… | ronin… |
 |---|---|
 | Hay comentarios de review sin resolver | Los atiende y responde en cada hilo. |
 | El CI falla | Lo arregla. Si la misma falla se repite, se bloquea y avisa. |
-| El CI pasa y todavía no revisó ese commit | Revisa su propio código sin publicar nada: corrige lo crítico e importante y deja las decisiones como preguntas en la descripción. Ver [la review de ronin](/ronin/como-funciona/review/#los-prs-de-ronin). |
+| El CI pasa y todavía no revisó ese commit | Revisa su propio código sin publicar nada: corrige lo crítico e importante y deja las decisiones como preguntas en la descripción. Ver [la review de ronin](/ronin/como-funciona/review/#los-pull-requests-de-ronin). |
 | Está aprobado, en verde, revisado y sin preguntas | Lo mergea el auto-merge, o espera a que lo mergee una persona. |
 | Lo mergeó una persona | Marca la slice como mergeada (también en el checklist del issue) y sigue con la siguiente. |
 

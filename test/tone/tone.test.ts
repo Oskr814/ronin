@@ -54,6 +54,15 @@ describe('what the check finds', () => {
     expect(scan('src/apps/dashboard/src/y.tsx', text).map((f) => f.word)).toEqual(['Abrí', 'PR', 'escribí']);
   });
 
+  it('leaves out a string marked as written for an agent', () => {
+    const found = scan(
+      'src/domains/x/run.ts',
+      ['// tone: keep, an answer to the agent.', "throw new Error('no hay una app levantada en el repo');"].join('\n'),
+    );
+
+    expect(found).toEqual([]);
+  });
+
   it('finds the abbreviations in prose, not in code, file names, flags or English', () => {
     const found = scan(
       'src/domains/x/messages.ts',

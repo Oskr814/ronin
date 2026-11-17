@@ -11,13 +11,13 @@ El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un liste
 
 <Steps>
 
-1. **Creá una OAuth App** en GitHub (*Settings → Developer settings → OAuth Apps*):
+1. **Crea una OAuth App** en GitHub (*Settings → Developer settings → OAuth Apps*):
    - *Homepage URL:* `https://<host>.<tailnet>.ts.net:8443`
    - *Authorization callback URL:* `https://<host>.<tailnet>.ts.net:8443/api/auth/callback`
 
-   El scope no se configura en la app: el tablero pide `repo` al entrar.
+   El scope no se configura en la aplicación: el tablero pide `repo` al entrar.
 
-2. **Completá `.env`:**
+2. **Completa `.env`:**
    - `DASHBOARD_GITHUB_CLIENT_ID` y `DASHBOARD_GITHUB_CLIENT_SECRET`, los de la OAuth App;
    - `DASHBOARD_SESSION_SECRET`: `openssl rand -hex 32`;
    - `DASHBOARD_ADMINS`: los logins de GitHub que ven todo, separados por coma. Son los administradores de respaldo; los demás se agregan en [Ajustes](/ronin/operar/ajustes/);
@@ -28,11 +28,11 @@ El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un liste
 
 </Steps>
 
-Lo que se cambia en Ajustes queda en `SETTINGS_DATA_DIR`, fuera de git, o en Postgres si está [la base de datos](/ronin/operar/base-de-datos/). Es la única copia: respaldalo.
+Lo que se cambia en Ajustes queda en `SETTINGS_DATA_DIR`, fuera de git, o en Postgres si está [la base de datos](/ronin/operar/base-de-datos/). Es la única copia: respáldalo.
 
 ## Entrar
 
-Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub te pide aceptar el permiso `repo`: con él, el tablero comenta y aprueba **a tu nombre**. Si lo destildás, no te deja entrar.
+Abre `DASHBOARD_URL` desde un equipo con Tailscale y entra con GitHub. GitHub te pide aceptar el permiso `repo`: con él, el tablero comenta y aprueba **a tu nombre**. Si lo desmarcas, no te deja entrar.
 
 - La sesión dura `DASHBOARD_SESSION_DAYS` (7 días) y guarda el permiso cifrado. Al entrar, vuelve a la página donde estabas.
 - La sesión vive también en el servidor. **Salir** la cierra en el momento, y la cookie ya no sirve aunque alguien la tenga. **Entrar de nuevo** cierra todas tus sesiones anteriores, también las de otros navegadores o del teléfono: ahí te va a pedir entrar otra vez.
@@ -41,21 +41,21 @@ Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub 
 - GitHub guarda hasta diez permisos por persona para el tablero y, al pasar de diez, revoca el más viejo, aunque otro navegador lo siga usando. Para no llegar a diez, el tablero revoca los que ya no usa nadie:
   - al salir, el de esa sesión;
   - al volver a entrar, el de la sesión anterior de ese navegador;
-  - y al entrar, los tuyos de hace más de `DASHBOARD_SESSION_DAYS`, aunque entres desde un navegador sin la sesión anterior (otro navegador, el navegador de una app en el teléfono o cookies borradas). Ninguna sesión puede seguir usándolos.
-- Si elegiste *Aprobar y desplegar* en un pedido, el tablero guarda tu permiso para aprobar el PR a tu nombre cuando pase el CI. Al volver a entrar, esas decisiones pendientes pasan a tu permiso nuevo. Si sales antes de que el PR se apruebe, ese permiso no se revoca hasta usarse.
+  - y al entrar, los tuyos de hace más de `DASHBOARD_SESSION_DAYS`, aunque entres desde un navegador sin la sesión anterior (otro navegador, el navegador de una aplicación en el teléfono o cookies borradas). Ninguna sesión puede seguir usándolos.
+- Si elegiste *Aprobar y desplegar* en un pedido, el tablero guarda tu permiso para aprobar el pull request a tu nombre cuando pase el CI. Al volver a entrar, esas decisiones pendientes pasan a tu permiso nuevo. Si sales antes de que el pull request se apruebe, ese permiso no se revoca hasta usarse.
 - Las entradas, las salidas, las revocaciones y los rechazos de GitHub quedan en `logs/auth-<fecha>.log`, en el directorio de datos.
-- Los permisos de antes de esta versión no los conoce el tablero. Si GitHub te saca la sesión seguido, revócalos todos una vez desde GitHub → *Settings* → *Applications* → *Authorized OAuth Apps* → la app del tablero → *Revoke*, y vuelve a entrar.
-- Si alguien sale de la lista, deja de entrar en el momento, aunque tenga la sesión abierta. Si pierde en GitHub el acceso a todos los repos, en 10 minutos como mucho.
-- Si en la pantalla de GitHub aparece **Request access** junto a una organización, pedilo y que un admin lo apruebe: sin eso, el tablero no puede comentar en sus repos.
+- Los permisos de antes de esta versión no los conoce el tablero. Si GitHub te saca la sesión seguido, revócalos todos una vez desde GitHub → *Settings* → *Applications* → *Authorized OAuth Apps* → la aplicación del tablero → *Revoke*, y vuelve a entrar.
+- Si alguien sale de la lista, deja de entrar en el momento, aunque tenga la sesión abierta. Si pierde en GitHub el acceso a todos los repositorios, en 10 minutos como mucho.
+- Si en la pantalla de GitHub aparece **Request access** junto a una organización, pídelo y que un administrador lo apruebe: sin eso, el tablero no puede comentar en sus repositorios.
 
 ### En modo personal
 
 Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) no hay OAuth App ni tailnet: el tablero es tuyo, en tu máquina, y trabaja con tu token.
 
-- Se abre en `http://ronin.localhost:3940`. Los navegadores mandan `ronin.localhost` a tu máquina y le guardan las cookies aparte de las de `localhost`, donde corren tus otros servidores. Si tu navegador no lo abre, cambiá `ronin.localhost` por `localhost` en el enlace.
-- **Para entrar**, abrí el enlace que ronin imprime al arrancar, o pedí uno nuevo con `scripts/local.sh open` (sin Docker, `pnpm ronin:open`; en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior. Sin sesión, el tablero dice cómo pedirlo, sin botón de GitHub.
+- Se abre en `http://ronin.localhost:3940`. Los navegadores mandan `ronin.localhost` a tu máquina y le guardan las cookies aparte de las de `localhost`, donde corren tus otros servidores. Si tu navegador no lo abre, cambia `ronin.localhost` por `localhost` en el enlace.
+- **Para entrar**, abre el enlace que ronin imprime al arrancar, o pide uno nuevo con `scripts/local.sh open` (sin Docker, `pnpm ronin:open`; en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior. Sin sesión, el tablero dice cómo pedirlo, sin botón de GitHub.
 - Entrar con un enlace cierra la sesión que tenías abierta, también la de otro navegador.
-- La sesión dura `DASHBOARD_SESSION_DAYS`, como con servidor, y sos administrador.
+- La sesión dura `DASHBOARD_SESSION_DAYS`, como con servidor, y eres administrador.
 - **Salir** cierra la sesión y nada más: el token es el de tu `gh`, y ronin no lo revoca.
 - El tablero solo atiende pedidos hechos a su propio nombre y puerto, y no acepta cambios que vengan de otra página.
 
@@ -66,5 +66,5 @@ Para llegar al tablero, una persona necesita acceso por Tailscale al nodo del ta
 En una instalación a mano sin nodo de previews, los dos comparten nodo: el puerto del tablero queda fuera de `PREVIEW_PORT_RANGE`, lo único que la política les abre a externos ahí. Es la opción menos segura.
 
 <Aside type="note">
-Quién ve qué repo y qué puede hacer en cada uno: ver [El tablero → Quién ve qué](/ronin/empezar/el-tablero/#quién-ve-qué) y [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
+Quién ve qué repositorio y qué puede hacer en cada uno: ver [El tablero → Quién ve qué](/ronin/empezar/el-tablero/#quién-ve-qué) y [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
 </Aside>

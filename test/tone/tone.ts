@@ -85,6 +85,10 @@ const VOSEO_WITH_PRONOUN =
   /^(respald|fij|destrab|aprob|sum|resolv|ped|cerr|coment|marc|mencion|invit|mand|borr|restaur|expon|baj|respond|asign|dej|avis|mov|present|cambi|sac|cre|prob|us|abr|elegi|escrib|mir|guard|pas|agreg|arm|copi|peg|corr|pon|hac|decid|activ|desactiv|configur|reinici|levant|prend|apag|instal|actualiz|revis|abrí|cancel|complet)(a|e|i)(lo|la|los|las|le|les|me|nos|selo|sela)$/;
 const VOSEO_EXTRA = new Set(['vos', 'acá', 'fijate', 'acordate', 'andá', 'dale', 'decime', 'avisame', 'mirá']);
 
+// A string a person never reads (a prompt, an answer to an agent) is
+// marked with this comment on the line before it, or on its own line.
+const KEEP = /\/\/\s*tone: keep\b/;
+
 const ABBREVIATIONS = /^(repo|repos|app|apps|admin|admins|config|configs|docs|info|PR|PRs)$/;
 
 // A string that reads as Spanish prose.
@@ -138,8 +142,12 @@ function scanCode(file: string, text: string): Finding[] {
   // In the dashboard and the portal, a pull request is the integration's word (#611).
   const ui = /^src\/apps\/(dashboard|portal)\//.test(file);
   const found: Finding[] = [];
+  const lines = text.split('\n');
   const check = (node: ts.Node, value: string) => {
     if (!/\s/.test(value.trim()) || !SPANISH.test(value)) return;
+    // Written for an agent, not a person, and marked so by hand.
+    const at = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+    if (KEEP.test(lines[at - 1] ?? '') || KEEP.test(lines[at] ?? '')) return;
     found.push(...wordsOf(value, file, source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, ui));
   };
   const visit = (node: ts.Node): void => {
@@ -176,7 +184,13 @@ export function toneFiles(root: string): string[] {
   const listed = execFileSync('git', ['ls-files', '--', 'src', 'docs/site/src/content/docs'], { cwd: root, encoding: 'utf8' }).split('\n');
   return listed.filter(
     (f) =>
-      (/^src\/.*\.(ts|tsx)$/.test(f) && !/\.(test|spec)\.tsx?$/.test(f) && !/(^|\/)prompts\.ts$/.test(f) && !/\/testing\//.test(f) && !/\.d\.ts$/.test(f)) ||
+      (/^src\/.*\.(ts|tsx)$/.test(f) &&
+        !/\.(test|spec)\.tsx?$/.test(f) &&
+        !/(^|\/)prompts\.ts$/.test(f) &&
+        // What the agents can do, described for them (ronin-act).
+        f !== 'src/platform/actions/catalog.ts' &&
+        !/\/testing\//.test(f) &&
+        !/\.d\.ts$/.test(f)) ||
       /^docs\/site\/src\/content\/docs\/.*\.mdx?$/.test(f),
   );
 }

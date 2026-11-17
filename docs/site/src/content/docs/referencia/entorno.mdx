@@ -8,7 +8,7 @@ import { Aside } from '@astrojs/starlight/components';
 Van en `.env`, en la raíz de ronin. [`.env.example`](https://github.com/Oskr814/ronin/blob/main/.env.example) las trae todas comentadas.
 
 <Aside type="tip" title="Muchas se cambian desde el tablero">
-En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.env`, vale al momento y *Volver al de .env* lo deshace. Los secretos, rutas y puertos solo se cambian acá.
+En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.env`, vale al momento y *Volver al de .env* lo deshace. Los secretos, rutas y puertos solo se cambian aquí.
 </Aside>
 
 ## Lo básico
@@ -17,12 +17,12 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 |---|---|---|
 | `RONIN_MODE` | `team` | Cómo corre ronin: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). |
 | `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
-| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo acá ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
+| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria.** Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo aquí ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
 | `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Sin ellas, los agentes leen con `RONIN_GITHUB_TOKEN`. |
 | `REPOS_CONFIG_PATH` | `./repos.json` | Dónde está [`repos.json`](/ronin/referencia/repos-json/). |
-| `WORKTREE_BASE_PATH` | junto a cada repo | Dónde viven los worktrees. Con más de un repo, dejalo vacío. |
-| `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repo no trae la suya en `repos.json`. |
+| `WORKTREE_BASE_PATH` | junto a cada repositorio | Dónde viven los worktrees. Con más de un repositorio, se deja vacío. |
+| `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repositorio no trae la suya en `repos.json`. |
 | `LOCAL_STATE_PATH` | `.ronin-state.json` | El estado local del runner. |
 
 ### En modo personal
@@ -37,34 +37,34 @@ Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin
 - **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
 - **El tablero**, sin OAuth App: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
 
-- **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y vos sos el responsable de cada trabajo.
-- **Sin** reviews de PRs de otros, specs, exploraciones, portal, despliegues ni Linear.
+- **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y tú eres el responsable de cada trabajo.
+- **Sin** reviews de pull requests de otros, specs, exploraciones, portal, despliegues ni Linear.
 - **Las previews, en `127.0.0.1`:** ronin publica cada una con un proxy propio en vez de `tailscale serve`, en `http://preview.localhost:<puerto>`. `compose.local.yml` fija `PREVIEW_PORT_RANGE` en el rango que publica (`RONIN_PREVIEW_PORTS`, `20000-20009`) y `PREVIEW_MAX_PER_REPO` en `1`. `TAILSCALE_PREVIEWS_SOCKET` no se usa ([Previews en modo personal](/ronin/operar/modo-personal/#previews)).
-- **Lo que escribe ronin lleva su firma**, porque sale de tu cuenta: un pie «🤖 ronin, a pedido de @vos» en sus comentarios, reviews, PRs e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Lo que vos escribís desde el tablero no la lleva.
+- **Lo que escribe ronin lleva su firma**, porque sale de tu cuenta: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Lo que tú escribes desde el tablero no la lleva.
 
-- **Sin webhooks, una sonda:** ronin pregunta a GitHub si algo cambió en cada repo, cada minuto mientras un trabajo de ese repo está en curso o en revisión y cada 10 si no. Cuando algo cambió, hace una pasada de ese repo. La pasada completa de todos sigue cada `TICK_INTERVAL_MINUTES`. Lo que delegás lo toma en el momento.
+- **Sin webhooks, una sonda:** ronin pregunta a GitHub si algo cambió en cada repositorio, cada minuto mientras un trabajo de ese repositorio está en curso o en revisión y cada 10 si no. Cuando algo cambió, hace una pasada de ese repositorio. La pasada completa de todos sigue cada `TICK_INTERVAL_MINUTES`. Lo que delegas lo toma en el momento.
 
-  La sonda es barata: la primera página de issues de cada repo con su `ETag`, que si nada cambió GitHub responde con un 304 que no cuenta en tu límite de la API. Solo cuando un trabajo espera algo, suma una consulta GraphQL con los checks, las reviews y los conflictos de los PRs abiertos de ronin, que no cambian la fecha del PR.
+  La sonda es barata: la primera página de issues de cada repositorio con su `ETag`, que si nada cambió GitHub responde con un 304 que no cuenta en tu límite de la API. Solo cuando un trabajo espera algo, suma una consulta GraphQL con los checks, las reviews y los conflictos de los pull requests abiertos de ronin, que no cambian la fecha del pull request.
 
 ## Los agentes
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
 | `CLAUDE_COMMAND` | `claude` | El binario de Claude Code. |
-| `CLAUDE_CONFIG_DIR` | — | La cuenta de Claude por defecto. Un repo puede tener la suya. |
+| `CLAUDE_CONFIG_DIR` | — | La cuenta de Claude por defecto. Un repositorio puede tener la suya. |
 | `AGENT_MODEL`, `AGENT_EFFORT` | `opus`, `high` | Modelo y esfuerzo de todas las corridas. |
 | `AGENT_MODEL_<TIPO>`, `AGENT_EFFORT_<TIPO>` | — | Por tipo de tarea, en mayúsculas: `AGENT_MODEL_FIX_REVIEW=sonnet`. |
 | `AGENT_TASK_TIMEOUT_MINUTES` | `30` | Cuánto puede tardar una corrida antes de darla por colgada. |
 | `TICK_INTERVAL_MINUTES` | `30` | Cada cuánto el servidor pone en cola un tick, desde la hora en punto. Solo con `DATABASE_URL`. |
-| `TICK_CONCURRENCY` | `3` | Tareas a la vez por repo, de todos los flujos. |
-| `EXTERNAL_REVIEW_CONCURRENCY` | `2` | Cuántas de esas pueden ser reviews de PRs de personas. |
+| `TICK_CONCURRENCY` | `3` | Tareas a la vez por repositorio, de todos los flujos. |
+| `EXTERNAL_REVIEW_CONCURRENCY` | `2` | Cuántas de esas pueden ser reviews de pull requests de personas. |
 | `EXTERNAL_REVIEW_WORKER_MODEL` | `sonnet` | El modelo de los agentes que revisan cada dimensión de esas reviews. |
 
 ## Bloqueos y correos
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una app password. Opcionales en modo personal. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una contraseña de aplicación. Opcionales en modo personal. |
 | `NOTIFY_TO` | — | Respaldo: a quién va lo que nadie eligió recibir en Ajustes. |
 | `E2E_RETRY_LIMIT` | `2` | Veces que se repite una misma falla de CI antes de bloquear. |
 | `E2E_ATTEMPT_HARD_LIMIT` | `5` | Tope de intentos aunque cada falla sea distinta. |
@@ -81,8 +81,8 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 |---|---|---|
 | `WEBHOOK_SECRET` | — | El secreto de los webhooks de GitHub. Sin él, no hay servidor, salvo en modo personal, que no recibe webhooks. |
 | `SERVER_PORT` | `3939` | El listener público, el de los webhooks y el portal. |
-| `WEBHOOK_DEBOUNCE_MS` | `1000` | Cuánto esperar para juntar una ráfaga de eventos sobre el mismo issue o PR: un comentario, un comando, una aprobación. |
-| `WEBHOOK_BURST_DEBOUNCE_MS` | `15000` | Lo mismo para los eventos que llegan en ráfaga (`check_suite`, `workflow_run`). Si llega un comentario sobre el mismo PR, se lanza con la espera corta. |
+| `WEBHOOK_DEBOUNCE_MS` | `1000` | Cuánto esperar para juntar una ráfaga de eventos sobre el mismo issue o pull request: un comentario, un comando, una aprobación. |
+| `WEBHOOK_BURST_DEBOUNCE_MS` | `15000` | Lo mismo para los eventos que llegan en ráfaga (`check_suite`, `workflow_run`). Si llega un comentario sobre el mismo pull request, se lanza con la espera corta. |
 | `EVENT_HANDLER_TIMEOUT_MINUTES` | `120` | Tope de un handler de webhook entero. |
 | `SLOW_REQUEST_MS` | `500` | Desde cuántos ms un request de la API queda en el log como lento. |
 | `DASHBOARD_GITHUB_CLIENT_ID`, `DASHBOARD_GITHUB_CLIENT_SECRET` | — | La OAuth App del tablero. |
@@ -94,7 +94,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_ALLOWED_USERS` | — | Si tiene logins, solo ellos entran, hasta que se elija la Entrada en Ajustes. |
 | `DASHBOARD_SESSION_DAYS` | `7` | Cuánto dura una sesión. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
-| `SETTINGS_DATA_DIR` | `settings-data` | Lo que se cambia en Ajustes, sin `DATABASE_URL`. Única copia: respaldalo. |
+| `SETTINGS_DATA_DIR` | `settings-data` | Lo que se cambia en Ajustes, sin `DATABASE_URL`. Única copia: respáldalo. |
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda (por ahora, Ajustes, Despliegues, Reuniones y el Portal). Sin ella, archivos. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |
 | `TEST_DATABASE_URL` | — | Solo para las pruebas que necesitan un Postgres real. |
@@ -112,10 +112,10 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 | `PORTAL_PRIORITY_DAILY_LIMIT` | `1` | Pedidos que cada persona puede marcar como prioritarios por día, al aprobarlos. `0` apaga la opción. |
 | `PORTAL_REMIND_HOURS` | `12` | Horas sin respuesta de la persona hasta el correo de recordatorio. |
 | `PORTAL_EXPIRE_HOURS` | `24` | Horas sin respuesta de la persona hasta que el pedido se cancela solo. |
-| `PORTAL_DATA_DIR` | `portal-data` | Las imágenes de los pedidos y, sin `DATABASE_URL`, los pedidos y las cuentas. Única copia: respaldalo. |
-| `MEETINGS_DATA_DIR` | `meetings-data` | Las notas de las reuniones. Única copia: respaldalo. |
-| `DEPLOYS_DATA_DIR` | `deploys-data` | Qué llevó cada release, sin `DATABASE_URL`. Única copia: respaldalo. |
-| `METRICS_DATA_DIR` | `metrics-data` | Lo que Métricas lee de GitHub y el registro de los bloqueos. Lo de GitHub se vuelve a traer solo; los motivos de los bloqueos no: respaldalo. |
+| `PORTAL_DATA_DIR` | `portal-data` | Las imágenes de los pedidos y, sin `DATABASE_URL`, los pedidos y las cuentas. Única copia: respáldalo. |
+| `MEETINGS_DATA_DIR` | `meetings-data` | Las notas de las reuniones. Única copia: respáldalo. |
+| `DEPLOYS_DATA_DIR` | `deploys-data` | Qué llevó cada release, sin `DATABASE_URL`. Única copia: respáldalo. |
+| `METRICS_DATA_DIR` | `metrics-data` | Lo que Métricas lee de GitHub y el registro de los bloqueos. Lo de GitHub se vuelve a traer solo; los motivos de los bloqueos no: respáldalo. |
 
 ## Exploración y previews
 
@@ -123,18 +123,18 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 |---|---|---|
 | `EXPLORE_FUNCTIONS_PER_RUN` | `3` | Funciones por corrida de `/explore`. |
 | `EXPLORE_FINDINGS_PER_RUN`, `EXPLORE_IDEAS_PER_RUN` | `8`, `2` | Cuántos hallazgos e ideas se publican por corrida. |
-| `EXPLORE_PUBLISH_EVIDENCE` | `true` | Subir las capturas a la rama `ronin/evidence` del repo. |
+| `EXPLORE_PUBLISH_EVIDENCE` | `true` | Subir las capturas a la rama `ronin/evidence` del repositorio. |
 | `EXPLORE_TIMEZONE` | `America/Tegucigalpa` | La zona horaria de la ventana nocturna. |
 | `EXPLORE_NIGHT_WINDOW` | `01:00-06:00` | Cuándo se explora de noche. |
 | `EXPLORE_FUNCTIONS_PER_NIGHT` | `3` | El presupuesto de funciones por noche. |
-| `PREVIEW_PREPARE_DATA` | `true` | Preparar los datos de prueba del PR. En `false`, solo los seeds. |
+| `PREVIEW_PREPARE_DATA` | `true` | Preparar los datos de prueba del pull request. En `false`, solo los seeds. |
 | `PREVIEW_PORT_RANGE` | `20000-20999` | Los puertos públicos de las previews en la tailnet. En modo personal, en el `127.0.0.1` de la máquina. |
 | `TAILSCALE_PREVIEWS_SOCKET` | — | El socket del nodo de Tailscale de las previews, aparte del del tablero. En Docker lo fija `compose.yml`. Vacío, las previews van en el nodo de la máquina, el del tablero: funciona, pero es menos seguro. Ver [El nodo de las previews](/ronin/operar/docker/#el-nodo-de-las-previews). |
-| `PREVIEW_MAX_PER_REPO` | `2` | Previews a la vez por repo. |
+| `PREVIEW_MAX_PER_REPO` | `2` | Previews a la vez por repositorio. |
 | `PREVIEW_TTL_MINUTES` | `60` | Cuánto vive una preview. En `0`, no vence. |
 | `PREVIEW_RESERVATIONS_DIR` | `.preview-reservations` | Dónde se reservan puertos y cupos. |
 | `SEED_CATALOG_DATA_DIR` | `seed-catalog-data` | El catálogo de seeds. Se regenera solo. |
-| `KNOWLEDGE_DATA_DIR` | `knowledge-data` | La bitácora del repo y de cada app: lo que aprendieron los agentes del portal, de las previews y de las corridas que cambian código. Se puede borrar. |
+| `KNOWLEDGE_DATA_DIR` | `knowledge-data` | La bitácora del repositorio y de cada aplicación: lo que aprendieron los agentes del portal, de las previews y de las corridas que cambian código. Se puede borrar. |
 
 ## Docker Compose
 
@@ -162,12 +162,12 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 
 ## Las integraciones
 
-ronin trabaja en un repo cuando su workspace tiene sus tres integraciones ([#501](https://github.com/Oskr814/ronin/issues/501)):
+ronin trabaja en un repositorio cuando su workspace tiene sus tres integraciones ([#501](https://github.com/Oskr814/ronin/issues/501)):
 
 - **Código:** GitHub, con su token guardado.
 - **Issues:** elegida a mano. Por ahora, GitHub Issues: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **GitHub → Usar GitHub Issues**, o `pnpm connections use-github-issues` (en la imagen, `docker compose exec ronin node dist/apps/cli/connections.js use-github-issues`; en modo personal, `scripts/local.sh connections use-github-issues`). Ni la importación ni una actualización la eligen.
 - **Un agente:** una cuenta de Claude con su token ([Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **Claude**).
 
-Hasta tenerlas, ronin no toma trabajo en esos repos: el log del tick dice qué falta, y el tablero lo avisa arriba de cada página. `pnpm connections` dice qué está conectado. Las credenciales van cifradas en la base, con `RONIN_CONNECTIONS_KEY`.
+Hasta tenerlas, ronin no toma trabajo en esos repositorios: el log del tick dice qué falta, y el tablero lo avisa arriba de cada página. `pnpm connections` dice qué está conectado. Las credenciales van cifradas en la base, con `RONIN_CONNECTIONS_KEY`.
 
 Con más de un workspace, cada uno elige sus integraciones: `--workspace <slug>` hace cada comando sobre ese, y sin la opción, sobre `default`. `pnpm connections next` dice los pasos que le faltan a cada uno. Las conexiones son de la instalación: el mismo GitHub sirve a todos para el código.

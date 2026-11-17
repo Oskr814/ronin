@@ -1,19 +1,19 @@
 ---
 title: "Métricas"
-description: "Cómo se mueve el trabajo en los repos, cómo se atienden los pedidos del portal y cuánto se aprovecha cada cuenta de Claude."
+description: "Cómo se mueve el trabajo en los repositorios, cómo se atienden los pedidos del portal y cuánto se aprovecha cada cuenta de Claude."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 **Métricas**, arriba a la izquierda en el tablero, tiene tres pestañas y solo la ven los administradores:
 
-- **Trabajo** (`/metricas`): cómo se mueve el trabajo en los repos: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
+- **Trabajo** (`/metricas`): cómo se mueve el trabajo en los repositorios: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
 - **[Pedidos](#pedidos)** (`/metricas/pedidos`): cómo se atienden los pedidos del portal: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan.
 - **[Suscripción](#suscripción)** (`/metricas/suscripcion`): cuánto se aprovecha cada cuenta de Claude con la que corre ronin.
 
 ![La página Métricas: los seis números del período, el gráfico de issues nuevos y resueltos por semana con la línea del backlog, y cuánto tardan en resolverse](../../../assets/capturas/metricas.png)
 
-Arriba elegís el **período** (7, 30 o 90 días) y el **repo**, o todos. Cada número se compara con el período anterior del mismo largo: en verde si mejoró, en rojo si empeoró.
+Arriba se elige el **período** (7, 30 o 90 días) y el **repositorio**, o todos. Cada número se compara con el período anterior del mismo largo: en verde si mejoró, en rojo si empeoró.
 
 <Aside type="note" title="Cómo se cuenta">
 - **Resuelto** es un issue cerrado como completado. Los cerrados como *not planned* o duplicados se cuentan aparte y no entran en ningún tiempo.
@@ -27,7 +27,7 @@ Arriba elegís el **período** (7, 30 o 90 días) y el **repo**, o todos. Cada n
   - issues resueltos;
   - tiempo de resolución (la mediana, desde que se abre el issue hasta que se cierra);
   - issues nuevos;
-  - PRs mergeados;
+  - pull requests mergeados;
   - hasta la primera review (la mediana);
   - backlog abierto.
 - **Entra y sale:** los issues nuevos contra los resueltos, por semana o por día, con la línea del backlog. Si la línea sube, entra más de lo que sale.
@@ -47,11 +47,11 @@ Una fila por cada persona con algo asignado, mergeado o revisado en el período.
 | Asignados abiertos | Lo que tiene ahora. En amarillo, cuántos llevan más de 14 días sin movimiento. |
 | Resueltos | Issues asignados a la persona y cerrados como completados. Si un issue tiene dos personas asignadas, cuenta para las dos. |
 | Mediana resolución | De esos issues. |
-| PRs mergeados | Sus PRs que se mergearon. |
-| Rondas de review | Cuántas veces, en promedio, le pidieron cambios a un PR suyo antes de mergearlo. |
-| Reviews hechas | En cuántos PRs de otros dejó una review. |
+| Pull requests mergeados | Sus pull requests que se mergearon. |
+| Rondas de review | Cuántas veces, en promedio, le pidieron cambios a un pull request suyo antes de mergearlo. |
+| Reviews hechas | En cuántos pull requests de otros dejó una review. |
 | Tarda en revisar | Desde que le piden la review hasta que deja la primera. |
-| Esperan su review | Los PRs abiertos que le pidieron revisar y todavía no revisó. |
+| Esperan su review | Los pull requests abiertos que le pidieron revisar y todavía no revisó. |
 
 Al tocar una fila se ven sus resueltos semana a semana y lo que tiene abierto, empezando por lo que lleva más tiempo sin moverse. Cada número abre su ficha.
 
@@ -64,34 +64,34 @@ Cada columna se ordena con un clic en su título.
   - cuántos no tienen a nadie asignado;
   - cuántos están asignados pero llevan 30 días sin moverse;
   - cuántos de los resueltos se reabrieron, y cuántos se cerraron sin hacer.
-- **PRs esperando review:**
+- **Pull requests esperando review:**
   - los que llevan más de 2 días con una review pedida y sin respuesta, con quién la tiene pendiente;
-  - cuánto tarda un PR de que se abre a que se mergea;
+  - cuánto tarda un pull request de que se abre a que se mergea;
   - qué parte se mergea sin que pidan cambios.
 - **Despliegues:**
   - los releases publicados (sin contar los *pre-release*), por semana;
-  - cuánto tarda un PR mergeado en llegar al próximo release.
+  - cuánto tarda un pull request mergeado en llegar al próximo release.
 
-  Un repo que no publica releases no aparece acá.
+  Un repositorio que no publica releases no aparece aquí.
 
 ## ronin
 
 - **Parte del trabajo:** qué parte de los issues resueltos fueron de ronin, y su tiempo de resolución comparado con el de las personas.
 - **Sin ayuda:**
   - qué parte de lo que resolvió terminó sin [bloquearse](/ronin/referencia/bloqueos/);
-  - sus PRs aprobados sin pedido de cambios;
-  - sus intentos de fix por PR.
+  - sus pull requests aprobados sin pedido de cambios;
+  - sus intentos de fix por pull request.
 - **Por qué se bloqueó:** los bloqueos del período, agrupados por motivo. Los que son de antes de que ronin empezara a guardar el motivo aparecen como *Sin motivo registrado*.
 
 ## Pedidos
 
 ![La pestaña Pedidos con datos inventados: los seis números del período, los pedidos nuevos y entregados por semana, y cuánto tarda cada tramo, de color según de quién es la espera](../../../assets/capturas/metricas-pedidos.png)
 
-Usa el mismo período y el mismo repo que *Trabajo*. Los datos salen de cada pedido: sus fechas, sus eventos y la decisión del dev. El dueño de un pedido grande sale de GitHub: quien está asignado a su issue.
+Usa el mismo período y el mismo repositorio que *Trabajo*. Los datos salen de cada pedido: sus fechas, sus eventos y la decisión del dev. El dueño de un pedido grande sale de GitHub: quien está asignado a su issue.
 
 - **Seis números:**
   - pedidos nuevos;
-  - entregados, es decir, con su PR mergeado o resuelto por el equipo;
+  - entregados, es decir, con su pull request mergeado o resuelto por el equipo;
   - hasta entregarse: la mediana desde que entra;
   - los que esperan al equipo ahora: la decisión de un dev, o grandes abiertos;
   - qué parte de los que terminaron respondió ronin sin nada que cambiar;
@@ -101,7 +101,7 @@ Usa el mismo período y el mismo repo que *Trabajo*. Los datos salen de cada ped
   - **ronin:** leerlo, armar el prototipo, reproducir el error;
   - **la persona:** aprobar la propuesta;
   - **el equipo:** decidir si se hace, hacerlo y mergearlo, resolver un pedido grande;
-  - **la entrega:** del merge a la app.
+  - **la entrega:** del merge a la aplicación.
 
   La barra crece con la raíz cuadrada del tiempo, para que un tramo de minutos se vea al lado de uno de semanas.
 - **Por persona del equipo:**
@@ -113,7 +113,7 @@ Usa el mismo período y el mismo repo que *Trabajo*. Los datos salen de cada ped
 - **Resultados:**
   - **Prioritarios:** cuántos se marcaron y a cuántos se les quitó la prioridad, y cuánto tarda un dev en decidir uno prioritario frente a uno normal.
   - **Calidad:** qué parte de las propuestas no le sirvió a la persona, cuántas propuestas lleva un pedido, qué parte decidió no hacerse un dev, qué parte de los errores se reprodujo y cuántos despliegues fallaron.
-  - **Por app:** nuevos, entregados y la mediana hasta entregarse.
+  - **Por aplicación:** nuevos, entregados y la mediana hasta entregarse.
 - **Dónde esperan, ahora:**
   - los que esperan a un dev hace más de 24 horas;
   - los grandes cuyo issue nadie tiene asignado;
@@ -125,7 +125,7 @@ Usa el mismo período y el mismo repo que *Trabajo*. Los datos salen de cada ped
 
 ![La pestaña Suscripción de una cuenta inventada: los cinco números, el uso de la semana con ronin y otros apilados y la proyección, cómo cerró cada semana, en qué se va lo de ronin y cuánto cuesta cada resultado](../../../assets/capturas/metricas-suscripcion.png)
 
-Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie, qué parte es de ronin y en qué se va. Cuenta **todo** lo que usa la cuenta, sea ronin o una persona con Claude Code. Las corridas que terminaron con la API key de su repo, cuando existía el [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api-ya-no-existe), no usaron el plan y no cuentan. Arriba se elige una cuenta, o todas.
+Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie, qué parte es de ronin y en qué se va. Cuenta **todo** lo que usa la cuenta, sea ronin o una persona con Claude Code. Las corridas que terminaron con la API key de su repositorio, cuando existía el [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api-ya-no-existe), no usaron el plan y no cuentan. Arriba se elige una cuenta, o todas.
 
 Para cada cuenta, su plan y su precio, que se cambian en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de Claude de un workspace, y cinco números:
 
@@ -140,8 +140,8 @@ Para cada cuenta, su plan y su precio, que se cambian en [Ajustes → Workspaces
 Debajo:
 - **Esta semana:** el uso acumulado, con ronin y otros apilados, la proyección hasta el reinicio y la última medición.
 - **Cómo cerró cada semana:** las últimas 8 y la de ahora, con lo que quedó sin usar.
-- **En qué se va lo de ronin:** el equivalente en API de los últimos 30 días, por tipo de tarea y por repo.
-- **Cuánto cuesta cada resultado:** por issue resuelto, por PR mergeado y por pedido del portal. Suma las corridas del issue, de su PR y de sus reviews, también las que fallaron.
+- **En qué se va lo de ronin:** el equivalente en API de los últimos 30 días, por tipo de tarea y por repositorio.
+- **Cuánto cuesta cada resultado:** por issue resuelto, por pull request mergeado y por pedido del portal. Suma las corridas del issue, de su pull request y de sus reviews, también las que fallaron.
 
 Cada gráfico muestra el valor al pasar el mouse (o al tocarlo en el teléfono) y tiene *Ver como tabla*.
 

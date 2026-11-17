@@ -5,41 +5,41 @@ description: "Poner en marcha un runner de ronin: la cuenta de GitHub, la config
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Un runner es una máquina que corre ronin para unos repos. Corre por cron, sin sesión abierta, y opcionalmente con un [servidor](/ronin/operar/servidor/) que reacciona a los webhooks y sirve el [tablero](/ronin/operar/tablero/).
+Un runner es una máquina que corre ronin para unos repositorios. Corre por cron, sin sesión abierta, y opcionalmente con un [servidor](/ronin/operar/servidor/) que reacciona a los webhooks y sirve el [tablero](/ronin/operar/tablero/).
 
 <Aside type="tip" title="Con Docker es más corto">
 [Instalar con Docker](/ronin/operar/docker/) levanta ronin, Postgres, Tailscale y un Docker propio para las previews con `scripts/init.sh` y `docker compose up -d`, y se [respalda y recupera](/ronin/operar/respaldos/) con un script. Esta página es la instalación a mano, directo en la máquina.
 </Aside>
 
-**Hace falta:** Node.js 24, pnpm, `gh`, `jq`, Docker (para levantar las apps) y Claude Code con una sesión iniciada.
+**Hace falta:** Node.js 24, pnpm, `gh`, `jq`, Docker (para levantar las aplicaciones) y Claude Code con una sesión iniciada.
 
 <Steps>
 
-1. **Cloná ronin** e instalá las dependencias:
+1. **Clona ronin** e instala las dependencias:
 
    ```bash
    git clone https://github.com/Oskr814/ronin.git && cd ronin
    pnpm install
    ```
 
-2. **Copiá la configuración:** `.env.example` a `.env` y `repos.json.example` a `repos.json`. En `.env`, completá `RUNNER_ID` con tu usuario de GitHub (no un hostname). En [`repos.json`](/ronin/referencia/repos-json/), cada repo con su `productRepo` y un clon local en `productRepoPath`. Si la rama base no es `main`, completá `worktreeBaseRef`.
+2. **Copia la configuración:** `.env.example` a `.env` y `repos.json.example` a `repos.json`. En `.env`, completa `RUNNER_ID` con tu usuario de GitHub (no un hostname). En [`repos.json`](/ronin/referencia/repos-json/), cada repositorio con su `productRepo` y un clon local en `productRepoPath`. Si la rama base no es `main`, completa `worktreeBaseRef`.
 
-3. **Creá la cuenta de ronin en GitHub**, una cuenta dedicada, e invitala como colaboradora en cada repo. Desde esa cuenta, generá un **fine-grained PAT** (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*):
-   - solo para esos repos;
+3. **Crea la cuenta de ronin en GitHub**, una cuenta dedicada, e invítala como colaboradora en cada repositorio. Desde esa cuenta, genera un **fine-grained PAT** (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*):
+   - solo para esos repositorios;
    - *Contents*, *Issues* y *Pull requests* en lectura y escritura;
    - opcional, *Commit statuses* en escritura, para el check `ronin/review` mientras revisa;
    - opcional, *Workflows* en escritura, para que ronin pueda cambiar `.github/workflows/` (en un token clásico, el scope `workflow`). Sin ese permiso, GitHub rechaza la subida y el issue queda bloqueado con el motivo;
    - con vencimiento. No se renueva solo: hay que rotarlo antes de que venza.
 
-   Completá `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` en `.env`.
+   Completa `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` en `.env`.
 
-4. **Comprobá el token:** `pnpm smoke-test` confirma que autentica como `RONIN_GITHUB_LOGIN` y que puede leer cada repo.
+4. **Comprueba el token:** `pnpm smoke-test` confirma que autentica como `RONIN_GITHUB_LOGIN` y que puede leer cada repositorio.
 
-5. **Creá los labels:** `pnpm init-labels` crea los [`ronin:*`](/ronin/referencia/labels/) en cada repo de `repos.json`.
+5. **Crea los labels:** `pnpm init-labels` crea los [`ronin:*`](/ronin/referencia/labels/) en cada repositorio de `repos.json`.
 
-6. **Compilá:** `pnpm build`. El cron corre el `dist/` compilado y nunca recompila solo: hay que volver a correrlo después de cada cambio.
+6. **Compila:** `pnpm build`. El cron corre el `dist/` compilado y nunca recompila solo: hay que volver a correrlo después de cada cambio.
 
-7. **Instalá el cron** (solo sin [la base de datos](/ronin/operar/base-de-datos/): con ella, el servidor corre los ticks): `pnpm cron:setup [minutos] [días]` (por defecto, cada 5 minutos y 14 días de logs). `pnpm cron:remove` lo saca. Los logs quedan en `logs/tick-YYYY-MM-DD.log`:
+7. **Instala el cron** (solo sin [la base de datos](/ronin/operar/base-de-datos/): con ella, el servidor corre los ticks): `pnpm cron:setup [minutos] [días]` (por defecto, cada 5 minutos y 14 días de logs). `pnpm cron:remove` lo saca. Los logs quedan en `logs/tick-YYYY-MM-DD.log`:
 
    ```bash
    tail -f logs/tick-$(date +%F).log
@@ -50,25 +50,25 @@ Un runner es una máquina que corre ronin para unos repos. Corre por cron, sin s
 ## Opcional
 
 - **Reaccionar al instante y el tablero:** el [servidor de ronin](/ronin/operar/servidor/), con [el tablero](/ronin/operar/tablero/) y el [portal](/ronin/operar/portal/).
-- **Previews, prototipos y exploración:** un [`ronin.app.json`](/ronin/referencia/app-json/) en el repo del producto y `pnpm browsers:install` una vez. `/preview` necesita además Tailscale en el runner.
+- **Previews, prototipos y exploración:** un [`ronin.app.json`](/ronin/referencia/app-json/) en el repositorio del producto y `pnpm browsers:install` una vez. `/preview` necesita además Tailscale en el runner.
 - **Un token de lectura para los agentes:** una GitHub App de ronin, para que el agente lea GitHub con un token de solo lectura que dura una hora, mientras ronin se queda con el de escritura. Sin ella, el agente lee con el token de ronin. Ver [abajo](#el-token-de-lectura-de-los-agentes).
-- **Memoria entre corridas:** en el repo del producto, un `docs/agent-notes/INDEX.md` vacío y una sección en su `CLAUDE.md` que apunte a él. Ahí dejan los agentes lo que aprenden. Sin esto la convención queda inerte, sin error.
+- **Memoria entre corridas:** en el repositorio del producto, un `docs/agent-notes/INDEX.md` vacío y una sección en su `CLAUDE.md` que apunte a él. Ahí dejan los agentes lo que aprenden. Sin esto la convención queda inerte, sin error.
 
 ## El token de lectura de los agentes
 
-Cuando un agente trabaja con las acciones de ronin (por ahora, [`/fix-comments`](/ronin/referencia/comandos/#fix-comments) en un PR que no abrió ronin), lo que escribe en GitHub lo escribe ronin con su token. Para leer, ronin le crea en cada corrida un token de una GitHub App: solo lectura, solo para el repo de esa corrida y vence en una hora.
+Cuando un agente trabaja con las acciones de ronin (por ahora, [`/fix-comments`](/ronin/referencia/comandos/#fix-comments) en un pull request que no abrió ronin), lo que escribe en GitHub lo escribe ronin con su token. Para leer, ronin le crea en cada corrida un token de una GitHub App: solo lectura, solo para el repositorio de esa corrida y vence en una hora.
 
-1. **Creá la App** desde la cuenta dueña de las organizaciones o desde una de ellas (*Settings → Developer settings → GitHub Apps → New GitHub App*):
-   - un nombre cualquiera y como *Homepage URL* el repo de ronin;
+1. **Crea la App** desde la cuenta dueña de las organizaciones o desde una de ellas (*Settings → Developer settings → GitHub Apps → New GitHub App*):
+   - un nombre cualquiera y como *Homepage URL* el repositorio de ronin;
    - *Webhook* desactivado;
    - *Repository permissions* en **Read-only**: *Actions*, *Checks*, *Commit statuses*, *Contents*, *Issues*, *Metadata* y *Pull requests*. Ninguna en escritura;
-   - *Where can this GitHub App be installed?*: *Any account*, si los repos están en más de una organización.
-2. **Generá la clave privada** (*Private keys → Generate a private key*) y guardá el `.pem` en el directorio de datos de ronin, no en el repo. Con Docker, en el volumen de `/data`.
-3. **Instalala** en cada organización, solo para los repos de `repos.json` (*Install App*).
-4. **Completá en `.env`** `RONIN_GITHUB_APP_ID` (el *App ID* de la página de la App) y `RONIN_GITHUB_APP_KEY_PATH` (la ruta del `.pem`), y reiniciá.
+   - *Where can this GitHub App be installed?*: *Any account*, si los repositorios están en más de una organización.
+2. **Genera la clave privada** (*Private keys → Generate a private key*) y guarda el `.pem` en el directorio de datos de ronin, no en el repositorio. Con Docker, en el volumen de `/data`.
+3. **Instálala** en cada organización, solo para los repositorios de `repos.json` (*Install App*).
+4. **Completa en `.env`** `RONIN_GITHUB_APP_ID` (el *App ID* de la página de la App) y `RONIN_GITHUB_APP_KEY_PATH` (la ruta del `.pem`), y reinicia.
 
-Si la App no está instalada en un repo, o le falta un permiso, la corrida no arranca y queda en el log: se reintenta en el tick siguiente.
+Si la App no está instalada en un repositorio, o le falta un permiso, la corrida no arranca y queda en el log: se reintenta en el tick siguiente.
 
 <Aside type="caution" title="Al desplegar una versión nueva">
-`git pull && pnpm install --frozen-lockfile && pnpm build`, y reiniciar el servidor si lo usás. Mientras `pnpm build` reconstruye `dist/`, un tick o un evento que arranque falla; lo retoma el tick siguiente.
+`git pull && pnpm install --frozen-lockfile && pnpm build`, y reiniciar el servidor si lo usas. Mientras `pnpm build` reconstruye `dist/`, un tick o un evento que arranque falla; lo retoma el tick siguiente.
 </Aside>

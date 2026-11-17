@@ -1,11 +1,11 @@
 ---
 title: "Documentar un cambio"
-description: "La documentación va en el mismo PR que el código: dónde vive cada cosa y cómo probar el sitio."
+description: "La documentación va en el mismo pull request que el código: dónde vive cada cosa y cómo probar el sitio."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-**La documentación va en el mismo PR que el cambio.** Quien arma el PR, persona o agente, es quien mejor sabe qué cambió y por qué, así que ese PR también actualiza lo que lo cuenta. Se revisa junto con el código y llega a `main` en el mismo merge.
+**La documentación va en el mismo pull request que el cambio.** Quien arma el pull request, persona o agente, es quien mejor sabe qué cambió y por qué, así que ese pull request también actualiza lo que lo cuenta. Se revisa junto con el código y llega a `main` en el mismo merge.
 
 ## Dónde va cada cosa
 
@@ -15,20 +15,20 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 | El diseño: por qué está hecho así, cómo funciona por dentro | [`docs/DESIGN.md`](https://github.com/Oskr814/ronin/blob/main/docs/DESIGN.md). |
 | Cuándo se bloquea | [`docs/BLOCKING.md`](https://github.com/Oskr814/ronin/blob/main/docs/BLOCKING.md) y [Cuándo se bloquea](/ronin/referencia/bloqueos/). |
 
-Si el cambio no toca nada visible, el PR lo dice en su descripción: «Docs: no cambia nada visible».
+Si el cambio no toca nada visible, el pull request lo dice en su descripción: «Docs: no cambia nada visible».
 
 ## Cómo se escribe
 
 - **Por tarea, no por pieza:** una guía responde «¿cómo hago X?»; la referencia, «¿qué hace exactamente Y?».
 - **El tono de todo ronin** ([`AGENTS.md`](https://github.com/Oskr814/ronin/blob/main/AGENTS.md#el-tono)): primero lo impersonal; cuando hace falta dirigirse a quien lee, «tú», sin voseo: «selecciona», «puedes». Las palabras completas: «repositorio», «aplicación», «configuración». Un cambio de código se llama como en su integración: «pull request» en GitHub. `pnpm tone` revisa una página.
 - **Los links internos empiezan con `/ronin/`**, la base del sitio en GitHub Pages. El build falla con un link roto.
-- **Las capturas, con datos inventados.** El sitio es público, como el repo: nada de nombres de clientes, pedidos, correos ni repos privados. Van en `src/assets/capturas/`.
+- **Las capturas, con datos inventados.** El sitio es público, como el repositorio: nada de nombres de clientes, pedidos, correos ni repositorios privados. Van en `src/assets/capturas/`.
 
 ## Probarlo
 
 <Steps>
 
-1. Instalá las dependencias del sitio, aparte de las de ronin:
+1. Instala las dependencias del sitio, aparte de las de ronin:
 
    ```bash
    cd docs/site && pnpm install
@@ -41,5 +41,5 @@ Si el cambio no toca nada visible, el PR lo dice en su descripción: «Docs: no 
 </Steps>
 
 <Aside type="note">
-Cada PR que toca `docs/site/` corre el build en CI. Al mergear a `main`, una Action lo publica en GitHub Pages.
+Cada pull request que toca `docs/site/` corre el build en CI. Al mergear a `main`, una Action lo publica en GitHub Pages.
 </Aside>
