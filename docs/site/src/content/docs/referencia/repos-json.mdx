@@ -5,7 +5,7 @@ description: "La lista de repos que supervisa un runner, y lo que se configura p
 
 import { Aside } from '@astrojs/starlight/components';
 
-`repos.json`, en la raíz de ronin (o donde diga `REPOS_CONFIG_PATH`), lista los repos que supervisa el runner. Va en `.gitignore`: nunca se commitea. Casi todo lo que no son rutas también se cambia desde [Ajustes → Repos](/ronin/operar/ajustes/#administración), que valida el archivo antes de escribirlo y guarda una copia del anterior.
+`repos.json`, en la raíz de ronin (o donde diga `REPOS_CONFIG_PATH`), lista los repos que supervisa el runner. Va en `.gitignore`: nunca se commitea. Casi todo lo que no son rutas también se cambia desde [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración), que valida el archivo antes de escribirlo y guarda una copia del anterior.
 
 ```json
 [

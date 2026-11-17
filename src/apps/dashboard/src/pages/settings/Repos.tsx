@@ -5,9 +5,10 @@ import { onCommit, Row, Sec, SectionLink, Source, Switch, useChange } from './pa
 import { repoShort, type Repos } from './model.js';
 import type { Data } from './Settings.js';
 
-// Ajustes → Repos (#174, stage 5): what of repos.json can change from here,
-// written into the file. Adding a repo, its paths and its Claude account
-// stay in the file.
+// A repo's settings (#174, stage 5): what of repos.json can change from
+// here, written into the file. Adding a repo, its paths and its Claude
+// account stay in the file. In its workspace's page (#611); Repos, the list
+// of all of them, only without workspaces (no database).
 
 export function RepoList({ data }: { data: Data }) {
   const shell = useShell();
@@ -107,14 +108,31 @@ const options = (values: string[]) =>
     </option>
   ));
 
-export function Repo({ data, repo }: { data: Data; repo: string }) {
+// `workspace`: the slug of the workspace whose page it's in.
+export function Repo({ data, repo, workspace }: { data: Data; repo: string; workspace?: string }) {
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();
   const d = data.repos;
-  const crumbs = (
+  const workspaceName = data.workspaces?.workspaces.find((w) => w.slug === workspace)?.name ?? workspace;
+  const crumbs = workspace ? (
     <div className="aj-crumbs">
-      <SectionLink to="repos">Repos</SectionLink> › <span>{repo}</span>
+      <SectionLink to="workspaces">Workspaces</SectionLink> ›{' '}
+      <a
+        href={`/ajustes/workspaces/${workspace}`}
+        data-ajwsback
+        onClick={(event) => {
+          event.preventDefault();
+          shell.openSettings('workspaces', workspace);
+        }}
+      >
+        {workspaceName}
+      </a>{' '}
+      › <span>{repo}</span>
+    </div>
+  ) : (
+    <div className="aj-crumbs">
+      <SectionLink to="repos">Repositorios</SectionLink> › <span>{repo}</span>
     </div>
   );
   const r = d?.repos.find((x) => x.repo === repo);

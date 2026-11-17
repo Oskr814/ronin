@@ -618,8 +618,18 @@ const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin 
 // Integraciones was a section of its own; its addresses, and the ones
 // before it (cuentas, agentes), go to the workspace's page. `workspace` is
 // whose they were (the default without one).
+//
+// A repo's settings are in its workspace's page (#611): `slug/owner/name`.
+// Repos was a section of its own, and its addresses go there; without
+// workspaces (no database) it still is.
 export function openSettings(sec = 'perfil', login: string | null = null, f: string | null = null, cuenta: string | null = null, workspace?: string | null) {
   if (sec === 'cuentas' || sec === 'agentes') [sec, login] = ['integraciones', 'claude'];
+  const workspaces = S.snap?.integrations?.workspaces;
+  if (sec === 'repos' && workspaces && login) {
+    const asked = login;
+    const home = workspaces.find((w) => w.repos.includes(asked))?.slug;
+    [sec, login] = home ? ['workspaces', `${home}/${login}`] : ['workspaces', null];
+  }
   if (sec === 'integraciones') {
     const ws = workspace && /^[a-z0-9-]{1,40}$/.test(workspace) ? workspace : 'default';
     [sec, login] = ['workspaces', login && /^[a-z]+$/.test(login) ? `${ws}/${login}` : ws];
@@ -629,14 +639,14 @@ export function openSettings(sec = 'perfil', login: string | null = null, f: str
   sec = AJ_MOVED[sec] ?? sec;
   S.aj.sec = ajAllowed(sec) ? sec : 'perfil';
   S.aj.login = S.aj.sec === 'usuarios' && !cuenta ? login : null;
-  S.aj.repo = S.aj.sec === 'repos' ? login : null;
   S.aj.cuenta = S.aj.sec === 'usuarios' ? cuenta : null;
-  const [slug, page] = S.aj.sec === 'workspaces' && login ? login.split('/') : [];
+  const [slug, page, repoName] = S.aj.sec === 'workspaces' && login ? login.split('/') : [];
   S.aj.workspace = slug && /^[a-z0-9-]{1,40}$/.test(slug) ? slug : null;
-  S.aj.integration = S.aj.workspace && page && /^[a-z]+$/.test(page) ? page : null;
+  S.aj.repo = S.aj.sec === 'repos' ? login : S.aj.workspace && page && repoName ? `${page}/${repoName}` : null;
+  S.aj.integration = S.aj.workspace && !repoName && page && /^[a-z]+$/.test(page) ? page : null;
   // Asked for once (Pedidos del portal → Usuarios); the page keeps the last one chosen.
   S.aj.f = f;
-  const url = `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : S.aj.workspace ? `/${S.aj.workspace}${S.aj.integration ? `/${S.aj.integration}` : ''}` : ''}`;
+  const url = `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.workspace ? `/${S.aj.workspace}${S.aj.repo ? `/${S.aj.repo}` : S.aj.integration ? `/${S.aj.integration}` : ''}` : S.aj.repo ? `/${S.aj.repo}` : ''}`;
   if (location.pathname + location.search !== url) history.pushState(null, '', url);
   changed();
   if (sec) shown();
@@ -921,10 +931,11 @@ export function openPortalPath(): boolean {
   const n = /^\/pedidos\/(\d+)$/.exec(location.pathname)?.[1];
   const r = /^\/reuniones\/(\d+)$/.exec(location.pathname)?.[1];
   const x = /^\/exploraciones\/([\w.-]+\/[\w.-]+)\/([^/]+)$/.exec(location.pathname);
-  const aj = /^\/ajustes(?:\/(\w+))?(?:\/([\w-]+))?(?:\/([\w-]+))?$/.exec(location.pathname);
+  const aj = /^\/ajustes(?:\/(\w+))?(?:\/([\w-]+))?(?:\/([\w.-]+))?(?:\/([\w.-]+))?$/.exec(location.pathname);
   if (aj && aj[1] === 'usuarios' && aj[2] === 'cuenta' && aj[3]) openSettings('usuarios', null, null, aj[3]);
   else if (aj && aj[1] === 'repos' && aj[3]) openSettings('repos', `${aj[2]}/${aj[3]}`);
   else if (aj && aj[1] === 'integraciones') openSettings('integraciones', aj[2] ?? null, null, null, new URLSearchParams(location.search).get('w'));
+  else if (aj && aj[1] === 'workspaces' && aj[4]) openSettings('workspaces', `${aj[2]}/${aj[3]}/${aj[4]}`);
   else if (aj && aj[1] === 'workspaces' && aj[3]) openSettings('workspaces', `${aj[2]}/${aj[3]}`);
   else if (aj) openSettings(aj[1] ?? 'perfil', aj[2] ?? null);
   else if (x) openExploration(x[1], decodeURIComponent(x[2]), new URLSearchParams(location.search).get('f'));
