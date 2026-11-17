@@ -107,6 +107,10 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
         },
         editWork: async (ref, patch) => sim.edit(sim.item(REPO, numberOf(ref)), patch),
         commentCount: async (ref) => sim.item(REPO, numberOf(ref)).comments.length,
+        commentAsPerson: async (ref, body) => {
+          sim.comment(sim.item(REPO, numberOf(ref)), sim.user('ana'), body);
+          return 'ana';
+        },
         tasks: async (ref) =>
           parseSlices(sim.item(REPO, numberOf(ref)).body).map((s) => ({
             position: s.index + 1,

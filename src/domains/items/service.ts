@@ -22,7 +22,7 @@ import { listActions } from './actions.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
 import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
-import { itemDetail, previewPrOf, resolveItem, type ItemRef, type PreviewDetail } from './detail.js';
+import { itemDetail, previewPrOf, refIssue, refNumbers, resolveItem, type ItemRef, type PreviewDetail } from './detail.js';
 import { readPreviewOf } from '../previews/index.js';
 import { explorationReview, isExplorationPr, type ExplorationReview } from '../explorations/review.js';
 import { explorationRows, liveRuns, prsOf } from '../explorations/board.js';
@@ -259,7 +259,7 @@ export async function todayWithCycles(access: Access) {
 // runs last started or ended. Null for an item that isn't one (a release's entry in Novedades).
 async function itemRef(access: Access, id: string) {
   const match = /^(.+)#(\d+)$/.exec(id);
-  if (!match) return null;
+  if (!match) return workRef(access, id);
   const entry = (await visibleRepos(access)).find((repo) => repo.productRepo === match[1]);
   if (!entry) return null;
   const gh = await repoGithub(entry);
@@ -271,6 +271,26 @@ async function itemRef(access: Access, id: string) {
   const number = Number(match[2]);
   const ref = resolveItem(number, gh, runKind) ?? resolveItem(number, undefined, (await withActiveRepo(entry, () => itemKindOf(number))) ?? undefined);
   return ref && { entry, ref, gh, changedSince };
+}
+
+// A work of another tracker by its dashboard id (`<workspace>/ENG-12`;
+// #501, B5b): found among the open works of the repos the person sees,
+// with its moving PR (its lowest open slice's, as the sidebar shows it).
+export async function workRef(access: Access, id: string) {
+  for (const entry of await visibleRepos(access)) {
+    const gh = await repoGithub(entry);
+    const work = gh?.issues.find((w) => w.id === id);
+    if (!gh || !work?.tracker) continue;
+    const open = new Set(gh.prs.map((p) => p.number));
+    const pr = work.slices.map((s) => s.prNumber).find((n): n is number => n !== null && open.has(n));
+    const runs = (await visibleRuns(access, HISTORY_DAYS)).filter(
+      (run) => itemKey(run) === id || (pr !== undefined && itemKey(run) === `${entry.productRepo}#${pr}`),
+    );
+    const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+    const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(pr !== undefined ? { pr } : {}) };
+    return { entry, ref, gh, changedSince };
+  }
+  return null;
 }
 
 // The item, with what GitHub has on it.
@@ -299,11 +319,11 @@ export async function itemContext(access: Access, id: string) {
 async function stuckWritesOn(ctx: { entry: RepoEntry; ref: ItemRef }): Promise<StuckWrites[]> {
   const db = getDb();
   if (!db) return [];
-  const numbers = [ctx.ref.number, ...(ctx.ref.pr !== undefined ? [ctx.ref.pr] : []), ...(ctx.ref.issue !== undefined ? [ctx.ref.issue] : [])];
+  const numbers = refNumbers(ctx.ref);
   try {
     return await stuckWritesOf(db, ctx.entry.productRepo, numbers);
   } catch (error) {
-    log.error(`tablero: no se pudieron leer las escrituras trabadas de ${ctx.entry.productRepo}#${ctx.ref.number}`, error);
+    log.error(`tablero: no se pudieron leer las escrituras trabadas de ${ctx.entry.productRepo} (${numbers.map((n) => `#${n}`).join(', ')})`, error);
     return [];
   }
 }
@@ -356,7 +376,7 @@ export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemC
 
 // Whether ronin's internal review failed on the head of the item's PR
 // (#491): the page says so, and offers asking for it again.
-async function internalReviewFailedOn(ctx: { entry: RepoEntry; ref: { kind: string; number: number; pr?: number }; gh?: RepoGithub }): Promise<boolean> {
+async function internalReviewFailedOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<boolean> {
   const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
   const head = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber)?.headRefOid : undefined;
   if (prNumber === undefined || !head) return false;
@@ -373,7 +393,8 @@ export async function detail(access: Access, id: string, login: string) {
   if (!ctx) return null;
   // `ronin`: its login, so the page can tell its comments apart. `exploration`:
   // an exploration PR, whose page has its findings to review (#93).
-  const pr = ctx.ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ctx.ref.number) : undefined;
+  const ref = ctx.ref;
+  const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
   return {
     ref: ctx.ref,
     ronin: config.githubLogin,
@@ -385,8 +406,8 @@ export async function detail(access: Access, id: string, login: string) {
 }
 
 // The portal request an issue or PR came from (#132), to link its page.
-async function requestOf(repo: string, ref: { kind: string; number: number; issue?: number; pr?: number }) {
-  const issue = ref.kind === 'issue' ? ref.number : ref.issue;
+async function requestOf(repo: string, ref: ItemRef) {
+  const issue = refIssue(ref);
   const pr = ref.kind === 'pr' ? ref.number : ref.pr;
   const request = (await listRequests()).find(
     (r) => r.repo === repo && ((issue !== undefined && r.issue?.number === issue) || (pr !== undefined && r.pr === pr)),

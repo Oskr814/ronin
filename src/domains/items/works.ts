@@ -1,5 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import type { Slice } from '@platform/integrations/github/checklist.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { REFLECTED_BLOCK_REASONS } from '@domains/model/keys.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
@@ -22,6 +23,8 @@ export interface IssueView {
   // to be taken.
   status: 'in-progress' | 'blocked' | 'other';
   slices: Slice[];
+  // Its issue in the tracker, to read it and write to it by the contract.
+  tracker?: ExternalRef;
 }
 
 const GITHUB_KEY = /^([^/\s#]+\/[^/\s#]+)#(\d+)$/;
@@ -101,6 +104,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         url: ref?.url ?? '',
         status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         slices,
+        ...(ref ? { tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) } } : {}),
       },
     ];
   });

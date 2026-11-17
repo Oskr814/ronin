@@ -92,6 +92,7 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
         title: 'El total',
         url: 'https://github.com/contoso/contoso/issues/12',
         status: 'in-progress',
+        tracker: { connectionId: github, kind: 'work', id: `${REPO}#12`, url: 'https://github.com/contoso/contoso/issues/12' },
         slices: [
           { index: 0, title: 'Tarea 1', checked: true, prNumber: 20 },
           { index: 1, title: 'Tarea 2', checked: false, prNumber: 21 },
@@ -147,7 +148,12 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
 
     const [found] = await modelWorks(db, REPO);
 
-    expect(found).toMatchObject({ id: 'tienda/ENG-12', key: 'ENG-12', url: 'https://linear.app/northwind/issue/ENG-12' });
+    expect(found).toMatchObject({
+      id: 'tienda/ENG-12',
+      key: 'ENG-12',
+      url: 'https://linear.app/northwind/issue/ENG-12',
+      tracker: { connectionId: linear, kind: 'work', id: 'ENG-12' },
+    });
     expect(found.number).toBeUndefined();
   });
 

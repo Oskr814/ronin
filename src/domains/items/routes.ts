@@ -9,7 +9,7 @@ import { delegateIssue, runAction, runComment } from './actions.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { HISTORY_DAYS, itemKey } from '../runs/data.js';
 import { runDecision } from './decision.js';
-import { addDetailComment, expireDetails, type ItemRef } from './detail.js';
+import { addDetailComment, expireDetails, refIssue, refNumbers, type ItemRef } from './detail.js';
 import { expireExploration } from '../explorations/review.js';
 import { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from '../explorations/review-actions.js';
 import { expireFiles, expirePersonFiles, fileContent, knownPending, personFiles } from './files.js';
@@ -38,7 +38,18 @@ import { touchSeen } from '../access/team.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
-import { detail, exploration, explorationContext, explorationPedidos, filesContext, itemContext, snapshot, todayWithCycles, warmFiles } from './service.js';
+import {
+  detail,
+  exploration,
+  explorationContext,
+  explorationPedidos,
+  filesContext,
+  itemContext,
+  snapshot,
+  todayWithCycles,
+  warmFiles,
+  workRef,
+} from './service.js';
 
 // The dashboard's heart (#65), in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them:
@@ -73,7 +84,7 @@ const MAX_BODY = 16 * 1024;
 // request waits for (they expect to see what they did), and the repo, which
 // the sidebar keeps serving meanwhile (it never waits for a whole read of
 // the repo). Only the item's numbers: the other items of the repo stay.
-const numbersOf = (ref: ItemRef) => [ref.number, ref.issue, ref.pr].filter((n): n is number => n !== undefined);
+const numbersOf = (ref: ItemRef) => refNumbers(ref);
 
 function expireItem(repo: string, numbers: number[], { files = true } = {}): void {
   for (const n of numbers) {
@@ -177,7 +188,8 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       .get('/:id', async (c) => {
         const id = c.req.param('id');
         const runs = await visibleRuns(c.env.access, HISTORY_DAYS);
-        const entry = (await visibleRepos(c.env.access)).find((repo) => id.startsWith(`${repo.productRepo}#`));
+        // A work of another tracker (`<workspace>/ENG-12`) is found by its repo's works.
+        const entry = (await visibleRepos(c.env.access)).find((repo) => id.startsWith(`${repo.productRepo}#`)) ?? (await workRef(c.env.access, id))?.entry;
         if (!entry && !runs.some((run) => itemKey(run) === id)) return c.json({ error: 'no existe ese ítem' }, 404);
         const keys = itemRunKeys(id, entry ? await repoGithub(entry) : undefined);
         // What was asked of ronin from the tablero (#446) on its issue and its PR.
@@ -382,7 +394,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         if (!ctx?.detail.pr || !files) return c.json(NO_PR, 404);
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
-        const issueNumber = ctx.ref.kind === 'issue' ? ctx.ref.number : ctx.ref.issue;
+        const issueNumber = refIssue(ctx.ref);
         // Closing it with its issue: the reason also goes to whoever asked for
         // it in the portal, kept before GitHub hears of it (follow.ts).
         const reason = typeof given.text === 'string' ? given.text.trim() : '';

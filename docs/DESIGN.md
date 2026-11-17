@@ -880,6 +880,7 @@ El servidor hace la primera lectura de cada repo (GitHub y Linear) al arrancar (
 - **Un issue** trae el PR de su slice que avanza.
 - **Un PR de una slice** trae su issue de tracking, por el checklist o por la rama `ronin/<issue>/…`.
 - **Lo que GitHub no lista** (el PR de una persona, un issue cerrado) usa lo que dicen sus corridas.
+- **Un trabajo de otro tracker** (#501, B5b; un id `<workspace>/ENG-12`) se busca entre los trabajos abiertos de los repos que la persona ve. Su pestaña *Issue* sale del contrato de issues (`get` y los últimos 50 `comments`), con su clave y el enlace al tracker; su PR, de GitHub como siempre. No tiene cuadro para comentar: comentar con la cuenta de la persona en ese tracker espera a #617, y la pestaña lo dice. Sus acciones son, por ahora, solo las de su PR.
 
 La caché es la misma idea que la de los repos: `DASHBOARD_GITHUB_TTL_SECONDS`, o antes si una corrida del ítem empezó o terminó después. Una ficha que nadie abre en 30 minutos se olvida.
 

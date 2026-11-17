@@ -56,7 +56,8 @@ export const SliceMark = ({ slice }: { slice: Slice }) =>
   );
 
 export function itemRef(item: Item) {
-  if (item.kind === 'issue') return `#${item.number}`;
+  // A work of another tracker has no issue number: its key (ENG-12, #501).
+  if (item.kind === 'issue') return item.number !== undefined ? `#${item.number}` : (item.key ?? '');
   if (item.kind === 'pr') return `PR #${item.number}`;
   return item.lastRun ? runKind(item.lastRun) : '';
 }

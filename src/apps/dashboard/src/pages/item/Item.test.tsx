@@ -406,6 +406,31 @@ describe('an item’s page', () => {
     expect(posted[1]).toEqual(['/api/items/acme%2Ftienda%2341/comment', { on: 'pr', text: 'Se ve bien' }]);
   });
 
+  it('shows a work of another tracker by its key, with its comments there and no box to comment from here (#501, B5b)', () => {
+    const work = detail({
+      ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' }, pr: 42 },
+      issue: undefined,
+      work: {
+        tracker: 'Linear',
+        key: 'ENG-12',
+        title: 'El total del carrito',
+        body: 'Que sume el envío.',
+        url: 'https://linear.app/northwind/issue/ENG-12',
+        status: 'open',
+        stateName: 'In Progress',
+        comments: [{ author: 'Ana', body: 'Falta el envío', createdAt: new Date(NOW).toISOString(), url: 'https://linear.app/northwind/comment/1' }],
+      },
+    } as Partial<ItemDetail>);
+
+    show({ item: { id: 'tienda/ENG-12', number: undefined, key: 'ENG-12', title: 'El total del carrito' }, detail: work, doc: 'issue' });
+
+    expect(document.querySelector('h1 .n')?.textContent).toBe('ENG-12');
+    expect(screen.getByText('ENG-12 en Linear ↗')).toBeTruthy();
+    expect(screen.getByText('Falta el envío')).toBeTruthy();
+    expect(screen.getByText(/Para comentar, hazlo en Linear/)).toBeTruthy();
+    expect(document.getElementById('dcomment')).toBeNull();
+  });
+
   it("decides a PR a person opened the same as one of ronin's: Cerrar, Ajustar, Aprobar", () => {
     show({ detail: { ...person, pr: { ...person.pr!, isDraft: false } } });
     expect(screen.getByRole('button', { name: /^Ajustar/ })).toBeTruthy();

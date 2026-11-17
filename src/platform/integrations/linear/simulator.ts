@@ -43,7 +43,9 @@ export class LinearSimulator {
   >();
   readonly users = new Map<string, { id: string; name: string }>();
   readonly issues = new Map<string, SimIssue>();
-  readonly comments = new Map<string, Array<{ id: string; body: string; url: string }>>();
+  // By issue, the oldest first. `user`: who wrote it; null for the adapter's
+  // own, as the simulator doesn't name the key's owner.
+  readonly comments = new Map<string, Array<{ id: string; body: string; url: string; createdAt: string; user: { name: string } | null }>>();
   // Every operation the adapter sent, by name.
   readonly calls: string[] = [];
   private limitedUntil: number | null = null;
@@ -53,6 +55,15 @@ export class LinearSimulator {
     const states = STATES.filter((s) => opts.review !== false || s.name !== 'In Review').map((s, position) => ({ id: randomUUID(), ...s, position }));
     this.teams.set(id, { id, key, states, labels: [] });
     return id;
+  }
+
+  // A person comments on the issue in Linear.
+  addComment(issueId: string, userId: string, body: string) {
+    const id = randomUUID();
+    const user = this.users.get(userId)!;
+    const comment = { id, body, url: `https://linear.app/northwind/comment/${id}`, createdAt: this.tick(), user: { name: user.name } };
+    this.comments.set(issueId, [...(this.comments.get(issueId) ?? []), comment]);
+    return comment;
   }
 
   addUser(name: string) {
@@ -168,7 +179,7 @@ export class LinearSimulator {
         const input = vars.input as { issueId: string; body: string };
         if (!this.issues.has(input.issueId)) return notFound('Issue');
         const id = randomUUID();
-        const comment = { id, body: input.body, url: `https://linear.app/northwind/comment/${id}` };
+        const comment = { id, body: input.body, url: `https://linear.app/northwind/comment/${id}`, createdAt: this.tick(), user: null };
         this.comments.set(input.issueId, [...(this.comments.get(input.issueId) ?? []), comment]);
         return reply(200, { data: { commentCreate: { comment: { id: comment.id, url: comment.url } } } });
       }

@@ -7,7 +7,7 @@ import { ExplorationInventory } from '../explorations/Inventory.js';
 import { ExplorationRuns } from '../explorations/Runs.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
 import { decideKey, useDecide, type DecideKind } from './Decide.js';
-import { DocPage } from './Doc.js';
+import { DocPage, workDoc } from './Doc.js';
 import type { FilesKeys } from './files/Files.js';
 import { useFiles, type FilesRead } from './files/model.js';
 import { FichaDialog } from './FichaDialog.js';
@@ -42,7 +42,7 @@ function DocBar({ v }: { v: ItemPage }) {
   const fichas = useExploration(v.item.id, Boolean(d.exploration)).data?.fichas.length ?? null;
   const cur = v.doc;
   const count = (k: string) => {
-    const doc = k === 'issue' ? d.issue : k === 'pr' ? d.pr : undefined;
+    const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
     return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
   };
   // The conversation's size; how many findings or files, once read.

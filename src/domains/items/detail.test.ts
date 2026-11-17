@@ -9,6 +9,10 @@ vi.mock('@platform/github/github.js', () => ({
   }),
 }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
+// A work of another tracker is read by the issues contract (#501, B5b): the fake.
+const { FakeIssues } = await import('@platform/integrations/fakes/issues.js');
+const tracker = vi.hoisted(() => ({ issues: null as unknown }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({ resolveIntegration: async () => tracker.issues }));
 
 const { addDetailComment, expireDetails, itemDetail, previewPrOf, resetDetailCache, resolveItem } = await import('./detail.js');
 
@@ -207,6 +211,33 @@ describe('itemDetail', () => {
 });
 
 // #368: after a write, what it changed is read again instead of dropped.
+describe('a work of another tracker (#501, B5b)', () => {
+  it('reads the work and its last comments by the issues contract, and its moving PR from GitHub', async () => {
+    const fake = new FakeIssues();
+    tracker.issues = fake;
+    const ref = fake.world.createWork({ title: 'El total', body: 'Que sume el envío' });
+    fake.world.comment(ref, 'Falta el envío', { id: 'u-ana', login: 'ana' });
+
+    const detail = await itemDetail(ENTRY, { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: ref, pr: 849 });
+
+    expect(detail.work).toMatchObject({ title: 'El total', body: 'Que sume el envío', status: 'open', comments: [{ author: 'ana', body: 'Falta el envío' }] });
+    expect(detail.issue).toBeUndefined();
+    expect(detail.pr?.number).toBe(849);
+    expect(getDiscussion).toHaveBeenCalledWith('pr', 849);
+    expect(getDiscussion).not.toHaveBeenCalledWith('issue', expect.anything());
+  });
+
+  it("previews its slices' PR", () => {
+    const gh = {
+      ...GH,
+      issues: [{ ...GH.issues[0], id: 'tienda/ENG-12', key: 'ENG-12', number: undefined }],
+      previews: [{ prNumber: 849, appName: 'web', url: '', sha: 'a' }],
+    };
+
+    expect(previewPrOf({ kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } }, gh)).toBe(849);
+  });
+});
+
 describe('an item page after a write', () => {
   it('has the comment just posted at once, and confirms it with a read nobody waits for', async () => {
     const ref = { kind: 'issue' as const, number: 844, pr: 849 };

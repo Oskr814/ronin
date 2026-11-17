@@ -69,4 +69,15 @@ describe.skipIf(!KEY)('LinearIssues against a real Linear', () => {
     expect(assigned.assignee?.id).toBe(viewer.id);
     expect((await issues.get(ref)).assignee).toBeNull();
   });
+
+  it('reads its comments, the oldest first, with who wrote them (#501, B5b)', async () => {
+    await issues.comment(ref, 'Sigo', 'k-live-2');
+
+    const comments = await issues.comments(ref);
+    const last = await issues.comments(ref, { last: 1 });
+
+    expect(comments.map((c) => c.body)).toEqual([expect.stringContaining('Empiezo'), expect.stringContaining('Sigo')]);
+    expect(comments.every((c) => c.author === viewer.name && c.createdAt instanceof Date)).toBe(true);
+    expect(last.map((c) => c.body)).toEqual([expect.stringContaining('Sigo')]);
+  });
 });

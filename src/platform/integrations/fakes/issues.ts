@@ -2,7 +2,7 @@ import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 
 // An in-memory tracker that keeps the issues contract (#501, §10). The core's
@@ -29,6 +29,7 @@ interface StoredComment {
   body: string;
   key: IdempotencyKey | null;
   author: IdentityRef | null;
+  at: Date;
 }
 
 interface StoredWork {
@@ -130,6 +131,13 @@ export class FakeIssues implements IssuesIntegration {
     this.touch(work, () => Object.assign(work, { stateName: target, blocked }));
   }
 
+  async comments(ref: ExternalRef, opts: { last?: number } = {}): Promise<WorkComment[]> {
+    this.failures.check('comments');
+
+    const all = this.find(ref).comments.map((c) => ({ ref: c.ref, author: c.author ? (c.author.login ?? c.author.id) : null, body: c.body, createdAt: c.at }));
+    return opts.last !== undefined ? all.slice(-opts.last) : all;
+  }
+
   async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
     this.failures.check('comment');
 
@@ -180,6 +188,10 @@ export class FakeIssues implements IssuesIntegration {
     if (!work) throw notFound('el issue', ref.id);
 
     return work;
+  }
+
+  /** @internal */ now(): Date {
+    return this.clock.now();
   }
 
   /** @internal */ touch(work: StoredWork, change: () => void): void {
@@ -308,7 +320,7 @@ export class FakeIssuesWorld {
   /** @internal */ addComment(work: StoredWork, body: string, key: IdempotencyKey | null, author: IdentityRef | null): ExternalRef {
     const id = this.fake.nextCommentId();
     const ref: ExternalRef = { connectionId: this.fake.connectionId, kind: 'comment', id, url: `${this.fake.urlOf(work)}#comment-${id}` };
-    this.fake.touch(work, () => work.comments.push({ ref, body, key, author }));
+    this.fake.touch(work, () => work.comments.push({ ref, body, key, author, at: this.fake.now() }));
 
     return ref;
   }

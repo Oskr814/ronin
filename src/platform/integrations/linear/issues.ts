@@ -2,7 +2,7 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, WorkComment, WorkReflection } from '../contract/issues.js';
 import { markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 
@@ -46,6 +46,14 @@ interface LinearIssueNode {
   labels: { nodes: Array<{ id: string; name: string }> };
 }
 
+interface LinearCommentNode {
+  id: string;
+  body: string;
+  url: string;
+  createdAt: string;
+  user: { name: string } | null;
+}
+
 const ISSUE_FIELDS = 'id identifier title description url updatedAt state { id name type } assignee { id name } labels { nodes { id name } }';
 
 const Q = {
@@ -55,7 +63,7 @@ const Q = {
       nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } }`,
   team: 'query RoninTeam($team: String!) { team(id: $team) { states { nodes { id name type position } } labels { nodes { id name } } } }',
   update: 'mutation RoninUpdate($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
-  comments: 'query RoninComments($id: String!) { issue(id: $id) { comments(first: 250) { nodes { id body url } } } }',
+  comments: 'query RoninComments($id: String!) { issue(id: $id) { comments(first: 250) { nodes { id body url createdAt user { name } } } } }',
   comment: 'mutation RoninComment($input: CommentCreateInput!) { commentCreate(input: $input) { comment { id url } } }',
   label: 'mutation RoninLabel($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { issueLabel { id name } } }',
 };
@@ -161,17 +169,23 @@ export class LinearIssues implements IssuesIntegration {
     await this.client.request('RoninUpdate', Q.update, { id: node.id, input });
   }
 
+  // The first 250, which covers any issue a team really has; sorted here,
+  // not trusting the API's order.
+  async comments(ref: ExternalRef, opts: { last?: number } = {}): Promise<WorkComment[]> {
+    const all = (await this.commentNodes(ref))
+      .map((c) => ({
+        ref: { connectionId: this.connectionId, kind: 'comment', id: c.id, url: c.url },
+        author: c.user?.name ?? null,
+        body: c.body,
+        createdAt: new Date(c.createdAt),
+      }))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return opts.last !== undefined ? all.slice(-opts.last) : all;
+  }
+
   async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
     const marker = markerOf(key);
-    const data = await this.client.request<{ issue: { comments: { nodes: Array<{ id: string; body: string; url: string }> } } | null }>(
-      'RoninComments',
-      Q.comments,
-      {
-        id: ref.id,
-      },
-    );
-    if (!data.issue) throw new IntegrationError('not_found', `Linear: no hay un issue ${ref.id}`);
-    const done = data.issue.comments.nodes.find((c) => c.body.includes(marker));
+    const done = (await this.commentNodes(ref)).find((c) => c.body.includes(marker));
     if (done) return { connectionId: this.connectionId, kind: 'comment', id: done.id, url: done.url };
 
     const made = await this.client.request<{ commentCreate: { comment: { id: string; url: string } } }>('RoninComment', Q.comment, {
@@ -192,6 +206,12 @@ export class LinearIssues implements IssuesIntegration {
     const node = await this.node(ref);
     if ((node.assignee?.id ?? null) === (who?.id ?? null)) return;
     await this.client.request('RoninUpdate', Q.update, { id: node.id, input: { assigneeId: who?.id ?? null } });
+  }
+
+  private async commentNodes(ref: ExternalRef): Promise<LinearCommentNode[]> {
+    const data = await this.client.request<{ issue: { comments: { nodes: LinearCommentNode[] } } | null }>('RoninComments', Q.comments, { id: ref.id });
+    if (!data.issue) throw new IntegrationError('not_found', `Linear: no hay un issue ${ref.id}`);
+    return data.issue.comments.nodes;
   }
 
   private async node(ref: ExternalRef): Promise<LinearIssueNode> {

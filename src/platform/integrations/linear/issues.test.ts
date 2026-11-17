@@ -38,6 +38,10 @@ describeIssuesContract('Linear (simulado)', async () => {
       createWork: async ({ title, body }) => ref(sim.createIssue(team, { title, description: body }).id),
       editWork: async (r, patch) => sim.editIssue(r.id, patch),
       commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
+      commentAsPerson: async (r, body) => {
+        sim.addComment(r.id, beto.id, body);
+        return 'Beto';
+      },
       rateLimitNext: async () => sim.rateLimitNext(),
     },
   };

@@ -16,6 +16,8 @@ export interface IssuesWorld {
   // A person edits it in the tracker.
   editWork(ref: ExternalRef, patch: { title: string }): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
+  // A person comments on it in the tracker; returns how the tracker names them.
+  commentAsPerson(ref: ExternalRef, body: string): Promise<string>;
   // Unless capabilities.tasks is 'none': its tasks as the tracker shows
   // them (its sub-issues, its checklist).
   tasks?(ref: ExternalRef): Promise<TaskView[]>;
@@ -178,6 +180,35 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
 
       expect(second.id).not.toBe(first.id);
       expect(await h.world.commentCount(ref)).toBe(2);
+    });
+
+    it('lee los comentarios en orden, el de una persona con su autor, y también los de ronin', async () => {
+      const ref = await h.world.createWork({ title: 'Conversación' });
+      const author = await h.world.commentAsPerson(ref, 'Falta el total');
+      await issues.comment(ref, 'Lo miro', 'k-conv');
+
+      const comments = await issues.comments(ref);
+
+      expect(comments.map((c) => c.body)).toEqual([expect.stringContaining('Falta el total'), expect.stringContaining('Lo miro')]);
+      expect(comments[0]!.author).toBe(author);
+      expect(comments[0]!.createdAt).toBeInstanceOf(Date);
+      expect(comments.every((c) => c.ref.connectionId === ref.connectionId && c.ref.kind === 'comment')).toBe(true);
+    });
+
+    it('con last, trae solo los últimos', async () => {
+      const ref = await h.world.createWork({ title: 'Muchos comentarios' });
+      for (const body of ['Uno', 'Dos', 'Tres']) await h.world.commentAsPerson(ref, body);
+
+      const comments = await issues.comments(ref, { last: 2 });
+
+      expect(comments.map((c) => c.body)).toEqual([expect.stringContaining('Dos'), expect.stringContaining('Tres')]);
+    });
+
+    it('sin comentarios, trae una lista vacía; y not_found de lo que no existe', async () => {
+      const ref = await h.world.createWork({ title: 'Sin comentarios' });
+
+      expect(await issues.comments(ref)).toEqual([]);
+      await expectIntegrationError(issues.comments(h.missingRef), 'not_found');
     });
 
     it('asigna, y asignar otra vez no escribe nada', async () => {
