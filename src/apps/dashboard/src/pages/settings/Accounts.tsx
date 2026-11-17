@@ -20,7 +20,7 @@ export function AccountCards({ d }: { d: AccountsData | undefined }) {
     return (
       <div className="aj-card">
         <div className="aj-row">
-          <span className="m">Ningún repo tiene cuenta todavía.</span>
+          <span className="m">Ningún repositorio tiene cuenta todavía.</span>
         </div>
       </div>
     );
@@ -141,7 +141,7 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
   return (
     <section className="aj-sec">
       <h3 className="aj-h3">Claude · {a}</h3>
-      <p className="aj-d">{c.repos.length ? c.repos.join(', ') : 'Ningún repo la usa ahora; tiene uso registrado.'}</p>
+      <p className="aj-d">{c.repos.length ? c.repos.join(', ') : 'Ningún repositorio la usa ahora; tiene uso registrado.'}</p>
       <div className="aj-card">
         <Row
           label="Plan"

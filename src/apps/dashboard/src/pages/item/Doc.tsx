@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { type ItemDetail, reread, type SnapshotItem, useSession, useShell, useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, reread, type SnapshotItem, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
 import { addPending, dropPending, pendingOn, sentPending, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
@@ -267,6 +268,7 @@ const drafts = new Map<string, string>();
 function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'pr'; number: number }) {
   const shell = useShell();
   const session = useSession();
+  const w = useWords()(item.repo);
   const key = `${item.id}:${tab}`;
   const [text, setText] = useState(drafts.get(key) ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -285,7 +287,7 @@ function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'p
       // A refusal makes the client's type of the answer {}: it's written here.
       const { url } = (await ok(client.api.items[':id'].comment.$post({ param: itemParam(item.id), json: { on: tab, text: said } }))) as { url?: string };
       sentPending(pending, url);
-      shell.toast(`Listo: comentaste en #${number}.`, url);
+      shell.toast(`Listo: comentaste en ${(tab === 'pr' ? w.change : w.issue).ref(number)}.`, url);
       shown(reread(item.id));
     } catch (e) {
       dropPending(pending);
@@ -305,7 +307,7 @@ function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'p
         ref={area}
         rows={3}
         maxLength={4000}
-        placeholder={`Comentar en ${tab === 'pr' ? 'el PR' : 'el issue'}… ronin lo lee con el resto de la conversación`}
+        placeholder={`Comentar en ${tab === 'pr' ? w.change.the : w.issue.the}… ronin lo lee con el resto de la conversación`}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -318,7 +320,7 @@ function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'p
       />
       <div className="cf">
         <span>
-          Comentás como {session.me} en #{number}. Sin mencionar a ronin, lo lee con el resto cuando lo trabaja.
+          Comentas como {session.me} en {(tab === 'pr' ? w.change : w.issue).ref(number)}. Sin mencionar a ronin, lo lee con el resto cuando lo trabaja.
         </span>
         <span className="kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>
@@ -394,6 +396,7 @@ export function DocPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; t
 
 function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; tab: 'issue' | 'pr' }) {
   const session = useSession();
+  const w = useWords()(item.repo);
   const doc = (tab === 'issue' ? d.issue : d.pr)!;
   const other = (tab === 'issue') !== (item.kind === 'issue');
   useShellVersion();
@@ -406,7 +409,7 @@ function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; t
           <a className="other" href={doc.url} target="_blank" rel="noopener">
             {doc.title}{' '}
             <span className="m">
-              {tab === 'pr' ? 'PR' : 'Issue'} #{doc.number} ↗
+              {capital((tab === 'pr' ? w.change : w.issue).one)} {(tab === 'pr' ? w.change : w.issue).ref(doc.number)} ↗
             </span>
           </a>
         )}
@@ -420,7 +423,7 @@ function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; t
       </div>
       <section className="conv">
         <h3>
-          Comentarios {tab === 'pr' ? 'del PR' : 'del issue'}
+          Comentarios {tab === 'pr' ? w.change.of : w.issue.of}
           {n ? (
             <>
               {' '}

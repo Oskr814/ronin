@@ -19,8 +19,8 @@ const WHERE: Array<[Where, string, string]> = [
     'Como de noche',
     'ronin elige: primero las nuevas y las que cambiaron, después las marcadas alta, la que hace más tiempo que no se explora, y una al azar.',
   ],
-  ['funciones', 'Estas funciones', 'Las elegís del inventario de la app.'],
-  ['foco', 'Un foco en palabras', 'Contás qué mirar; ronin elige las funciones que tocan eso y qué revisar en cada una.'],
+  ['funciones', 'Estas funciones', 'Se eligen del inventario de la aplicación.'],
+  ['foco', 'Un foco en palabras', 'Cuentas qué mirar; ronin elige las funciones que tocan eso y qué revisar en cada una.'],
 ];
 const FOCUS_MAX = 4000;
 const inventoryOf = (repo: string, app: string) => ok(client.api.explorations[':owner'][':name'][':app'].inventory.$get(at(repo, app)));
@@ -153,7 +153,7 @@ export function ExploreNow({ repo, app, onClose }: { repo: string; app: string; 
               maxLength={FOCUS_MAX}
               placeholder={
                 where === 'foco'
-                  ? 'Por ejemplo: los formularios de alta ocupan mucho en el teléfono; proponé cómo compactar cada campo'
+                  ? 'Por ejemplo: los formularios de alta ocupan mucho en el teléfono; propón cómo compactar cada campo'
                   : 'Por ejemplo: solo cómo se ven en mobile'
               }
               value={focus}
@@ -197,7 +197,7 @@ export function ExploreNow({ repo, app, onClose }: { repo: string; app: string; 
             Cuenta como la de esta noche
             <small id="xn-why">
               {tonight
-                ? 'Esta noche no corre otra de esta app: el límite semanal de Claude es el mismo que usa el trabajo de día.'
+                ? 'Esta noche no corre otra de esta aplicación: el límite semanal de Claude es el mismo que usa el trabajo de día.'
                 : 'Esta noche corre otra igual, con otras funciones.'}
             </small>
           </span>

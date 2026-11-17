@@ -280,7 +280,7 @@ describe('Ajustes, in React', () => {
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
       expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
 
-      fireEvent.change(screen.getByLabelText('Sumar un repo'), { target: { value: 'acme/tienda' } });
+      fireEvent.change(screen.getByLabelText('Agregar un repositorio'), { target: { value: 'acme/tienda' } });
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: acme/tienda está en Contoso. Sus 2 trabajos abiertos siguen ahí, con su issue.'));
       cleanup();
       show({ section: 'workspaces', workspace: 'contoso', integration: 'claude' });

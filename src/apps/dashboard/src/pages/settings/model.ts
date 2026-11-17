@@ -1,3 +1,5 @@
+import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
+
 // Ajustes' words, and the shapes of what /api/settings answers (its
 // services say `unknown`, so the page says what it reads). The JSON keys
 // are the server's, in Spanish.
@@ -245,7 +247,8 @@ export interface PortalChange {
 }
 
 // What each setting is, in words; the server says its value and where it comes from.
-export const SETTINGS: Record<string, [string, string, string]> = {
+// The words of the repos' integration say what a change is (#611).
+export const settings = (words: Words): Record<string, [string, string, string]> => ({
   'dashboard.sessionDays': [
     'Duración de la sesión',
     'Cuánto dura una sesión del tablero antes de volver a entrar con GitHub. Las que ya están abiertas no cambian.',
@@ -267,25 +270,25 @@ export const SETTINGS: Record<string, [string, string, string]> = {
   'portal.expireHours': ['Vencimiento de un pedido en espera', 'Sin respuesta, el pedido se cancela solo a estas horas del último mensaje de ronin.', 'horas'],
   'agent.model': [
     'Modelo',
-    'El de todas las corridas, salvo las que tienen el suyo abajo o en su repo. "(lo que diga Claude)": el de la configuración de la cuenta.',
+    'El de todas las corridas, salvo las que tienen el suyo abajo o en su repositorio. "(lo que diga Claude)": el de la configuración de la cuenta.',
     '',
   ],
   'agent.effort': ['Esfuerzo', '', ''],
   'agent.reviewWorkerModel': [
     'Modelo de los revisores',
-    'Los agentes que juntan candidatos en la review de PRs externos; el orquestador usa el modelo de arriba.',
+    `Los agentes que juntan candidatos en la review de ${words.change.many} externos; el orquestador usa el modelo de arriba.`,
     '',
   ],
   'agent.taskTimeoutMinutes': ['Tope de una corrida', 'Pasado este tiempo, una corrida de claude -p se considera colgada y se corta.', 'min'],
   'agent.handlerTimeoutMinutes': ['Tope de un webhook', 'Todo lo que hace un evento de GitHub: esperar su turno, un lugar y cada agente que lance.', 'min'],
   'tick.intervalMinutes': [
     'Cada cuánto corre el tick',
-    'La conciliación de todos los repos, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.',
+    'La conciliación de todos los repositorios, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.',
     'min',
   ],
   'tick.concurrency': [
-    'Tareas por repo',
-    'Las que corren juntas en cada repo, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repo tiene su propia cola, y puede tener su número en Repos.',
+    'Tareas por repositorio',
+    'Las que corren juntas en cada repositorio, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repositorio tiene su propia cola, y puede tener su número en Repositorios.',
     'a la vez',
   ],
   'tick.externalReviewConcurrency': [
@@ -297,9 +300,9 @@ export const SETTINGS: Record<string, [string, string, string]> = {
   'retry.e2eHard': ['Tope de intentos con CI rojo', 'Aunque cada intento falle distinto.', 'intentos'],
   'retry.checksPending': ['CI sin terminar', 'Ticks que se espera un CI pendiente antes de bloquear (60 ≈ 5 h).', 'ticks'],
   'retry.slice': ['Una slice', '', 'intentos'],
-  'retry.retarget': ['Cambiar la base de un PR', '', 'intentos'],
+  'retry.retarget': [`Cambiar la base ${words.change.of}`, '', 'intentos'],
   'retry.issueError': ['Un issue que da error', '', 'intentos'],
-  'explore.timezone': ['Zona horaria', 'La ventana nocturna, la fecha de cada corrida y la semana de su PR.', ''],
+  'explore.timezone': ['Zona horaria', `La ventana nocturna, la fecha de cada corrida y la semana de su ${words.change.one}.`, ''],
   'explore.nightWindow': ['Ventana nocturna', 'HH:MM-HH:MM; puede cruzar la medianoche. Pasado el fin no empieza ninguna función nueva.', ''],
   'explore.functionsPerNight': [
     'Funciones por noche',
@@ -309,29 +312,34 @@ export const SETTINGS: Record<string, [string, string, string]> = {
   'explore.functionsPerRun': ['Funciones por corrida de /explore', '', 'funciones'],
   'explore.findingsPerRun': ['Hallazgos que se publican', 'Los más graves primero.', 'fichas'],
   'explore.ideasPerRun': ['Ideas que se publican', 'Nunca en el lugar de un hallazgo.', 'fichas'],
-  'explore.publishEvidence': ['Subir las capturas', 'A la rama ronin/evidence del repo del producto, para verlas en las fichas y el PR.', ''],
-  'preview.prepareData': ['Preparar datos para probar', 'Un agente lee el PR y deja los datos para probarlo, además de los seeds.', ''],
-  'preview.ttlMinutes': ['Cuánto vive una preview', 'Desde que se levanta. 0: hasta /preview stop o que se cierre el PR.', 'min'],
-  'preview.maxPerRepo': ['Previews a la vez', 'Por repo; la siguiente se rechaza.', 'por repo'],
-};
-// The emails ronin sends the team (#174, stage 4), each person choosing theirs repo by repo.
-export const EVENTS = [
-  ['pedido-equipo', 'Pedido para el equipo', 'Un pedido o un error del portal que pasa al equipo, con su issue.'],
-  ['pedido-revisar', 'Pedido para revisar', 'El PR que ronin abrió para un pedido espera la aprobación de alguien.'],
-  [
-    'pedido-prioritario',
-    'Pedido prioritario',
-    'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.',
+  'explore.publishEvidence': [
+    'Subir las capturas',
+    `A la rama ronin/evidence del repositorio del producto, para verlas en las fichas y ${words.change.the}.`,
+    '',
   ],
-  ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
-  ['bloqueo', 'Bloqueos', 'Un issue o PR de ronin necesita a alguien (docs/BLOCKING.md).'],
-] as const;
+  'preview.prepareData': ['Preparar datos para probar', `Un agente lee ${words.change.the} y deja los datos para probarlo, además de los seeds.`, ''],
+  'preview.ttlMinutes': ['Cuánto vive una preview', `Desde que se levanta. 0: hasta /preview stop o que se cierre ${words.change.the}.`, 'min'],
+  'preview.maxPerRepo': ['Previews a la vez', 'Por repositorio; la siguiente se rechaza.', 'por repositorio'],
+});
+// The emails ronin sends the team (#174, stage 4), each person choosing theirs repo by repo.
+export const events = (words: Words) =>
+  [
+    ['pedido-equipo', 'Pedido para el equipo', `Un pedido o un error del portal que pasa al equipo, con su ${words.issue.one}.`],
+    ['pedido-revisar', 'Pedido para revisar', `${capital(words.change.the)} que ronin abrió para un pedido espera la aprobación de alguien.`],
+    [
+      'pedido-prioritario',
+      'Pedido prioritario',
+      'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.',
+    ],
+    ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
+    ['bloqueo', 'Bloqueos', `${capital(words.issue.a)} o ${words.change.a} de ronin necesita a alguien (docs/BLOCKING.md).`],
+  ] as const;
 // Ajustes → Usuarios (#174, stage 2): what each person can do repo by repo,
 // never more than GitHub gives.
 export const SETS = {
   todo: ['Todo', 'como hoy'],
   reuniones: ['Reuniones y pedidos', 'sin tocar código'],
-  lectura: ['Solo lectura', 've el repo, no hace nada'],
+  lectura: ['Solo lectura', 've el repositorio, no hace nada'],
 } as const;
 export type SetName = keyof typeof SETS;
 export const PERMS = [
@@ -346,7 +354,10 @@ export const word = (value: Value | null | undefined) =>
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
 export const setName = (set: string | null, def?: SetName) => (set === 'custom' ? 'Personalizado' : set ? SETS[set as SetName][0] : SETS[def ?? 'todo'][0]);
 // "General · portal.dailyLimit" reads as the setting's name.
-export const what = (w: string) => w.replace(/^(\S+) · ([\w.]+)$/, (m, sec: string, key: string) => (SETTINGS[key] ? `${sec} · ${SETTINGS[key][0]}` : m));
+export const what = (w: string, words: Words) => {
+  const named = settings(words);
+  return w.replace(/^(\S+) · ([\w.]+)$/, (m, sec: string, key: string) => (named[key] ? `${sec} · ${named[key][0]}` : m));
+};
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
 
 export const appKey = (a: Grant) => `${a.repo}:${a.app}`;

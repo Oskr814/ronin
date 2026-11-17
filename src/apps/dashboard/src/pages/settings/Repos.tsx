@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useRepoColor, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
 import { onCommit, Row, Sec, SectionLink, Source, Switch, useChange } from './parts.js';
 import { repoShort, type Repos } from './model.js';
 import type { Data } from './Settings.js';
@@ -17,23 +18,23 @@ export function RepoList({ data }: { data: Data }) {
   if (!d)
     return (
       <>
-        <h1>Repos</h1>
+        <h1>Repositorios</h1>
         <div className="empty">Cargando…</div>
       </>
     );
   const open = (repo: string) => shell.openSettings('repos', repo);
   return (
     <>
-      <h1>Repos</h1>
+      <h1>Repositorios</h1>
       <p className="lead">
-        Los repos que supervisa ronin. Todo sigue en <code>repos.json</code>: lo que se cambia aquí se escribe ahí, con las mismas reglas que lo leen y una
-        copia del anterior. Agregar o quitar un repo, su checkout y su cuenta de Claude se hacen en el archivo.
+        Los repositorios que supervisa ronin. Todo sigue en <code>repos.json</code>: lo que se cambia aquí se escribe ahí, con las mismas reglas que lo leen y
+        una copia del anterior. Agregar o quitar un repositorio, su checkout y su cuenta de Claude se hacen en el archivo.
       </p>
       <div className="aj-card">
         <table className="aj-tbl">
           <thead>
             <tr>
-              <th>Repo</th>
+              <th>Repositorio</th>
               <th className="hide-m">Portal</th>
               <th className="hide-m">Linear</th>
               <th className="hide-m">Despliegues</th>
@@ -67,7 +68,7 @@ export function RepoList({ data }: { data: Data }) {
                     {r.portal ? (
                       <>
                         {r.portal.name}
-                        <small>{r.apps.filter((a) => a.portal).length} apps</small>
+                        <small>{r.apps.filter((a) => a.portal).length} aplicaciones</small>
                       </>
                     ) : (
                       <span className="m">—</span>
@@ -113,6 +114,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();
+  const w = useWords()(repo);
   const d = data.repos;
   const workspaceName = data.workspaces?.workspaces.find((w) => w.slug === workspace)?.name ?? workspace;
   const crumbs = workspace ? (
@@ -147,7 +149,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
     return (
       <>
         {crumbs}
-        <p className="bad">Ese repo no está en repos.json.</p>
+        <p className="bad">Ese repositorio no está en repos.json.</p>
       </>
     );
   const [owner, name] = repo.split('/');
@@ -208,9 +210,9 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
         {r.claudeConfigDir ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
       </Sec>
       <section className="aj-sec">
-        <h2>Apps</h2>
+        <h2>Aplicaciones</h2>
         <p className="aj-d">
-          Las de <code>ronin.app.json</code> del repo, una por tarjeta.
+          Las de <code>ronin.app.json</code> del repositorio, una por tarjeta.
         </p>
         {r.apps.length ? (
           r.apps.map((a) => {
@@ -227,7 +229,11 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                 </div>
                 <Row
                   label="En el portal"
-                  desc={lastInPortal ? 'Es la única app del portal en este repo: el portal necesita al menos una.' : 'Quien pide ajustes puede elegirla.'}
+                  desc={
+                    lastInPortal
+                      ? 'Es la única aplicación del portal en este repositorio: el portal necesita al menos una.'
+                      : 'Quien pide ajustes puede elegirla.'
+                  }
                   ctl={
                     <Switch
                       on={a.portal}
@@ -275,7 +281,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                     <Row
                       sub
                       label="Bitácora"
-                      desc="Los agentes de sus pedidos leen y completan lo que aprendieron de la app en pedidos anteriores."
+                      desc="Los agentes de sus pedidos leen y completan lo que aprendieron de la aplicación en pedidos anteriores."
                       ctl={
                         <Switch
                           on={a.knowledgePortal}
@@ -290,7 +296,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                 ) : null}
                 <Row
                   label="Bitácora en las previews"
-                  desc="Los agentes que preparan los datos de una preview leen y completan la bitácora de la app."
+                  desc="Los agentes que preparan los datos de una preview leen y completan la bitácora de la aplicación."
                   ctl={
                     <Switch
                       on={a.knowledgePreviews}
@@ -303,14 +309,14 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                 />
                 <Row
                   label="Exploración"
-                  desc="ronin la usa como un QA y propone mejoras en el PR de exploración. Aparece en Exploraciones, con «Explorar ahora»."
+                  desc={`ronin la usa como un QA y propone mejoras en ${w.change.the} de exploración. Aparece en Exploraciones, con «Explorar ahora».`}
                   ctl={<Switch on={a.explore} data-ajapp={a.id} data-f="explore" label={`Explorar ${a.id}`} onToggle={() => toggle('explore', a.explore)} />}
                 />
                 {a.explore ? (
                   <Row
                     sub
                     label="De noche"
-                    desc="Cada noche, en la ventana de Ajustes → Exploración. Apagada: solo a mano, y la app sigue en Exploraciones."
+                    desc="Cada noche, en la ventana de Ajustes → Exploración. Apagada: solo a mano, y la aplicación sigue en Exploraciones."
                     ctl={
                       <Switch
                         on={a.nightly}
@@ -347,7 +353,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
         ) : (
           <div className="aj-card">
             <div className="aj-row">
-              <span className="m">No se pudo leer ronin.app.json del repo.</span>
+              <span className="m">No se pudo leer ronin.app.json del repositorio.</span>
             </div>
           </div>
         )}
@@ -408,7 +414,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       <Sec title="Ejecución">
         <Row
           label="Tareas en paralelo"
-          desc={`Los agentes de este repo que corren a la vez; el resto espera en su cola, que no comparte con los otros repos. Vacío: el general (${d.defaults.concurrency}, en Agentes).`}
+          desc={`Los agentes de este repositorio que corren a la vez; el resto espera en su cola, que no comparte con los otros repositorios. Vacío: el general (${d.defaults.concurrency}, en Agentes).`}
           ctl={
             <>
               <input
@@ -431,7 +437,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       <Sec title="Bitácora">
         <Row
           label="En las corridas que cambian código"
-          desc="Al atender una mención o comentarios en un PR, arreglar lo que encontró la review interna o implementar un issue o una slice, los agentes leen y completan la bitácora del repo (las zonas del código, sus trampas y cómo se prueba) y la de cada app que toca el PR."
+          desc={`Al atender una mención o comentarios en ${w.change.a}, arreglar lo que encontró la review interna o implementar un issue o una slice, los agentes leen y completan la bitácora del repositorio (las zonas del código, sus trampas y cómo se prueba) y la de cada aplicación que toca ${w.change.the}.`}
           ctl={
             <Switch
               on={r.knowledgeCode}
@@ -444,9 +450,16 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       </Sec>
       <Sec title="Merge">
         <Row
-          label="Auto-merge en los PRs de ronin"
-          desc="Los PRs que ronin abre para un issue salen con ronin:auto-merge y se mergean apenas un dev los aprueba y CI está en verde. Sacarle el label a uno lo deja para mergear a mano. Apagado: solo los que alguien marque con /auto-merge."
-          ctl={<Switch on={r.autoMerge} data-ajautomerge="" label="Auto-merge en los PRs de ronin" onToggle={() => save({ autoMerge: !r.autoMerge })} />}
+          label={`Auto-merge en los ${w.change.many} de ronin`}
+          desc={`Los ${w.change.many} que ronin abre para un issue salen con ronin:auto-merge y se mergean apenas un dev los aprueba y CI está en verde. Sacarle el label a uno lo deja para mergear a mano. Apagado: solo los que alguien marque con /auto-merge.`}
+          ctl={
+            <Switch
+              on={r.autoMerge}
+              data-ajautomerge=""
+              label={`Auto-merge en los ${w.change.many} de ronin`}
+              onToggle={() => save({ autoMerge: !r.autoMerge })}
+            />
+          }
         />
       </Sec>
       <Sec title="Despliegues">
@@ -465,18 +478,25 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
               }
             />
             <Row
-              label="Solo los PRs que se elijan"
+              label={`Solo los ${w.change.many} que se elijan`}
               desc="En vez de todo lo mergeado desde el último release."
-              ctl={<Switch on={r.deploy.selective} data-ajdeploy="selective" label="PRs elegidos" onToggle={() => deploy('selective', !r.deploy!.selective)} />}
+              ctl={
+                <Switch
+                  on={r.deploy.selective}
+                  data-ajdeploy="selective"
+                  label={capital(`${w.change.many} elegidos`)}
+                  onToggle={() => deploy('selective', !r.deploy!.selective)}
+                />
+              }
             />
             <Row
               label="Despliegue automático de los pedidos"
               desc={
                 <>
-                  Cada tick, los PRs de pedidos del portal mergeados salen solos en un release, sobre el último. El patrón del tag: <code>{'{major}'}</code>,{' '}
-                  <code>{'{minor}'}</code> y <code>{'{patch}'}</code> del último release (con <code>+1</code>), <code>{'{yyyy}'}</code>, <code>{'{mm}'}</code>,{' '}
-                  <code>{'{dd}'}</code> y <code>{'{n}'}</code>, el lote del día. Vacío: apagado.
-                  {r.deploy.selective ? '' : ' Necesita «Solo los PRs que se elijan».'}
+                  Cada tick, los {w.change.many} de pedidos del portal mergeados salen solos en un release, sobre el último. El patrón del tag:{' '}
+                  <code>{'{major}'}</code>, <code>{'{minor}'}</code> y <code>{'{patch}'}</code> del último release (con <code>+1</code>),{' '}
+                  <code>{'{yyyy}'}</code>, <code>{'{mm}'}</code>, <code>{'{dd}'}</code> y <code>{'{n}'}</code>, el lote del día. Vacío: apagado.
+                  {r.deploy.selective ? '' : ` Necesita «Solo los ${w.change.many} que se elijan».`}
                 </>
               }
               ctl={
@@ -494,7 +514,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
           </>
         ) : null}
       </Sec>
-      <Sec title="Agentes en este repo" lead="Gana sobre lo general para todo lo que corre en este repo.">
+      <Sec title="Agentes en este repositorio" lead="Gana sobre lo general para todo lo que corre en este repositorio.">
         <Row
           label="Modelo"
           desc="Para una cuenta de Claude con límites más bajos."

@@ -140,7 +140,7 @@ describe('an item’s page', () => {
       { text: '¿Con código de país?', options: [] },
     ];
     const { container } = show({ detail: { ...detail(), questions } });
-    expect(container.querySelector('.pqs h3')?.textContent).toContain('2 preguntas para vos');
+    expect(container.querySelector('.pqs h3')?.textContent).toContain('2 preguntas para ti');
     fireEvent.click(screen.getByRole('button', { name: 'No, solo en la ficha' }));
     fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
     fireEvent.change(container.querySelector('.pqs textarea')!, { target: { value: 'Sí, +504' } });
@@ -212,12 +212,12 @@ describe('an item’s page', () => {
     fireEvent.keyDown(document, { key: 'p' });
     const text = document.getElementById('dtext') as HTMLTextAreaElement;
     fireEvent.change(text, { target: { value: 'Mové el teléfono' } });
-    fireEvent.click(screen.getByRole('button', { name: /Agregá un test/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Agregar un test/ }));
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
       '/api/items/acme%2Ftienda%2341/decision',
-      { decision: 'adjust', text: 'Mové el teléfono\nAgregá un test para este caso.', closeIssue: true },
+      { decision: 'adjust', text: 'Mové el teléfono\nAgregar un test para este caso.', closeIssue: true },
     ]);
     // The item and the snapshot, read again.
     await waitFor(() => expect(asked).toEqual(expect.arrayContaining(['/api/items/acme%2Ftienda%2341/detail', '/api/snapshot'])));
@@ -330,7 +330,7 @@ describe('an item’s page', () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', text: 'un pedido con envío', app: 'backoffice' }]);
     // On the PR it went to.
-    await waitFor(() => expect(tab()).toBe('PR #42'));
+    await waitFor(() => expect(tab()).toBe('Pull request #42'));
     expect(document.getElementById('layer')).toBeNull();
   });
 
@@ -399,7 +399,7 @@ describe('an item’s page', () => {
     // Esc leaves the box, and the keys are the page's again: on the PR's tab, it goes to the PR.
     fireEvent.keyDown(box, { key: 'Escape' });
     fireEvent.keyDown(document, { key: '1' });
-    expect(tab()).toBe('PR #42');
+    expect(tab()).toBe('Pull request #42');
     fireEvent.change(document.getElementById('dcomment')!, { target: { value: 'Se ve bien' } });
     fireEvent.click(document.getElementById('dcomment-send')!);
     await waitFor(() => expect(posted).toHaveLength(2));
@@ -541,7 +541,7 @@ describe('an item’s page', () => {
       repo: 'acme/tienda',
       number: 42,
       kind: 'adjust',
-      args: { text: 'Agregá un test' },
+      args: { text: 'Agregar un test' },
       requestedBy: 'ana-dev',
       status: 'done',
       messages: [{ text: '✅ Agregué el test', createdAt: at }],
@@ -601,7 +601,7 @@ describe('an item’s page', () => {
       repo: 'acme/tienda',
       number: 42,
       kind: 'adjust',
-      args: { text: 'Agregá un test' },
+      args: { text: 'Agregar un test' },
       requestedBy: 'ana-dev',
       status: 'running',
       messages: [],
@@ -640,7 +640,7 @@ describe('an item’s page', () => {
     it('is the last tab while the PR has a preview, and none without one', () => {
       const { container } = show({ item: { preview: up }, detail: detail({ preview }) });
 
-      expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual(['PR #42', 'Issue', 'Archivos', 'Preview']);
+      expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual(['Pull request #42', 'Issue', 'Archivos', 'Preview']);
       cleanup();
       resetShell();
 
@@ -805,11 +805,11 @@ describe('an item’s page', () => {
       fireEvent.keyDown(document, { key: 'a' });
       fireEvent.keyDown(document, { key: 'Enter' });
       await waitFor(() => expect(posted).toHaveLength(1));
-      expect(container.querySelector('.decided.pending')?.textContent).toBe('Aprobando el PR…');
+      expect(container.querySelector('.decided.pending')?.textContent).toBe('Aprobando el pull request…');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect((screen.getByRole('button', { name: /^Aprobar/ }) as HTMLButtonElement).disabled).toBe(true);
       release();
-      await waitFor(() => expect(container.querySelector('.decided:not(.pending)')?.textContent).toContain('Aprobaste el PR'));
+      await waitFor(() => expect(container.querySelector('.decided:not(.pending)')?.textContent).toContain('Aprobaste el pull request'));
       expect((screen.getByRole('button', { name: /^Aprobar/ }) as HTMLButtonElement).disabled).toBe(false);
     });
 

@@ -3,7 +3,7 @@ import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { showCommand } from './Commands.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { type ItemDetail, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam, oneOr, type ItemPage } from './model.js';
 
 // The questions ronin's internal review (#194) left in the description of
@@ -16,7 +16,7 @@ type PrQuestion = NonNullable<ItemDetail['questions']>[number];
 
 // The questions of the item's PR, when the page decides it (ronin's, open).
 export function questionsOf(v: ItemPage): PrQuestion[] {
-  return v.decidable ? v.detail?.data?.questions ?? [] : [];
+  return v.decidable ? (v.detail?.data?.questions ?? []) : [];
 }
 
 // Answers just sent, per item, so the card says so until ronin takes the
@@ -35,6 +35,7 @@ export function answersText(questions: PrQuestion[], answers: Record<number, str
 
 export function Questions({ v }: { v: ItemPage }) {
   const shell = useShell();
+  const w = useWords()(v.item.repo);
   const questions = questionsOf(v);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [other, setOther] = useState<Record<number, boolean>>({});
@@ -54,7 +55,10 @@ export function Questions({ v }: { v: ItemPage }) {
     setSending(true);
     setError(null);
     try {
-      const r = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: 'answer', text } }))) as { url?: string; command?: ItemCommand };
+      const r = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: 'answer', text } }))) as {
+        url?: string;
+        command?: ItemCommand;
+      };
       sent.set(id, { at: Date.now(), url: r.url });
       setAnswers({});
       setOther({});
@@ -70,17 +74,45 @@ export function Questions({ v }: { v: ItemPage }) {
   };
   return (
     <section className="pqs" aria-label="Preguntas">
-      <h3>{oneOr(questions.length, 'Una pregunta para vos', `${questions.length} preguntas para vos`)} <span className="m">ronin no lo mergea hasta que estén respondidas</span></h3>
-      {done && Date.now() - done.at < SENT_SHOWN_MS && <p className="pqs-sent">Ya le mandaste respuestas: ronin las aplica y saca las preguntas. {done.url && <a href={done.url} target="_blank" rel="noopener">Ver ↗</a>}</p>}
-      <ol>{questions.map((q, i) => (
-        <li key={i}><Md text={q.text} repo={v.item.repo} />
-          <div className="pqs-opts">{q.options.map((o) => <button key={o} aria-pressed={!other[i] && answers[i] === o} onClick={() => pick(i, answers[i] === o && !other[i] ? '' : o, false)}>{o}</button>)}
-            <button aria-pressed={Boolean(other[i])} onClick={() => pick(i, '', !other[i])}>{q.options.length ? 'Otra respuesta' : 'Responder'}</button></div>
-          {other[i] && <textarea rows={2} autoFocus placeholder="Tu respuesta" value={answers[i] ?? ''} onChange={(e) => pick(i, e.target.value, true)} />}
-        </li>
-      ))}</ol>
+      <h3>
+        {oneOr(questions.length, 'Una pregunta para ti', `${questions.length} preguntas para ti`)}{' '}
+        <span className="m">ronin no lo mergea hasta que estén respondidas</span>
+      </h3>
+      {done && Date.now() - done.at < SENT_SHOWN_MS && (
+        <p className="pqs-sent">
+          Ya le mandaste respuestas: ronin las aplica y saca las preguntas.{' '}
+          {done.url && (
+            <a href={done.url} target="_blank" rel="noopener">
+              Ver ↗
+            </a>
+          )}
+        </p>
+      )}
+      <ol>
+        {questions.map((q, i) => (
+          <li key={i}>
+            <Md text={q.text} repo={v.item.repo} />
+            <div className="pqs-opts">
+              {q.options.map((o) => (
+                <button key={o} aria-pressed={!other[i] && answers[i] === o} onClick={() => pick(i, answers[i] === o && !other[i] ? '' : o, false)}>
+                  {o}
+                </button>
+              ))}
+              <button aria-pressed={Boolean(other[i])} onClick={() => pick(i, '', !other[i])}>
+                {q.options.length ? 'Otra respuesta' : 'Responder'}
+              </button>
+            </div>
+            {other[i] && <textarea rows={2} autoFocus placeholder="Tu respuesta" value={answers[i] ?? ''} onChange={(e) => pick(i, e.target.value, true)} />}
+          </li>
+        ))}
+      </ol>
       {error && <p className="bad">{error}</p>}
-      <footer><span className="m">Se comenta en el PR a tu nombre, mencionando a ronin.</span><button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>{sending ? 'Enviando…' : answered ? `Mandar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Mandar a ronin'}</button></footer>
+      <footer>
+        <span className="m">Se comenta en {w.change.the} a tu nombre, mencionando a ronin.</span>
+        <button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>
+          {sending ? 'Enviando…' : answered ? `Mandar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Mandar a ronin'}
+        </button>
+      </footer>
     </section>
   );
 }

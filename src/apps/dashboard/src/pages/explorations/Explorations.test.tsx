@@ -126,7 +126,7 @@ describe('Exploraciones', () => {
 
   it("shows an app with no PR, its runs and an agent's transcript", async () => {
     show(<Exploration repo="acme/tienda" app="web" />);
-    expect(screen.getByText('Sin PR de exploración')).toBeTruthy();
+    expect(screen.getByText('Sin pull request de exploración')).toBeTruthy();
     expect((screen.getByText('Explorar ahora') as HTMLButtonElement).disabled).toBe(true);
     await screen.findByText('a pedido de ana-dev');
     expect(screen.getByText('1 ficha: F-0001')).toBeTruthy();
@@ -151,7 +151,7 @@ describe('Exploraciones', () => {
 
   it('says so when no repo explores the app', () => {
     show(<Exploration repo="acme/tienda" app="otra" />);
-    expect(screen.getByText('Ningún repo de ronin explora la app otra.')).toBeTruthy();
+    expect(screen.getByText('Ningún repositorio de ronin explora la aplicación otra.')).toBeTruthy();
   });
 });
 

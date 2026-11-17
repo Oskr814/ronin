@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { reviewed, showDoc, unreviewed, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { reviewed, showDoc, unreviewed, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import { addPending, dropPending } from '@apps/dashboard/src/shell/pending.js';
 import { goFile } from './files/model.js';
 import { itemParam, sameLogin, type ItemPage } from './model.js';
@@ -24,16 +25,21 @@ export interface Reviewing {
   error: string | null;
 }
 
-const REVIEW_EVENTS: Array<[ReviewEvent, string, string, string]> = [
+const reviewEvents = (w: Words): Array<[ReviewEvent, string, string, string]> => [
   ['COMMENT', 'Comentar', '', 'Sin aprobar ni bloquear: solo deja los comentarios.'],
-  ['APPROVE', 'Aprobar', 'ok', 'El PR queda aprobado.'],
-  ['REQUEST_CHANGES', 'Pedir cambios', 'crit', 'El PR no se puede mergear hasta que lo apruebes o se descarte tu revisión.'],
+  ['APPROVE', 'Aprobar', 'ok', `${capital(w.change.the)} queda aprobado.`],
+  ['REQUEST_CHANGES', 'Pedir cambios', 'crit', `${capital(w.change.the)} no se puede mergear hasta que lo apruebes o se descarte tu revisión.`],
 ];
-const REVIEW_SENT: Record<ReviewEvent, string> = { COMMENT: 'Mandaste tu revisión', APPROVE: 'Aprobaste el PR', REQUEST_CHANGES: 'Pediste cambios' };
+const reviewSent = (w: Words): Record<ReviewEvent, string> => ({
+  COMMENT: 'Mandaste tu revisión',
+  APPROVE: `Aprobaste ${w.change.the}`,
+  REQUEST_CHANGES: 'Pediste cambios',
+});
 const REVIEW_DECISION: Partial<Record<ReviewEvent, 'APPROVED' | 'CHANGES_REQUESTED'>> = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED' };
 
 // On an issue, the button says which PR it reviews.
-export const reviewLabel = (v: ItemPage) => (v.item.kind === 'issue' ? `Revisar PR #${v.detail!.data!.pr!.number}` : 'Revisar');
+export const reviewLabel = (v: ItemPage, w: Words) =>
+  v.item.kind === 'issue' ? `Revisar ${w.change.the} ${w.change.ref(v.detail!.data!.pr!.number)}` : 'Revisar';
 
 // Whether approving offers the auto-merge: only to approve, on a PR that
 // doesn't have it yet, isn't a draft (ronin doesn't read commands on a
@@ -48,6 +54,7 @@ function autoMergeChoice(event: ReviewEvent, v: ItemPage, withFix: boolean): 'of
 export function useReview(v: ItemPage | null) {
   const shell = useShell();
   const session = useSession();
+  const words = useWords();
   const [p, setP] = useState<Reviewing | null>(null);
   const open = (at: ReviewAt) => {
     if (!v) return;
@@ -75,14 +82,30 @@ export function useReview(v: ItemPage | null) {
     if (!v || !p || !s || p.sending) return;
     const id = v.item.id;
     const given = p;
+    const sentSaid = reviewSent(words(v.item.repo));
     const shown = clickTimer('review');
     const decision = REVIEW_DECISION[s.event];
     if (decision) reviewed(id, s.data.pr, decision);
-    const pending = addPending({ repo: v.item.repo, number: s.data.pr, author: session.me, body: given.text.trim(), note: `${REVIEW_SENT[s.event]}.` });
+    const pending = addPending({ repo: v.item.repo, number: s.data.pr, author: session.me, body: given.text.trim(), note: `${sentSaid[s.event]}.` });
     setP(null);
     try {
-      const sent = (await ok(client.api.items[':id'].files.actions.$post({ param: itemParam(id), json: { action: 'submit', event: s.event, text: given.text, commitId: s.data.headSha, fixComments: Boolean(s.fixable && given.fix), autoMerge: s.autoMerge } }))) as { url?: string; fixUrl?: string; autoMergeUrl?: string };
-      shell.toast(`${REVIEW_SENT[s.event]}${sent.fixUrl ? '; ronin ya tiene el /fix-comments' : ''}${sent.autoMergeUrl ? ' y le pediste el auto-merge' : ''}.`, sent.url);
+      const sent = (await ok(
+        client.api.items[':id'].files.actions.$post({
+          param: itemParam(id),
+          json: {
+            action: 'submit',
+            event: s.event,
+            text: given.text,
+            commitId: s.data.headSha,
+            fixComments: Boolean(s.fixable && given.fix),
+            autoMerge: s.autoMerge,
+          },
+        }),
+      )) as { url?: string; fixUrl?: string; autoMergeUrl?: string };
+      shell.toast(
+        `${sentSaid[s.event]}${sent.fixUrl ? '; ronin ya tiene el /fix-comments' : ''}${sent.autoMergeUrl ? ' y le pediste el auto-merge' : ''}.`,
+        sent.url,
+      );
       // It comes back as a review, not a comment: the note goes once the item is read again.
       const read = v.files.reread();
       shown(read);
@@ -117,6 +140,7 @@ export type Review = ReturnType<typeof useReview>;
 
 export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
   const session = useSession();
+  const w = useWords()(v.item.repo);
   const p = review.p!;
   const panel = useRef<HTMLDivElement>(null);
   const sum = useRef<HTMLTextAreaElement>(null);
@@ -134,8 +158,26 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
     el.style.maxHeight = `${Math.max(240, bottom - el.getBoundingClientRect().top - 12)}px`;
   });
   const { files } = v;
-  const head = <header><h2>Terminar la revisión</h2><span className="m">{files.data ? `de PR #${files.data.pr}, ` : ''}como {session.me}</span><button className="x" aria-label="Cerrar" onClick={review.close}>×</button></header>;
-  if (!files.data) return <div className="rpanel" role="dialog" aria-label="Terminar la revisión" ref={panel}>{head}<div className="rbody"><p className="m">{files.error ? `No se pudo leer el PR: ${files.error}` : 'Leyendo el PR…'}</p></div></div>;
+  const head = (
+    <header>
+      <h2>Terminar la revisión</h2>
+      <span className="m">
+        {files.data ? `${w.change.of} ${w.change.ref(files.data.pr)}, ` : ''}como {session.me}
+      </span>
+      <button className="x" aria-label="Cerrar" onClick={review.close}>
+        ×
+      </button>
+    </header>
+  );
+  if (!files.data)
+    return (
+      <div className="rpanel" role="dialog" aria-label="Terminar la revisión" ref={panel}>
+        {head}
+        <div className="rbody">
+          <p className="m">{files.error ? `No se pudo leer ${w.change.the}: ${files.error}` : `Leyendo ${w.change.the}…`}</p>
+        </div>
+      </div>
+    );
   const s = review.shape(p)!;
   const own = sameLogin(files.data.author, session.me);
   const pend = files.pending;
@@ -145,27 +187,113 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
   const where = (c: (typeof pend)[number]) => `${c.path.split('/').pop()}${c.subject === 'file' ? '' : c.line ? ` · línea ${c.line}` : ''}`;
   const can = !p.sending && (s.event !== 'COMMENT' || pend.length > 0 || p.text.trim());
   return (
-    <div className="rpanel" role="dialog" aria-label="Terminar la revisión" ref={panel}>{head}<div className="rbody">
-      <textarea id="rsum" ref={sum} rows={3} placeholder="Resumen (opcional). Va arriba de la revisión, como en GitHub." value={p.text} onChange={(e) => review.setP({ ...p, text: e.target.value })} onKeyDown={(e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void review.send();
-      }} />
-      <div className="rev">{REVIEW_EVENTS.map(([value, label, cls, help]) => {
-        const off = own && value !== 'COMMENT';
-        const why = value === 'APPROVE' && autoMerge ? 'El PR tiene ronin:auto-merge: se mergea cuando pasen los checks.' : help;
-        return <label key={value} className={off ? 'off' : ''} title={off ? 'GitHub no deja aprobar ni pedir cambios en tu propio PR' : undefined}><input type="radio" name="rev" value={value} checked={s.event === value} disabled={off} onChange={() => review.setP({ ...p, event: value })} /><b className={cls}>{label}</b><small>{off ? 'No se puede en tu propio PR.' : why}</small></label>;
-      })}</div>
-      {/* ronin reads a review's comments, not its summary, and acts on them only when asked. */}
-      {s.fixable && <label className="rfix"><input type="checkbox" id="rfix" checked={p.fix} onChange={(e) => review.setP({ ...p, fix: e.target.checked })} /><span><b>Que ronin los atienda ahora</b><small>Después de la revisión comenta <code>{`@${d!.ronin} /fix-comments`}</code> a tu nombre.</small></span></label>}
-      {(merge === 'offer' || merge === 'with-fix') && <label className={`rfix${merge === 'with-fix' ? ' off' : ''}`}><input type="checkbox" id="ram" checked={merge === 'offer' && p.autoMerge} disabled={merge === 'with-fix'} onChange={(e) => review.setP({ ...p, autoMerge: e.target.checked })} /><span><b>Mergear apenas pasen los checks</b><small>{merge === 'with-fix'
-        ? 'No junto con /fix-comments: se mergearía antes de que ronin los atienda. Pedí el auto-merge cuando estén.'
-        : <>Después de aprobar comenta <code>{`@${d!.ronin} /auto-merge`}</code> a tu nombre (el label <code>ronin:auto-merge</code>).</>}</small></span></label>}
-      <div className="rlist"><div className="rh">En tu revisión<span>{pend.length ? `${pend.length} comentario${pend.length === 1 ? '' : 's'}` : ''}</span></div>{pend.length
-        ? pend.map((c) => <button key={c.nodeId} className="ri" onClick={() => {
-          review.close();
-          goFile(v.item.id, c.path, c.nodeId);
-          showDoc(v.item.id, 'files');
-        }}><span className="w">{where(c)}{c.isNew ? '' : ' · respuesta'}</span><span className="t">{c.body.replace(/```suggestion[\s\S]*?```/g, '[cambio sugerido]').trim().split('\n')[0]}</span></button>)
-        : <p className="m">Ningún comentario todavía: hacé clic en el número de una línea en Archivos.</p>}</div></div>
-      <footer>{p.error ? <span className="bad">{p.error}</span> : <span className="m">{pend.length ? 'Hasta mandarla, nadie ve tus comentarios.' : ''}</span>}{files.review && <button className="btn-s danger" disabled={p.sending} onClick={() => void review.discard()}>Descartar</button>}<button className="btn-s primary" disabled={!can} onClick={() => void review.send()}>{p.sending ? 'Enviando…' : 'Mandar revisión'}</button></footer></div>
+    <div className="rpanel" role="dialog" aria-label="Terminar la revisión" ref={panel}>
+      {head}
+      <div className="rbody">
+        <textarea
+          id="rsum"
+          ref={sum}
+          rows={3}
+          placeholder="Resumen (opcional). Va arriba de la revisión, como en GitHub."
+          value={p.text}
+          onChange={(e) => review.setP({ ...p, text: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void review.send();
+          }}
+        />
+        <div className="rev">
+          {reviewEvents(w).map(([value, label, cls, help]) => {
+            const off = own && value !== 'COMMENT';
+            const why = value === 'APPROVE' && autoMerge ? `${capital(w.change.the)} tiene ronin:auto-merge: se mergea cuando pasen los checks.` : help;
+            return (
+              <label key={value} className={off ? 'off' : ''} title={off ? `GitHub no deja aprobar ni pedir cambios en tu propio ${w.change.one}` : undefined}>
+                <input type="radio" name="rev" value={value} checked={s.event === value} disabled={off} onChange={() => review.setP({ ...p, event: value })} />
+                <b className={cls}>{label}</b>
+                <small>{off ? `No se puede en tu propio ${w.change.one}.` : why}</small>
+              </label>
+            );
+          })}
+        </div>
+        {/* ronin reads a review's comments, not its summary, and acts on them only when asked. */}
+        {s.fixable && (
+          <label className="rfix">
+            <input type="checkbox" id="rfix" checked={p.fix} onChange={(e) => review.setP({ ...p, fix: e.target.checked })} />
+            <span>
+              <b>Que ronin los atienda ahora</b>
+              <small>
+                Después de la revisión comenta <code>{`@${d!.ronin} /fix-comments`}</code> a tu nombre.
+              </small>
+            </span>
+          </label>
+        )}
+        {(merge === 'offer' || merge === 'with-fix') && (
+          <label className={`rfix${merge === 'with-fix' ? ' off' : ''}`}>
+            <input
+              type="checkbox"
+              id="ram"
+              checked={merge === 'offer' && p.autoMerge}
+              disabled={merge === 'with-fix'}
+              onChange={(e) => review.setP({ ...p, autoMerge: e.target.checked })}
+            />
+            <span>
+              <b>Mergear apenas pasen los checks</b>
+              <small>
+                {merge === 'with-fix' ? (
+                  'No junto con /fix-comments: se mergearía antes de que ronin los atienda. El auto-merge se puede pedir cuando estén.'
+                ) : (
+                  <>
+                    Después de aprobar comenta <code>{`@${d!.ronin} /auto-merge`}</code> a tu nombre (el label <code>ronin:auto-merge</code>).
+                  </>
+                )}
+              </small>
+            </span>
+          </label>
+        )}
+        <div className="rlist">
+          <div className="rh">
+            En tu revisión<span>{pend.length ? `${pend.length} comentario${pend.length === 1 ? '' : 's'}` : ''}</span>
+          </div>
+          {pend.length ? (
+            pend.map((c) => (
+              <button
+                key={c.nodeId}
+                className="ri"
+                onClick={() => {
+                  review.close();
+                  goFile(v.item.id, c.path, c.nodeId);
+                  showDoc(v.item.id, 'files');
+                }}
+              >
+                <span className="w">
+                  {where(c)}
+                  {c.isNew ? '' : ' · respuesta'}
+                </span>
+                <span className="t">
+                  {
+                    c.body
+                      .replace(/```suggestion[\s\S]*?```/g, '[cambio sugerido]')
+                      .trim()
+                      .split('\n')[0]
+                  }
+                </span>
+              </button>
+            ))
+          ) : (
+            <p className="m">Ningún comentario todavía: haz clic en el número de una línea en Archivos.</p>
+          )}
+        </div>
+      </div>
+      <footer>
+        {p.error ? <span className="bad">{p.error}</span> : <span className="m">{pend.length ? 'Hasta mandarla, nadie ve tus comentarios.' : ''}</span>}
+        {files.review && (
+          <button className="btn-s danger" disabled={p.sending} onClick={() => void review.discard()}>
+            Descartar
+          </button>
+        )}
+        <button className="btn-s primary" disabled={!can} onClick={() => void review.send()}>
+          {p.sending ? 'Enviando…' : 'Mandar revisión'}
+        </button>
+      </footer>
+    </div>
   );
 }
