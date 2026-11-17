@@ -365,7 +365,7 @@ describe('an item’s page', () => {
     const { container, shell } = show({ detail: { ...person, actions: direct }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
     fireEvent.keyDown(document, { key: '1' });
-    expect(document.getElementById('dlg-said')!.textContent).toContain('Se lo pedís a ronin');
+    expect(document.getElementById('dlg-said')!.textContent).toContain('Se lo pides a ronin');
     expect(document.getElementById('dlg-prev')!.hidden).toBe(true);
     expect(document.getElementById('dlg-yes')!.textContent).toBe('Pedir');
     fireEvent.click(document.getElementById('dlg-yes')!);

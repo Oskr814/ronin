@@ -156,7 +156,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       [],
       undefined,
       undefined,
-      undefined,
       wake,
     );
 
@@ -169,21 +168,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     const wake = vi.fn(async () => {});
     const post = vi.fn();
     const ISSUE = { kind: 'issue' as const, number: 844 };
-    const unblocked = await runAction(
-      ENTRY,
-      ISSUE,
-      BLOCKED,
-      undefined,
-      SESSION,
-      'unblock',
-      'Usá la tabla de clientes',
-      post,
-      [],
-      undefined,
-      undefined,
-      undefined,
-      wake,
-    );
+    const unblocked = await runAction(ENTRY, ISSUE, BLOCKED, undefined, SESSION, 'unblock', 'Usá la tabla de clientes', post, [], undefined, undefined, wake);
     expect(post).not.toHaveBeenCalled();
     expect(unblock).toHaveBeenCalledWith(844, 'ana-dev');
     expect(unblocked.command).toMatchObject({ kind: 'unblock', status: 'done', args: { text: 'Usá la tabla de clientes' } });
@@ -199,7 +184,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       post,
       ['webapp', 'backoffice'],
       'webapp',
-      undefined,
       undefined,
       wake,
     );
@@ -239,7 +223,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       [],
       undefined,
       undefined,
-      undefined,
       wake,
     );
 
@@ -263,7 +246,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       post,
       ['webapp', 'backoffice'],
       'backoffice',
-      undefined,
       undefined,
       wake,
     );

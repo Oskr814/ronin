@@ -12,16 +12,15 @@ import { host } from '@platform/host/host.js';
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
 // whoever is logged in (#93), never through Linear — with the two-way sync
 // it shows up there too, and the button keeps working if Linear goes. Then,
-// if asked: assigned to ronin, which takes it like any issue assigned to it
-// (discoverAssignedIssues), or a /spike or /spec commented on it as the
-// person, which reaches ronin through its webhook like one written on GitHub.
+// if asked: delegated to ronin (the route's `delegate`, items/actions.ts's
+// delegateIssue, in every mode since B5c), or a /spike or /spec commented on
+// it as the person, which reaches ronin through its webhook like one written
+// on GitHub.
 // With Linear (#101), a project and a cycle can be chosen: applied once the
 // sync creates the issue there (platform/linear/linear-assign.ts).
 //
-// In personal mode (#503) ronin's account is the dev's: assigning it means
-// nothing and ronin reads no comments, so the issue is delegated (the
-// route's `delegate`, items/actions.ts's delegateIssue), and a /spike or a
-// /spec isn't offered — a spike is asked from the issue's Acciones.
+// In personal mode (#503) ronin reads no comments, so a /spike or a /spec
+// isn't offered — a spike is asked from the issue's Acciones.
 
 export type AfterCreate = 'none' | 'assign' | 'spike' | 'spec';
 
@@ -104,8 +103,8 @@ export function commandComment(roninLogin: string, issue: NewIssue): string {
   return `@${roninLogin} /${issue.after} ${issue.app}${issue.instruction ? ` ${issue.instruction}` : ''}`;
 }
 
-// `delegate`: in personal mode, what hands the new issue to ronin instead
-// of assigning it.
+// `delegate`: what hands the new issue to ronin. Without it (no database),
+// it's assigned to ronin's account on GitHub, as before B5c.
 export async function createFromDashboard(
   entry: RepoEntry,
   session: Session,

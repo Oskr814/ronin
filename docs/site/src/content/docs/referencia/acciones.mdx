@@ -5,18 +5,20 @@ description: "Lo que el menú Acciones de una ficha puede pedir, cuándo aparece
 
 import { Aside } from '@astrojs/starlight/components';
 
-El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a ronin sobre ese issue o PR en ese momento. En un issue con su PR, las pestañas del PR (y Archivos) muestran las acciones del PR, y la pestaña **Issue** las del issue. Casi todo se le pide **directo a ronin**, sin un comentario en GitHub: el pedido aparece al instante bajo la actividad del ítem, con quién lo pidió, cómo va y lo que ronin responde, y lo ve cualquiera que tenga el ítem abierto. Si alguien ya pidió lo mismo y todavía está en curso, el tablero te lo dice en vez de pedirlo otra vez. De una respuesta larga (la de una preview, con sus usuarios y datos) se ven las primeras líneas; **ver todo** la abre. De cada cosa se ve solo el último pedido: pedir otra preview, o bajarla, reemplaza a la anterior. La corrida del agente que atiende un pedido no tiene una tarjeta aparte en la actividad: se abre desde el pedido, con **Ver transcripción**. **Asignar a ronin** y **Cerrar el issue** siguen en GitHub, con tu cuenta, porque son el estado del issue. Lo que se escribe en GitHub (`@ronin-agent /preview`, etc.) sigue funcionando igual y se responde ahí, salvo en un repo [sin órdenes por comentario](/ronin/referencia/repos-json/#sin-órdenes-por-comentario), donde todo se pide desde acá.
+El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a ronin sobre ese issue o PR en ese momento. En un issue con su PR, las pestañas del PR (y Archivos) muestran las acciones del PR, y la pestaña **Issue** las del issue. Casi todo se le pide **directo a ronin**, sin un comentario en GitHub: el pedido aparece al instante bajo la actividad del ítem, con quién lo pidió, cómo va y lo que ronin responde, y lo ve cualquiera que tenga el ítem abierto. Si alguien ya pidió lo mismo y todavía está en curso, el tablero te lo dice en vez de pedirlo otra vez. De una respuesta larga (la de una preview, con sus usuarios y datos) se ven las primeras líneas; **ver todo** la abre. De cada cosa se ve solo el último pedido: pedir otra preview, o bajarla, reemplaza a la anterior. La corrida del agente que atiende un pedido no tiene una tarjeta aparte en la actividad: se abre desde el pedido, con **Ver transcripción**. **Delegar a ronin**, **Marcar como hecho**, **Descartar** y **Destrabar** cambian el trabajo en ronin, y el issue lo refleja (sus labels, si está abierto o cerrado). **Cerrar el issue**, para uno que ronin no gestiona, se hace en GitHub con tu cuenta. Lo que se escribe en GitHub (`@ronin-agent /preview`, etc.) sigue funcionando igual y se responde ahí, salvo en un repo [sin órdenes por comentario](/ronin/referencia/repos-json/#sin-órdenes-por-comentario), donde todo se pide desde acá.
 
-![El menú Acciones de un issue que ronin no tomó: Asignar a ronin e Investigar](../../../assets/capturas/acciones-issue.png)
+![El menú Acciones de un issue que ronin no tomó: Delegar a ronin e Investigar](../../../assets/capturas/acciones-issue.png)
 
 | Acción | Igual que en GitHub | Cuándo aparece |
 |---|---|---|
-| **Asignar a ronin** | Asignar el issue a `ronin-agent` | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
-| **Investigar (spike)** | `/spike <app> [qué]` | Igual que *Asignar*, en un repo con `ronin.app.json`. Se elige la app. |
+| **Delegar a ronin** | Asignar el issue a `ronin-agent` | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
+| **Investigar (spike)** | `/spike <app> [qué]` | Igual que *Delegar*, en un repositorio con `ronin.app.json`. Se elige la app. |
 | **Pedir un spec** | `/spec <app> [qué]` | Igual que *Investigar*. Lo convierte en un spec y abre un PR con él. Al aprobarlo, lo implementa en el mismo issue. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin). |
 | **Prototipar** | `/prototype <app> [qué mostrar]` | Igual que *Investigar*. Levanta la app, aplica un cambio borrador y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni PR. |
 | **Explorar** | `/explore <app> [en qué fijarse]` | Igual que *Investigar*. Usa la app con lo que pide el issue como foco y deja fichas en el PR de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
 | **Destrabar** | Volver a `ronin:in-progress`, con tu respuesta si hace falta | Un issue con `ronin:blocked`, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |
+| **Marcar como hecho** | *Close as completed* | Un issue de ronin que ya empezó. Va al final. Lleva un motivo opcional. |
+| **Descartar** | *Close as not planned* | Cualquier issue de ronin. Va al final. Lleva un motivo opcional. |
 | **Reintentar** o **Descartar las escrituras a GitHub** | No hay | Un issue o su PR con algo que ronin no pudo escribir en GitHub (sus labels, un comentario), en cualquier pestaña y en la franja *No salió a GitHub*, que dice qué y por qué. Los labels de estado salen del [modelo](/ronin/referencia/repos-json/#el-modelo-propio) por esa cola. Reintentar va destacada. |
 | **Resolver conflictos** | `/resolve-conflicts` | Un PR abierto. Destacada si tiene conflictos con su base. |
 | **Relanzar los checks fallidos** | *Re-run failed jobs* en GitHub | Un PR abierto con algún check fallido. GitHub vuelve a correr, a tu nombre, solo los jobs de Actions que fallaron en el último commit, sin tocar el código: para cuando el CI falló por algo de afuera, como los minutos de Actions. No comenta nada. |
@@ -24,28 +26,33 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Levantar o actualizar la preview** | `/preview [app] [qué preparar]` | Un PR abierto. Lleva un texto opcional. *Actualizar* la levanta de cero. Si el repo tiene varias apps, se elige una: viene marcada la que está arriba, o la única que cambia el PR. |
 | **Bajar la preview** | `/preview stop` | Hay una preview arriba. |
 | **Activar o desactivar el auto-merge** | `/auto-merge`, `/auto-merge off` | Según si el PR tiene `ronin:auto-merge`. |
-| **Cerrar el issue** | *Close as not planned* en GitHub | Cualquier issue abierto. Va al final. Lleva un motivo opcional. |
+| **Cerrar el issue** | *Close as not planned* en GitHub | Un issue abierto que ronin no gestiona. Va al final. Lleva un motivo opcional. |
 
 En un issue, las acciones de PR van al PR de su slice que avanza («Resolver conflictos en #849»).
 
 ## Antes de pedirla
 
-Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el diálogo se cierra y el pedido aparece a la derecha de las pestañas, *en cola*, sin esperar a nadie. Lo que ronin responde queda en el historial del ítem. Si mientras tanto la acción dejó de aplicar (el PR se cerró), el diálogo vuelve con tu texto y te dice por qué. En **Asignar** y **Cerrar el issue**, el diálogo muestra el comentario que va a quedar en GitHub a tu nombre.
+Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el diálogo se cierra y el pedido aparece a la derecha de las pestañas, *en cola*, sin esperar a nadie. Lo que ronin responde queda en el historial del ítem. Si mientras tanto la acción dejó de aplicar (el PR se cerró), el diálogo vuelve con tu texto y te dice por qué. En **Delegar**, **Marcar como hecho**, **Descartar** y **Cerrar el issue**, el diálogo muestra el comentario que va a quedar en GitHub a tu nombre.
 
-- **Asignar a ronin** deja tu contexto, si escribiste uno, como un comentario común en el issue, sin mencionar a ronin (una mención se leería como un pedido aparte). Después le asigna el issue. Si a ronin no le queda claro qué hacer, pregunta en el issue antes de tocar código.
+- **Delegar a ronin** deja tu contexto, si escribiste uno, como un comentario común en el issue, sin mencionar a ronin (una mención se leería como un pedido aparte). Después anota el trabajo en ronin como listo, y el issue recibe `ronin` y `ronin:ready`. ronin lo toma enseguida. Si a ronin no le queda claro qué hacer, pregunta en el issue antes de tocar código. Si ronin actúa en GitHub con una cuenta de servicio, el issue también queda asignado a esa cuenta. Con una GitHub App, o en modo personal, solo cambian los labels. Asignar el issue a `ronin-agent` directamente en GitHub sigue funcionando.
 - **Destrabar** guarda tu respuesta en ronin, si escribiste una, y le vuelve a poner `ronin:in-progress` al issue, que retoma en ese momento. El agente que lo retoma recibe tu respuesta junto con lo demás que se le pidió desde el tablero.
 - **Reintentar** vuelve a mandar ya lo que no salió, y después lo que esperaba detrás: mientras una escritura sobre un issue no sale, las que vienen después sobre el mismo issue esperan, y ronin no lo atiende. Sirve cuando lo que falló ya se arregló (un permiso, un token). **Descartar** no la manda: GitHub queda como está y sale lo que esperaba. Las dos quedan en el historial del ítem a tu nombre. Una escritura que no salió en un día también aparece acá.
-- **Cerrar el issue** deja el motivo, si escribiste uno, como un comentario común, y después lo cierra como no planeado. Si es el issue de un pedido del portal, el motivo también le llega a quien lo pidió, en la conversación y por correo. Si el issue tiene un PR abierto, el PR queda abierto: para cerrar los dos, usá **Cerrar** en el PR con *Cerrar también el issue* (ver [Decidir un PR](/ronin/guias/decidir-un-pr/)). Si ronin lo estaba trabajando, lo pasa a `ronin:done` en el próximo tick, salvo que siga abierto el PR de una de sus slices.
+- **Marcar como hecho** y **Descartar** dejan el motivo, si escribiste uno, como un comentario común. Después ronin deja de trabajarlo en ese momento, y el issue se cierra con la cuenta de ronin, como completado o como no planeado. Sus pull requests abiertos quedan abiertos. Si una corrida estaba en curso, termina, pero no vuelve a abrir el trabajo. Un issue que todavía no empezó solo se puede descartar.
+- **Cerrar el issue**, en uno que ronin no gestiona, deja el motivo, si escribiste uno, como un comentario común, y después lo cierra como no planeado. Si es el issue de un pedido del portal, el motivo también le llega a quien lo pidió, en la conversación y por correo. Si el issue tiene un PR abierto, el PR queda abierto: para cerrar los dos, usá **Cerrar** en el PR con *Cerrar también el issue* (ver [Decidir un PR](/ronin/guias/decidir-un-pr/)). Si alguien cierra en GitHub un issue que ronin estaba trabajando, ronin lo pasa a `ronin:done` en el próximo tick, salvo que siga abierto el PR de una de sus slices.
 
 ## En modo personal
 
-Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) la cuenta de ronin es la tuya, así que asignarle un issue no dice nada:
+Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) la cuenta de ronin es la tuya:
 
-- **Delegar a ronin** reemplaza a *Asignar a ronin*. Deja tu contexto como comentario, le pone `ronin` y `ronin:issue-fix` al issue y lo anota en el modelo como listo para ronin. ronin lo toma enseguida, como un issue asignado.
+- **Delegar a ronin** no asigna el issue: solo cambian los labels. Asignártelo en GitHub no se lo pasa a ronin.
 - **No aparecen** *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. *Prototipar* y *Explorar* necesitan un servidor, un spec sigue su conversación en comentarios y por asignación, y el auto-merge espera una aprobación que GitHub no te deja dar en un PR tuyo. Los PRs de ronin los mergeás vos.
 - **Las previews** se levantan en tu máquina, en `http://preview.localhost:<puerto>`, una por repositorio: ver [Previews en modo personal](/ronin/operar/modo-personal/#previews).
 - **Nada se pide por comentario:** ronin no lee menciones ni comandos en GitHub, porque cualquiera que te mencione le estaría pidiendo algo. Todo se pide desde el tablero.
 - **Nuevo issue** (el **+** de cada repo) ofrece *Solo crearlo* o *Delegar a ronin*, que lo crea y se lo delega en el mismo paso. No ofrece `/spike` ni `/spec`, que irían en un comentario: el spike se pide después, desde **Acciones** del issue.
+
+## Un trabajo de otro tracker
+
+Un trabajo de ronin que vive en otro tracker (por ejemplo, `ENG-12` en Linear) ofrece **Destrabar**, **Marcar como hecho** y **Descartar**, sin texto: el tablero todavía no comenta en ese tracker con tu cuenta. Si hace falta una respuesta para destrabarlo, déjala antes en el issue, en el tracker. El tracker refleja el cambio con la cuenta de ronin.
 
 ## Comentar
 
@@ -58,7 +65,7 @@ Es un comentario común: ronin lo lee con el resto de la conversación cuando tr
 El botón **+** de cada repo, en la barra lateral, crea un issue en GitHub a tu nombre: título y descripción en Markdown, con vista previa. Después de crearlo, una de cuatro:
 
 - solo crearlo;
-- asignárselo a ronin, que lo toma como cualquier issue asignado (en modo personal, *Delegar a ronin*: ver [En modo personal](#en-modo-personal));
+- delegárselo a ronin, que lo toma enseguida, como con **Delegar a ronin**;
 - pedirle `/spike <app>`, `/spec <app>` o `/prototype <app>`, con una instrucción opcional.
 
 Con [Linear](/ronin/operar/linear/) elegís, si querés, el proyecto y el ciclo: el issue se crea en GitHub y ronin se los pone apenas la sincronización lo lleva a Linear.

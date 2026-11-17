@@ -7,11 +7,14 @@ import { log } from '@platform/logger.js';
 import { withWorkReference } from '@platform/github/pr-body.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
+import { isClosedWork } from '@domains/work/states.js';
+import { enqueueWrite } from '@domains/outbox/outbox.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
@@ -100,6 +103,13 @@ interface WorkRef {
   externalId: string;
 }
 
+// A work, by its issue: the number of one of the repo's on GitHub, or its
+// issue in any tracker (the dashboard's works of another tracker, B5).
+export type WorkTarget = number | ExternalRef;
+
+// How a person closes a work from the dashboard (B5c).
+export type ClosedAs = 'done' | 'discarded';
+
 // A runner keeps a work while it's being worked: in progress or in review,
 // without a block that stops it.
 const WORKING: WorkState[] = ['in_progress', 'in_review'];
@@ -118,6 +128,7 @@ export class ModelWrites {
     if (label === 'blocked') return this.blocked(issue);
 
     await this.on(issue, `estado ${label}`, async (trx, work) => {
+      if (await this.closedBy(trx, work, `estado ${label}`)) return;
       if (label === 'ready') return void (await moveWork(trx, this.ctx, work.id, 'ready', { payload: { label } }));
       if (label === 'done') return void (await moveWork(trx, this.ctx, work.id, 'done', { payload: { label } }));
 
@@ -344,6 +355,7 @@ export class ModelWrites {
   // notifyBlocker kept (repo_state).
   async blocked(issue: number): Promise<void> {
     await this.on(issue, 'bloqueo', async (trx, work) => {
+      if (await this.closedBy(trx, work, 'bloqueo')) return;
       const record = (await getBlocks())[issue];
 
       await openBlock(trx, this.ctx, {
@@ -357,14 +369,73 @@ export class ModelWrites {
 
   // A person put it back in the pipeline: by is their login. It's back in
   // progress.
-  async unblock(issue: number, by: string | null): Promise<void> {
-    await this.on(issue, 'destrabe', async (trx, work) => {
+  async unblock(target: WorkTarget, by: string | null): Promise<void> {
+    await this.on(target, 'destrabe', async (trx, work) => {
+      if (await this.closedBy(trx, work, 'destrabe')) return;
       const user = by ? await this.userOf(trx, by) : null;
       await resolveBlock(trx, { ...this.ctx, onBehalfOf: user }, { type: 'work', id: work.id }, BLOCK_LABELED, { by: user });
 
       const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
       if (!WORKING.includes(state)) await moveWork(trx, this.ctx, work.id, 'in_progress', { payload: { by } });
       await settleProgress(trx, this.ctx, work.id);
+    });
+  }
+
+  // Delegated from the dashboard (B5c): ready, for the tick to start it
+  // (discoverDelegatedIssues), as `by`. When ronin acts in the tracker with
+  // an account of its own that can be assigned (a service account's token),
+  // the tracker also shows it assigned to that account; an app (#610)
+  // can't be, and the dev's own account in personal mode means nothing.
+  async delegate(issue: number, by: string | null): Promise<void> {
+    const work = await this.work(issue);
+    if (!work) throw new Error(`${this.named(issue)} no está en el modelo: no se pudo delegar`);
+    const actor = this.deps.integrations
+      ? await this.deps.integrations
+          .issues(work.connectionId)
+          .then((i) => i.actor)
+          .catch((error: unknown) => {
+            log.error(`modelo: no sé con qué cuenta escribe la conexión ${work.connectionId}; delego sin asignar`, error);
+            return null;
+          })
+      : null;
+
+    await this.on(issue, 'delegación', async (trx, work) => {
+      const user = by ? await this.userOf(trx, by) : null;
+      await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by } });
+      if (actor?.profile !== 'service_account' || !actor.identity) return;
+
+      const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+      await enqueueWrite(trx, {
+        connectionId: work.connectionId,
+        operation: 'issues.assign',
+        payload: { ref, who: actor.identity },
+        key: `assign:${work.id}:${actor.identity.id}`,
+        onBehalfOf: user,
+        concerns: { type: 'work', id: work.id },
+      });
+    });
+  }
+
+  // Closed by a person from the dashboard (B5c): done or discarded, its
+  // blocks resolved and its runner let go, as `by`. The tracker reflects it
+  // (closed, as completed or not planned); its open changes stay open. A run
+  // still on it finishes, and what it writes of the work's state after
+  // that is left out (closedBy).
+  async close(target: WorkTarget, as: ClosedAs, by: string | null): Promise<void> {
+    await this.on(target, as === 'done' ? 'cierre como hecho' : 'descarte', async (trx, work) => {
+      const user = by ? await this.userOf(trx, by) : null;
+      const ctx = { ...this.ctx, onBehalfOf: user };
+      const open = await trx
+        .selectFrom('blocks')
+        .select('reason')
+        .where('entity_type', '=', 'work')
+        .where('entity_id', '=', work.id)
+        .where('resolved_at', 'is', null)
+        .execute();
+      for (const { reason } of open) await resolveBlock(trx, ctx, { type: 'work', id: work.id }, reason, { by: user, payload: { closed: as } });
+
+      await moveWork(trx, ctx, work.id, as, { payload: { by } });
+      await trx.updateTable('works').set({ runner_id: null }).where('id', '=', work.id).where('runner_id', 'is not', null).execute();
     });
   }
 
@@ -386,9 +457,9 @@ export class ModelWrites {
     });
   }
 
-  private async on<T>(issue: number, what: string, write: (trx: Querier, work: WorkRef) => Promise<T>): Promise<T> {
-    const work = await this.work(issue);
-    if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se pudo anotar ${what}`);
+  private async on<T>(target: WorkTarget, what: string, write: (trx: Querier, work: WorkRef) => Promise<T>): Promise<T> {
+    const work = await this.work(target);
+    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo anotar ${what}`);
 
     // Not knowing it doesn't stop the write: the next one queues the tasks,
     // as they're compared with the ones queued last.
@@ -408,7 +479,27 @@ export class ModelWrites {
     });
   }
 
-  private async work(issue: number): Promise<WorkRef | null> {
+  // Whether the work is already done or discarded: a person closed it
+  // (close) while a run was on it, and what the run writes after that of
+  // its state doesn't open it again.
+  private async closedBy(trx: Querier, work: WorkRef, what: string): Promise<boolean> {
+    const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
+    if (!isClosedWork(state)) return false;
+
+    log.info(`modelo: ${work.externalId} ya está cerrado (${state}); no anoto ${what}`);
+    return true;
+  }
+
+  private named(target: WorkTarget): string {
+    return typeof target === 'number' ? refKey(this.deps.repo, target) : target.id;
+  }
+
+  // A work of another tracker comes by its issue there, which the import
+  // never brings: it's in the model or it isn't.
+  private async work(target: WorkTarget): Promise<WorkRef | null> {
+    if (typeof target !== 'number') return this.lookup(target);
+
+    const issue = target;
     const found = await this.lookup(issue);
     const key = refKey(this.deps.repo, issue);
     if (found || !this.deps.importRepo || imported.has(key)) return found;
@@ -420,15 +511,18 @@ export class ModelWrites {
     return this.lookup(issue);
   }
 
-  private async lookup(issue: number): Promise<WorkRef | null> {
-    const row = await this.deps.db
+  private async lookup(target: WorkTarget): Promise<WorkRef | null> {
+    let query = this.deps.db
       .selectFrom('external_refs')
       .innerJoin('works', 'works.id', 'external_refs.entity_id')
       .select(['works.id', 'works.project_id', 'external_refs.connection_id', 'external_refs.external_id'])
       .where('external_refs.entity_type', '=', 'work')
-      .where('external_refs.kind', '=', 'work')
-      .where('external_refs.external_id', '=', refKey(this.deps.repo, issue))
-      .executeTakeFirst();
+      .where('external_refs.kind', '=', 'work');
+    query =
+      typeof target === 'number'
+        ? query.where('external_refs.external_id', '=', refKey(this.deps.repo, target))
+        : query.where('external_refs.connection_id', '=', target.connectionId).where('external_refs.external_id', '=', target.id);
+    const row = await query.executeTakeFirst();
 
     return row ? { id: row.id, projectId: row.project_id, connectionId: row.connection_id, externalId: row.external_id } : null;
   }

@@ -204,10 +204,12 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     ]);
   });
 
-  it('gives the delegated works not started yet, oldest first, unless a block stops them (#503)', async () => {
+  it("gives the delegated works not started yet, oldest first, unless a block stops them (#503), and never a spec's tracking issue", async () => {
     const first = await addWork('ready');
     const second = await addWork('ready');
     const stopped = await addWork('ready');
+    const spec = await addWork('ready');
+    await db.updateTable('works').set({ origin: 'spec' }).where('id', '=', spec.id).execute();
     await addWork('in_progress');
     await openBlock(db, { source: 'tick' }, { on: { type: 'work', id: stopped.id }, reason: 'labeled', detail: null, unblock: {} });
 

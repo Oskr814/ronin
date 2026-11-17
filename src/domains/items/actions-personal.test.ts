@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The dashboard's actions in personal mode (#503): ronin's account is the
-// dev's, so an issue is delegated in ronin instead of assigned on GitHub.
+// The dashboard's actions in personal mode (#503): what needs a server is
+// left out. Delegating is as in every mode (B5c).
 const calls = vi.hoisted(() => [] as string[]);
 const model = vi.hoisted(() => ({ fail: false }));
 vi.mock('@platform/config/config.js', () => ({
@@ -18,9 +18,9 @@ vi.mock('@domains/model/run.js', () => ({
 }));
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
-    state: async (issue: number, label: string) => {
+    delegate: async (issue: number, by: string) => {
       if (model.fail) throw new Error('no está en el modelo');
-      calls.push(`state #${issue} ${label}`);
+      calls.push(`delegate #${issue} ${by}`);
     },
   }),
 }));
@@ -105,12 +105,11 @@ describe('the actions in personal mode', () => {
       APPS,
       undefined,
       undefined,
-      undefined,
       wake,
     );
 
     expect(post).toHaveBeenCalledWith('gho_del_dev', 'contoso/contoso', 901, 'Falla sin pedidos');
-    expect(calls).toEqual(['label #901 ronin', 'label #901 ronin:issue-fix', 'import contoso/contoso 901', 'state #901 ready']);
+    expect(calls).toEqual(['label #901 ronin', 'label #901 ronin:issue-fix', 'import contoso/contoso 901', 'delegate #901 ana']);
     expect(wake).toHaveBeenCalledWith('contoso/contoso', ['issue-901'], ['assign', 'issues']);
   });
 
