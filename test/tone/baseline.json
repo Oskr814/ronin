@@ -51,7 +51,7 @@
   "src/apps/dashboard/src/pages/deploys/Deploys.tsx": 5,
   "src/apps/dashboard/src/pages/explorations/Exploration.tsx": 4,
   "src/apps/dashboard/src/pages/explorations/Explorations.tsx": 3,
-  "src/apps/dashboard/src/pages/explorations/ExploreNow.tsx": 7,
+  "src/apps/dashboard/src/pages/explorations/ExploreNow.tsx": 5,
   "src/apps/dashboard/src/pages/explorations/Inventory.tsx": 2,
   "src/apps/dashboard/src/pages/explorations/model.tsx": 3,
   "src/apps/dashboard/src/pages/item/Decide.tsx": 22,

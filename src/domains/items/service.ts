@@ -28,6 +28,7 @@ import { explorationReview, isExplorationPr, type ExplorationReview } from '../e
 import { explorationRows, liveRuns, prsOf } from '../explorations/board.js';
 import { prFiles, warmPrFiles } from './files.js';
 import { repoGithub, type RepoGithub } from './github.js';
+import { repoVocabularies } from './vocabulary.js';
 import { buildItems, itemRunKeys } from './list.js';
 import { cycleView, repoLinear } from './linear.js';
 import { repoAppPaths, repoApps } from './new-issue.js';
@@ -176,6 +177,11 @@ export async function snapshot(access: Access, login: string) {
     exploraciones: explorationRows(entries, prsOf(entries, github), runs, await liveRuns(entries)),
     previews: github.flatMap((gh) => (gh ? gh.previews.map((p) => ({ ...p, repo: gh.repo })) : [])),
     github: github.map((gh, i) => ({ repo: repos[i], fetchedAt: gh?.fetchedAt ?? null, ...(gh?.error ? { error: gh.error } : {}) })),
+    // How each repo's integrations name a change and an issue (#611).
+    vocabulary: await repoVocabularies(getDb(), repos).catch((error: unknown) => {
+      log.error('tablero: no se pudo leer el vocabulario de las integraciones', error);
+      return repoVocabularies(null, repos);
+    }),
     // Each repo's apps (ronin.app.json), for /spike and /spec on a new issue.
     apps: Object.fromEntries(await Promise.all(entries.map(async (entry) => [entry.productRepo, await repoApps(entry)] as const))),
     // Only the repos with a Linear key.
