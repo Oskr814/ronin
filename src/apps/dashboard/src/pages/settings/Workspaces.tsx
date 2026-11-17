@@ -257,15 +257,25 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
         <div className="empty">Leyendo las integraciones…</div>
       )}
 
-      <Sec title="Repos" lead="Un repo está en un solo workspace. Al moverlo se lleva sus trabajos y pedidos, y su cuenta de Claude si este no la tenía.">
+      <Sec
+        title="Repositorios"
+        lead="Un repositorio está en un solo workspace. Al moverlo se lleva sus trabajos y pedidos, y su cuenta de Claude si este no la tenía. Su configuración se abre desde su nombre."
+      >
         {w.repos.map((repo) => (
           <Row
             key={repo}
             label={
-              <>
+              <a
+                href={`/ajustes/workspaces/${slug}/${repo}`}
+                data-ajwsrepo={repo}
+                onClick={(event) => {
+                  event.preventDefault();
+                  shell.openSettings('workspaces', `${slug}/${repo}`);
+                }}
+              >
                 <i className="aj-sq" style={{ background: repoColor(repo) }} />
                 {repo}
-              </>
+              </a>
             }
             ctl={
               others.length ? (

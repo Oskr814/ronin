@@ -188,6 +188,20 @@ describe('the shell, in React', () => {
     }
   });
 
+  it("opens a repo's settings in its workspace's page, also from a link to Repos (#611)", async () => {
+    snap = { ...SNAP, integrations: { workspaces: [{ slug: 'tienda', name: 'Tienda', repos: ['acme/web'] }], list: [{ slug: 'tienda', name: 'Tienda' }] } };
+
+    await open('/ajustes/repos/acme/web');
+
+    expect(page()).toBe('settings');
+    expect(location.pathname).toBe('/ajustes/workspaces/tienda/acme/web');
+    expect(document.querySelector('[data-aj="repos"]')).toBeNull();
+    cleanup();
+    vi.resetModules();
+    await open('/ajustes/workspaces/tienda/acme/web');
+    expect(location.pathname).toBe('/ajustes/workspaces/tienda/acme/web');
+  });
+
   it('keeps an admin page for admins', async () => {
     snap = { ...SNAP, access: { admin: false, repos: [{ repo: 'acme/tienda', permission: 'push' }] }, despliegues: false };
     await open('/metricas');

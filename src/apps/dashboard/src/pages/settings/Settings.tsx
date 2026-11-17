@@ -95,7 +95,8 @@ export function Settings() {
   });
   const repos = useQuery({
     queryKey: ['settings', 'repos'],
-    enabled: ready && sec === 'repos',
+    // A repo's settings are in its workspace's page (#611), or in Repos without workspaces.
+    enabled: ready && (sec === 'repos' || (sec === 'workspaces' && Boolean(view.repo))),
     queryFn: () => ok(client.api.settings.repos.$get()) as Promise<unknown> as Promise<Repos>,
   });
   const connections = useQuery({
@@ -183,6 +184,7 @@ function Section({ d, data }: { d: Page; data: Data }) {
     case 'repos':
       return repo ? <Repo data={data} repo={repo} /> : <RepoList data={data} />;
     case 'workspaces':
+      if (data.view.workspace && repo) return <Repo data={data} repo={repo} workspace={data.view.workspace} />;
       return data.view.workspace ? <WorkspacePage d={d} data={data} slug={data.view.workspace} page={data.view.integration} /> : <WorkspaceList data={data} />;
     case 'exploracion':
       return <Exploration d={d} />;

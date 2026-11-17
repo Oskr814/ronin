@@ -362,8 +362,9 @@ function AjNav() {
             </button>
           ))}
           {button('usuarios')}
-          {button('repos')}
-          {snap.repos.map((repo) => (
+          {/* Without workspaces (no database), the repos' settings are a section of their own (#611). */}
+          {snap.integrations ? null : button('repos')}
+          {(snap.integrations ? [] : snap.repos).map((repo) => (
             <button
               key={repo}
               className="aj-sub"

@@ -66,7 +66,7 @@ Si el último release no encaja con el patrón, o el repo todavía no tiene rele
    - `selective`: un release puede llevar solo algunos PRs. Solo si el workflow del repo despliega el commit al que apunta el tag aunque no esté en la rama.
    - `auto`: los pedidos se despliegan solos (arriba), con el patrón de su tag: `"auto": { "tag": "v{major}.{minor}.{patch+1}" }`. Necesita `selective`. Apagado si no está.
 
-   Todo esto se puede cambiar también en [Ajustes → Repos](/ronin/operar/ajustes/#administración).
+   Todo esto se puede cambiar también en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración).
 
 2. Qué llevó cada release lo guarda [la base de datos](/ronin/operar/base-de-datos/) o, sin ella, `DEPLOYS_DATA_DIR` (por defecto `deploys-data`). Es la única copia: respaldala.
 
