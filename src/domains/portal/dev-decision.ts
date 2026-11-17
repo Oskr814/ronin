@@ -64,7 +64,7 @@ function parseAnswers(raw: unknown): DevAnswer[] {
 }
 
 export async function devDecide(n: number, input: DevDecisionInput, launch = launchPortalWorker): Promise<PortalRequest> {
-  if (input.decision === 'deploy' && !input.token) throw new RequestError('Hace falta tu sesión de GitHub para aprobar el PR a tu nombre.');
+  if (input.decision === 'deploy' && !input.token) throw new RequestError('Hace falta tu sesión de GitHub para aprobar el pull request a tu nombre.');
   const at = new Date();
   const decided = await updateRequest(n, (r) => {
     if (r.status !== 'awaiting-dev') throw new RequestError('Este pedido ya no espera la decisión del equipo.');
@@ -96,7 +96,8 @@ export async function devDecide(n: number, input: DevDecisionInput, launch = lau
 
 // The token of the dev who chose to deploy it, while ronin still needs it;
 // null once used, or when it doesn't open (another secret).
-export const deciderToken = (r: PortalRequest): string | null => (r.devDecision?.token ? unseal(r.devDecision.token, config.dashboard.sessionSecret, PURPOSE) : null);
+export const deciderToken = (r: PortalRequest): string | null =>
+  r.devDecision?.token ? unseal(r.devDecision.token, config.dashboard.sessionSecret, PURPOSE) : null;
 
 // Used, or useless: it's dropped from the request.
 export async function dropDeciderToken(n: number): Promise<void> {
@@ -104,7 +105,6 @@ export async function dropDeciderToken(n: number): Promise<void> {
     if (r.devDecision) delete r.devDecision.token;
   });
 }
-
 
 // Theirs and still waiting to approve a PR with a token.
 const waitingOn = (r: PortalRequest, login: string) => Boolean(r.devDecision?.token) && r.devDecision!.by.toLowerCase() === login.toLowerCase();
