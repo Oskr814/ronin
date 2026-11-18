@@ -152,10 +152,19 @@ export async function closedOutsideIssues(db: Querier, repo: string): Promise<Ti
   return rows.map((r) => tickWork({ ...r, workId: r.id, externalId: r.external_id }));
 }
 
-// The connection a repo's works come from, for its cursor; null before the import.
-export async function issuesConnectionOf(db: Querier, repo: string): Promise<string | null> {
-  const row = await workRefs(db, repo).select('external_refs.connection_id').executeTakeFirst();
-  return row?.connection_id ?? null;
+// The connections a repo's works come from, each with its cursor: the
+// workspace's issues connection (#501, B6c: Linear's, once chosen), and the
+// one of any work still open from before it changed. None before the import.
+export async function issuesConnectionsOf(db: Querier, repo: string): Promise<string[]> {
+  const workspace = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .select('workspaces.issues_connection_id')
+    .where('projects.repo', '=', repo)
+    .executeTakeFirst();
+  const open = await workRefs(db, repo).select('external_refs.connection_id').distinct().where('works.state', 'not in', ['done', 'discarded']).execute();
+
+  return [...new Set([...(workspace?.issues_connection_id ? [workspace.issues_connection_id] : []), ...open.map((r) => r.connection_id)])];
 }
 
 export interface IngestOptions {

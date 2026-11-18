@@ -117,7 +117,7 @@ import {
   delegatedIssues,
   finishClosedOutside,
   ingestTracker,
-  issuesConnectionOf,
+  issuesConnectionsOf,
   workingWorks,
   type TickWork,
   type WorkingWork,
@@ -1267,13 +1267,19 @@ async function startSlice(issue: TrackingIssue, index: number, title: string): P
 // What a person did in the tracker since the last pass (domains/model/ingest.ts).
 async function ingestOutside(): Promise<void> {
   const db = getDb();
+  if (!db) return;
   const repo = activeRepo().productRepo;
-  const connectionId = db ? await issuesConnectionOf(db, repo) : null;
-  if (!db || !connectionId) return;
 
-  const issues = await connectionRegistry().resolve(connectionId, 'issues');
-  const { read, applied } = await ingestTracker({ db, repo, issues });
-  if (applied > 0) log.info(`modelo: ${applied} de ${read} issue(s) cambiados afuera, anotados`);
+  // One tracker failing leaves the others' reads standing.
+  for (const connectionId of await issuesConnectionsOf(db, repo)) {
+    try {
+      const issues = await connectionRegistry().resolve(connectionId, 'issues');
+      const { read, applied } = await ingestTracker({ db, repo, issues });
+      if (applied > 0) log.info(`modelo: ${applied} de ${read} issue(s) cambiados afuera, anotados`);
+    } catch (error) {
+      log.error(`modelo: no se pudo leer lo que cambió en la conexión ${connectionId}`, error);
+    }
+  }
 }
 
 // The issues in progress (#501, plan B, B2b): the works the model has in

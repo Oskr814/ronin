@@ -134,7 +134,8 @@ export async function setLinearKey(login: string, body: Record<string, unknown>,
           integration: 'linear',
           name: `Linear · ${check.org!.name}`,
           roles: ['issues'],
-          actor_profile: null,
+          // An API key is a person's: ronin writes in Linear as them (B6c).
+          actor_profile: 'personal',
           credential_kind: 'api_key',
           config: JSON.stringify({ org: check.org!.urlKey }),
         })

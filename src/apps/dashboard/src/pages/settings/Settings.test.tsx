@@ -353,7 +353,7 @@ describe('Ajustes, in React', () => {
       expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
     });
 
-    it('connects Linear with a key and chooses the workspace team, without offering it for issues yet', async () => {
+    it('connects Linear with a key, chooses the workspace team, and then uses it for the issues', async () => {
       who = 'admin';
       const linear = {
         connections: [
@@ -392,7 +392,24 @@ describe('Ajustes, in React', () => {
         { path: '/api/settings/integrations/linear/key?workspace=contoso', body: { key: 'lin_api_inventada' } },
         { path: '/api/settings/integrations/linear/team?workspace=contoso', body: { connection: '9', team: 't-eng' } },
       ]);
-      expect(screen.getByText('Usar Linear para los issues').closest('.aj-row')!.textContent).toContain('Próximamente');
+      const use = screen.getByText('Usar Linear para los issues').closest('.aj-row')!;
+      expect(use.textContent).toContain('Hace falta conectar Linear y elegir el equipo');
+      expect(use.querySelector<HTMLButtonElement>('[data-intlinearissues]')!.disabled).toBe(true);
+      cleanup();
+
+      // #501, B6c: with its team, the workspace's issues are Linear's by someone's choice.
+      resetShell();
+      calls.length = 0;
+      linear.scope = { connectionId: '9', teamId: 't-eng', teamKey: 'ENG', teamName: 'Ingeniería' } as never;
+      const before = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const response = await before(input, init);
+        if (!new URL(String(input), 'http://x').pathname.startsWith('/api/settings/integrations')) return response;
+        return new Response(JSON.stringify({ ...(await response.json()), issues: null }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      });
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
+      fireEvent.click(await screen.findByText('Usar Linear'));
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/linear?workspace=contoso', body: {} }]));
     });
 
     it("on another workspace's GitHub page, chooses that one's issues", async () => {

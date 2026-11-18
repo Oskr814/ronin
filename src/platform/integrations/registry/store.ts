@@ -30,6 +30,9 @@ export interface ConnectionStore {
   // Whose account `as` is in that integration and site (identity_accounts),
   // if it's a user who isn't disabled.
   person(integration: string, site: string, as: IdentityRef): Promise<Person | null>;
+  // The Linear teams of the workspaces that use this connection for their
+  // issues (issues_scope.linear), each once (#501, B6c).
+  linearTeams(connectionId: string): Promise<string[]>;
 }
 
 export interface PersonTokens {
@@ -61,6 +64,16 @@ export function dbConnectionStore(db: Db): ConnectionStore {
         .execute();
 
       return rows.map((r) => r.repo);
+    },
+
+    async linearTeams(connectionId) {
+      const rows = await db.selectFrom('workspaces').select('issues_scope').where('issues_connection_id', '=', connectionId).execute();
+      const teams = rows.flatMap((r) => {
+        const linear = (r.issues_scope as { linear?: { connectionId?: unknown; teamId?: unknown } } | null)?.linear;
+        return linear?.connectionId === connectionId && typeof linear.teamId === 'string' ? [linear.teamId] : [];
+      });
+
+      return [...new Set(teams)].sort();
     },
 
     // By the account's id; or by its login, while the GitHub accounts the

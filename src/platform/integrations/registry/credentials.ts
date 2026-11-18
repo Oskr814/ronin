@@ -44,7 +44,14 @@ async function credentialEvent(trx: Querier, connectionId: string, kind: string,
 export const openCredential = (sealed: string | null, key: string): string | null =>
   sealed && key ? unseal(sealed, key, CONNECTION_CREDENTIAL_PURPOSE) : null;
 
-const WORKSPACE_FIELDS = ['workspaces.id', 'workspaces.slug', 'workspaces.name', 'workspaces.issues_connection_id', 'workspaces.code_connection_id'] as const;
+const WORKSPACE_FIELDS = [
+  'workspaces.id',
+  'workspaces.slug',
+  'workspaces.name',
+  'workspaces.issues_connection_id',
+  'workspaces.code_connection_id',
+  'workspaces.issues_scope',
+] as const;
 
 // The workspace a repo's project is in; the installation's one without a repo.
 export async function workspaceOf(db: Querier, repo?: string) {
@@ -84,7 +91,9 @@ export async function connectionRow(db: Querier, id: string | null) {
 }
 
 // What a workspace still needs before ronin works in it. Its code and its
-// agents count once their credential opens with the key; issues, once chosen.
+// agents count once their credential opens with the key; issues, once
+// chosen, and Linear's also with its key opening and a team of its
+// (#501, B6c).
 // A repo without a workspace yet (the import hasn't run) needs everything.
 export async function readiness(db: Querier, key: string, repo?: string): Promise<Readiness> {
   return readinessOf(db, key, await workspaceOf(db, repo));
@@ -98,14 +107,15 @@ export async function readinessBySlug(db: Querier, key: string, slug?: string | 
 async function readinessOf(
   db: Querier,
   key: string,
-  workspace: { id: string; code_connection_id: string | null; issues_connection_id: string | null } | undefined,
+  workspace: { id: string; code_connection_id: string | null; issues_connection_id: string | null; issues_scope?: unknown } | undefined,
 ): Promise<Readiness> {
   const missing: Missing[] = [];
   if (!key) missing.push('key');
 
   const code = await connectionRow(db, workspace?.code_connection_id ?? null);
   if (!code || !openCredential(code.credential_sealed, key)) missing.push('code');
-  if (!(await connectionRow(db, workspace?.issues_connection_id ?? null))) missing.push('issues');
+  const issues = await connectionRow(db, workspace?.issues_connection_id ?? null);
+  if (!issues || (issues.integration === 'linear' && !linearReady(issues, key, workspace?.issues_scope))) missing.push('issues');
 
   const agents = workspace
     ? await db
@@ -119,6 +129,13 @@ async function readinessOf(
   if (!agents.some((a) => openCredential(a.credential_sealed, key))) missing.push('agent');
 
   return { ready: missing.length === 0, missing };
+}
+
+// A Linear connection takes work once its key opens and the workspace chose
+// one of its teams.
+function linearReady(row: { id: string; credential_sealed: string | null }, key: string, scope: unknown): boolean {
+  const linear = (scope as { linear?: { connectionId?: unknown; teamId?: unknown } } | null)?.linear;
+  return Boolean(openCredential(row.credential_sealed, key)) && linear?.connectionId === row.id && typeof linear.teamId === 'string';
 }
 
 export interface WorkspaceReadiness extends Readiness {

@@ -171,7 +171,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
         integration: 'linear',
         name: `Linear · ${env}`,
         roles: ['issues'],
-        actor_profile: null,
+        actor_profile: 'personal',
         credential_kind: 'api_key',
         config: { apiKeyEnv: env },
       }),

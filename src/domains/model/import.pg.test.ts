@@ -154,7 +154,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       { integration: 'claude', name: 'Claude · acme', roles: ['agent'], actor_profile: null, credential_sealed: null },
       { integration: 'claude', name: 'Claude · default', roles: ['agent'], actor_profile: null, credential_sealed: null },
       { integration: 'github', name: 'GitHub', roles: ['issues', 'code'], actor_profile: 'service_account', credential_sealed: null },
-      { integration: 'linear', name: 'Linear · LINEAR_API_KEY_ACME', roles: ['issues'], actor_profile: null, credential_sealed: null },
+      { integration: 'linear', name: 'Linear · LINEAR_API_KEY_ACME', roles: ['issues'], actor_profile: 'personal', credential_sealed: null },
     ]);
     expect(members).toEqual([
       { name: 'ana', role: 'member' },

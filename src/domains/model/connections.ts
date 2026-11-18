@@ -26,6 +26,32 @@ export async function useGithubIssues(db: Querier, by: string, slug?: string | n
   });
 }
 
+// "Usar Linear" (#501, B6c): the workspace's issues on the Linear team it
+// chose (issues_scope.linear), by someone's explicit choice. In the events,
+// with who.
+export async function useLinearIssues(db: Querier, by: string, slug?: string | null): Promise<void> {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new Error(slug ? `no hay un workspace ${slug}` : 'todavía no hay un workspace: ronin lo arma al importar el modelo');
+
+  const linear = (workspace.issues_scope as { linear?: { connectionId?: string; teamId?: string; teamKey?: string } } | null)?.linear;
+  if (!linear?.connectionId || !linear.teamId) throw new Error('el workspace todavía no eligió un equipo de Linear');
+  const row = await connectionRow(db, linear.connectionId);
+  if (!row || row.integration !== 'linear') throw new Error('la conexión de Linear del equipo ya no está');
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ issues_connection_id: row.id }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId: row.id },
+      {
+        entity: { type: 'workspace', id: workspace.id },
+        kind: 'workspace.issues_chosen',
+        payload: { by, integration: 'linear', team: linear.teamKey ?? linear.teamId },
+      },
+    );
+  });
+}
+
 // "Dejar de usar" (#501): the workspace without its issues connection, so
 // ronin takes no work until someone chooses one again. In the events, with who.
 export async function stopUsingIssues(db: Querier, by: string, slug?: string | null): Promise<void> {

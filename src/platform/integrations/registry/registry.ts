@@ -16,6 +16,8 @@ import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/clie
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
 import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubStateMapping, type GithubStateReflection } from '@platform/integrations/github/issues.js';
 import { viewerOf } from '@platform/integrations/github/shared.js';
+import { fetchTransport, LinearClient, type LinearTransport } from '@platform/integrations/linear/client.js';
+import { LinearIssues } from '@platform/integrations/linear/issues.js';
 import { dashboardTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
 
 // The connection registry (#501, S3 step 1, docs/INTEGRATIONS.md §4, §7):
@@ -83,6 +85,8 @@ export interface RegistryOptions {
   // (platform/github/rate-limit.ts).
   onRateLimit?: (token: string, reading: RateLimitReading) => void | Promise<void>;
   timeoutMs?: number;
+  // How a Linear key reaches Linear: its API, unless a test's simulator.
+  linearTransport?: (key: string) => LinearTransport;
 }
 
 export { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
@@ -103,6 +107,8 @@ interface GithubParts {
 interface Built {
   row: ConnectionRow;
   github: GithubParts | null;
+  // A Linear connection's key (#501, B6c).
+  linear?: { key: string };
   roles: Map<RegistryRole, Promise<unknown>>;
 }
 
@@ -140,6 +146,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     if (!row) throw new IntegrationError('not_found', `no hay una conexión ${connectionId}`);
     if (row.disabled_at) throw new IntegrationError('unauthorized', `la conexión ${row.name} está desactivada`);
     if (row.integration === 'claude') return { row, github: null, roles: new Map() };
+    if (row.integration === 'linear') return { row, github: null, linear: { key: credentialOf(row) }, roles: new Map() };
     if (row.integration !== 'github')
       throw new IntegrationError('unsupported', `la conexión ${row.name} es de ${row.integration}, que todavía no tiene adaptador`);
     if (!row.actor_profile) throw new IntegrationError('invalid', `la conexión ${row.name} no tiene perfil de actor (actor_profile)`);
@@ -163,6 +170,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       return token;
     }
 
+    if (row.integration === 'linear') throw new IntegrationError('unauthorized', `${row.name}: falta la key de Linear; hay que guardarla en sus ajustes`);
     if (row.credential_kind !== 'token')
       throw new IntegrationError('unsupported', `${row.name}: una credencial ${row.credential_kind ?? 'sin tipo'} no sirve para GitHub`);
 
@@ -208,6 +216,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
   async function buildRole(built: Built, role: RegistryRole): Promise<unknown> {
     const { row, github } = built;
     if (!row.roles.includes(role as IntegrationRole)) throw new IntegrationError('unsupported', `la conexión ${row.name} no tiene el rol ${role}`);
+    if (built.linear) return linearRole(row, built.linear.key, role);
     if (!github) return claudeRole(row, role);
 
     const base = { connectionId: row.id, client: github.client, profile: github.profile, identity: github.identity };
@@ -247,6 +256,29 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     }
 
     throw new IntegrationError('unsupported', `${row.name}: GitHub no tiene el rol ${role}`);
+  }
+
+  // Linear's issues, for the team of the workspaces that use the
+  // connection: one team per connection (a Linear organization with two
+  // teams has two connections, or chooses one team for both workspaces).
+  async function linearRole(row: ConnectionRow, key: string, role: RegistryRole): Promise<LinearIssues> {
+    if (role !== 'issues') throw new IntegrationError('unsupported', `${row.name}: Linear no tiene el rol ${role}`);
+
+    const teams = await opts.store.linearTeams(row.id);
+    if (teams.length === 0) throw new IntegrationError('invalid', `${row.name}: ningún workspace eligió un equipo de Linear con esta conexión`);
+    if (teams.length > 1)
+      throw new IntegrationError('unsupported', `${row.name}: los workspaces que la usan eligieron equipos distintos; una conexión sirve a un equipo`);
+
+    const blockedLabel = stringOf(objectOf(row.config.issues).blockedLabel);
+    return new LinearIssues({
+      connectionId: row.id,
+      client: new LinearClient((opts.linearTransport ?? fetchTransport)(key)),
+      // A Linear API key is a person's: it writes as them.
+      profile: row.actor_profile ?? 'personal',
+      identity: null,
+      teamId: teams[0],
+      ...(blockedLabel ? { blockedLabel } : {}),
+    });
   }
 
   function claudeRole(row: ConnectionRow, role: RegistryRole): ClaudeAgent {
