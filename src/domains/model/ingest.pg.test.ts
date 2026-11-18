@@ -6,6 +6,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkReflection } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import { openBlock } from '@domains/work/blocks.js';
+import { reflectWork } from './reflect.js';
 import { LinearClient } from '@platform/integrations/linear/client.js';
 import { LinearIssues } from '@platform/integrations/linear/issues.js';
 import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
@@ -165,6 +166,32 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
     expect(await openBlocks(id)).toEqual([]);
     expect(await pendingReflections(id)).toEqual([{ state: 'discarded', blocked: false }]);
+  });
+
+  // B6d: in the sandbox, a Linear issue canceled a second after it was
+  // delegated was opened again by ronin's first reflection, still waiting.
+  it("a close wins over ronin's reflection waiting to go out, and nothing opens it again", async () => {
+    const { id, ref } = await addWork('in_progress');
+    await queueReflection(id, ref, { state: 'in_progress', blocked: true }, 'pending');
+    tracker.world.close(ref, 'not_planned');
+
+    await ingest();
+    const reflectedAfter = await reflectWork(db, { id, connectionId: conn, externalId: ref.id });
+
+    expect(await openBlocks(id)).toEqual(['closed_outside']);
+    expect(await pendingReflections(id)).toEqual([]);
+    expect(reflectedAfter).toBe(false);
+  });
+
+  it('a delegated work closed outside before it started ends discarded, also when closed as done', async () => {
+    const { id, ref } = await addWork('ready');
+    tracker.world.close(ref, 'completed');
+
+    await ingest();
+    const finished = await finishClosedOutside(db, REPO, ref);
+
+    expect(finished).toBe(true);
+    expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
   });
 
   it('reopened before it ended, the work goes on', async () => {
