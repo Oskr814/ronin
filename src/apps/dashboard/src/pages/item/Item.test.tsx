@@ -255,11 +255,11 @@ describe('an item’s page', () => {
     fireEvent.keyDown(document, { key: 'p' });
     fireEvent.change(document.getElementById('dtext')!, { target: { value: 'Mové el teléfono' } });
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
-    await waitFor(() => expect(container.querySelector('.doctabs .run-l')?.textContent).toBe('Ajuste en #42en cola'));
+    await waitFor(() => expect(container.querySelector('.runs-l .run-l')?.textContent).toBe('Ajuste en #42en cola'));
     expect(screen.getByText(/ya empezó, y su respuesta queda en el Historial/)).toBeTruthy();
     expect(shell.toast).toHaveBeenCalledWith('Se lo pediste a ronin: empieza ahora y responde en el Historial.', undefined);
 
-    fireEvent.click(container.querySelector('.doctabs .run-l')!);
+    fireEvent.click(container.querySelector('.runs-l .run-l')!);
 
     expect(container.querySelector('.hist .cmd .cmd-top')?.textContent).toContain('Ajuste en #42');
     expect(container.querySelector('.hist .cmd .cmd-ask')?.textContent).toBe('«Mové el teléfono»');
@@ -370,7 +370,7 @@ describe('an item’s page', () => {
     expect(document.getElementById('dlg-yes')!.textContent).toBe('Pedir');
     fireEvent.click(document.getElementById('dlg-yes')!);
     expect(document.getElementById('layer')).toBeNull();
-    await waitFor(() => expect(container.querySelector('.doctabs .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
+    await waitFor(() => expect(container.querySelector('.runs-l .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.cm.pending')).toBeNull();
     expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en el Historial.');
@@ -379,7 +379,7 @@ describe('an item’s page', () => {
 
     // Its card says it's on its way: the tabs' row doesn't too (#519).
     expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
-    expect(container.querySelector('.doctabs .run-l')).toBeNull();
+    expect(container.querySelector('.runs-l .run-l')).toBeNull();
     expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
   });
 
@@ -509,16 +509,16 @@ describe('an item’s page', () => {
     });
 
     expect(container.querySelector('.activity')).toBeNull();
-    expect(container.querySelector('.doctabs .run-l')?.textContent).toMatch(/^Resolver issue/);
-    fireEvent.click(container.querySelector('.doctabs .run-l')!);
+    expect(container.querySelector('.runs-l .run-l')?.textContent).toMatch(/^Resolver issue/);
+    fireEvent.click(container.querySelector('.runs-l .run-l')!);
     expect(container.querySelector('.tx')?.textContent).toContain('Busco el total.');
     cleanup();
     resetShell();
 
     const { container: after } = show({ runs: [failed] });
 
-    expect(after.querySelector('.doctabs .run-l.crit')?.textContent).toBe('Review internafalló');
-    expect(after.querySelector('.doctabs .run-l.crit')?.getAttribute('title')).toBe('el modelo no respondió');
+    expect(after.querySelector('.runs-l .run-l.crit')?.textContent).toBe('Review internafalló');
+    expect(after.querySelector('.runs-l .run-l.crit')?.getAttribute('title')).toBe('el modelo no respondió');
   });
 
   it('puts what was asked of ronin in the history, under its run with what ronin answered, or on a row of its own (#518)', () => {

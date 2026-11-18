@@ -9755,12 +9755,18 @@ p.warnl {
   min-width: 0;
   flex-shrink: 2;
 }
-.doctabs .hist-l {
+/* What runs on the item and its history, at the end of its state row. */
+.runs-l {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.runs-l .hist-l {
   flex: none;
   font-size: 12px;
-  padding-left: 12px;
 }
-.doctabs .run-l {
+.runs-l .run-l {
   flex: none;
   display: flex;
   align-items: center;
@@ -9772,19 +9778,19 @@ p.warnl {
   background: var(--run-bg);
   white-space: nowrap;
 }
-.doctabs .run-l.crit {
+.runs-l .run-l.crit {
   background: var(--crit-bg);
 }
-.doctabs .run-l .dot {
+.runs-l .run-l .dot {
   margin: 0;
   width: 8px;
   height: 8px;
 }
-.doctabs .run-l .dot.live {
+.runs-l .run-l .dot.live {
   width: 9px;
   height: 9px;
 }
-.doctabs .run-l .m {
+.runs-l .run-l .m {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -9815,7 +9821,7 @@ p.warnl {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .doctabs .run-l {
+  .runs-l .run-l {
     display: none;
   }
   .doctabs .hist-l {
