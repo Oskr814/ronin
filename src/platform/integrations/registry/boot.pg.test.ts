@@ -1,9 +1,11 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { generateKeyPairSync } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { applyLinearKeys, bootCredentials, refreshGithubToken } from './boot.js';
-import { codeCredential, setConnectionCredential, WORKSPACE_SLUG } from './credentials.js';
+import { codeCredential, setConnectionCredential, setGithubApp, setGithubToken, WORKSPACE_SLUG } from './credentials.js';
+import { installationTokens } from '@platform/integrations/github/app.js';
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
@@ -104,5 +106,62 @@ describe.skipIf(!TEST_DATABASE_URL)('bootCredentials', () => {
 
     expect([same, changed]).toEqual([false, true]);
     expect([mutable.githubToken, process.env.GH_TOKEN]).toEqual(['ghp_dos', 'ghp_dos']);
+  });
+
+  // #610: ronin's GitHub App as the code connection.
+  describe('with the GitHub App', () => {
+    const { privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    const app = { appId: '123', slug: 'ronin-tienda', installationId: '456', botId: '789' };
+    const env = ['RONIN_GITHUB_LOGIN', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'];
+    const before = { login: config.githubLogin, env: Object.fromEntries(env.map((k) => [k, process.env[k]])) };
+    let minted: string[];
+
+    beforeEach(() => {
+      minted = [];
+      vi.spyOn(installationTokens, 'token').mockImplementation(async () => {
+        minted.push(`ghs_${minted.length + 1}`);
+        return minted.at(-1)!;
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      (config as { githubLogin: string }).githubLogin = before.login;
+      Object.assign(config.githubApp, { login: '', webhookSecret: '' });
+      for (const k of env)
+        if (before.env[k] === undefined) delete process.env[k];
+        else process.env[k] = before.env[k];
+    });
+
+    it("works as the App's bot, with its installation's token, and its webhooks' secret", async () => {
+      await setGithubApp(db, github, app, { privateKey, webhookSecret: 'whs' }, KEY, 'test');
+
+      await bootCredentials(db);
+
+      expect(config.githubToken).toBe('ghs_1');
+      expect(process.env.GH_TOKEN).toBe('ghs_1');
+      expect(config.githubLogin).toBe('ronin-tienda[bot]');
+      expect(config.githubApp).toMatchObject({ login: 'ronin-tienda[bot]', webhookSecret: 'whs' });
+      expect(process.env.GIT_AUTHOR_EMAIL).toBe('789+ronin-tienda[bot]@users.noreply.github.com');
+      const row = await db.selectFrom('connections').select(['credential_kind', 'actor_profile', 'config']).where('id', '=', github).executeTakeFirstOrThrow();
+      expect(row).toEqual({ credential_kind: 'app', actor_profile: 'app', config: { app, login: 'ronin-tienda[bot]', userId: '789' } });
+    });
+
+    it('takes the token minted again, and goes back to a token when one is set', async () => {
+      await setGithubApp(db, github, app, { privateKey }, KEY, 'test');
+      await bootCredentials(db);
+
+      expect(await refreshGithubToken(db)).toBe(true);
+      expect(config.githubToken).toBe('ghs_2');
+
+      await setGithubToken(db, github, 'ghp_de_servicio', KEY, 'test');
+
+      expect(await codeCredential(db, KEY)).toBe('ghp_de_servicio');
+      const row = await db.selectFrom('connections').select(['credential_kind', 'actor_profile', 'config']).where('id', '=', github).executeTakeFirstOrThrow();
+      expect(row).toEqual({ credential_kind: 'token', actor_profile: 'service_account', config: {} });
+    });
   });
 });

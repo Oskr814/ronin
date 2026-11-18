@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { seal } from '@platform/crypto/sealed.js';
 import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
@@ -7,6 +8,7 @@ import { expectIntegrationError } from '@platform/integrations/contract-tests/co
 import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
 import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
 import { startGithubSimulator, type RunningSimulator } from '@platform/integrations/github/simulator/server.js';
+import { InstallationTokens } from '@platform/integrations/github/app.js';
 import { CONNECTION_CREDENTIAL_PURPOSE, createConnectionRegistry, type ConnectionRegistry, type RegistryOptions } from './registry.js';
 import type { ConnectionRow, ConnectionStore, Person, PersonTokens } from './store.js';
 
@@ -208,14 +210,14 @@ describe('the connection registry', () => {
 
   it('says what it cannot build yet', async () => {
     const s = await setup([
-      rowOf({ id: '1', credential_kind: 'app' }),
+      rowOf({ id: '1', credential_kind: 'app', actor_profile: 'app' }),
       rowOf({ id: '2', integration: 'jira', roles: ['issues'] }),
       rowOf({ id: '3', roles: ['code'] }),
       rowOf({ id: '4', disabled_at: new Date('2026-11-01T00:00:00Z') }),
       rowOf({ id: '5', credential_kind: 'api_key' }),
     ]);
 
-    await expectIntegrationError(s.registry.resolve('1', 'code'), 'unsupported');
+    await expectIntegrationError(s.registry.resolve('1', 'code'), 'invalid');
     await expectIntegrationError(s.registry.resolve('2', 'issues'), 'unsupported');
     await expectIntegrationError(s.registry.resolve('3', 'issues'), 'unsupported');
     await expectIntegrationError(s.registry.resolve('4', 'code'), 'unauthorized');
@@ -319,6 +321,70 @@ describe('the connection registry', () => {
 
       expect(s.gh.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('beto');
     });
+  });
+});
+
+describe('a GitHub App connection (#610)', () => {
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const appRow = (app: Record<string, unknown>) =>
+    rowOf({
+      credential_kind: 'app',
+      actor_profile: 'app',
+      credential_sealed: sealed(JSON.stringify({ privateKey, webhookSecret: 'whs' })),
+      config: { app: { appId: '123', slug: 'ronin-tienda', installationId: '456', ...app } },
+    });
+
+  it("works with the installation's token, minted again before it runs out, as the App's bot", async () => {
+    let now = Date.parse('2026-11-18T12:00:00Z');
+    let minted = 0;
+    let bot = '';
+    const installations = new InstallationTokens({
+      now: () => now,
+      fetch: async (url) => {
+        minted += 1;
+        expect(url).toMatch(/\/app\/installations\/456\/access_tokens$/);
+        return { status: 201, text: async () => JSON.stringify({ token: bot, expires_at: new Date(now + 60 * 60_000).toISOString() }) };
+      },
+    });
+    const s = await setup([appRow({})], { credentialSecret: SECRET, installations });
+    bot = s.gh.sim.addUser('ronin-tienda[bot]', { type: 'Bot' }).token;
+
+    const code = await s.registry.resolve('1', 'code');
+    await code.getChange({ connectionId: '1', kind: 'change', id: `${REPO}#1` }).catch(() => {});
+    now += 50 * 60_000;
+    await code.getChange({ connectionId: '1', kind: 'change', id: `${REPO}#1` }).catch(() => {});
+
+    expect(code.actor).toMatchObject({ profile: 'app', identity: { login: 'ronin-tienda[bot]' } });
+    expect(code.actor.identity?.id).toBe(String(s.gh.sim.user('ronin-tienda[bot]').id));
+    expect(minted).toBe(2);
+    expect(userCalls(s.gh)).toBe(0);
+    expect(s.gh.sim.requests.filter((r) => r.path.startsWith('/repos/')).every((r) => r.login === 'ronin-tienda[bot]')).toBe(true);
+  });
+
+  it("with the bot's id in the row, doesn't ask GitHub who it is", async () => {
+    const installations = new InstallationTokens({
+      fetch: async () => ({ status: 201, text: async () => '{"token":"x","expires_at":"2099-01-01T00:00:00Z"}' }),
+    });
+    const s = await setup([appRow({ botId: '789' })], { credentialSecret: SECRET, installations });
+
+    const code = await s.registry.resolve('1', 'code');
+
+    expect(code.actor.identity).toEqual({ id: '789', login: 'ronin-tienda[bot]' });
+    expect(s.gh.sim.requests).toEqual([]);
+  });
+
+  it('without its secrets, or without the key to open them, is unauthorized', async () => {
+    const s = await setup([
+      { ...appRow({}), credential_sealed: null },
+      { ...appRow({}), id: '2' },
+    ]);
+
+    await expectIntegrationError(s.registry.resolve('1', 'code'), 'unauthorized');
+    await expectIntegrationError(s.registry.resolve('2', 'code'), 'unauthorized');
   });
 });
 

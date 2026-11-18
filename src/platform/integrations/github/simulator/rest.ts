@@ -99,6 +99,13 @@ function pullOf(ctx: RestContext): SimItem & { pull: SimPull } {
 
 route('GET', '/user', (ctx) => ({ body: userJson(ctx.viewer) }));
 
+// Anyone's public profile; a GitHub App's bot (`<slug>[bot]`) too.
+route('GET', '/users/([^/]+)', (ctx) => {
+  const user = ctx.sim.findUser(decodeURIComponent(ctx.params[0]!));
+  if (!user) throw new SimHttpError(404, 'Not Found');
+  return { body: userJson(user) };
+});
+
 route('GET', REPO, (ctx) => ({ body: repoJson(ctx.sim.repo(repoOf(ctx)), ctx.api, ctx.viewer) }));
 
 route('GET', `${REPO}/branches/(.+)`, (ctx) => {

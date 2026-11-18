@@ -14,6 +14,12 @@ export function verifySignature(rawBody: Buffer, signatureHeader: string | undef
   return timingSafeEqual(expectedBuf, actualBuf);
 }
 
+// Signed with any of `secrets`: the repos' webhooks with WEBHOOK_SECRET,
+// ronin's GitHub App's with its own (#610). Empty ones don't count.
+export function verifyAnySignature(rawBody: Buffer, signatureHeader: string | undefined, secrets: string[]): boolean {
+  return secrets.filter(Boolean).some((secret) => verifySignature(rawBody, signatureHeader, secret));
+}
+
 import type { Flow, Scope } from '../tick/tick.js';
 
 // config.ts's LABEL_AUTO_MERGE — not imported: this module stays free of
@@ -169,13 +175,19 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   // another run.
   if (eventName === 'pull_request' && payload.action === 'labeled' && payload.label?.name !== LABEL_AUTO_MERGE) return null;
   // Only ronin:in-progress on an issue, put back by a person: ronin moves it itself as it works.
-  if (eventName === 'issues' && payload.action === 'labeled' && (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || payload.sender?.login?.toLowerCase() === botLogin.toLowerCase())) return null;
+  if (
+    eventName === 'issues' &&
+    payload.action === 'labeled' &&
+    (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || payload.sender?.login?.toLowerCase() === botLogin.toLowerCase())
+  )
+    return null;
 
   let flows = payload.action === undefined ? undefined : FLOWS[eventName]?.[payload.action];
   if (!flows) return null;
   // A comment on an issue (not a PR) can only be a command on it.
   if (eventName === 'issue_comment' && !payload.issue?.pull_request) flows = ['issue-commands'];
-  else if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && isQuickCommand(payload.comment?.body ?? '', botLogin)) flows = ['pr-commands'];
+  else if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && isQuickCommand(payload.comment?.body ?? '', botLogin))
+    flows = ['pr-commands'];
   const resources = resourcesOf(eventName, payload);
   // A suite on a branch with no PR (a push to main) has nothing to look at.
   if (resources.length === 0) return null;
@@ -195,12 +207,27 @@ export function commentOf(eventName: string, payload: EventPayload): EventCommen
   if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && typeof c?.id === 'number') {
     const base = { id: c.id, body: c.body ?? '', reactionsEyes: 0, authorLogin: c.user?.login ?? '', ...(c.created_at ? { createdAt: c.created_at } : {}) };
     if (eventName === 'issue_comment') return { number, comment: { ...base, kind: 'issue' } };
-    const thread = { path: c.path ?? '', line: c.line ?? null, diffHunk: c.diff_hunk ?? '', comments: [{ id: c.id, authorLogin: base.authorLogin, body: base.body }] };
+    const thread = {
+      path: c.path ?? '',
+      line: c.line ?? null,
+      diffHunk: c.diff_hunk ?? '',
+      comments: [{ id: c.id, authorLogin: base.authorLogin, body: base.body }],
+    };
     return { number, comment: { ...base, kind: 'review', thread } };
   }
   const r = payload.review;
   if (eventName === 'pull_request_review' && typeof r?.id === 'number' && r.body) {
-    return { number, comment: { id: r.id, kind: 'review-body', body: r.body, reactionsEyes: 0, authorLogin: r.user?.login ?? '', ...(r.submitted_at ? { createdAt: r.submitted_at } : {}) } };
+    return {
+      number,
+      comment: {
+        id: r.id,
+        kind: 'review-body',
+        body: r.body,
+        reactionsEyes: 0,
+        authorLogin: r.user?.login ?? '',
+        ...(r.submitted_at ? { createdAt: r.submitted_at } : {}),
+      },
+    };
   }
   return null;
 }

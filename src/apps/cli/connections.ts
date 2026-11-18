@@ -6,6 +6,10 @@
 //   pnpm connections use-github-issues   the workspace's issues on GitHub Issues, by hand
 //   pnpm connections use-linear          the workspace's issues on the Linear team it chose
 //   pnpm connections set-github-token    the code connection's token, from stdin, sealed
+//   pnpm connections set-github-app      ronin's GitHub App as the code connection (#610):
+//                                        --app-id, --slug, --installation, --key-file
+//                                        (its private key) and, from stdin, the secret its
+//                                        webhooks are signed with (may be empty)
 //   pnpm connections next                the steps left, one per line (exit 3 before
 //                                        the first import: there's no workspace yet)
 //
@@ -14,7 +18,9 @@
 // each with its name when there's more than one.
 //
 // Never prints a credential: whether there's one, and whether it opens.
+import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { botLogin, mintInstallationToken } from '@platform/integrations/github/app.js';
 import { config } from '@platform/config/config.js';
 import { closeDb, getDb } from '@platform/db/db.js';
 import {
@@ -22,14 +28,26 @@ import {
   githubConnection,
   openCredential,
   readinessBySlug,
-  setConnectionCredential,
+  setGithubApp,
+  setGithubToken,
   workspaceBySlug,
   workspacesReadiness,
 } from '@platform/integrations/registry/credentials.js';
 import { useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { nextSteps } from './next-steps.js';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { by: { type: 'string' }, workspace: { type: 'string' } } });
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    by: { type: 'string' },
+    workspace: { type: 'string' },
+    'app-id': { type: 'string' },
+    slug: { type: 'string' },
+    installation: { type: 'string' },
+    'key-file': { type: 'string' },
+    'bot-id': { type: 'string' },
+  },
+});
 const db = getDb();
 if (!db) {
   console.error('Hace falta DATABASE_URL: las integraciones viven en la base.');
@@ -113,12 +131,29 @@ switch (positionals[0]) {
     // The installation's GitHub connection, the one the workspaces share for their code.
     const code = await githubConnection(db);
     if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al importar el modelo.');
-    await setConnectionCredential(db, code.id, token, key, by);
+    await setGithubToken(db, code.id, token, key, by);
     console.log(`Listo: ${code.name} tiene un token nuevo. ronin lo usa dentro de un minuto, sin reiniciar.`);
     break;
   }
+  case 'set-github-app': {
+    const code = await githubConnection(db);
+    if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al importar el modelo.');
+    const { 'app-id': appId, slug: appSlug, installation, 'key-file': keyFile, 'bot-id': botId } = values;
+    if (!appId || !appSlug || !installation || !keyFile)
+      throw new Error('Uso: … | pnpm connections set-github-app --app-id <id> --slug <slug> --installation <id> --key-file <clave.pem> [--bot-id <id>]');
+    const privateKey = await readFile(keyFile, 'utf8');
+    const webhookSecret = await readStdin();
+    const app = { appId, slug: appSlug, installationId: installation, ...(botId ? { botId } : {}) };
+    // It has to work before it's saved: a token of the installation, now.
+    await mintInstallationToken(app, privateKey);
+    await setGithubApp(db, code.id, app, { privateKey, ...(webhookSecret ? { webhookSecret } : {}) }, key, by);
+    console.log(
+      `Listo: ronin trabaja en GitHub como ${botLogin(appSlug)}, la App ${appSlug}. Lo toma dentro de un minuto; el servidor necesita reiniciarse para los webhooks de la App.`,
+    );
+    break;
+  }
   default:
-    console.error('Uso: pnpm connections [status | use-github-issues | use-linear | set-github-token | next]');
+    console.error('Uso: pnpm connections [status | use-github-issues | use-linear | set-github-token | set-github-app | next]');
     process.exit(2);
 }
 

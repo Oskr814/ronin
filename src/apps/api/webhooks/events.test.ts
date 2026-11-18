@@ -1,12 +1,23 @@
 import { createHmac } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
-import { verifySignature, scopeForEvent, ackTarget, commentOf } from './events.js';
+import { verifyAnySignature, verifySignature, scopeForEvent, ackTarget, commentOf } from './events.js';
 
 const SECRET = 'test-secret';
 
 function sign(body: string, secret = SECRET): string {
   return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 }
+
+describe('verifyAnySignature (#610)', () => {
+  it("accepts the repos' webhooks and the GitHub App's, each with its secret, and no empty secret", () => {
+    const body = Buffer.from('{"hello":"world"}');
+
+    expect(verifyAnySignature(body, sign(body.toString()), [SECRET, 'de-la-app'])).toBe(true);
+    expect(verifyAnySignature(body, sign(body.toString(), 'de-la-app'), [SECRET, 'de-la-app'])).toBe(true);
+    expect(verifyAnySignature(body, sign(body.toString(), 'otra'), [SECRET, 'de-la-app'])).toBe(false);
+    expect(verifyAnySignature(body, sign(body.toString(), ''), ['', ''])).toBe(false);
+  });
+});
 
 describe('verifySignature', () => {
   it('accepts a correctly signed body', () => {

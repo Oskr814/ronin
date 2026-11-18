@@ -18,7 +18,9 @@ const SECONDARY_RATE_LIMIT_RE = /secondary rate limit|abuse detection/i;
 const ALREADY_EXISTS_RE = /already exists/i;
 
 export interface GithubClientOptions {
-  token: string;
+  // A token, or how to get the current one: a GitHub App's installation
+  // token runs out in an hour and is minted again (#610).
+  token: string | (() => Promise<string>);
   // The REST root: https://api.github.com, a GHES' /api/v3, or the simulator.
   baseUrl?: string;
   // Defaults to `${baseUrl}/graphql`.
@@ -45,7 +47,7 @@ interface GraphqlError {
 export class GithubClient {
   readonly baseUrl: string;
   private readonly graphqlUrl: string;
-  private readonly token: string;
+  private readonly token: string | (() => Promise<string>);
   private readonly timeoutMs: number;
   private readonly onRateLimit?: GithubClientOptions['onRateLimit'];
   private readonly now: () => Date;
@@ -155,6 +157,13 @@ export class GithubClient {
   }
 
   private async send(method: string, url: string, label: string, body: unknown, extra: Record<string, string> = {}): Promise<Response> {
+    let token: string;
+    try {
+      token = typeof this.token === 'string' ? this.token : await this.token();
+    } catch (error) {
+      if (error instanceof IntegrationError) throw error;
+      throw networkError(label, error);
+    }
     try {
       return await fetch(url, {
         method,
@@ -162,7 +171,7 @@ export class GithubClient {
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'ronin',
-          Authorization: `Bearer ${this.token}`,
+          Authorization: `Bearer ${token}`,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...extra,
         },

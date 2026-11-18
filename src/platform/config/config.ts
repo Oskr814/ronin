@@ -34,7 +34,9 @@ export const config = {
   // docs/superpowers/specs/2026-08-19-multi-repo-pat-auth-design.md). Token
   // estático: a diferencia del installation token que reemplaza, no hay
   // nada que refrescar ni cachear.
-  githubToken: requireEnv('RONIN_GITHUB_TOKEN'),
+  // With ronin's GitHub App (#610) there's none in .env: the code
+  // connection's installation token is set at startup (bootCredentials).
+  githubToken: process.env.RONIN_GITHUB_TOKEN ?? '',
   // What opens the integrations' credentials, sealed in the database (#501,
   // platform/integrations/registry/credentials.ts): the only one that stays
   // in .env. Losing it is connecting everything again. At startup, the
@@ -43,7 +45,8 @@ export const config = {
   // Username real de esa cuenta (sin sufijo "[bot]", no es un App). Usado
   // para detectar @menciones dirigidas al agente (mentions.ts). In personal
   // mode the token is the dev's, and so is the login.
-  githubLogin: personal?.login ?? requireEnv('RONIN_GITHUB_LOGIN'),
+  // With ronin's GitHub App (#610), its bot (`<slug>[bot]`), set at startup.
+  githubLogin: personal?.login ?? process.env.RONIN_GITHUB_LOGIN ?? '',
   // ronin's GitHub App, only for the agents' read-only token (#257,
   // github/read-token.ts): its id and the path of its private key. Both
   // empty means no App, and agents read with githubToken.
@@ -63,6 +66,11 @@ export const config = {
   githubApp: {
     appId: process.env.RONIN_GITHUB_APP_ID ?? '',
     privateKeyPath: process.env.RONIN_GITHUB_APP_KEY_PATH ?? '',
+    // With the App as the code connection (#610): its bot's login and the
+    // secret its webhooks are signed with, set at startup from the
+    // connection (registry/boot.ts).
+    login: '',
+    webhookSecret: '',
   },
   // Dónde vive la lista de repos a supervisar — ver repos.ts.
   reposConfigPath: process.env.REPOS_CONFIG_PATH || join(process.cwd(), 'repos.json'),
