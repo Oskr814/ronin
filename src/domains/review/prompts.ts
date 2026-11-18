@@ -1,3 +1,5 @@
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { delegateRepoIssue } from '@domains/model/tracker-work.js';
 import type { AgentDefinition, AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config, reviewWorkerModel } from '@platform/config/config.js';
 import { getPullRequestStatus, type BotThread, type Comment, type PullRequestStatus, type ReviewThread } from '@platform/github/github.js';
@@ -133,6 +135,7 @@ const selfReviewsOwnPr = (pr: Pick<PullRequestStatus, 'reviewDecision'>) => pr.r
 // How many issues one run may open (#458): a mention asks for one or two;
 // more is the agent getting carried away.
 export const NEW_ISSUES_MAX = 3;
+const handOverIssue = async (number: number) => void (await delegateRepoIssue(activeRepo().productRepo, number, { by: null }));
 const newIssuesScope = (asked: { fromIssue?: number } | undefined) => (asked ? { newIssues: { max: NEW_ISSUES_MAX, ...asked } } : {});
 
 async function addressComments(task: {
@@ -178,6 +181,8 @@ async function addressComments(task: {
       ],
     },
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+    // An issue for ronin, when ronin is a GitHub App, which can't be assigned (#610).
+    ...(task.newIssues ? { handOver: handOverIssue } : {}),
     prompt: [
       task.intro,
       `El comentario que pidió esto (/fix-comments):\n${triggerList}`,
@@ -230,6 +235,8 @@ async function answerMentions(task: {
       ],
     },
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+    // An issue for ronin, when ronin is a GitHub App, which can't be assigned (#610).
+    ...(task.newIssues ? { handOver: handOverIssue } : {}),
     prompt: [
       task.intro,
       `Las menciones:\n${mentionList}`,

@@ -3,6 +3,8 @@ import { promisify } from 'node:util';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { roninAssignable } from './assignable.js';
+export { roninAssignable, roninAssignees } from './assignable.js';
 import { config, LABEL_MANAGED, LABEL_STATES, type SpecStatus } from '../config/config.js';
 import { signature, withSignature } from '../integrations/contract/signature.js';
 import type { ExternalRef } from '../integrations/contract/common.js';
@@ -1289,11 +1291,12 @@ export interface SpecPr {
 // the spec without the agent touching it. Already in-progress/done ones are
 // excluded so a spec PR is only ever picked up once. See docs/DESIGN.md §1.
 export async function listAssignedSpecPrs(): Promise<SpecPr[]> {
+  // As a GitHub App, only the spec PRs ronin opened: by their author.
+  const app = (config.githubApp?.login ?? '').replace(/\[bot\]$/, '');
   const stdout = await gh([
     'pr',
     'list',
-    '--assignee',
-    config.githubLogin,
+    ...(app ? ['--author', `app/${app}`] : ['--assignee', config.githubLogin]),
     '--state',
     'open',
     '--limit',
@@ -1301,7 +1304,8 @@ export async function listAssignedSpecPrs(): Promise<SpecPr[]> {
     '--json',
     'number,isDraft,headRefName,labels,latestReviews',
   ]);
-  return specPrsToStart(JSON.parse(stdout) as RawSpecPr[]);
+  const prs = JSON.parse(stdout) as RawSpecPr[];
+  return specPrsToStart(app ? prs.filter((pr) => SPEC_PR_BRANCH_RE.test(pr.headRefName)) : prs);
 }
 
 type RawSpecPr = { number: number; isDraft: boolean; headRefName: string; labels: Array<{ name: string }>; latestReviews?: Array<{ state: string }> };
@@ -1318,7 +1322,8 @@ export function specPrsToStart(raw: RawSpecPr[]): SpecPr[] {
 }
 
 // stack.ts's specBranch, repeated here: platform doesn't import domains.
-const SPEC_PR_BRANCH_RE = /^ronin\/\d+\/spec$/;
+// A GitHub issue's number, or a work's key of another tracker (eng-12, #501).
+const SPEC_PR_BRANCH_RE = /^ronin\/[a-z0-9-]+\/spec$/;
 
 // A draft out of draft: GitHub doesn't merge a draft.
 export async function markPrReady(prNumber: number): Promise<void> {
@@ -1342,6 +1347,8 @@ export interface BugIssue {
 // issue — clarity is now judged per-issue by the agent itself, see
 // domains/slices/prompts.ts's 'fix-issue' prompt).
 export async function listAssignedIssues(): Promise<BugIssue[]> {
+  // A GitHub App can't be assigned: what's handed to it is delegated (#610).
+  if (!roninAssignable()) return [];
   const stdout = await gh([
     'issue',
     'list',

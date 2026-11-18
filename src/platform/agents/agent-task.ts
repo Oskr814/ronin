@@ -37,6 +37,7 @@ import {
   type RunKnowledge,
   type RunTasks,
   type RunComment,
+  type RunHandOver,
   type RunOpenChange,
   type RunServices,
   type RunTools,
@@ -127,6 +128,9 @@ export interface PreparedTask {
   // How a comment on the work's issue goes out, when it isn't one of the
   // repo's on GitHub (issue.comment, #501 B6a).
   comment?: RunComment;
+  // How an issue it opens is handed to ronin when ronin can't be assigned
+  // it (a GitHub App, #610): delegated in the model (issue.create).
+  handOver?: RunHandOver;
   // A run that only reads and leaves its result in files (#257): sealed,
   // as the agent's user, with the read token, writing only in outputDir —
   // which it gets for the run, with whatever ronin put there for it to
@@ -268,6 +272,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     tasks,
     openChange,
     comment,
+    handOver,
     sealed,
     ...prepared
   } = preparedTask;
@@ -358,6 +363,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
           ...(tasks ? { tasks } : {}),
           ...(openChange ? { openChange } : {}),
           ...(comment ? { comment } : {}),
+          ...(handOver ? { handOver } : {}),
         },
         `${task.type} #${tag}`,
         trailer,

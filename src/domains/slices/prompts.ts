@@ -1,6 +1,7 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
 import { addIssueAssignees, getPullRequestStatus, type Comment } from '@platform/github/github.js';
+import { roninAssignable } from '@platform/github/assignable.js';
 import { AGENT_NOTES_REMINDER, COMMIT_STYLE_RULE, describeMention, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
@@ -260,7 +261,8 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         actions: {
           headRef: branch,
           push: { mode: 'branch', baseRef: base },
-          pr: { base: stripOrigin(base), draft: false, assignee: config.githubLogin },
+          // Assigned to ronin, how the tick finds it approved; a GitHub App can't be (#610).
+          pr: { base: stripOrigin(base), draft: false, ...(roninAssignable() ? { assignee: config.githubLogin } : {}) },
           issue: { number: issue.number },
           threads: [],
           // Asked from the tablero (#446): what it says goes there (actions/executors.ts).
@@ -276,7 +278,8 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
           ? {
               openChange: async ({ title, body }: { title: string; body: string }) => {
                 const opened = await modelWrites().openWorkChange(issue.target, { branch, base: stripOrigin(base), title, body, draft: false });
-                await addIssueAssignees(opened.number, [config.githubLogin]);
+                // A GitHub App can't be (#610): its spec PRs are found by their author.
+                if (roninAssignable()) await addIssueAssignees(opened.number, [config.githubLogin]);
                 return opened;
               },
             }

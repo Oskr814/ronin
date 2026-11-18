@@ -451,6 +451,22 @@ describe('issue.create (#458)', () => {
     );
   });
 
+  it('as a GitHub App, which can’t be assigned, hands it to ronin in the model instead (#610)', async () => {
+    const handOver = vi.fn(async () => {});
+    const app = config.githubApp as { login: string };
+    app.login = 'ronin-tienda[bot]';
+    try {
+      await withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
+        executeAction(scope(), checkout, { name: 'issue.create', input: { ...input, assignRonin: true } }, { handOver }),
+      );
+    } finally {
+      app.login = '';
+    }
+
+    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', expect.any(String), [], []);
+    expect(handOver).toHaveBeenCalledWith(77);
+  });
+
   it('stops at the run’s limit', async () => {
     const s = scope();
     await run(s);

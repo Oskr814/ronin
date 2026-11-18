@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,7 +20,7 @@ import { join } from 'node:path';
 // — against a fake gh on the PATH, because a list bigger than the 1 MB
 // default stopped every portal request of a busy repo.
 vi.mock('../config/config.js', () => ({
-  config: { githubLogin: 'ronin' },
+  config: { githubLogin: 'ronin', githubApp: { login: '' } },
   LABEL_MANAGED: 'ronin',
   LABEL_STATES: { ready: 'ronin:ready', 'in-progress': 'ronin:in-progress', blocked: 'ronin:blocked', done: 'ronin:done' },
   LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
@@ -43,8 +43,12 @@ const {
   rawReviewOf,
   specPrsToStart,
   listIssuesWithLabel,
+  listAssignedSpecPrs,
+  listAssignedIssues,
+  roninAssignees,
 } = await import('./github.js');
 const { GithubApiError } = await import('./gh-api.js');
+const { config } = (await import('../config/config.js')) as unknown as { config: { githubApp: { login: string } } };
 
 describe('changesRequestedOn', () => {
   const review = (login: string, state: string, commitId: string) => ({ login, state, commitId });
@@ -316,6 +320,8 @@ describe('specPrsToStart', () => {
     expect(
       specPrsToStart([
         spec(10, 'ronin/9/spec', { reviews: ['APPROVED'] }),
+        // A work of another tracker's (#501): its branch has its key.
+        spec(16, 'ronin/eng-12/spec', { isDraft: true, reviews: ['APPROVED'] }),
         spec(11, 'ronin/8/spec', { isDraft: true, reviews: ['COMMENTED', 'APPROVED'] }),
         spec(12, 'ronin/7/spec'),
         spec(13, 'ronin/6/spec', { reviews: ['CHANGES_REQUESTED'] }),
@@ -324,6 +330,7 @@ describe('specPrsToStart', () => {
       ]),
     ).toEqual([
       { number: 10, headRefName: 'ronin/9/spec', isDraft: false },
+      { number: 16, headRefName: 'ronin/eng-12/spec', isDraft: true },
       { number: 11, headRefName: 'ronin/8/spec', isDraft: true },
       { number: 14, headRefName: 'specs/carrito', isDraft: false },
     ]);
@@ -336,6 +343,40 @@ describe('specPrsToStart', () => {
         spec(14, 'specs/carrito', { labels: ['ronin:done'] }),
       ]),
     ).toEqual([]);
+  });
+});
+
+// #610: ronin as a GitHub App, whose bot can't be assigned.
+describe('as a GitHub App', () => {
+  afterEach(() => {
+    config.githubApp.login = '';
+    vi.unstubAllEnvs();
+  });
+
+  it('finds its spec PRs by their author, not by an assignee, and no issue is assigned to it', async () => {
+    config.githubApp.login = 'ronin-tienda[bot]';
+    const dir = await mkdtemp(join(tmpdir(), 'fake-gh-'));
+    const prs = [
+      { number: 5, isDraft: false, headRefName: 'ronin/9/spec', labels: [], latestReviews: [{ state: 'APPROVED' }] },
+      { number: 6, isDraft: false, headRefName: 'ronin/9/slice-1', labels: [], latestReviews: [{ state: 'APPROVED' }] },
+    ];
+    await writeFile(
+      join(dir, 'gh'),
+      `#!/usr/bin/env node\nrequire('fs').writeFileSync(${JSON.stringify(join(dir, 'args'))}, process.argv.slice(2).join(' '));\nprocess.stdout.write(${JSON.stringify(JSON.stringify(prs))});\n`,
+    );
+    await chmod(join(dir, 'gh'), 0o755);
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`);
+
+    const found = await listAssignedSpecPrs();
+    const args = await readFile(join(dir, 'args'), 'utf8');
+    const issues = await listAssignedIssues();
+    await rm(dir, { recursive: true, force: true });
+
+    expect(found).toEqual([{ number: 5, headRefName: 'ronin/9/spec', isDraft: false }]);
+    expect(args).toContain('--author app/ronin-tienda');
+    expect(args).not.toContain('--assignee');
+    expect(issues).toEqual([]);
+    expect(roninAssignees()).toEqual([]);
   });
 });
 
