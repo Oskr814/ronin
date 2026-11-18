@@ -92,6 +92,7 @@ export function CommandRow({
   run,
   item,
   still = false,
+  nested = false,
 }: {
   c: ItemCommand;
   first: boolean;
@@ -99,6 +100,8 @@ export function CommandRow({
   run: number;
   item: string;
   still?: boolean;
+  // Under the run that answered it (the history): its dot and name are the run's.
+  nested?: boolean;
 }) {
   const going = c.status === 'queued' || c.status === 'running';
   const [open, setOpen] = useState(false);
@@ -116,11 +119,15 @@ export function CommandRow({
   const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'ronin, por un push' : c.requestedBy;
   const more = open ? 'menos' : c.messages.length > 1 ? `${c.messages.length} respuestas` : cut ? 'ver todo' : '';
   return (
-    <div className={`cmd ${c.status}`} data-command={c.id}>
+    <div className={`cmd ${c.status}${nested ? ' nested' : ''}`} data-command={c.id}>
       <div className="cmd-head">
         <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!more}>
-          <RunDot state={state} still={still} />
-          <b>{commandName(c)}</b>
+          {nested ? null : (
+            <>
+              <RunDot state={state} still={still} />
+              <b>{commandName(c)}</b>
+            </>
+          )}
           <span className="m">
             {label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}
           </span>

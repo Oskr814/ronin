@@ -449,7 +449,7 @@ export function History({ v }: { v: ItemView }) {
                     </div>
                     {asked(entry).map((c) => (
                       <div key={c.id} className="hcmd">
-                        <CommandRow c={c} first repo={item.repo} run={-1} item={item.id} still />
+                        <CommandRow c={c} first repo={item.repo} run={-1} item={item.id} still nested />
                       </div>
                     ))}
                     {open && (
