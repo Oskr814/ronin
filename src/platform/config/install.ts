@@ -9,7 +9,7 @@
 // | ownAccount   | yes: the dev's gh token   | no: ronin's own account (App) |
 // | takes        | only what's delegated     | everything ronin is given     |
 // | webhooks     | no: nothing reaches here  | yes, on a public listener     |
-// | probe        | yes, every 1 to 10 min    | no                            |
+// | probe        | yes, every 1 to 10 min    | yes, a safety net (#617)      |
 // | previews     | on this machine           | on the tailnet                |
 
 export type Preset = 'personal' | 'team';
@@ -29,7 +29,7 @@ export interface InstallSettings {
   // to review, specs, explorations, the portal, deploys).
   takes: 'delegated' | 'everything';
   // How GitHub's changes reach it: webhooks, on a public listener, and the
-  // probe of each repo.
+  // probe of each repo (with webhooks, a safety net for a lost delivery).
   webhooks: boolean;
   probe: boolean;
   // Where a preview opens: on this machine (preview.localhost), or on the tailnet.
@@ -38,7 +38,7 @@ export interface InstallSettings {
 
 export const PRESETS: Record<Preset, Omit<InstallSettings, 'preset'>> = {
   personal: { people: 'one', ownAccount: true, takes: 'delegated', webhooks: false, probe: true, previews: 'local' },
-  team: { people: 'many', ownAccount: false, takes: 'everything', webhooks: true, probe: false, previews: 'tailnet' },
+  team: { people: 'many', ownAccount: false, takes: 'everything', webhooks: true, probe: true, previews: 'tailnet' },
 };
 
 function choice<T extends string>(name: string, value: string | undefined, allowed: readonly T[]): T | undefined {

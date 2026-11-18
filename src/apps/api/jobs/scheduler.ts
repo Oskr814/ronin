@@ -95,14 +95,18 @@ export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean>
   return id !== null;
 }
 
-// Without webhooks (personal mode, #503), what tells the planner something
-// changed outside: a probe of each repo (platform/integrations/github/
-// probe.ts), every minute while a work of the repo waits for something (in
-// progress or in review in the model), every 10 when none does. When it
-// changed, a tick of that repo only, and an event (`github`, with what
-// changed) for the dashboard, which reads it again as after a webhook
-// (#641). The tick every TICK_INTERVAL_MINUTES stays, over every repo: it's
-// the reconciliation.
+// What tells the planner something changed outside, besides the webhooks: a
+// probe of each repo (platform/integrations/github/probe.ts), every minute
+// while a work of the repo waits for something (in progress or in review in
+// the model), every 10 when none does. When it changed, a tick of that repo
+// only, and an event (`github`, with what changed) for the dashboard, which
+// reads it again as after a webhook (#641). The tick every
+// TICK_INTERVAL_MINUTES stays, over every repo: it's the reconciliation.
+//
+// Without webhooks (personal, #503) it's the only way; with them (#617) a
+// safety net: a delivery GitHub lost waits 10 minutes at most, not until the
+// next tick. Then a change a delivery of the repo already brought since the
+// last probe asks for nothing more.
 export const PROBE_WAITING_MS = 60_000;
 export const PROBE_IDLE_MS = 10 * 60_000;
 
@@ -113,22 +117,28 @@ export interface ProbeDeps {
   probe: (repo: string, last: ProbeState, opts: { prs: boolean }) => Promise<Probed>;
   // Tells the dashboard what changed in the repo.
   tell: (event: LiveEvent) => void;
+  // With webhooks: when the repo's last delivery came, or null.
+  delivered?: (repo: string) => Promise<Date | null>;
 }
 
-const probes = new Map<string, { state: ProbeState; nextAt: number }>();
+const probes = new Map<string, { state: ProbeState; nextAt: number; at: number }>();
 
 export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps = probeDeps(db)): Promise<string[]> {
   const ticked: string[] = [];
   for (const entry of await deps.repos()) {
     const repo = entry.productRepo;
-    const known = probes.get(repo) ?? { state: NO_PROBE, nextAt: 0 };
+    const known = probes.get(repo) ?? { state: NO_PROBE, nextAt: 0, at: 0 };
     if (now < known.nextAt) continue;
 
     const waiting = await deps.waiting(repo);
     try {
       const { changed, numbers, next } = await deps.probe(repo, known.state, { prs: waiting });
-      probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS) });
+      probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS), at: now });
       if (!changed) continue;
+
+      // The first probe has nothing to compare with; a webhook since the last one brought it.
+      const delivered = deps.delivered ? await deps.delivered(repo) : null;
+      if (deps.delivered && (!known.at || (delivered && delivered.getTime() >= known.at))) continue;
 
       deps.tell({ type: 'github', repo, numbers });
 
@@ -138,7 +148,7 @@ export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps =
         log.info(`planificador: algo cambió en ${repo}, tick en cola (${id})`);
       }
     } catch (error) {
-      probes.set(repo, { state: known.state, nextAt: now + PROBE_WAITING_MS });
+      probes.set(repo, { state: known.state, nextAt: now + PROBE_WAITING_MS, at: known.at });
       log.error(`planificador: no se pudo ver si cambió algo en ${repo}`, error);
     }
   }
@@ -153,6 +163,7 @@ function probeDeps(db: Db): ProbeDeps {
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
     probe: (repo, last, opts) => probeRepo(client, repo, last, opts),
     tell: (event) => publishQuietly(db, event),
+    ...(install().webhooks ? { delivered: (repo: string) => lastQueuedOrStarted(db, 'event', { repo }) } : {}),
   };
 }
 
@@ -213,7 +224,7 @@ export function startScheduler(db: Db): () => void {
   timer.unref();
   void pass();
   log.info(
-    `planificador: un tick cada ${config.tickIntervalMinutes} min${install().probe ? ', y una sonda de cada repositorio cada 1 a 10 min, sin webhooks' : ''}`,
+    `planificador: un tick cada ${config.tickIntervalMinutes} min${install().probe ? `, y una sonda de cada repositorio cada 1 a 10 min${install().webhooks ? ', por si se pierde un webhook' : ', sin webhooks'}` : ''}`,
   );
   return () => clearInterval(timer);
 }

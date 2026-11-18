@@ -166,4 +166,17 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
 
     expect(whole).toBe(true);
   });
+
+  // #617: with webhooks the probe is a safety net, for a delivery GitHub lost.
+  it('with webhooks, asks for nothing on the first probe nor for a change a delivery already brought', async () => {
+    const delivered = new Map<string, Date>();
+    const withHooks = { ...deps(['contoso/contoso', 'northwind/shoppingcart']), delivered: async (repo: string) => delivered.get(repo) ?? null };
+    const first = await scheduleProbes(db, T0, withHooks);
+    delivered.set('contoso/contoso', new Date(T0 + 30_000));
+
+    const later = await scheduleProbes(db, T0 + 11 * 60_000, withHooks);
+
+    expect(first).toEqual([]);
+    expect(later).toEqual(['northwind/shoppingcart']);
+  });
 });

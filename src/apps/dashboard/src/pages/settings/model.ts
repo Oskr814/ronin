@@ -91,6 +91,9 @@ export interface Integrations {
     // ronin's GitHub App, when it works as one; one made here, waiting to be installed (#610).
     app?: { slug: string; appId: string; installationId: string; url: string } | null;
     pendingApp?: { slug: string; install: string } | null;
+    // ronin's identity on GitHub (#617).
+    identity?: { kind: 'app' | 'service' | 'person'; login: string | null; person?: string } | null;
+    people?: 'one' | 'many';
   } | null;
   // ronin's public address (the portal's): where a GitHub App's webhooks go.
   publicUrl?: string;
