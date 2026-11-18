@@ -9794,6 +9794,11 @@ p.warnl {
 .hist li.hcmd .cmd {
   padding: 7px 6px 8px;
 }
+/* Under its run: the request and its answer line up with the run's name, one level in. */
+.hist .cmd.nested .cmd-say,
+.hist .cmd.nested .cmd-ask {
+  margin-left: 0;
+}
 @media (max-width: 760px) {
   .pvt {
     padding: 14px 14px 40px;

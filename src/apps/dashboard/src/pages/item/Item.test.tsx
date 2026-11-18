@@ -571,7 +571,8 @@ describe('an item’s page', () => {
     const rows = [...container.querySelectorAll('.hist > section > ol > li')];
     expect(rows).toHaveLength(2);
     expect(rows[0].querySelector('.hrow')?.textContent).toContain('Aplicar comentarios');
-    expect(rows[0].querySelector('.cmd .cmd-top')?.textContent).toContain('Ajuste en #42');
+    // Under its run, without its name again: the run says it.
+    expect(rows[0].querySelector('.cmd .cmd-top')?.textContent).toBe('listo · pedido por ana-dev · hace 27d');
     expect(rows[0].querySelector('.cmd .cmd-say')?.textContent).toContain('Agregué el test');
     expect(rows[1].querySelector('.cmd .cmd-top')?.textContent).toContain('Auto-merge en #42');
   });
@@ -616,9 +617,9 @@ describe('an item’s page', () => {
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
 
-    // The run's row spins; the request under it says so without spinning.
+    // The run's row spins; the request under it has no dot of its own.
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
-    expect(container.querySelector('.hist .cmd .dot')?.className).toBe('dot run');
+    expect(container.querySelector('.hist .cmd .dot')).toBeNull();
   });
 
   describe('the Preview tab (#518)', () => {
