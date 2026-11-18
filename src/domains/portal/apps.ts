@@ -15,29 +15,34 @@ export interface PortalApp {
 }
 
 export function portalApps(entries: RepoEntry[]): PortalApp[] {
-  return entries.flatMap((entry) => (entry.portal
-    ? Object.entries(entry.portal.apps).map(([app, shown]) => ({
-      repo: entry.productRepo,
-      org: entry.portal!.name,
-      app,
-      name: shown.name,
-      ...(shown.description ? { description: shown.description } : {}),
-    }))
-    : []));
+  return entries.flatMap((entry) =>
+    entry.portal
+      ? Object.entries(entry.portal.apps).map(([app, shown]) => ({
+          repo: entry.productRepo,
+          org: entry.portal!.name,
+          app,
+          name: shown.name,
+          ...(shown.description ? { description: shown.description } : {}),
+        }))
+      : [],
+  );
 }
 
 export function grantedApps(grants: PortalGrant[], entries: RepoEntry[]): PortalApp[] {
   return portalApps(entries).filter((a) => grants.some((g) => g.repo === a.repo && g.app === a.app));
 }
 
-// Only grants for apps the portal offers: what an admin sends is checked against repos.json.
-export function validGrants(raw: unknown, entries: RepoEntry[]): PortalGrant[] | null {
+// Only grants for apps the portal offers: what an admin sends is checked
+// against repos.json. `kept` are the account's grants before the edit: one
+// for an app that left the portal stays (the dashboard sends it back), but
+// it can't be given to anyone new.
+export function validGrants(raw: unknown, entries: RepoEntry[], kept: PortalGrant[] = []): PortalGrant[] | null {
   if (!Array.isArray(raw)) return null;
-  const offered = portalApps(entries);
+  const allowed = [...portalApps(entries), ...kept];
   const grants: PortalGrant[] = [];
   for (const g of raw) {
     const { repo, app } = (g ?? {}) as Record<string, unknown>;
-    if (typeof repo !== 'string' || typeof app !== 'string' || !offered.some((a) => a.repo === repo && a.app === app)) return null;
+    if (typeof repo !== 'string' || typeof app !== 'string' || !allowed.some((a) => a.repo === repo && a.app === app)) return null;
     grants.push({ repo, app });
   }
   return grants;
