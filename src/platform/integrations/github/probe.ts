@@ -28,6 +28,10 @@ export interface Probed {
   // Whether something changed since `last`. Never on the first probe: that
   // one only takes the picture.
   changed: boolean;
+  // What changed, as far as the probe can tell: the issue or PR at the top
+  // of the first page, and ronin's PRs whose line moved. For the dashboard,
+  // which reads them again (#641); the tick looks at the whole repo anyway.
+  numbers: number[];
   next: ProbeState;
 }
 
@@ -58,7 +62,7 @@ interface PrNode {
 }
 
 export async function probeRepo(client: GithubClient, repo: string, last: ProbeState, opts: { prs: boolean }): Promise<Probed> {
-  const page = await client.conditional<unknown[]>(ISSUES(repo), last.etag);
+  const page = await client.conditional<Array<{ number?: number }>>(ISSUES(repo), last.etag);
   const etag = page ? page.etag : last.etag;
   const prs = opts.prs ? await openPrsPrint(client, repo) : last.prs;
 
@@ -66,7 +70,22 @@ export async function probeRepo(client: GithubClient, repo: string, last: ProbeS
   const issuesMoved = page !== null && last.etag !== null && etag !== last.etag;
   const prsMoved = opts.prs && last.prs !== null && prs !== last.prs;
 
-  return { changed: !first && (issuesMoved || prsMoved), next: { etag, prs } };
+  const changed = !first && (issuesMoved || prsMoved);
+  const top = issuesMoved && page ? page.data.flatMap((item) => (typeof item.number === 'number' ? [item.number] : [])) : [];
+  const moved = prsMoved ? movedPrs(last.prs ?? '', prs ?? '') : [];
+  const numbers = changed ? [...new Set([...top, ...moved])].sort((a, b) => a - b) : [];
+
+  return { changed, numbers, next: { etag, prs } };
+}
+
+// The PRs whose line isn't the same in both prints: changed, opened or gone.
+function movedPrs(before: string, after: string): number[] {
+  const lines = (print: string) => new Set(print.split('\n').filter(Boolean));
+  const was = lines(before);
+  const is = lines(after);
+  const differ = [...[...was].filter((line) => !is.has(line)), ...[...is].filter((line) => !was.has(line))];
+
+  return differ.map((line) => Number(line.split(':')[0]));
 }
 
 // ronin's open PRs, in a line each: what the planner waits on in them.

@@ -2,6 +2,7 @@ import { expireExploration } from '../explorations/review.js';
 import { expireDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
 import { expireGithub } from './github.js';
+import type { LiveEvent } from '@platform/events/bus.js';
 
 // What GitHub tells the webhook server (#368), on the dashboard's caches:
 // the server and the dashboard are one process, so a webhook about an issue
@@ -43,8 +44,9 @@ export function githubChangeOf(eventName: string, payload: Payload, trackedRepos
   const repo = payload.repository?.full_name;
   const changes = CHANGES[eventName];
   if (!repo || !changes || !trackedRepos.includes(repo)) return null;
-  const numbers = [payload.issue?.number, payload.pull_request?.number, ...(payload.check_suite?.pull_requests ?? []).map((pr) => pr.number)]
-    .filter((n): n is number => typeof n === 'number');
+  const numbers = [payload.issue?.number, payload.pull_request?.number, ...(payload.check_suite?.pull_requests ?? []).map((pr) => pr.number)].filter(
+    (n): n is number => typeof n === 'number',
+  );
   return { repo, numbers: [...new Set(numbers)], ...changes };
 }
 
@@ -58,4 +60,40 @@ export function applyGithubChange(change: GithubChange): void {
     }
     if (change.reviews) expireReviewsOf(change.repo, n);
   }
+}
+
+// After a write (#368), what it changed is read again right away instead of
+// dropped: the item's page and its PR's files, which the person's next
+// request waits for (they expect to see what they did). The repo, for the
+// sidebar, is only read again: it keeps serving the last read meanwhile (it
+// never waits for a whole read of the repo).
+export function expireItem(repo: string, numbers: number[], { files = true } = {}): void {
+  for (const n of numbers) {
+    expireDetails(repo, n, { wait: true });
+    if (files) expireFiles(repo, n, { wait: true });
+  }
+}
+
+// What the event bus says changed (#641), on the same caches, so the page
+// that hears of it reads what it left and not the read from before:
+//
+// - `command` that ended (done or failed): what the run left on its issue
+//   or PR (a push that solved the conflicts, a comment). In both modes:
+//   the runner is another process in a team's.
+// - `github`: what the probe of a repo saw change, without webhooks
+//   (personal mode, #503): as a webhook, with the numbers it could tell.
+//
+// The page reads again on the same event (shell/state.ts, listenLive); the
+// request waits for the read this starts.
+export function applyLiveEvent(event: LiveEvent): void {
+  const repo = event.repo;
+  if (!repo) return;
+  const ended = event.type === 'command' && (event.status === 'done' || event.status === 'failed');
+  if (!ended && event.type !== 'github') return;
+
+  const listed = event.type === 'github' ? event.numbers : [event.number];
+  const numbers = (Array.isArray(listed) ? listed : []).filter((n): n is number => typeof n === 'number');
+  expireGithub(repo);
+  expireItem(repo, numbers);
+  for (const n of numbers) expireExploration(repo, n, { wait: true });
 }

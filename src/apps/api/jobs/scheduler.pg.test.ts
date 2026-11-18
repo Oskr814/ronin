@@ -14,6 +14,7 @@ import {
   type ProbeDeps,
 } from './scheduler.js';
 import { NO_PROBE } from '@platform/integrations/github/probe.js';
+import type { LiveEvent } from '@platform/events/bus.js';
 
 // The model import's job (#501): queued once an hour, for every repo (plan B, B2a: the planner decides from the model).
 describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
@@ -115,13 +116,15 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
   ];
 
   // contoso has a work waiting; the probe says `changed` for the repos in it.
-  const deps = (changed: string[], probed: string[] = []): ProbeDeps => ({
+  const deps = (changed: string[], probed: string[] = [], told: LiveEvent[] = []): ProbeDeps => ({
     repos: async () => ENTRIES,
     waiting: async (repo) => repo === 'contoso/contoso',
     probe: async (repo, _last, opts) => {
       probed.push(`${repo}${opts.prs ? ' +prs' : ''}`);
-      return { changed: changed.includes(repo), next: { ...NO_PROBE, etag: 'W/"1"' } };
+      const moved = changed.includes(repo);
+      return { changed: moved, numbers: moved ? [7] : [], next: { ...NO_PROBE, etag: 'W/"1"' } };
     },
+    tell: (event) => void told.push(event),
   });
 
   it('queues a tick of the repo that changed, and only of it', async () => {
@@ -130,6 +133,20 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
     const jobs = await db.selectFrom('jobs').select(['kind', 'repo']).execute();
     expect(ticked).toEqual(['contoso/contoso']);
     expect(jobs).toEqual([{ kind: 'tick', repo: 'contoso/contoso' }]);
+  });
+
+  it('tells the dashboard what changed, even when a tick of the repo is already queued (#641)', async () => {
+    const told: LiveEvent[] = [];
+    await scheduleProbes(db, T0, deps(['contoso/contoso'], [], told));
+
+    resetProbes();
+    await scheduleProbes(db, T0, deps(['contoso/contoso'], [], told));
+
+    expect(told).toEqual([
+      { type: 'github', repo: 'contoso/contoso', numbers: [7] },
+      { type: 'github', repo: 'contoso/contoso', numbers: [7] },
+    ]);
+    expect(await db.selectFrom('jobs').select('kind').execute()).toHaveLength(1);
   });
 
   it('looks every minute where a work waits, every ten where none does, and at the PRs only there', async () => {

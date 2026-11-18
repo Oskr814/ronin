@@ -46,7 +46,7 @@ describe('the probe of a repo', () => {
 
     const again = await probe(next);
 
-    expect(again).toEqual({ changed: false, next });
+    expect(again).toEqual({ changed: false, numbers: [], next });
     expect(gh.sim.requests.length).toBe(spent + 1);
     expect(readings.at(-1)).toEqual(readings.at(-2));
   });
@@ -59,16 +59,18 @@ describe('the probe of a repo', () => {
     const after = await probe(next);
 
     expect(after.changed).toBe(true);
+    expect(after.numbers).toEqual([1]);
   });
 
   it("sees a check of a ronin PR that ended, which doesn't touch the PR", async () => {
-    roninPr();
+    const pr = roninPr();
     const { next } = await probe(NO_PROBE, true);
     gh.sim.setCheck(REPO, 'ronin/1/slice-1', { name: 'test', conclusion: 'failure' });
 
     const after = await probe(next, true);
 
     expect(after.changed).toBe(true);
+    expect(after.numbers).toEqual([pr.number]);
     expect(after.next.etag).toBe(next.etag);
   });
 

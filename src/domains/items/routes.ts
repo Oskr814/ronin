@@ -12,8 +12,9 @@ import { runDecision } from './decision.js';
 import { addDetailComment, expireDetails, refIssue, refNumbers, type ItemRef } from './detail.js';
 import { expireExploration } from '../explorations/review.js';
 import { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from '../explorations/review-actions.js';
-import { expireFiles, expirePersonFiles, fileContent, knownPending, personFiles } from './files.js';
+import { expirePersonFiles, fileContent, knownPending, personFiles } from './files.js';
 import { runFilesAction } from './files-actions.js';
+import { expireItem } from './freshness.js';
 import { expireGithub, repoGithub, updateGithub } from './github.js';
 import { itemRunKeys } from './list.js';
 import type { Wake } from './decision.js';
@@ -86,19 +87,10 @@ const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-w
 // A change only as JSON: a form from another site can't send it, on top of
 // tailnet.ts's Origin check.
 
-// After a write (#368), what it changed is read again right away instead of
-// dropped: the item's page and its PR's files, which the person's next
-// request waits for (they expect to see what they did), and the repo, which
-// the sidebar keeps serving meanwhile (it never waits for a whole read of
-// the repo). Only the item's numbers: the other items of the repo stay.
+// After a write (#368), what it changed is read again right away
+// (freshness.ts, expireItem). Only the item's numbers: the other items of the
+// repo stay.
 const numbersOf = (ref: ItemRef) => refNumbers(ref);
-
-function expireItem(repo: string, numbers: number[], { files = true } = {}): void {
-  for (const n of numbers) {
-    expireDetails(repo, n, { wait: true });
-    if (files) expireFiles(repo, n, { wait: true });
-  }
-}
 
 // `wake`: starts the run of a delegated new issue now (personal mode, #503).
 export function boardRoutes({ wake }: { wake?: Wake } = {}) {

@@ -1021,10 +1021,17 @@ export async function boot() {
 
 // What changed, as it happens (#446): the API's stream names it, and what
 // the page shows of it is read again. A command on the repo of the item
-// open: its runs and commands; one that ended: the snapshot too (a
-// preview up or down). A finding decided: the exploration PR's findings. Back from a cut: everything open. Without a
+// open: its runs and commands; one that ended: the snapshot and the item
+// open too (a preview up or down, the conflicts it solved). What the probe
+// saw change (personal mode): the item open. A finding decided: the exploration PR's findings. Back from a cut: everything open. Without a
 // database the stream isn't there, and the pages go on polling.
 let live: EventSource | null = null;
+// Its page and, if Archivos is open, its PR's files (pages/item/files/model.ts's key).
+function reloadItem(id: string) {
+  void loadDetail(id);
+  void queryClient.invalidateQueries({ queryKey: ['item-files', id] });
+}
+
 function listenLive() {
   if (live || typeof EventSource === 'undefined') return;
   const stream = new EventSource('/api/events');
@@ -1041,7 +1048,17 @@ function listenLive() {
     // On an exploration PR: what was asked on its findings, and their state.
     if (S.sel && S.sel === `${command.repo}#${(command as { number?: number }).number}`)
       void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
-    if (command.status === 'done' || command.status === 'failed') void refresh();
+    // One that ended: what it left (the conflicts it solved), on the item open too (#641).
+    if (command.status === 'done' || command.status === 'failed') {
+      void refresh();
+      if (S.sel && command.repo && S.sel.startsWith(`${command.repo}#`)) reloadItem(S.sel);
+    }
+  });
+  // Something changed on GitHub that the probe saw, without webhooks (#641):
+  // the item open, if it's of that repo. The sidebar, on its next read.
+  stream.addEventListener('github', (event) => {
+    const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
+    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) reloadItem(S.sel);
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {
