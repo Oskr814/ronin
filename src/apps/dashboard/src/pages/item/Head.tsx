@@ -110,12 +110,16 @@ export function Head({
   decide,
   review,
   explore,
+  run,
 }: {
   v: ItemPage;
   actions: ReactNode;
   decide: Decide;
   review: Review;
   explore: (action: 'general' | 'approve') => void;
+  // What runs or waits on it, and its history: at the end of its state, not
+  // in the tabs' row, where a run going on cut the rest.
+  run?: ReactNode;
 }) {
   const shell = useShell();
   const repoColor = useRepoColor();
@@ -266,6 +270,7 @@ export function Head({
         {facts.map((f, i) => (
           <span key={i}>{f}</span>
         ))}
+        {run ? <span className="runs-l">{run}</span> : null}
       </div>
       <DecidedNote id={item.id} repo={item.repo} />
     </div>

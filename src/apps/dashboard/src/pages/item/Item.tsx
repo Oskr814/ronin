@@ -100,7 +100,6 @@ function DocBar({ v }: { v: ItemPage }) {
         )}
         {d.fetchedAt ? `leído hace ${short(Date.now() - Date.parse(d.fetchedAt))}` : ''}
       </span>
-      <RunsLink v={v} />
     </div>
   );
 }
@@ -433,7 +432,7 @@ export function Item({ id }: { id: string }) {
   const stuck = v.detail?.data?.stuckWrites ?? [];
   return (
     <>
-      <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} />
+      <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} run={<RunsLink v={v} />} />
       {retry && stuck.length > 0 && (
         <div className="blockbar" role="status">
           <span className="why">
