@@ -6,9 +6,9 @@
 import { createHash } from 'node:crypto';
 import { config } from '@platform/config/config.js';
 import { getPrHead } from '@platform/github/github.js';
-import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
+import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
-import { issueFromSliceBranch } from '@domains/slices/index.js';
+import { workBranchOf } from '@domains/slices/index.js';
 import { launchPreviewUpdates } from '@domains/previews/index.js';
 import { runScoped, type Scope } from '../tick/tick.js';
 import { runAsJob } from '../jobs/child.js';
@@ -35,8 +35,8 @@ async function withSliceIssues(scope: Scope): Promise<Scope> {
     const pr = Number(match[1]);
     if (resources.some((r) => r.startsWith('issue-'))) continue;
     try {
-      const issue = issueFromSliceBranch((await getPrHead(pr)).headRefName);
-      if (issue !== null) resources.push(`issue-${issue}`);
+      const work = workBranchOf((await getPrHead(pr)).headRefName);
+      if (work !== null) resources.push(issueResource(work));
     } catch (error) {
       log.info(`evento: no se pudo leer la rama del pull request #${pr}, sigue sin su issue: ${(error as Error).message}`);
     }

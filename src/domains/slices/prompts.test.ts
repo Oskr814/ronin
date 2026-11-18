@@ -15,8 +15,19 @@ vi.mock('@platform/config/config.js', () => ({
 
 const planTasks = vi.fn();
 const openChange = vi.fn();
+const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
+// What a work of another tracker reads before its run (#501, B6a).
+const conversation = vi.fn(async () => ({
+  work: { key: 'ENG-12', url: 'https://linear.app/x/ENG-12', title: 'El total', body: 'Que sume el IVA' },
+  comments: [{ author: 'Ana', body: 'También en el recibo', createdAt: new Date('2026-11-17T10:00:00Z') }],
+}));
 vi.mock('@domains/model/writes.js', () => ({
-  modelWrites: () => ({ planTasks: (...args: unknown[]) => planTasks(...args), openChange: (...args: unknown[]) => openChange(...args) }),
+  modelWrites: () => ({
+    planTasks: (...args: unknown[]) => planTasks(...args),
+    openChange: (...args: unknown[]) => openChange(...args),
+    comment: (...args: unknown[]) => comment(...(args as [])),
+    conversation: (...args: unknown[]) => conversation(...(args as [])),
+  }),
 }));
 
 const activeRepo = vi.fn();
@@ -64,7 +75,7 @@ const loadReviewCriteria = vi.fn();
 vi.mock('../review/criteria.js', () => ({ loadReviewCriteria: (...args: unknown[]) => loadReviewCriteria(...args) }));
 
 const { runAgentTask: run } = await import('@platform/agents/agent-task.js');
-const { sliceTask } = await import('./prompts.js');
+const { githubTaskIssue, sliceTask } = await import('./prompts.js');
 // Each task runs through the real runAgentTask, with its checkout and
 // `claude -p` mocked: what a test reads is the prompt it was handed.
 const runAgentTask = (task: Parameters<typeof sliceTask>[0]) => run(sliceTask(task));
@@ -93,7 +104,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
       worktreeBasePath: '/tmp/worktrees',
       worktreeBaseRef: 'origin/develop',
     });
-    const task = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Add foo' });
 
     expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/develop' });
     expect(task.actions).toMatchObject({
@@ -110,8 +121,8 @@ describe('sliceTask — implementing with the skill (#257)', () => {
   });
 
   it("opens the PR of a slice through the model, tied to its work without closing it; fix-issue's closes it (#501, B4)", async () => {
-    const slice = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
-    const fix = await buildTask({ type: 'fix-issue', issueNumber: 229, sliceIndex: 0, sliceTitle: 'Fix foo' });
+    const slice = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Add foo' });
+    const fix = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(229), sliceIndex: 0, sliceTitle: 'Fix foo' });
 
     await slice.openChange!({ title: 'Slice 1', body: 'Cuerpo' });
     await fix.openChange!({ title: 'Arreglo', body: 'Cuerpo' });
@@ -122,9 +133,27 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     ]);
   });
 
+  it('works an issue of another tracker by its key: its branch, what it reads, where it comments and its change (#501, B6a)', async () => {
+    const ref = { connectionId: 'lin', kind: 'work' as const, id: 'b6a-uuid' };
+    const issue = { number: null, target: ref, branch: 'eng-12', key: 'ENG-12' };
+
+    const task = await buildTask({ type: 'fix-issue', issue, sliceIndex: 0, sliceTitle: 'Fix — El total' });
+    await task.comment!('Una pregunta');
+    await task.openChange!({ title: 'El total', body: 'Cuerpo' });
+
+    expect(task.branch).toBe('ronin/eng-12/slice-1');
+    expect(task.actions).toMatchObject({ issue: { number: null }, allowed: expect.arrayContaining(['issue.comment']) });
+    expect(task.prompt).toContain('el issue ENG-12, para');
+    expect(task.prompt).not.toContain('gh issue view');
+    expect(task.prompt).toContain('Que sume el IVA');
+    expect(task.prompt).toContain('También en el recibo');
+    expect(comment).toHaveBeenCalledWith(ref, 'Una pregunta');
+    expect(openChange).toHaveBeenCalledWith(ref, 0, expect.objectContaining({ branch: 'ronin/eng-12/slice-1', closes: true }));
+  });
+
   it('stacks a later slice on the previous one, while that branch is on origin', async () => {
     remoteBranchExists.mockResolvedValue(true);
-    const task = await buildTask({ type: 'implement-slice', issueNumber: 228, sliceIndex: 1, sliceTitle: 'Add bar' });
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 1, sliceTitle: 'Add bar' });
     expect(task.actions).toMatchObject({ push: { baseRef: 'ronin/228/slice-1' }, pr: { base: 'ronin/228/slice-1' } });
   });
 
@@ -135,7 +164,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
       worktreeBasePath: '/tmp/worktrees',
       worktreeBaseRef: 'origin/develop',
     });
-    const task = await buildTask({ type: 'fix-issue', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Fix foo' });
+    const task = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' });
 
     expect(task.actions).toMatchObject({
       issue: { number: 228 },
@@ -153,7 +182,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     ['implement-slice', 'Add foo'],
     ['fix-issue', 'Fix foo'],
   ] as const)('gives %s the PR body and commit rules', async (type, sliceTitle) => {
-    const { prompt } = await buildTask({ type, issueNumber: 228, sliceIndex: 0, sliceTitle });
+    const { prompt } = await buildTask({ type, issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle });
     expect(prompt).toContain(PR_BODY_RULE);
     for (const heading of PR_BODY_SECTIONS) expect(prompt).toContain(`"## ${heading}"`);
     expect(prompt).toContain(COMMIT_STYLE_RULE);
@@ -171,7 +200,7 @@ describe('runAgentTask — agent-notes reminder', () => {
 
 describe('sliceTask — fix-e2e (#257)', () => {
   it("amends its own PR's commit on the PR branch, with the fix-ci skill", async () => {
-    const { checkout, actions, prompt } = await buildTask({ type: 'fix-e2e', issueNumber: 228, prNumber: 229 });
+    const { checkout, actions, prompt } = await buildTask({ type: 'fix-e2e', issue: githubTaskIssue(228), prNumber: 229 });
 
     expect(checkout).toEqual({ kind: 'pr-branch' });
     expect(actions).toMatchObject({

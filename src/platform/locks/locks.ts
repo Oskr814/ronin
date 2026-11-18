@@ -20,7 +20,7 @@ import { aheadOf, clearWaiting, freeSlots, markWaiting, queueForSlot, release as
 // A resource is what a lock protects, inside the active repo: an issue
 // (its whole stack of slice PRs, and its ronin/<n>/* worktrees), a PR ronin
 // doesn't manage the stack of, or a repo-wide step like the auto-merge sweep.
-export const issueResource = (n: number): string => `issue-${n}`;
+export const issueResource = (id: number | string): string => `issue-${id}`;
 export const prResource = (n: number): string => `pr-${n}`;
 
 const POLL_MS = 2000;

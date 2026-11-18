@@ -46,7 +46,9 @@ export interface RunScope {
   pr?: { base: string; draft: boolean; assignee?: string };
   // The issue a run may comment on or edit (issue.comment,
   // issue.update-body): its whole body, or only what it adds at the end.
-  issue?: { number: number; body?: 'replace' | 'append' };
+  // Its number on GitHub; null for a work of another tracker (#501, B6a),
+  // which the run's tools comment on (RunTools.comment).
+  issue?: { number: number | null; body?: 'replace' | 'append' };
   // New issues a person asked for in the run's mentions or comments
   // (#458): how many at most, and the issue the PR is for, whose Linear
   // project they get.

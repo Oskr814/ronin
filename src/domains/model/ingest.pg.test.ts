@@ -150,16 +150,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
 
     await ingest();
     const waiting = { blocks: await openBlocks(id), closed: await closedOutsideIssues(db, REPO), working: await workingIssues(db, REPO) };
-    const number = Number(ref.id);
-    // The tick finishes it by its issue's key on GitHub, owner/repo#N.
-    await db
-      .updateTable('external_refs')
-      .set({ external_id: `${REPO}#${number}` })
-      .where('entity_id', '=', id)
-      .execute();
-    const finished = await finishClosedOutside(db, REPO, number);
+    // The tick finishes it by its issue in the tracker (#501, B6a).
+    const finished = await finishClosedOutside(db, REPO, ref);
 
-    expect(waiting).toEqual({ blocks: ['closed_outside'], closed: [number], working: new Set() });
+    expect(waiting).toEqual({
+      blocks: ['closed_outside'],
+      closed: [expect.objectContaining({ workId: id, ref: { connectionId: ref.connectionId, kind: 'work', id: ref.id } })],
+      working: new Set(),
+    });
     expect(finished).toBe(true);
     expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
     expect(await openBlocks(id)).toEqual([]);
@@ -188,19 +186,37 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
 
     const taken = await workingIssues(db, REPO);
 
-    expect(taken).toEqual(new Set([Number(working.ref.id), Number(quota.ref.id)]));
+    expect(taken).toEqual(new Set([working.id, quota.id]));
   });
 
   // #501, plan B, B2b: what the tick works with comes from the work, not from the labels.
-  it('gives each work in progress with its issue, title, origin and attempts, leaving out a ref that is not an issue', async () => {
-    const { id } = await addWork('in_progress');
-    await db.updateTable('works').set({ title: 'El total', body: 'Que sume el IVA', attempts: 2 }).where('id', '=', id).execute();
-    await db.insertInto('external_refs').values({ entity_type: 'work', entity_id: id, connection_id: conn, kind: 'work', external_id: 'ENG-5' }).execute();
+  it('gives each work in progress with its issue, title, origin and attempts, the one of another tracker by its key (#501, B6a)', async () => {
+    const github = await addWork('in_progress');
+    await db.updateTable('works').set({ title: 'El total', body: 'Que sume el IVA', attempts: 2 }).where('id', '=', github.id).execute();
+    await db
+      .updateTable('external_refs')
+      .set({ external_id: `${REPO}#12` })
+      .where('entity_id', '=', github.id)
+      .execute();
+    const linear = await addWork('in_progress');
+    await db.updateTable('works').set({ key: 'ENG-5' }).where('id', '=', linear.id).execute();
+    await db.updateTable('external_refs').set({ external_id: 'b6a0e5d2-uuid' }).where('entity_id', '=', linear.id).execute();
 
     const works = await workingWorks(db, REPO);
 
     expect(works).toEqual([
-      expect.objectContaining({ workId: id, connectionId: conn, title: 'El total', body: 'Que sume el IVA', origin: 'assigned', options: {}, attempts: 2 }),
+      expect.objectContaining({
+        workId: github.id,
+        number: 12,
+        key: `${REPO}#12`,
+        connectionId: conn,
+        title: 'El total',
+        body: 'Que sume el IVA',
+        origin: 'assigned',
+        options: {},
+        attempts: 2,
+      }),
+      expect.objectContaining({ workId: linear.id, number: null, key: 'ENG-5', ref: { connectionId: conn, kind: 'work', id: 'b6a0e5d2-uuid' } }),
     ]);
   });
 
@@ -216,8 +232,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     const delegated = await delegatedIssues(db, REPO);
 
     expect(delegated).toEqual([
-      { number: Number(first.ref.id), title: 'El total' },
-      { number: Number(second.ref.id), title: 'El total' },
+      expect.objectContaining({ workId: first.id, number: Number(first.ref.id), ref: expect.objectContaining({ id: first.ref.id }), title: 'El total' }),
+      expect.objectContaining({ workId: second.id, number: Number(second.ref.id), ref: expect.objectContaining({ id: second.ref.id }), title: 'El total' }),
     ]);
   });
 

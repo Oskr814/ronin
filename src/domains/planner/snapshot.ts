@@ -1,7 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import type { ChangeState, WorkOrigin } from '@platform/db/schema.js';
 import type { CodeIntegration, ExternalChange } from '@platform/integrations/contract/code.js';
-import { refKey } from '@domains/model/keys.js';
+import { refOfTarget, type WorkTarget } from '@domains/model/keys.js';
 import type { ChangeView, ChecksState, Failure, TaskView, WorkSnapshot } from './decide.js';
 
 // The snapshot the planner decides with (#501, S3 step 3): the work, its
@@ -18,7 +18,7 @@ export interface SnapshotDeps {
   code: (connectionId: string) => Promise<CodeIntegration>;
   counters: () => Promise<Counters>;
   // The work's issue links spec files its plan can read again.
-  hasSpec: (issue: number) => Promise<boolean>;
+  hasSpec: (work: WorkTarget) => Promise<boolean>;
   // The agent can run now.
   quota: () => Promise<boolean>;
   // How many of the tablero's requests on the PR wait for an answer (#446).
@@ -43,15 +43,17 @@ export interface ReadWork {
 }
 
 // The work of the project's issue; null if the model doesn't have it.
-export async function readSnapshot(deps: SnapshotDeps, issue: number): Promise<ReadWork | null> {
-  const work = await deps.db
+export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Promise<ReadWork | null> {
+  const { connectionId, externalId } = refOfTarget(deps.repo, target);
+  let query = deps.db
     .selectFrom('external_refs')
     .innerJoin('works', 'works.id', 'external_refs.entity_id')
     .select(['works.id', 'works.origin', 'works.options'])
     .where('external_refs.entity_type', '=', 'work')
     .where('external_refs.kind', '=', 'work')
-    .where('external_refs.external_id', '=', refKey(deps.repo, issue))
-    .executeTakeFirst();
+    .where('external_refs.external_id', '=', externalId);
+  if (connectionId) query = query.where('external_refs.connection_id', '=', connectionId);
+  const work = await query.executeTakeFirst();
   if (!work) return null;
 
   const tasks = await deps.db
@@ -99,7 +101,7 @@ export async function readSnapshot(deps: SnapshotDeps, issue: number): Promise<R
 
     return { position: t.position, state: changeState === 'merged' ? 'merged' : t.state, changeState };
   });
-  const hasSpec = taskViews.length === 0 && changes.length === 0 ? await deps.hasSpec(issue) : false;
+  const hasSpec = taskViews.length === 0 && changes.length === 0 ? await deps.hasSpec(target) : false;
 
   return {
     workId: work.id,

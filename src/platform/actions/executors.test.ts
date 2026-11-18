@@ -88,6 +88,25 @@ describe('executeAction', () => {
     expect(resolveReviewThread).toHaveBeenCalledWith('PRRT_a');
   });
 
+  // #501, B6a: the issue of a work of another tracker is commented through its tools.
+  it("comments on the run's issue on GitHub by its number, and on another tracker through the run's tools", async () => {
+    const { scope, checkout } = await setup();
+    const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
+    postIssueComment.mockResolvedValue({ url: 'https://github.com/x/y/issues/9#c' });
+
+    await executeAction({ ...scope, issue: { number: 9 }, allowed: ['issue.comment'] }, checkout, { name: 'issue.comment', input: { body: 'En GitHub' } });
+    const other = await executeAction(
+      { ...scope, issue: { number: null }, allowed: ['issue.comment'] },
+      checkout,
+      { name: 'issue.comment', input: { body: 'En Linear' } },
+      { comment },
+    );
+
+    expect(postIssueComment).toHaveBeenCalledWith(9, 'En GitHub');
+    expect(comment).toHaveBeenCalledWith('En Linear');
+    expect(other).toEqual({ url: 'https://linear.app/x/c1' });
+  });
+
   // #446: a request from the tablero is answered there, never on GitHub.
   it('answers a request from the tablero in it, by its id or as the only thing the run answers', async () => {
     const { scope, checkout } = await setup();

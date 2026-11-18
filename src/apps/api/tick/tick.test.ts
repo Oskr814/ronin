@@ -246,6 +246,7 @@ const ingest = vi.hoisted(() => ({
   working: [] as Array<{
     workId: string;
     number: number;
+    ref: { connectionId: string; kind: 'work'; id: string };
     key: string;
     url: string | null;
     connectionId: string;
@@ -264,7 +265,15 @@ vi.mock('@platform/integrations/registry/credentials.js', () => ({
   readiness: async () => ({ ready: integrations.missing.length === 0, missing: integrations.missing }),
 }));
 vi.mock('@domains/model/ingest.js', () => ({
-  closedOutsideIssues: async () => ingest.closedOutside,
+  closedOutsideIssues: async () =>
+    ingest.closedOutside.map((n) => ({
+      workId: `w${n}`,
+      number: n,
+      ref: { connectionId: 'c1', kind: 'work', id: `x/y#${n}` },
+      key: `x/y#${n}`,
+      title: '',
+      url: null,
+    })),
   finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
   ingestTracker: async () => ({ read: 0, applied: 0 }),
   issuesConnectionOf: async () => null,
@@ -275,7 +284,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({
     resolve: async () => ({
       get: async (ref: { id: string }) => {
-        const work = ingest.working.find((w) => w.key === ref.id)!;
+        const work = ingest.working.find((w) => w.ref.id === ref.id)!;
         return { title: work.title, body: work.body ?? '', url: work.url, status: ingest.closedInTracker.includes(work.number) ? 'closed' : 'open' };
       },
     }),
@@ -314,6 +323,7 @@ function workOf(number: number, overrides: Partial<(typeof ingest.working)[numbe
   return {
     workId: `w${number}`,
     number,
+    ref: { connectionId: 'c1', kind: 'work' as const, id: `x/y#${number}` },
     key: `x/y#${number}`,
     url: `https://github.com/x/y/issues/${number}`,
     connectionId: 'c1',
@@ -950,6 +960,29 @@ describe('idleCommandJobs', () => {
     expect(findUnprocessedMentions.mock.calls).toEqual([[367]]);
     // An event on the PR or on its issue finds this job.
     expect(jobs[0]).toMatchObject({ lock: 'pr-367', resources: ['pr-367', 'issue-350'] });
+  });
+
+  it('knows the slice PRs of a work of another tracker by its key (#501, B6a)', async () => {
+    findUnprocessedMentions.mockReset().mockResolvedValue([]);
+    const linear = trackingIssueOf({
+      number: null,
+      ref: { connectionId: 'l', kind: 'work', id: 'u' },
+      key: 'ENG-12',
+      title: 'El total',
+      url: null,
+      origin: 'issue',
+      options: {},
+      attempts: 0,
+    });
+    const prs = [
+      { number: 40, headRefName: 'ronin/eng-12/slice-1' },
+      { number: 41, headRefName: 'ronin/eng-13/slice-1' },
+    ] as any[];
+
+    const jobs = idleCommandJobs(prs, [linear]);
+
+    expect(jobs.map((j) => j.resources)).toEqual([['pr-41', 'issue-eng-13']]);
+    expect(agentTaskFor(linear, 0, 'Fix — El total')).toMatchObject({ type: 'fix-issue', issue: { number: null, branch: 'eng-12', key: 'ENG-12' } });
   });
 
   it('keeps going when one PR fails', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -6,7 +7,7 @@ import type { WorkState } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
 import { withWorkReference } from '@platform/github/pr-body.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
-import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
@@ -15,7 +16,7 @@ import { recordEvent, type EventContext, type Querier } from '@domains/work/even
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
 import { isClosedWork } from '@domains/work/states.js';
 import { enqueueWrite } from '@domains/outbox/outbox.js';
-import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
+import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey, refOfTarget, type WorkTarget } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 
@@ -103,9 +104,7 @@ interface WorkRef {
   externalId: string;
 }
 
-// A work, by its issue: the number of one of the repo's on GitHub, or its
-// issue in any tracker (the dashboard's works of another tracker, B5).
-export type WorkTarget = number | ExternalRef;
+export type { WorkTarget } from './keys.js';
 
 // How a person closes a work from the dashboard (B5c).
 export type ClosedAs = 'done' | 'discarded';
@@ -124,10 +123,10 @@ export class ModelWrites {
   }
 
   // The state the tick moves the issue to.
-  async state(issue: number, label: SpecStatus): Promise<void> {
-    if (label === 'blocked') return this.blocked(issue);
+  async state(target: WorkTarget, label: SpecStatus): Promise<void> {
+    if (label === 'blocked') return this.blocked(target);
 
-    await this.on(issue, `estado ${label}`, async (trx, work) => {
+    await this.on(target, `estado ${label}`, async (trx, work) => {
       if (await this.closedBy(trx, work, `estado ${label}`)) return;
       if (label === 'ready') return void (await moveWork(trx, this.ctx, work.id, 'ready', { payload: { label } }));
       if (label === 'done') return void (await moveWork(trx, this.ctx, work.id, 'done', { payload: { label } }));
@@ -141,8 +140,8 @@ export class ModelWrites {
   // The plan's tasks, in order: one per slice, by position. A task already
   // there keeps its state and its change, and its title follows; one past
   // the plan's that never had a change goes.
-  async planTasks(issue: number, titles: string[]): Promise<void> {
-    await this.on(issue, 'tareas', async (trx, work) => {
+  async planTasks(target: WorkTarget, titles: string[]): Promise<void> {
+    await this.on(target, 'tareas', async (trx, work) => {
       const have = await trx.selectFrom('tasks').select(['id', 'position', 'title', 'change_id', 'state']).where('work_id', '=', work.id).execute();
 
       for (const [i, title] of titles.entries()) {
@@ -170,17 +169,17 @@ export class ModelWrites {
   }
 
   // The one task of a direct issue (its fix), unless it has tasks already.
-  async seedTask(issue: number, title: string): Promise<void> {
-    await this.on(issue, 'tarea', async (trx, work) => {
+  async seedTask(target: WorkTarget, title: string): Promise<void> {
+    await this.on(target, 'tarea', async (trx, work) => {
       const any = await trx.selectFrom('tasks').select('id').where('work_id', '=', work.id).executeTakeFirst();
       if (!any) await this.createTask(trx, work, 1, title);
     });
   }
 
   // The work's tasks, as the tick reads them.
-  async slices(issue: number): Promise<ModelSlice[]> {
-    const work = await this.work(issue);
-    if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se pueden leer sus tareas`);
+  async slices(target: WorkTarget): Promise<ModelSlice[]> {
+    const work = await this.work(target);
+    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pueden leer sus tareas`);
 
     const rows = await this.deps.db
       .selectFrom('tasks')
@@ -203,8 +202,8 @@ export class ModelWrites {
   // A slice's open PR, as the tick reads it on every pass: its change
   // (created if the model doesn't have it, else its draft and head brought
   // up to date) and the task, in review.
-  async slicePr(issue: number, index: number, pr: SlicePr): Promise<void> {
-    await this.on(issue, `pull request de la slice ${index + 1}`, async (trx, work) => {
+  async slicePr(target: WorkTarget, index: number, pr: SlicePr): Promise<void> {
+    await this.on(target, `pull request de la slice ${index + 1}`, async (trx, work) => {
       const existing = await this.changeId(trx, pr.number);
       const changeId = existing ?? (await this.createChange(trx, work, pr));
       if (existing) await this.refreshChange(trx, existing, pr);
@@ -225,11 +224,11 @@ export class ModelWrites {
   // ("Closes #12", "Fixes ENG-12"), and writes it in the model: the change,
   // and the task in review. Opening it again for the same branch is the
   // same change.
-  async openChange(issue: number, index: number, input: OpenTaskChange): Promise<{ number: number; url: string }> {
+  async openChange(target: WorkTarget, index: number, input: OpenTaskChange): Promise<{ number: number; url: string }> {
     const integrations = this.deps.integrations;
     if (!integrations) throw new Error('sin integraciones: no se puede abrir el cambio');
-    const work = await this.work(issue);
-    if (!work) throw new Error(`${this.deps.repo}#${issue} no está en el modelo: no se puede abrir su cambio`);
+    const work = await this.work(target);
+    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se puede abrir su cambio`);
 
     const project = { repo: this.deps.repo };
     const issues = await integrations.issues(work.connectionId);
@@ -246,14 +245,14 @@ export class ModelWrites {
 
     const number = Number(ref.id.slice(ref.id.lastIndexOf('#') + 1));
     const url = ref.url ?? '';
-    await this.slicePr(issue, index, { number, url, branch: input.branch, draft: input.draft });
+    await this.slicePr(target, index, { number, url, branch: input.branch, draft: input.draft });
 
     return { number, url };
   }
 
   // A slice's PR merged: the change and the task.
-  async sliceMerged(issue: number, index: number, prNumber: number): Promise<void> {
-    await this.on(issue, `slice ${index + 1} mergeada`, async (trx, work) => {
+  async sliceMerged(target: WorkTarget, index: number, prNumber: number): Promise<void> {
+    await this.on(target, `slice ${index + 1} mergeada`, async (trx, work) => {
       const changeId = await this.changeId(trx, prNumber);
       if (changeId) await moveChange(trx, this.ctx, changeId, 'merged');
 
@@ -264,8 +263,8 @@ export class ModelWrites {
   }
 
   // One more error in a row on the work (or none: reset); returns how many.
-  async countAttempt(issue: number): Promise<number> {
-    return this.on(issue, 'intentos', async (trx, work) => {
+  async countAttempt(target: WorkTarget): Promise<number> {
+    return this.on(target, 'intentos', async (trx, work) => {
       const { attempts } = await trx
         .updateTable('works')
         .set((eb) => ({ attempts: eb('attempts', '+', 1), updated_at: new Date().toISOString() }))
@@ -277,8 +276,8 @@ export class ModelWrites {
     });
   }
 
-  async resetAttempts(issue: number): Promise<void> {
-    await this.on(issue, 'intentos', async (trx, work) => {
+  async resetAttempts(target: WorkTarget): Promise<void> {
+    await this.on(target, 'intentos', async (trx, work) => {
       const updated = await trx
         .updateTable('works')
         .set({ attempts: 0, updated_at: new Date().toISOString() })
@@ -293,8 +292,8 @@ export class ModelWrites {
   // One attempt more (or back, when the quota cut it before it ran) on a
   // slice's PR: fix-review, fix-e2e and the wait for its base count there.
   // Returns how many; 0 for a PR the model doesn't have.
-  async countChangeAttempt(issue: number, prNumber: number, delta: 1 | -1): Promise<number> {
-    return this.on(issue, `intentos del pull request #${prNumber}`, async (trx) => {
+  async countChangeAttempt(target: WorkTarget, prNumber: number, delta: 1 | -1): Promise<number> {
+    return this.on(target, `intentos del pull request #${prNumber}`, async (trx) => {
       const changeId = await this.changeId(trx, prNumber);
       if (!changeId) return 0;
 
@@ -311,8 +310,8 @@ export class ModelWrites {
 
   // Takes the work for this runner: whether it's its own now. Another
   // runner's stays its own.
-  async claim(issue: number, runnerId: string): Promise<boolean> {
-    return this.on(issue, 'runner', async (trx, work) => {
+  async claim(target: WorkTarget, runnerId: string): Promise<boolean> {
+    return this.on(target, 'runner', async (trx, work) => {
       const row = await trx.selectFrom('works').select('runner_id').where('id', '=', work.id).forUpdate().executeTakeFirstOrThrow();
       if (row.runner_id === runnerId) return true;
       if (row.runner_id !== null) return false;
@@ -325,8 +324,8 @@ export class ModelWrites {
 
   // Lets it go once it's no longer being worked (blocked, done, discarded),
   // so another runner can take it when it comes back.
-  async release(issue: number, runnerId: string): Promise<void> {
-    await this.on(issue, 'runner', async (trx, work) => {
+  async release(target: WorkTarget, runnerId: string): Promise<void> {
+    await this.on(target, 'runner', async (trx, work) => {
       const updated = await trx
         .updateTable('works')
         .set({ runner_id: null, updated_at: new Date().toISOString() })
@@ -353,10 +352,11 @@ export class ModelWrites {
 
   // Blocked for a person: the block ronin:blocked shows, with the record
   // notifyBlocker kept (repo_state).
-  async blocked(issue: number): Promise<void> {
-    await this.on(issue, 'bloqueo', async (trx, work) => {
+  async blocked(target: WorkTarget): Promise<void> {
+    await this.on(target, 'bloqueo', async (trx, work) => {
       if (await this.closedBy(trx, work, 'bloqueo')) return;
-      const record = (await getBlocks())[issue];
+      // What notifyBlocker kept, by the GitHub issue's number.
+      const record = typeof target === 'number' ? (await getBlocks())[target] : undefined;
 
       await openBlock(trx, this.ctx, {
         on: { type: 'work', id: work.id },
@@ -386,9 +386,9 @@ export class ModelWrites {
   // an account of its own that can be assigned (a service account's token),
   // the tracker also shows it assigned to that account; an app (#610)
   // can't be, and the dev's own account in personal mode means nothing.
-  async delegate(issue: number, by: string | null): Promise<void> {
-    const work = await this.work(issue);
-    if (!work) throw new Error(`${this.named(issue)} no está en el modelo: no se pudo delegar`);
+  async delegate(target: WorkTarget, by: string | null): Promise<void> {
+    const work = await this.work(target);
+    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo delegar`);
     const actor = this.deps.integrations
       ? await this.deps.integrations
           .issues(work.connectionId)
@@ -399,7 +399,7 @@ export class ModelWrites {
           })
       : null;
 
-    await this.on(issue, 'delegación', async (trx, work) => {
+    await this.on(target, 'delegación', async (trx, work) => {
       const user = by ? await this.userOf(trx, by) : null;
       await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by } });
       if (actor?.profile !== 'service_account' || !actor.identity) return;
@@ -441,8 +441,8 @@ export class ModelWrites {
 
   // The work's agent ran out of quota: the gate didn't let it start, or the
   // limit cut it halfway. prNumber: the PR whose run it was.
-  async quotaWait(issue: number, error: AgentQuotaError, prNumber?: number): Promise<void> {
-    await this.on(issue, 'la espera de cuota', async (trx, work) => {
+  async quotaWait(target: WorkTarget, error: AgentQuotaError, prNumber?: number): Promise<void> {
+    await this.on(target, 'la espera de cuota', async (trx, work) => {
       await blockOnQuota(
         trx,
         this.ctx,
@@ -455,6 +455,36 @@ export class ModelWrites {
         },
       );
     });
+  }
+
+  // A comment of ronin's on the work's issue, through its issues
+  // integration (#501, B6a): what an agent says on a work of any tracker.
+  // The same text on the same work is written once.
+  async comment(target: WorkTarget, body: string): Promise<{ url?: string }> {
+    const { work, issues } = await this.issuesOf(target, 'comentar');
+    const key = `comment:${work.id}:${createHash('sha256').update(body).digest('hex').slice(0, 16)}`;
+    const ref = await issues.comment({ connectionId: work.connectionId, kind: 'work', id: work.externalId }, body, key);
+
+    return ref.url ? { url: ref.url } : {};
+  }
+
+  // What an agent reads of a work of another tracker before working on it
+  // (#501, B6a): its issue there and the last comments. On GitHub Issues it
+  // reads them itself, with gh.
+  async conversation(target: WorkTarget, last = 30): Promise<{ work: ExternalWork; comments: WorkComment[] }> {
+    const { work, issues } = await this.issuesOf(target, 'leer');
+    const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+
+    return { work: await issues.get(ref), comments: await issues.comments(ref, { last }) };
+  }
+
+  private async issuesOf(target: WorkTarget, what: string): Promise<{ work: WorkRef; issues: IssuesIntegration }> {
+    const integrations = this.deps.integrations;
+    if (!integrations) throw new Error(`sin integraciones: no se puede ${what} el issue`);
+    const work = await this.work(target);
+    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se puede ${what} su issue`);
+
+    return { work, issues: await integrations.issues(work.connectionId) };
   }
 
   private async on<T>(target: WorkTarget, what: string, write: (trx: Querier, work: WorkRef) => Promise<T>): Promise<T> {
@@ -518,10 +548,9 @@ export class ModelWrites {
       .select(['works.id', 'works.project_id', 'external_refs.connection_id', 'external_refs.external_id'])
       .where('external_refs.entity_type', '=', 'work')
       .where('external_refs.kind', '=', 'work');
-    query =
-      typeof target === 'number'
-        ? query.where('external_refs.external_id', '=', refKey(this.deps.repo, target))
-        : query.where('external_refs.connection_id', '=', target.connectionId).where('external_refs.external_id', '=', target.id);
+    const { connectionId, externalId } = refOfTarget(this.deps.repo, target);
+    query = query.where('external_refs.external_id', '=', externalId);
+    if (connectionId) query = query.where('external_refs.connection_id', '=', connectionId);
     const row = await query.executeTakeFirst();
 
     return row ? { id: row.id, projectId: row.project_id, connectionId: row.connection_id, externalId: row.external_id } : null;

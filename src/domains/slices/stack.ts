@@ -63,6 +63,14 @@ export function issueFromSliceBranch(branch: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+const WORK_SLICE_RE = /^ronin\/([a-z0-9-]+)\/slice-\d+$/;
+
+// The id of the work a slice branch belongs to, on any tracker (#501, B6a):
+// `ronin/350/slice-1` → '350', `ronin/eng-12/slice-2` → 'eng-12'.
+export function workBranchOf(branch: string): string | null {
+  return WORK_SLICE_RE.exec(branch)?.[1] ?? null;
+}
+
 export function sliceIndexFromBranch(branch: string): number | null {
   const match = branch.match(SLICE_BRANCH_RE);
   return match ? Number(match[1]) - 1 : null;
@@ -105,6 +113,6 @@ export function pickBottomPr(prs: StackedPr[]): StackedPr | null {
 // Branch base para arrancar la próxima slice: el ref raíz (main) para la
 // primera, o el branch de la slice anterior para cualquier otra — así cada
 // slice se apila en contenido sobre la anterior sin esperar a que mergee.
-export function baseBranchFor(sliceIndex: number, issueNumber: number, rootBaseRef: string): string {
+export function baseBranchFor(sliceIndex: number, issueNumber: BranchId, rootBaseRef: string): string {
   return sliceIndex === 0 ? rootBaseRef : sliceBranch(issueNumber, sliceIndex - 1);
 }
