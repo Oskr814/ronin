@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { commandsKey, itemCommands, runsQuery } from '@apps/dashboard/src/shell/state.js';
-import { CommandRow } from './Commands.js';
+import { CommandRow, latestOfEach } from './Commands.js';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { type ItemDetail, reread, type SnapshotItem, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
@@ -41,10 +41,13 @@ export function conversation(doc: Doc, commands: ItemCommand[] = []): Entry[] {
 // What was asked of ronin on this issue or PR: an item's commands are its
 // issue's and its PR's (the API reads both), each in its own tab. A work of
 // another tracker has no number of its own: its tab takes all but its PR's.
+// The same thing asked again is one entry, its latest: a preview asked,
+// taken down and asked again, or an adjustment after another, are one each
+// (latestOfEach); Historial keeps them all.
 export function useAsked(id: string, number: number | null, pr?: number): { commands: ItemCommand[]; runIds: string[] } {
   const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
   const { data: runs } = useQuery({ ...runsQuery(id), enabled: false });
-  const commands = (data ?? []).filter((c) => (number === null ? c.number !== pr : c.number === number));
+  const commands = latestOfEach((data ?? []).filter((c) => (number === null ? c.number !== pr : c.number === number)));
   return { commands, runIds: (runs ?? []).map((r) => r.runId) };
 }
 
