@@ -1503,12 +1503,194 @@ select,
 }
 /* What was asked of ronin, among the comments (#659): ronin's color, and
    the request's row as in the history. */
-.cm.cmdentry {
-  border-color: color-mix(in srgb, var(--hanko) 35%, var(--rule));
-  padding: 6px 0;
+/* A tab's conversation as a timeline (pages/item/Timeline.tsx): a node on
+   a rail, the line of who did what, and what there is to read in one box,
+   the same for every entry. One tone; only what needs someone (failed,
+   changes asked) is red. */
+.comments.timeline {
+  position: relative;
+  gap: 2px;
 }
-.cm.cmdentry .cmd {
-  padding: 2px 12px;
+.comments.timeline::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--rule);
+}
+.ev {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 8px;
+}
+.ev-node {
+  width: 28px;
+  height: 28px;
+  position: relative;
+  z-index: 1;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+.ev-node .av {
+  width: 28px;
+  height: 28px;
+}
+.ev-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--raise);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.ev-icon.crit {
+  background: var(--crit-bg);
+  color: var(--crit);
+  box-shadow: none;
+}
+.ev-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ev-main {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.ev-line {
+  min-height: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 2px 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.ev-line b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ev-what {
+  color: var(--ink);
+  font-weight: 500;
+}
+.ev-when {
+  color: var(--faint);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+a.ev-when:hover {
+  color: var(--muted);
+  text-decoration: underline;
+}
+.ev-path {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--ink);
+}
+.ev-state {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  white-space: nowrap;
+}
+.ev-state + .ev-state {
+  margin-left: 0;
+}
+.ev-state.crit {
+  color: var(--crit);
+  background: var(--crit-bg);
+  box-shadow: none;
+}
+.ev-clock {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+}
+/* The box: the text starts 13px in from its edge in every entry, the red
+   line of a failure included. */
+.ev-box {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--raise);
+  color: var(--ink);
+}
+.ev-box.fail {
+  border-left: 2px solid var(--crit);
+  padding-left: 11px;
+}
+.ev-box > .md,
+.ev-box .md > :first-child {
+  margin-top: 0;
+}
+.ev-box .md > :last-child {
+  margin-bottom: 0;
+}
+.ev-box > p {
+  margin: 0;
+}
+.ev-ask {
+  color: var(--ink-2);
+}
+.ev-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 12.5px;
+}
+.ev-links button {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+.ev-links button:hover {
+  color: var(--ink);
+}
+.ev-again {
+  color: var(--muted);
+}
+details.ev-box > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+details.ev-box .tc {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.tc-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 12.5px;
+}
+.ev.pending .ev-box {
+  opacity: 0.75;
 }
 .cm header {
   display: flex;
