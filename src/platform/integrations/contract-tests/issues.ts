@@ -28,6 +28,8 @@ export interface IssuesWorld {
   propose?(ref: ExternalRef): Promise<void>;
   // With capabilities.transitions: a work and a state the tracker has no way to.
   noTransition?(): Promise<{ ref: ExternalRef; state: WorkState }>;
+  // With uploadImage: what the tracker keeps at that URL, or null.
+  image?(url: string): Promise<{ name: string; contentType: string; size: number } | null>;
   // The API's next answer is its rate limit; returns the reset it announces.
   rateLimitNext(): Promise<Date>;
 }
@@ -326,6 +328,17 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
 
       expect(after.items.map((p) => p.ref.id)).toEqual([ref.id]);
       expect((await issues.proposals(after.next)).items).toEqual([]);
+    });
+
+    it('sube una imagen y da la URL con la que se muestra', async (ctx) => {
+      if (!issues.uploadImage) return ctx.skip();
+      if (!h.world.image) throw new Error('si sube imágenes, el harness tiene que dar image');
+      const data = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+
+      const url = await issues.uploadImage({ name: 'despues-1.png', contentType: 'image/png', data });
+
+      expect(url).toMatch(/^https:\/\//);
+      expect(await h.world.image(url)).toEqual({ name: 'despues-1.png', contentType: 'image/png', size: data.byteLength });
     });
 
     it('dice rate_limited con cuándo se reinicia, y se reintenta', async () => {

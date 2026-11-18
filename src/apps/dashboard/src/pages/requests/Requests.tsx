@@ -205,7 +205,7 @@ export function Requests() {
                   )}
                 </td>
                 <td className="hide-m pd-gh">
-                  {p.issue ? `#${p.issue}` : <span className="m">—</span>}
+                  {p.issue ? `#${p.issue}` : p.work ? p.work.key : <span className="m">—</span>}
                   {p.pr ? ` · ${capital(words(p.repo).change.one)} ${words(p.repo).change.ref(p.pr)}` : ''}
                 </td>
                 <td className="hide-m m">{ago(p.lastAt, now)}</td>

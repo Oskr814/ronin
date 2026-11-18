@@ -82,6 +82,14 @@ export interface NewWork {
   assignee?: IdentityRef | null;
 }
 
+// An image ronin puts in a work's description (#501, B7d): a capture of
+// the portal's, for the team.
+export interface WorkImage {
+  name: string;
+  contentType: string;
+  data: Uint8Array;
+}
+
 // A work someone proposed from the tracker, for the core to accept or not.
 export interface Proposal {
   ref: ExternalRef;
@@ -132,4 +140,9 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // attachment), when the tracker doesn't see it on its own as GitHub
   // Issues does. Linking the same change again writes nothing new.
   linkChange?(ref: ExternalRef, change: { url: string; title: string }): Promise<void>;
+  // Keeps an image in the tracker (Linear's uploads) and returns the URL to
+  // show it with in a description, as Markdown. A tracker whose images ronin
+  // keeps elsewhere (GitHub Issues: the repo's evidence branch) doesn't
+  // have it.
+  uploadImage?(image: WorkImage): Promise<string>;
 }

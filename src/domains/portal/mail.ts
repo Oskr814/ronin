@@ -326,7 +326,7 @@ export function teamPrMail(request: PortalRequest, user: PortalUser | undefined,
     request.devDecision?.kind === 'deploy'
       ? `${request.devDecision.by} eligió aprobarlo y desplegarlo: ronin lo aprueba a su nombre y lo mergea cuando CI está en verde (ronin:auto-merge).`
       : 'Tiene ronin:auto-merge: se mergea cuando alguien del equipo lo aprueba y CI está en verde. Entonces se le avisa a la persona que sale en la próxima actualización.',
-    request.issue ? `Issue: ${request.issue.url}` : null,
+    request.issue || request.work ? `Issue: ${(request.issue ?? request.work)!.url}` : null,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -468,7 +468,7 @@ export function teamRequestMail(request: PortalRequest, user: PortalUser | undef
     `Pedido P-${request.number} del portal: ${request.title}`,
     `De: ${who}`,
     `Aplicación: ${request.repo} · ${request.app}`,
-    request.issue ? `Issue: ${request.issue.url}` : null,
+    request.issue || request.work ? `Issue: ${(request.issue ?? request.work)!.url}` : null,
     request.bug
       ? `Es un reporte de error; ronin ${repro ? `intentó reproducirlo ${request.bug.reproductions.length === 1 ? 'una vez' : `${request.bug.reproductions.length} veces`}` : 'no llegó a reproducirlo'}.`
       : request.status === 'approved' || request.decision

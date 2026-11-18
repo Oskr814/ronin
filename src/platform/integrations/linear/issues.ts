@@ -2,7 +2,7 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkImage, WorkReflection } from '../contract/issues.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 
@@ -72,6 +72,8 @@ const Q = {
   find: `query RoninFind($team: ID!, $marker: String!) {
     issues(filter: { team: { id: { eq: $team } }, description: { contains: $marker } }, first: 1, includeArchived: true) { nodes { ${ISSUE_FIELDS} } } }`,
   create: `mutation RoninCreate($input: IssueCreateInput!) { issueCreate(input: $input) { issue { ${ISSUE_FIELDS} } } }`,
+  upload: `mutation RoninUpload($contentType: String!, $filename: String!, $size: Int!) {
+    fileUpload(contentType: $contentType, filename: $filename, size: $size) { success uploadFile { uploadUrl assetUrl headers { key value } } } }`,
   attach:
     'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
 };
@@ -244,6 +246,25 @@ export class LinearIssues implements IssuesIntegration {
   // Linear keeps one attachment per URL on an issue: linking it again updates it.
   async linkChange(ref: ExternalRef, change: { url: string; title: string }): Promise<void> {
     await this.client.request('RoninAttach', Q.attach, { issueId: ref.id, url: change.url, title: change.title });
+  }
+
+  // Linear signs a URL for the file, which goes there as is; the asset's URL
+  // is what a description shows it with. Only people of the organization
+  // see it.
+  async uploadImage(image: WorkImage): Promise<string> {
+    const data = await this.client.request<{
+      fileUpload: { success: boolean; uploadFile: { uploadUrl: string; assetUrl: string; headers: Array<{ key: string; value: string }> } | null };
+    }>('RoninUpload', Q.upload, { contentType: image.contentType, filename: image.name, size: image.data.byteLength });
+    const file = data.fileUpload.uploadFile;
+    if (!data.fileUpload.success || !file) throw new IntegrationError('invalid', `Linear no dio dónde subir ${image.name}`);
+
+    const headers = Object.fromEntries([
+      ['Content-Type', image.contentType],
+      ['Cache-Control', 'public, max-age=31536000'],
+      ...file.headers.map((h) => [h.key, h.value]),
+    ]);
+    await this.client.upload(file.uploadUrl, headers, image.data);
+    return file.assetUrl;
   }
 
   async changeReference(ref: ExternalRef, { closes }: { closes: boolean; project: ProjectRef }): Promise<string> {

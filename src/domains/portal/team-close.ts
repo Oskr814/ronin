@@ -5,7 +5,10 @@ import { getUser } from './accounts.js';
 import { closedReply, dropCloseNote } from './follow.js';
 import { closedMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
-import { addEvent, addRoninMessage, getRequest, RequestError, TEAM_CLOSABLE, updateRequest, type PortalRequest } from './requests.js';
+import { addEvent, addRoninMessage, getRequest, hasIssue, RequestError, TEAM_CLOSABLE, updateRequest, type PortalRequest } from './requests.js';
+import { closeRequestWork } from './tracker.js';
+import { loadRepos } from '@platform/config/repos.js';
+import { withActiveRepo } from '@platform/agents/repo-context.js';
 
 // Someone of the team closes a request from the tablero (#404) while it
 // has no issue (TEAM_CLOSABLE): waiting on the person, answered, or while
@@ -17,6 +20,9 @@ import { addEvent, addRoninMessage, getRequest, RequestError, TEAM_CLOSABLE, upd
 // planned, as whoever closes it, with the reason in a comment. The reason is
 // kept before GitHub hears of it, so a webhook of the closed issue that comes
 // first (follow.ts) declines it with those same words.
+// A work of another tracker (#501, B7d) is discarded in the model, with the
+// comment written by the connection and signed with who asked for it: no
+// GitHub session needed.
 
 const MAX_REASON = 2000;
 
@@ -27,7 +33,7 @@ export function parseCloseReason(body: Record<string, unknown>): string {
   return reason;
 }
 
-const closableBig = (r: PortalRequest) => r.status === 'big' && Boolean(r.issue);
+const closableBig = (r: PortalRequest) => r.status === 'big' && hasIssue(r);
 
 export async function teamClose(n: number, input: { reason: string; by: string; token?: string }, now = new Date()): Promise<PortalRequest> {
   const seen = await getRequest(n);
@@ -36,7 +42,7 @@ export async function teamClose(n: number, input: { reason: string; by: string; 
   const closed = await updateRequest(n, (r) => {
     // Its issue's webhook declined it already, with the reason.
     if (big && r.status === 'declined') return undefined;
-    if (big ? !closableBig(r) : !TEAM_CLOSABLE.includes(r.status) || r.issue) throw new RequestError('Este pedido ya no se puede cerrar desde aquí.');
+    if (big ? !closableBig(r) : !TEAM_CLOSABLE.includes(r.status) || hasIssue(r)) throw new RequestError('Este pedido ya no se puede cerrar desde aquí.');
     r.status = 'declined';
     r.closeNote = { text: input.reason, by: input.by, at: now.toISOString() };
     delete r.worker;
@@ -54,13 +60,24 @@ export async function teamClose(n: number, input: { reason: string; by: string; 
 // The issue of a big one: the reason kept first, then the comment and the
 // close as the person. Failing, the reason goes and it stays open.
 async function closeItsIssue(r: PortalRequest, input: { reason: string; by: string; token?: string }, now: Date): Promise<void> {
-  if (!input.token) throw new RequestError('Hace falta tu sesión de GitHub para cerrar su issue.');
+  if (!r.work && !input.token) throw new RequestError('Hace falta tu sesión de GitHub para cerrar su issue.');
   await updateRequest(r.number, (x) => {
     x.closeNote = { text: input.reason, by: input.by, at: now.toISOString() };
   });
+  const comment = `No se hará: ${input.by} cerró el pedido P-${r.number} del portal desde el tablero. Le llega a la persona con estas palabras:\n\n${input.reason
+    .split('\n')
+    .map((l) => `> ${l}`)
+    .join('\n')}`;
   try {
-    await commentOnIssue(input.token, r.repo, r.issue!.number, `No se hará: ${input.by} cerró el pedido P-${r.number} del portal desde el tablero. Le llega a la persona con estas palabras:\n\n${input.reason.split('\n').map((l) => `> ${l}`).join('\n')}`);
-    await closeIssue(input.token, r.repo, r.issue!.number);
+    if (r.work) {
+      const work = r.work;
+      const entry = (await loadRepos()).find((e) => e.productRepo === r.repo);
+      if (!entry) throw new RequestError('Este pedido ya no se puede cerrar desde aquí.');
+      await withActiveRepo(entry, () => closeRequestWork(work, 'discarded', comment, input.by));
+    } else {
+      await commentOnIssue(input.token!, r.repo, r.issue!.number, comment);
+      await closeIssue(input.token!, r.repo, r.issue!.number);
+    }
   } catch (e) {
     await dropCloseNote(r.number).catch((err) => log.error(`portal: no se pudo quitar el motivo del pedido P-${r.number}`, err));
     throw e;

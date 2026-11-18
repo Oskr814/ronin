@@ -387,8 +387,13 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           // too, as when its PR is closed from the tablero (the decision).
           const reason = typeof text === 'string' ? text.trim() : '';
           const noted =
-            CLOSING.has(action) && ctx.ref.kind === 'issue' && reason
-              ? await noteClosing(ctx.entry.productRepo, { issue: ctx.ref.number }, reason, c.env.session.login)
+            CLOSING.has(action) && ctx.ref.kind !== 'pr' && reason
+              ? await noteClosing(
+                  ctx.entry.productRepo,
+                  ctx.ref.kind === 'work' ? { work: ctx.ref.tracker.id } : { issue: ctx.ref.number },
+                  reason,
+                  c.env.session.login,
+                )
               : null;
           try {
             const done = await runAction(

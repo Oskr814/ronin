@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { LinearReply, LinearTransport } from './client.js';
+import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
 import type { LinearStateType } from './issues.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
@@ -48,6 +48,9 @@ export class LinearSimulator {
   readonly comments = new Map<string, Array<{ id: string; body: string; url: string; createdAt: string; user: { name: string } | null }>>();
   // By issue, its attachments' URLs and titles, one per URL as in Linear.
   readonly attachments = new Map<string, Map<string, string>>();
+  // The files put at the URLs fileUpload signed, by their asset's URL.
+  readonly files = new Map<string, { name: string; contentType: string; size: number; headers: Record<string, string> }>();
+  private readonly signed = new Map<string, { asset: string; name: string; contentType: string; size: number }>();
   // Every operation the adapter sent, by name.
   readonly calls: string[] = [];
   private limitedUntil: number | null = null;
@@ -128,6 +131,16 @@ export class LinearSimulator {
     };
   }
 
+  // Linear's storage, where the signed URLs point: it takes the file the
+  // size it was signed for, once.
+  readonly upload: LinearUpload = async (url, headers, data) => {
+    const signed = this.signed.get(url);
+    if (!signed || signed.size !== data.byteLength || headers['Content-Type'] !== signed.contentType) return 403;
+    this.signed.delete(url);
+    this.files.set(signed.asset, { name: signed.name, contentType: signed.contentType, size: data.byteLength, headers });
+    return 200;
+  };
+
   readonly transport: LinearTransport = async (operation, _query, vars) => {
     this.calls.push(operation);
     const reply = (status: number, body: unknown, headers: Record<string, string> = {}): LinearReply => ({
@@ -180,6 +193,15 @@ export class LinearSimulator {
         const issue = this.createIssue(input.teamId, { title: input.title, description: input.description });
         Object.assign(issue, { labelIds: input.labelIds ?? [], assigneeId: input.assigneeId ?? null });
         return reply(200, { data: { issueCreate: { issue: this.node(issue) } } });
+      }
+      case 'RoninUpload': {
+        const file = randomUUID();
+        const uploadUrl = `https://storage.example.com/linear/${file}?signature=sim`;
+        const asset = `https://uploads.linear.app/sim/${file}/${encodeURIComponent(vars.filename as string)}`;
+        this.signed.set(uploadUrl, { asset, name: vars.filename as string, contentType: vars.contentType as string, size: vars.size as number });
+        return reply(200, {
+          data: { fileUpload: { success: true, uploadFile: { uploadUrl, assetUrl: asset, headers: [{ key: 'x-goog-meta-sim', value: 'ok' }] } } },
+        });
       }
       case 'RoninAttach': {
         const issueId = vars.issueId as string;
