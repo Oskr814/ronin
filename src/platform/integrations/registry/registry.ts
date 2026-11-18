@@ -409,7 +409,7 @@ function objectOf(value: unknown): Record<string, unknown> {
 export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions> & { sessionSecret: string; sessionDays: number }): ConnectionRegistry {
   return createConnectionRegistry({
     store: dbConnectionStore(db),
-    personTokens: dashboardTokens(db, { secret: opts.sessionSecret, sessionDays: opts.sessionDays }),
+    personTokens: dashboardTokens(db, { secret: opts.sessionSecret, sessionDays: opts.sessionDays, connectionsKey: opts.credentialSecret }),
     ...opts,
   });
 }

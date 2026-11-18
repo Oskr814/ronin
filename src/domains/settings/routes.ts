@@ -12,6 +12,7 @@ import { editRepo, reposView } from './repos.js';
 import { addUser, removeUser, updateTeamDefaults, updateUser, usersView, userView } from './users.js';
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
+import { connectGithub, disconnectGithub, myAccounts } from '@domains/access/my-accounts.js';
 import type { DashboardEnv } from '../access/http.js';
 
 // Integraciones of a workspace (#501, workspaces): `?workspace=<slug>`, the default without it.
@@ -61,6 +62,7 @@ const inWorkspace = zValidator(
 //   POST /users/<login>/remove    takes them off
 //   POST /team                    the team's defaults
 //   POST /profile                 the person's own profile
+//   GET  /my-accounts, POST /my-accounts/github, POST …/github/remove: «Mis cuentas» (#617)
 //   POST /notifications           which mails the person gets
 //   POST /tasks                   a task type's model and effort
 //   POST /values                  one setting's value
@@ -157,6 +159,12 @@ export function settingsRoutes() {
       )
       .post('/team', users, onlyJson, json(), anyObject(), async (c) => c.json(await updateTeamDefaults(c.env.session.login, c.req.valid('json')), 200))
 
+      // «Mis cuentas» (#617): the person's own accounts, to act as them.
+      .get('/my-accounts', async (c) => c.json({ cuentas: await myAccounts(c.env.session.login) }, 200))
+      .post('/my-accounts/github', onlyJson, json(), anyObject(), async (c) =>
+        c.json({ cuentas: await connectGithub(c.env.session.login, c.req.valid('json')) }, 200),
+      )
+      .post('/my-accounts/github/remove', onlyJson, async (c) => c.json({ cuentas: await disconnectGithub(c.env.session.login) }, 200))
       .post('/profile', onlyJson, json(), anyObject(), async (c) =>
         c.json(await saveProfile(c.env.session.login, c.req.valid('json'), await linearTeams(await visibleRepos(c.env.access))), 200),
       )

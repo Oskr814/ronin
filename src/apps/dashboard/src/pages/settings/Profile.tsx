@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { setTheme, useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
@@ -61,6 +61,7 @@ export function Profile({ d }: { d: Page }) {
           }
         />
       </Sec>
+      <MyAccounts />
       {d.linear.length > 0 && (
         <Sec title="Linear" lead="Quién eres en cada equipo, para sugerirte como líder de un proyecto o como asignado.">
           {d.linear.map((t) => (
@@ -173,5 +174,80 @@ export function Notifications({ d }: { d: Page }) {
         {d.notifyTo ? ` (${d.notifyTo})` : ''}, para que nunca se pierda.
       </p>
     </>
+  );
+}
+
+// «Mis cuentas» (#617): the person's own account in each integration, with a
+// token of theirs. With it ronin approves, merges and comments as them from
+// the dashboard.
+interface MyAccount {
+  integration: 'github';
+  login: string | null;
+  scopes: string | null;
+  expiresAt: string | null;
+  connectedAt: string;
+}
+
+function MyAccounts() {
+  const shell = useShell();
+  const queryClient = useQueryClient();
+  const change = useChange();
+  const KEY = ['my-accounts'];
+  const cuentas = useQuery({
+    queryKey: KEY,
+    queryFn: async () => ((await ok(client.api.settings['my-accounts'].$get())) as { cuentas: MyAccount[] }).cuentas,
+  }).data;
+  const github = cuentas?.find((c) => c.integration === 'github') ?? null;
+  const days = github?.expiresAt ? Math.round((Date.parse(github.expiresAt) - Date.now()) / 86_400_000) : null;
+  const connect = (el: HTMLInputElement) =>
+    change(async () => {
+      const token = el.value.trim();
+      if (!token) return;
+      const { cuentas: next } = (await ok(client.api.settings['my-accounts'].github.$post({ json: { token } }))) as { cuentas: MyAccount[] };
+      el.value = '';
+      queryClient.setQueryData(KEY, next);
+      shell.toast('Listo: ronin actúa como tú en GitHub con esa cuenta desde ahora.');
+    });
+  const disconnect = () =>
+    change(async () => {
+      if (!confirm('¿Quitar tu cuenta de GitHub? ronin vuelve a actuar como tú con el token de tu sesión.')) return;
+      const { cuentas: next } = (await ok(client.api.settings['my-accounts'].github.remove.$post())) as { cuentas: MyAccount[] };
+      queryClient.setQueryData(KEY, next);
+      shell.toast('Quitada.');
+    });
+  return (
+    <Sec
+      title="Mis cuentas"
+      lead="Tu propia cuenta en cada integración, con un token tuyo, cifrado en la base. Con ella ronin aprueba, mergea y comenta a tu nombre desde el tablero."
+    >
+      <Row
+        label="GitHub"
+        desc={
+          github
+            ? `Conectada como ${github.login ?? 'tu cuenta'}${github.scopes ? ` (${github.scopes})` : ''}.${days !== null ? ` El token vence en ${days} días.` : ''}`
+            : 'Sin conectar: ronin actúa como tú con el token de tu sesión de GitHub. Un token tuyo de GitHub, con acceso a los repositorios.'
+        }
+        ctl={
+          <span className="aj-acc">
+            <input
+              className="aj-in mono"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              data-myaccount="github"
+              placeholder={github ? 'Pegar otro token' : 'github_pat_…'}
+              aria-label="Token de tu cuenta de GitHub"
+              ref={onCommit(connect)}
+            />
+            {github ? (
+              <button className="btn-s danger" onClick={disconnect}>
+                Quitar
+              </button>
+            ) : null}
+          </span>
+        }
+      />
+      {days !== null && days <= 7 ? <p className="aj-d bad">Tu token de GitHub vence pronto: conecta uno nuevo antes de que deje de servir.</p> : null}
+    </Sec>
   );
 }

@@ -1,5 +1,6 @@
 import { sql, type Selectable } from 'kysely';
 import { unseal } from '@platform/crypto/sealed.js';
+import { PERSON_ACCOUNT_PURPOSE } from './purpose.js';
 import type { Db } from '@platform/db/db.js';
 import type { ConnectionsTable } from '@platform/db/schema.js';
 import type { IdentityRef } from '@platform/integrations/contract/common.js';
@@ -109,9 +110,25 @@ export const DASHBOARD_TOKEN_PURPOSE = 'dashboard-token';
 // ends the other sessions and revokes the token before (apps/api/http/
 // auth.ts), and logging out ends it, so outside a live session there's no
 // token to use.
-export function dashboardTokens(db: Db, opts: { secret: string; sessionDays: number }): PersonTokens {
+// A person's own GitHub token, connected in «Mis cuentas» (#617), opened
+// with the connections' key; null without one.
+export async function personGithubToken(db: Db, userId: string, connectionsKey: string): Promise<string | null> {
+  if (!connectionsKey) return null;
+  const row = await db
+    .selectFrom('person_accounts')
+    .select('token_sealed')
+    .where('user_id', '=', userId)
+    .where('integration', '=', 'github')
+    .executeTakeFirst();
+  return row ? unseal(row.token_sealed, connectionsKey, PERSON_ACCOUNT_PURPOSE) : null;
+}
+
+export function dashboardTokens(db: Db, opts: { secret: string; sessionDays: number; connectionsKey?: string }): PersonTokens {
   return {
     async tokenOf(person) {
+      // The account the person connected in «Mis cuentas» (#617), first.
+      const own = opts.connectionsKey ? await personGithubToken(db, person.userId, opts.connectionsKey) : null;
+      if (own) return own;
       if (!person.login || !opts.secret) return null;
 
       const session = await db

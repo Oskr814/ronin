@@ -332,6 +332,21 @@ export interface UsersTable {
   disabled_at: Date | null;
 }
 
+// «Mis cuentas» (#617, migrations/0035_person_accounts.ts).
+export interface PersonAccountsTable {
+  id: Id;
+  user_id: string;
+  integration: string;
+  site: ColumnType<string, string | undefined, string>;
+  account_id: string;
+  account_login: string | null;
+  token_sealed: string;
+  scopes: string | null;
+  expires_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, string | undefined, string>;
+  checked_at: ColumnType<Date, string | undefined, string>;
+}
+
 export interface IdentityAccountsTable {
   id: Id;
   user_id: string;
@@ -564,6 +579,7 @@ export interface Database {
   presentation_reviewed: PresentationReviewedTable;
   dashboard_tokens: DashboardTokensTable;
   dashboard_sessions: DashboardSessionsTable;
+  person_accounts: PersonAccountsTable;
   users: UsersTable;
   identity_accounts: IdentityAccountsTable;
   connections: ConnectionsTable;

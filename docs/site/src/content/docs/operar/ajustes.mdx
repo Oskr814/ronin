@@ -14,6 +14,7 @@ Cada valor dice de dónde viene (`.env`, *Por defecto* o *Cambiado en el tablero
 Para todos:
 
 - **Perfil:** tu nombre, tu correo (GitHub no se lo da al tablero: sin él no te llega ningún correo), quién eres en cada equipo de Linear y el tema.
+- **Mis cuentas:** tu propia cuenta de GitHub, conectada con un token tuyo (clásico con el scope `repo`, o fine-grained con acceso a los repositorios). Con ella ronin aprueba, mergea, comenta y revisa a tu nombre desde el tablero, y mergea los pull requests que apruebas. El token tiene que ser de la cuenta con la que entraste. ronin lo prueba contra GitHub antes de guardarlo, lo guarda cifrado y avisa cuando le quedan menos de 7 días. Sin conectarla, ronin usa el token de tu sesión de GitHub, como antes; cuando el tablero tenga su propio login ([#617](https://github.com/Oskr814/ronin/issues/617)), hará falta conectarla para actuar en GitHub.
 - **Notificaciones:** qué correos de ronin te llegan, repositorio por repositorio: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las eliges tú y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
 
 ## Administración
