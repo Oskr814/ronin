@@ -259,6 +259,7 @@ const ingest = vi.hoisted(() => ({
     attempts: number;
   }>,
   closedInTracker: [] as number[],
+  tracked: [] as string[],
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
 // The workspace's integrations (#501): ready, unless a test says what's missing.
@@ -278,6 +279,8 @@ vi.mock('@domains/model/ingest.js', () => ({
     })),
   finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
   ingestTracker: async () => ({ read: 0, applied: 0 }),
+  // What the tick found closed in the tracker, by its issue there.
+  applyTracked: async (_db: unknown, _repo: string, ext: { ref: { id: string } }) => (ingest.tracked.push(ext.ref.id), true),
   issuesConnectionsOf: async () => [],
   workingIssues: async () => new Set(ingest.working.map((w) => w.number)),
   workingWorks: async () => ingest.working,
@@ -287,7 +290,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
     resolve: async () => ({
       get: async (ref: { id: string }) => {
         const work = ingest.working.find((w) => w.ref.id === ref.id)!;
-        return { title: work.title, body: work.body ?? '', url: work.url, status: ingest.closedInTracker.includes(work.number) ? 'closed' : 'open' };
+        return { ref, title: work.title, body: work.body ?? '', url: work.url, status: ingest.closedInTracker.includes(work.number) ? 'closed' : 'open' };
       },
     }),
   }),
@@ -1177,9 +1180,12 @@ describe('the issues in progress, from the model', () => {
     ingest.working = [workOf(228), workOf(229)];
     ingest.closedInTracker = [229];
 
+    ingest.tracked = [];
     await runScoped({ flows: ['issues'], resources: ['issue-228', 'issue-229'] });
 
     expect(slotTurns.map(([kind]) => kind)).toEqual(['issue']);
+    // Its closed_outside block, although the read of what changed missed the close.
+    expect(ingest.tracked).toEqual(['x/y#229']);
     expect(listTrackingIssues).not.toHaveBeenCalledWith('in-progress');
   });
 

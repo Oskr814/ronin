@@ -113,6 +113,7 @@ import type { WorkTarget } from '@domains/model/keys.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { plannerDeps } from './planner-deps.js';
 import {
+  applyTracked,
   closedOutsideIssues,
   delegatedIssues,
   finishClosedOutside,
@@ -1308,7 +1309,9 @@ async function inProgressIssues(): Promise<TrackingIssue[]> {
         const issues = await registry.resolve(work.connectionId, 'issues');
         const ext = await issues.get({ connectionId: work.connectionId, kind: 'work', id: work.ref.id });
         if (ext.status === 'closed') {
-          log.info(`issue #${work.number}: está cerrado en el tracker, no se trabaja (lo termina el barrido de los cerrados)`);
+          // Its block, if the read of what changed missed the close: the sweep of the closed ones finishes it.
+          const noted = await applyTracked(db, activeRepo().productRepo, ext);
+          log.info(`${work.key}: está cerrado en el tracker, no se trabaja${noted ? '' : ' (lo termina el barrido de los cerrados)'}`);
           return null;
         }
         if (ext.title !== work.title || ext.body !== (work.body ?? '')) {
