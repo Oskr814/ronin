@@ -5,7 +5,7 @@ description: "ronin en tu máquina, como tú, con tu token de gh y tu cuenta de 
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-En modo personal, ronin corre en tu máquina y trabaja **como tú**: con el token de tu `gh` y tu cuenta de Claude. No hace falta nada de lo que pide un servidor: ni GitHub App ni OAuth App, ni una cuenta aparte para el agente, ni webhooks con su túnel, ni la tailnet, ni el correo. Es [#503](https://github.com/Oskr814/ronin/issues/503). Para un equipo, sigue la [instalación con Docker](/ronin/operar/docker/), que no cambia.
+En modo personal, ronin corre en tu máquina y trabaja **como tú**: con el token de tu `gh` y tu cuenta de Claude. No hace falta nada de lo que pide un servidor: ni GitHub App ni cuentas para el tablero, ni una cuenta aparte para el agente, ni webhooks con su túnel, ni la tailnet, ni el correo. Es [#503](https://github.com/Oskr814/ronin/issues/503). Para un equipo, sigue la [instalación con Docker](/ronin/operar/docker/), que no cambia.
 
 <Aside type="caution">
 El modo personal es nuevo y se está probando. Lo que no hace todavía está en [Qué no hace](#qué-no-hace).
@@ -29,7 +29,7 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
    Saca tu usuario y tu token de `gh`, pregunta qué repositorios atiende (`owner/nombre`, separados por coma), arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: tu cuenta de Claude y la integración de issues. La primera vez espera a que ronin importe tus repositorios, hasta 3 minutos; si tarda más, `scripts/local.sh connections` lo dice después.
 
-2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (`DASHBOARD_SESSION_DAYS`). Si se termina, el tablero no ofrece entrar con GitHub: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
+2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (`DASHBOARD_SESSION_DAYS`). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
 3. La primera vez, suma tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`.
 

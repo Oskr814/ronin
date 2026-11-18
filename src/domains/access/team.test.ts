@@ -80,6 +80,7 @@ describe('teamAccess', () => {
     write({ people: { ana: { repos: { [BM]: { hidden: true }, [SC]: { set: 'lectura' } } } } });
     sessionAccess.mockResolvedValue({
       admin: false,
+      github: true,
       repos: [
         { repo: SC, permission: 'push' },
         { repo: BM, permission: 'push' },
@@ -90,6 +91,17 @@ describe('teamAccess', () => {
     expect(can(access, SC, 'acciones')).toBe(false);
     expect(can(access, BM, 'notas')).toBe(false);
     expect(sessionAccess.mock.calls[0][2]).toEqual(['jefa']);
+  });
+
+  // #617: without their GitHub account connected, what an admin gave them.
+  it('gives someone without their GitHub account the repos an admin gave them, and only those', async () => {
+    write({ people: { ana: { repos: { [SC]: { set: 'reuniones' }, [BM]: { set: 'todo', hidden: true } } } } });
+    sessionAccess.mockResolvedValue({ admin: false, github: false, repos: [] });
+    const entries = [SC, BM, 'northwind/otro'].map((productRepo) => ({ productRepo, productRepoPath: '/x' }));
+
+    const access = await teamAccess({ login: 'ana', token: '' }, entries);
+
+    expect(access.repos).toEqual([{ repo: SC, permission: 'dado-en-ronin', perms: { notas: true, aprobar: true, acciones: false, desplegar: false } }]);
   });
 
   // #503: the dashboard is the dev's own, and Cuentas de Claude, where its token goes, an admin's.

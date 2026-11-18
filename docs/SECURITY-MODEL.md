@@ -71,11 +71,11 @@ Cruzan: GitHub con los webhooks, las personas del portal y cualquiera en Interne
 
 Cruzan: el equipo, los externos que prueban previews y el código de los PRs que corre como preview.
 
-- Al tablero se entra con OAuth de GitHub, con `state` comprobado. Entra quien es admin o puede hacer triage en algún repo atendido; si no, su token se revoca.
+- Al tablero se entra con una cuenta de ronin (#617): correo y contraseña (scrypt), las mismas cuentas del portal. Nadie se registra: un admin da la cuenta y la persona crea su contraseña con un enlace de un solo uso por correo. Los intentos fallidos tienen tope por correo y por IP, y un correo sin cuenta responde igual que una contraseña mal.
 - La cookie del tablero va cifrada con AES-256-GCM, `HttpOnly`, `Secure` y `SameSite=Lax`, con el prefijo `__Host-`: solo la pone el host del tablero, para todo el sitio.
-- La sesión vive también en el servidor, guardada por el hash de su id. Cada pedido comprueba que siga viva: salir, volver a entrar (que cierra las anteriores de esa persona) o un token que GitHub ya no acepta la terminan en el momento, aunque la cookie siga existiendo.
-- El token de GitHub de cada sesión se comprueba también para los admins.
-- Cada pedido mira qué repos ve la persona, con su propio token, y cada escritura pasa por los permisos del equipo. Ajustes, Métricas y las cuentas del portal son solo de admins.
+- La sesión vive también en el servidor, guardada por el hash de su id. Cada pedido comprueba que siga viva y que la cuenta siga activa y con la misma contraseña: salir, cambiar la contraseña, desactivar la cuenta o sacar a la persona de la lista la terminan en el momento, aunque la cookie siga existiendo. La cookie no lleva ningún token.
+- Lo que el tablero hace en GitHub como la persona va con la cuenta de GitHub que ella conectó en «Mis cuentas», sellada en la base con `RONIN_CONNECTIONS_KEY`. Sin conectarla, no se hace.
+- Cada pedido mira qué repos ve la persona: con su cuenta de GitHub conectada, los que GitHub le da; sin ella, los que le dio un admin. Cada escritura pasa por los permisos del equipo. Ajustes, Métricas y las cuentas del portal son solo de admins.
 - Lo que no es GET necesita un `Origin` propio, y el tablero sirve una CSP estricta, `frame-ancestors 'none'` y `nosniff`.
 - Las previews se publican en un nodo de Tailscale propio, otro host que el del tablero, así que el navegador no les manda las cookies del tablero.
 - A los externos la política de la tailnet les abre solo el rango de puertos de las previews, y solo en el nodo de las previews. Al nodo del tablero llega solo el equipo.

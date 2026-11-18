@@ -48,7 +48,7 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 - Los dos quedan en `personal.json`, en `RONIN_DATA_DIR`, que solo lee el usuario de ronin y nunca guarda el token. El usuario se vuelve a leer solo cuando cambia el token.
 - **Sin webhooks ni portal:** no hay listener público, así que `WEBHOOK_SECRET` no hace falta.
 - **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
-- **El tablero**, sin OAuth App: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
+- **El tablero**, sin cuentas: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
 
 - **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y tú eres el responsable de cada trabajo.
 - **Sin** reviews de pull requests de otros, specs, exploraciones, portal, despliegues ni Linear.
@@ -98,7 +98,6 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `WEBHOOK_BURST_DEBOUNCE_MS` | `15000` | Lo mismo para los eventos que llegan en ráfaga (`check_suite`, `workflow_run`). Si llega un comentario sobre el mismo pull request, se lanza con la espera corta. |
 | `EVENT_HANDLER_TIMEOUT_MINUTES` | `120` | Tope de un handler de webhook entero. |
 | `SLOW_REQUEST_MS` | `500` | Desde cuántos ms un request de la API queda en el log como lento. |
-| `DASHBOARD_GITHUB_CLIENT_ID`, `DASHBOARD_GITHUB_CLIENT_SECRET` | — | La OAuth App del tablero. |
 | `DASHBOARD_SESSION_SECRET` | — | Firma las sesiones. Cambiarlo las cierra todas. |
 | `RONIN_CONNECTIONS_KEY` | — | Abre las credenciales de las integraciones, guardadas cifradas en la base. La generan `init` y `local.sh`. Sin ella, ronin no toma trabajo; si se pierde, hay que volver a conectar GitHub y Claude. |
 | `DASHBOARD_URL` | — | Dónde se abre el tablero. En modo personal, `http://ronin.localhost:<SERVER_TAILNET_PORT>`. |

@@ -1,14 +1,18 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { IncomingMessage } from 'node:http';
-import { createHmac } from 'node:crypto';
-import { cookie, missingAuthConfig, readSession, sealSession, sessionLogin, SESSION_COOKIE, type AuthConfig } from './auth.js';
+import { rm } from 'node:fs/promises';
+import { config } from '@platform/config/config.js';
+import { createUser, issueLink, redeemLink, setLogin, updateUser } from '@domains/portal/accounts.js';
+import { hashPassword } from '@domains/portal/password.js';
+import { forgetAccount } from '@domains/access/account-cache.js';
+import { cookie, missingAuthConfig, readSession, sealSession, sessionLogin, SESSION_COOKIE, type AuthConfig, type AuthSession } from './auth.js';
 import { memorySessionStore } from './sessions.js';
 import { parseCookies } from '@platform/http/cookies.js';
 
+vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+
 const CONFIG: AuthConfig = {
   url: 'https://media.example.ts.net:8443',
-  githubClientId: 'id',
-  githubClientSecret: 'secret',
   sessionSecret: 'x'.repeat(40),
   admins: ['oskr814'],
   allowedUsers: ['oskr814'],
@@ -17,19 +21,33 @@ const CONFIG: AuthConfig = {
 
 const request = (cookie?: string) => ({ headers: cookie ? { cookie } : {} }) as IncomingMessage;
 
+// An account of ronin that enters the dashboard as `login`, with its password set.
+async function account(login: string, email = `${login}@example.com`) {
+  const user = await createUser({ email, name: login, grants: [], createdBy: 'oskr814', login });
+  const { token } = await issueLink(user.id, 'invite');
+  return (await redeemLink(token, await hashPassword('una-contraseña-larga')))!;
+}
+
+beforeEach(async () => {
+  await rm(config.portal.dataDir, { recursive: true, force: true });
+  forgetAccount();
+});
+
 describe('missingAuthConfig', () => {
   it('is empty when everything is set', () => {
     expect(missingAuthConfig(CONFIG)).toEqual([]);
   });
 
   it('names what is missing, and asks for a long session secret', () => {
-    expect(missingAuthConfig({ ...CONFIG, githubClientId: '', sessionSecret: 'short' })).toEqual([
-      'DASHBOARD_GITHUB_CLIENT_ID', 'DASHBOARD_SESSION_SECRET (32+ caracteres)',
-    ]);
-    // Without admins it runs too: everyone sees what GitHub lets them.
-    expect(missingAuthConfig({ ...CONFIG, admins: [] })).toEqual([]);
-    // Without a list of who gets in, GitHub decides (#106).
-    expect(missingAuthConfig({ ...CONFIG, allowedUsers: [] })).toEqual([]);
+    const missing = missingAuthConfig({ ...CONFIG, url: '', sessionSecret: 'short' });
+
+    expect(missing).toEqual(['DASHBOARD_URL', 'DASHBOARD_SESSION_SECRET (32+ caracteres)']);
+    // Without admins or a list of who gets in, it runs too.
+    expect(missingAuthConfig({ ...CONFIG, admins: [], allowedUsers: [] })).toEqual([]);
+  });
+
+  it('with one person, asks only for the secret', () => {
+    expect(missingAuthConfig({ ...CONFIG, url: '' }, { personal: true })).toEqual([]);
   });
 });
 
@@ -44,11 +62,11 @@ describe('sessions', () => {
   const now = Date.parse('2026-10-16T12:00:00Z');
   const DAY = 24 * 60 * 60 * 1000;
   // A session the server knows, and its cookie.
-  async function open(login = 'oskr814', opts: { secret?: string; sid?: string; days?: number } = {}) {
+  async function open(login = 'oskr814', opts: { secret?: string; sid?: string; days?: number; account?: AuthSession['account'] } = {}) {
     const sessions = memorySessionStore();
     const sid = opts.sid ?? 'sid-1';
     await sessions.add(sid, { login: login.toLowerCase(), expiresAt: now + (opts.days ?? 7) * DAY });
-    const value = sealSession({ login, token: 'gho_secreto', sid }, opts.secret ?? CONFIG.sessionSecret, opts.days ?? 7, now);
+    const value = sealSession({ login, sid, ...(opts.account ? { account: opts.account } : {}) }, opts.secret ?? CONFIG.sessionSecret, opts.days ?? 7, now);
     return { sessions, value, cookie: `${SESSION_COOKIE}=${value}` };
   }
 
@@ -62,20 +80,48 @@ describe('sessions', () => {
     expect(header).not.toMatch(/Domain=/i);
   });
 
-  it('lets in a current session of someone on the allowlist, with the GitHub token', async () => {
+  it('lets in a current session of someone on the allowlist, without a token: ronin finds it apart', async () => {
     const { sessions, cookie } = await open('Oskr814');
 
     const session = await readSession(request(cookie), CONFIG, sessions, now + 60_000);
 
-    expect(session).toEqual({ login: 'oskr814', token: 'gho_secreto', sid: 'sid-1' });
+    expect(session).toEqual({ login: 'oskr814', sid: 'sid-1' });
     expect(await sessionLogin(request(cookie), CONFIG, sessions, now + 60_000)).toBe('oskr814');
   });
 
-  it('never carries the token in the clear', async () => {
-    const { value } = await open();
+  it('lets in a password session while its account still enters as that login, with that password', async () => {
+    const user = await account('oskr814');
+    const { sessions, cookie } = await open('oskr814', { account: { id: user.id, version: user.sessionVersion } });
 
-    expect(value).not.toContain('gho_secreto');
-    expect(Buffer.from(value.split('.')[2], 'base64url').toString('latin1')).not.toContain('gho_secreto');
+    const session = await readSession(request(cookie), CONFIG, sessions, now);
+
+    expect(session).toEqual({ login: 'oskr814', sid: 'sid-1', account: { id: user.id, version: user.sessionVersion } });
+  });
+
+  it('turns away a password session once its password changes, its login goes, or it is disabled', async () => {
+    const changed = await account('oskr814');
+    const { sessions, cookie } = await open('oskr814', { account: { id: changed.id, version: changed.sessionVersion } });
+    const { token } = await issueLink(changed.id, 'reset');
+    await redeemLink(token, await hashPassword('otra-contraseña-larga'));
+    forgetAccount();
+
+    const afterPassword = await readSession(request(cookie), CONFIG, sessions, now);
+
+    expect(afterPassword).toBeNull();
+
+    const taken = await account('valeria');
+    const { sessions: hers, cookie: herCookie } = await open('valeria', { account: { id: taken.id, version: taken.sessionVersion } });
+    const open2 = { ...CONFIG, allowedUsers: [] };
+    expect(await readSession(request(herCookie), open2, hers, now)).not.toBeNull();
+    await setLogin(taken.id, null);
+    forgetAccount();
+    expect(await readSession(request(herCookie), open2, hers, now)).toBeNull();
+
+    const off = await account('beto');
+    const { sessions: his, cookie: hisCookie } = await open('beto', { account: { id: off.id, version: off.sessionVersion } });
+    await updateUser(off.id, { disabled: true });
+    forgetAccount();
+    expect(await readSession(request(hisCookie), open2, his, now)).toBeNull();
   });
 
   it('turns away a session the server no longer has, though the cookie still decrypts', async () => {
@@ -86,17 +132,12 @@ describe('sessions', () => {
     expect(await readSession(request(cookie), CONFIG, sessions, now)).toBeNull();
   });
 
-  it('turns away a session id the server never gave', async () => {
-    const { sessions } = await open();
-    const forged = sealSession({ login: 'oskr814', token: 'gho_secreto', sid: 'otro' }, CONFIG.sessionSecret, 7, now);
+  it('turns away a session id the server never gave, or of someone else', async () => {
+    const { sessions } = await open('otra');
+    const forged = sealSession({ login: 'oskr814', sid: 'otro' }, CONFIG.sessionSecret, 7, now);
+    const borrowed = sealSession({ login: 'oskr814', sid: 'sid-1' }, CONFIG.sessionSecret, 7, now);
 
     expect(await readSession(request(`${SESSION_COOKIE}=${forged}`), CONFIG, sessions, now)).toBeNull();
-  });
-
-  it('turns away a session id of someone else', async () => {
-    const { sessions } = await open('otra');
-    const borrowed = sealSession({ login: 'oskr814', token: 'gho_secreto', sid: 'sid-1' }, CONFIG.sessionSecret, 7, now);
-
     expect(await readSession(request(`${SESSION_COOKIE}=${borrowed}`), CONFIG, sessions, now)).toBeNull();
   });
 
@@ -120,21 +161,11 @@ describe('sessions', () => {
     expect(await readSession(request(`${SESSION_COOKIE}=${[version, iv, flipped.toString('base64url'), tag].join('.')}`), CONFIG, sessions, now)).toBeNull();
   });
 
-  it('turns away a cookie of the older formats: signed without a token, or sealed without a session id', async () => {
-    const { sessions } = await open();
-    const payload = Buffer.from(JSON.stringify({ login: 'oskr814', exp: now + 1e9 })).toString('base64url');
-    const signature = createHmac('sha256', CONFIG.sessionSecret).update(payload).digest('base64url');
-    const { value } = await open();
-    const v2 = value.replace(/^v3\./, 'v2.');
-
-    expect(await readSession(request(`${SESSION_COOKIE}=${payload}.${signature}`), CONFIG, sessions, now)).toBeNull();
-    expect(await readSession(request(`${SESSION_COOKIE}=${v2}`), CONFIG, sessions, now)).toBeNull();
-  });
-
-  it('ignores the cookie under its old name', async () => {
+  it('reads a cookie of the GitHub login (v3) as no session', async () => {
     const { sessions, value } = await open();
+    const v3 = value.replace(/^v4\./, 'v3.');
 
-    expect(await readSession(request(`ronin_session=${value}`), CONFIG, sessions, now)).toBeNull();
+    expect(await readSession(request(`${SESSION_COOKIE}=${v3}`), CONFIG, sessions, now)).toBeNull();
   });
 
   it('turns away someone taken off the allowlist, even with a valid session', async () => {

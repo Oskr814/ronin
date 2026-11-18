@@ -9,7 +9,7 @@ import { addWorkspace, editWorkspace, moveRepoTo, removeWorkspace, workspaceAgen
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
 import { editRepo, reposView } from './repos.js';
-import { addUser, removeUser, updateTeamDefaults, updateUser, usersView, userView } from './users.js';
+import { addUser, giveUserAccount, removeUser, sendUserLink, takeUserAccount, updateTeamDefaults, updateUser, usersView, userView } from './users.js';
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import { connectGithub, disconnectGithub, myAccounts } from '@domains/access/my-accounts.js';
@@ -60,6 +60,7 @@ const inWorkspace = zValidator(
 //   POST /users                   adds someone
 //   POST /users/<login>           changes what they can do
 //   POST /users/<login>/remove    takes them off
+//   POST /users/<login>/account[/link|/remove]  their account of ronin (#617)
 //   POST /team                    the team's defaults
 //   POST /profile                 the person's own profile
 //   GET  /my-accounts, POST /my-accounts/github, POST …/github/remove: «Mis cuentas» (#617)
@@ -154,6 +155,11 @@ export function settingsRoutes() {
       })
       .post('/users', users, onlyJson, json(), anyObject(), async (c) => c.json(await addUser(c.env.session.login, c.req.valid('json')), 200))
       .post('/users/:login/remove', users, onlyJson, async (c) => c.json(await removeUser(c.env.session.login, c.req.param('login') ?? ''), 200))
+      .post('/users/:login/account', users, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await giveUserAccount(c.env.session.login, c.req.param('login') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/users/:login/account/link', users, onlyJson, async (c) => c.json(await sendUserLink(c.env.session.login, c.req.param('login') ?? ''), 200))
+      .post('/users/:login/account/remove', users, onlyJson, async (c) => c.json(await takeUserAccount(c.env.session.login, c.req.param('login') ?? ''), 200))
       .post('/users/:login', users, onlyJson, json(), anyObject(), async (c) =>
         c.json(await updateUser(c.env.session.login, c.req.param('login'), c.req.valid('json'), await loadRepos()), 200),
       )

@@ -64,9 +64,11 @@ describe.skipIf(!TEST_DATABASE_URL)('Mis cuentas', () => {
     expect(await personGithubToken(db, userId, 'otra-clave')).toBeNull();
   });
 
-  it("refuses a token that isn't theirs, or that GitHub doesn't take, and keeps nothing", async () => {
-    at.github.login = 'beto';
-    await expect(connectGithub('ana', { token: 'ghp_de_beto' })).rejects.toThrow('ese token es de beto, no de tu cuenta, ana');
+  it("refuses an account someone else connected, or a token GitHub doesn't take, and keeps nothing", async () => {
+    at.github = { status: 200, login: 'beto', id: 8, expires: null };
+    await connectGithub('beto', { token: 'ghp_de_beto' });
+    await expect(connectGithub('ana', { token: 'ghp_de_beto' })).rejects.toThrow('la cuenta de GitHub beto ya la conectó otra persona');
+    await disconnectGithub('beto');
 
     at.github = { status: 401, login: 'ana', id: 7, expires: null };
     await expect(connectGithub('ana', { token: 'ghp_viejo' })).rejects.toThrow('GitHub no reconoce ese token');
@@ -85,6 +87,15 @@ describe.skipIf(!TEST_DATABASE_URL)('Mis cuentas', () => {
 
     expect(await disconnectGithub('ana')).toEqual([]);
     expect(await connectedGithubToken('ana')).toBeNull();
+  });
+
+  it('takes a GitHub account with another login than the dashboard one, and knows them by it too', async () => {
+    at.github = { status: 200, login: 'Ana-GH', id: 9, expires: null };
+
+    await connectGithub('ana', { token: 'ghp_de_ana' });
+
+    expect(await connectedGithubToken('ana')).toBe('ghp_de_ana');
+    expect(await userOfLogin(db, 'ana-gh')).toBe(await userOfLogin(db, 'ana'));
   });
 
   it('finds the user the model import made for that login, and makes one otherwise', async () => {

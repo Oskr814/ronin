@@ -238,6 +238,59 @@ a {
 .login-card .bad {
   color: var(--crit);
 }
+.login-card .ok {
+  color: var(--ok, var(--muted));
+}
+.login-form {
+  width: 100%;
+  min-width: min(300px, 100%);
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.login-form .field {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.login-form input {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.login-form small {
+  color: var(--faint);
+}
+.login-form .btn {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.login-form .btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.login-card .linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.login-card .login-note {
+  font-size: 12.5px;
+  color: var(--faint);
+}
 .btn {
   display: inline-block;
   background: var(--ink);
@@ -10111,4 +10164,20 @@ a.int-card:focus-visible {
 .int-app .aj-in {
   flex: 1 1 180px;
   min-width: 0;
+}
+
+/* Ajustes → Usuarios: a person's account of ronin (#617) */
+.aj-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.aj-inline .aj-in {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+code.aj-link {
+  word-break: break-all;
+  user-select: all;
 }

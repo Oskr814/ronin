@@ -17,19 +17,23 @@ import {
   type TeamFile,
 } from '../access/team.js';
 import { githubFetch } from '@platform/github/rest.js';
+import { accountsByLogin, accountView, giveAccount, resendAccountLink, takeAccount, type AccountOf } from '../access/dashboard-accounts.js';
+import { isLogin } from '../portal/accounts.js';
 
 // Ajustes → Usuarios (#174, stage 2), admins only:
 //   GET  /api/settings/users                 the team, who gets in and the default set
 //   GET  /api/settings/users/<login>         one of them, repo by repo: what GitHub gives and what they can do
-//   POST /api/settings/users                 { login, role }: adds someone before they come in
+//   POST /api/settings/users                 { login, role, email? }: adds someone, with their account if there's an email
 //   POST /api/settings/users/<login>         { role? | name? | email? | repo?: { repo, set?, custom?, desplegar?, hidden? } }
-//   POST /api/settings/users/<login>/remove  takes them off the list
+//   POST /api/settings/users/<login>/remove  takes them off the list, and their account off the dashboard
+//   POST /api/settings/users/<login>/account { email }: their account of ronin (#617), and the link to set its password
+//   POST /api/settings/users/<login>/account/link    a new link
+//   POST /api/settings/users/<login>/account/remove  the account no longer enters as them
 //   POST /api/settings/team                   { entrada?, porDefecto? }
 //
 // Every change goes to the Registro and is applied to who gets in right away
 // (applyTeam).
 
-const LOGIN_RE = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/;
 const GITHUB_TTL_MS = 10 * 60_000;
 const SET_NAME = { todo: 'Todo', reuniones: 'Reuniones y pedidos', lectura: 'Solo lectura' };
 const PERM_NAME = { notas: 'subir notas', aprobar: 'aprobar', acciones: 'acciones', desplegar: 'desplegar' };
@@ -73,10 +77,11 @@ async function rolesOf(login: string, entries: RepoEntry[]) {
   );
 }
 
-function row(team: TeamFile, login: string) {
+function row(team: TeamFile, login: string, account?: AccountOf) {
   const m = team.people[login] ?? {};
   return {
     login,
+    account: account ?? null,
     ...(m.name ? { name: m.name } : {}),
     ...(m.email ? { email: m.email } : {}),
     role: isAdmin(team, login) ? 'admin' : 'member',
@@ -89,11 +94,13 @@ function row(team: TeamFile, login: string) {
 export async function usersView(entries: RepoEntry[]): Promise<unknown> {
   const team = await readTeam();
   const logins = [...new Set([...envAdmins(), ...Object.keys(team.people)])].sort();
+  const accounts = await accountsByLogin();
   const people = await Promise.all(
     logins.map(async (login) => {
       const github = await rolesOf(login, entries);
+      const account = accounts.get(login);
       return {
-        ...row(team, login),
+        ...row(team, login, account && accountView(account)),
         repos: github.map(([repo, role]) => {
           const grant = team.people[login]?.repos?.[repo];
           return {
@@ -123,8 +130,9 @@ export async function userView(login: string, entries: RepoEntry[]): Promise<unk
   const team = await readTeam();
   if (!team.people[login] && !envAdmins().includes(login)) return null;
   const github = await rolesOf(login, entries);
+  const account = (await accountsByLogin()).get(login);
   return {
-    ...row(team, login),
+    ...row(team, login, account && accountView(account)),
     ...(team.people[login]?.linear ? { linear: team.people[login].linear } : {}),
     porDefecto: team.porDefecto ?? 'todo',
     entrada: entryModeOf(team),
@@ -146,15 +154,12 @@ export async function userView(login: string, entries: RepoEntry[]): Promise<unk
 
 const normalized = (login: unknown) => (typeof login === 'string' ? login.trim().replace(/^@/, '').toLowerCase() : '');
 
-// POST /api/settings/users: someone who hasn't come in yet, to give them a
-// role or set their repos before. GitHub must know them.
+// POST /api/settings/users: someone new to the team, with their role, and
+// their account of ronin (#617) when the admin gives the email.
 export async function addUser(admin: string, body: Record<string, unknown>): Promise<unknown> {
   const login = normalized(body.login);
-  if (!LOGIN_RE.test(login)) throw new SettingsError('Ese no es un login de GitHub.');
+  if (!isLogin(login)) throw new SettingsError('El usuario solo puede tener letras, números, puntos, guiones y guiones bajos.');
   const role = body.role === 'admin' ? 'admin' : 'member';
-  const response = await githubGet(`users/${login}`);
-  if (response.status === 404) throw new SettingsError(`GitHub no conoce a @${login}.`);
-  if (!response.ok) throw new SettingsError(`GitHub respondió ${response.status} al buscar a @${login}.`, { status: 502 });
   const added = await withTeam((team) => {
     if (team.people[login] || envAdmins().includes(login)) return false;
     team.people[login] = { role, addedBy: admin, addedAt: new Date().toISOString() };
@@ -164,7 +169,41 @@ export async function addUser(admin: string, body: Record<string, unknown>): Pro
   if (!added) throw new SettingsError(`@${login} ya está en la lista.`, { status: 409 });
   await record({ login: admin, what: `Usuarios · @${login}`, from: '—', to: role === 'admin' ? 'agregado como administrador' : 'agregado como miembro' });
   log.info(`usuarios: ${admin} agregó a ${login} (${role})`);
-  return { login };
+  if (typeof body.email !== 'string' || !body.email.trim()) return { login };
+  return { login, ...(await giveUserAccount(admin, login, { email: body.email, name: body.name })) };
+}
+
+// The link, for the admin only when the email didn't go out.
+const linkFor = ({ sent, url }: { sent: boolean; url?: string }) => ({ sent, ...(url && !sent ? { url } : {}) });
+
+// POST /api/settings/users/<login>/account: their account of ronin (#617).
+// The one with that email when there's one (a portal account: from now on
+// they're the same), or a new one, and the link to set its password.
+export async function giveUserAccount(admin: string, login: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const team = await readTeam();
+  if (!team.people[login] && !envAdmins().includes(login)) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
+  const given = await giveAccount(admin, login, { email: body.email, name: body.name });
+  applyTeam(await readTeam());
+  await record({ login: admin, what: `Usuarios · @${login} · cuenta`, from: '—', to: given.account.email });
+  return { account: given.account, ...linkFor(given) };
+}
+
+export async function sendUserLink(admin: string, login: string): Promise<unknown> {
+  const sent = await resendAccountLink(login);
+  await record({
+    login: admin,
+    what: `Usuarios · @${login} · cuenta`,
+    from: '—',
+    to: sent.account.hasPassword ? 'enlace para nueva contraseña' : 'invitación de nuevo',
+  });
+  return { account: sent.account, ...linkFor(sent) };
+}
+
+export async function takeUserAccount(admin: string, login: string): Promise<unknown> {
+  if (login === admin) throw new SettingsError('No puedes quitarte tu propia cuenta.', { status: 409 });
+  await takeAccount(login);
+  await record({ login: admin, what: `Usuarios · @${login} · cuenta`, from: 'entra al tablero', to: 'sin cuenta' });
+  return { account: null };
 }
 
 const setLabel = (grant: RepoGrant | undefined, team: TeamFile) =>
@@ -262,6 +301,8 @@ export async function removeUser(admin: string, login: string): Promise<unknown>
     return true;
   });
   if (!removed) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
+  // Their account stays, for the portal; it no longer enters the dashboard.
+  await takeAccount(login);
   await record({ login: admin, what: `Usuarios · @${login}`, from: 'en la lista', to: 'quitado' });
   return { ok: true };
 }

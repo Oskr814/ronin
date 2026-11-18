@@ -64,7 +64,7 @@ const mine = new ReadCache<PersonFiles>({
   label: (key) => `lo de ${key}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   forgetMs: 30 * 60_000,
-  // The error as it came: a token GitHub no longer takes asks to log in again.
+  // The error as it came: a token GitHub no longer takes asks to connect the account again.
   failed: (previous, _message, error) => {
     if (previous) return previous;
     throw error;
@@ -74,6 +74,8 @@ const mine = new ReadCache<PersonFiles>({
 const personTag = (login: string, repo: string, prNumber: number) => `${login}:${repo}#${prNumber}`;
 
 export function personFiles(token: string, login: string, repo: string, prNumber: number): Promise<PersonFiles> {
+  // Without their GitHub account connected (#617) there's nothing of theirs on GitHub to read.
+  if (!token) return Promise.resolve({ viewed: [], review: null });
   const read = async () => {
     const [viewed, review] = await Promise.all([viewedFiles(token, repo, prNumber), pendingReview(token, repo, prNumber)]);
     return { viewed, review };

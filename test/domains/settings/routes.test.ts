@@ -65,6 +65,6 @@ describe('Ajustes from the dashboard, in Hono', () => {
     expect((await missing.json()).error).toBe('esa persona no está en la lista');
     const bad = await post('/api/settings/users', { login: 'no es un login' });
     expect(bad.status).toBe(400);
-    expect((await bad.json()).error).toBe('Ese no es un login de GitHub.');
+    expect((await bad.json()).error).toBe('El usuario solo puede tener letras, números, puntos, guiones y guiones bajos.');
   });
 });

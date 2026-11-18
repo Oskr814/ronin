@@ -238,8 +238,6 @@ export const config = {
     // mode, the machine's browser reaches. In a container whose port the
     // host publishes on its own 127.0.0.1, 0.0.0.0.
     listenHost: process.env.DASHBOARD_LISTEN_HOST || '127.0.0.1',
-    githubClientId: process.env.DASHBOARD_GITHUB_CLIENT_ID ?? '',
-    githubClientSecret: process.env.DASHBOARD_GITHUB_CLIENT_SECRET ?? '',
     // Also seals the Claude tokens and the person tokens. In personal mode,
     // the one made once in the data directory unless set.
     sessionSecret: process.env.DASHBOARD_SESSION_SECRET || personal?.sessionSecret || '',

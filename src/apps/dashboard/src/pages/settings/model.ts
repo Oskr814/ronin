@@ -58,7 +58,6 @@ export interface LogEntry {
 
 // Instalación (#501): what isn't an integration, only whether it's set.
 export interface Connections {
-  oauth: boolean;
   webhookSecret: boolean;
   connectionsKey: boolean;
   sessions: { dashboard: boolean; portal: boolean };
@@ -162,8 +161,16 @@ export interface Accounts {
   cuentas: Account[];
 }
 
+// Their account of ronin (#617), what they enter the dashboard with.
+export interface RoninAccount {
+  email: string;
+  hasPassword: boolean;
+  disabled: boolean;
+  link?: { kind: 'invite' | 'reset'; expiresAt: string };
+}
 export interface Person {
   login: string;
+  account: RoninAccount | null;
   name?: string;
   email?: string;
   role: 'admin' | 'member';

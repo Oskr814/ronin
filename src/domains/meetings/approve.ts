@@ -164,13 +164,13 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   };
 
   // One proposal: done before, nothing; else `fn`, and its outcome kept. A
-  // session GitHub no longer takes stops everything (the page asks to log in again).
+  // GitHub account not connected, or one GitHub no longer takes, stops everything (the page asks to connect it).
   const each = async (id: string, fn: () => Promise<ProposalOutcome>) => {
     if (!chosen.has(id) || results[id]?.ok) return;
     try {
       await keep(id, await fn());
     } catch (error) {
-      if (error instanceof GithubUserError && error.relogin) throw error;
+      if (error instanceof GithubUserError && error.reconnect) throw error;
       log.error(`reuniones: R-${n}: no se pudo crear ${id}`, error);
       await keep(id, { ok: false, error: errorText(error) });
     }

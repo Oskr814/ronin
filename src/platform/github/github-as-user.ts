@@ -1,5 +1,6 @@
 // What the dashboard does on GitHub, done as whoever is logged in (#93):
-// with the token their session carries (apps/api/http/auth.ts), never ronin's. A comment
+// with the GitHub account they connected in «Mis cuentas» (#617,
+// domains/access/my-accounts.ts), never ronin's. A comment
 // written this way reaches ronin like one written on GitHub — its webhook,
 // then the same handler — so nothing downstream needs to know it came from
 // the dashboard.
@@ -11,24 +12,31 @@ export interface Posted {
   url: string;
 }
 
-// What GitHub said no to, in words for the page. `relogin`: the token is no
-// longer good (revoked, or the scope taken away), so the page asks to log in.
-// What the dashboard answers: log in again, or GitHub didn't take it.
-// GitHub turned down the person's token: it was revoked, by them, by
-// ronin, or by GitHub past ten tokens (apps/api/http/tokens.ts). Their
-// dashboard session itself may still be valid.
-export const SESSION_REVOKED = 'GitHub ya no acepta tu sesión: se revocó su token. Vuelve a entrar.';
+// What GitHub said no to, in words for the page. `reconnect`: GitHub
+// didn't take the person's account (they never connected it, or its token
+// was revoked or expired), so the page asks them to connect it in «Mis
+// cuentas». Their dashboard session is still good: it's ronin's own.
+export const NOT_CONNECTED = 'Para hacerlo a tu nombre en GitHub, conecta tu cuenta de GitHub en Ajustes → Perfil → Mis cuentas.';
+export const ACCOUNT_REFUSED = 'GitHub ya no acepta tu cuenta conectada: vence o se revocó su token. Conéctala de nuevo en Ajustes → Perfil → Mis cuentas.';
+// The name it had while the session was GitHub's.
+export const SESSION_REVOKED = ACCOUNT_REFUSED;
 
 export class GithubUserError extends DomainError {
   constructor(
     message: string,
-    readonly relogin = false,
+    readonly reconnect = false,
   ) {
-    super(message, { status: relogin ? 401 : 502 });
+    super(message, { status: reconnect ? 409 : 502 });
   }
 }
 
+// No connected account: nothing to ask GitHub with.
+function connected(token: string): void {
+  if (!token) throw new GithubUserError(NOT_CONNECTED, true);
+}
+
 async function call<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
+  connected(token);
   const response = await githubFetch(path, { token, method, body });
   if (response.ok) return (await response.json()) as T;
   // A 422 says what was wrong in `errors` (a line outside the diff), not in `message`.
@@ -39,7 +47,7 @@ async function call<T>(token: string, method: string, path: string, body?: unkno
         [b?.message, ...(b?.errors ?? []).map((e) => (typeof e === 'string' ? e : e?.message))].filter(Boolean).join(': ') || undefined,
     )
     .catch(() => undefined);
-  if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
+  if (response.status === 401) throw new GithubUserError(ACCOUNT_REFUSED, true);
   const repo = path.split('/').slice(2, 4).join('/');
   // An org that restricts OAuth apps answers 403, or 404 for a private repo.
   if (response.status === 403 || response.status === 404)
@@ -113,7 +121,7 @@ export async function rerunFailedChecks(token: string, repo: string, prNumber: n
   const failed = runs.filter((r) => r.status === 'completed' && ['failure', 'cancelled', 'timed_out', 'startup_failure'].includes(r.conclusion ?? ''));
   for (const run of failed) {
     const response = await githubFetch(`/repos/${repo}/actions/runs/${run.id}/rerun-failed-jobs`, { token, method: 'POST' });
-    if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
+    if (response.status === 401) throw new GithubUserError(ACCOUNT_REFUSED, true);
     if (!response.ok) throw new GithubUserError(`GitHub respondió ${response.status} al relanzar los checks de #${prNumber}.`);
   }
   return { runs: failed.length, url: `${pr.html_url}/checks` };
@@ -128,8 +136,9 @@ export async function assignIssue(token: string, repo: string, number: number, a
 // GraphQL, as the person: what REST doesn't have (resolving a thread,
 // marking a file as viewed). GitHub answers 200 with `errors` when it says no.
 async function graphql<T>(token: string, query: string, variables: Record<string, unknown>, repo: string): Promise<T> {
+  connected(token);
   const response = await githubFetch('/graphql', { token, method: 'POST', body: { query, variables } });
-  if (response.status === 401) throw new GithubUserError(SESSION_REVOKED, true);
+  if (response.status === 401) throw new GithubUserError(ACCOUNT_REFUSED, true);
   const body = (await response.json().catch(() => ({}))) as { data?: T; errors?: Array<{ message: string; type?: string }> };
   if (body.errors?.length) {
     const forbidden = body.errors.some((e) => e.type === 'FORBIDDEN' || e.type === 'NOT_FOUND');
