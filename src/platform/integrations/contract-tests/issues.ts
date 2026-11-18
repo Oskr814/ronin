@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { WorkState } from '@platform/db/schema.js';
+import type { ProjectRef } from '../contract/code.js';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import type { IssuesIntegration, TaskView } from '../contract/issues.js';
 import { expectActorConsistent, expectIntegrationError, expectOptional, readAll } from './common.js';
@@ -16,6 +17,8 @@ export interface IssuesWorld {
   // A person edits it in the tracker.
   editWork(ref: ExternalRef, patch: { title: string }): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
+  // The labels it has in the tracker, by name.
+  labels(ref: ExternalRef): Promise<string[]>;
   // A person comments on it in the tracker; returns how the tracker names them.
   commentAsPerson(ref: ExternalRef, body: string): Promise<string>;
   // Unless capabilities.tasks is 'none': its tasks as the tracker shows
@@ -36,6 +39,8 @@ export interface IssuesHarness {
   person: IdentityRef;
   // A ref of this connection to nothing.
   missingRef: ExternalRef;
+  // A project the connection creates works for.
+  project: ProjectRef;
 }
 
 export function describeIssuesContract(name: string, makeHarness: () => Promise<IssuesHarness>): void {
@@ -77,6 +82,47 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect(work.url).toBeTruthy();
       expect(work.stateName).toBeTruthy();
       expect(work.updatedAt).toBeInstanceOf(Date);
+    });
+
+    it('crea un trabajo abierto, con su título, su descripción, sus etiquetas y su asignado', async () => {
+      const work = await issues.create(
+        { title: 'Pedido: exportar', body: 'Lo pidió una persona', project: h.project, labels: ['ronin:portal'], assignee: h.person },
+        'k-new',
+      );
+
+      expect(work.ref).toMatchObject({ connectionId: issues.connectionId, kind: 'work' });
+      expect(work).toMatchObject({ title: 'Pedido: exportar', status: 'open', closedReason: null });
+      expect(work.body).toContain('Lo pidió una persona');
+      expect(work.assignee?.id).toBe(h.person.id);
+      expect(await h.world.labels(work.ref)).toContain('ronin:portal');
+      expect((await issues.get(work.ref)).key).toBe(work.key);
+    });
+
+    it('crea una vez por clave, y con otra clave es otro trabajo', async () => {
+      const first = await issues.create({ title: 'Uno', body: 'A', project: h.project }, 'k-once');
+      const cursor = await cursorNow();
+
+      const again = await issues.create({ title: 'Uno', body: 'A', project: h.project }, 'k-once');
+      await nothingNewSince(cursor);
+      const other = await issues.create({ title: 'Uno', body: 'A', project: h.project }, 'k-other');
+
+      expect(again.ref.id).toBe(first.ref.id);
+      expect(other.ref.id).not.toBe(first.ref.id);
+    });
+
+    it('cambia la descripción, sin escribir si ya está así, y sigue encontrándolo por su clave', async () => {
+      const work = await issues.create({ title: 'Con descripción', body: 'Antes', project: h.project }, 'k-body');
+
+      await issues.updateBody(work.ref, 'Después');
+      const cursor = await cursorNow();
+      await issues.updateBody(work.ref, (await issues.get(work.ref)).body);
+      await nothingNewSince(cursor);
+      const again = await issues.create({ title: 'Con descripción', body: 'Antes', project: h.project }, 'k-body');
+
+      expect((await issues.get(work.ref)).body).toContain('Después');
+      expect((await issues.get(work.ref)).body).not.toContain('Antes');
+      expect(again.ref.id).toBe(work.ref.id);
+      await expectIntegrationError(issues.updateBody(h.missingRef, 'Nada'), 'not_found');
     });
 
     it('dice not_found por lo que no existe', async () => {

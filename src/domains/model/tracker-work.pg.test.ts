@@ -1,0 +1,128 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+
+// The registry gives the workspace's tracker: the fake, as Linear.
+const tracker = vi.hoisted(() => ({ issues: null as IssuesIntegration | null, asked: [] as string[] }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({
+  connectionRegistry: () => ({
+    resolve: async (id: string) => {
+      tracker.asked.push(id);
+      return tracker.issues;
+    },
+    forget: () => {},
+  }),
+}));
+
+const { createTrackerWork } = await import('./tracker-work.js');
+
+// A work ronin creates (#501, B7a), against a real Postgres: in the tracker
+// of the repo's workspace, once per key, and in the model right there, with
+// its origin.
+describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let fake: FakeIssues;
+  let conn: string;
+  let workspace: string;
+  const REPO = 'northwind/shoppingcart';
+
+  beforeAll(async () => ({ db, drop } = await testDb()));
+  afterAll(async () => drop());
+
+  beforeEach(async () => {
+    for (const table of [
+      'outbox',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'works',
+      'requests',
+      'projects',
+      'workspaces',
+      'connections',
+      'users',
+    ] as const)
+      await db.deleteFrom(table).execute();
+    tracker.asked.length = 0;
+    conn = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'personal', credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    fake = new FakeIssues({ connectionId: conn });
+    tracker.issues = fake;
+    workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({ slug: 'default', name: 'Tienda', issues_connection_id: conn, issues_scope: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).execute();
+  });
+
+  it("creates it in the workspace's tracker and in the model, with its origin and options, once per key", async () => {
+    const input = { title: 'Pantalla de cupones', body: 'Lo que encontró la exploración', labels: ['ronin:propuesta'] };
+
+    const first = await createTrackerWork(db, REPO, input, 'finding:cupones', { origin: 'exploration', options: { finding: 'cupones' }, by: 'ana' });
+    const again = await createTrackerWork(db, REPO, input, 'finding:cupones', { origin: 'exploration', options: { finding: 'cupones' }, by: 'ana' });
+
+    expect(tracker.asked).toEqual([conn, conn]);
+    expect(first.created).toBe(true);
+    expect(again).toMatchObject({ id: first.id, created: false });
+    expect(again.work.ref.id).toBe(first.work.ref.id);
+    expect(fake.world.created(first.work.ref)).toEqual({ labels: ['ronin:propuesta'], project: REPO });
+    const works = await db.selectFrom('works').select(['id', 'key', 'title', 'origin', 'state', 'options', 'request_id']).execute();
+    expect(works).toEqual([
+      {
+        id: first.id,
+        key: first.work.key,
+        title: 'Pantalla de cupones',
+        origin: 'exploration',
+        state: 'new',
+        options: { finding: 'cupones' },
+        request_id: null,
+      },
+    ]);
+    const ref = await db.selectFrom('external_refs').select(['entity_id', 'connection_id', 'external_id']).executeTakeFirstOrThrow();
+    expect(ref).toEqual({ entity_id: first.id, connection_id: conn, external_id: first.work.ref.id });
+    const events = await db.selectFrom('events').select(['kind', 'payload']).execute();
+    expect(events).toEqual([{ kind: 'work.created', payload: { ref: first.work.key, repo: REPO, by: 'ana', origin: 'exploration' } }]);
+  });
+
+  it("keeps a request's work tied to its request", async () => {
+    const requester = (await db.insertInto('users').values({ name: 'Persona del portal' }).returning('id').executeTakeFirstOrThrow()).id;
+    const request = (
+      await db
+        .insertInto('requests')
+        .values({ workspace_id: workspace, channel: 'portal', requester_id: requester, title: 'Exportar pedidos', state: 'open', data: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+
+    const { id } = await createTrackerWork(db, REPO, { title: 'Exportar pedidos', body: 'En CSV' }, `request:${request}`, {
+      origin: 'request',
+      requestId: request,
+      by: null,
+    });
+
+    const work = await db.selectFrom('works').select(['origin', 'request_id']).where('id', '=', id).executeTakeFirstOrThrow();
+    expect(work).toEqual({ origin: 'request', request_id: request });
+  });
+
+  it('says so when the repo has no project, or its workspace no issues integration, and creates nothing', async () => {
+    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
+
+    await expect(createTrackerWork(db, 'contoso/contoso', { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no tiene un proyecto');
+    await expect(createTrackerWork(db, REPO, { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no tiene una integración de issues');
+
+    expect(tracker.asked).toEqual([]);
+    expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+});

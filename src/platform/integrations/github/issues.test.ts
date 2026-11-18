@@ -98,6 +98,7 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
       integration: issues,
       person: beto,
       missingRef: { connectionId: issues.connectionId, kind: 'work', id: `${REPO}#999` },
+      project: { repo: REPO },
       world: {
         createWork: async (input) => {
           const ref = open(input.title);
@@ -107,6 +108,7 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
         },
         editWork: async (ref, patch) => sim.edit(sim.item(REPO, numberOf(ref)), patch),
         commentCount: async (ref) => sim.item(REPO, numberOf(ref)).comments.length,
+        labels: async (ref) => [...sim.item(REPO, numberOf(ref)).labels],
         commentAsPerson: async (ref, body) => {
           sim.comment(sim.item(REPO, numberOf(ref)), sim.user('ana'), body);
           return 'ana';

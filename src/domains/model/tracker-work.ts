@@ -1,6 +1,17 @@
 import type { Db } from '@platform/db/db.js';
-import type { ExternalWork } from '@platform/integrations/contract/issues.js';
+import type { WorkOrigin } from '@platform/db/schema.js';
+import type { IdempotencyKey } from '@platform/integrations/contract/common.js';
+import type { ExternalWork, NewWork } from '@platform/integrations/contract/issues.js';
+import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { recordEvent } from '@domains/work/events.js';
+
+// Where a work came from, as the model keeps it: a request's has its
+// request (works_request), and the options are the work's (the tick reads them).
+export interface WorkOriginOptions {
+  origin?: WorkOrigin;
+  requestId?: string | null;
+  options?: Record<string, unknown>;
+}
 
 // A work for an issue of another tracker (#501, B6d): the dashboard
 // delegates one of a Linear team's issues, choosing its repo, and the work
@@ -9,8 +20,14 @@ import { recordEvent } from '@domains/work/events.js';
 // never brings these: it reads GitHub.
 //
 // Returns the work's id. An issue the model already has keeps its work
-// (and its repo).
-export async function adoptTrackerWork(db: Db, repo: string, ext: ExternalWork, by: string | null): Promise<{ id: string; created: boolean }> {
+// (and its repo). Without `from`, it's a work someone assigned.
+export async function adoptTrackerWork(
+  db: Db,
+  repo: string,
+  ext: ExternalWork,
+  by: string | null,
+  from: WorkOriginOptions & { event?: string } = {},
+): Promise<{ id: string; created: boolean }> {
   return db.transaction().execute(async (trx) => {
     const existing = await trx
       .selectFrom('external_refs')
@@ -39,9 +56,10 @@ export async function adoptTrackerWork(db: Db, repo: string, ext: ExternalWork, 
         key: ext.key,
         title: ext.title,
         body: ext.body,
-        origin: 'assigned',
+        origin: from.origin ?? 'assigned',
+        request_id: from.requestId ?? null,
         state: 'new',
-        options: '{}',
+        options: JSON.stringify(from.options ?? {}),
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -52,9 +70,42 @@ export async function adoptTrackerWork(db: Db, repo: string, ext: ExternalWork, 
     await recordEvent(
       trx,
       { source: 'dashboard', connectionId: ext.ref.connectionId },
-      { entity: { type: 'work', id }, kind: 'work.adopted', payload: { ref: ext.key, repo, by } },
+      {
+        entity: { type: 'work', id },
+        kind: from.event ?? 'work.adopted',
+        payload: { ref: ext.key, repo, by, ...(from.origin ? { origin: from.origin } : {}) },
+      },
     );
 
     return { id, created: true };
   });
+}
+
+// A work ronin creates (#501, B7): a request from the portal, an
+// exploration's finding, what a meeting or a spec asks for. It's created in
+// the tracker of `repo`'s workspace, whichever it is (GitHub Issues,
+// Linear), once per `key`, and made in the model right there, with its
+// origin: it doesn't wait for an import, which only reads GitHub. Delegating
+// it is the caller's (ModelWrites.delegate).
+export async function createTrackerWork(
+  db: Db,
+  repo: string,
+  input: Omit<NewWork, 'project'>,
+  key: IdempotencyKey,
+  from: WorkOriginOptions & { by: string | null },
+): Promise<{ id: string; work: ExternalWork; created: boolean }> {
+  const row = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .select('workspaces.issues_connection_id')
+    .where('projects.repo', '=', repo)
+    .executeTakeFirst();
+  if (!row) throw new Error(`${repo} no tiene un proyecto en el modelo todavía: ronin lo arma al importar`);
+  if (!row.issues_connection_id) throw new Error(`el workspace de ${repo} no tiene una integración de issues`);
+
+  const issues = await connectionRegistry().resolve(row.issues_connection_id, 'issues');
+  const work = await issues.create({ ...input, project: { repo } }, key);
+  const { id, created } = await adoptTrackerWork(db, repo, work, from.by, { ...from, event: 'work.created' });
+
+  return { id, work, created };
 }
