@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let base = '';
+// The repo's issues are GitHub's: the exploration opens GitHub issues (#501, B7e).
+vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null, workByKey: async () => null, createTrackerWork: vi.fn() }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },

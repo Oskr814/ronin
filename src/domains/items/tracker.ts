@@ -144,6 +144,35 @@ export async function specTrackerIssue(
   return { key: ext.key, workId: id, command, existing };
 }
 
+// An /explore on one of the tracker's issues (#501, B7e), from the sidebar:
+// its work enters the model without delegating it, and the request waits as
+// a command of the work for the tick to start the exploration, with what
+// the issue asks for as its focus. `text`: what to look at besides.
+export async function exploreTrackerIssue(
+  entry: RepoEntry,
+  workspace: string,
+  issueId: string,
+  login: string,
+  ask: { app: string; text?: string },
+): Promise<{ key: string; workId: string; command: Command; existing: boolean }> {
+  const db = getDb();
+  if (!db) throw new ActionError('Para pedir una exploración hace falta la base de datos.');
+
+  const ext = await trackerIssue(entry, workspace, issueId);
+  const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
+  const { command, existing } = await createCommand(db, {
+    repo: entry.productRepo,
+    workId: id,
+    kind: 'explore',
+    args: { app: ask.app, ...(ask.text ? { text: ask.text } : {}) },
+    requestedBy: login,
+    dedupeKey: `explore:work:${id}`,
+  });
+  log.info(`tablero: ${login} pidió explorar ${ask.app} con foco en ${ext.key}, en ${entry.productRepo} (comando ${command.id})`);
+
+  return { key: ext.key, workId: id, command, existing };
+}
+
 // One of the workspace's tracker issues, open, for one of its repos.
 async function trackerIssue(entry: RepoEntry, workspace: string, issueId: string): Promise<ExternalWork> {
   const db = getDb()!;

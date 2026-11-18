@@ -14,7 +14,8 @@ import { writeFileAtomic } from '@platform/fs/atomic-json.js';
 // worker starts and again when it ends. A run whose file still says
 // `running` once the repo's exploration lock is free was cut.
 
-export type ExplorationTrigger = { kind: 'noche' } | { kind: 'issue'; issueNumber: number } | { kind: 'manual'; by?: string };
+// An /explore on a work of another tracker (#501, B7e): its key.
+export type ExplorationTrigger = { kind: 'noche' } | { kind: 'issue'; issueNumber: number } | { kind: 'work'; key: string } | { kind: 'manual'; by?: string };
 
 export interface ExplorationRunFunction {
   id: string;
@@ -49,7 +50,7 @@ export interface ExplorationRunRecord {
   inventory?: { added: string[]; retired: string[] };
   // Where it looked, when someone said (#376): the request, cut short, and
   // the functions picked by hand. `unfocused`: why it explored nothing.
-  focus?: { text?: string; functions?: string[]; issue?: number };
+  focus?: { text?: string; functions?: string[]; issue?: number | string };
   unfocused?: string;
 }
 
@@ -63,7 +64,10 @@ async function save(record: ExplorationRunRecord): Promise<void> {
   await writeFileAtomic(join(dirOf(record.repo), `${record.id}.json`), `${JSON.stringify(record, null, 1)}\n`);
 }
 
-export async function startRunRecord(fields: Pick<ExplorationRunRecord, 'repo' | 'app' | 'trigger' | 'maxFunctions' | 'until'>, now = new Date()): Promise<ExplorationRunRecord> {
+export async function startRunRecord(
+  fields: Pick<ExplorationRunRecord, 'repo' | 'app' | 'trigger' | 'maxFunctions' | 'until'>,
+  now = new Date(),
+): Promise<ExplorationRunRecord> {
   const record: ExplorationRunRecord = {
     id: `${stamp(now)}-${fields.app}`,
     repo: fields.repo,
@@ -100,17 +104,32 @@ export function summaryFields(summary: RunSummary): Partial<ExplorationRunRecord
   };
 }
 
-export async function finishRunRecord(record: ExplorationRunRecord, outcome: { summary: RunSummary; prNumber: number } | { error: Error }, now = new Date()): Promise<void> {
-  const done: ExplorationRunRecord = 'error' in outcome
-    ? { ...record, state: 'error', error: outcome.error.message.split('\n')[0].slice(0, 300) }
-    : { ...record, ...summaryFields(outcome.summary), prNumber: outcome.prNumber, state: 'ok' };
+export async function finishRunRecord(
+  record: ExplorationRunRecord,
+  outcome: { summary: RunSummary; prNumber: number } | { error: Error },
+  now = new Date(),
+): Promise<void> {
+  const done: ExplorationRunRecord =
+    'error' in outcome
+      ? { ...record, state: 'error', error: outcome.error.message.split('\n')[0].slice(0, 300) }
+      : { ...record, ...summaryFields(outcome.summary), prNumber: outcome.prNumber, state: 'ok' };
   await save({ ...done, endedAt: now.toISOString() });
 }
 
 // A repo's runs of an app, newest first.
 export async function listRunRecords(repo: string, app: string, limit = 50): Promise<ExplorationRunRecord[]> {
   const names = await readdir(dirOf(repo)).catch(() => [] as string[]);
-  const own = names.filter((n) => n.endsWith(`-${app}.json`)).sort().reverse().slice(0, limit);
-  const records = await Promise.all(own.map((n) => readFile(join(dirOf(repo), n), 'utf8').then((raw) => JSON.parse(raw) as ExplorationRunRecord).catch(() => null)));
+  const own = names
+    .filter((n) => n.endsWith(`-${app}.json`))
+    .sort()
+    .reverse()
+    .slice(0, limit);
+  const records = await Promise.all(
+    own.map((n) =>
+      readFile(join(dirOf(repo), n), 'utf8')
+        .then((raw) => JSON.parse(raw) as ExplorationRunRecord)
+        .catch(() => null),
+    ),
+  );
   return records.filter((r): r is ExplorationRunRecord => r !== null && r.app === app);
 }

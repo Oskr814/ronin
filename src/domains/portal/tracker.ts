@@ -1,7 +1,8 @@
 import { getDb, type Db } from '@platform/db/db.js';
-import type { ExternalWork, IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { ExternalWork } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
+export { otherTracker } from '@domains/model/tracker-work.js';
 import { modelWrites, type ClosedAs } from '@domains/model/writes.js';
 import { refKey } from '@domains/model/keys.js';
 import { requestData } from '@domains/model/bootstrap.js';
@@ -16,25 +17,6 @@ import type { PortalRequest, RequestWork } from './requests.js';
 // it, closing it from the team. What someone of the team asks for goes out
 // as the connection, with a footer saying whose it was: there are no
 // accounts per person until #617.
-
-// The tracker of a repo's workspace when it isn't GitHub Issues, or null
-// (GitHub Issues, no workspace, no database): the portal goes on as before.
-export async function otherTracker(repo: string): Promise<{ db: Db; connectionId: string; issues: IssuesIntegration } | null> {
-  const db = getDb();
-  if (!db) return null;
-
-  const row = await db
-    .selectFrom('projects')
-    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
-    .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
-    .select(['connections.id', 'connections.integration'])
-    .where('projects.repo', '=', repo)
-    .where('connections.disabled_at', 'is', null)
-    .executeTakeFirst();
-  if (!row || row.integration === 'github') return null;
-
-  return { db, connectionId: row.id, issues: await connectionRegistry().resolve(row.id, 'issues') };
-}
 
 // The model's request of P-n: imported with the repo's issues
 // (bootstrap.ts), or made here from the portal's document when the import

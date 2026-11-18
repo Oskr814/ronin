@@ -13,11 +13,14 @@ vi.mock('@platform/agents/agent-task.js', () => ({}));
 vi.mock('../product-app/runtime.js', () => ({}));
 vi.mock('./run.js', () => ({}));
 vi.mock('./inventory.js', () => ({ explorationOutDir: () => base }));
+const conversation = vi.fn();
+vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ conversation }) }));
 
 import {
   acquireExploreLock,
   explorationDay,
   exploreWorkerBusy,
+  issueFocus,
   issueRequest,
   releaseExploreLock,
   renderOriginReply,
@@ -100,6 +103,21 @@ describe('renderRunReply', () => {
     expect(renderRunReply('backoffice', focused)).toBe(
       'No exploré `backoffice`: el pedido es de otra app. Si el pedido es de otra aplicación, pídemelo con esa; si es de esta, cuéntame en qué pantalla está y vuelve a pedirlo.',
     );
+  });
+});
+
+describe('issueFocus', () => {
+  it('on a work of another tracker, reads its issue and comments there, and adds what was asked from the tablero (#501, B7e)', async () => {
+    const ref = { connectionId: 'c-linear', kind: 'work', id: 'abc' };
+    conversation.mockResolvedValue({
+      work: { title: 'El total', body: 'Que sume el IVA.' },
+      comments: [{ author: 'Ana', body: 'También en el carrito.' }],
+    });
+
+    const focus = await issueFocus({ issueNumber: null, work: { key: 'ENG-12', ref, text: 'Sobre todo en el teléfono' }, commentIds: [], commands: [3] });
+
+    expect(conversation).toHaveBeenCalledWith(ref);
+    expect(focus).toEqual({ issue: 'ENG-12', text: '# El total\n\nQue sume el IVA.\n\nTambién en el carrito.\n\nSobre todo en el teléfono' });
   });
 });
 

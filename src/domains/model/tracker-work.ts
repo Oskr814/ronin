@@ -1,7 +1,8 @@
-import type { Db } from '@platform/db/db.js';
+import { getDb, type Db } from '@platform/db/db.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkOrigin } from '@platform/db/schema.js';
 import type { IdempotencyKey } from '@platform/integrations/contract/common.js';
-import type { ExternalWork, NewWork } from '@platform/integrations/contract/issues.js';
+import type { ExternalWork, IssuesIntegration, NewWork } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { recordEvent } from '@domains/work/events.js';
 
@@ -130,4 +131,42 @@ export async function adoptRepoIssue(db: Db, repo: string, number: number, from:
   await adoptTrackerWork(db, repo, work, from.by, from);
 
   return true;
+}
+
+// The tracker of a repo's workspace when it isn't GitHub Issues, or null
+// (GitHub Issues, no workspace, no database): the portal, the explorations
+// and the rest go on with GitHub as before (#501, B7d, B7e).
+export async function otherTracker(repo: string): Promise<{ db: Db; connectionId: string; issues: IssuesIntegration } | null> {
+  const db = getDb();
+  if (!db) return null;
+
+  const row = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
+    .select(['connections.id', 'connections.integration'])
+    .where('projects.repo', '=', repo)
+    .where('connections.disabled_at', 'is', null)
+    .executeTakeFirst();
+  if (!row || row.integration === 'github') return null;
+
+  return { db, connectionId: row.id, issues: await connectionRegistry().resolve(row.id, 'issues') };
+}
+
+// A work of a repo's tracker by the key people call it (ENG-12): its id in
+// the model and its issue's ref. Null when the model doesn't have it.
+export async function workByKey(db: Db, repo: string, key: string): Promise<{ id: string; ref: ExternalRef; url: string | null } | null> {
+  const row = await db
+    .selectFrom('works')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('external_refs', (join) =>
+      join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
+    )
+    .select(['works.id', 'external_refs.connection_id', 'external_refs.external_id', 'external_refs.url'])
+    .where('projects.repo', '=', repo)
+    .where('works.key', '=', key)
+    .executeTakeFirst();
+  if (!row) return null;
+
+  return { id: row.id, ref: { connectionId: row.connection_id, kind: 'work', id: row.external_id }, url: row.url };
 }

@@ -7,6 +7,7 @@
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { log } from '@platform/logger.js';
+import { issueRef } from './memory.js';
 import {
   acquireExploreLock,
   exploreAndPublish,
@@ -25,7 +26,8 @@ const request = workerRequest<ExploreWorkerRequest>();
 
 // Who asked for it, for the dashboard's record of the run (run-log.ts).
 function triggerOf(r: ExploreWorkerRequest): ExplorationTrigger {
-  if (r.trigger) return { kind: 'issue', issueNumber: r.trigger.issueNumber };
+  if (r.trigger?.work) return { kind: 'work', key: r.trigger.work.key };
+  if (r.trigger?.issueNumber) return { kind: 'issue', issueNumber: r.trigger.issueNumber };
   if (r.by) return { kind: 'manual', by: r.by };
   return r.until ? { kind: 'noche' } : { kind: 'manual' };
 }
@@ -67,7 +69,7 @@ async function main(): Promise<void> {
         const focus = request.focus ?? (request.trigger ? await issueFocus(request.trigger) : undefined);
         if (focus)
           log.info(
-            `exploración ${request.appName}: con foco${focus.issue ? ` en el pedido de #${focus.issue}` : ''}${focus.functions?.length ? ` en ${focus.functions.join(', ')}` : ''}`,
+            `exploración ${request.appName}: con foco${focus.issue ? ` en el pedido de ${issueRef(focus.issue)}` : ''}${focus.functions?.length ? ` en ${focus.functions.join(', ')}` : ''}`,
           );
         const run = await exploreAndPublish({
           appName: request.appName,
@@ -82,7 +84,7 @@ async function main(): Promise<void> {
             log.error('exploración: no se pudo cerrar el registro de la corrida', error),
           );
         if (request.trigger) {
-          await replyToAsker(request.trigger.issueNumber, triggerAsker(request.trigger), renderRunReply(request.appName, run));
+          await replyToAsker(request.trigger.issueNumber ?? 0, triggerAsker(request.trigger), renderRunReply(request.appName, run));
         }
       } catch (error) {
         log.error(`exploración ${request.appName} falló`, error);
@@ -91,7 +93,7 @@ async function main(): Promise<void> {
         if (request.trigger) {
           failed = (error as Error).message.split('\n')[0].slice(0, 200);
           await replyToAsker(
-            request.trigger.issueNumber,
+            request.trigger.issueNumber ?? 0,
             triggerAsker(request.trigger),
             `No pude completar la exploración de \`${request.appName}\`: ${(error as Error).message.split('\n')[0].slice(0, 300)}. El detalle está en el log del runner.`,
           ).catch(() => {});

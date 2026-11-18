@@ -14,6 +14,7 @@ import {
   addFunctions,
   ensureMemoryDir,
   findDuplicate,
+  issueRef,
   loadMemory,
   nextFindingId,
   recordCoverage,
@@ -101,7 +102,7 @@ interface PendingCandidate extends Candidate {
   // The run's that found it: a candidate left for a later run (#382) keeps
   // the seed that reproduces it and the issue it answers.
   seed: number;
-  origen?: number;
+  origen?: number | string;
 }
 
 // Candidates waiting for the evaluator (#382), one file per app next to the
@@ -588,7 +589,7 @@ async function publishImages(opts: {
 }
 
 function renderFocusLine(focus: ExploreFocus, name: (id: string) => string): string {
-  const where = focus.issue ? `el pedido de #${focus.issue}` : focus.text?.trim() ? 'un pedido del tablero' : 'las funciones que eligió una persona';
+  const where = focus.issue ? `el pedido de ${issueRef(focus.issue)}` : focus.text?.trim() ? 'un pedido del tablero' : 'las funciones que eligió una persona';
   const chosen = !focus.text?.trim() && focus.functions?.length ? `: ${focus.functions.map(name).join(', ')}` : '';
   const quote = focus.text?.trim() && !focus.issue ? `\n\n> ${focus.text.trim().slice(0, 600).replace(/\n+/g, '\n> ')}` : '';
   return `Con foco en ${where}${chosen}.${quote}`;

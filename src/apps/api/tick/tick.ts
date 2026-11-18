@@ -88,6 +88,7 @@ import { withHelpFooter } from '@domains/commands/index.js';
 import { findPrsNeedingReview, type ReviewCandidate, type ThreadMentionCandidate, type TrustedFixCandidate } from '@domains/review/index.js';
 import {
   findIssueCommands,
+  findWorkExplores,
   launchPrototypeWorker,
   type ExploreCandidate,
   type PrototypeCandidate,
@@ -1131,11 +1132,17 @@ export async function spikeJobs(only?: number[]): Promise<TickJob[]> {
     log.info(`tick: no se pudieron leer los spec pedidos en trabajos, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   });
+  const workExplores = await findWorkExplores(activeRepo().productRepo).catch((error: unknown) => {
+    log.info(`tick: no se pudieron leer los /explore pedidos en trabajos, reintentando en el próximo tick: ${(error as Error).message}`);
+    return [];
+  });
   return [
     ...candidates.map((c) => issueJob('spike', c.issueNumber, () => processSpikeCandidate(c))),
     ...specs.map((c) => issueJob('spec', c.issueNumber, () => processSpecCandidate(c))),
     ...workSpecs.map((c) => issueJob('spec', c.issue.branch, () => processSpec(c), c.issue.key)),
-    ...explores.slice(0, 1).map((c) => issueJob('explore-launch', c.issueNumber, () => launchExploreCandidate(c))),
+    ...[...explores, ...workExplores]
+      .slice(0, 1)
+      .map((c) => issueJob('explore-launch', c.work ? branchIdOf(c.work.key) : c.issueNumber!, () => launchExploreCandidate(c), c.work?.key)),
     ...prototypes.map((c) => issueJob('prototype-launch', c.issueNumber, () => launchPrototypeCandidate(c))),
   ];
 }
@@ -1172,7 +1179,7 @@ export async function launchPrototypeCandidate(candidate: PrototypeCandidate): P
 // command waits for a later tick (not marked done, so it's picked up again).
 export async function launchExploreCandidate(candidate: ExploreCandidate): Promise<void> {
   if (await exploreWorkerBusy()) {
-    log.info(`issue #${candidate.issueNumber}: /explore esperando, ya hay una exploración corriendo en este repositorio`);
+    log.info(`issue ${candidate.work?.key ?? `#${candidate.issueNumber}`}: /explore esperando, ya hay una exploración corriendo en este repositorio`);
     return;
   }
   // Asked from the tablero (#446): taken here, answered there by the worker.
@@ -1185,6 +1192,7 @@ export async function launchExploreCandidate(candidate: ExploreCandidate): Promi
     ...(candidate.maxFunctions ? { maxFunctions: candidate.maxFunctions } : {}),
     trigger: {
       issueNumber: candidate.issueNumber,
+      ...(candidate.work ? { work: candidate.work } : {}),
       commentIds: trigger.filter((c) => !isTableroMention(c)).map((c) => c.id),
       ...(commands.length ? { commands } : {}),
     },

@@ -13,7 +13,8 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => linear.issues, forget: () => {} }),
 }));
 
-const { delegateTrackerIssue, specTrackerIssue, trackerQueues } = await import('./tracker.js');
+const { delegateTrackerIssue, exploreTrackerIssue, specTrackerIssue, trackerQueues } = await import('./tracker.js');
+const { findWorkExplores } = await import('@domains/commands/spike.js');
 const { findWorkSpecs } = await import('@domains/slices/spec-flow.js');
 
 // Delegating an issue of a Linear team from the dashboard (#501, B6d),
@@ -118,5 +119,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
       },
     ]);
     expect(await findWorkSpecs('contoso/contoso')).toEqual([]);
+  });
+
+  // #501, B7e: an /explore with one of the team's issues as its focus.
+  it('asks to explore an app with an issue as its focus: its work, not delegated, and the candidate the tick launches, once', async () => {
+    const total = sim.createIssue(team, { title: 'El total', description: 'Que sume el IVA' });
+
+    const asked = await exploreTrackerIssue(entry, 'default', total.id, 'ana', { app: 'tienda', text: 'Sobre todo en el teléfono' });
+    const again = await exploreTrackerIssue(entry, 'default', total.id, 'ana', { app: 'tienda' });
+    const explores = await findWorkExplores(REPO);
+
+    expect(asked).toMatchObject({ key: 'ENG-1', existing: false });
+    expect(again.command.id).toBe(asked.command.id);
+    expect(await db.selectFrom('works').select(['origin', 'state']).executeTakeFirstOrThrow()).toEqual({ origin: 'assigned', state: 'new' });
+    expect(asked.command).toMatchObject({ repo: REPO, number: null, workId: asked.workId, kind: 'explore', status: 'queued' });
+    expect(explores).toEqual([
+      {
+        issueNumber: null,
+        work: { key: 'ENG-1', ref: { connectionId: conn, kind: 'work', id: total.id }, text: 'Sobre todo en el teléfono' },
+        appName: 'tienda',
+        trigger: [expect.objectContaining({ id: Number(asked.command.id), kind: 'command', authorLogin: 'ana' })],
+      },
+    ]);
+    expect(await findWorkExplores('contoso/contoso')).toEqual([]);
   });
 });

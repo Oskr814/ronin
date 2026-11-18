@@ -252,9 +252,11 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
   const [open, setOpen] = useState(false);
   const [repo, setRepo] = useState(queue.repos[0]);
   const [busy, setBusy] = useState(false);
-  // Asking for a spec (#501, B7c): which app, and what to keep in mind.
-  const [spec, setSpec] = useState(false);
-  const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
+  // Asking for a spec (#501, B7c) or an exploration (B7e): which app, and
+  // what to keep in mind.
+  const [asking, setAsking] = useState<'spec' | 'explore' | null>(null);
+  // Neither in personal mode, as in an issue's Acciones (#503).
+  const apps = S.snap?.personal ? [] : ((S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? []);
   const [app, setApp] = useState('');
   const [text, setText] = useState('');
   const chosen = apps.includes(app) ? app : apps[0];
@@ -275,25 +277,36 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
       setBusy(false);
     }
   };
-  const askSpec = async () => {
-    if (!chosen) return;
+  const ask = async () => {
+    if (!chosen || !asking) return;
     setBusy(true);
+    const json = { issue: issue.id, repo, app: chosen, ...(text.trim() ? { text: text.trim() } : {}) };
+    const param = { workspace: queue.workspace };
     try {
-      const json = { issue: issue.id, repo, app: chosen, ...(text.trim() ? { text: text.trim() } : {}) };
-      const asked = (await ok(client.api.tracker[':workspace'].spec.$post({ param: { workspace: queue.workspace }, json }))) as { existing: boolean };
-      toast(
-        asked.existing
-          ? `El spec de ${issue.key} ya estaba pedido: ronin lo está escribiendo.`
-          : `Listo: ronin escribe el spec de ${issue.key} y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`,
-      );
-      setSpec(false);
+      if (asking === 'spec') {
+        const asked = (await ok(client.api.tracker[':workspace'].spec.$post({ param, json }))) as { existing: boolean };
+        toast(
+          asked.existing
+            ? `El spec de ${issue.key} ya estaba pedido: ronin lo está escribiendo.`
+            : `Listo: ronin escribe el spec de ${issue.key} y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`,
+        );
+      } else {
+        const asked = (await ok(client.api.tracker[':workspace'].explore.$post({ param, json }))) as { existing: boolean };
+        toast(
+          asked.existing
+            ? `La exploración de ${chosen} con foco en ${issue.key} ya estaba pedida.`
+            : `Listo: ronin explora ${chosen} con foco en lo que pide ${issue.key}. Las fichas quedan en el ${pr} de exploración.`,
+        );
+      }
+      setAsking(null);
       await done();
     } catch (error) {
-      toast(`No se pudo pedir el spec de ${issue.key}: ${(error as Error).message}`);
+      toast(`No se pudo pedir ${asking === 'spec' ? 'el spec' : 'la exploración'} de ${issue.key}: ${(error as Error).message}`);
     } finally {
       setBusy(false);
     }
   };
+  const what = asking === 'explore' ? 'la exploración' : 'el spec';
   return (
     <>
       <button className="item" data-tracker-issue={issue.key} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -317,10 +330,10 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
           ) : (
             <span className="tracker-repo">En {repoShort(repo)}</span>
           )}
-          {spec ? (
-            <div className="tracker-spec" data-tracker-spec={issue.key}>
+          {asking ? (
+            <div className="tracker-spec" data-tracker-spec={issue.key} data-asking={asking}>
               {apps.length > 1 ? (
-                <select className="aj-in" aria-label={`Aplicación del spec de ${issue.key}`} value={chosen} onChange={(e) => setApp(e.target.value)}>
+                <select className="aj-in" aria-label={`Aplicación de ${what} de ${issue.key}`} value={chosen} onChange={(e) => setApp(e.target.value)}>
                   {apps.map((a) => (
                     <option key={a} value={a}>
                       {a}
@@ -332,17 +345,21 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
               )}
               <textarea
                 className="aj-in"
-                aria-label={`Qué tener en cuenta en el spec de ${issue.key} (opcional)`}
-                placeholder="Qué tener en cuenta (opcional). Por ejemplo: que se pueda hacer en varias entregas"
+                aria-label={`${asking === 'spec' ? 'Qué tener en cuenta' : 'En qué fijarse'} en ${what} de ${issue.key} (opcional)`}
+                placeholder={
+                  asking === 'spec'
+                    ? 'Qué tener en cuenta (opcional). Por ejemplo: que se pueda hacer en varias entregas'
+                    : 'En qué fijarse, además de lo que dice el issue (opcional). Por ejemplo: sobre todo en el teléfono'
+                }
                 maxLength={2000}
                 rows={2}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <button className="btn-s primary" disabled={busy} onClick={() => void askSpec()}>
-                {busy ? 'Pidiendo…' : 'Pedir el spec'}
+              <button className="btn-s primary" disabled={busy} onClick={() => void ask()}>
+                {busy ? 'Pidiendo…' : asking === 'spec' ? 'Pedir el spec' : 'Explorar'}
               </button>
-              <button className="btn-s" disabled={busy} onClick={() => setSpec(false)}>
+              <button className="btn-s" disabled={busy} onClick={() => setAsking(null)}>
                 Cancelar
               </button>
             </div>
@@ -356,9 +373,19 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
                   className="btn-s"
                   disabled={busy}
                   title={`Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un ${pr} con el spec. Lo implementa cuando apruebas el ${pr}.`}
-                  onClick={() => setSpec(true)}
+                  onClick={() => setAsking('spec')}
                 >
                   Pedir un spec
+                </button>
+              ) : null}
+              {apps.length ? (
+                <button
+                  className="btn-s"
+                  disabled={busy}
+                  title={`Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el ${pr} de exploración. No lo toma ni cambia el código.`}
+                  onClick={() => setAsking('explore')}
+                >
+                  Explorar
                 </button>
               ) : null}
             </>

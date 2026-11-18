@@ -29,6 +29,7 @@ const isUnauthorized = (e: unknown): e is ApiError => e instanceof ApiError && e
 
 function trigger(t: ExplorationRun['trigger'], w: Words) {
   if (t.kind === 'issue' && 'issueNumber' in t) return `/explore en ${w.issue.ref(t.issueNumber)}`;
+  if (t.kind === 'work' && 'key' in t) return `/explore en ${t.key}`;
   if (t.kind === 'manual' && 'by' in t && t.by) return `a pedido de ${t.by}`;
   return TRIGGER[t.kind] ?? t.kind;
 }
@@ -83,7 +84,7 @@ function RunItem({ c, w, open, onOpen }: { c: ExplorationRun; w: Words; open: st
       )}
       {c.focus?.text && (
         <div className="xr-focus" title={c.focus.text}>
-          Foco{c.focus.issue ? ` de ${w.issue.ref(c.focus.issue)}` : ''}: {c.focus.text}
+          Foco{c.focus.issue ? ` de ${typeof c.focus.issue === 'number' ? w.issue.ref(c.focus.issue) : c.focus.issue}` : ''}: {c.focus.text}
         </div>
       )}
       {c.unfocused && <div className="xr-err">No exploró nada: {c.unfocused}</div>}
