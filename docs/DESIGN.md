@@ -234,6 +234,8 @@ Cada persona del equipo elige, repo por repo, qué le llega (Ajustes → Notific
 
 ### 7. Identidad del agente en GitHub
 
+**Preajustes en vez de modos (#617).** El código no pregunta por el modo: pregunta por el ajuste que importa (`platform/config/install.ts`, que se lee con `install()`): `people` (una persona o un equipo), `ownAccount` (si la cuenta de ronin en GitHub es la de una persona), `takes` (solo lo delegado, o todo lo que se le da), `webhooks`, `probe` y `previews` (en esta máquina o en la tailnet). «personal» y «equipo» son preajustes que los completan; cada uno se puede cambiar por separado en `.env`.
+
 Los issues/PRs los abre la cuenta de GitHub dedicada `ronin` (no la cuenta personal de quien corre el supervisor) — así el historial de autoría es honesto sobre qué hizo un humano y qué hizo el agente, y el approval-gate del merge (§ Principios de diseño) tiene sentido: el aprobador y el autor nunca pueden ser la misma persona por accidente.
 
 Se eligió un token de cuenta dedicada (fine-grained PAT) sobre un GitHub App — ver docs/superpowers/specs/2026-08-19-multi-repo-pat-auth-design.md para el detalle completo de la decisión — por simplicidad de setup: sin registrar un App, sin private key, sin installation ID, y sin necesitar una segunda cuenta separada solo para ser mencionable (a diferencia del diseño original de este documento). El costo aceptado: el token es estático (sin JWT ni refresh automático — se rota a mano antes de que expire), y si algún repo futuro viviera en una org con billing por seat, la cuenta colaboradora consumiría uno.

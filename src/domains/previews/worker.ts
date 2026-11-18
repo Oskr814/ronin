@@ -26,6 +26,7 @@ import {
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand } from '@platform/commands/store.js';
+import { install } from '@platform/config/reach.js';
 
 const request = workerRequest<PreviewWorkerRequest>();
 
@@ -42,7 +43,7 @@ async function reply(body: string, failed = false): Promise<void> {
   try {
     // In personal mode (#596) every preview is the dashboard's: its updates
     // never go to the PR, whatever its state says.
-    const fromTablero = config.mode === 'personal' || (await previewOrigin(request.prNumber)) === 'tablero';
+    const fromTablero = install().ownAccount || (await previewOrigin(request.prNumber)) === 'tablero';
     if (request.action === 'update' && db && !command && fromTablero) {
       command = (await createCommand(db, { repo: request.repo, number: request.prNumber, kind: 'preview-update', requestedBy: config.githubLogin })).command.id;
       await startCommand(db, command);

@@ -46,6 +46,7 @@ import { asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUse
 import { startActionsServer, type ActionCall, type ActionsServer } from '../actions/server.js';
 import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
+import { install } from '@platform/config/reach.js';
 
 // ronin's skills (`claude --plugin-dir`) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -340,7 +341,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   await task.onRun?.(record.runId).catch((error) => log.error(`${task.type}: no se pudo anotar la corrida ${record.runId}`, error));
   // In personal mode (#503) the account is the dev's: each commit of the run
   // says it's ronin's with a trailer, which its push checks.
-  const trailer = config.mode === 'personal' ? `Ronin-Run: ${record.runId}` : undefined;
+  const trailer = install().ownAccount ? `Ronin-Run: ${record.runId}` : undefined;
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
   try {

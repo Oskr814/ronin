@@ -15,7 +15,7 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `RONIN_MODE` | `team` | Cómo corre ronin: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). |
+| `RONIN_PRESET` | `team` | El preajuste de la instalación: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). Cada ajuste se puede cambiar por separado ([Los ajustes de la instalación](#los-ajustes-de-la-instalación)). `RONIN_MODE` es su nombre de antes y sigue sirviendo. |
 | `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
 | `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria**, salvo si ronin trabaja como una [GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app). Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo aquí ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
 | `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal o con una GitHub App, cuyo bot es el login. |
@@ -25,9 +25,22 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 | `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repositorio no trae la suya en `repos.json`. |
 | `LOCAL_STATE_PATH` | `.ronin-state.json` | El estado local del runner. |
 
+### Los ajustes de la instalación
+
+Cada preajuste completa estos ajustes. Cada uno se puede cambiar en `.env` sin cambiar el preajuste, aunque lo habitual es dejar los del preajuste.
+
+| Variable | `personal` | `team` | Qué cambia |
+|---|---|---|---|
+| `RONIN_PEOPLE` | `one` | `many` | Quién lo usa: una persona, que entra con el enlace de `local.sh open`, o un equipo, cada uno con su login. |
+| `RONIN_OWN_ACCOUNT` | `true` | `false` | Si la cuenta de ronin en GitHub es la de una persona (su token de `gh`): lo que escribe lleva su firma, ella es la responsable de cada trabajo y no hay auto-merge. |
+| `RONIN_TAKES` | `delegated` | `everything` | Qué toma: solo lo delegado desde el tablero, o también lo que se le da en GitHub (órdenes en comentarios, reviews de pull requests de otros, specs, exploraciones, portal, despliegues). |
+| `RONIN_WEBHOOKS` | `false` | `true` | Si recibe webhooks, en un listener público (que también sirve el portal). |
+| `RONIN_PROBE` | `true` | `false` | Si pregunta a GitHub cada 1 a 10 minutos qué cambió en cada repositorio. |
+| `RONIN_PREVIEWS` | `local` | `tailnet` | Dónde se abren las previews: en esta máquina (`preview.localhost`) o en la tailnet. |
+
 ### En modo personal
 
-Con `RONIN_MODE=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor. Se instala con `scripts/local.sh` ([Modo personal](/ronin/operar/modo-personal/)), que pone esto solo:
+Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor. Se instala con `scripts/local.sh` ([Modo personal](/ronin/operar/modo-personal/)), que pone esto solo:
 
 - **El usuario** sale del token (`GET /user`), y `RUNNER_ID` es ese mismo si no se pone.
 - **El secreto de sesión** (`DASHBOARD_SESSION_SECRET`) se genera una vez.

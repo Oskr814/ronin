@@ -18,6 +18,7 @@ import { issueResource, prResource } from '@platform/locks/locks.js';
 import { clearInternalReviewFailure } from '@platform/state/local-state.js';
 import type { Wake } from './decision.js';
 import { launchPreviewWorker } from '../previews/index.js';
+import { install } from '@platform/config/reach.js';
 
 // What can be asked of ronin from an item's page (#85). Each action is a
 // command that already exists on GitHub, and the dashboard writes it as
@@ -109,8 +110,11 @@ const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
 // (explorations, prototypes), a spec, which goes on in comments and by
 // assignment, and auto-merge, which waits for an approval the dev can't give
 // their own PR. Previews it does offer since #596, on the dev's 127.0.0.1.
-const NOT_PERSONAL: ReadonlySet<ActionId> = new Set(['spec', 'prototype', 'explore', 'auto-merge-on', 'auto-merge-off']);
-const personal = () => config.mode === 'personal';
+const ONLY_EVERYTHING: ReadonlySet<ActionId> = new Set(['spec', 'prototype', 'explore']);
+const NOT_OWN_ACCOUNT: ReadonlySet<ActionId> = new Set(['auto-merge-on', 'auto-merge-off']);
+// What the installation doesn't offer (#617): taking only what's delegated,
+// a spec, a prototype or an exploration; with the dev's own account, auto-merge.
+const offered = (id: ActionId) => !(install().takes === 'delegated' && ONLY_EVERYTHING.has(id)) && !(install().ownAccount && NOT_OWN_ACCOUNT.has(id));
 
 const MAX_TEXT = 4000;
 
@@ -390,7 +394,7 @@ function closeWorkActions(work: { status: string }, target: number | undefined, 
 
 function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {
   return actions
-    .filter((a) => !(personal() && NOT_PERSONAL.has(a.id)))
+    .filter((a) => offered(a.id))
     .map((a) => ({
       ...a,
       preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined),

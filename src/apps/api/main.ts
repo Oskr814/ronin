@@ -34,8 +34,10 @@ import { drainOnSignals } from './jobs/stop.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
 import { startLocalPublisher } from '@domains/previews/local-publisher.js';
 
-// Personal mode (#503) has no public listener: no webhooks, no portal.
-const personal = config.mode === 'personal';
+// What the installation reaches (#617): without webhooks (the personal
+// preset) there's no public listener, so no portal either; one person enters
+// by a link; previews on this machine go through this process.
+const { install } = config;
 
 // With DATABASE_URL (#235, stage 2), the database is brought up to date
 // before anything is served. A migration that fails is logged and the
@@ -57,10 +59,10 @@ if (db) {
 
 // The repos' webhooks are signed with WEBHOOK_SECRET; with ronin's GitHub
 // App (#610), with its own secret, which the connection brings.
-if (!personal && !config.webhookSecret && !config.githubApp.webhookSecret) {
+if (install.webhooks && !config.webhookSecret && !config.githubApp.webhookSecret) {
   throw new Error('WEBHOOK_SECRET no está seteado — ver .env.example. El servidor no puede arrancar sin validar las firmas de GitHub.');
 }
-if (!personal && !config.githubToken)
+if (!install.ownAccount && !config.githubToken)
   log.error('integraciones: ronin no tiene con qué trabajar en GitHub: ni RONIN_GITHUB_TOKEN ni una GitHub App en su conexión de código');
 if (db) {
   // What another process (the runner, the probe) says changed: the
@@ -87,7 +89,7 @@ if (db) {
     // Previews go on the dev's 127.0.0.1 through this process (#596): the
     // ones the last one left go before the queue starts, so a preview asked
     // right away isn't taken for one of them.
-    const stopPublisher = personal ? await startLocalPublisher() : () => {};
+    const stopPublisher = install.previews === 'local' ? await startLocalPublisher() : () => {};
     const stopScheduler = startScheduler(db);
     const stopRunner = startRunner(db);
     drainOnSignals('ronin', async () => {
@@ -111,8 +113,8 @@ function serve(handle: (req: IncomingMessage, res: ServerResponse) => Promise<vo
 }
 
 // The request portal (#114) shares the public listener, only once configured.
-if (personal) {
-  log.info(`modo personal: ronin trabaja como ${config.githubLogin}, sin webhooks ni portal`);
+if (!install.webhooks) {
+  log.info(`sin webhooks: ronin trabaja como ${config.githubLogin}, sin portal, y la sonda le trae los cambios de GitHub`);
 } else {
   const missingPortal = missingPortalConfig(config.portal);
   if (missingPortal.length > 0) log.info(`portal de pedidos desactivado: falta ${missingPortal.join(', ')} en .env`);
@@ -125,14 +127,15 @@ if (personal) {
   });
 }
 
-const missing = missingAuthConfig(config.dashboard, { personal });
+const missing = missingAuthConfig(config.dashboard, { personal: install.people === 'one' });
 if (missing.length > 0) {
   log.info(`tablero desactivado: falta ${missing.join(', ')} en .env`);
 } else {
   // The team's admins and who gets in (#174) on top of .env's, before the first request.
   await loadTeam();
-  // In personal mode (#503), the dev with their token, by a link of one use (local-login.ts).
-  const local = personal ? { login: config.githubLogin, token: config.githubToken, dataDir: resolve(process.env.RONIN_DATA_DIR || '.') } : undefined;
+  // With one person (#503, #617), the dev with their token, by a link of one use (local-login.ts).
+  const local =
+    install.people === 'one' ? { login: config.githubLogin, token: config.githubToken, dataDir: resolve(process.env.RONIN_DATA_DIR || '.') } : undefined;
   // 127.0.0.1: what reaches it is `tailscale serve`, or the machine's browser, never the LAN.
   const { listenHost, tailnetPort } = config.dashboard;
   serve(timedRequests('tablero', createTailnetHandler(config.dashboard, { personal: local }))).listen(tailnetPort, listenHost, () => {

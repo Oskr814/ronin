@@ -295,7 +295,7 @@ export function NewIssue() {
           ) : null}
           <fieldset className="ni-after">
             <legend>Después de crearlo</legend>
-            {afterOptions(w, Boolean(S.snap?.personal)).map(([id, label, help]) => {
+            {afterOptions(w, S.snap?.install?.takes === 'delegated').map(([id, label, help]) => {
               const off = (id === 'spike' || id === 'spec') && !apps.length;
               return (
                 <label key={id} className="check">

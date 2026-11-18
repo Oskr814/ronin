@@ -256,8 +256,8 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
   // Asking for a spec (#501, B7c) or an exploration (B7e): which app, and
   // what to keep in mind.
   const [asking, setAsking] = useState<'spec' | 'explore' | null>(null);
-  // Neither in personal mode, as in an issue's Acciones (#503).
-  const apps = S.snap?.personal ? [] : ((S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? []);
+  // Neither when it takes only what's delegated, as in an issue's Acciones (#503, #617).
+  const apps = S.snap?.install?.takes === 'delegated' ? [] : ((S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? []);
   const [app, setApp] = useState('');
   const [text, setText] = useState('');
   const chosen = apps.includes(app) ? app : apps[0];

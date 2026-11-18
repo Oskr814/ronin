@@ -483,7 +483,7 @@ describe('the shell, in React', () => {
   });
 
   it('in personal mode, delegates the new issue and offers no /spike or /spec (#503)', async () => {
-    snap = { ...SNAP, personal: true };
+    snap = { ...SNAP, install: { preset: 'personal', people: 'one', ownAccount: true, takes: 'delegated', webhooks: false, probe: true, previews: 'local' } };
     const { container } = await open('/');
     fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
     fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });

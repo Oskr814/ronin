@@ -13,6 +13,7 @@ import { readSnapshot } from './github-read.js';
 import { modelIssueNumbers } from './ingest.js';
 import { mapRepo, ownSnapshot, type Snapshot } from './mapping.js';
 import { Recorder, type Counts } from './recorder.js';
+import { install } from '@platform/config/reach.js';
 
 // One pass of the import of a project (#501, §8 step 1): read GitHub, map
 // it, compare it against the model, note each difference and bring the
@@ -90,7 +91,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
   const roninLogin = (opts.roninLogin ?? config.githubLogin).toLowerCase();
   // In personal mode (#503) that login is the dev's: a person, the
   // responsible of every work, and no login is ronin's.
-  const personal = opts.personal ?? config.mode === 'personal';
+  const personal = opts.personal ?? install().ownAccount;
   const startedAt = (opts.now ?? (() => new Date()))();
   const since = new Date(startedAt.getTime() - (opts.days ?? DEFAULT_DAYS) * 24 * 60 * 60_000);
 
@@ -218,7 +219,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
     await migrateCredentials(db, {
       key: config.connectionsKey,
       env: process.env,
-      ...(config.mode === 'personal' ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
+      ...(install().ownAccount ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
       sessionSecret: config.dashboard.sessionSecret,
       claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
     });

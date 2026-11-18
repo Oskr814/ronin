@@ -10,6 +10,7 @@ import { connectionRegistry } from '@platform/integrations/registry/registry.js'
 import { log } from '@platform/logger.js';
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
+import { install } from '@platform/config/reach.js';
 
 // ronin's GitHub App made from the dashboard (#610, 610b), admins only, in
 // three steps with GitHub in between:
@@ -111,7 +112,7 @@ async function codeConnectionOf(db: Querier, workspace: string | null) {
 // account), and the manifest. `hooks`: ronin's public address, where
 // GitHub's webhooks reach it (the portal's, by default).
 export async function appManifest(by: string, body: Record<string, unknown>, workspace: string | null): Promise<{ action: string; manifest: string }> {
-  if (config.mode === 'personal') throw new SettingsError('en modo personal ronin trabaja con tu token de gh, no con una App', { status: 409 });
+  if (install().ownAccount) throw new SettingsError('en modo personal ronin trabaja con tu token de gh, no con una App', { status: 409 });
   if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
   await codeConnectionOf(needDb(), workspace);
   const owner = str(body.owner);
