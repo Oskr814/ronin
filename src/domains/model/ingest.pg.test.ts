@@ -10,7 +10,16 @@ import { reflectWork } from './reflect.js';
 import { LinearClient } from '@platform/integrations/linear/client.js';
 import { LinearIssues } from '@platform/integrations/linear/issues.js';
 import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
-import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingIssues, workingWorks } from './ingest.js';
+import {
+  applyTracked,
+  closedOutsideIssues,
+  delegatedIssues,
+  finishClosedOutside,
+  ingestTracker,
+  issuesConnectionsOf,
+  workingIssues,
+  workingWorks,
+} from './ingest.js';
 
 // What a person does in the tracker, read back into the model (#501, §8
 // step 3), against a real Postgres and the fake tracker.
@@ -334,6 +343,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect(closed).toEqual([expect.objectContaining({ workId: id, number: null, key: 'ENG-1' })]);
     expect(finished).toBe(true);
     expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
+  });
+
+  // A work whose PR's merge closed its issue stayed in review: the read of
+  // what changed went past the close. The tick reads it, and notes it.
+  it('notes a close the read of what changed missed, from the issue as the tick reads it', async () => {
+    const { id, ref } = await addWork('in_review');
+    await ingest();
+    tracker.world.close(ref);
+
+    const noted = await applyTracked(db, REPO, await tracker.get(ref));
+
+    expect(noted).toBe(true);
+    expect(await openBlocks(id)).toEqual(['closed_outside']);
   });
 
   it('keeps its cursor: a second read with nothing new reads nothing', async () => {

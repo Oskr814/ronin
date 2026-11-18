@@ -214,6 +214,15 @@ export async function ingestTracker(opts: IngestOptions): Promise<IngestSummary>
   return summary;
 }
 
+// One work as the tracker has it now, outside the cursor's read: the tick
+// reads each work it takes, and one closed there gets its closed_outside
+// block here even when the cursor went past the close (a product repo: an issue
+// its PR's merge closed stayed in review, because the read of what changed
+// never brought the close). Returns whether the model changed.
+export async function applyTracked(db: Db, repo: string, ext: ExternalWork): Promise<boolean> {
+  return db.transaction().execute((trx) => apply(trx, repo, ext.ref.connectionId, ext));
+}
+
 // Done or discarded, as it was closed; its block resolves. Returns whether it moved.
 export async function finishClosedOutside(db: Db, repo: string, target: WorkTarget): Promise<boolean> {
   const { connectionId, externalId } = refOfTarget(repo, target);
