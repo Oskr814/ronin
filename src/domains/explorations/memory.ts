@@ -69,6 +69,15 @@ export interface Inventory {
   funciones: InventoryFunction[];
 }
 
+// An issue as a finding names it: a GitHub issue's number, or a work's key
+// in another tracker (ENG-12).
+export type IssueId = number | string;
+
+const isIssueId = (value: unknown): value is IssueId => (typeof value === 'number' && value > 0) || (typeof value === 'string' && value.trim() !== '');
+
+// How people read it: #12, or ENG-12.
+export const issueRef = (id: IssueId) => (typeof id === 'number' ? `#${id}` : id);
+
 export interface FindingMeta {
   id: string;
   tipo: 'hallazgo' | 'idea';
@@ -83,9 +92,11 @@ export interface FindingMeta {
   fecha: string;
   estado: FindingState;
   huella: string;
-  issue?: number;
+  // Its issue: the number of a GitHub issue of the repo, or the key of a
+  // work of another tracker (ENG-12, #501 B7e).
+  issue?: IssueId;
   // The issue whose request the run that found it was focused on (#376).
-  origen?: number;
+  origen?: IssueId;
   // A problem of the dev environment ronin ran (seed data, stubs), not of
   // the app: recorded and reviewed, but never an issue before the review.
   entorno?: boolean;
@@ -190,8 +201,8 @@ export function parseFinding(raw: string): Finding {
     fecha: String(meta.fecha ?? ''),
     estado: (FINDING_STATES as readonly string[]).includes(meta.estado) ? meta.estado : 'propuesto',
     huella: meta.huella,
-    ...(typeof meta.issue === 'number' ? { issue: meta.issue } : {}),
-    ...(typeof meta.origen === 'number' ? { origen: meta.origen } : {}),
+    ...(isIssueId(meta.issue) ? { issue: meta.issue } : {}),
+    ...(isIssueId(meta.origen) ? { origen: meta.origen } : {}),
     ...(meta.entorno === true ? { entorno: true } : {}),
     ...(typeof meta.motivo === 'string' ? { motivo: meta.motivo } : {}),
     ...(typeof meta.revisor === 'string' && meta.revisor ? { revisor: meta.revisor } : {}),

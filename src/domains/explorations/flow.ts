@@ -39,6 +39,7 @@ import {
   ensureBatchWorktree,
   ensureFindingIssue,
   findingIssueKey,
+  findingIssuesOnGithub,
   explorationBranch,
   EXPLORATION_BRANCH_PREFIX,
   LABEL_PROPOSAL,
@@ -46,6 +47,10 @@ import {
   reconcileApproved,
   upsertExplorationPr,
 } from './pr.js';
+import { modelWrites } from '@domains/model/writes.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { closeExplorationIssue, commentOnExplorationIssue, openExplorationIssue } from './tracker.js';
+import { issueRef, type IssueId } from './memory.js';
 import { clip, LIMITS, replaceProposal } from './output.js';
 import { redoAfterImages } from './redo.js';
 import { readBranchFile } from './review.js';
@@ -165,7 +170,10 @@ const REQUEST_MAX = 6000;
 // ronin (their name and app) left out, bots' comments too. Undefined
 // when nothing but the title and the command is there: that /explore runs as
 // at night.
-export function issueRequest(issue: Pick<Discussion, 'title' | 'body' | 'comments'>, bot = config.githubLogin): string | undefined {
+export function issueRequest(
+  issue: { title: string; body: string; comments: Array<{ author: string | null; body: string }> },
+  bot = config.githubLogin,
+): string | undefined {
   const command = new RegExp(`@${bot}\\s+/[\\w-]+(?:[ \\t]+[\\w.-]+(?:[ \\t]+\\d+(?=\\s|$))?)?`, 'gi');
   const said: string[] = [];
   const body = issue.body.trim();
@@ -182,7 +190,16 @@ export function issueRequest(issue: Pick<Discussion, 'title' | 'body' | 'comment
 
 // The focus of an /explore: the request of the issue it was asked on, read
 // when the run starts so it has every comment up to then.
+// A work of another tracker's: its issue there and its last comments.
 export async function issueFocus(trigger: NonNullable<ExploreWorkerRequest['trigger']>): Promise<ExploreFocus | undefined> {
+  if (trigger.work) {
+    const { work, comments } = await modelWrites('exploration').conversation(trigger.work.ref);
+    // What the person who asked for it wrote, as one more comment.
+    const asked = trigger.work.text ? [{ author: 'tablero', body: trigger.work.text }] : [];
+    const text = issueRequest({ title: work.title, body: work.body, comments: [...comments, ...asked] });
+    return text ? { text, issue: trigger.work.key } : undefined;
+  }
+  if (trigger.issueNumber === null) return undefined;
   const text = issueRequest(await getDiscussion('issue', trigger.issueNumber));
   return text ? { text, issue: trigger.issueNumber } : undefined;
 }
@@ -407,7 +424,7 @@ async function rejectFinding(
   reason: string,
   reviewed: { revisor: string; revisado: string },
   prNumber: number,
-): Promise<{ titulo: string; issue?: number }> {
+): Promise<{ titulo: string; issue?: IssueId }> {
   const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
   await host().fs.writeFile(path, serializeFinding({ ...finding, estado: 'rechazado', motivo: reason, ...reviewed }));
   await appendKnowledge(memoryDir, `${reason} (${findingId}, rechazada en #${prNumber})`);
@@ -459,7 +476,7 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
   const knowledge: Array<{ app: string; texto: string }> = [];
   // A rejected finding that already had its issue (a bug opens one right
   // away): closed once the rejection is committed.
-  const toClose: Array<{ issue: number; findingId: string; motivo: string }> = [];
+  const toClose: Array<{ issue: IssueId; findingId: string; motivo: string }> = [];
 
   const applyToFinding = async (
     app: string,
@@ -507,18 +524,18 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
   // ronin, like a finding's issue: asking for it in the PR is the decision.
   const openIssue = async (action: FeedbackAction, ref: string, reply: string, app: string | undefined): Promise<string> => {
     if (!action.issue?.titulo?.trim()) return reply;
-    const created = await createIssue(
-      clean(action.issue.titulo.trim()).slice(0, 200),
-      `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`,
-      [],
-      [config.githubLogin],
-    ).catch((error) => {
+    const created = await openExplorationIssue({
+      title: clean(action.issue.titulo.trim()).slice(0, 200),
+      body: `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`,
+      labels: [],
+      key: `exploration-comment:${pr.number}:${action.commentId}`,
+    }).catch((error) => {
       log.error(`exploración: no se pudo crear el issue pedido en el comentario ${action.commentId}`, error);
       return undefined;
     });
-    if (created && app) await queueExplorationProject(app, created.number);
+    if (created && app && typeof created.id === 'number') await queueExplorationProject(app, created.id);
     return created
-      ? `${reply}\n\nAbrí #${created.number} y me lo asigné.`.trim()
+      ? `${reply}\n\nAbrí ${issueRef(created.id)} y me lo asigné.`.trim()
       : `${reply}\n\nNo pude abrir el issue; el detalle está en el log del runner.`.trim();
   };
 
@@ -559,9 +576,9 @@ async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments:
   )
     await upsertExplorationPr(batch, batchDir);
   for (const c of toClose) {
-    await closeIssueNotPlanned(c.issue, renderRejectedIssueClose(c.findingId, pr.number, c.motivo))
-      .then((closed) => closed && log.info(`exploración: issue #${c.issue} cerrado, ${c.findingId} se rechazó en #${pr.number}`))
-      .catch((error) => log.error(`exploración: no se pudo cerrar el issue #${c.issue} de ${c.findingId}, rechazada`, error));
+    await closeExplorationIssue(c.issue, renderRejectedIssueClose(c.findingId, pr.number, c.motivo))
+      .then((closed) => closed && log.info(`exploración: issue ${issueRef(c.issue)} cerrado, ${c.findingId} se rechazó en #${pr.number}`))
+      .catch((error) => log.error(`exploración: no se pudo cerrar el issue ${issueRef(c.issue)} de ${c.findingId}, rechazada`, error));
   }
   for (const r of replies)
     await replyToAsker(pr.number, { id: r.commentId, kind: r.kind }, r.body).catch((error) =>
@@ -593,13 +610,13 @@ async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<vo
     )
     .catch(() => undefined);
   // Approved now, by the issue whose request they came from (#376).
-  const byOrigin = new Map<number, Array<{ id: string; titulo: string; issue?: number }>>();
+  const byOrigin = new Map<IssueId, Array<{ id: string; titulo: string; issue?: IssueId }>>();
   // What the team rejected from the tablero (#446), written first: the
   // rest is approved.
   const db = getDb();
   const repo = activeRepo().productRepo;
   const decided = db ? (await listDecisions(db, repo, pr.number)).filter((d) => !d.applied) : [];
-  const rejected: Array<{ id: string; titulo: string; motivo: string; issue?: number }> = [];
+  const rejected: Array<{ id: string; titulo: string; motivo: string; issue?: IssueId }> = [];
   for (const app of await appsWithMemory(batchDir)) {
     const memoryDir = memoryDirFor(batchDir, app);
     const metas = (await loadMemory(memoryDir)).findings;
@@ -637,26 +654,26 @@ async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<vo
       decided.map((d) => d.ficha),
     ).catch((error) => log.error(`exploración: no se pudieron marcar como escritas las decisiones del pull request #${pr.number}`, error));
   for (const r of rejected.filter((x) => x.issue)) {
-    await closeIssueNotPlanned(r.issue!, renderRejectedIssueClose(r.id, pr.number, r.motivo)).catch((error) =>
-      log.error(`exploración: no se pudo cerrar el issue #${r.issue} de ${r.id}, rechazada`, error),
+    await closeExplorationIssue(r.issue!, renderRejectedIssueClose(r.id, pr.number, r.motivo)).catch((error) =>
+      log.error(`exploración: no se pudo cerrar el issue ${issueRef(r.issue!)} de ${r.id}, rechazada`, error),
     );
   }
   await mergePullRequest(pr.number);
   log.info(`exploración: pull request #${pr.number} mergeado`);
   for (const [issue, findings] of byOrigin) {
-    await commentOnIssue(issue, renderOriginReply(pr.number, findings)).catch((error) =>
-      log.error(`exploración: no se pudo avisar en #${issue} lo aprobado del pull request #${pr.number}`, error),
+    await commentOnExplorationIssue(issue, renderOriginReply(pr.number, findings)).catch((error) =>
+      log.error(`exploración: no se pudo avisar en ${issueRef(issue)} lo aprobado del pull request #${pr.number}`, error),
     );
   }
 }
 
 // What the issue a focused run came from (#376) is told once the
 // exploration PR is approved: which of its proposals stood, and their issues.
-export function renderOriginReply(prNumber: number, findings: Array<{ id: string; titulo: string; issue?: number }>): string {
+export function renderOriginReply(prNumber: number, findings: Array<{ id: string; titulo: string; issue?: IssueId }>): string {
   return [
     `Se aprobó el pull request de exploración #${prNumber}. De lo que se pidió aquí quedaron en pie estas propuestas, cada una con su issue:`,
     '',
-    ...findings.map((f) => `- ${f.issue ? `#${f.issue}` : f.id} ${f.titulo}`),
+    ...findings.map((f) => `- ${f.issue ? issueRef(f.issue) : f.id} ${f.titulo}`),
   ].join('\n');
 }
 
@@ -670,10 +687,10 @@ export function developRequest(body: string): string | null {
   return match ? match[1].trim() : null;
 }
 
-export function developCommitChange(prNumber: number, developed: Array<{ id: string; titulo: string; issue: number }>): CommitChange {
+export function developCommitChange(prNumber: number, developed: Array<{ id: string; titulo: string; issue: IssueId }>): CommitChange {
   const ids = developed.map((d) => d.id);
   return {
-    description: `Before PR #${prNumber} is approved, these findings were sent to development: marks them approved and records the issue opened for each one:\n${developed.map((d) => `- ${d.id} ${d.titulo} (#${d.issue})`).join('\n')}`,
+    description: `Before PR #${prNumber} is approved, these findings were sent to development: marks them approved and records the issue opened for each one:\n${developed.map((d) => `- ${d.id} ${d.titulo} (${issueRef(d.issue)})`).join('\n')}`,
     fallback: { en: `send ${idList(ids)} to development from PR #${prNumber}`, es: `mandar ${idList(ids)} a desarrollar desde el pull request #${prNumber}` },
   };
 }
@@ -694,10 +711,10 @@ export async function developNow(pr: PullRequestStatus, batch: string, comments:
     asks.push({ c, app: match[1], id: match[2], context });
   }
   if (asks.length === 0) return;
-  const existing = await listIssuesWithLabel(LABEL_PROPOSAL);
+  const existing = await findingIssuesOnGithub();
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
   const batchDir = write ? await ensureBatchWorktree(batch) : undefined;
-  const developed: Array<{ id: string; titulo: string; issue: number; commentId: number; c: FichaComment }> = [];
+  const developed: Array<{ id: string; titulo: string; issue: IssueId; commentId: number; c: FichaComment }> = [];
   const done: FichaComment[] = [];
   const reply = (c: FichaComment, body: string) =>
     replyToAsker(pr.number, askerOf(c), body).catch((error) => log.error(`exploración: no se pudo responder el comentario ${c.id}`, error));
@@ -725,7 +742,7 @@ export async function developNow(pr: PullRequestStatus, batch: string, comments:
       await reply(
         c,
         finding.issue
-          ? `${id} ya tiene su issue: #${finding.issue}.`
+          ? `${id} ya tiene su issue: ${issueRef(finding.issue)}.`
           : `${id} está rechazada: no la mandé a desarrollar. Si igual hace falta, pide un issue aparte.`,
       );
       done.push(c);
@@ -737,25 +754,25 @@ export async function developNow(pr: PullRequestStatus, batch: string, comments:
     ].join('\n');
     const issue = await ensureFindingIssue(app, finding, `https://github.com/${activeRepo().productRepo}/blob/${base}/${c.path}`, { existing, note });
     if (issue.created) {
-      existing.push({ number: issue.number, body: findingIssueKey(app, id), state: 'OPEN' });
+      if (existing && typeof issue.issue === 'number') existing.push({ number: issue.issue, body: findingIssueKey(app, id) });
       await reply(
         c,
-        `Abrí #${issue.number} y me lo asigné: lo empiezo en el próximo tick. Al aprobar el pull request, esta ficha no abre otro.${batchDir ? '' : ' La ficha queda aprobada cuando termine la exploración que está corriendo.'}`,
+        `Abrí ${issueRef(issue.issue)} y me lo asigné: lo empiezo en el próximo tick. Al aprobar el pull request, esta ficha no abre otro.${batchDir ? '' : ' La ficha queda aprobada cuando termine la exploración que está corriendo.'}`,
       );
     }
     if (!batchDir || !path) continue;
     await host().fs.writeFile(
       path,
-      serializeFinding({ ...finding, estado: 'aprobado', issue: issue.number, revisor: c.authorLogin, revisado: new Date().toISOString() }),
+      serializeFinding({ ...finding, estado: 'aprobado', issue: issue.issue, revisor: c.authorLogin, revisado: new Date().toISOString() }),
     );
-    developed.push({ id, titulo: finding.titulo, issue: issue.number, commentId: c.id, c });
+    developed.push({ id, titulo: finding.titulo, issue: issue.issue, commentId: c.id, c });
   }
   if (batchDir && developed.length > 0 && (await commitAndPush(batchDir, explorationBranch(batch), developCommitChange(pr.number, developed)))) {
     await upsertExplorationPr(batch, batchDir);
   }
   for (const c of [...done, ...developed.map((d) => d.c)]) await doneWith(c).catch(() => {});
   if (developed.length > 0)
-    log.info(`exploración: pull request #${pr.number}, mandadas a desarrollar: ${developed.map((d) => `${d.id} (#${d.issue})`).join(', ')}`);
+    log.info(`exploración: pull request #${pr.number}, mandadas a desarrollar: ${developed.map((d) => `${d.id} (${issueRef(d.issue)})`).join(', ')}`);
 }
 
 export async function processExplorationPr(pr: PullRequestStatus): Promise<void> {
@@ -847,8 +864,10 @@ export interface ExploreWorkerRequest {
   // request, read by the worker when it starts (issueFocus).
   focus?: ExploreFocus;
   // The /explore comment that asked for it, to answer and react to.
-  // `commands`: the ones asked from the tablero (#446), answered there.
-  trigger?: { issueNumber: number; commentIds: number[]; commands?: number[] };
+  // `commands`: the ones asked from the tablero (#446), answered there. On
+  // a work of another tracker (#501, B7e), only from the tablero: no
+  // number, and the work its focus comes from.
+  trigger?: { issueNumber: number | null; work?: { key: string; ref: ExternalRef; text?: string }; commentIds: number[]; commands?: number[] };
   // Nightly runs stop starting new functions once the window closes; one
   // from the dashboard, once its time cap is up.
   until?: string;

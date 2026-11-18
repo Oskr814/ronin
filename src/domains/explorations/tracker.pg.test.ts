@@ -1,0 +1,122 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDb, type Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+
+vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
+const gh = {
+  closeIssueNotPlanned: vi.fn(async (..._args: unknown[]) => true),
+  commentOnIssue: vi.fn(async (..._args: unknown[]) => {}),
+  createIssue: vi.fn(async (..._args: unknown[]) => ({ number: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' })),
+};
+vi.mock('@platform/github/github.js', () => gh);
+const REPO = 'northwind/shoppingcart';
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: REPO, productRepoPath: '/repo' }) }));
+const tracker = vi.hoisted(() => ({ issues: null as IssuesIntegration | null }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({
+  connectionRegistry: () => ({ resolve: async () => tracker.issues, forget: () => {} }),
+}));
+
+const { closeExplorationIssue, commentOnExplorationIssue, openExplorationIssue } = await import('./tracker.js');
+
+// What an exploration opens, closes and writes on (#501, B7e), against a
+// real Postgres: a work of the model when the repo's issues are in Linear,
+// a GitHub issue otherwise.
+describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let fake: FakeIssues;
+  let linear: string;
+  let workspace: string;
+
+  beforeAll(async () => {
+    ({ db, drop } = await testDb());
+    setDb(db);
+  });
+  afterAll(async () => {
+    setDb(null);
+    await drop();
+  });
+
+  beforeEach(async () => {
+    for (const table of [
+      'outbox',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'changes',
+      'works',
+      'requests',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const)
+      await db.deleteFrom(table).execute();
+    for (const fn of Object.values(gh)) fn.mockClear();
+    linear = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'personal', credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    fake = new FakeIssues({ connectionId: linear });
+    tracker.issues = fake;
+    workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({ slug: 'default', name: 'Tienda', issues_connection_id: linear, issues_scope: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).execute();
+  });
+
+  const issue = { title: 'El total no suma el envío', body: 'Lo encontró la exploración', labels: ['ronin:propuesta'], key: 'ronin-ficha:tienda/F-0003' };
+
+  it("in Linear, it's a work created once per key and handed to ronin, and the finding keeps its key", async () => {
+    const opened = await openExplorationIssue({ ...issue, options: { finding: 'tienda/F-0003' } });
+    await db.updateTable('works').set({ state: 'in_progress' }).execute();
+    const again = await openExplorationIssue(issue);
+
+    expect(opened).toEqual({ id: 'ENG-1', url: expect.any(String) });
+    expect(again.id).toBe('ENG-1');
+    const works = await db.selectFrom('works').select(['key', 'origin', 'state', 'options']).execute();
+    expect(works).toEqual([{ key: 'ENG-1', origin: 'exploration', state: 'in_progress', options: { finding: 'tienda/F-0003' } }]);
+    expect(gh.createIssue).not.toHaveBeenCalled();
+  });
+
+  it('closes it as discarded, saying why, and comments on it through the model', async () => {
+    await openExplorationIssue(issue);
+    const { external_id } = await db.selectFrom('external_refs').select('external_id').where('entity_type', '=', 'work').executeTakeFirstOrThrow();
+    const ref = { connectionId: linear, kind: 'work', id: external_id };
+
+    await commentOnExplorationIssue('ENG-1', 'Se aprobó el pull request de exploración #7.');
+    const closed = await closeExplorationIssue('ENG-1', 'Cierro este issue: la ficha F-0003 se rechazó.');
+
+    expect(closed).toBe(true);
+    expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('discarded');
+    expect(fake.world.comments(ref).map((c) => c.body)).toEqual([
+      expect.stringContaining('Se aprobó el pull request de exploración #7.'),
+      expect.stringContaining('la ficha F-0003 se rechazó'),
+    ]);
+    expect(gh.closeIssueNotPlanned).not.toHaveBeenCalled();
+    await expect(closeExplorationIssue('ENG-9', 'no')).rejects.toThrow('ENG-9 no está en el modelo');
+  });
+
+  it("with GitHub Issues, it's a GitHub issue assigned to ronin, as before", async () => {
+    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
+
+    const opened = await openExplorationIssue(issue);
+    await closeExplorationIssue(41, 'Cierro este issue.');
+    await commentOnExplorationIssue(41, 'Aprobado.');
+
+    expect(opened).toEqual({ id: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' });
+    expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body, issue.labels, [expect.any(String)]);
+    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(41, 'Cierro este issue.');
+    expect(gh.commentOnIssue).toHaveBeenCalledWith(41, 'Aprobado.');
+    expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+});

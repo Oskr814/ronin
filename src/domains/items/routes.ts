@@ -38,7 +38,7 @@ import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
 import { touchSeen } from '../access/team.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { can } from '../access/team.js';
-import { delegateTrackerIssue, specTrackerIssue, trackerQueues } from './tracker.js';
+import { delegateTrackerIssue, exploreTrackerIssue, specTrackerIssue, trackerQueues } from './tracker.js';
 import { branchIdOf } from '../slices/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
@@ -145,6 +145,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
           if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
           const refused = refusal(c, c.env.access, repo, 'acciones');
           if (refused) return refused;
+          if (config.mode === 'personal') return c.json({ error: 'En modo personal no se pide desde aquí.' }, 400);
           if (!(await repoApps(entry)).includes(app)) return c.json({ error: `${repo} no tiene la aplicación ${app}` }, 400);
           const asked = await specTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login, {
             app,
@@ -153,6 +154,38 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
           if (!asked.existing)
             await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(asked.key))], ['issue-commands']).catch((error) =>
               log.error(`tablero: no se pudo arrancar el spec de ${asked.key} enseguida; lo toma el próximo tick`, error),
+            );
+          return c.json(asked, 200);
+        },
+      )
+      // { issue, repo, app, text? }: an /explore with the issue as its focus (#501, B7e).
+      .post(
+        '/tracker/:workspace/explore',
+        onlyJson,
+        jsonBody(4096, 'falta el issue'),
+        body(
+          z.object({
+            issue: z.string().min(1).max(200),
+            repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
+            app: z.string().min(1).max(100),
+            text: z.string().max(2000).optional(),
+          }),
+        ),
+        async (c) => {
+          const { issue, repo, app, text } = c.req.valid('json');
+          const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
+          if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
+          const refused = refusal(c, c.env.access, repo, 'acciones');
+          if (refused) return refused;
+          if (config.mode === 'personal') return c.json({ error: 'En modo personal no se pide desde aquí.' }, 400);
+          if (!(await repoApps(entry)).includes(app)) return c.json({ error: `${repo} no tiene la aplicación ${app}` }, 400);
+          const asked = await exploreTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login, {
+            app,
+            ...(text?.trim() ? { text: text.trim() } : {}),
+          });
+          if (!asked.existing)
+            await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(asked.key))], ['issue-commands']).catch((error) =>
+              log.error(`tablero: no se pudo arrancar la exploración de ${asked.key} enseguida; la toma el próximo tick`, error),
             );
           return c.json(asked, 200);
         },

@@ -7,7 +7,7 @@ import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConv
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { runOn } from '@platform/agents/agent-task.js';
 import { repoAgent } from '@platform/agents/repo-agent.js';
-import { createIssue, createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
+import { createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
 import {
   EXPLORATION_DIR,
   findingFileName,
@@ -17,8 +17,11 @@ import {
   type ExplorationMemory,
   type Finding,
   type FindingMeta,
+  type IssueId,
 } from './memory.js';
 import { host } from '@platform/host/host.js';
+import { otherTracker } from '@domains/model/tracker-work.js';
+import { issueRef, openExplorationIssue } from './tracker.js';
 
 // The rolling exploration PR of docs/DESIGN.md §11.7: one open at a time per
 // repo, ready for review as soon as a run lands. Each run commits its memory
@@ -162,7 +165,7 @@ export function renderFindingIssue(appName: string, finding: Finding, fileUrl: s
     finding.body.replace(/^## .*\n+/, ''),
     '',
     `Encontrado por la exploración de ronin en \`${appName}\` (charter \`${finding.charter}\`, ${finding.viewport}, rol ${finding.rol}, semilla ${finding.semilla}). Ficha: [${finding.id}](${fileUrl}).`,
-    ...(finding.origen ? ['', `Viene de lo que se pidió en #${finding.origen}.`] : []),
+    ...(finding.origen ? ['', `Viene de lo que se pidió en ${issueRef(finding.origen)}.`] : []),
     ...(note ? ['', note] : []),
     '',
     `Ya está asignado a ronin, que lo empieza solo. \`${findingIssueKey(appName, finding.id)}\``,
@@ -185,41 +188,56 @@ export async function openFindingIssues(
   checkoutDir: string,
   branchForLinks: string,
   select: (f: FindingMeta) => boolean,
-): Promise<Array<{ id: string; issue: number }>> {
+): Promise<Array<{ id: string; issue: IssueId }>> {
   const memory = await loadMemory(memoryDir);
   const candidates = memory.findings.filter((f) => !f.issue && f.estado !== 'rechazado' && select(f));
   if (candidates.length === 0) return [];
-  const existing = await listIssuesWithLabel(LABEL_PROPOSAL);
-  const opened: Array<{ id: string; issue: number }> = [];
+  const existing = await findingIssuesOnGithub();
+  const opened: Array<{ id: string; issue: IssueId }> = [];
   for (const meta of candidates) {
     const path = findingPath(memoryDir, meta);
     const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
     const fileUrl = `https://github.com/${activeRepo().productRepo}/blob/${branchForLinks}/${relative(checkoutDir, path)}`;
-    const { number } = await ensureFindingIssue(appName, finding, fileUrl, { existing });
-    await host().fs.writeFile(path, serializeFinding({ ...finding, issue: number }));
-    opened.push({ id: meta.id, issue: number });
+    const { issue } = await ensureFindingIssue(appName, finding, fileUrl, { existing });
+    await host().fs.writeFile(path, serializeFinding({ ...finding, issue }));
+    opened.push({ id: meta.id, issue });
   }
   return opened;
+}
+
+// The proposals open on GitHub, to look for a finding's issue by its key;
+// null when the repo's issues are in another tracker, which finds it by
+// the key itself (#501, B7e).
+export async function findingIssuesOnGithub(): Promise<Array<{ number: number; body: string }> | null> {
+  return (await otherTracker(activeRepo().productRepo)) ? null : listIssuesWithLabel(LABEL_PROPOSAL);
 }
 
 // The issue of a finding: the one already open with its key, found among
 // `existing` (or the open proposals) — so a retry, or approving a finding
 // already sent to development (#379), never opens a second — or a new one
-// assigned to ronin.
+// handed to ronin. In another tracker, a work of the model created once per
+// key, and its key is what the finding keeps.
 export async function ensureFindingIssue(
   appName: string,
   finding: Finding,
   fileUrl: string,
-  opts: { existing?: Array<{ number: number; body: string }>; note?: string } = {},
-): Promise<{ number: number; created: boolean }> {
+  opts: { existing?: Array<{ number: number; body: string }> | null; note?: string } = {},
+): Promise<{ issue: IssueId; created: boolean }> {
   const key = findingIssueKey(appName, finding.id);
-  const found = (opts.existing ?? (await listIssuesWithLabel(LABEL_PROPOSAL))).find((i) => i.body.includes(key))?.number;
-  if (found) return { number: found, created: false };
+  const existing = opts.existing === undefined ? await findingIssuesOnGithub() : opts.existing;
+  const found = existing?.find((i) => i.body.includes(key))?.number;
+  if (found) return { issue: found, created: false };
   const { title, body } = renderFindingIssue(appName, finding, fileUrl, opts.note);
-  const { number } = await createIssue(title, body, finding.tipo === 'idea' ? [LABEL_PROPOSAL, LABEL_IDEA] : [LABEL_PROPOSAL], [config.githubLogin]);
-  log.info(`exploración ${appName}: issue #${number} para ${finding.id}`);
-  await queueExplorationProject(appName, number);
-  return { number, created: true };
+  const { id } = await openExplorationIssue({
+    title,
+    body,
+    labels: finding.tipo === 'idea' ? [LABEL_PROPOSAL, LABEL_IDEA] : [LABEL_PROPOSAL],
+    key,
+    options: { finding: `${appName}/${finding.id}` },
+  });
+  log.info(`exploración ${appName}: issue ${issueRef(id)} para ${finding.id}`);
+  if (typeof id === 'number') await queueExplorationProject(appName, id);
+  return { issue: id, created: true };
 }
 
 // Marks as approved every proposed finding `select` picks. Returns their ids.
@@ -295,7 +313,7 @@ export function renderDigest(opts: { since: string; branch: string; repo: string
       lines.push('| Ficha | Tipo | Gravedad | Propuesta | Función | Estado |', '|---|---|---|---|---|---|');
       for (const f of mine) {
         const file = `https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/findings/${findingFileName(f)}`;
-        const state = f.estado === 'rechazado' ? `rechazada${f.motivo ? `: ${f.motivo}` : ''}` : f.issue ? `issue #${f.issue}` : f.estado;
+        const state = f.estado === 'rechazado' ? `rechazada${f.motivo ? `: ${f.motivo}` : ''}` : f.issue ? `issue ${issueRef(f.issue)}` : f.estado;
         lines.push(
           `| [${f.id}](${file}) | ${f.tipo} | \`${f.gravedad}\` | ${f.titulo.replace(/\|/g, '/')}${f.entorno ? ' _(entorno de dev)_' : ''} | \`${f.funcion}\` | ${state.replace(/\|/g, '/')} |`,
         );

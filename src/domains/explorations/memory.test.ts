@@ -11,6 +11,7 @@ import {
   mergeInventory,
   nextFindingId,
   normalizeHuella,
+  issueRef,
   parseFinding,
   parseInventory,
   recordCoverage,
@@ -136,7 +137,10 @@ describe('recordCoverage', () => {
     const updated = recordCoverage(
       inventory,
       'pedidos.confirmar',
-      [{ viewport: 'mobile', charter: 'interrupciones' }, { viewport: 'desktop', charter: 'camino-feliz' }],
+      [
+        { viewport: 'mobile', charter: 'interrupciones' },
+        { viewport: 'desktop', charter: 'camino-feliz' },
+      ],
       '2026-10-21',
       ['F-0001', 'F-0007'],
     );
@@ -151,6 +155,15 @@ describe('findings', () => {
     const text = serializeFinding(finding({ issue: 812, motivo: 'ya cubierto' }));
     expect(text).toMatch(/^---\nid: F-0007\ntipo: hallazgo\nseñal: bug\n/);
     expect(parseFinding(text)).toEqual(finding({ issue: 812, motivo: 'ya cubierto' }));
+  });
+
+  it('keeps the key of an issue of another tracker, and of the one it came from (#501, B7e)', () => {
+    const text = serializeFinding(finding({ issue: 'ENG-12', origen: 'ENG-3' }));
+
+    expect(text).toContain('issue: ENG-12\n');
+    expect(parseFinding(text)).toEqual(finding({ issue: 'ENG-12', origen: 'ENG-3' }));
+    expect(issueRef('ENG-12')).toBe('ENG-12');
+    expect(issueRef(812)).toBe('#812');
   });
 
   it('rejects a file without frontmatter or without its key fields', () => {

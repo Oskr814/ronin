@@ -7,6 +7,8 @@ import { join } from 'node:path';
 // developNow, with GitHub and the PR's branch stubbed and the memory on disk.
 
 let base = '';
+// The repo's issues are GitHub's: the exploration opens GitHub issues (#501, B7e).
+vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null, workByKey: async () => null, createTrackerWork: vi.fn() }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: base }) }));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
@@ -71,7 +73,7 @@ beforeEach(async () => {
   replyToComment.mockReset().mockResolvedValue(undefined);
   listIssuesWithLabel.mockReset().mockResolvedValue([]);
   readBranchFile.mockReset();
-  ensureFindingIssue.mockReset().mockResolvedValue({ number: 77, created: true });
+  ensureFindingIssue.mockReset().mockResolvedValue({ issue: 77, created: true });
   commitAndPush.mockReset().mockResolvedValue(true);
   upsertExplorationPr.mockReset().mockResolvedValue(840);
   await ensureMemoryDir(memoryDirFor(base, 'backoffice'));
@@ -118,7 +120,7 @@ describe('developNow', () => {
     expect(processed.has(5)).toBe(false);
 
     // Once the run is over: the same issue, found by its key, and no second answer.
-    ensureFindingIssue.mockResolvedValue({ number: 77, created: false });
+    ensureFindingIssue.mockResolvedValue({ issue: 77, created: false });
     await developNow(PR, '2026-10-14', [comment(5, 'Desarrollar ya.')], true);
     expect(replyToComment).toHaveBeenCalledTimes(1);
     expect(parseFinding(await readFile(join(base, PATH), 'utf8'))).toMatchObject({ estado: 'aprobado', issue: 77 });

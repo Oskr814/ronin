@@ -4,7 +4,6 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { isAgentCheckout } from '../product-app/index.js';
 
-
 // What one exploration run tests: at most N functions, each with a charter
 // drawn for it and both viewports — see docs/DESIGN.md §11.4. Pure apart from
 // the git helpers at the bottom, and deterministic for a given seed: the seed
@@ -27,12 +26,12 @@ export interface PlannedFunction {
 export interface ExploreFocus {
   functions?: string[];
   text?: string;
-  // The issue the request came from: every finding links to it.
-  issue?: number;
+  // The issue the request came from: every finding links to it. A GitHub
+  // issue's number, or a work's key in another tracker (ENG-12, #501 B7e).
+  issue?: number | string;
 }
 
-export const hasFocus = (focus: ExploreFocus | undefined): focus is ExploreFocus =>
-  Boolean(focus && (focus.functions?.length || focus.text?.trim()));
+export const hasFocus = (focus: ExploreFocus | undefined): focus is ExploreFocus => Boolean(focus && (focus.functions?.length || focus.text?.trim()));
 
 export interface ExplorationPlan {
   seed: number;
@@ -76,7 +75,10 @@ function lastExplored(f: InventoryFunction): string | undefined {
 // function gets every angle (the function × charter matrix of §11.4).
 export function pickCharter(f: InventoryFunction, random: () => number): Charter {
   const lastUse = (charter: Charter) =>
-    VIEWPORTS.map((v) => f.cobertura[v][charter]).filter((d): d is string => !!d).sort().at(-1);
+    VIEWPORTS.map((v) => f.cobertura[v][charter])
+      .filter((d): d is string => !!d)
+      .sort()
+      .at(-1);
   const unused = CHARTERS.filter((c) => !lastUse(c));
   if (unused.length > 0) return unused[Math.floor(random() * unused.length)];
   return [...CHARTERS].sort((a, b) => lastUse(a)!.localeCompare(lastUse(b)!))[0];
@@ -110,10 +112,11 @@ export function planRun(input: PlanInput): ExplorationPlan {
   const tierRank: Record<PlannedFunction['reason'], number> = { nueva: 0, cambiada: 1, prioritaria: 2, antigua: 3, azar: 4, foco: 5, elegida: 5 };
   const ordered = shuffled
     .map((f, index) => ({ f, tier: tierOf(f), index }))
-    .sort((a, b) =>
-      tierRank[a.tier] - tierRank[b.tier] ||
-      (a.tier === 'antigua' ? (lastExplored(a.f) ?? '').localeCompare(lastExplored(b.f) ?? '') : 0) ||
-      a.index - b.index,
+    .sort(
+      (a, b) =>
+        tierRank[a.tier] - tierRank[b.tier] ||
+        (a.tier === 'antigua' ? (lastExplored(a.f) ?? '').localeCompare(lastExplored(b.f) ?? '') : 0) ||
+        a.index - b.index,
     );
 
   // One slot is random (weighted by risk) whenever there are at least two:
@@ -171,7 +174,10 @@ export interface FocusPlan {
 // a role outside `roles` gets one of the function's own, and at most `max`.
 // `allowNew`: whether it may name one the inventory doesn't have — only when
 // nobody narrowed the choice to some functions.
-export function parseFocusPlan(raw: string, input: { inventory: Inventory; pool: string[]; allowNew: boolean; roles: string[]; max: number; seed: number }): FocusPlan & { dropped: string[] } {
+export function parseFocusPlan(
+  raw: string,
+  input: { inventory: Inventory; pool: string[]; allowNew: boolean; roles: string[]; max: number; seed: number },
+): FocusPlan & { dropped: string[] } {
   const parsed = JSON.parse(raw) as { funciones?: unknown; motivo?: unknown };
   if (!Array.isArray(parsed?.funciones)) throw new Error('focus.json no contiene una lista de funciones');
   const random = seededRandom(input.seed);
@@ -184,7 +190,13 @@ export function parseFocusPlan(raw: string, input: { inventory: Inventory; pool:
       dropped.push(`fuera del tope: ${String(entry?.id)}`);
       continue;
     }
-    const id = typeof entry?.id === 'string' ? entry.id.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-') : '';
+    const id =
+      typeof entry?.id === 'string'
+        ? entry.id
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, '-')
+        : '';
     const encargo = typeof entry?.encargo === 'string' ? entry.encargo.trim().slice(0, 1200) : '';
     if (!id || !encargo || functions.some((p) => p.functionId === id)) {
       dropped.push(`entrada inválida: ${JSON.stringify(entry).slice(0, 120)}`);
@@ -207,7 +219,13 @@ export function parseFocusPlan(raw: string, input: { inventory: Inventory; pool:
       f = { roles: fresh.roles, cobertura: { desktop: {}, mobile: {} } };
     }
     const charter = (CHARTERS as readonly string[]).includes(entry?.charter) ? (entry.charter as Charter) : pickCharter(f as InventoryFunction, random);
-    functions.push({ functionId: id, charter, role: roleFor(f, input.roles, random, typeof entry?.rol === 'string' ? entry.rol : undefined), reason: 'foco', encargo });
+    functions.push({
+      functionId: id,
+      charter,
+      role: roleFor(f, input.roles, random, typeof entry?.rol === 'string' ? entry.rol : undefined),
+      reason: 'foco',
+      encargo,
+    });
   }
   const motivo = typeof parsed.motivo === 'string' && parsed.motivo.trim() ? parsed.motivo.trim().slice(0, 300) : undefined;
   return { plan: { seed: input.seed, functions }, added, dropped, ...(motivo ? { motivo } : {}) };
@@ -225,7 +243,13 @@ export function parseDiscoveredFunctions(raw: string): { functions: DiscoveredFu
   const seen = new Set<string>();
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : []);
   for (const entry of list) {
-    const id = typeof entry?.id === 'string' ? entry.id.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-') : '';
+    const id =
+      typeof entry?.id === 'string'
+        ? entry.id
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, '-')
+        : '';
     const name = typeof entry?.nombre === 'string' ? entry.nombre.trim() : '';
     const rutas = strings(entry?.rutas);
     if (!id || !name || rutas.length === 0) {

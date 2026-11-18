@@ -3,6 +3,11 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { issuesWithTableroCommands } from '@platform/commands/mentions.js';
 import { findTrustedIssueCommands, parseExploreCommand, parsePrototypeCommand, parseSpecCommand, parseSpikeCommand } from './mentions.js';
 import { log } from '@platform/logger.js';
+import { getDb } from '@platform/db/db.js';
+import { config } from '@platform/config/config.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { asIssueCommand } from '@platform/commands/mentions.js';
+import { waitingWorkCommands, type Command } from '@platform/commands/store.js';
 
 export interface SpikeCandidate {
   issueNumber: number;
@@ -19,7 +24,11 @@ export interface SpecCandidate {
 }
 
 export interface ExploreCandidate {
-  issueNumber: number;
+  // A GitHub issue of the repo; null for a work of another tracker (#501,
+  // B7e), asked from the tablero.
+  issueNumber: number | null;
+  // `text`: what to look at besides what the issue asks for.
+  work?: { key: string; ref: ExternalRef; text?: string };
   appName: string;
   maxFunctions?: number;
   trigger: Comment[];
@@ -92,4 +101,42 @@ export async function findIssueCommands(only?: number[], now = Date.now()): Prom
     }
   }
   return { spikes, explores, specs, prototypes };
+}
+
+// The /explore asked from the tablero on works of another tracker (#501,
+// B7e): one candidate per work, its focus read from the tracker when the
+// worker starts.
+export async function findWorkExplores(repo: string): Promise<ExploreCandidate[]> {
+  const db = getDb();
+  if (!db) return [];
+  const byWork = new Map<string, Command[]>();
+  for (const c of await waitingWorkCommands(db, repo, ['explore'])) byWork.set(c.workId!, [...(byWork.get(c.workId!) ?? []), c]);
+
+  const candidates: ExploreCandidate[] = [];
+  for (const [workId, asked] of byWork) {
+    const row = await db
+      .selectFrom('works')
+      .innerJoin('external_refs', (join) =>
+        join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
+      )
+      .select(['works.key', 'external_refs.connection_id', 'external_refs.external_id'])
+      .where('works.id', '=', workId)
+      .executeTakeFirst();
+    if (!row) {
+      log.error(`explore: el trabajo ${workId} ya no está en el modelo; el pedido queda sin hacer`);
+      continue;
+    }
+    const first = asked[0]!;
+    candidates.push({
+      issueNumber: null,
+      work: {
+        key: row.key ?? row.external_id,
+        ref: { connectionId: row.connection_id, kind: 'work', id: row.external_id },
+        ...(typeof first.args.text === 'string' && first.args.text ? { text: first.args.text } : {}),
+      },
+      appName: String(first.args.app ?? ''),
+      trigger: asked.map((c) => asIssueCommand(c, config.githubLogin)),
+    });
+  }
+  return candidates;
 }

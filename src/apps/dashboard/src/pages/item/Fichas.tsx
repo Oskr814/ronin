@@ -438,9 +438,13 @@ function Ficha({
             {f.issue ? (
               <p>
                 Issue{' '}
-                <a href={`https://github.com/${item.repo}/issues/${f.issue}`} target="_blank" rel="noopener">
-                  #{f.issue}
-                </a>
+                {typeof f.issue === 'number' ? (
+                  <a href={`https://github.com/${item.repo}/issues/${f.issue}`} target="_blank" rel="noopener">
+                    #{f.issue}
+                  </a>
+                ) : (
+                  f.issue
+                )}
                 .
               </p>
             ) : null}
