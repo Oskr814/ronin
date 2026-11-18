@@ -159,6 +159,72 @@ describe('an item’s page', () => {
     await waitFor(() => expect(container.querySelector('.pqs-sent')).not.toBeNull());
   });
 
+  describe("an issue's questions (#661)", () => {
+    const issueQuestions = [
+      { text: '¿Cuentan los pacientes?', options: ['Sí', 'No, solo el personal'] },
+      { text: '¿Se excluyen los demo?', options: ['Sí', 'No'] },
+    ];
+    const unblock = {
+      id: 'unblock' as const,
+      label: 'Destrabar',
+      command: 'ronin:in-progress',
+      help: '',
+      target: 41,
+      primary: true,
+      text: { required: false, label: 'Tu respuesta', placeholder: '' },
+      preview: '…',
+      direct: true,
+    };
+    const answer = async (container: HTMLElement) => {
+      fireEvent.click(screen.getByRole('button', { name: 'No, solo el personal' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Mandar la respuesta' }));
+      await waitFor(() => expect(posted).toHaveLength(1));
+      return container.querySelector('.pqs h3 .m')?.textContent;
+    };
+    const said = 'Respuestas a las preguntas del issue:\n\n1. ¿Cuentan los pacientes?\n   Respuesta: No, solo el personal';
+
+    it('keeps the answers in ronin, not on GitHub, when the issue is not blocked', async () => {
+      const { container } = show({ detail: { ...detail(), issueQuestions } });
+
+      const why = await answer(container);
+
+      expect(why).toBe('las lee ronin cuando trabaje en el issue');
+      expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/answers', { text: said }]);
+    });
+
+    it('unblocks a blocked issue with the answers, in one step', async () => {
+      const { container } = show({ detail: { ...detail(), issueQuestions, actions: [unblock] } });
+
+      const why = await answer(container);
+
+      expect(why).toBe('ronin sigue cuando las respondas');
+      expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'unblock', text: said }]);
+    });
+
+    it("doesn't ask again what was answered", () => {
+      const shown = itemRead({ detail: { ...detail(), issueQuestions } });
+      const done = {
+        id: '5',
+        repo: 'acme/tienda',
+        number: 41,
+        kind: 'issue-answers',
+        args: { text: said },
+        requestedBy: 'ana-dev',
+        status: 'done',
+        messages: [],
+        runId: null,
+        error: null,
+        createdAt: '2026-10-21T14:00:00Z',
+        startedAt: null,
+        finishedAt: null,
+      };
+
+      const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [done]]] });
+
+      expect([...container.querySelectorAll('.pqs li .md')].map((q) => q.textContent?.trim())).toEqual(['¿Se excluyen los demo?']);
+    });
+  });
+
   it('approves a spec ronin wrote with A, a draft too: the approval is what starts it', async () => {
     const spec = detail({
       pr: doc({
