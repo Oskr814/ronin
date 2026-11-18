@@ -276,7 +276,7 @@ vi.mock('@domains/model/ingest.js', () => ({
     })),
   finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
   ingestTracker: async () => ({ read: 0, applied: 0 }),
-  issuesConnectionOf: async () => null,
+  issuesConnectionsOf: async () => [],
   workingIssues: async () => new Set(ingest.working.map((w) => w.number)),
   workingWorks: async () => ingest.working,
 }));

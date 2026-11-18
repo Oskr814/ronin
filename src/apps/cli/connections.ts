@@ -4,6 +4,7 @@
 //
 //   pnpm connections                     what's connected, and what ronin still needs to work
 //   pnpm connections use-github-issues   the workspace's issues on GitHub Issues, by hand
+//   pnpm connections use-linear          the workspace's issues on the Linear team it chose
 //   pnpm connections set-github-token    the code connection's token, from stdin, sealed
 //   pnpm connections next                the steps left, one per line (exit 3 before
 //                                        the first import: there's no workspace yet)
@@ -25,7 +26,7 @@ import {
   workspaceBySlug,
   workspacesReadiness,
 } from '@platform/integrations/registry/credentials.js';
-import { useGithubIssues } from '@domains/model/connections.js';
+import { useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { nextSteps } from './next-steps.js';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { by: { type: 'string' }, workspace: { type: 'string' } } });
@@ -100,6 +101,12 @@ switch (positionals[0]) {
     console.log(`Listo: los issues del workspace ${workspace?.name ?? ''} son los de GitHub Issues.`);
     break;
   }
+  case 'use-linear': {
+    await useLinearIssues(db, by, slug);
+    const workspace = await workspaceBySlug(db, slug);
+    console.log(`Listo: los issues del workspace ${workspace?.name ?? ''} son los de su equipo de Linear.`);
+    break;
+  }
   case 'set-github-token': {
     const token = await readStdin();
     if (!token) throw new Error('Pasa el token por stdin: … | pnpm connections set-github-token');
@@ -111,7 +118,7 @@ switch (positionals[0]) {
     break;
   }
   default:
-    console.error('Uso: pnpm connections [status | use-github-issues | set-github-token | next]');
+    console.error('Uso: pnpm connections [status | use-github-issues | use-linear | set-github-token | next]');
     process.exit(2);
 }
 

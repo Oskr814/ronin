@@ -6,7 +6,10 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkReflection } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import { openBlock } from '@domains/work/blocks.js';
-import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, workingIssues, workingWorks } from './ingest.js';
+import { LinearClient } from '@platform/integrations/linear/client.js';
+import { LinearIssues } from '@platform/integrations/linear/issues.js';
+import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
+import { closedOutsideIssues, delegatedIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingIssues, workingWorks } from './ingest.js';
 
 // What a person does in the tracker, read back into the model (#501, §8
 // step 3), against a real Postgres and the fake tracker.
@@ -235,6 +238,63 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
       expect.objectContaining({ workId: first.id, number: Number(first.ref.id), ref: expect.objectContaining({ id: first.ref.id }), title: 'El total' }),
       expect.objectContaining({ workId: second.id, number: Number(second.ref.id), ref: expect.objectContaining({ id: second.ref.id }), title: 'El total' }),
     ]);
+  });
+
+  // #501, B6c: Linear, once chosen; and a work still open from the tracker before.
+  it("reads the workspace's issues connection and the one of a work still open", async () => {
+    const linear = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'personal', credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await addWork('in_progress');
+    await db.updateTable('workspaces').set({ issues_connection_id: linear }).execute();
+
+    expect(await issuesConnectionsOf(db, REPO)).toEqual([linear, conn]);
+  });
+
+  it('a Linear issue canceled in Linear finishes its work as discarded, as one closed outside', async () => {
+    const sim = new LinearSimulator();
+    const team = sim.addTeam('ENG');
+    const issue = sim.createIssue(team, { title: 'El total' });
+    const linear = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'personal', credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const issues = new LinearIssues({ connectionId: linear, client: new LinearClient(sim.transport), profile: 'personal', identity: null, teamId: team });
+    const ref = { connectionId: linear, kind: 'work' as const, id: issue.id };
+    await issues.reflectState(ref, { state: 'in_progress', blocked: false });
+    const { id } = await db
+      .insertInto('works')
+      .values({
+        workspace_id: (await db.selectFrom('workspaces').select('id').executeTakeFirstOrThrow()).id,
+        project_id: project,
+        key: 'ENG-1',
+        title: 'El total',
+        origin: 'assigned',
+        state: 'in_progress',
+        options: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db.insertInto('external_refs').values({ entity_type: 'work', entity_id: id, connection_id: linear, kind: 'work', external_id: issue.id }).execute();
+    await queueReflection(id, ref, { state: 'in_progress', blocked: false }, 'done');
+    await ingestTracker({ db, repo: REPO, issues });
+    const canceled = sim.teams.get(team)!.states.find((s) => s.type === 'canceled')!;
+    sim.editIssue(issue.id, { stateId: canceled.id });
+
+    await ingestTracker({ db, repo: REPO, issues });
+    const closed = await closedOutsideIssues(db, REPO);
+    const finished = await finishClosedOutside(db, REPO, ref);
+
+    expect(closed).toEqual([expect.objectContaining({ workId: id, number: null, key: 'ENG-1' })]);
+    expect(finished).toBe(true);
+    expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
   });
 
   it('keeps its cursor: a second read with nothing new reads nothing', async () => {

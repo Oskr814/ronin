@@ -165,7 +165,7 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 ronin trabaja en un repositorio cuando su workspace tiene sus tres integraciones ([#501](https://github.com/Oskr814/ronin/issues/501)):
 
 - **Código:** GitHub, con su token guardado.
-- **Issues:** elegida a mano. Por ahora, GitHub Issues: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **GitHub → Usar GitHub Issues**, o `pnpm connections use-github-issues` (en la imagen, `docker compose exec ronin node dist/apps/cli/connections.js use-github-issues`; en modo personal, `scripts/local.sh connections use-github-issues`). Ni la importación ni una actualización la eligen.
+- **Issues:** elegida a mano. GitHub Issues: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **GitHub → Usar GitHub Issues**, o `pnpm connections use-github-issues` (en la imagen, `docker compose exec ronin node dist/apps/cli/connections.js use-github-issues`; en modo personal, `scripts/local.sh connections use-github-issues`). Linear: con su key y el equipo del workspace, **Linear → Usar Linear**, o `pnpm connections use-linear`. Ni la importación ni una actualización la eligen.
 - **Un agente:** una cuenta de Claude con su token ([Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace, **Claude**).
 
 Hasta tenerlas, ronin no toma trabajo en esos repositorios: el log del tick dice qué falta, y el tablero lo avisa arriba de cada página. `pnpm connections` dice qué está conectado. Las credenciales van cifradas en la base, con `RONIN_CONNECTIONS_KEY`.

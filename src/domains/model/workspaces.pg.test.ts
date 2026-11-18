@@ -4,7 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { readiness, setConnectionCredential, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
 import type { GithubIssue, Snapshot } from './mapping.js';
-import { useGithubIssues } from './connections.js';
+import { useGithubIssues, useLinearIssues } from './connections.js';
 import { runModelImport } from './run.js';
 import { createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
 
@@ -168,6 +168,37 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     ]);
     expect(await readiness(db, KEY, 'contoso/contoso')).toEqual({ ready: true, missing: [] });
     expect((await readiness(db, KEY, 'northwind/tienda')).ready).toBe(false);
+  });
+
+  // #501, B6c: Linear's issues, once its key opens and the workspace chose its team.
+  it("takes work with Linear's issues once the workspace chose its team, by someone's choice", async () => {
+    const [github] = await db.selectFrom('connections').select('id').where('integration', '=', 'github').execute();
+    await setConnectionCredential(db, github.id, 'ghp_token', KEY, 'test');
+    for (const c of await db.selectFrom('connections').select('id').where('integration', '=', 'claude').execute())
+      await setConnectionCredential(db, c.id, 'sk-ant-oat-token', KEY, 'test');
+    const linear = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const before = await useLinearIssues(db, 'carla').catch((error: Error) => error.message);
+    await db
+      .updateTable('workspaces')
+      .set({ issues_scope: JSON.stringify({ linear: { connectionId: linear, teamId: 't1', teamKey: 'ENG', teamName: 'Ingeniería' } }) })
+      .where('slug', '=', 'default')
+      .execute();
+
+    await useLinearIssues(db, 'carla');
+    const keyless = await readiness(db, KEY, 'northwind/tienda');
+    await setConnectionCredential(db, linear, 'lin_api_juguete', KEY, 'test');
+
+    expect(before).toMatch(/todavía no eligió un equipo de Linear/);
+    expect(keyless).toEqual({ ready: false, missing: ['issues'] });
+    expect(await readiness(db, KEY, 'northwind/tienda')).toEqual({ ready: true, missing: [] });
+    const chosen = await db.selectFrom('events').select('payload').where('kind', '=', 'workspace.issues_chosen').executeTakeFirstOrThrow();
+    expect(chosen.payload).toEqual({ by: 'carla', integration: 'linear', team: 'ENG' });
   });
 
   it('renames one, and deletes only an empty one that is not the default', async () => {

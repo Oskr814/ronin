@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
-import { chooseGithubIssues, integrationsView, linearKey, linearTeam, removeIssues, setCodeToken } from './integrations.js';
+import { chooseGithubIssues, chooseLinearIssues, integrationsView, linearKey, linearTeam, removeIssues, setCodeToken } from './integrations.js';
 import { addWorkspace, editWorkspace, moveRepoTo, removeWorkspace, workspaceAgent, workspacesView } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
@@ -81,6 +81,9 @@ export function settingsRoutes() {
     .get('/integrations', integrations, inWorkspace, async (c) => c.json(await integrationsView(c.req.valid('query').workspace), 200))
     .post('/integrations/issues/github', integrations, onlyJson, inWorkspace, async (c) =>
       c.json(await chooseGithubIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+    )
+    .post('/integrations/issues/linear', integrations, onlyJson, inWorkspace, async (c) =>
+      c.json(await chooseLinearIssues(c.env.session.login, c.req.valid('query').workspace), 200),
     )
     .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
       c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),

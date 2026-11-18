@@ -5,6 +5,7 @@ import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { expectIntegrationError } from '@platform/integrations/contract-tests/common.js';
 import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
+import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
 import { startGithubSimulator, type RunningSimulator } from '@platform/integrations/github/simulator/server.js';
 import { CONNECTION_CREDENTIAL_PURPOSE, createConnectionRegistry, type ConnectionRegistry, type RegistryOptions } from './registry.js';
 import type { ConnectionRow, ConnectionStore, Person, PersonTokens } from './store.js';
@@ -15,6 +16,7 @@ import type { ConnectionRow, ConnectionStore, Person, PersonTokens } from './sto
 
 const REPO = 'northwind/shoppingcart';
 const SECRET = 'una-clave-de-prueba-de-32-caracteres-o-mas';
+const sealed = (key: string) => seal(key, SECRET, CONNECTION_CREDENTIAL_PURPOSE);
 
 const running: RunningSimulator[] = [];
 
@@ -47,7 +49,7 @@ interface Setup {
   loads: string[];
 }
 
-async function setup(rows: ConnectionRow[], opts: Partial<RegistryOptions> & { repos?: string[] } = {}): Promise<Setup> {
+async function setup(rows: ConnectionRow[], opts: Partial<RegistryOptions> & { repos?: string[]; teams?: string[] } = {}): Promise<Setup> {
   const gh = await startGithubSimulator();
   running.push(gh);
 
@@ -69,6 +71,7 @@ async function setup(rows: ConnectionRow[], opts: Partial<RegistryOptions> & { r
     },
     repos: async () => opts.repos ?? [],
     person: async (_integration, _site, as) => people.get(as.login ?? '') ?? null,
+    linearTeams: async () => opts.teams ?? [],
   };
   const personTokens: PersonTokens = { tokenOf: async (person) => sessions.get(person.userId) ?? null };
   people.set('ana', { userId: 'u-ana', login: 'ana' });
@@ -87,6 +90,51 @@ async function setup(rows: ConnectionRow[], opts: Partial<RegistryOptions> & { r
 }
 
 const userCalls = (gh: RunningSimulator) => gh.sim.requests.filter((r) => r.path === '/user').length;
+
+describe('a Linear connection (#501, B6c)', () => {
+  const linearRow = (patch: Partial<ConnectionRow> = {}) =>
+    rowOf({
+      id: '7',
+      integration: 'linear',
+      name: 'Linear',
+      roles: ['issues'],
+      actor_profile: null,
+      credential_kind: 'api_key',
+      credential_sealed: 'sealed',
+      config: {},
+      ...patch,
+    });
+
+  it("builds Linear's issues for the team of its workspaces, with the connection's key, writing as the key's person", async () => {
+    const linear = new LinearSimulator();
+    const team = linear.addTeam('ENG');
+    const { id } = linear.createIssue(team, { title: 'El total' });
+    const keys: string[] = [];
+    const s = await setup([linearRow({ credential_sealed: sealed('lin_api_juguete') })], {
+      teams: [team],
+      credentialSecret: SECRET,
+      linearTransport: (key) => (keys.push(key), linear.transport),
+    });
+
+    const issues = await s.registry.resolve('7', 'issues');
+    const work = await issues.get({ connectionId: '7', kind: 'work', id });
+
+    expect(keys).toEqual(['lin_api_juguete']);
+    expect(issues.actor.profile).toBe('personal');
+    expect(work).toMatchObject({ key: 'ENG-1', title: 'El total', status: 'open' });
+  });
+
+  it('says what is missing: a team, one team only, the key, and no other role', async () => {
+    const none = await setup([linearRow({ credential_sealed: sealed('k') })], { credentialSecret: SECRET });
+    const two = await setup([linearRow({ credential_sealed: sealed('k') })], { credentialSecret: SECRET, teams: ['a', 'b'] });
+    const keyless = await setup([linearRow({ credential_sealed: null })], { teams: ['a'] });
+
+    await expect(none.registry.resolve('7', 'issues')).rejects.toThrow(/ningún workspace eligió un equipo/);
+    await expect(two.registry.resolve('7', 'issues')).rejects.toThrow(/equipos distintos/);
+    await expect(keyless.registry.resolve('7', 'issues')).rejects.toThrow(/falta la key de Linear/);
+    await expect(two.registry.resolve('7', 'code')).rejects.toThrow(/no tiene el rol code/);
+  });
+});
 
 describe('the connection registry', () => {
   it("builds the issues role with the variable's token, the repos and the row's actor", async () => {
@@ -161,7 +209,7 @@ describe('the connection registry', () => {
   it('says what it cannot build yet', async () => {
     const s = await setup([
       rowOf({ id: '1', credential_kind: 'app' }),
-      rowOf({ id: '2', integration: 'linear', roles: ['issues'] }),
+      rowOf({ id: '2', integration: 'jira', roles: ['issues'] }),
       rowOf({ id: '3', roles: ['code'] }),
       rowOf({ id: '4', disabled_at: new Date('2026-11-01T00:00:00Z') }),
       rowOf({ id: '5', credential_kind: 'api_key' }),

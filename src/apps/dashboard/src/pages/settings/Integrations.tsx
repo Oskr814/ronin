@@ -140,6 +140,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
     if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
     if (r === 'issues' && id === 'linear') {
       const scope = x.linear?.scope;
+      if (x.issues?.integration === 'linear') return [true, `● En uso · ${scope?.teamKey ?? ''}`];
       if (scope) return [true, `● Conectado · ${scope.teamKey}`];
       return x.linear?.connections.some((c) => c.check?.ok) ? [null, 'Falta el equipo'] : [null, 'Disponible'];
     }
@@ -445,6 +446,24 @@ function Linear({ x }: { x: IntegrationsData }) {
       put(next);
       shell.toast(`Guardado: el equipo es ${next.linear?.scope?.teamName ?? ''}.`);
     });
+  // "Usar Linear" (#501, B6c): the workspace's issues on its team.
+  const inUse = x.issues?.integration === 'linear';
+  const chooseLinear = () =>
+    change(async () => {
+      const next = (await ok(client.api.settings.integrations.issues.linear.$post(queryOf(workspace)))) as unknown as IntegrationsData;
+      put(next);
+      shell.toast(
+        next.ready
+          ? `Listo: los issues son los del equipo ${next.linear?.scope?.teamKey ?? ''} de Linear. ronin toma trabajo desde el próximo tick.`
+          : `Listo: los issues son los de Linear. Falta todavía ${missingText(next.missing)}.`,
+      );
+    });
+  const stopLinear = () =>
+    change(async () => {
+      if (!confirm('¿Dejar de usar Linear para los issues? ronin no toma trabajo hasta que se elija otra integración de issues.')) return;
+      put((await ok(client.api.settings.integrations.issues.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
+      shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
+    });
 
   const status = (c: (typeof linear.connections)[number]) =>
     !c.credential ? (
@@ -527,8 +546,26 @@ function Linear({ x }: { x: IntegrationsData }) {
       <Sec title="Issues">
         <Row
           label="Usar Linear para los issues"
-          desc={`Cuando ronin pueda tomar trabajo desde Linear: delegar un issue del equipo y reflejar ahí su estado, ${words.change.the} y los bloqueos.`}
-          ctl={<span className="aj-ro">Próximamente</span>}
+          desc={
+            inUse
+              ? `Los issues del workspace son los del equipo ${linear.scope?.teamKey ?? ''}: ronin refleja ahí su estado, ${words.change.the} y los bloqueos.`
+              : x.issues
+                ? `Los issues vienen de ${x.issues.name}: para usar los de Linear, primero hay que dejar de usar esa.`
+                : linear.scope
+                  ? `Los issues del equipo ${linear.scope.teamKey}: se delegan desde el tablero, y ronin refleja en Linear su estado, ${words.change.the} y los bloqueos. ronin no la elige solo.`
+                  : 'Hace falta conectar Linear y elegir el equipo de este workspace.'
+          }
+          ctl={
+            inUse ? (
+              <button className="btn-s danger" data-intlinearremove onClick={stopLinear}>
+                Dejar de usar
+              </button>
+            ) : (
+              <button className="btn-s primary" data-intlinearissues disabled={!linear.scope || Boolean(x.issues)} onClick={chooseLinear}>
+                Usar Linear
+              </button>
+            )
+          }
         />
       </Sec>
     </>

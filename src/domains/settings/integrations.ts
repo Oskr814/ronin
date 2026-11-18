@@ -10,7 +10,7 @@ import {
   workspaceBySlug,
   type Querier,
 } from '@platform/integrations/registry/credentials.js';
-import { stopUsingIssues, useGithubIssues } from '@domains/model/connections.js';
+import { stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { forgetReadiness } from '../items/service.js';
 import { linearView, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
@@ -139,6 +139,20 @@ export async function chooseGithubIssues(login: string, slug?: string | null): P
   }
   forgetReadiness();
   await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
+  return integrationsView(slug);
+}
+
+// "Usar Linear" (#501, B6c): the workspace's issues on its Linear team.
+export async function chooseLinearIssues(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const before = await workspaceBySlug(db, slug);
+  try {
+    await useLinearIssues(db, login, slug);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+  forgetReadiness();
+  await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'Linear' });
   return integrationsView(slug);
 }
 
