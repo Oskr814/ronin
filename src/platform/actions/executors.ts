@@ -163,7 +163,9 @@ async function takeHead(scope: RunScope, checkout: RunCheckout): Promise<string>
     if (mode.mode === 'fast-forward' && !(await descends(start)))
       throw new ActionRefused('solo commits nuevos encima del que empezaste: nunca amend, rebase ni force-push');
     if (scope.trailer) {
-      const unsigned = await commitsWithout(checkout.repo, anchor, sha, scope.trailer);
+      // An amend's only new commit is the amended one: on a merge (resolve-conflicts'),
+      // what it brings from the base isn't ronin's and carries no trailer.
+      const unsigned = await commitsWithout(checkout.repo, mode.mode === 'amend' ? `${start}^@` : anchor, sha, scope.trailer);
       if (unsigned.length) {
         throw new ActionRefused(
           `cada commit lleva al final de su mensaje la línea "${scope.trailer}", y ${unsigned.map((c) => c.slice(0, 7)).join(', ')} no la tiene: agrégala (git commit --amend, o git rebase -i para los anteriores) y vuelve a subir`,
@@ -176,11 +178,12 @@ async function takeHead(scope: RunScope, checkout: RunCheckout): Promise<string>
   }
 }
 
-// The commits between `from` and `to` without a line of the trailer's kind
-// (`Ronin-Run:`): this run's, or an earlier run's on the same branch.
+// The commits of `to` that `from` doesn't have, without a line of the
+// trailer's kind (`Ronin-Run:`): this run's, or an earlier run's on the same
+// branch. `from` can name several commits (`<sha>^@`, every parent).
 async function commitsWithout(repo: string, from: string, to: string, trailer: string): Promise<string[]> {
   const key = `${trailer.slice(0, trailer.indexOf(':'))}:`;
-  const log = await rootGit(repo, ['log', '--format=%H%x00%B%x1e', `${from}..${to}`]);
+  const log = await rootGit(repo, ['log', '--format=%H%x00%B%x1e', to, '--not', from]);
 
   return log
     .split('\x1e')
