@@ -234,7 +234,16 @@ export async function finishClosedOutside(db: Db, repo: string, target: WorkTarg
     // One that never started can't be done: closed before ronin took it, it's discarded.
     const to: WorkState = block?.unblock.closedReason === 'not_planned' || work.state === 'ready' ? 'discarded' : 'done';
 
-    await resolveBlock(trx, CTX, { type: 'work', id: work.id }, BLOCK_CLOSED_OUTSIDE);
+    // A closed work isn't blocked: its other blocks go too, as when a person closes it from the dashboard.
+    const open = await trx
+      .selectFrom('blocks')
+      .select('reason')
+      .distinct()
+      .where('entity_type', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .where('resolved_at', 'is', null)
+      .execute();
+    for (const { reason } of open) await resolveBlock(trx, CTX, { type: 'work', id: work.id }, reason, { payload: { closedOutside: true } });
     const { moved } = await moveWork(trx, CTX, work.id, to, { payload: { closedOutside: true } });
     await reflectWork(trx, { id: work.id, connectionId: work.connection_id, externalId: work.external_id });
 

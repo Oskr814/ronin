@@ -279,6 +279,15 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       expect(link.payload).toEqual({ ref: ref(), url: `https://github.com/${REPO}/pull/40`, title: 'El total' });
     });
 
+    it('says what stops it: an open block, not the quota', async () => {
+      const none = await other.stopped(ref());
+      await db.insertInto('blocks').values({ entity_type: 'work', entity_id: work, reason: 'quota_exhausted', unblock: '{}' }).execute();
+      const quota = await other.stopped(ref());
+      await db.insertInto('blocks').values({ entity_type: 'work', entity_id: work, reason: 'closed_outside', unblock: '{}' }).execute();
+
+      expect([none, quota, await other.stopped(ref())]).toEqual([null, null, 'closed_outside']);
+    });
+
     it('comments on its issue there once per text, and reads the issue and its last comments', async () => {
       await other.comment(ref(), 'Una pregunta');
       await other.comment(ref(), 'Una pregunta');

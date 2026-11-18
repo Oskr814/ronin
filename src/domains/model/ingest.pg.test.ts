@@ -183,6 +183,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect(reflectedAfter).toBe(false);
   });
 
+  it('a work closed outside ends without its blocks, so the tracker shows it closed and not blocked', async () => {
+    const { id, ref } = await addWork('in_progress');
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Pregunta', unblock: {} });
+    tracker.world.close(ref, 'not_planned');
+    await ingest();
+
+    await finishClosedOutside(db, REPO, ref);
+
+    expect(await openBlocks(id)).toEqual([]);
+    expect((await pendingReflections(id)).at(-1)).toEqual({ state: 'discarded', blocked: false });
+  });
+
   it('a delegated work closed outside before it started ends discarded, also when closed as done', async () => {
     const { id, ref } = await addWork('ready');
     tracker.world.close(ref, 'completed');

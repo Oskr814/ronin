@@ -470,6 +470,25 @@ export class ModelWrites {
     });
   }
 
+  // The reason of an open block that stops the planner on the work (not
+  // the quota's nor a missing responsible), or null. The tick's list of
+  // works already leaves those out, but not one it started in the same pass
+  // and that was closed outside meanwhile (B6d).
+  async stopped(target: WorkTarget): Promise<string | null> {
+    const work = await this.lookup(target);
+    if (!work) return null;
+    const block = await this.deps.db
+      .selectFrom('blocks')
+      .select('reason')
+      .where('entity_type', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .where('resolved_at', 'is', null)
+      .where('reason', 'not in', NON_STOPPING_BLOCK_REASONS)
+      .executeTakeFirst();
+
+    return block?.reason ?? null;
+  }
+
   // A comment of ronin's on the work's issue, through its issues
   // integration (#501, B6a): what an agent says on a work of any tracker.
   // The same text on the same work is written once.
