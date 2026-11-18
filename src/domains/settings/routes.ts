@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
 import { chooseGithubIssues, chooseLinearIssues, integrationsView, linearKey, linearTeam, removeIssues, setCodeToken } from './integrations.js';
+import { appCreated, appInstalled, appManifest, failedPath } from './github-app.js';
 import { addWorkspace, editWorkspace, moveRepoTo, removeWorkspace, workspaceAgent, workspacesView } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
@@ -36,6 +37,7 @@ const inWorkspace = zValidator(
 //   POST /integrations/issues/github   the issues on GitHub Issues
 //   POST /integrations/issues/remove   no issues connection
 //   POST /integrations/code/token      another token for the code connection
+//   POST /integrations/code/app/manifest, GET …/created, GET …/installed: ronin's GitHub App (#610)
 //   POST /integrations/linear/key      { key, connection? }: a Linear key, checked and sealed (settings/linear.ts)
 //   POST /integrations/linear/team     { connection, team }: the workspace's Linear team
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
@@ -74,81 +76,94 @@ export function settingsRoutes() {
   const settings = adminsOnly('solo los administradores cambian los ajustes');
   const integrations = adminsOnly('solo los administradores ven las integraciones');
   const workspaces = adminsOnly('solo los administradores manejan los workspaces');
-  return new Hono<DashboardEnv>()
-    .onError(onError)
-    .get('/', async (c) => c.json(await settingsPageView(c.env.session.login, c.env.access.admin, await visibleRepos(c.env.access)), 200))
-    .get('/log', adminsOnly('solo los administradores ven el registro'), async (c) => c.json({ registro: await readSettingsLog() }, 200))
-    .get('/integrations', integrations, inWorkspace, async (c) => c.json(await integrationsView(c.req.valid('query').workspace), 200))
-    .post('/integrations/issues/github', integrations, onlyJson, inWorkspace, async (c) =>
-      c.json(await chooseGithubIssues(c.env.session.login, c.req.valid('query').workspace), 200),
-    )
-    .post('/integrations/issues/linear', integrations, onlyJson, inWorkspace, async (c) =>
-      c.json(await chooseLinearIssues(c.env.session.login, c.req.valid('query').workspace), 200),
-    )
-    .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
-      c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),
-    )
-    .post('/integrations/linear/key', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
-      c.json(await linearKey(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
-    )
-    .post('/integrations/linear/team', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
-      c.json(await linearTeam(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
-    )
-    .post('/integrations/code/token', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
-      c.json(await setCodeToken(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
-    )
-    .get('/workspaces', workspaces, async (c) => c.json(await workspacesView(), 200))
-    .post('/workspaces', workspaces, onlyJson, json(), anyObject(), async (c) => c.json(await addWorkspace(c.env.session.login, c.req.valid('json')), 200))
-    .post('/workspaces/:slug/delete', workspaces, onlyJson, async (c) => c.json(await removeWorkspace(c.env.session.login, c.req.param('slug') ?? ''), 200))
-    .post('/workspaces/:slug/repos', workspaces, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await moveRepoTo(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
-    )
-    .post('/workspaces/:slug/agents', workspaces, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await workspaceAgent(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
-    )
-    .post('/workspaces/:slug', workspaces, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await editWorkspace(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
-    )
-    .get('/connections', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await connectionsView(), 200))
-    .post('/connections/mail', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await testMail(c.env.session.login), 200))
+  return (
+    new Hono<DashboardEnv>()
+      .onError(onError)
+      .get('/', async (c) => c.json(await settingsPageView(c.env.session.login, c.env.access.admin, await visibleRepos(c.env.access)), 200))
+      .get('/log', adminsOnly('solo los administradores ven el registro'), async (c) => c.json({ registro: await readSettingsLog() }, 200))
+      .get('/integrations', integrations, inWorkspace, async (c) => c.json(await integrationsView(c.req.valid('query').workspace), 200))
+      .post('/integrations/issues/github', integrations, onlyJson, inWorkspace, async (c) =>
+        c.json(await chooseGithubIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/issues/linear', integrations, onlyJson, inWorkspace, async (c) =>
+        c.json(await chooseLinearIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
+        c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/linear/key', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await linearKey(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/linear/team', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await linearTeam(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/code/token', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await setCodeToken(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      // ronin's GitHub App, made and installed from here (#610): the form for
+      // GitHub, and GitHub's two ways back, which end on the integration's page.
+      .post('/integrations/code/app/manifest', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await appManifest(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace ?? null), 200),
+      )
+      .get('/integrations/code/app/created', integrations, async (c) =>
+        c.redirect(await appCreated(c.env.session.login, c.req.query()).catch((error: unknown) => failedPath(null, error)), 302),
+      )
+      .get('/integrations/code/app/installed', integrations, async (c) =>
+        c.redirect(await appInstalled(c.env.session.login, c.req.query()).catch((error: unknown) => failedPath(null, error)), 302),
+      )
+      .get('/workspaces', workspaces, async (c) => c.json(await workspacesView(), 200))
+      .post('/workspaces', workspaces, onlyJson, json(), anyObject(), async (c) => c.json(await addWorkspace(c.env.session.login, c.req.valid('json')), 200))
+      .post('/workspaces/:slug/delete', workspaces, onlyJson, async (c) => c.json(await removeWorkspace(c.env.session.login, c.req.param('slug') ?? ''), 200))
+      .post('/workspaces/:slug/repos', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await moveRepoTo(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/workspaces/:slug/agents', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await workspaceAgent(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/workspaces/:slug', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await editWorkspace(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .get('/connections', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await connectionsView(), 200))
+      .post('/connections/mail', adminsOnly('solo los administradores ven las conexiones'), async (c) => c.json(await testMail(c.env.session.login), 200))
 
-    .get('/repos', repos, async (c) => c.json(await reposView(await loadRepos()), 200))
-    .post('/repos/:owner/:name', repos, onlyJson, json(), anyObject(), async (c) => {
-      const repo = repoParam(c);
-      const out = await editRepo(c.env.session.login, repo, c.req.valid('json'), await loadRepos());
-      forgetGithub(repo);
-      return c.json(out, 200);
-    })
+      .get('/repos', repos, async (c) => c.json(await reposView(await loadRepos()), 200))
+      .post('/repos/:owner/:name', repos, onlyJson, json(), anyObject(), async (c) => {
+        const repo = repoParam(c);
+        const out = await editRepo(c.env.session.login, repo, c.req.valid('json'), await loadRepos());
+        forgetGithub(repo);
+        return c.json(out, 200);
+      })
 
-    .get('/accounts', accounts, async (c) => c.json(await accountsView(await loadRepos()), 200))
-    .post('/accounts/:account', accounts, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await setAccountPlan(c.env.session.login, c.req.param('account'), c.req.valid('json'), await loadRepos()), 200),
-    )
-    .post('/accounts/:account/token', accounts, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await setAccountToken(c.env.session.login, c.req.param('account'), c.req.valid('json'), await loadRepos()), 200),
-    )
-    .post('/accounts/:account/token/remove', accounts, onlyJson, async (c) =>
-      c.json(await removeAccountToken(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
-    )
+      .get('/accounts', accounts, async (c) => c.json(await accountsView(await loadRepos()), 200))
+      .post('/accounts/:account', accounts, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setAccountPlan(c.env.session.login, c.req.param('account'), c.req.valid('json'), await loadRepos()), 200),
+      )
+      .post('/accounts/:account/token', accounts, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setAccountToken(c.env.session.login, c.req.param('account'), c.req.valid('json'), await loadRepos()), 200),
+      )
+      .post('/accounts/:account/token/remove', accounts, onlyJson, async (c) =>
+        c.json(await removeAccountToken(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
+      )
 
-    .get('/users', users, async (c) => c.json(await usersView(await loadRepos()), 200))
-    .get('/users/:login', users, async (c) => {
-      const view = await userView(c.req.param('login') ?? '', await loadRepos());
-      return view ? c.json(view, 200) : c.json({ error: 'esa persona no está en la lista' }, 404);
-    })
-    .post('/users', users, onlyJson, json(), anyObject(), async (c) => c.json(await addUser(c.env.session.login, c.req.valid('json')), 200))
-    .post('/users/:login/remove', users, onlyJson, async (c) => c.json(await removeUser(c.env.session.login, c.req.param('login') ?? ''), 200))
-    .post('/users/:login', users, onlyJson, json(), anyObject(), async (c) =>
-      c.json(await updateUser(c.env.session.login, c.req.param('login'), c.req.valid('json'), await loadRepos()), 200),
-    )
-    .post('/team', users, onlyJson, json(), anyObject(), async (c) => c.json(await updateTeamDefaults(c.env.session.login, c.req.valid('json')), 200))
+      .get('/users', users, async (c) => c.json(await usersView(await loadRepos()), 200))
+      .get('/users/:login', users, async (c) => {
+        const view = await userView(c.req.param('login') ?? '', await loadRepos());
+        return view ? c.json(view, 200) : c.json({ error: 'esa persona no está en la lista' }, 404);
+      })
+      .post('/users', users, onlyJson, json(), anyObject(), async (c) => c.json(await addUser(c.env.session.login, c.req.valid('json')), 200))
+      .post('/users/:login/remove', users, onlyJson, async (c) => c.json(await removeUser(c.env.session.login, c.req.param('login') ?? ''), 200))
+      .post('/users/:login', users, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await updateUser(c.env.session.login, c.req.param('login'), c.req.valid('json'), await loadRepos()), 200),
+      )
+      .post('/team', users, onlyJson, json(), anyObject(), async (c) => c.json(await updateTeamDefaults(c.env.session.login, c.req.valid('json')), 200))
 
-    .post('/profile', onlyJson, json(), anyObject(), async (c) =>
-      c.json(await saveProfile(c.env.session.login, c.req.valid('json'), await linearTeams(await visibleRepos(c.env.access))), 200),
-    )
-    .post('/notifications', onlyJson, json(), anyObject(), async (c) =>
-      c.json(await saveNotifications(c.env.session.login, c.req.valid('json'), await visibleRepos(c.env.access)), 200),
-    )
-    .post('/tasks', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setTask(c.env.session.login, c.req.valid('json')), 200))
-    .post('/values', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setValue(c.env.session.login, c.req.valid('json')), 200));
+      .post('/profile', onlyJson, json(), anyObject(), async (c) =>
+        c.json(await saveProfile(c.env.session.login, c.req.valid('json'), await linearTeams(await visibleRepos(c.env.access))), 200),
+      )
+      .post('/notifications', onlyJson, json(), anyObject(), async (c) =>
+        c.json(await saveNotifications(c.env.session.login, c.req.valid('json'), await visibleRepos(c.env.access)), 200),
+      )
+      .post('/tasks', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setTask(c.env.session.login, c.req.valid('json')), 200))
+      .post('/values', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setValue(c.env.session.login, c.req.valid('json')), 200))
+  );
 }

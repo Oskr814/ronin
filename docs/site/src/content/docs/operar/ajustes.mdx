@@ -63,7 +63,7 @@ Las credenciales son de la instalación: el token de GitHub o el de una cuenta d
 
 **La página de GitHub** (`/ajustes/workspaces/<slug>/github`) tiene sus dos roles en ese workspace:
 
-- **Código:** la cuenta, si responde y cuándo vence el token, la cuota que le queda de la API y los repositorios, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Reconectar con otro token:** se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token`, que `local.sh` vuelve a guardar en cada arranque, y no se cambia aquí.
+- **Código:** la cuenta, si responde y cuándo vence el token, la cuota que le queda de la API y los repositorios, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Reconectar con otro token:** se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token`, que `local.sh` vuelve a guardar en cada arranque, y no se cambia aquí. **Crear una GitHub App:** ronin trabaja como una App en vez de una cuenta (ver [ronin como una GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app)). Con la App, la página dice cuál es y tiene *Cambiar los repositorios*, que abre su instalación en GitHub; *Volver a una cuenta* guarda otra vez un token.
 - **Issues:** *Sin usar* hasta que alguien elige **Usar GitHub Issues**: los issues de los repositorios del código, con la misma conexión y sin otra credencial. Después dice su alcance (los repositorios) y si responde. *Dejar de usar* la saca, y ronin deja de tomar trabajo.
 
 **La página de Linear** conecta Linear al workspace:

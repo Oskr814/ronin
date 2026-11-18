@@ -10042,3 +10042,16 @@ a.int-card:focus-visible {
     grid-column: 1 / -1;
   }
 }
+
+/* ronin's GitHub App, made from Ajustes (#610) */
+.int-app {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+}
+.int-app .aj-in {
+  flex: 1 1 180px;
+  min-width: 0;
+}
