@@ -282,6 +282,35 @@ describe('the shell, in React', () => {
     expect(page()).toBe('item');
   });
 
+  it('marks one thing at a time in the sidebar: a filter leaves a page for Hoy, and a page drops the filter (#655)', async () => {
+    await open('/reuniones');
+    const pressed = () => [...document.querySelectorAll('#quick button[aria-pressed="true"]')].map((b) => b.textContent?.replace(/\d+$/, ''));
+
+    fireEvent.click(screen.getByText('Corriendo ahora'));
+    const onFilter = [pressed(), page(), location.pathname];
+    fireEvent.click(screen.getByText('Reuniones'));
+    const onPage = [pressed(), page()];
+    fireEvent.click(screen.getByText('En cola'));
+    fireEvent.click(document.querySelector('#quick [data-home]')!);
+    const home = pressed();
+
+    expect(onFilter).toEqual([['Corriendo ahora'], 'today', '/']);
+    expect(onPage).toEqual([['Reuniones'], 'meetings']);
+    expect(home).toEqual(['Hoy']);
+  });
+
+  it('keeps the tab chosen in the address, and opens on it again after reloading (#655)', async () => {
+    await open('/acme/web/issues/3?tab=issue');
+    const { S, showDoc } = await import('./state.js');
+    await waitFor(() => expect(page()).toBe('item'));
+    const opened = S.doc['acme/web#3'];
+
+    act(() => showDoc('acme/web#3', 'files'));
+
+    expect(opened).toBe('issue');
+    expect(location.pathname + location.search).toBe('/acme/web/issues/3?tab=files');
+  });
+
   it('marks an issue that came from a portal request, and lists no request on its own', async () => {
     const pedido = (number: number, issue?: number) => ({
       number,
