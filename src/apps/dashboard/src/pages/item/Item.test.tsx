@@ -383,6 +383,27 @@ describe('an item’s page', () => {
     expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
   });
 
+  it('says how many files the PR changes before reading them, and on the Preview tab whether the preview is up (#656)', () => {
+    const preview = { prNumber: 42, appName: 'tienda', url: 'https://preview.example.com', sha: 'abc' };
+    const read = detail();
+    const counters = (container: HTMLElement) =>
+      [...container.querySelectorAll('.doctab')].map((t) => [t.textContent, t.querySelector('.dot')?.className ?? null]);
+
+    const up = counters(show({ item: { preview }, detail: { ...read, pr: { ...read.pr!, changedFiles: 7 } } }).container);
+    cleanup();
+    const preparing = show({ item: { preview: { ...preview, preparing: true } } })
+      .container.querySelector('.doctab .dot')
+      ?.getAttribute('title');
+
+    expect(up).toEqual([
+      ['Pull request #42', null],
+      ['Issue', null],
+      ['Archivos7', null],
+      ['Preview', 'dot ok'],
+    ]);
+    expect(preparing).toBe('Preview preparando los datos');
+  });
+
   it('comments under the conversation, as on GitHub: c goes to the box, Ctrl+Enter sends it', async () => {
     const { shell } = show({ detail: person, doc: 'issue' });
     fireEvent.keyDown(document, { key: 'c' });

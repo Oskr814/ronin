@@ -1,8 +1,10 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { UseQueryResult } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
+import { previewDot } from '@apps/dashboard/src/lib/item.js';
+import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { ExplorationInventory } from '../explorations/Inventory.js';
 import { ExplorationRuns } from '../explorations/Runs.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
@@ -40,14 +42,21 @@ function DocBar({ v }: { v: ItemPage }) {
   const session = useSession();
   const d = v.detail!.data!;
   const fichas = useExploration(v.item.id, Boolean(d.exploration)).data?.fichas.length ?? null;
+  const { data: commands } = useQuery({ queryKey: commandsKey(v.item.id), queryFn: async () => itemCommands(v.item.id), enabled: false });
   const cur = v.doc;
   const count = (k: string) => {
     const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
     return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
   };
-  // The conversation's size; how many findings or files, once read.
+  // The conversation's size, how many findings or files (the PR says how
+  // many before they're read), and whether the preview is up (#656).
   const counter = (k: string) => {
-    const n = k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? null) : null;
+    if (k === 'preview') {
+      const dot = previewDot(v.item, commands ?? []);
+      return <span className={`dot ${dot.cls}`} aria-hidden="true" title={`Preview ${dot.label}`} />;
+    }
+    const n =
+      k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? d.pr?.changedFiles ?? null) : null;
     return n === null ? null : <span className="c">{n}</span>;
   };
   const hint =
