@@ -509,6 +509,39 @@ describe('an item’s page', () => {
     expect(onIssue).toEqual(['pedido: Respuesta para destrabar #41']);
   });
 
+  it('shows only the latest of what was asked again in the conversation: a preview up and down is one entry, Historial keeps all', () => {
+    const asked = (id: string, kind: string, minute: number) => ({
+      id,
+      repo: 'acme/tienda',
+      number: 42,
+      kind,
+      args: kind === 'preview' ? { app: 'tienda' } : {},
+      requestedBy: 'ana-dev',
+      status: 'done',
+      messages: [],
+      runId: null,
+      error: null,
+      createdAt: `2026-10-21T14:${String(minute).padStart(2, '0')}:00Z`,
+      startedAt: null,
+      finishedAt: null,
+    });
+    // Newest first, as the API gives them.
+    const commands = [
+      asked('6', 'preview', 50),
+      asked('5', 'preview-stop', 40),
+      asked('4', 'resolve-conflicts', 35),
+      asked('3', 'preview', 30),
+      asked('2', 'preview-stop', 20),
+      asked('1', 'preview', 10),
+    ];
+    const shown = itemRead({ doc: 'pr' });
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
+
+    const entries = [...container.querySelectorAll('.conv .cmdentry .cmd')].map((c) => c.getAttribute('data-command'));
+
+    expect(entries).toEqual(['6', '4']);
+  });
+
   it('comments under the conversation, as on GitHub: c goes to the box, Ctrl+Enter sends it', async () => {
     const { shell } = show({ detail: person, doc: 'issue' });
     fireEvent.keyDown(document, { key: 'c' });
