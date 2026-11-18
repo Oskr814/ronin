@@ -80,6 +80,7 @@ import {
   forgetFailureSignature,
   pruneFailureSignatures,
   pruneInternalReviewedSha,
+  getOwnApprovals,
 } from '@platform/state/local-state.js';
 import { failureSignature, type FailureSignature } from '@platform/agents/failure-signature.js';
 import { removeWorktree, sweepOrphanedWorktrees } from '@platform/git/worktree.js';
@@ -108,7 +109,7 @@ import { updatesToWrite, writeUpdate } from '@domains/updates/write.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
-import { sweepAutoMerge } from '@domains/commands/index.js';
+import { sweepAutoMerge, sweepOwnApproved } from '@domains/commands/index.js';
 import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
 import { modelWrites, type ModelSlice } from '@domains/model/writes.js';
 import type { WorkTarget } from '@domains/model/keys.js';
@@ -299,7 +300,7 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
 // reason. See discoverAssignedIssues's doc comment.
 export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
   const started: TrackingIssue[] = [];
-  const prs = await listAssignedSpecPrs();
+  const prs = await listAssignedSpecPrs(await getOwnApprovals());
   // Without quota the spec isn't even merged: it waits as it is, ready,
   // and starts once the plan can run (#508).
   if (prs.length && (await quotaWait())) return started;
@@ -756,10 +757,13 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         } else log.error(`review interna del pull request #${pr.number}: falló`, error);
         return;
       }
-      // Personal mode has no auto-merge (#592): the dev merges, and the
-      // sweep would go over every PR of the repo, a team ronin's too.
+      // Personal mode has no auto-merge (#592): the sweep would go over
+      // every PR of the repo, a team ronin's too. Only what the dev
+      // approved in ronin (#658).
       if (config.mode !== 'personal') {
         await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
+      } else {
+        await sweepOwnApproved().catch((error) => log.error(`aprobado en ronin: no se pudo revisar después de la review interna de #${pr.number}`, error));
       }
     },
     fixReview: async (change) => {
@@ -1633,15 +1637,18 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     },
     steps,
   );
-  // Before the flows, so a merge doesn't wait behind a long review run. Not
-  // in personal mode (#503): the PRs are the dev's, and the dev merges them.
-  if (!personal)
-    await repoStep(
-      scope,
-      'auto-merge',
-      () => sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con el label', error)),
-      steps,
-    );
+  // Before the flows, so a merge doesn't wait behind a long review run. In
+  // personal mode (#503) the PRs are the dev's: only the ones they approved
+  // in ronin (#658), never the label's.
+  await repoStep(
+    scope,
+    'auto-merge',
+    () =>
+      personal
+        ? sweepOwnApproved().catch((error) => log.error('aprobado en ronin: no se pudieron revisar los pull requests aprobados', error))
+        : sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con el label', error)),
+    steps,
+  );
   // A repo out of Actions minutes runs its CI on ronin's runner (#474).
   if (!personal)
     await repoStep(

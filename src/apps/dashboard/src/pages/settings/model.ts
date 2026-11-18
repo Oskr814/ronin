@@ -209,6 +209,7 @@ export interface Repo {
   deploy: { prerelease: boolean; selective: boolean; auto: string | null } | null;
   agent: { model: string; effort: string };
   autoMerge: boolean;
+  mergeAsAdmin: boolean;
   knowledgeCode: boolean;
   concurrency: number | null;
 }

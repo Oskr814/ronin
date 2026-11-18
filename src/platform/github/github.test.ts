@@ -338,6 +338,20 @@ describe('specPrsToStart', () => {
     ]);
   });
 
+  it('starts a spec ronin wrote approved in ronin on its head (#658), not on an older one', () => {
+    const approvals = { 20: { sha: 'h2', by: 'ana-dev', at: '' }, 21: { sha: 'h1', by: 'ana-dev', at: '' } };
+
+    const started = specPrsToStart(
+      [
+        { ...spec(20, 'ronin/9/spec'), headRefOid: 'h2' },
+        { ...spec(21, 'ronin/8/spec'), headRefOid: 'h2' },
+      ],
+      approvals,
+    );
+
+    expect(started).toEqual([{ number: 20, headRefName: 'ronin/9/spec', isDraft: false }]);
+  });
+
   it('never one already taken', () => {
     expect(
       specPrsToStart([

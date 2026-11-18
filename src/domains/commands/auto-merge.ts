@@ -10,7 +10,16 @@ import {
   type Comment,
 } from '@platform/github/github.js';
 import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
-import { getAutoMergeDefaulted, getInternalReviews, seedInternalReviews, setAutoMergeDefaulted } from '@platform/state/local-state.js';
+import {
+  approvedHere,
+  forgetOwnApproval,
+  getAutoMergeDefaulted,
+  getInternalReviews,
+  getOwnApprovals,
+  seedInternalReviews,
+  setAutoMergeDefaulted,
+  type OwnApproval,
+} from '@platform/state/local-state.js';
 import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -48,12 +57,14 @@ export interface AutoMergeBlockers {
 // done with — a slice PR waits for the one of its head, and for the
 // questions it left in the description to be answered. `internalFailed`:
 // the head it failed on, which it doesn't wait for (#491): the tablero says
-// it didn't run, and someone can ask for it again.
+// it didn't run, and someone can ask for it again. `ownApprovals`: the ones
+// given in ronin (#658), an approval while the PR is on their head.
 export function autoMergeBlockers(
   candidate: Pick<AutoMergeCandidate, 'status' | 'conflicting'>,
   openPrsByHead: Map<string, number>,
   internalReviewed: Record<string, string> = {},
   internalFailed: Record<string, string> = {},
+  ownApprovals: Record<string, OwnApproval> = {},
 ): AutoMergeBlockers {
   const pr = candidate.status;
   if (candidate.conflicting) return { disable: `tiene conflictos con \`${pr.baseRefName}\``, waits: [] };
@@ -62,7 +73,7 @@ export function autoMergeBlockers(
   const below = openPrsByHead.get(pr.baseRefName);
   if (below !== undefined && below !== pr.number) waits.push(`que se mergee #${below}, que está abajo en el stack`);
   if (pr.reviewDecision === 'CHANGES_REQUESTED') waits.push('que se resuelvan los cambios pedidos y lo aprueben');
-  else if (pr.reviewDecision !== 'APPROVED') waits.push('una aprobación');
+  else if (pr.reviewDecision !== 'APPROVED' && !approvedHere(ownApprovals, pr)) waits.push('una aprobación');
   if (pr.checksPending) waits.push('que terminen los checks');
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
@@ -95,9 +106,10 @@ export async function sweepAutoMerge(): Promise<void> {
     internal = await getInternalReviews();
   }
   const { reviewed, failed } = internal;
+  const own = await getOwnApprovals();
   for (const candidate of labeled) {
     const prNumber = candidate.status.number;
-    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed);
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
     if (blockers.disable) {
       await turnOff(prNumber, blockers.disable);
       continue;
@@ -107,8 +119,12 @@ export async function sweepAutoMerge(): Promise<void> {
       continue;
     }
     try {
-      await mergePullRequest(prNumber);
+      // Approved in ronin (#658): the merge counts it on its head, as admin if the repo says so.
+      if (own[prNumber]) await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
+      else await mergePullRequest(prNumber);
       log.info(`auto-merge pull request #${prNumber}: mergeado`);
+      if (own[prNumber])
+        await forgetOwnApproval(prNumber).catch((error) => log.error(`auto-merge pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
     } catch (error) {
       log.error(`auto-merge pull request #${prNumber}: el merge falló`, error);
       await turnOff(prNumber, `el merge falló (${(error as Error).message.split('\n')[0].slice(0, 300)})`);
@@ -117,6 +133,37 @@ export async function sweepAutoMerge(): Promise<void> {
     await commentOnSpecPr(prNumber, renderAutoMerged()).catch((error) =>
       log.error(`auto-merge pull request #${prNumber}: mergeado, pero no se pudo avisar en el pull request`, error),
     );
+  }
+}
+
+// Personal mode (#658): no label sweep, as the repo's PRs may be a team
+// ronin's too (#592); only the PRs the dev approved in ronin, which is how
+// they asked for the merge. Merged once ready, on the head approved; the
+// approval of one closed or merged by hand is forgotten. Without anything
+// approved there, not a single call to GitHub.
+export async function sweepOwnApproved(): Promise<void> {
+  const own = await getOwnApprovals();
+  if (Object.keys(own).length === 0) return;
+  const candidates = await listOpenPrsForAutoMerge();
+  const open = new Set(candidates.map((c) => c.status.number));
+  for (const n of Object.keys(own).map(Number)) if (!open.has(n)) await forgetOwnApproval(n);
+  const heads = headIndex(candidates);
+  const { reviewed, failed } = await getInternalReviews();
+  for (const candidate of candidates.filter((c) => approvedHere(own, c.status))) {
+    const prNumber = candidate.status.number;
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
+    if (blockers.disable || blockers.waits.length > 0) {
+      log.info(`aprobado en ronin, pull request #${prNumber}: esperando ${blockers.disable ?? blockers.waits.join(', ')}`);
+      continue;
+    }
+    try {
+      await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
+    } catch (error) {
+      log.error(`aprobado en ronin, pull request #${prNumber}: el merge falló`, error);
+      continue;
+    }
+    log.info(`aprobado en ronin, pull request #${prNumber}: mergeado`);
+    await forgetOwnApproval(prNumber).catch((error) => log.error(`aprobado en ronin, pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
   }
 }
 

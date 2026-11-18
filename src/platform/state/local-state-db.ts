@@ -22,6 +22,7 @@ const RECORDS = {
   nightlyExploration: 'nightly-exploration',
   processedComments: 'processed-comment',
   blocks: 'block',
+  ownApprovals: 'own-approval',
 } as const;
 const CLAIMED = 'claimed-issue';
 const LINEAR = 'linear-pending';
@@ -45,7 +46,19 @@ export function toEntries(state: LocalState): Entry[] {
 }
 
 export function fromEntries(entries: Entry[]): LocalState {
-  const state: LocalState = { claimedIssues: [], checksPendingCounts: {}, lastReviewedSha: {}, internalReviewedSha: {}, internalReviewFailed: {}, failureSignatures: {}, nightlyExploration: {}, processedComments: {}, blocks: {}, linearPending: [] };
+  const state: LocalState = {
+    claimedIssues: [],
+    checksPendingCounts: {},
+    lastReviewedSha: {},
+    internalReviewedSha: {},
+    internalReviewFailed: {},
+    failureSignatures: {},
+    nightlyExploration: {},
+    processedComments: {},
+    blocks: {},
+    linearPending: [],
+    ownApprovals: {},
+  };
   const fieldOf = new Map(Object.entries(RECORDS).map(([field, kind]) => [kind as string, field as keyof typeof RECORDS]));
   for (const { kind, key, value } of entries) {
     const field = fieldOf.get(kind);
@@ -78,11 +91,15 @@ export async function writeStateDb(db: Db, repo: string, state: LocalState): Pro
       await trx.deleteFrom('repo_state').where('repo', '=', repo).where('kind', '=', gone.kind).where('key', '=', gone.key).execute();
     }
     if (entries.length === 0) return;
-    await trx.insertInto('repo_state')
+    await trx
+      .insertInto('repo_state')
       .values(entries.map((e) => ({ repo, kind: e.kind, key: e.key, value: JSON.stringify(e.value) })))
-      .onConflict((oc) => oc.columns(['repo', 'kind', 'key'])
-        .doUpdateSet({ value: (eb) => eb.ref('excluded.value'), updated_at: sql<string>`now()` })
-        .where(sql<boolean>`repo_state.value is distinct from excluded.value`))
+      .onConflict((oc) =>
+        oc
+          .columns(['repo', 'kind', 'key'])
+          .doUpdateSet({ value: (eb) => eb.ref('excluded.value'), updated_at: sql<string>`now()` })
+          .where(sql<boolean>`repo_state.value is distinct from excluded.value`),
+      )
       .execute();
   });
 }

@@ -461,6 +461,18 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
             />
           }
         />
+        <Row
+          label={`Mergear como administrador lo aprobado en ronin`}
+          desc={`En el modo personal, un ${w.change.one} tuyo se aprueba en ronin, porque GitHub no deja aprobar el propio. Si el repositorio exige una aprobación en GitHub para mergear, ronin lo mergea como administrador. Solo funciona si tu cuenta administra el repositorio; si no, el merge queda frenado y ronin dice por qué.`}
+          ctl={
+            <Switch
+              on={r.mergeAsAdmin}
+              data-ajmergeasadmin=""
+              label="Mergear como administrador lo aprobado en ronin"
+              onToggle={() => save({ mergeAsAdmin: !r.mergeAsAdmin })}
+            />
+          }
+        />
       </Sec>
       <Sec title="Despliegues">
         <Row

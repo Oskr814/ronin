@@ -80,7 +80,7 @@ export function useDecide(v: ItemPage | null) {
     try {
       const sent = (await ok(
         client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: given.kind, text: given.text, closeIssue: given.closeIssue } }),
-      )) as { url?: string; autoMergeUrl?: string; issueUrl?: string; command?: ItemCommand };
+      )) as { url?: string; autoMergeUrl?: string; issueUrl?: string; command?: ItemCommand; approvedHere?: boolean };
       decided.set(id, {
         at: Date.now(),
         kind: given.kind,
@@ -99,7 +99,9 @@ export function useDecide(v: ItemPage | null) {
         given.kind === 'approve'
           ? spec
             ? 'Aprobaste el spec: ronin lo mergea y arranca las slices.'
-            : `Aprobaste ${w.change.the}.`
+            : sent.approvedHere
+              ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
+              : `Aprobaste ${w.change.the}.`
           : given.kind === 'adjust'
             ? sent.command
               ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.'

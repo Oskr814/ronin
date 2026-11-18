@@ -1,3 +1,4 @@
+import type { Discussion } from '@platform/github/github.js';
 import { config } from '@platform/config/config.js';
 import { listDecisions, type FindingDecision } from '../explorations/decisions.js';
 import { listCommands, type Command } from '@platform/commands/store.js';
@@ -6,7 +7,7 @@ import { accountName, listUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas, type Quota } from '@platform/quotas/quotas.js';
 import { repoAgentResource } from '@platform/agents/repo-agent.js';
 import { itemKindOf } from '@platform/github/github.js';
-import { getInternalReviews } from '@platform/state/local-state.js';
+import { approvedHere, getInternalReviews, getOwnApprovals, type OwnApproval } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { slotsInUseDb, waitingDb } from '@platform/locks/locks-db.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -303,16 +304,18 @@ export async function workRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internalReviewFailed, preview, stuckWrites] = await Promise.all([
+  const [read, internalReviewFailed, preview, stuckWrites, own] = await Promise.all([
     itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
     internalReviewFailedOn(ctx),
     previewOn(ctx),
     stuckWritesOn(ctx),
+    ownApprovalOn(ctx),
   ]);
   return {
     ...ctx,
     detail: {
       ...read,
+      ...(own && read.pr ? { pr: approvedIn(read.pr, own) } : {}),
       ...(internalReviewFailed ? { internalReviewFailed } : {}),
       ...(preview ? { preview } : {}),
       ...(stuckWrites.length ? { stuckWrites } : {}),
@@ -378,6 +381,27 @@ export function warmFiles(access: Access, id: string, session: { token: string; 
 export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>, login: string) {
   const paths = await repoAppPaths(ctx.entry);
   return listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+}
+
+// The approval given in ronin to the item's PR (#658), while it's on that
+// head: its page says it's approved, and by whom, as with GitHub's.
+async function ownApprovalOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<OwnApproval | null> {
+  const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
+  const head = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber)?.headRefOid : undefined;
+  if (prNumber === undefined || !head) return null;
+  try {
+    const own = await withActiveRepo(ctx.entry, () => getOwnApprovals());
+    return approvedHere(own, { number: prNumber, headRefOid: head }) ? own[prNumber]! : null;
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la aprobación en ronin de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return null;
+  }
+}
+
+function approvedIn(pr: Discussion, own: OwnApproval): Discussion {
+  if (pr.reviewDecision === 'CHANGES_REQUESTED') return pr;
+  const decisions = (pr.decisions ?? []).filter((d) => d.author.toLowerCase() !== own.by.toLowerCase());
+  return { ...pr, reviewDecision: 'APPROVED', decisions: [...decisions, { author: own.by, state: 'APPROVED' }] };
 }
 
 // Whether ronin's internal review failed on the head of the item's PR
