@@ -1448,6 +1448,15 @@ select,
 .cm.bot {
   border-color: color-mix(in srgb, var(--hanko) 35%, var(--rule));
 }
+/* What was asked of ronin, among the comments (#659): ronin's color, and
+   the request's row as in the history. */
+.cm.cmdentry {
+  border-color: color-mix(in srgb, var(--hanko) 35%, var(--rule));
+  padding: 6px 0;
+}
+.cm.cmdentry .cmd {
+  padding: 2px 12px;
+}
 .cm header {
   display: flex;
   align-items: center;

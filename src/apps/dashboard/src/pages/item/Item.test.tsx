@@ -404,6 +404,45 @@ describe('an item’s page', () => {
     expect(preparing).toBe('Preview preparando los datos');
   });
 
+  it("puts what was asked of ronin among each tab's comments, from ronin's database, newest first (#659)", () => {
+    const asked = (id: string, number: number, kind: string, createdAt: string, text?: string) => ({
+      id,
+      repo: 'acme/tienda',
+      number,
+      kind,
+      args: text ? { text } : {},
+      requestedBy: 'ana-dev',
+      status: 'done',
+      messages: [{ at: createdAt, text: 'Listo.' }],
+      runId: null,
+      error: null,
+      createdAt,
+      startedAt: createdAt,
+      finishedAt: createdAt,
+    });
+    const read = detail();
+    const comment = (createdAt: string, body: string) => ({ author: 'beto-dev', body, createdAt, url: `https://github.com/acme/tienda/pull/42#${createdAt}` });
+    const shown = itemRead({
+      detail: { ...read, pr: { ...read.pr!, comments: [comment('2026-10-21T10:00:00Z', 'Primero'), comment('2026-10-21T12:00:00Z', 'Tercero')] } },
+      doc: 'pr',
+    });
+    const commands = [asked('8', 42, 'adjust', '2026-10-21T11:00:00Z', 'Segundo'), asked('9', 41, 'unblock', '2026-10-21T09:00:00Z', 'Del issue')];
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
+    const entries = () =>
+      [...container.querySelectorAll('.conv .comments > article')].map((a) =>
+        a.classList.contains('cmdentry') ? `pedido: ${a.querySelector('.cmd-top b')?.textContent}` : a.querySelector('.md')?.textContent?.trim(),
+      );
+
+    const onPr = entries();
+    const count = container.querySelector('.conv > h3 .c')?.textContent;
+    fireEvent.click(screen.getByRole('tab', { name: /^Issue/ }));
+    const onIssue = entries();
+
+    expect(onPr).toEqual(['Tercero', 'pedido: Ajuste en #42', 'Primero']);
+    expect(count).toBe('3');
+    expect(onIssue).toEqual(['pedido: Respuesta para destrabar #41']);
+  });
+
   it('comments under the conversation, as on GitHub: c goes to the box, Ctrl+Enter sends it', async () => {
     const { shell } = show({ detail: person, doc: 'issue' });
     fireEvent.keyDown(document, { key: 'c' });
