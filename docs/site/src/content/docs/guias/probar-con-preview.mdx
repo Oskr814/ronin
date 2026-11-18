@@ -17,7 +17,7 @@ Una preview es la aplicación del pull request levantada en el runner, con una U
     ```
     @ronin-agent /preview [aplicación] [qué datos quieres]
     ```
-    Por ejemplo: `@ronin-agent /preview un cliente con 40 catálogos, algunos vencidos`. La aplicación es opcional si el manifiesto define una sola, o si el pull request cambia archivos de la carpeta (`path`) de una sola de ellas. No funciona en un pull request que viene de un fork.
+    Por ejemplo: `@ronin-agent /preview un cliente con 40 catálogos, algunos vencidos`. La aplicación es opcional si el manifiesto define una sola, o si el pull request cambia archivos de la carpeta (`path`) de una sola de ellas. Cuando el manifiesto define una sola y el pull request no cambia su carpeta (un cambio solo de la API, por ejemplo), ronin la levanta igual y lo avisa en la respuesta. Si el texto nombra una carpeta que está junto a las aplicaciones del manifiesto pero que el manifiesto no declara (`/preview levanta el backoffice` con solo `apps/webapp` declarada), ronin no levanta otra en su lugar: responde que hay que agregarla al manifiesto. Si esa palabra era parte de los datos, nombra primero la aplicación: `/preview webapp un ticket creado desde el backoffice`. No funciona en un pull request que viene de un fork.
   </TabItem>
 </Tabs>
 

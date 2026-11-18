@@ -365,7 +365,19 @@ async function prFiles(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): Promise<
 // when the manifest has an app by that name; otherwise it's the manifest's
 // only app, or the only one the PR touches (`touched`), and everything is the
 // instruction for the data.
-export function resolvePreviewArgs(args: string | undefined, appNames: string[], touched: string[] = []): { appName: string; instruction?: string } {
+//
+// `undeclared`: folders next to the manifest's apps that it doesn't declare
+// (apps/backoffice beside apps/webapp). Text that names one is asking for an
+// app ronin can't bring up, so it stops instead of bringing up another one.
+// Naming a declared app first still goes through, for when the word was
+// about the data. `implicit`: the manifest's only app, picked without the PR
+// or the text saying so.
+export function resolvePreviewArgs(
+  args: string | undefined,
+  appNames: string[],
+  touched: string[] = [],
+  undeclared: string[] = [],
+): { appName: string; instruction?: string; implicit?: true } {
   const text = (args ?? '').trim();
   const first = text.split(/\s+/)[0];
   const named = appNames.find((name) => name.toLowerCase() === first.toLowerCase());
@@ -373,12 +385,44 @@ export function resolvePreviewArgs(args: string | undefined, appNames: string[],
     const instruction = text.slice(first.length).trim();
     return instruction ? { appName: named, instruction } : { appName: named };
   }
+
+  const words = new Set(text.toLowerCase().split(/[^\p{L}\p{N}_-]+/u));
+  const missing = undeclared.find((folder) => words.has(folder.toLowerCase()));
+  if (missing) {
+    throw new Error(
+      `el ${APP_MANIFEST_FILE} no declara la aplicación «${missing}» (solo ${appNames.join(', ')}), así que no se puede levantar: hay que agregarla al manifiesto. Si «${missing}» era parte de lo que hay que preparar, pide \`/preview ${appNames[0]} <qué preparar>\``,
+    );
+  }
+
   const only = appNames.length === 1 ? appNames[0] : touched.length === 1 ? touched[0] : null;
   if (!only) {
     const which = touched.length > 1 ? `y este pull request toca ${touched.join(' y ')}` : 'y este pull request no toca la carpeta de ninguna';
     throw new Error(`hay varias aplicaciones en ${APP_MANIFEST_FILE} (${appNames.join(', ')}) ${which}: pide \`/preview <app>\``);
   }
-  return text ? { appName: only, instruction: text } : { appName: only };
+
+  const implicit = appNames.length === 1 && !touched.includes(only) ? { implicit: true as const } : {};
+  return text ? { appName: only, instruction: text, ...implicit } : { appName: only, ...implicit };
+}
+
+// The folders next to the manifest's apps (the other entries of apps/, when
+// the manifest declares apps/webapp) that no app of the manifest lives in.
+export async function undeclaredAppFolders(dir: string, apps: Record<string, { path: string }>): Promise<string[]> {
+  const folders = Object.values(apps).map((app) =>
+    normalize(app.path)
+      .replace(/^\.\/?/, '')
+      .replace(/\/+$/, ''),
+  );
+  const declared = new Set([...folders.map((folder) => folder.split('/').pop() ?? ''), ...Object.keys(apps)].map((name) => name.toLowerCase()));
+  const parents = [...new Set(folders.filter((folder) => folder.includes('/')).map((folder) => folder.slice(0, folder.lastIndexOf('/'))))];
+  const found: string[] = [];
+  for (const parent of parents) {
+    const entries = await host()
+      .fs.readdir(join(dir, parent), { withFileTypes: true })
+      .catch(() => []);
+    for (const entry of entries) if (entry.isDirectory() && !declared.has(entry.name.toLowerCase())) found.push(entry.name);
+  }
+
+  return found;
 }
 
 async function isLiveWorktree(dir: string): Promise<boolean> {
@@ -455,6 +499,8 @@ export interface PreviewResult {
   sha: string;
   url: string;
   users: AppUser[];
+  // Why this app, when the PR doesn't change it — see untouchedAppNote.
+  note?: string;
   data?: PreviewData;
 }
 
@@ -686,8 +732,12 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
   const dir = await ensurePreviewWorktree(prNumber, sha);
   const manifest = await previewManifest(pr);
   const { apps } = parseAppManifest(manifest);
-  const touched = Object.keys(apps).length > 1 ? appsTouched(apps, await prFiles(pr)) : [];
-  const { appName, instruction } = resolvePreviewArgs(args, Object.keys(apps), touched);
+  const files = await prFiles(pr);
+  const touched = appsTouched(apps, files);
+  const { appName, instruction, implicit } = resolvePreviewArgs(args, Object.keys(apps), touched, await undeclaredAppFolders(dir, apps));
+  // Only when there's a diff to go by: a PR whose files can't be compared
+  // says nothing about which app it is.
+  const note = implicit && files.length > 0 ? untouchedAppNote(appName, apps[appName].path) : undefined;
   // Checked before anything starts: a preview is a whole stack, and this
   // host runs a handful at most. A second /preview on the same PR keeps its
   // slot.
@@ -741,7 +791,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
     for (const p of published) await servePort(p.public, p.local);
     log.info(`preview pull request #${prNumber}: ${appName} arriba en ${url}`);
-    result = { appName, sha, url, users: session.app.users };
+    result = { appName, sha, url, users: session.app.users, ...(note ? { note } : {}) };
   } catch (error) {
     await takeDownPreviewApp(dir);
     await reservations().releaseSlots(dir);
@@ -1122,6 +1172,16 @@ function renderData(data: PreviewData | undefined): string[] {
   ];
 }
 
+// The manifest's only app came up, but the PR changes nothing in its folder:
+// a backend-only change shown through it is fine, a change to an app the
+// manifest doesn't declare isn't, and only the person can tell.
+export function untouchedAppNote(appName: string, path: string): string {
+  const folder = normalize(path)
+    .replace(/^\.\/?/, '')
+    .replace(/\/+$/, '');
+  return `Este pull request no cambia \`${folder}/\`: levanté \`${appName}\` porque es la única aplicación del ${APP_MANIFEST_FILE}. Si el cambio es de otra aplicación, hay que declararla en el manifiesto.`;
+}
+
 export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
   const lifetime =
     ttlMinutes > 0
@@ -1131,6 +1191,7 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
   return [
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}**`,
     '',
+    ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
     `Commit \`${result.sha.slice(0, 7)}\`. ${personal() ? 'Se abre en este equipo; desde otro, con un túnel SSH a su puerto.' : 'Solo se abre desde la tailnet.'}`,
     '',
     ...renderData(result.data),
