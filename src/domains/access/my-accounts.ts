@@ -8,10 +8,11 @@ import { PERSON_ACCOUNT_PURPOSE } from '@platform/integrations/registry/purpose.
 // «Mis cuentas» (#617): each person connects their own account in the
 // integrations (GitHub, for now) with a token of theirs, sealed in the base
 // with RONIN_CONNECTIONS_KEY. With it ronin acts as them from the dashboard
-// — approving, merging, commenting, reviewing — instead of with the token
-// their login left, which goes away when the dashboard's login is ronin's
-// own. The person is ronin's user (users), found by their GitHub login
-// (identity_accounts) and made the first time.
+// — approving, merging, commenting, reviewing —: the dashboard's login is
+// ronin's own, and without it they can't do that on GitHub. The person is
+// ronin's user (users), found by their dashboard login (identity_accounts,
+// as the model's import keyed them: by GitHub login) and made the first
+// time; the GitHub account they connect is theirs there too.
 
 export { PERSON_ACCOUNT_PURPOSE };
 
@@ -120,18 +121,32 @@ export async function checkGithubToken(token: string): Promise<{ id: string; log
   };
 }
 
-// The person connects their GitHub account: the token has to be theirs —
-// the login they're in the dashboard with — and to answer GitHub.
+// The person connects their GitHub account: the token has to answer GitHub,
+// and be of an account nobody else connected.
 export async function connectGithub(login: string, body: Record<string, unknown>): Promise<MyAccount[]> {
   const db = needDb();
   if (!config.connectionsKey) throw new MyAccountsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token || token.length > 512 || /\s/.test(token)) throw new MyAccountsError('pega el token, sin espacios');
   const who = await checkGithubToken(token);
-  if (who.login.toLowerCase() !== login.toLowerCase())
-    throw new MyAccountsError(`ese token es de ${who.login}, no de tu cuenta, ${login}: conecta uno tuyo`, { status: 422 });
-
   const userId = await userOfLogin(db, login);
+  const other = await db
+    .selectFrom('person_accounts')
+    .select('user_id')
+    .where('integration', '=', 'github')
+    .where('account_id', '=', who.id)
+    .where('user_id', '!=', userId)
+    .executeTakeFirst();
+  if (other) throw new MyAccountsError(`la cuenta de GitHub ${who.login} ya la conectó otra persona: conecta una tuya`, { status: 422 });
+  // Who they are on GitHub, for the model: when it isn't their dashboard login.
+  const githubLogin = who.login.toLowerCase();
+  if (githubLogin !== login.toLowerCase())
+    await db
+      .insertInto('identity_accounts')
+      .values({ user_id: userId, integration: 'github', site: '', external_id: githubLogin, login: githubLogin })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+
   const row = {
     user_id: userId,
     integration: 'github',

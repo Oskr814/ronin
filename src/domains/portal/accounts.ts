@@ -4,8 +4,10 @@ import { config } from '@platform/config/config.js';
 import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import { onStore, takeTurn } from '@platform/store/backend.js';
 
-// The request portal's accounts (#114): people without GitHub, who enter
-// with their email and a password. Kept in <PORTAL_DATA_DIR>/accounts.json,
+// ronin's accounts: the request portal's since #114, and the dashboard's
+// since #617 — the same account, with an email and a password. One with a
+// `login` enters the dashboard too, as that member of the team (access/team.ts);
+// without one, only the portal. Kept in <PORTAL_DATA_DIR>/accounts.json,
 // the only copy there is — unlike .ronin-state.json, which is a cache, so a
 // file that doesn't read is an error here, never an empty list.
 //
@@ -23,6 +25,10 @@ export interface PortalUser {
   id: string;
   email: string;
   name: string;
+  // The dashboard's login it enters as (#617): its key in the team, the
+  // admins and everything the dashboard says who did. For whoever entered
+  // with GitHub before, their GitHub login. Absent: a portal account only.
+  login?: string;
   // Absent until the person sets it from their invitation.
   passwordHash?: string;
   grants: PortalGrant[];
@@ -72,7 +78,7 @@ const DAILY_LIMIT_MAX = 100;
 const accountsPath = () => join(config.portal.dataDir, 'accounts.json');
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const isEmail = (email: string) => email.length <= EMAIL_MAX && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+export const isEmail = (email: string) => email.length <= EMAIL_MAX && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const hashToken = (token: string) => createHash('sha256').update(token).digest('base64url');
 
 const empty = (): AccountsFile => ({ users: [] });
@@ -94,21 +100,29 @@ function readAccounts(): Promise<AccountsFile> {
 // Read, change and write under a lock: the server writes them, and the
 // portal's workers and the tick read them for the requests' emails.
 function withAccounts<T>(fn: (data: AccountsFile) => T | Promise<T>): Promise<T> {
-  return onStore({ db: (db) => db.transaction().execute(async (trx) => {
-    await takeTurn(trx, 'portalAccounts');
-    const users = (await trx.selectFrom('portal_users').select('data').execute()).map((r) => r.data as PortalUser);
-    const before = new Map(users.map((u) => [u.id, JSON.stringify(u)]));
-    const data = { users };
-    const result = await fn(data);
-    for (const user of data.users) {
-      if (before.get(user.id) === JSON.stringify(user)) continue;
-      const row = { email: user.email, data: JSON.stringify(user), updated_at: new Date().toISOString() };
-      await trx.insertInto('portal_users').values({ id: user.id, ...row }).onConflict((oc) => oc.column('id').doUpdateSet(row)).execute();
-    }
-    const gone = [...before.keys()].filter((id) => !data.users.some((u) => u.id === id));
-    if (gone.length) await trx.deleteFrom('portal_users').where('id', 'in', gone).execute();
-    return result;
-  }), files: () => withJson(accountsPath(), empty, fn) });
+  return onStore({
+    db: (db) =>
+      db.transaction().execute(async (trx) => {
+        await takeTurn(trx, 'portalAccounts');
+        const users = (await trx.selectFrom('portal_users').select('data').execute()).map((r) => r.data as PortalUser);
+        const before = new Map(users.map((u) => [u.id, JSON.stringify(u)]));
+        const data = { users };
+        const result = await fn(data);
+        for (const user of data.users) {
+          if (before.get(user.id) === JSON.stringify(user)) continue;
+          const row = { email: user.email, data: JSON.stringify(user), updated_at: new Date().toISOString() };
+          await trx
+            .insertInto('portal_users')
+            .values({ id: user.id, ...row })
+            .onConflict((oc) => oc.column('id').doUpdateSet(row))
+            .execute();
+        }
+        const gone = [...before.keys()].filter((id) => !data.users.some((u) => u.id === id));
+        if (gone.length) await trx.deleteFrom('portal_users').where('id', 'in', gone).execute();
+        return result;
+      }),
+    files: () => withJson(accountsPath(), empty, fn),
+  });
 }
 
 // The import (scripts/db-import-portal.ts): the accounts in accounts.json,
@@ -139,6 +153,33 @@ export async function findUserByEmail(email: string): Promise<PortalUser | undef
   return (await readAccounts()).users.find((u) => u.email === wanted);
 }
 
+export const normalizeLogin = (login: string) => login.trim().toLowerCase();
+export const isLogin = (login: string) => /^[a-z0-9](?:[a-z0-9._-]{0,38}[a-z0-9])?$/.test(login);
+
+// The account that enters the dashboard as this login, if there's one.
+export async function findUserByLogin(login: string): Promise<PortalUser | undefined> {
+  const wanted = normalizeLogin(login);
+  return (await readAccounts()).users.find((u) => u.login === wanted);
+}
+
+// The dashboard's login of an account (#617), or none: unique among the
+// accounts, and every session it had ends (it entered as someone else).
+export async function setLogin(id: string, login: string | null): Promise<PortalUser> {
+  const wanted = login === null ? null : normalizeLogin(login);
+  if (wanted !== null && !isLogin(wanted)) throw new AccountError('El usuario del tablero solo puede tener letras, números, puntos, guiones y guiones bajos.');
+  return withAccounts((data) => {
+    const user = data.users.find((u) => u.id === id);
+    if (!user) throw new AccountError('No existe esa cuenta.');
+    const taken = wanted ? data.users.find((u) => u.login === wanted && u.id !== id) : undefined;
+    if (taken) throw new AccountError(`La cuenta de ${taken.email} ya entra al tablero como ${wanted}.`);
+    if ((user.login ?? null) === wanted) return user;
+    if (wanted) user.login = wanted;
+    else delete user.login;
+    user.sessionVersion += 1;
+    return user;
+  });
+}
+
 export interface UserFields {
   name: string;
   grants: PortalGrant[];
@@ -146,24 +187,34 @@ export interface UserFields {
 }
 
 function checkFields(fields: Partial<UserFields>): void {
-  if (fields.name !== undefined && (!fields.name.trim() || fields.name.length > NAME_MAX)) throw new AccountError(`El nombre es obligatorio (hasta ${NAME_MAX} caracteres).`);
-  if (fields.dailyLimit !== undefined && fields.dailyLimit !== null && (!Number.isInteger(fields.dailyLimit) || fields.dailyLimit < 0 || fields.dailyLimit > DAILY_LIMIT_MAX)) {
+  if (fields.name !== undefined && (!fields.name.trim() || fields.name.length > NAME_MAX))
+    throw new AccountError(`El nombre es obligatorio (hasta ${NAME_MAX} caracteres).`);
+  if (
+    fields.dailyLimit !== undefined &&
+    fields.dailyLimit !== null &&
+    (!Number.isInteger(fields.dailyLimit) || fields.dailyLimit < 0 || fields.dailyLimit > DAILY_LIMIT_MAX)
+  ) {
     throw new AccountError(`El tope diario debe ser un entero entre 0 y ${DAILY_LIMIT_MAX}.`);
   }
 }
 
 const dedupeGrants = (grants: PortalGrant[]) => grants.filter((g, i) => grants.findIndex((o) => o.repo === g.repo && o.app === g.app) === i);
 
-export async function createUser(fields: UserFields & { email: string; createdBy: string }, now = new Date()): Promise<PortalUser> {
+export async function createUser(fields: UserFields & { email: string; createdBy: string; login?: string }, now = new Date()): Promise<PortalUser> {
   const email = normalizeEmail(fields.email);
   if (!isEmail(email)) throw new AccountError('Ese correo no es válido.');
   checkFields(fields);
+  const login = fields.login === undefined ? undefined : normalizeLogin(fields.login);
+  if (login !== undefined && !isLogin(login))
+    throw new AccountError('El usuario del tablero solo puede tener letras, números, puntos, guiones y guiones bajos.');
   return withAccounts((data) => {
     if (data.users.some((u) => u.email === email)) throw new AccountError(`Ya hay una cuenta con ${email}.`);
+    if (login && data.users.some((u) => u.login === login)) throw new AccountError(`Ya hay una cuenta que entra al tablero como ${login}.`);
     const user: PortalUser = {
       id: randomBytes(9).toString('base64url'),
       email,
       name: fields.name.trim(),
+      ...(login ? { login } : {}),
       grants: dedupeGrants(fields.grants),
       ...(typeof fields.dailyLimit === 'number' ? { dailyLimit: fields.dailyLimit } : {}),
       disabled: false,

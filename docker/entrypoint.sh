@@ -68,7 +68,7 @@ clone_missing() {
 # scripts/setup-server-service.sh does on a runner installed by hand. In the
 # background: the sidecar may still be starting.
 publish_dashboard() {
-  [ -n "${DASHBOARD_GITHUB_CLIENT_ID:-}" ] || return 0
+  [ -n "${DASHBOARD_SESSION_SECRET:-}" ] || return 0
   local https="${DASHBOARD_TAILNET_HTTPS_PORT:-8443}" local_port="${SERVER_TAILNET_PORT:-3940}"
   for _ in $(seq 1 60); do
     if tailscale serve --bg --https="$https" "http://127.0.0.1:$local_port" >/dev/null 2>&1; then

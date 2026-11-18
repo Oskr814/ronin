@@ -71,7 +71,7 @@ export const S = {
   relogin: null as string | null,
   // How one gets in, as the server's 401 says: with GitHub, or in personal
   // mode (#503) by the link scripts/local.sh prints.
-  entry: 'github' as 'github' | 'link',
+  entry: 'password' as 'password' | 'link',
   // Whether the notice's login was opened: only then does an answer that
   // went well mean the person is back (the reads go as ronin, not as them).
   reloginOpened: false,
@@ -149,7 +149,7 @@ export function changed() {
 export class Unauthorized extends Error {}
 
 // Why the session ended, in the server's words when it says more than that
-// there's none (a GitHub token revoked).
+// there's none (an account that changed its password).
 async function sessionEnded(response: Response) {
   const body = (await response.json().catch(() => null)) as { error?: string; entry?: string } | null;
   if (body?.entry === 'link') S.entry = 'link';
@@ -177,9 +177,6 @@ export async function api<T = any>(path: string, init?: RequestInit): Promise<T>
   }
   return (response.status === 204 ? null : response.json()) as Promise<T>;
 }
-
-// The login, back to where the person is when it's done.
-export const loginHref = () => `/api/auth/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
 
 // The session ended. With something written on screen (a dialog open, a
 // comment half done) the page stays: a notice on top logs in again in
@@ -1028,6 +1025,11 @@ let booting = false;
 export async function boot() {
   if (booting) return;
   booting = true;
+  // The link to set the password (#617) opens its page, signed in or not.
+  if (location.pathname === '/contrasena') {
+    showLogin();
+    return;
+  }
   try {
     await api('/api/auth/me');
   } catch {

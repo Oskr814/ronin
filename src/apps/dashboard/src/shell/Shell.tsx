@@ -7,6 +7,7 @@ import { preloadPages } from './lazy.js';
 import { Context } from './Context.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
+import { Login } from './Login.js';
 import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './Sidebar.js';
 import { StatusBar } from './StatusBar.js';
@@ -16,8 +17,6 @@ import {
   closeNewIssue,
   EXPLORATIONS_KEY,
   followPath,
-  LINK_ENTRY,
-  loginHref,
   movePr,
   queryClient,
   readExplorations,
@@ -33,7 +32,7 @@ import {
 
 // The dashboard (#65): the login, or the shell (the sidebar, the page, the
 // context column and the status bar) with what opens on top of it. All of
-// it from the API, behind the GitHub login.
+// it from the API, behind ronin's own login (Login.tsx).
 
 // ]p and [p, the next or the previous PR that waits on a decision, from
 // anywhere: the second key of a sequence is waited for a moment. True when
@@ -82,32 +81,6 @@ function onError(event: Event) {
   if (img instanceof HTMLImageElement && img.classList.contains('ev')) img.replaceWith(img.dataset.label ?? '[imagen]');
   if (img instanceof HTMLImageElement && img.classList.contains('mt-av'))
     img.replaceWith(Object.assign(document.createElement('span'), { className: 'mt-av' }));
-}
-
-function Login() {
-  return (
-    <div id="login" className="login" hidden={!S.login}>
-      <div className="login-card">
-        <span className="seal seal-lg" aria-hidden="true">
-          浪人
-        </span>
-        <h1>ronin</h1>
-        {S.entry === 'link' ? (
-          <p id="login-link">{LINK_ENTRY}</p>
-        ) : (
-          <p>Entra con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde aquí, GitHub lo muestra a tu nombre.</p>
-        )}
-        <p className="bad" id="login-why" hidden={!S.login?.why}>
-          {S.login?.why ?? ''}
-        </p>
-        {S.entry === 'link' ? null : (
-          <a className="btn" href={loginHref()}>
-            Entrar con GitHub
-          </a>
-        )}
-      </div>
-    </div>
-  );
 }
 
 // What changed on screen by itself, said to a screen reader (lib/motion.ts):

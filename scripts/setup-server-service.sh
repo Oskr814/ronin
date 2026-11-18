@@ -90,11 +90,11 @@ systemctl --user restart "$SERVICE_NAME.service"
 
 echo "Servicio $SERVICE_NAME instalado y corriendo"
 
-if [ -n "${DASHBOARD_GITHUB_CLIENT_ID:-}" ]; then
+if [ -n "${DASHBOARD_SESSION_SECRET:-}" ]; then
   tailscale serve --bg --https="$TAILNET_HTTPS_PORT" "http://127.0.0.1:$TAILNET_PORT" >/dev/null
   echo "Tablero publicado en la tailnet: ${DASHBOARD_URL:-https://<host>.ts.net:$TAILNET_HTTPS_PORT}"
 else
-  echo "Tablero desactivado (falta DASHBOARD_GITHUB_CLIENT_ID en .env)"
+  echo "Tablero desactivado (falta DASHBOARD_SESSION_SECRET en .env)"
 fi
 if [ -z "${TAILSCALE_PREVIEWS_SOCKET:-}" ]; then
   echo "Aviso: las previews se publican en este mismo nodo de Tailscale, el del tablero. Es la opción menos segura: ver https://oskr814.github.io/ronin/operar/docker/#el-nodo-de-las-previews"

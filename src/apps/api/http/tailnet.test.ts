@@ -1,13 +1,17 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { config } from '@platform/config/config.js';
+import { createUser, issueLink, redeemLink } from '@domains/portal/accounts.js';
+import { hashPassword } from '@domains/portal/password.js';
+import { forgetAccount } from '@domains/access/account-cache.js';
 import { createTailnetHandler } from './tailnet.js';
-import { sealSession, type AuthConfig, type GithubOAuth, type TokenLedger } from './auth.js';
+import { resetAuthLimits, sealSession, type AuthConfig } from './auth.js';
 import { memorySessionStore } from './sessions.js';
-import { GithubUserError, SESSION_REVOKED } from '@platform/github/github-as-user.js';
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/product' }] }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));
@@ -19,68 +23,55 @@ vi.mock('@platform/github/github.js', async (importOriginal) => ({
 
 const AUTH: AuthConfig = {
   url: 'https://media.example.ts.net:8443',
-  githubClientId: 'cid',
-  githubClientSecret: 'cs',
   sessionSecret: 's'.repeat(40),
   admins: ['oskr814'],
   allowedUsers: [],
   sessionDays: 7,
 };
-// What GitHub would say (access/access.ts): oskr814 is an admin, valeria can triage acme/product, nobody else sees anything.
-const access = vi.fn(async (s: { login: string }) =>
+const PASSWORD = 'una-contraseña-larga';
+// What access/team.ts would say: oskr814 is an admin, valeria can triage acme/product, nobody else sees anything.
+const access = vi.fn(async (s: { login: string; token: string }) =>
   s.login === 'oskr814'
     ? { admin: true, repos: [{ repo: 'acme/product', permission: 'admin-del-tablero' as const }] }
     : s.login === 'valeria'
       ? { admin: false, repos: [{ repo: 'acme/product', permission: 'triage' as const }] }
       : { admin: false, repos: [] },
 );
-const github: GithubOAuth = {
-  exchangeCode: vi.fn(async () => ({ token: 'gho_token', scopes: ['repo'] })),
-  userLogin: vi.fn(async () => 'Oskr814'),
-  revokeToken: vi.fn(async () => {}),
-};
-
-const calls: string[] = [];
-const ledger: TokenLedger = {
-  issued: vi.fn(async (login: string, token: string) => {
-    calls.push(`issued ${login} ${token}`);
-  }),
-  revoked: vi.fn(async (token: string) => {
-    calls.push(`revoked ${token}`);
-  }),
-  needed: vi.fn(async () => false),
-};
-vi.mocked(github.revokeToken).mockImplementation(async (token: string) => {
-  calls.push(`revoke ${token}`);
-});
+// «Mis cuentas»: only oskr814 connected their GitHub account.
+const connected = vi.fn(async (login: string) => (login === 'oskr814' ? 'gho_conectada' : null));
+const send = vi.fn(async () => {});
 
 let server: Server;
 let base: string;
 // The sessions on the server: a cookie is good only with its own here.
 const sessions = memorySessionStore();
 let sids = 0;
-const sealed = (token: string, login: string, now = Date.now()) => {
+const sealed = (login: string, now = Date.now()) => {
   const sid = `sid-${++sids}`;
   void sessions.add(sid, { login, expiresAt: now + 7 * 86_400_000 });
-  return sealSession({ login, token, sid }, AUTH.sessionSecret, 7, now);
+  return sealSession({ login, sid }, AUTH.sessionSecret, 7, now);
 };
-const session = (token = 'gho_token', login = 'oskr814') => `__Host-ronin_session=${sealed(token, login)}`;
+const session = (login = 'oskr814') => `__Host-ronin_session=${sealed(login)}`;
 const SESSION_RE = /^__Host-ronin_session=[^;]/;
-// The callback after a login started in this test, with `cookie` besides the login's.
-async function logIn(cookie = '') {
-  const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-  const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-  const own = login.headers
-    .getSetCookie()
-    .map((c) => c.split(';')[0])
-    .join('; ');
-  return fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: cookie ? `${own}; ${cookie}` : own } });
-}
 const sessionOf = (res: Response) =>
   res.headers
     .getSetCookie()
     .find((c) => SESSION_RE.test(c))!
     .split(';')[0];
+const post = (path: string, body: unknown, cookie?: string) =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { origin: AUTH.url, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+  });
+
+// An account of ronin entering as `login`; with its password set unless `password` is false.
+async function account(login: string | undefined, opts: { email?: string; password?: boolean } = {}) {
+  const user = await createUser({ email: opts.email ?? `${login ?? 'portal'}@example.com`, name: login ?? 'Portal', grants: [], createdBy: 'oskr814', login });
+  if (opts.password === false) return user;
+  const { token } = await issueLink(user.id, 'invite');
+  return (await redeemLink(token, await hashPassword(PASSWORD)))!;
+}
 
 beforeAll(async () => {
   const web = mkdtempSync(join(tmpdir(), 'ronin-web-'));
@@ -88,13 +79,21 @@ beforeAll(async () => {
   writeFileSync(join(web, 'app.js'), 'console.log(1)');
   mkdirSync(join(web, 'fonts'));
   writeFileSync(join(tmpdir(), 'ronin-secret.txt'), 'secret');
-  const handle = createTailnetHandler(AUTH, { github, webRoot: web, access, ledger, sessions });
+  const handle = createTailnetHandler(AUTH, { webRoot: web, access, sessions, connected, auth: { send } });
   server = createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+beforeEach(async () => {
+  await rm(config.portal.dataDir, { recursive: true, force: true });
+  forgetAccount();
+  resetAuthLimits();
+  send.mockClear();
+  access.mockClear();
+});
 
 describe('tailnet listener', () => {
   it('serves the app without a session — it has no data of its own — with a strict CSP', async () => {
@@ -132,152 +131,6 @@ describe('tailnet listener', () => {
     expect((await fetch(path, { headers: { cookie: session() } })).status).toBe(404);
   });
 
-  it('logs in with GitHub asking for repo: state checked, the token kept only inside the sealed session', async () => {
-    const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-    expect(login.status).toBe(302);
-    const location = new URL(login.headers.get('location')!);
-    expect(location.origin + location.pathname).toBe('https://github.com/login/oauth/authorize');
-    expect(location.searchParams.get('redirect_uri')).toBe(`${AUTH.url}/api/auth/callback`);
-    expect(location.searchParams.get('scope')).toBe('repo');
-    const state = location.searchParams.get('state')!;
-    const stateCookie = login.headers.get('set-cookie')!.split(';')[0];
-
-    const callback = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie: stateCookie } });
-    expect(callback.status).toBe(302);
-    expect(callback.headers.get('location')).toBe('/');
-    const cookies = callback.headers.getSetCookie();
-    const sessionCookie = cookies.find((c) => SESSION_RE.test(c))!;
-    expect(sessionCookie).toMatch(/HttpOnly; Secure; SameSite=Lax/);
-    expect(sessionCookie).not.toContain('gho_token');
-
-    const me = await fetch(`${base}/api/auth/me`, { headers: { cookie: sessionCookie.split(';')[0] } });
-    expect(await me.json()).toEqual({ login: 'oskr814' });
-  });
-
-  it('goes back after the login to the dashboard page it started on, never to another site', async () => {
-    const back = async (next: string) => {
-      const login = await fetch(`${base}/api/auth/login?next=${encodeURIComponent(next)}`, { redirect: 'manual' });
-      const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-      const cookie = login.headers
-        .getSetCookie()
-        .map((c) => c.split(';')[0])
-        .join('; ');
-      const callback = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, { redirect: 'manual', headers: { cookie } });
-      expect(callback.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^__Secure-ronin_oauth_next=; .*Max-Age=0/));
-      return callback.headers.get('location');
-    };
-    expect(await back('/acme/web/pull/12?tab=files')).toBe('/acme/web/pull/12?tab=files');
-    expect(await back('//evil.example')).toBe('/');
-    expect(await back('/\\evil.example')).toBe('/');
-    expect(await back('https://evil.example')).toBe('/');
-    expect(await back('/api/auth/logout')).toBe('/');
-  });
-
-  it('turns away a callback without the state it started with', async () => {
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=otro`, { redirect: 'manual', headers: { cookie: '__Secure-ronin_oauth_state=uno' } });
-    expect(res.status).toBe(400);
-  });
-
-  it('lets in someone who can triage a repo on GitHub, though not an admin (#106)', async () => {
-    vi.mocked(github.userLogin).mockResolvedValueOnce('Valeria');
-    const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
-      redirect: 'manual',
-      headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] },
-    });
-    expect(res.status).toBe(302);
-    expect(access).toHaveBeenCalledWith({ login: 'valeria', token: 'gho_token' });
-  });
-
-  it('answers 401 to a session that can no longer see any repo', async () => {
-    const res = await fetch(`${base}/api/snapshot`, { headers: { cookie: session('gho_x', 'exvaleria') } });
-    expect(res.status).toBe(401);
-    expect((await res.json()).error).toContain('ningún repositorio');
-  });
-
-  it('turns away someone who sees no repo on GitHub', async () => {
-    vi.mocked(github.userLogin).mockResolvedValueOnce('intruso');
-    const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
-      redirect: 'manual',
-      headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] },
-    });
-    expect(res.status).toBe(403);
-    expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
-    expect(github.revokeToken).toHaveBeenCalledWith('gho_token', AUTH);
-  });
-
-  it('turns away a login that unchecked the repo scope, and revokes its token', async () => {
-    vi.mocked(github.exchangeCode).mockResolvedValueOnce({ token: 'gho_sin_repo', scopes: [] });
-    const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
-      redirect: 'manual',
-      headers: { cookie: login.headers.get('set-cookie')!.split(';')[0] },
-    });
-    expect(res.status).toBe(403);
-    expect(await res.text()).toContain('"repo"');
-    expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
-    expect(github.revokeToken).toHaveBeenCalledWith('gho_sin_repo', AUTH);
-  });
-
-  it('revokes the token of the session the browser had when it logs in again, expired or not', async () => {
-    const again = async (cookie: string) => {
-      const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-      const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-      const res = await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
-        redirect: 'manual',
-        headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${cookie}` },
-      });
-      expect(res.status).toBe(302);
-    };
-    vi.mocked(github.revokeToken).mockClear();
-    await again(session('gho_viejo'));
-    await vi.waitFor(() => expect(github.revokeToken).toHaveBeenCalledWith('gho_viejo', AUTH));
-    vi.mocked(github.revokeToken).mockClear();
-    await again(`__Host-ronin_session=${sealed('gho_vencido', 'oskr814', Date.now() - 8 * 86_400_000)}`);
-    await vi.waitFor(() => expect(github.revokeToken).toHaveBeenCalledWith('gho_vencido', AUTH));
-    vi.mocked(github.revokeToken).mockClear();
-    await again(session('gho_token'));
-    expect(github.revokeToken).not.toHaveBeenCalled();
-  });
-
-  // The ledger moves the deploy decisions waiting on the old token first, and
-  // only then is the old token revoked.
-  it("keeps the new token before revoking the browser's previous one, and forgets that one", async () => {
-    calls.length = 0;
-    const login = await fetch(`${base}/api/auth/login`, { redirect: 'manual' });
-    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    await fetch(`${base}/api/auth/callback?code=c1&state=${state}`, {
-      redirect: 'manual',
-      headers: { cookie: `${login.headers.get('set-cookie')!.split(';')[0]}; ${session('gho_anterior')}` },
-    });
-    await vi.waitFor(() => expect(calls).toEqual(['issued oskr814 gho_token', 'revoke gho_anterior', 'revoked gho_anterior']));
-  });
-
-  it('on logout, leaves on GitHub a token a deploy decision still needs', async () => {
-    calls.length = 0;
-    vi.mocked(ledger.needed).mockResolvedValueOnce(true);
-    const res = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_decision') } });
-    expect(res.status).toBe(204);
-    expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-ronin_session=;.*Max-Age=0/);
-    expect(ledger.needed).toHaveBeenCalledWith('oskr814', 'gho_decision');
-    expect(calls).toEqual([]);
-  });
-
-  it('revokes the token on logout, and clears the cookie even if GitHub fails', async () => {
-    const ok = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_salir') } });
-    expect(ok.status).toBe(204);
-    expect(github.revokeToken).toHaveBeenCalledWith('gho_salir', AUTH);
-    expect(ledger.revoked).toHaveBeenCalledWith('gho_salir');
-    vi.mocked(github.revokeToken).mockRejectedValueOnce(new Error('GitHub caído'));
-    const failed = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie: session('gho_otro') } });
-    expect(failed.status).toBe(204);
-    expect(failed.headers.getSetCookie()[0]).toMatch(/^__Host-ronin_session=;.*Max-Age=0/);
-  });
-
   it('refuses a change asked from another site', async () => {
     const res = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: 'https://evil.example', cookie: session() } });
     expect(res.status).toBe(403);
@@ -308,67 +161,194 @@ describe('tailnet listener', () => {
     expect((await fetch(url, { method: 'POST', body, headers: { origin: AUTH.url, cookie: session(), 'content-type': 'application/json' } })).status).toBe(404);
   });
 
-  it('opens one session on the server at login, the only one of that person', async () => {
-    session('gho_antes');
-
-    const me = await fetch(`${base}/api/auth/me`, { headers: { cookie: sessionOf(await logIn()) } });
-
-    expect(me.status).toBe(200);
-    expect(await sessions.removeLogin('oskr814')).toBe(1);
-  });
-
-  it('ends the session on the server at logout: the same cookie no longer gets in', async () => {
-    const cookie = sessionOf(await logIn());
-
-    const out = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { origin: AUTH.url, cookie } });
-    const again = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
-
-    expect(out.status).toBe(204);
-    expect(again.status).toBe(401);
-  });
-
-  it('ends every earlier session of the person when they log in again', async () => {
-    const laptop = session('gho_portatil');
-    const phone = session('gho_telefono');
-    const someoneElse = session('gho_token', 'valeria');
-
-    const fresh = sessionOf(await logIn());
-
-    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: laptop } })).status).toBe(401);
-    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: phone } })).status).toBe(401);
-    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: fresh } })).status).toBe(200);
-    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: someoneElse } })).status).toBe(200);
-  });
-
-  it('ends the session on the server when GitHub no longer takes the token', async () => {
-    const cookie = session('gho_revocado');
-    access.mockRejectedValueOnce(new GithubUserError(SESSION_REVOKED, true));
-
-    const refused = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
-    const after = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
-
-    expect(refused.status).toBe(401);
-    expect(after.status).toBe(401);
-    expect(await after.json()).toEqual({ error: 'sin sesión' });
-  });
-
-  it('ignores a cookie of the previous version, under the old name, but revokes its token at the next login and clears it', async () => {
-    const legacy = `ronin_session=${sealed('gho_nombre_viejo', 'oskr814').replace(/^v3\./, 'v2.')}`;
-    vi.mocked(github.revokeToken).mockClear();
-
-    const refused = await fetch(`${base}/api/snapshot`, { headers: { cookie: legacy } });
-    const callback = await logIn(legacy);
-
-    expect(refused.status).toBe(401);
-    expect(callback.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^ronin_session=;.*Max-Age=0/));
-    await vi.waitFor(() => expect(github.revokeToken).toHaveBeenCalledWith('gho_nombre_viejo', AUTH));
-  });
-
   it("leaves the request portal's accounts to the dashboard's admins (#114)", async () => {
-    const res = await fetch(`${base}/api/portal-admin`, { headers: { cookie: session('gho_token', 'valeria') } });
+    const res = await fetch(`${base}/api/portal-admin`, { headers: { cookie: session('valeria') } });
     expect(res.status).toBe(403);
     const admin = await fetch(`${base}/api/portal-admin`, { headers: { cookie: session() } });
     expect(admin.status).toBe(200);
     expect(await admin.json()).toMatchObject({ users: [] });
+  });
+
+  it('logs in with the email and the password, into a session sealed in a __Host- cookie', async () => {
+    await account('oskr814');
+
+    const res = await post('/api/auth/login', { email: 'OSKR814@example.com', password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ login: 'oskr814' });
+    expect(res.headers.getSetCookie().find((c) => SESSION_RE.test(c))).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+    const me = await fetch(`${base}/api/auth/me`, { headers: { cookie: sessionOf(res) } });
+    expect(await me.json()).toEqual({ login: 'oskr814' });
+  });
+
+  it('answers a wrong password and an unknown email the same, without a session', async () => {
+    await account('oskr814');
+
+    const wrong = await post('/api/auth/login', { email: 'oskr814@example.com', password: 'otra-cualquiera' });
+    const unknown = await post('/api/auth/login', { email: 'nadie@example.com', password: PASSWORD });
+
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(await wrong.json()).toEqual(await unknown.json());
+    expect(wrong.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
+  });
+
+  it("turns away an account that doesn't enter the dashboard: the portal's only", async () => {
+    await account(undefined, { email: 'pide@example.com' });
+
+    const res = await post('/api/auth/login', { email: 'pide@example.com', password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain('no entra a este tablero');
+    expect(res.headers.getSetCookie().some((c) => SESSION_RE.test(c))).toBe(false);
+  });
+
+  it('stops guessing one account after five wrong passwords', async () => {
+    await account('oskr814');
+    for (let i = 0; i < 5; i++) await post('/api/auth/login', { email: 'oskr814@example.com', password: `mal-${i}` });
+
+    const res = await post('/api/auth/login', { email: 'oskr814@example.com', password: PASSWORD });
+
+    expect(res.status).toBe(429);
+  });
+
+  it('sends the link for a forgotten password only to an account that enters, and answers the same either way', async () => {
+    await account('oskr814');
+    await account(undefined, { email: 'pide@example.com' });
+
+    const known = await post('/api/auth/forgot', { email: 'oskr814@example.com' });
+    const portal = await post('/api/auth/forgot', { email: 'pide@example.com' });
+    const unknown = await post('/api/auth/forgot', { email: 'nadie@example.com' });
+
+    expect([known.status, portal.status, unknown.status]).toEqual([204, 204, 204]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'oskr814@example.com', text: expect.stringContaining(`${AUTH.url}/contrasena?token=`) }),
+      'ronin',
+    );
+  });
+
+  it('says whose password a link sets, sets it, and opens their session', async () => {
+    const user = await account('valeria', { password: false });
+    const { token } = await issueLink(user.id, 'invite');
+
+    const link = await post('/api/auth/link', { token });
+    const set = await post('/api/auth/password', { token, password: PASSWORD });
+
+    expect(await link.json()).toEqual({ name: 'valeria', email: 'valeria@example.com', login: 'valeria', kind: 'invite' });
+    expect(set.status).toBe(200);
+    const me = await fetch(`${base}/api/auth/me`, { headers: { cookie: sessionOf(set) } });
+    expect(await me.json()).toEqual({ login: 'valeria' });
+    expect((await post('/api/auth/login', { email: 'valeria@example.com', password: PASSWORD })).status).toBe(200);
+  });
+
+  it('turns away a link that is no good, and a password too short', async () => {
+    const user = await account('valeria', { password: false });
+    const { token } = await issueLink(user.id, 'invite');
+
+    const bad = await post('/api/auth/link', { token: 'otro' });
+    const badSet = await post('/api/auth/password', { token: 'otro', password: PASSWORD });
+    const short = await post('/api/auth/password', { token, password: 'corta' });
+
+    expect(bad.status).toBe(404);
+    expect(badSet.status).toBe(404);
+    expect(short.status).toBe(400);
+  });
+
+  it('ends the session on the server at logout: the same cookie no longer gets in', async () => {
+    await account('oskr814');
+    const cookie = sessionOf(await post('/api/auth/login', { email: 'oskr814@example.com', password: PASSWORD }));
+
+    const out = await post('/api/auth/logout', {}, cookie);
+    const again = await fetch(`${base}/api/snapshot`, { headers: { cookie } });
+
+    expect(out.status).toBe(204);
+    expect(out.headers.getSetCookie()[0]).toMatch(/^__Host-ronin_session=;.*Max-Age=0/);
+    expect(again.status).toBe(401);
+  });
+
+  it('ends every session of the account when its password changes', async () => {
+    const user = await account('oskr814');
+    const before = sessionOf(await post('/api/auth/login', { email: 'oskr814@example.com', password: PASSWORD }));
+    const { token } = await issueLink(user.id, 'reset');
+
+    const changed = await post('/api/auth/password', { token, password: 'otra-contraseña-larga' });
+
+    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: before } })).status).toBe(401);
+    expect((await fetch(`${base}/api/snapshot`, { headers: { cookie: sessionOf(changed) } })).status).toBe(200);
+  });
+
+  it('says without a session that it is entered with a password', async () => {
+    const res = await fetch(`${base}/api/snapshot`);
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'sin sesión', entry: 'password' });
+  });
+
+  it('reads a cookie of the GitHub login (v3) as no session', async () => {
+    const v3 = `__Host-ronin_session=${sealed('oskr814').replace(/^v4\./, 'v3.')}`;
+
+    const res = await fetch(`${base}/api/snapshot`, { headers: { cookie: v3 } });
+
+    expect(res.status).toBe(401);
+  });
+
+  it('acts on GitHub with the account the person connected, and with none otherwise', async () => {
+    await fetch(`${base}/api/snapshot`, { headers: { cookie: session('oskr814') } });
+    await fetch(`${base}/api/snapshot`, { headers: { cookie: session('valeria') } });
+
+    const asked = access.mock.calls.map(([s]) => s);
+
+    expect(asked).toEqual([
+      { login: 'oskr814', token: 'gho_conectada' },
+      { login: 'valeria', token: '' },
+    ]);
+  });
+
+  it('lets in a member who sees no repo yet: the page says how to get some', async () => {
+    const res = await fetch(`${base}/api/snapshot`, { headers: { cookie: session('nuevo') } });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ me: 'nuevo', repos: [] });
+  });
+});
+
+// With one person (#503): no accounts, and their own token until they connect one.
+describe('tailnet listener with one person', () => {
+  let one: Server;
+  let url: string;
+  const mine = memorySessionStore();
+  const seen = vi.fn(async () => ({ admin: true, repos: [] }));
+
+  beforeAll(async () => {
+    const web = mkdtempSync(join(tmpdir(), 'ronin-web-'));
+    writeFileSync(join(web, 'index.html'), '<!doctype html><title>ronin</title>');
+    let handle: ReturnType<typeof createTailnetHandler> = async () => {};
+    one = createServer((req, res) => void handle(req, res));
+    await new Promise<void>((resolve) => one.listen(0, '127.0.0.1', resolve));
+    url = `http://127.0.0.1:${(one.address() as AddressInfo).port}`;
+    const dataDir = mkdtempSync(join(tmpdir(), 'ronin-one-'));
+    handle = createTailnetHandler(
+      { ...AUTH, url },
+      { webRoot: web, access: seen, sessions: mine, connected: async () => null, personal: { login: 'ana', token: 'gho_del_dev', dataDir } },
+    );
+  });
+
+  afterAll(() => new Promise<void>((resolve) => one.close(() => resolve())));
+
+  it('says without a session that it is entered by the link', async () => {
+    const res = await fetch(`${url}/api/snapshot`);
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'sin sesión', entry: 'link' });
+  });
+
+  it("acts with the dev's own token while they haven't connected an account", async () => {
+    await mine.add('sid-ana', { login: 'ana', expiresAt: Date.now() + 86_400_000 });
+    const cookie = `__Host-ronin_session=${sealSession({ login: 'ana', sid: 'sid-ana' }, AUTH.sessionSecret, 7)}`;
+
+    await fetch(`${url}/api/snapshot`, { headers: { cookie } });
+
+    expect(seen).toHaveBeenCalledWith({ login: 'ana', token: 'gho_del_dev' });
   });
 });

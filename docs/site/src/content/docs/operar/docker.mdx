@@ -42,7 +42,6 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 
 - Una máquina Linux con Docker Engine y el plugin de compose.
 - La cuenta de ronin en GitHub y su fine-grained PAT, como en la [instalación a mano](/ronin/operar/instalacion/) (pasos 3 y 4).
-- La OAuth App del [tablero](/ronin/operar/tablero/).
 - Dos **auth keys de Tailscale** (*Settings → Keys*): una para el nodo del tablero, con el tag del equipo, y otra para el de las previews, con el tag al que la política de la tailnet le abre los puertos de las previews.
 - Una cuenta de Gmail con contraseña de aplicación para los correos.
 
@@ -56,7 +55,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    git clone https://github.com/Oskr814/ronin.git && cd ronin
    ```
 
-2. **Corre `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL y la OAuth App del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después te pide los repositorios (`owner/nombre`), arma `repos.json` y pone la base al día.
+2. **Corre `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después te pide los repositorios (`owner/nombre`), arma `repos.json` y pone la base al día.
 
    ```bash
    scripts/init.sh
@@ -75,6 +74,12 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    ```
 
    Al arrancar, ronin clona los repositorios de `repos.json` que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
+
+   Para entrar, crea la cuenta del primer administrador. Imprime el enlace para crear la contraseña, y si hay correo, también lo manda:
+
+   ```bash
+   docker compose exec ronin node dist/apps/cli/accounts.js invite <usuario> persona@gmail.com --admin
+   ```
 
 4. **Conecta cada cuenta de Claude.** Los agentes corren con un token de la cuenta, no con su carpeta: cada corrida tiene su propia configuración de Claude, efímera, y la cuenta no se le presta. Saca el token, una vez por cuenta:
 
@@ -209,7 +214,7 @@ Una preview corre el código de un pull request. Si se publicara en el mismo hos
 
 Si la política vieja le abría `PREVIEW_PORT_RANGE` a externos en el tag del nodo del tablero, sácalo: ese nodo ya no publica previews.
 
-**Al actualizar una instalación que ya corría:** baja antes las previews activas con `/preview stop` (quedaron publicadas en el nodo del tablero, y ronin ya no las despublica de ahí), suma `TS_PREVIEWS_AUTHKEY` al `.env` y cambia la política. Todos vuelven a entrar al tablero una vez: la cookie de sesión cambió de nombre y la vieja se ignora.
+**Al actualizar una instalación que ya corría:** baja antes las previews activas con `/preview stop` (quedaron publicadas en el nodo del tablero, y ronin ya no las despublica de ahí), suma `TS_PREVIEWS_AUTHKEY` al `.env` y cambia la política. Todos vuelven a entrar al tablero una vez.
 
 **Instalación a mano.** Con un solo `tailscaled` en la máquina y sin `TAILSCALE_PREVIEWS_SOCKET`, las previews se publican en el mismo nodo que el tablero, como antes, y el log lo avisa. Funciona, pero es la opción menos segura. Para separarlas, corre un segundo `tailscaled` con su propio estado, su socket (`--socket=…`) y su puerto UDP (`--port=0`), y pon su socket en `TAILSCALE_PREVIEWS_SOCKET`.
 
@@ -225,7 +230,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
 1. **Prepara el `.env`** en el checkout donde va a correr el compose: copia el de la instalación vieja y súmale `TS_AUTHKEY`, `TS_HOSTNAME` y `TS_PREVIEWS_AUTHKEY` (o corre `scripts/init.sh`, que pide solo lo que falta). `RONIN_PG_PASSWORD` puede quedar la misma. Si el proxy del listener público le llegaba a la instalación vieja por la IP de la red (corre en otro contenedor o en otra máquina), súmale también `RONIN_PUBLIC_BIND=0.0.0.0`: con el valor por defecto, los webhooks y el portal dejan de llegar.
 
-2. **La URL del tablero cambia de host:** pasa a ser la del nodo `TS_HOSTNAME`. Cambia `DASHBOARD_URL` y la *Authorization callback URL* de la OAuth App. La política de la tailnet que hoy abre `PREVIEW_PORT_RANGE` pasa al tag del [nodo de las previews](#el-nodo-de-las-previews), no al del tablero.
+2. **La URL del tablero cambia de host:** pasa a ser la del nodo `TS_HOSTNAME`. Cambia `DASHBOARD_URL`. La política de la tailnet que hoy abre `PREVIEW_PORT_RANGE` pasa al tag del [nodo de las previews](#el-nodo-de-las-previews), no al del tablero.
 
 3. **Construye la imagen** antes de la ventana, para que no la alargue: `docker compose build ronin`.
 

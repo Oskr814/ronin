@@ -562,7 +562,7 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(reads()).toBe(before + 2));
   });
 
-  it('goes to the login when there is no session', async () => {
+  it('goes to the login with email and password when there is no session (#617)', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ error: 'sin sesión' }), { status: 401 })),
@@ -577,8 +577,42 @@ describe('the shell, in React', () => {
     );
     await waitFor(() => expect(container.querySelector('#login:not([hidden])')).not.toBeNull());
     expect(container.querySelector('#shell')?.hasAttribute('hidden')).toBe(true);
-    expect(container.querySelector('#login-why')?.hasAttribute('hidden')).toBe(true);
-    expect(container.querySelector('#login a')?.getAttribute('href')).toBe('/api/auth/login?next=%2F');
+    expect(container.querySelector('#login-why')).toBeNull();
+    expect(container.querySelector('#login input[type=email]')).not.toBeNull();
+    expect(container.querySelector('#login input[type=password]')).not.toBeNull();
+  });
+
+  it('opens the page to set the password from the link of the email, and enters with it', async () => {
+    const fetchMock = vi.fn(async (path: string) =>
+      path === '/api/auth/link'
+        ? new Response(JSON.stringify({ name: 'Ana', email: 'persona@gmail.com', login: 'ana', kind: 'invite' }), { status: 200 })
+        : path === '/api/auth/password'
+          ? new Response(JSON.stringify({ login: 'ana' }), { status: 200 })
+          : new Response(JSON.stringify({ error: 'sin sesión' }), { status: 401 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...location, pathname: '/contrasena', search: '?token=abc', hash: '', replace });
+    const { Shell } = await import('./Shell.js');
+    const { queryClient } = await import('./state.js');
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <Shell />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.textContent).toContain('Crea tu contraseña'));
+
+    const [first, second] = container.querySelectorAll<HTMLInputElement>('#login input[type=password]');
+    fireEvent.change(first, { target: { value: 'una-contraseña-larga' } });
+    fireEvent.change(second, { target: { value: 'una-contraseña-larga' } });
+    fireEvent.submit(container.querySelector('#login form')!);
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/password',
+      expect.objectContaining({ body: JSON.stringify({ token: 'abc', password: 'una-contraseña-larga' }) }),
+    );
+    vi.unstubAllGlobals();
   });
 
   it('in personal mode, says how to get a link instead of offering GitHub (#503)', async () => {
@@ -597,7 +631,7 @@ describe('the shell, in React', () => {
     );
 
     await waitFor(() => expect(container.querySelector('#login:not([hidden])')).not.toBeNull());
-    expect(container.querySelector('#login a')).toBeNull();
+    expect(container.querySelector('#login input')).toBeNull();
     expect(container.querySelector('#login-link')?.textContent).toContain('scripts/local.sh open');
   });
 
@@ -606,10 +640,10 @@ describe('the shell, in React', () => {
     const { api, showLogin, Unauthorized } = await import('./state.js');
     const scrim = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'scrim' }));
     act(() => {
-      showLogin(new Unauthorized('Tu sesión de GitHub venció o se revocó. Volvé a entrar.'));
+      showLogin(new Unauthorized('Tu sesión del tablero venció. Vuelve a entrar.'));
     });
     const link = () => document.querySelector<HTMLAnchorElement>('#relogin a');
-    expect(link()?.getAttribute('href')).toBe('/api/auth/login?next=%2Facme%2Fweb%2Fissues%2F3');
+    expect(link()?.getAttribute('href')).toBe('/');
     await act(async () => {
       await api('/api/snapshot');
     });

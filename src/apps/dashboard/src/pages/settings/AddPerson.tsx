@@ -33,16 +33,24 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
   });
 
   const portal = kind === 'portal';
-  const ready = portal ? Boolean(name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) : Boolean(login.trim());
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const ready = portal ? Boolean(name.trim() && emailOk) : Boolean(login.trim() && emailOk);
   const apps = portalData?.apps ?? [];
   const add = async () => {
     setSending(true);
     setError(null);
     try {
       if (!portal) {
-        const out = (await ok(client.api.settings.users.$post({ json: { login, role } }))) as { login: string };
+        const out = (await ok(client.api.settings.users.$post({ json: { login, role, email, ...(name.trim() ? { name } : {}) } }))) as {
+          login: string;
+          sent?: boolean;
+        };
         onClose();
-        shell.toast(`Agregaste a @${out.login}.`);
+        shell.toast(
+          out.sent
+            ? `Agregaste a @${out.login}: le llegó a ${email.trim()} el enlace para crear su contraseña.`
+            : `Agregaste a @${out.login}. El correo no salió: pásale el enlace desde su página.`,
+        );
         shell.openSettings('usuarios', out.login);
         return;
       }
@@ -150,7 +158,7 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
           ) : (
             <>
               <label className="field">
-                <span>Login de GitHub</span>
+                <span>Usuario</span>
                 <input
                   id="aj-add-login"
                   ref={first}
@@ -160,6 +168,20 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
                   onChange={(event) => setLogin(event.target.value)}
                   onKeyDown={enter}
                 />
+                <small>Cómo aparece en el tablero. Si usa GitHub, conviene el mismo usuario.</small>
+              </label>
+              <label className="field">
+                <span>Correo</span>
+                <input
+                  id="aj-add-email"
+                  type="email"
+                  autoComplete="off"
+                  value={email}
+                  placeholder="persona@gmail.com"
+                  onChange={(event) => setEmail(event.target.value)}
+                  onKeyDown={enter}
+                />
+                <small>Le llega un enlace para crear su contraseña. Si el portal ya tiene una cuenta con ese correo, es esa.</small>
               </label>
               <label className="field">
                 <span>Rol</span>
@@ -178,7 +200,7 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
               Cancelar
             </button>
             <button className="btn-s primary" data-ajaddok disabled={sending || !ready} onClick={add}>
-              {sending ? 'Agregando…' : portal ? 'Crear e invitar' : 'Agregar'}
+              {sending ? 'Agregando…' : 'Agregar e invitar'}
             </button>
           </div>
         </div>

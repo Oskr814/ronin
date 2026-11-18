@@ -49,12 +49,6 @@ export function Installation({ data }: { data: Data }) {
         />
       </Sec>
       <Sec title="GitHub">
-        <Row
-          label="OAuth App del tablero"
-          desc="Con la que se entra al tablero."
-          ctl={st(c.oauth)}
-          src={<Source name="DASHBOARD_GITHUB_CLIENT_ID / _SECRET" />}
-        />
         <Row label="Secreto de los webhooks" ctl={st(c.webhookSecret)} src={<Source name="WEBHOOK_SECRET" />} />
       </Sec>
       <Sec

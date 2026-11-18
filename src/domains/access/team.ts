@@ -139,8 +139,13 @@ export function permsFor(team: TeamFile, login: string, repo: string): Perms {
   return { ...base, desplegar: grant?.desplegar === true };
 }
 
+// Whether an admin gave the member the repo (Ajustes → Usuarios): what
+// they see without their GitHub account connected (#617).
+const given = (grant: RepoGrant | undefined) => Boolean(grant && !grant.hidden && (grant.set || grant.custom || grant.desplegar));
+
 // Which repos a session sees and what it can do in each: GitHub's answer
-// (access/access.ts), less what an admin hid, with each repo's permissions.
+// with their connected account (access/access.ts), less what an admin hid;
+// without one, what an admin gave them. With each repo's permissions.
 export async function teamAccess(session: { login: string; token: string }, entries: RepoEntry[]): Promise<Access> {
   const team = await readTeam().catch((error) => {
     log.error(`equipo: no se pudo leer ${teamPath()}, uso solo lo de .env`, error);
@@ -155,12 +160,12 @@ export async function teamAccess(session: { login: string; token: string }, entr
     ]),
   ];
   const base = await sessionAccess(session, entries, admins);
-  if (base.admin) return { ...base, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
+  if (base.admin) return { admin: true, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
   const grants = team.people[session.login]?.repos ?? {};
-  return {
-    admin: false,
-    repos: base.repos.filter((r) => !grants[r.repo]?.hidden).map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })),
-  };
+  const repos: Access['repos'] = base.github
+    ? base.repos.filter((r) => !grants[r.repo]?.hidden)
+    : entries.filter((e) => given(grants[e.productRepo])).map((e) => ({ repo: e.productRepo, permission: 'dado-en-ronin' as const }));
+  return { admin: false, repos: repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
 }
 
 // Whether the session can do that in the repo. Without permissions worked

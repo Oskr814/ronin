@@ -210,7 +210,7 @@ function MyAccounts() {
     });
   const disconnect = () =>
     change(async () => {
-      if (!confirm('¿Quitar tu cuenta de GitHub? ronin vuelve a actuar como tú con el token de tu sesión.')) return;
+      if (!confirm('¿Quitar tu cuenta de GitHub? Desde el tablero ya no vas a poder aprobar, mergear ni comentar en GitHub a tu nombre.')) return;
       const { cuentas: next } = (await ok(client.api.settings['my-accounts'].github.remove.$post())) as { cuentas: MyAccount[] };
       queryClient.setQueryData(KEY, next);
       shell.toast('Quitada.');
@@ -225,7 +225,7 @@ function MyAccounts() {
         desc={
           github
             ? `Conectada como ${github.login ?? 'tu cuenta'}${github.scopes ? ` (${github.scopes})` : ''}.${days !== null ? ` El token vence en ${days} días.` : ''}`
-            : 'Sin conectar: ronin actúa como tú con el token de tu sesión de GitHub. Un token tuyo de GitHub, con acceso a los repositorios.'
+            : 'Sin conectar: desde el tablero no puedes aprobar, mergear ni comentar en GitHub a tu nombre, y ves solo los repositorios que te dio un administrador. Un token tuyo de GitHub, con acceso a los repositorios.'
         }
         ctl={
           <span className="aj-acc">

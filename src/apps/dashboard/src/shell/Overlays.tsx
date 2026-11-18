@@ -7,7 +7,7 @@ import { endDay } from './Context.js';
 import { cycleName } from './Sidebar.js';
 import { useCommonWords, useWords } from './hooks.js';
 import { capital, type Words } from '../lib/words.js';
-import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, loginHref, md, repoShort, S, sendNewIssue, toggleKeysHelp } from './state.js';
+import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, md, repoShort, S, sendNewIssue, toggleKeysHelp } from './state.js';
 
 // What opens on top of the page, on the body: a note, the keys' help, a new
 // issue, Explorar ahora, and the notice to log in again in another tab.
@@ -56,14 +56,14 @@ export function Relogin() {
       <span>{S.relogin} Lo que escribiste sigue aquí: entra en otra pestaña y vuelve a enviarlo.</span>
       <a
         className="btn-s primary"
-        href={loginHref()}
+        href="/"
         target="_blank"
         rel="noopener"
         onClick={() => {
           S.reloginOpened = true;
         }}
       >
-        Entrar con GitHub
+        Entrar
       </a>
     </div>,
     document.body,

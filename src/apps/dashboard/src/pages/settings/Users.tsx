@@ -6,14 +6,31 @@ import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { short } from '@ui/time.js';
 import { AddPerson } from './AddPerson.js';
 import { onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
-import { appLabel, events, PERMS, portalStatus, repoShort, setName, SETS, type Person, type SetName, type Team, type User as UserData } from './model.js';
+import {
+  appLabel,
+  events,
+  PERMS,
+  portalStatus,
+  repoShort,
+  setName,
+  SETS,
+  type Person,
+  type RoninAccount,
+  type SetName,
+  type Team,
+  type User as UserData,
+} from './model.js';
 import type { Data } from './Settings.js';
 
-// Ajustes → Usuarios (#174, stage 2): the team, their role and what each
-// can do repo by repo, never more than GitHub gives; and the portal's
+// Ajustes → Usuarios (#174, stage 2): the team, their account of ronin
+// (#617), their role and what each can do repo by repo; and the portal's
 // accounts (stage 3), with the role Usuario.
 
 export const since = (iso: string | undefined) => (iso ? `hace ${short(Date.now() - Date.parse(iso))}` : 'nunca');
+
+// How their account of ronin is, in a few words.
+const accountState = (a: RoninAccount | null): [string, string] =>
+  !a ? ['warn-t', 'sin cuenta'] : a.disabled ? ['warn-t', 'cuenta desactivada'] : a.hasPassword ? ['', a.email] : ['m', `invitado, ${a.email}`];
 const AdminPill = ({ u }: { u: Person }) =>
   u.role === 'admin' ? (
     <>
@@ -72,7 +89,6 @@ export function Users({ data }: { data: Data }) {
         );
       })()
     );
-  const env = d.envAllowed.length ? `.env dice: ${d.envAllowed.join(', ')}` : 'hoy vacío';
   const portal = portalAdmin ? (portalData?.users ?? []).filter((u) => !query || `${u.name} ${u.email}`.toLowerCase().includes(query)) : [];
   const f = portalAdmin ? data.filter : 'equipo';
   const open = (login: string) => shell.openSettings('usuarios', login);
@@ -101,7 +117,7 @@ export function Users({ data }: { data: Data }) {
       </td>
       <td>
         <AdminPill u={u} />
-        <small>GitHub</small>
+        <small className={accountState(u.account)[0]}>{accountState(u.account)[1]}</small>
       </td>
       <td className="hide-m">{repos(u)}</td>
       <td className="hide-m m">
@@ -194,8 +210,9 @@ export function Users({ data }: { data: Data }) {
     <>
       <h1>Usuarios</h1>
       <p className="lead">
-        Todos los que usan ronin. <b>Administradores</b> y <b>miembros</b> son el equipo y entran al tablero con GitHub: GitHub dice qué repositorios ve cada
-        uno (permiso <i>triage</i> o más); aquí se le pueden quitar repositorios y limitar qué hace en ellos, nunca darle más.
+        Todos los que usan ronin, cada uno con su cuenta: correo y contraseña. <b>Administradores</b> y <b>miembros</b> son el equipo y entran al tablero. Quien
+        conectó su cuenta de GitHub ve los repositorios que GitHub le da (permiso <i>triage</i> o más), y aquí se le pueden quitar o limitar; quien no la
+        conectó ve los que se le dan aquí.
         {portalAdmin ? (
           <>
             {' '}
@@ -204,32 +221,7 @@ export function Users({ data }: { data: Data }) {
         ) : null}
       </p>
       {f === 'portal' ? null : (
-        <Sec title="Quién del equipo puede entrar">
-          <Row
-            label="Entrada"
-            desc={
-              d.entrada === 'github'
-                ? 'Cualquiera con triage en algún repositorio de ronin. Entra como miembro, con los permisos por defecto.'
-                : 'Solo las personas de la lista de abajo y los administradores.'
-            }
-            ctl={
-              <div className="aj-seg">
-                <button data-ajentrada="github" aria-pressed={d.entrada === 'github'} onClick={() => team({ entrada: 'github' })}>
-                  Quien tenga acceso en GitHub
-                </button>
-                <button data-ajentrada="lista" aria-pressed={d.entrada === 'lista'} onClick={() => team({ entrada: 'lista' })}>
-                  Solo la lista
-                </button>
-              </div>
-            }
-            src={
-              <>
-                <span>{d.entradaSet ? 'Reemplaza a' : 'Hoy lo dice'}</span>
-                <code>DASHBOARD_ALLOWED_USERS</code>
-                <span>· {env}</span>
-              </>
-            }
-          />
+        <Sec title="Miembros">
           <Row
             label="Permisos por defecto"
             desc="Los de un miembro en cada repositorio, si no se le eligieron otros. Desplegar se da aparte, repositorio por repositorio."
@@ -294,6 +286,106 @@ export function Users({ data }: { data: Data }) {
       </p>
       {adding && <AddPerson portal={portalData} portalFirst={portalAdmin && f === 'portal'} onClose={() => setAdding(false)} />}
     </>
+  );
+}
+
+// Their account of ronin (#617): the email they enter with, and its link
+// to set the password; or, without one, the email to give it with (the
+// portal's account with that email, if there's one).
+function AccountRow({ login, account, me }: { login: string; account: RoninAccount | null; me: boolean }) {
+  const shell = useShell();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState('');
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (what: () => Promise<{ account: RoninAccount | null; sent?: boolean; url?: string }>, done: (r: { sent?: boolean }) => string) => {
+    setBusy(true);
+    try {
+      const out = await what();
+      queryClient.setQueryData<UserData>(['settings', 'user', login], (x) => x && { ...x, account: out.account });
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'users'] });
+      setLink(out.url ?? null);
+      shell.toast(done(out));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return shell.unauthorized(error.message);
+      shell.toast(`No se pudo. ${(error as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const users = client.api.settings.users[':login'];
+  const give = () =>
+    run(
+      async () => (await ok(users.account.$post({ param: { login }, json: { email } }))) as never,
+      (r) => (r.sent ? `Le llegó a ${email} el enlace para crear su contraseña.` : 'Cuenta dada. El correo no salió: pásale el enlace.'),
+    );
+  const resend = () =>
+    run(
+      async () => (await ok(users.account.link.$post({ param: { login } }))) as never,
+      (r) => (r.sent ? 'Le mandamos un enlace nuevo.' : 'El correo no salió: pásale el enlace.'),
+    );
+  const take = () => {
+    if (!confirm(`¿Quitarle a @${login} su cuenta? Deja de poder entrar al tablero; la cuenta sigue para el portal.`)) return;
+    void run(
+      async () => (await ok(users.account.remove.$post({ param: { login } }))) as never,
+      () => 'Ya no entra al tablero.',
+    );
+  };
+  const linkNote = link ? (
+    <span>
+      El enlace (vale 24 horas, una sola vez): <code className="aj-link">{link}</code>
+    </span>
+  ) : null;
+  if (!account)
+    return (
+      <Row
+        label="Cuenta de ronin"
+        desc="Con la que entra al tablero. Si el portal ya tiene una cuenta con ese correo, es esa: desde ahora es la misma."
+        ctl={
+          <div className="aj-inline">
+            <input
+              className="aj-in"
+              type="email"
+              maxLength={254}
+              data-ajaccount
+              value={email}
+              placeholder="persona@gmail.com"
+              aria-label="Correo de su cuenta"
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <button className="btn-s primary" disabled={busy || !email.trim()} onClick={give}>
+              Dar cuenta
+            </button>
+          </div>
+        }
+        src={linkNote ?? <span className="warn-t">Sin cuenta: no puede entrar al tablero.</span>}
+      />
+    );
+  return (
+    <Row
+      label="Cuenta de ronin"
+      desc={
+        account.disabled
+          ? 'La cuenta está desactivada (desde el portal): no entra.'
+          : account.hasPassword
+            ? 'Entra con este correo y su contraseña. Si la olvidó, se la cambia desde «¿Olvidaste tu contraseña?» o con un enlace de aquí.'
+            : 'Todavía no creó su contraseña: tiene un enlace para hacerlo.'
+      }
+      ctl={
+        <div className="aj-inline">
+          <span className="mono">{account.email}</span>
+          <button className="btn-s" disabled={busy || account.disabled} onClick={resend}>
+            {account.hasPassword ? 'Enlace para cambiarla' : 'Invitar de nuevo'}
+          </button>
+          {me ? null : (
+            <button className="btn-s danger" disabled={busy} onClick={take}>
+              Quitar
+            </button>
+          )}
+        </div>
+      }
+      src={linkNote}
+    />
   );
 }
 
@@ -364,17 +456,7 @@ export function User({ data, login }: { data: Data; login: string }) {
         {r.repo}
       </b>
     );
-    if (r.githubLets === false || r.github === null)
-      return (
-        <div key={r.repo} className="aj-card aj-repo off">
-          <div className="aj-row">
-            <div className="l">
-              {name}
-              <small>GitHub no le da acceso (triage o más). Se le da en GitHub, no aquí.</small>
-            </div>
-          </div>
-        </div>
-      );
+    const noGithub = r.githubLets === false || r.github === null;
     const custom = r.set === 'custom';
     return (
       <div key={r.repo} className={`aj-card aj-repo${r.hidden ? ' off' : ''}`}>
@@ -382,7 +464,7 @@ export function User({ data, login }: { data: Data; login: string }) {
           <div className="l">
             {name}
             <small>
-              GitHub: {r.github ?? 'no se pudo leer'}
+              {noGithub ? 'GitHub no le da acceso: lo ve si se lo das aquí, mientras no conecte su cuenta de GitHub' : `GitHub: ${r.github}`}
               {r.hidden ? (
                 <>
                   {' '}
@@ -454,9 +536,10 @@ export function User({ data, login }: { data: Data; login: string }) {
         {u.addedBy ? ` · agregado por @${u.addedBy}` : ''}
       </p>
       <Sec title="Cuenta">
+        <AccountRow login={login} account={u.account} me={me} />
         <Row
           label="Rol"
-          desc={admin ? 'Ve todos los repositorios, hace todo y administra los ajustes.' : 'Ve lo que GitHub le da, con los permisos de cada repositorio.'}
+          desc={admin ? 'Ve todos los repositorios, hace todo y administra los ajustes.' : 'Ve sus repositorios, con los permisos de cada uno.'}
           ctl={roleSeg}
           src={
             u.envAdmin ? (
@@ -566,11 +649,7 @@ export function User({ data, login }: { data: Data; login: string }) {
           <button className="btn-s danger" data-ajremove onClick={remove}>
             Quitar de la lista
           </button>
-          <p className="aj-foot">
-            {u.entrada === 'lista'
-              ? 'Con la entrada en "solo la lista", deja de poder entrar.'
-              : 'Si vuelve a entrar, tiene lo que le da GitHub y los permisos por defecto.'}
-          </p>
+          <p className="aj-foot">Deja de poder entrar al tablero. Su cuenta sigue, para el portal si la usa.</p>
         </section>
       )}
     </>

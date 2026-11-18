@@ -39,8 +39,6 @@ describe('the dashboard in personal mode', () => {
     base = `http://127.0.0.1:${port}`;
     auth = {
       url: `http://ronin.localhost:${port}`,
-      githubClientId: '',
-      githubClientSecret: '',
       sessionSecret: 's'.repeat(64),
       admins: ['ana'],
       allowedUsers: [],

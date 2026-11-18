@@ -8,11 +8,12 @@ import { authLog } from './auth-log.js';
 import { cookie, readSession, safeNext, sealSession, SESSION_COOKIE, type AuthConfig } from './auth.js';
 import { newSessionId, type SessionStore } from './sessions.js';
 
-// Entering the dashboard in personal mode (#503): no OAuth App. ronin is the
+// Entering the dashboard with one person (#503, #617): no accounts. ronin is the
 // dev's, on their machine, and works with their token; the dashboard
 // listens only on the machine. What lets a browser in is a link of one use,
 // which ronin prints when it starts and `ronin open` makes again: it opens
-// a session with the dev's login and token, like the OAuth callback would.
+// a session with the dev's login, and what the dashboard does on GitHub
+// goes with their token (tailnet.ts).
 // The link lasts ten minutes and only its hash is kept, in the data
 // directory; a second one replaces the first.
 //
@@ -136,11 +137,7 @@ export async function handleLocalAuth(
     }
 
     authLog(`${login} entró con el enlace del modo personal`);
-    const session = cookie(
-      SESSION_COOKIE,
-      sealSession({ login, token: personal.token, sid }, auth.sessionSecret, auth.sessionDays),
-      auth.sessionDays * 24 * 60 * 60,
-    );
+    const session = cookie(SESSION_COOKIE, sealSession({ login, sid }, auth.sessionSecret, auth.sessionDays), auth.sessionDays * 24 * 60 * 60);
     res.writeHead(302, { Location: safeNext(query.get('next')), 'Set-Cookie': [session] }).end();
     return true;
   }
