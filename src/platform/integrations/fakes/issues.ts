@@ -2,7 +2,7 @@ import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, Proposal, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, Proposal, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 
 // An in-memory tracker that keeps the issues contract (#501, §10). The core's
@@ -37,6 +37,11 @@ interface StoredWork {
   key: string;
   title: string;
   body: string;
+  // The key ronin created it with, and the labels it was created with.
+  createdWith: IdempotencyKey | null;
+  labels: string[];
+  // The project it was created for (what GitHub Issues would create it in).
+  project: string | null;
   stateName: string;
   blocked: boolean;
   assignee: IdentityRef | null;
@@ -106,6 +111,27 @@ export class FakeIssues implements IssuesIntegration {
     this.failures.check('get');
 
     return this.view(this.find(ref));
+  }
+
+  async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
+    this.failures.check('create');
+
+    const made = [...this.works.values()].find((w) => w.createdWith === key);
+    if (made) return this.view(made);
+
+    const stored = this.store({ title: work.title, body: work.body, assignee: work.assignee ?? null });
+    Object.assign(stored, { createdWith: key, labels: [...(work.labels ?? [])], project: work.project.repo });
+
+    return this.view(stored);
+  }
+
+  async updateBody(ref: ExternalRef, body: string): Promise<void> {
+    this.failures.check('updateBody');
+
+    const work = this.find(ref);
+    if (work.body === body) return;
+
+    this.touch(work, () => (work.body = body));
   }
 
   async changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>> {
@@ -200,13 +226,16 @@ export class FakeIssues implements IssuesIntegration {
     work.updatedAt = this.clock.now();
   }
 
-  /** @internal */ create(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): StoredWork {
+  /** @internal */ store(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): StoredWork {
     const id = String(this.nextId++);
     const work: StoredWork = {
       id,
       key: `${this.keyPrefix}-${id}`,
       title: input.title,
       body: input.body ?? '',
+      createdWith: null,
+      labels: [],
+      project: null,
       stateName: input.stateName ?? this.initialState,
       blocked: false,
       assignee: input.assignee ?? null,
@@ -272,7 +301,7 @@ export class FakeIssuesWorld {
   constructor(private readonly fake: FakeIssues) {}
 
   createWork(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): ExternalRef {
-    return this.fake.refOf(this.fake.create(input));
+    return this.fake.refOf(this.fake.store(input));
   }
 
   edit(ref: ExternalRef, patch: { title?: string; body?: string }): void {
@@ -311,6 +340,12 @@ export class FakeIssuesWorld {
 
   comments(ref: ExternalRef): { body: string; author: IdentityRef | null }[] {
     return this.fake.find(ref).comments.map((c) => ({ body: c.body, author: c.author }));
+  }
+
+  // What ronin created it with, beyond what the contract reads back.
+  created(ref: ExternalRef): { labels: string[]; project: string | null } {
+    const work = this.fake.find(ref);
+    return { labels: [...work.labels], project: work.project };
   }
 
   tasks(ref: ExternalRef): TaskView[] {

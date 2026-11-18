@@ -34,10 +34,15 @@ describeIssuesContract('Linear (simulado)', async () => {
     integration: issues,
     person: beto,
     missingRef: ref('00000000-0000-0000-0000-000000000000'),
+    project: { repo: 'northwind/shoppingcart' },
     world: {
       createWork: async ({ title, body }) => ref(sim.createIssue(team, { title, description: body }).id),
       editWork: async (r, patch) => sim.editIssue(r.id, patch),
       commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
+      labels: async (r) => {
+        const labels = sim.teams.get(team)!.labels;
+        return sim.issues.get(r.id)!.labelIds.map((id) => labels.find((l) => l.id === id)!.name);
+      },
       commentAsPerson: async (r, body) => {
         sim.addComment(r.id, beto.id, body);
         return 'Beto';

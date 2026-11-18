@@ -116,9 +116,28 @@ route('GET', `${REPO}/issues`, (ctx) => {
   const since = ctx.query.get('since');
   let items = byState([...ctx.sim.repo(repoOf(ctx)).items.values()], ctx.query);
 
+  const creator = ctx.query.get('creator');
+
   if (since) items = items.filter((i) => i.updatedAt.getTime() >= new Date(since).getTime());
+  if (creator) items = items.filter((i) => i.user.login === creator);
 
   return paginated(sorted(items, ctx.query), ctx.query, (i) => issueJson(i, ctx.api));
+});
+
+route('POST', `${REPO}/issues`, (ctx) => {
+  const { title, body, labels, assignees } = ctx.body;
+  if (typeof title !== 'string' || title === '') throw validationFailed([{ resource: 'Issue', field: 'title', code: 'missing_field' }]);
+  requireWrite(ctx.viewer);
+
+  const item = ctx.sim.createIssue(repoOf(ctx), {
+    title,
+    body: typeof body === 'string' ? body : '',
+    by: ctx.viewer.login,
+    labels: labels === undefined ? [] : stringList(labels, 'labels'),
+  });
+  if (assignees !== undefined) ctx.sim.setAssignees(item, stringList(assignees, 'assignees'));
+
+  return { status: 201, body: issueJson(item, ctx.api) };
 });
 
 route('GET', `${REPO}/issues/(\\d+)`, (ctx) => ({ body: issueJson(ctx.sim.item(repoOf(ctx), numberOf(ctx)), ctx.api) }));

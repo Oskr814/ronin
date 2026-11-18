@@ -2,8 +2,8 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, WorkComment, WorkReflection } from '../contract/issues.js';
-import { markerOf, withMarker } from '../github/shared.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
+import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 
 // The issues role on Linear (#501, the plan of 16 Nov, PR 2;
@@ -69,6 +69,9 @@ const Q = {
   open: `query RoninOpen($team: ID!, $first: Int!) {
     issues(filter: { team: { id: { eq: $team } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, orderBy: updatedAt, first: $first, includeArchived: false) {
       nodes { ${ISSUE_FIELDS} } } }`,
+  find: `query RoninFind($team: ID!, $marker: String!) {
+    issues(filter: { team: { id: { eq: $team } }, description: { contains: $marker } }, first: 1, includeArchived: true) { nodes { ${ISSUE_FIELDS} } } }`,
+  create: `mutation RoninCreate($input: IssueCreateInput!) { issueCreate(input: $input) { issue { ${ISSUE_FIELDS} } } }`,
   attach:
     'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
 };
@@ -134,6 +137,35 @@ export class LinearIssues implements IssuesIntegration {
 
   async get(ref: ExternalRef): Promise<ExternalWork> {
     return this.toWork(await this.node(ref));
+  }
+
+  // In the connection's team: the project doesn't say where in Linear. The
+  // key rides in a marker at the end of the description, and is looked for
+  // in the team before creating.
+  async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
+    const marker = markerOf(key);
+    const found = await this.client.request<{ issues: { nodes: LinearIssueNode[] } }>('RoninFind', Q.find, { team: this.teamId, marker });
+    if (found.issues.nodes[0]) return this.toWork(found.issues.nodes[0]);
+
+    const labelIds: string[] = [];
+    for (const name of work.labels ?? []) labelIds.push(await this.labelId(name));
+    const made = await this.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
+      input: {
+        teamId: this.teamId,
+        title: work.title,
+        description: withMarker(work.body, marker),
+        ...(labelIds.length ? { labelIds } : {}),
+        ...(work.assignee ? { assigneeId: work.assignee.id } : {}),
+      },
+    });
+    return this.toWork(made.issueCreate.issue);
+  }
+
+  async updateBody(ref: ExternalRef, body: string): Promise<void> {
+    const node = await this.node(ref);
+    const next = keptMarker(node.description ?? '', body);
+    if (next === (node.description ?? '')) return;
+    await this.client.request('RoninUpdate', Q.update, { id: node.id, input: { description: next } });
   }
 
   async changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>> {
@@ -272,12 +304,17 @@ export class LinearIssues implements IssuesIntegration {
     return this.team;
   }
 
-  private async blockedLabelId(): Promise<string> {
+  private blockedLabelId(): Promise<string> {
+    return this.labelId(this.blockedLabel, '#e0573e');
+  }
+
+  // A team's label by name, made the first time it's needed.
+  private async labelId(name: string, color = '#8a8f98'): Promise<string> {
     const team = await this.teamOf();
-    const found = team.labels.find((l) => l.name === this.blockedLabel);
+    const found = team.labels.find((l) => l.name === name);
     if (found) return found.id;
     const made = await this.client.request<{ issueLabelCreate: { issueLabel: { id: string; name: string } } }>('RoninLabel', Q.label, {
-      input: { teamId: this.teamId, name: this.blockedLabel, color: '#e0573e' },
+      input: { teamId: this.teamId, name, color },
     });
     team.labels.push(made.issueLabelCreate.issueLabel);
     return made.issueLabelCreate.issueLabel.id;

@@ -68,6 +68,20 @@ export interface TaskView {
   change: string | null;
 }
 
+// A work ronin creates in the tracker (#501, B7): a request from the
+// portal, an exploration's finding, what a meeting asked for, a spec's.
+export interface NewWork {
+  title: string;
+  body: string;
+  // The project its code goes to. A tracker that covers several (GitHub
+  // Issues: its repos) creates it in that one; one scope (a Linear team)
+  // ignores it.
+  project: ProjectRef;
+  // By name, where the tracker has labels: made the first time one is needed.
+  labels?: string[];
+  assignee?: IdentityRef | null;
+}
+
 // A work someone proposed from the tracker, for the core to accept or not.
 export interface Proposal {
   ref: ExternalRef;
@@ -77,6 +91,13 @@ export interface Proposal {
 
 export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   get(ref: ExternalRef): Promise<ExternalWork>;
+  // Creates it once per key: the key goes where the integration can keep it
+  // (a hidden marker in the description) and is looked for before writing,
+  // so creating it again returns the one there is.
+  create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork>;
+  // Replaces its description, keeping the key it was created with. Already
+  // like that: nothing.
+  updateBody(ref: ExternalRef, body: string): Promise<void>;
   // Works of the connection's scope (a Linear team, a JQL) changed after the cursor.
   changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>>;
   // Moves the tracker's state to the one mapped for `state` (configured per

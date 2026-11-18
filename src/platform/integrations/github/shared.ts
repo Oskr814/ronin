@@ -47,6 +47,14 @@ export function withMarker(body: string, marker: string): string {
   return `${body}\n\n${marker}`;
 }
 
+// The key marker a body carries, if any: a new body keeps it (updateBody),
+// so the work is still found by its key.
+export function keptMarker(oldBody: string, newBody: string): string {
+  const marker = /<!-- ronin:key=[^\s]+ -->/.exec(oldBody)?.[0];
+
+  return marker && !newBody.includes(marker) ? withMarker(newBody, marker) : newBody;
+}
+
 export interface RestComment {
   id: number;
   body: string | null;

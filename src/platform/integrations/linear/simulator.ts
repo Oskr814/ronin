@@ -97,7 +97,7 @@ export class LinearSimulator {
     return issue;
   }
 
-  editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'stateId' | 'assigneeId' | 'labelIds'>>) {
+  editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds'>>) {
     Object.assign(this.issues.get(id)!, patch, { updatedAt: this.tick() });
   }
 
@@ -169,6 +169,18 @@ export class LinearSimulator {
           .slice(0, vars.first as number);
         return reply(200, { data: { issues: { nodes: open.map((i) => this.node(i)) } } });
       }
+      case 'RoninFind': {
+        const marker = vars.marker as string;
+        const found = [...this.issues.values()].filter((i) => i.teamId === vars.team && (i.description ?? '').includes(marker)).slice(0, 1);
+        return reply(200, { data: { issues: { nodes: found.map((i) => this.node(i)) } } });
+      }
+      case 'RoninCreate': {
+        const input = vars.input as { teamId: string; title: string; description?: string; labelIds?: string[]; assigneeId?: string };
+        if (!this.teams.has(input.teamId)) return notFound('Team');
+        const issue = this.createIssue(input.teamId, { title: input.title, description: input.description });
+        Object.assign(issue, { labelIds: input.labelIds ?? [], assigneeId: input.assigneeId ?? null });
+        return reply(200, { data: { issueCreate: { issue: this.node(issue) } } });
+      }
       case 'RoninAttach': {
         const issueId = vars.issueId as string;
         if (!this.issues.has(issueId)) return notFound('Issue');
@@ -184,7 +196,7 @@ export class LinearSimulator {
       case 'RoninUpdate': {
         const issue = this.issues.get(id);
         if (!issue) return notFound('Issue');
-        const input = vars.input as { stateId?: string; assigneeId?: string | null; labelIds?: string[] };
+        const input = vars.input as { stateId?: string; assigneeId?: string | null; labelIds?: string[]; description?: string };
         this.editIssue(id, input);
         return reply(200, { data: { issueUpdate: { success: true } } });
       }

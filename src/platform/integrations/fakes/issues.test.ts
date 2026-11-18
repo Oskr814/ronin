@@ -19,10 +19,12 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
       integration: fake,
       person: ana,
       missingRef: { connectionId: fake.connectionId, kind: 'work', id: '999' },
+      project: { repo: 'northwind/shoppingcart' },
       world: {
         createWork: async (input) => fake.world.createWork(input),
         editWork: async (ref, patch) => fake.world.edit(ref, patch),
         commentCount: async (ref) => fake.world.comments(ref).length,
+        labels: async (ref) => fake.world.created(ref).labels,
         commentAsPerson: async (ref, body) => {
           fake.world.comment(ref, body, ana);
           return 'ana';

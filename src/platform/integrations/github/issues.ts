@@ -2,7 +2,7 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
 import {
@@ -11,6 +11,9 @@ import {
   decodeCursor,
   encodeCursor,
   FEED_START,
+  keptMarker,
+  markerOf,
+  withMarker,
   isFeedPosition,
   parseKey,
   readFeed,
@@ -129,6 +132,45 @@ export class GithubIssues implements IssuesIntegration {
     const { repo, number } = this.parseRef(ref);
 
     return this.view(repo, await this.readIssue(repo, number));
+  }
+
+  // In the project's repo, which has to be one of the connection's. The key
+  // rides in a marker at the end of the body; before creating, it's looked
+  // for among the last issues this account opened there, which is where a
+  // retry finds the one it made.
+  async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
+    const repo = this.repos.find((r) => r.fullName.toLowerCase() === work.project.repo.toLowerCase());
+    if (!repo) throw new IntegrationError('invalid', `GitHub: ${work.project.repo} no es un repositorio de la conexión ${this.connectionId}`);
+    if (work.assignee && !work.assignee.login)
+      throw new IntegrationError('invalid', `GitHub: para asignar hace falta el login de la cuenta ${work.assignee.id}`);
+
+    const marker = markerOf(key);
+    const login = this.actor.identity?.login;
+    const mine = login ? `&creator=${encodeURIComponent(login)}` : '';
+    const { data: recent } = await this.client.rest<RestIssue[]>(
+      'GET',
+      `/repos/${repo.fullName}/issues?state=all&sort=created&direction=desc&per_page=100${mine}`,
+    );
+    const made = recent.find((issue) => !issue.pull_request && (issue.body ?? '').includes(marker));
+    if (made) return this.view(repo, made);
+
+    const { data } = await this.client.rest<RestIssue>('POST', `/repos/${repo.fullName}/issues`, {
+      title: work.title,
+      body: withMarker(work.body, marker),
+      ...(work.labels?.length ? { labels: work.labels } : {}),
+      ...(work.assignee ? { assignees: [work.assignee.login] } : {}),
+    });
+
+    return this.view(repo, data);
+  }
+
+  async updateBody(ref: ExternalRef, body: string): Promise<void> {
+    const { repo, number } = this.parseRef(ref);
+    const issue = await this.readIssue(repo, number);
+    const next = keptMarker(issue.body ?? '', body);
+    if (next === (issue.body ?? '')) return;
+
+    await this.client.rest('PATCH', `/repos/${repo.fullName}/issues/${number}`, { body: next });
   }
 
   // Every repo, each from where it stopped; hasMore while any has more.
