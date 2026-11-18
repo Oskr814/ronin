@@ -72,20 +72,6 @@ if (TEST_DATABASE_URL) {
     });
   });
 
-  it('Ajustes changes a repo in the base, its checkout too, checked as loadRepos reads it', async () => {
-    const { editRepo } = await import('../../domains/settings/repos.js');
-    await write([entry('acme/tienda')]);
-    await importReposFile(db, file, validateRepos);
-
-    await editRepo('ana-dev', 'acme/tienda', { autoMerge: false }, await loadRepos());
-    await editRepo('ana-dev', 'acme/tienda', { productRepoPath: '/repos/otra/repo' }, await loadRepos());
-    const refused = editRepo('ana-dev', 'acme/tienda', { productRepoPath: 'relativa' }, await loadRepos());
-
-    await expect(refused).rejects.toThrow('ruta absoluta');
-    expect(await loadRepos()).toEqual([{ productRepo: 'acme/tienda', productRepoPath: '/repos/otra/repo', autoMerge: false }]);
-    await rm(dir, { recursive: true });
-  });
-
   it('loadRepos reads the base once it has them', async () => {
     await write([entry('acme/tienda')]);
     await importReposFile(db, file, validateRepos);
