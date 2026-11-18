@@ -11,6 +11,7 @@ import type { ExternalRef } from '../integrations/contract/common.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
 import type { FailedCheck } from '../agents/failure-signature.js';
+import type { OwnApproval } from '../state/local-state.js';
 import { githubCaller, timedGithub } from '../timing.js';
 import { forgetGithubMemo, ghWrites, inGithubMemo, memoized, remember } from './run-memo.js';
 import { parseRepo } from './rest.js';
@@ -1254,10 +1255,15 @@ export async function retargetDependents(mergedBranch: string, newBase: string):
 }
 
 // Hard gate lives here, not just in docs: refuses to merge anything without
-// an explicit human approval, regardless of what a caller passes in.
-export async function mergePullRequest(prNumber: number): Promise<void> {
+// an explicit human approval, regardless of what a caller passes in. On
+// GitHub, or given in ronin (#658: one's own PR in personal mode, which
+// GitHub doesn't let its author approve) on the head the PR is on now; that
+// one goes with --admin when the repo asks for it (mergeAsAdmin), for a
+// branch protection that wants an approval on GitHub.
+export async function mergePullRequest(prNumber: number, approved: { here?: OwnApproval; admin?: boolean } = {}): Promise<void> {
   const status = await getPullRequestStatus(prNumber);
-  if (status.reviewDecision !== 'APPROVED') {
+  const here = status.reviewDecision !== 'CHANGES_REQUESTED' && approved.here?.sha === status.headRefOid;
+  if (status.reviewDecision !== 'APPROVED' && !here) {
     throw new Error(`Refusing to merge PR #${prNumber}: reviewDecision is "${status.reviewDecision}", not APPROVED`);
   }
   // --squash fails outright on contoso — squash merges are disabled at the
@@ -1265,7 +1271,7 @@ export async function mergePullRequest(prNumber: number): Promise<void> {
   // "Squash merges are not allowed on this repository"). --merge is what's
   // actually enabled there (along with --rebase); hardcoded rather than
   // detected at runtime since PRODUCT_REPO is a single fixed target today.
-  await gh(['pr', 'merge', String(prNumber), '--merge']);
+  await gh(['pr', 'merge', String(prNumber), '--merge', ...(here && status.reviewDecision !== 'APPROVED' && approved.admin ? ['--admin'] : [])]);
 
   await retargetDependents(status.headRefName, status.baseRefName);
   // No manual branch delete here: PRODUCT_REPO has "Automatically delete
@@ -1290,7 +1296,9 @@ export interface SpecPr {
 // Still-draft PRs are excluded on purpose — the human can keep iterating on
 // the spec without the agent touching it. Already in-progress/done ones are
 // excluded so a spec PR is only ever picked up once. See docs/DESIGN.md §1.
-export async function listAssignedSpecPrs(): Promise<SpecPr[]> {
+// `approvals`: the ones given in ronin (#658), which start a spec like an
+// approval on GitHub.
+export async function listAssignedSpecPrs(approvals: Record<string, OwnApproval> = {}): Promise<SpecPr[]> {
   // As a GitHub App, only the spec PRs ronin opened: by their author.
   const app = (config.githubApp?.login ?? '').replace(/\[bot\]$/, '');
   const stdout = await gh([
@@ -1302,21 +1310,30 @@ export async function listAssignedSpecPrs(): Promise<SpecPr[]> {
     '--limit',
     String(PR_LIST_LIMIT),
     '--json',
-    'number,isDraft,headRefName,labels,latestReviews',
+    'number,isDraft,headRefName,headRefOid,labels,latestReviews',
   ]);
   const prs = JSON.parse(stdout) as RawSpecPr[];
-  return specPrsToStart(app ? prs.filter((pr) => SPEC_PR_BRANCH_RE.test(pr.headRefName)) : prs);
+  return specPrsToStart(app ? prs.filter((pr) => SPEC_PR_BRANCH_RE.test(pr.headRefName)) : prs, approvals);
 }
 
-type RawSpecPr = { number: number; isDraft: boolean; headRefName: string; labels: Array<{ name: string }>; latestReviews?: Array<{ state: string }> };
+type RawSpecPr = {
+  number: number;
+  isDraft: boolean;
+  headRefName: string;
+  headRefOid?: string;
+  labels: Array<{ name: string }>;
+  latestReviews?: Array<{ state: string }>;
+};
 
 // The go signal: a spec ronin wrote (/spec, its branch ronin/<issue>/spec)
 // starts when a person approves it, draft or not (an older one may still be
 // a draft); one a person wrote, when it's marked ready for review. Never one
 // already taken. Exported for direct unit testing.
-export function specPrsToStart(raw: RawSpecPr[]): SpecPr[] {
+export function specPrsToStart(raw: RawSpecPr[], approvals: Record<string, OwnApproval> = {}): SpecPr[] {
+  const approved = (pr: RawSpecPr) =>
+    (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') || (Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid);
   return raw
-    .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') : !pr.isDraft))
+    .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? approved(pr) : !pr.isDraft))
     .filter((pr) => !pr.labels.some((l) => l.name === LABEL_STATES['in-progress'] || l.name === LABEL_STATES.done || l.name === LABEL_STATES.blocked))
     .map((pr) => ({ number: pr.number, headRefName: pr.headRefName, isDraft: pr.isDraft }));
 }

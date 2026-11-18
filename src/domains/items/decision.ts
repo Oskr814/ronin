@@ -1,5 +1,5 @@
 import type { Discussion } from '@platform/github/github.js';
-import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import type { PrFiles } from './files.js';
 import { closeIssue, closePr, commentOnIssue, discardReview, pendingReview, submitReview, type PendingReview } from '@platform/github/github-as-user.js';
@@ -8,7 +8,9 @@ import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
+import { recordOwnApproval } from '@platform/state/local-state.js';
 import { autoMergeDirect } from './actions.js';
+import { sweepOwnApproved } from '../commands/auto-merge.js';
 import { withPending } from './pending.js';
 
 // What's decided about a PR ronin opened, from its page (#195), as whoever
@@ -26,6 +28,11 @@ import { withPending } from './pending.js';
 // on the code.
 //
 // A PR by anyone else keeps GitHub's own review (items/files-actions.ts).
+//
+// One's own PR, with ronin working as oneself (personal mode, where ronin
+// opens the PRs with the person's own token): GitHub doesn't let its author
+// approve it, so the approval stays in ronin, on the head looked at
+// (#658), and auto-merge, the merge and a spec's start count it.
 
 export class DecisionError extends DomainError {}
 
@@ -116,7 +123,7 @@ export async function runDecision(
   body: Record<string, unknown>,
   botLogin: string,
   wake?: Wake,
-): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
+): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command; approvedHere?: boolean }> {
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
   if (!decidable(pr)) throw new DecisionError('esto es solo para los pull requests abiertos que no son borrador');
@@ -128,26 +135,47 @@ export async function runDecision(
     (pending, wrote) => decide(pending, wrote),
   );
 
+  async function approveHere(pending: PendingReview | null, wrote: <R>(write: Promise<R>) => Promise<R>): Promise<{ url?: string }> {
+    const sent = pending
+      ? await wrote(submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' }))
+      : {};
+    await withActiveRepo(entry, () => recordOwnApproval(prNumber, { sha: files.headSha, by: session.login, at: new Date().toISOString() }));
+    log.info(`tablero: ${session.login} aprobó en ronin su propio pull request ${repo}#${prNumber} (${files.headSha.slice(0, 7)})`);
+    return sent;
+  }
+
   async function decide(
     pending: PendingReview | null,
     wrote: <R>(write: Promise<R>) => Promise<R>,
-  ): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command }> {
+  ): Promise<{ url?: string; autoMergeUrl?: string; issueUrl?: string; command?: Command; approvedHere?: boolean }> {
     switch (body.decision) {
       case 'approve': {
         // The person's pending comments go along with the approval; ronin
-        // doesn't act on them (that's what an adjustment is for).
-        const sent = await wrote(
-          submitReview(session.token, repo, {
-            prId: files.prId,
-            commitId: files.headSha,
-            ...(pending ? { pendingId: pending.id } : {}),
-            event: 'APPROVE',
-            body: '',
-          }),
-        );
+        // doesn't act on them (that's what an adjustment is for). On one's
+        // own PR they go as a plain review, and the approval stays in ronin.
+        const own = same(pr.author, session.login) && same(session.login, botLogin);
+        const sent: { url?: string } = own
+          ? await approveHere(pending, wrote)
+          : await wrote(
+              submitReview(session.token, repo, {
+                prId: files.prId,
+                commitId: files.headSha,
+                ...(pending ? { pendingId: pending.id } : {}),
+                event: 'APPROVE',
+                body: '',
+              }),
+            );
         // A spec: the approval is the go — ronin merges it and starts its
         // slices (discoverAssignedSpecs), no /auto-merge.
         if (isSpecPr(pr)) return sent;
+        // Approved in ronin: merged once ready, by the sweep of what's
+        // approved there (no label, #592); tried now, the tick tries again.
+        if (own) {
+          void withActiveRepo(entry, () => sweepOwnApproved()).catch((error) =>
+            log.error(`aprobado en ronin: no se pudo mergear ${repo}#${prNumber} ahora; lo intenta el tick`, error),
+          );
+          return { ...sent, approvedHere: true };
+        }
         // Merged once the checks pass: ronin's /auto-merge, unless it's on
         // already or can't merge (conflicts). It answers with what's missing.
         if (pr.labels.includes(AUTO_MERGE_LABEL) || pr.mergeable === 'CONFLICTING') return sent;

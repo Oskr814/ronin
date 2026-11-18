@@ -13,7 +13,7 @@ import { patternProblem } from '../deploys/tag-pattern.js';
 // Ajustes → Repos (#174, stage 5), admins only:
 //   GET  /api/settings/repos                  each repo of repos.json, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
-//                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { knowledgeCode } | { concurrency } | { notifyTo }
+//                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { mergeAsAdmin } | { knowledgeCode } | { concurrency } | { notifyTo }
 //
 // repos.json stays where every repo lives: what changes here is written
 // there, checked with the same rules that read it (validateRepos) and with
@@ -88,6 +88,7 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
             : null,
           agent: { model: entry.agent?.model ?? '', effort: entry.agent?.effort ?? '' },
           autoMerge: entry.autoMerge !== false,
+          mergeAsAdmin: entry.mergeAsAdmin === true,
           knowledgeCode: entry.knowledge?.code === true,
           concurrency: entry.concurrency ?? null,
         };
@@ -301,6 +302,17 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     if (body.autoMerge) delete raw.autoMerge;
     else raw.autoMerge = false;
     if (before !== body.autoMerge) changes.push({ what: 'auto-merge en los pull requests de ronin', from: yesNo(before), to: yesNo(body.autoMerge) });
+  }
+
+  // A PR approved in ronin merged with --admin (#658): off by default, so
+  // only true is written.
+  if (body.mergeAsAdmin !== undefined) {
+    if (typeof body.mergeAsAdmin !== 'boolean') throw new SettingsError('Mergear como administrador: es sí o no.');
+    const before = raw.mergeAsAdmin === true;
+    if (body.mergeAsAdmin) raw.mergeAsAdmin = true;
+    else delete raw.mergeAsAdmin;
+    if (before !== body.mergeAsAdmin)
+      changes.push({ what: 'mergear como administrador lo aprobado en ronin', from: yesNo(before), to: yesNo(body.mergeAsAdmin) });
   }
 
   // The bitácora in the runs that change code (#442): for the whole repo,

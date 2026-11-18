@@ -10,7 +10,7 @@ vi.mock('@platform/github/github.js', () => ({
   listOpenIssues: () => listOpenIssues(),
   listPrClosingIssues: () => listPrClosingIssues(),
 }));
-vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => ({}) }));
+vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => ({}), getOwnApprovals: async () => ({}), approvedHere: () => false }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 // ronin's works come from the model (#501, B5): works.ts, tested against the database.
 const modelWorks = vi.fn();

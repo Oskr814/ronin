@@ -83,6 +83,17 @@ export interface LocalState {
   // seeded": the PRs open then are recorded without the label, so turning
   // this on doesn't merge what was already waiting for review.
   autoMergeDefaulted?: number[];
+  // PR number -> the approval given in ronin to a PR GitHub doesn't let its
+  // approver approve (#658: one's own, in personal mode): the head it was
+  // given on, who and when. Auto-merge, the merge and a spec's start count
+  // it while the PR is still on that head, like an approval on GitHub.
+  ownApprovals: Record<string, OwnApproval>;
+}
+
+export interface OwnApproval {
+  sha: string;
+  by: string;
+  at: string;
 }
 
 export interface AutoDeployState {
@@ -184,6 +195,7 @@ export async function readStateFile(path: string): Promise<LocalState> {
       processedComments: raw.processedComments ?? {},
       blocks: raw.blocks ?? {},
       linearPending: raw.linearPending ?? [],
+      ownApprovals: raw.ownApprovals ?? {},
       ...(raw.autoMergeDefaulted ? { autoMergeDefaulted: raw.autoMergeDefaulted } : {}),
       ...(raw.autoDeploy ? { autoDeploy: raw.autoDeploy } : {}),
       ...(raw.ciHosting ? { ciHosting: raw.ciHosting } : {}),
@@ -200,6 +212,7 @@ export async function readStateFile(path: string): Promise<LocalState> {
       processedComments: {},
       blocks: {},
       linearPending: [],
+      ownApprovals: {},
     };
   }
 }
@@ -296,6 +309,35 @@ export async function setLastReviewedSha(prNumber: number, sha: string): Promise
     await writeLocalState(state);
   });
 }
+
+// The approvals given in ronin (#658), by PR number.
+export async function getOwnApprovals(): Promise<Record<string, OwnApproval>> {
+  return (await readLocalState()).ownApprovals;
+}
+
+// One's own PR approved from the tablero, on the head it was looked at on.
+export async function recordOwnApproval(prNumber: number, approval: OwnApproval): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.ownApprovals[prNumber] = approval;
+    await writeLocalState(state);
+  });
+}
+
+// Merged or closed: its approval goes too.
+export async function forgetOwnApproval(prNumber: number): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    if (!state.ownApprovals[prNumber]) return;
+    delete state.ownApprovals[prNumber];
+    await writeLocalState(state);
+  });
+}
+
+// Whether the PR is approved in ronin on its head now: a new push leaves the
+// approval behind, as GitHub's own does.
+export const approvedHere = (approvals: Record<string, OwnApproval>, pr: { number: number; headRefOid?: string }) =>
+  Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid;
 
 // Per PR, the head SHA the internal review is done with, and the one it
 // failed on.

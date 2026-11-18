@@ -141,6 +141,7 @@ vi.mock('@platform/state/local-state.js', () => ({
   forgetFailureSignature: (...args: unknown[]) => forgetFailureSignature(...args),
   pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
+  getOwnApprovals: async () => ({}),
 }));
 
 const worktreeDirFor = vi.fn();

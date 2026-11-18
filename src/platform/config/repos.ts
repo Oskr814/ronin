@@ -83,6 +83,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     portal,
     deploy,
     autoMerge,
+    mergeAsAdmin,
     concurrency,
     apiFallback,
     model,
@@ -114,6 +115,9 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (autoMerge !== undefined && typeof autoMerge !== 'boolean') {
     throw new Error(`${config.reposConfigPath}[${index}].autoMerge debe ser true o false si está presente`);
   }
+  if (mergeAsAdmin !== undefined && typeof mergeAsAdmin !== 'boolean') {
+    throw new Error(`${config.reposConfigPath}[${index}].mergeAsAdmin debe ser true o false si está presente`);
+  }
   if (concurrency !== undefined && (!Number.isInteger(concurrency) || (concurrency as number) < 1 || (concurrency as number) > MAX_REPO_CONCURRENCY)) {
     throw new Error(`${config.reposConfigPath}[${index}].concurrency debe ser un entero entre 1 y ${MAX_REPO_CONCURRENCY} si está presente`);
   }
@@ -142,6 +146,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     ...(portal !== undefined ? { portal: validatePortal(portal, `${config.reposConfigPath}[${index}].portal`) } : {}),
     ...(deploy !== undefined ? { deploy: validateDeploy(deploy, `${config.reposConfigPath}[${index}].deploy`) } : {}),
     ...(autoMerge !== undefined ? { autoMerge } : {}),
+    ...(mergeAsAdmin !== undefined ? { mergeAsAdmin } : {}),
     ...(concurrency !== undefined ? { concurrency: concurrency as number } : {}),
     ...(model !== undefined ? { model: model as NonNullable<RepoEntry['model']> } : {}),
   };

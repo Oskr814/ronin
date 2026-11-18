@@ -15,6 +15,11 @@ vi.mock('@platform/github/github-as-user.js', () => ({
   closeIssue: (...args: unknown[]) => closeIssue(...args),
 }));
 
+const recordOwnApproval = vi.fn();
+const sweepOwnApproved = vi.fn();
+vi.mock('../commands/auto-merge.js', () => ({ sweepOwnApproved: (...args: unknown[]) => sweepOwnApproved(...args) }));
+vi.mock('@platform/state/local-state.js', () => ({ recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...args) }));
+
 const { DecisionError, decidable, runDecision } = await import('./decision.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
@@ -47,6 +52,8 @@ beforeEach(() => {
   discardReview.mockReset().mockResolvedValue(undefined);
   closePr.mockReset().mockResolvedValue({ url: 'pr' });
   closeIssue.mockReset().mockResolvedValue({ url: 'issue' });
+  recordOwnApproval.mockReset().mockResolvedValue(undefined);
+  sweepOwnApproved.mockReset().mockResolvedValue(undefined);
 });
 
 describe('decidable', () => {
@@ -191,5 +198,35 @@ describe('runDecision with the pending review kept', () => {
     await run({ decision: 'answer', text: 'Sí' });
 
     expect(pendingReview).not.toHaveBeenCalled();
+  });
+});
+
+describe("runDecision on one's own PR, with ronin working as oneself (#658)", () => {
+  const own = (body: Record<string, unknown>, bot = 'oskr814') => runDecision(ENTRY, target({ author: 'oskr814' }), SESSION, body, bot);
+
+  it('keeps the approval in ronin on the head looked at, and tries the merge, without GitHub approving or a label', async () => {
+    const result = await own({ decision: 'approve' });
+
+    expect(result).toEqual({ approvedHere: true });
+    expect(submitReview).not.toHaveBeenCalled();
+    expect(recordOwnApproval).toHaveBeenCalledWith(918, { sha: SHA, by: 'oskr814', at: expect.any(String) });
+    expect(sweepOwnApproved).toHaveBeenCalled();
+    expect(commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it('sends the pending comments as a plain review', async () => {
+    pendingReview.mockResolvedValue(PENDING);
+
+    await own({ decision: 'approve' });
+
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_1', event: 'COMMENT', body: '' });
+    expect(recordOwnApproval).toHaveBeenCalled();
+  });
+
+  it("approves on GitHub when ronin is another account: a person's own PR in team mode keeps GitHub's rule", async () => {
+    await own({ decision: 'approve' }, 'ronin-agent');
+
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ event: 'APPROVE' }));
+    expect(recordOwnApproval).not.toHaveBeenCalled();
   });
 });

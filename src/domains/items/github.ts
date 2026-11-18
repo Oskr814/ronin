@@ -9,7 +9,7 @@ import {
   type OpenIssue,
   type OpenPr,
 } from '@platform/github/github.js';
-import { getBlocks, type BlockRecord } from '@platform/state/local-state.js';
+import { approvedHere, getBlocks, getOwnApprovals, type BlockRecord } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
@@ -105,7 +105,7 @@ export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue'> & {
 
 async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
   return withActiveRepo(entry, async () => {
-    const [openIssues, prs, closing, closed, blocks] = await Promise.all([
+    const [openIssues, listed, closing, closed, blocks, own] = await Promise.all([
       listOpenIssues(),
       listOpenPrsWithChecks(),
       listPrClosingIssues(),
@@ -122,7 +122,11 @@ async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
         },
       ),
       getBlocks(),
+      getOwnApprovals(),
     ]);
+    // Approved in ronin on its head (#658): the same as on GitHub, for the
+    // sidebar, Hoy and the decision bar.
+    const prs = listed.map((pr) => (pr.reviewDecision !== 'CHANGES_REQUESTED' && approvedHere(own, pr) ? { ...pr, reviewDecision: 'APPROVED' as const } : pr));
     return {
       repo: entry.productRepo,
       fetchedAt: new Date().toISOString(),
