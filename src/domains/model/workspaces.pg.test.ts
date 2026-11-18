@@ -6,7 +6,8 @@ import { readiness, setConnectionCredential, workspacesReadiness } from '@platfo
 import type { GithubIssue, Snapshot } from './mapping.js';
 import { useGithubIssues, useLinearIssues } from './connections.js';
 import { runModelImport } from './run.js';
-import { createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
+import { addRepo, createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, removeRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
+import { reposInDb } from '@platform/config/repos-store.js';
 
 const KEY = 'clave-de-las-conexiones';
 
@@ -213,5 +214,35 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const names = (await listWorkspaces(db)).map((w) => w.name);
     expect(refused).toEqual([expect.stringContaining('default no se borra'), expect.stringContaining('tiene repositorios')]);
     expect(names).toEqual(['Northwind']);
+  });
+
+  it('adds a repo from Ajustes, takes one out keeping its history, and brings it back as it was (#662)', async () => {
+    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+
+    const added = await addRepo(db, 'northwind/web', 'contoso', '/repos/northwind/web/repo', 'carla');
+    const twice = await addRepo(db, 'northwind/web', 'contoso', '/x', 'carla').catch((error: Error) => error.message);
+    await removeRepo(db, 'contoso/contoso', 'carla');
+    const left = (await reposInDb(db))?.map((e) => e.productRepo);
+    const listed = (await listWorkspaces(db)).map((w) => [w.slug, w.repos]);
+    const back = await addRepo(db, 'contoso/contoso', 'contoso', '/otra', 'carla');
+    const kinds = (await db.selectFrom('events').select('kind').where('kind', 'like', 'project.%').orderBy('id').execute()).map((e) => e.kind);
+
+    expect(added).toEqual({ back: false, path: '/repos/northwind/web/repo' });
+    expect(twice).toContain('ya está en ronin');
+    expect(left).toEqual(['northwind/tienda', 'northwind/web']);
+    expect(listed).toEqual([
+      ['default', ['northwind/tienda']],
+      ['contoso', ['northwind/web']],
+    ]);
+    expect(back).toEqual({ back: true, path: '/repos/contoso' });
+    expect(kinds.slice(-3)).toEqual(['project.added', 'project.removed', 'project.restored']);
+  });
+
+  it('never takes out the last repo', async () => {
+    await removeRepo(db, 'contoso/contoso', 'carla');
+
+    const refused = await removeRepo(db, 'northwind/tienda', 'carla').catch((error: Error) => error.message);
+
+    expect(refused).toContain('único repositorio');
   });
 });

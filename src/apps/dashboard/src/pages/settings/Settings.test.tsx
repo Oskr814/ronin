@@ -146,6 +146,8 @@ beforeEach(() => {
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
       if (path === '/api/settings/workspaces/contoso/repos') return json({ ...WORKSPACES, moved: { repo: body.repo, active: 2 } });
+      if (path === '/api/settings/workspaces/contoso/repos/add')
+        return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
       if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
       if (path === '/api/settings/integrations/issues/github') return json(CHOSEN);
       if (path === '/api/settings/integrations/issues/remove') return json(INTEGRATIONS);
@@ -272,6 +274,28 @@ describe('Ajustes, in React', () => {
 
       await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/workspaces', body: { name: 'Equipo Ñandú', slug: 'equipo-nandu' } }]));
       expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'equipo-nandu');
+    });
+
+    it('adds a new repo, where to clone it too when the server has no folder for them, and takes one out (#662)', async () => {
+      who = 'admin';
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const shell = show({ section: 'workspaces', workspace: 'contoso' });
+      expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
+
+      fireEvent.change(screen.getByLabelText('Repositorio nuevo'), { target: { value: 'acme/web' } });
+      fireEvent.change(screen.getByLabelText('Dónde clonarlo'), { target: { value: '/srv/repos/web' } });
+      fireEvent.click(document.querySelector('[data-ajwsnew]')!);
+      await waitFor(() =>
+        expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining('Listo: acme/web está en Contoso. Se está clonando en /repos/acme/web/repo')),
+      );
+      const repo = document.querySelector('[data-ajwsremove]')!.getAttribute('data-ajwsremove');
+      fireEvent.click(document.querySelector('[data-ajwsremove]')!);
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls).toEqual([
+        { path: '/api/settings/workspaces/contoso/repos/add', body: { repo: 'acme/web', path: '/srv/repos/web' } },
+        { path: '/api/settings/workspaces/contoso/repos/remove', body: { repo } },
+      ]);
     });
 
     it("moves a repo into one, says its works go along, and toggles its agents on its Claude page; the default can't be deleted", async () => {

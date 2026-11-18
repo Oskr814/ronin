@@ -39,7 +39,7 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
       .orderBy(sql`slug <> ${WORKSPACE_SLUG}`)
       .orderBy('name')
       .execute(),
-    db.selectFrom('projects').select(['workspace_id', 'repo']).orderBy('repo').execute(),
+    db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).orderBy('repo').execute(),
     db
       .selectFrom('workspace_agents')
       .innerJoin('connections', 'connections.id', 'workspace_agents.connection_id')
@@ -232,5 +232,49 @@ export async function setWorkspaceAgent(db: Querier, slug: string, connectionId:
       { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_removed', payload: { by } },
     );
     return true;
+  });
+}
+
+// A repo added from Ajustes (#662): its project in the workspace, with the
+// least an entry has (the repo and where its clone goes; the rest is set
+// in its page). One taken out before comes back as it was, in its workspace.
+export async function addRepo(db: Querier, repo: string, slug: string, path: string, by: string): Promise<{ back: boolean; path: string }> {
+  const target = await need(db, slug);
+  const project = await db.selectFrom('projects').select(['id', 'archived_at', 'config']).where('repo', '=', repo).executeTakeFirst();
+  if (project && !project.archived_at) throw new WorkspaceError(`${repo} ya está en ronin`, 409);
+  return db.transaction().execute(async (trx) => {
+    if (project) {
+      await trx.updateTable('projects').set({ archived_at: null }).where('id', '=', project.id).execute();
+      await recordEvent(trx, { source: SOURCE }, { entity: { type: 'project', id: project.id }, kind: 'project.restored', payload: { by, repo } });
+      return { back: true, path: String(project.config.productRepoPath ?? path) };
+    }
+    const { id } = await trx
+      .insertInto('projects')
+      .values({ workspace_id: target.id, repo, config: JSON.stringify({ productRepo: repo, productRepoPath: path }) })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'project', id }, kind: 'project.added', payload: { by, repo, workspace: slug } });
+    return { back: false, path };
+  });
+}
+
+// Taken out of ronin (#662): its project stays, with its works and their
+// history, and ronin no longer works on it. Never the last one.
+export async function removeRepo(db: Querier, repo: string, by: string): Promise<void> {
+  const project = await db.selectFrom('projects').select(['id']).where('repo', '=', repo).where('archived_at', 'is', null).executeTakeFirst();
+  if (!project) throw new WorkspaceError(`${repo} no está en ronin`, 404);
+  const left = Number(
+    (
+      await db
+        .selectFrom('projects')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .where('archived_at', 'is', null)
+        .executeTakeFirstOrThrow()
+    ).n,
+  );
+  if (left <= 1) throw new WorkspaceError('es el único repositorio de ronin: agrega otro antes de quitarlo', 409);
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('projects').set({ archived_at: new Date().toISOString() }).where('id', '=', project.id).execute();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'project', id: project.id }, kind: 'project.removed', payload: { by, repo } });
   });
 }
