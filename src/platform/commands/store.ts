@@ -31,8 +31,19 @@ export interface Command {
 }
 
 type Row = {
-  id: string; repo: string; number: number; kind: string; args: unknown; requested_by: string; status: string; messages: unknown;
-  run_id: string | null; error: string | null; created_at: Date; started_at: Date | null; finished_at: Date | null;
+  id: string;
+  repo: string;
+  number: number;
+  kind: string;
+  args: unknown;
+  requested_by: string;
+  status: string;
+  messages: unknown;
+  run_id: string | null;
+  error: string | null;
+  created_at: Date;
+  started_at: Date | null;
+  finished_at: Date | null;
 };
 
 const toCommand = (row: Row): Command => ({
@@ -51,7 +62,21 @@ const toCommand = (row: Row): Command => ({
   finishedAt: row.finished_at?.toISOString() ?? null,
 });
 
-const COLUMNS = ['id', 'repo', 'number', 'kind', 'args', 'requested_by', 'status', 'messages', 'run_id', 'error', 'created_at', 'started_at', 'finished_at'] as const;
+const COLUMNS = [
+  'id',
+  'repo',
+  'number',
+  'kind',
+  'args',
+  'requested_by',
+  'status',
+  'messages',
+  'run_id',
+  'error',
+  'created_at',
+  'started_at',
+  'finished_at',
+] as const;
 
 function told(db: Db, command: Command): Command {
   publishQuietly(db, { type: 'command', repo: command.repo, number: command.number, id: command.id, kind: command.kind, status: command.status });
@@ -71,14 +96,26 @@ export interface NewCommand {
 // Queues one. With a dedupe key already waiting or running, nothing new:
 // `existing` is that one, with who asked for it.
 export async function createCommand(db: Db, given: NewCommand): Promise<{ command: Command; existing: boolean }> {
-  const inserted = await db.insertInto('commands')
-    .values({ repo: given.repo, number: given.number, kind: given.kind, args: JSON.stringify(given.args ?? {}), requested_by: given.requestedBy, dedupe_key: given.dedupeKey ?? null, status: 'queued' })
+  const inserted = await db
+    .insertInto('commands')
+    .values({
+      repo: given.repo,
+      number: given.number,
+      kind: given.kind,
+      args: JSON.stringify(given.args ?? {}),
+      requested_by: given.requestedBy,
+      dedupe_key: given.dedupeKey ?? null,
+      status: 'queued',
+    })
     .onConflict((oc) => oc.column('dedupe_key').where('status', 'in', ['queued', 'running']).doNothing())
     .returning(COLUMNS)
     .executeTakeFirst();
   if (inserted) return { command: told(db, toCommand(inserted)), existing: false };
-  const open = await db.selectFrom('commands').select(COLUMNS)
-    .where('dedupe_key', '=', given.dedupeKey ?? null).where('status', 'in', ['queued', 'running'])
+  const open = await db
+    .selectFrom('commands')
+    .select(COLUMNS)
+    .where('dedupe_key', '=', given.dedupeKey ?? null)
+    .where('status', 'in', ['queued', 'running'])
     .executeTakeFirstOrThrow();
   return { command: toCommand(open), existing: true };
 }
@@ -90,64 +127,111 @@ export async function getCommand(db: Db, id: string): Promise<Command | null> {
 
 // Its worker took it.
 export async function startCommand(db: Db, id: string): Promise<Command | null> {
-  const row = await db.updateTable('commands').set({ status: 'running', started_at: sql<string>`now()` })
-    .where('id', '=', id).returning(COLUMNS).executeTakeFirst();
+  const row = await db
+    .updateTable('commands')
+    .set({ status: 'running', started_at: sql<string>`now()` })
+    .where('id', '=', id)
+    .returning(COLUMNS)
+    .executeTakeFirst();
   return row ? told(db, toCommand(row)) : null;
 }
 
 // What ronin answers, in the order it does: what it's doing, and how it went.
 export async function noteCommand(db: Db, id: string, text: string, runId?: string): Promise<Command | null> {
   const message = JSON.stringify([{ at: new Date().toISOString(), text }]);
-  const row = await db.updateTable('commands')
+  const row = await db
+    .updateTable('commands')
     .set({ messages: sql<string>`messages || ${message}::jsonb`, ...(runId ? { run_id: runId } : {}) })
-    .where('id', '=', id).returning(COLUMNS).executeTakeFirst();
+    .where('id', '=', id)
+    .returning(COLUMNS)
+    .executeTakeFirst();
   return row ? told(db, toCommand(row)) : null;
 }
 
 export async function finishCommand(db: Db, id: string, outcome: { error?: string } = {}): Promise<Command | null> {
-  const row = await db.updateTable('commands')
+  const row = await db
+    .updateTable('commands')
     .set({ status: outcome.error ? 'failed' : 'done', error: outcome.error ?? null, finished_at: sql<string>`now()` })
-    .where('id', '=', id).returning(COLUMNS).executeTakeFirst();
+    .where('id', '=', id)
+    .returning(COLUMNS)
+    .executeTakeFirst();
   return row ? told(db, toCommand(row)) : null;
 }
 
 // The run that answers it, the first one (platform/commands/run-link.ts).
 export async function linkCommandRun(db: Db, id: string, runId: string): Promise<Command | null> {
-  const row = await db.updateTable('commands').set({ run_id: runId })
-    .where('id', '=', id).where('run_id', 'is', null).returning(COLUMNS).executeTakeFirst();
+  const row = await db.updateTable('commands').set({ run_id: runId }).where('id', '=', id).where('run_id', 'is', null).returning(COLUMNS).executeTakeFirst();
   return row ? told(db, toCommand(row)) : null;
 }
 
 // An item's commands (its issue and its PR), newest first.
 export async function listCommands(db: Db, repo: string, numbers: number[], limit = 50): Promise<Command[]> {
   if (!numbers.length) return [];
-  const rows = await db.selectFrom('commands').select(COLUMNS)
-    .where('repo', '=', repo).where('number', 'in', numbers)
-    .orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute();
+  const rows = await db
+    .selectFrom('commands')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('number', 'in', numbers)
+    .orderBy('created_at', 'desc')
+    .orderBy('id', 'desc')
+    .limit(limit)
+    .execute();
   return rows.map(toCommand);
 }
 
 // Takes a waiting one to work on it: only one process gets it. Null when
 // someone else took it first, or it's no longer waiting.
 export async function claimCommand(db: Db, id: string): Promise<Command | null> {
-  const row = await db.updateTable('commands').set({ status: 'running', started_at: sql<string>`now()` })
-    .where('id', '=', id).where('status', '=', 'queued').returning(COLUMNS).executeTakeFirst();
+  const row = await db
+    .updateTable('commands')
+    .set({ status: 'running', started_at: sql<string>`now()` })
+    .where('id', '=', id)
+    .where('status', '=', 'queued')
+    .returning(COLUMNS)
+    .executeTakeFirst();
   return row ? told(db, toCommand(row)) : null;
 }
 
 // Back to waiting, for the next run to try again: what went wrong, said.
 export async function requeueCommand(db: Db, id: string, why?: string): Promise<void> {
   if (why) await noteCommand(db, id, why);
-  const row = await db.updateTable('commands').set({ status: 'queued', started_at: null })
-    .where('id', '=', id).where('status', '=', 'running').returning(COLUMNS).executeTakeFirst();
+  const row = await db
+    .updateTable('commands')
+    .set({ status: 'queued', started_at: null })
+    .where('id', '=', id)
+    .where('status', '=', 'running')
+    .returning(COLUMNS)
+    .executeTakeFirst();
   if (row) told(db, toCommand(row));
+}
+
+// The issues and PRs of a repo with something of `kinds` waiting.
+export async function waitingNumbers(db: Db, repo: string, kinds: string[]): Promise<number[]> {
+  if (!kinds.length) return [];
+  const rows = await db
+    .selectFrom('commands')
+    .select('number')
+    .distinct()
+    .where('repo', '=', repo)
+    .where('kind', 'in', kinds)
+    .where('status', '=', 'queued')
+    .orderBy('number')
+    .execute();
+  return rows.map((r) => r.number);
 }
 
 // What's waiting on an issue or PR, oldest first: `kinds`, the ones the caller answers.
 export async function waitingCommands(db: Db, repo: string, number: number, kinds: string[]): Promise<Command[]> {
   if (!kinds.length) return [];
-  const rows = await db.selectFrom('commands').select(COLUMNS)
-    .where('repo', '=', repo).where('number', '=', number).where('kind', 'in', kinds).where('status', '=', 'queued')
-    .orderBy('created_at').orderBy('id').execute();
+  const rows = await db
+    .selectFrom('commands')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('number', '=', number)
+    .where('kind', 'in', kinds)
+    .where('status', '=', 'queued')
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
   return rows.map(toCommand);
 }
