@@ -4,6 +4,9 @@ import { extname } from 'node:path';
 import { evidenceUrl, publishEvidence } from '../product-app/index.js';
 import { config, LABEL_PORTAL } from '@platform/config/config.js';
 import { closeIssueNotPlanned, createIssue, listIssuesWithLabel } from '@platform/github/github.js';
+import { roninAssignable, roninAssignees } from '@platform/github/assignable.js';
+import { getDb } from '@platform/db/db.js';
+import { delegateRepoIssue } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { getUser, type PortalUser } from './accounts.js';
@@ -23,7 +26,7 @@ import {
   updateRequest,
   type PortalRequest,
 } from './requests.js';
-import { closeRequestWork, createRequestWork, otherTracker } from './tracker.js';
+import { closeRequestWork, createRequestWork, modelRequestId, otherTracker } from './tracker.js';
 
 // The issue a portal request (#114) becomes in its product repo, with label
 // ronin:portal: what the person asked, the conversation, the prototype and
@@ -397,7 +400,13 @@ export async function openPortalIssue(n: number): Promise<void> {
   const existing = (await listIssuesWithLabel(LABEL_PORTAL)).find((i) => i.body.includes(issueMarker(n)));
   let issue: { number: number; url: string };
   if (existing) issue = { number: existing.number, url: `https://github.com/${activeRepo().productRepo}/issues/${existing.number}` };
-  else issue = await createIssue(request.title, await issueBody(request), [LABEL_PORTAL], approved ? [config.githubLogin] : []);
+  else issue = await createIssue(request.title, await issueBody(request), [LABEL_PORTAL], approved ? roninAssignees() : []);
+  // A GitHub App can't be assigned (#610): an approved one is handed to it in the model.
+  if (approved && !roninAssignable()) {
+    const db = getDb();
+    const requestId = db ? await modelRequestId(db, n) : null;
+    await delegateRepoIssue(activeRepo().productRepo, issue.number, { origin: 'request', requestId, options: { portal: n }, by: null });
+  }
   const updated = await updateRequest(n, (r) => {
     r.issue = issue;
     addEvent(r, { kind: 'issue', number: issue.number, team: !approved });

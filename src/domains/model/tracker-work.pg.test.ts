@@ -16,7 +16,10 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   }),
 }));
 
-const { adoptRepoIssue, createTrackerWork } = await import('./tracker-work.js');
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
+
+const { adoptRepoIssue, createTrackerWork, delegateRepoIssue } = await import('./tracker-work.js');
+const { setDb } = await import('@platform/db/db.js');
 
 // A work ronin creates (#501, B7a), against a real Postgres: in the tracker
 // of the repo's workspace, once per key, and in the model right there, with
@@ -147,5 +150,27 @@ describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
     expect(adopted).toBe(false);
     expect(tracker.asked).toEqual([]);
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+
+  it('hands one of the repo’s GitHub issues to ronin when it is a GitHub App: its work, delegated, once (#610)', async () => {
+    await db.updateTable('connections').set({ integration: 'github' }).execute();
+    const issue = { connectionId: conn, kind: 'work', id: `${REPO}#9`, url: `https://github.com/${REPO}/issues/9` };
+    tracker.issues = {
+      capabilities: { tasks: 'none' },
+      get: async () => ({ ref: issue, key: `${REPO}#9`, title: 'De una exploración', body: 'F-0003', url: issue.url }),
+    } as never;
+    setDb(db);
+
+    const first = await delegateRepoIssue(REPO, 9, { origin: 'exploration', options: { finding: 'tienda/F-0003' }, by: null });
+    const delegated = (await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state;
+    await db.updateTable('works').set({ state: 'in_progress' }).execute();
+    const again = await delegateRepoIssue(REPO, 9, { origin: 'exploration', by: null });
+    setDb(null);
+
+    expect([first, again]).toEqual([true, true]);
+    expect(await db.selectFrom('works').select(['origin', 'state', 'options']).execute()).toEqual([
+      { origin: 'exploration', state: 'in_progress', options: { finding: 'tienda/F-0003' } },
+    ]);
+    expect(delegated).toBe('ready');
   });
 });

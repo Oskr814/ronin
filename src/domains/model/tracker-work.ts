@@ -170,3 +170,26 @@ export async function workByKey(db: Db, repo: string, key: string): Promise<{ id
 
   return { id: row.id, ref: { connectionId: row.connection_id, kind: 'work', id: row.external_id }, url: row.url };
 }
+
+// One of the repo's GitHub issues handed to ronin when ronin can't be
+// assigned it (its GitHub App, #610): its work, made in the model if it
+// isn't there, delegated, which is how the tick takes it
+// (discoverDelegatedIssues). Inside withActiveRepo. False when the model
+// can't have it (no database, issues in another tracker).
+export async function delegateRepoIssue(repo: string, number: number, from: WorkOriginOptions & { by: string | null }): Promise<boolean> {
+  const db = getDb();
+  if (!db || !(await adoptRepoIssue(db, repo, number, from))) return false;
+  // Once: one delegated before, or being worked, stays as it is.
+  const work = await db
+    .selectFrom('works')
+    .innerJoin('external_refs', 'external_refs.entity_id', 'works.id')
+    .select('works.state')
+    .where('external_refs.entity_type', '=', 'work')
+    .where('external_refs.kind', '=', 'work')
+    .where('external_refs.external_id', '=', `${repo}#${number}`)
+    .executeTakeFirst();
+  if (work?.state !== 'new') return true;
+  const { modelWrites } = await import('./writes.js');
+  await modelWrites('github-app').delegate(number, from.by);
+  return true;
+}

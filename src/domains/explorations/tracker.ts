@@ -1,7 +1,8 @@
 import { closeIssueNotPlanned, commentOnIssue, createIssue } from '@platform/github/github.js';
+import { roninAssignable, roninAssignees } from '@platform/github/assignable.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { createTrackerWork, otherTracker, workByKey } from '@domains/model/tracker-work.js';
+import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { issueRef, type IssueId } from './memory.js';
 
@@ -28,7 +29,9 @@ export async function openExplorationIssue(input: NewExplorationIssue): Promise<
   const repo = activeRepo().productRepo;
   const tracker = await otherTracker(repo);
   if (!tracker) {
-    const { number, url } = await createIssue(input.title, input.body, input.labels, [config.githubLogin]);
+    const { number, url } = await createIssue(input.title, input.body, input.labels, roninAssignees());
+    // A GitHub App can't be assigned (#610): handed to it in the model.
+    if (!roninAssignable()) await delegateRepoIssue(repo, number, { origin: 'exploration', ...(input.options ? { options: input.options } : {}), by: null });
     return { id: number, url };
   }
 

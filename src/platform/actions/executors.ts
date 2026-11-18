@@ -14,6 +14,7 @@ import {
   setPullRequestBody,
   type CommentKind,
 } from '../github/github.js';
+import { roninAssignable, roninAssignees } from '../github/assignable.js';
 import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
@@ -123,6 +124,10 @@ export type RunOpenChange = (input: { title: string; body: string }) => Promise<
 // of the repo (#501, B6a): through its issues integration.
 export type RunComment = (body: string) => Promise<{ url?: string }>;
 
+// An issue of the repo handed to ronin when ronin can't be assigned it (a
+// GitHub App, #610): delegated in the model.
+export type RunHandOver = (number: number) => Promise<void>;
+
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
   services?: RunServices;
@@ -131,6 +136,7 @@ export interface RunTools {
   tasks?: RunTasks;
   openChange?: RunOpenChange;
   comment?: RunComment;
+  handOver?: RunHandOver;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -245,7 +251,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks, openChange, comment }: RunTools = {},
+  { services, app, knowledge, tasks, openChange, comment, handOver }: RunTools = {},
 ): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -317,8 +323,10 @@ export async function executeAction(
       const url = asked ? commentUrl(pr, asked) : null;
       // Where it came from, written by ronin: the agent can't leave it out.
       const footer = `---\nSurgió en #${pr}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
-      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, [], action.input.assignRonin ? [config.githubLogin] : []);
+      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, [], action.input.assignRonin ? roninAssignees() : []);
       opened.set(scope, count + 1);
+      // A GitHub App can't be assigned (#610): handed to it in the model.
+      if (action.input.assignRonin && !roninAssignable() && handOver) await handOver(issue.number);
       if (limit.fromIssue !== undefined) {
         await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue }).catch((error) =>
           log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error),
