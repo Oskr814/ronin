@@ -1,8 +1,17 @@
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
-import { applyGithubToken } from '@platform/integrations/registry/boot.js';
-import { connectionRow, openCredential, readinessBySlug, setGithubToken, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
+import { applyGithubToken, forgetGithubApp } from '@platform/integrations/registry/boot.js';
+import {
+  codeCredential,
+  connectionRow,
+  openCredential,
+  readinessBySlug,
+  setGithubToken,
+  workspaceBySlug,
+  type Querier,
+} from '@platform/integrations/registry/credentials.js';
+import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
 import { stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { forgetReadiness } from '../items/service.js';
 import { linearView, setLinearKey, setLinearTeam } from './linear.js';
@@ -54,6 +63,26 @@ export async function checkGithub(token: string): Promise<GithubCheck> {
   }
 }
 
+// An installation's token (#610): it answers for the repos it covers; its
+// account is the App's bot.
+export async function checkGithubApp(token: string, login: string): Promise<GithubCheck> {
+  try {
+    const response = await githubFetch('/installation/repositories?per_page=1', { token });
+    if (!response.ok) return { ok: false, error: `GitHub respondió ${response.status}` };
+    const header = (name: string) => Number(response.headers.get(name));
+    const [remaining, limit, reset] = [header('x-ratelimit-remaining'), header('x-ratelimit-limit'), header('x-ratelimit-reset')];
+    return {
+      ok: true,
+      login,
+      ...(Number.isFinite(remaining) && Number.isFinite(limit) && Number.isFinite(reset) && limit > 0
+        ? { rate: { remaining, limit, resetAt: new Date(reset * 1000).toISOString() } }
+        : {}),
+    };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
+}
+
 const needDb = (): Querier => {
   const db = getDb();
   if (!db) throw new SettingsError('las integraciones viven en la base de datos: hace falta DATABASE_URL', { status: 409 });
@@ -79,8 +108,12 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
   const repos = workspace
     ? (await db.selectFrom('projects').select('repo').where('workspace_id', '=', workspace.id).orderBy('repo').execute()).map((p) => p.repo)
     : [];
-  const token = code ? openCredential(code.credential_sealed, key) : null;
-  const github = code?.integration === 'github' && token ? await checkGithub(token) : null;
+  const isApp = code?.credential_kind === 'app';
+  const app = isApp ? appConfigOf(code.config) : null;
+  const pending = code?.config.pendingApp as { slug?: string } | undefined;
+  // With ronin's GitHub App (#610), its installation's token; it has no GET /user.
+  const token = code ? (isApp ? await codeCredential(db, key).catch(() => null) : openCredential(code.credential_sealed, key)) : null;
+  const github = code?.integration === 'github' && token ? await (app ? checkGithubApp(token, botLogin(app.slug)) : checkGithub(token)) : null;
 
   return {
     db: true,
@@ -94,9 +127,12 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     code: code && {
       name: code.name,
       integration: code.integration,
-      credential: Boolean(token),
+      credential: Boolean(isApp ? code.credential_sealed : token),
       github,
       repos,
+      // ronin's GitHub App, when it works as one (#610); one made here and not installed yet.
+      app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: `https://github.com/apps/${app.slug}` } : null,
+      pendingApp: pending?.slug ? { slug: pending.slug, install: `https://github.com/apps/${pending.slug}/installations/new` } : null,
     },
     issues: issues && { name: issues.name, integration: issues.integration, sameAsCode: issues.id === code?.id, repos },
     // What can be chosen for issues now: GitHub Issues, on the code
@@ -104,6 +140,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
     // Linear (#501): its connections and the workspace's team.
     linear: await linearView(db, slug),
+    // Where a GitHub App's webhooks reach ronin, by default (#610).
+    publicUrl: config.portal.url,
     mail,
   };
 }
@@ -184,6 +222,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
 
   const before = openCredential(code.credential_sealed, config.connectionsKey);
   await setGithubToken(db, code.id, token, config.connectionsKey, login);
+  if (code.credential_kind === 'app' && check.login) forgetGithubApp(check.login);
   applyGithubToken(token);
   forgetReadiness();
   await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });

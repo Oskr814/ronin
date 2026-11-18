@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
@@ -234,6 +234,34 @@ function Github({ x }: { x: IntegrationsData }) {
       put(next);
       shell.toast(`Guardado: el código va con el token de ${next.code?.github?.login ?? 'GitHub'} desde ahora.`);
     });
+  // ronin's GitHub App (#610): the manifest, posted to GitHub by the browser.
+  const [appForm, setAppForm] = useState<{ owner: string; name: string; hooks: string } | null>(null);
+  const createApp = () =>
+    change(async () => {
+      if (!appForm) return;
+      const made = (await ok(client.api.settings.integrations.code.app.manifest.$post({ ...queryOf(workspace), json: appForm }))) as unknown as {
+        action: string;
+        manifest: string;
+      };
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = made.action;
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = 'manifest';
+      field.value = made.manifest;
+      form.appendChild(field);
+      document.body.appendChild(form);
+      form.submit();
+    });
+  useEffect(() => {
+    const back = new URLSearchParams(location.search);
+    const outcome = back.get('app');
+    if (!outcome) return;
+    if (outcome === 'instalada') shell.toast(`Listo: ronin trabaja en GitHub como su App desde ahora.`);
+    else shell.toast(`No se pudo terminar la GitHub App: ${back.get('motivo') ?? 'GitHub no respondió'}`);
+    history.replaceState(null, '', location.pathname);
+  }, [shell]);
   const test = async () => {
     setBusy(true);
     await queryClient.invalidateQueries({ queryKey: KEY });
@@ -270,7 +298,13 @@ function Github({ x }: { x: IntegrationsData }) {
         <div className="aj-card">
           <Row
             label="Cuenta"
-            desc={github?.login ? `La cuenta ${github.login}.` : 'Una cuenta de GitHub con acceso a los repositorios.'}
+            desc={
+              code?.app
+                ? `La GitHub App ${code.app.slug}: lo que escribe ronin aparece como ${code.app.slug}[bot].`
+                : github?.login
+                  ? `La cuenta ${github.login}.`
+                  : 'Una cuenta de GitHub con acceso a los repositorios.'
+            }
             ctl={answers}
             src={
               <button data-inttest disabled={busy} onClick={test}>
@@ -290,6 +324,77 @@ function Github({ x }: { x: IntegrationsData }) {
             />
           ) : null}
           <Row label="Repositorios" desc="Cada uno es un proyecto del workspace." ctl={<span className="aj-ro">{repos}</span>} />
+          {code?.app ? (
+            <Row
+              label="Instalación"
+              desc="Los repositorios donde trabaja ronin son los de la instalación de la App. Se cambian en GitHub."
+              ctl={
+                <a className="btn-s" href={`${code.app.url}/installations/new`} target="_blank" rel="noopener">
+                  Cambiar los repositorios
+                </a>
+              }
+            />
+          ) : null}
+          {code?.pendingApp ? (
+            <Row
+              label="Falta instalarla"
+              desc={`La App ${code.pendingApp.slug} ya está creada: falta instalarla en los repositorios. Al volver, ronin trabaja como ella.`}
+              ctl={
+                <a className="btn-s primary" href={code.pendingApp.install}>
+                  Instalar la App
+                </a>
+              }
+            />
+          ) : null}
+          {!x.personal && !code?.app ? (
+            appForm ? (
+              <div className="aj-row int-app" data-intapp>
+                <input
+                  className="aj-in"
+                  aria-label="Organización de GitHub (vacío: tu cuenta)"
+                  placeholder="Organización (vacío: tu cuenta)"
+                  value={appForm.owner}
+                  onChange={(e) => setAppForm({ ...appForm, owner: e.target.value })}
+                />
+                <input
+                  className="aj-in"
+                  aria-label="Nombre de la App"
+                  placeholder="Nombre de la App"
+                  maxLength={34}
+                  value={appForm.name}
+                  onChange={(e) => setAppForm({ ...appForm, name: e.target.value })}
+                />
+                <input
+                  className="aj-in mono"
+                  aria-label="Dirección pública de ronin, adonde llegan los webhooks"
+                  placeholder="https://ronin.example.com"
+                  value={appForm.hooks}
+                  onChange={(e) => setAppForm({ ...appForm, hooks: e.target.value })}
+                />
+                <button className="btn-s primary" disabled={!x.key || !appForm.name.trim() || !appForm.hooks.trim()} onClick={createApp}>
+                  Crear la App en GitHub
+                </button>
+                <button className="btn-s" onClick={() => setAppForm(null)}>
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <Row
+                label="Trabajar como una GitHub App"
+                desc="En vez de una cuenta con su token: sin ocupar un asiento, con tokens que vencen en una hora y se renuevan solos, y con los webhooks de la App. GitHub pide confirmar la App y después elegir los repositorios."
+                ctl={
+                  <button
+                    className="btn-s"
+                    data-intappstart
+                    disabled={!x.key}
+                    onClick={() => setAppForm({ owner: '', name: 'ronin', hooks: x.publicUrl ?? '' })}
+                  >
+                    Crear una GitHub App
+                  </button>
+                }
+              />
+            )
+          ) : null}
           {x.personal ? (
             <Row
               label="Token"
@@ -303,8 +408,12 @@ function Github({ x }: { x: IntegrationsData }) {
             />
           ) : (
             <Row
-              label={code?.credential ? 'Reconectar con otro token' : 'Conectar'}
-              desc="Un PAT fine-grained de la cuenta de ronin. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar."
+              label={code?.app ? 'Volver a una cuenta' : code?.credential ? 'Reconectar con otro token' : 'Conectar'}
+              desc={
+                code?.app
+                  ? 'Un PAT fine-grained de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora.'
+                  : 'Un PAT fine-grained de la cuenta de ronin. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.'
+              }
               ctl={
                 <input
                   className="aj-in mono"

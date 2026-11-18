@@ -83,7 +83,18 @@ export interface Integrations {
   missing: string[];
   key?: boolean;
   personal?: boolean;
-  code: { name: string; integration: string; credential: boolean; github: GithubCheck | null; repos: string[] } | null;
+  code: {
+    name: string;
+    integration: string;
+    credential: boolean;
+    github: GithubCheck | null;
+    repos: string[];
+    // ronin's GitHub App, when it works as one; one made here, waiting to be installed (#610).
+    app?: { slug: string; appId: string; installationId: string; url: string } | null;
+    pendingApp?: { slug: string; install: string } | null;
+  } | null;
+  // ronin's public address (the portal's): where a GitHub App's webhooks go.
+  publicUrl?: string;
   issues: { name: string; integration: string; sameAsCode: boolean; repos: string[] } | null;
   // Linear (#501): its connections, whether each answers, and the workspace's team.
   linear?: LinearIntegration;

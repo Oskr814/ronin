@@ -81,6 +81,20 @@ export async function applyGithubApp(db: Querier, key: string): Promise<boolean>
   return true;
 }
 
+// Back to a token, a service account's (#610): ronin is that account again,
+// and its commits go with git's own config.
+export function forgetGithubApp(login: string): void {
+  const c = config as { githubLogin: string; githubApp: { login: string; webhookSecret: string } };
+  c.githubLogin = login;
+  c.githubApp.login = '';
+  c.githubApp.webhookSecret = '';
+  process.env.RONIN_GITHUB_LOGIN = login;
+  for (const who of ['AUTHOR', 'COMMITTER']) {
+    delete process.env[`GIT_${who}_NAME`];
+    delete process.env[`GIT_${who}_EMAIL`];
+  }
+}
+
 // A token changed in Ajustes → Workspaces while the process runs: the
 // API applies it at once, and each process looks again every minute, so the
 // runner and what it starts next go with the new one without a restart.
