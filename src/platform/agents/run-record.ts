@@ -26,6 +26,8 @@ export interface RunContext {
   label: string;
   issueNumber?: number;
   prNumber?: number;
+  // The work it's for, in the model (#501, B6b): on any tracker.
+  workId?: string;
   // A request of the portal (P-n), whose runs have no issue or PR (#132).
   portalRequest?: number;
   // A meeting whose notes ronin read (R-n, #62).
@@ -76,6 +78,7 @@ export interface RunSummary {
   label: string;
   issueNumber?: number;
   prNumber?: number;
+  workId?: string;
   portalRequest?: number;
   meeting?: number;
   sliceIndex?: number;

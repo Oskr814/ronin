@@ -1,7 +1,7 @@
 import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
-import { itemKey, type RunState, type RunSummary } from '../runs/data.js';
+import { itemKey, workRunKey, type RunState, type RunSummary } from '../runs/data.js';
 import type { IssueView, PreviewView, RepoGithub } from './github.js';
 
 // The dashboard's sidebar (#65, #100): every open issue of each repo, put
@@ -113,10 +113,12 @@ function byKey(runs: RunSummary[]): Map<string, RunSummary[]> {
 // item of its own (#85).
 export function issueRunKeys(
   repo: string,
-  issue: { number: number; slices: Array<{ prNumber: number | null }> } | { id: string; slices: Array<{ prNumber: number | null }> },
+  issue: { number: number; slices: Array<{ prNumber: number | null }> } | { id: string; workId?: string; slices: Array<{ prNumber: number | null }> },
 ): string[] {
   const own = 'id' in issue ? issue.id : `${repo}#${issue.number}`;
-  return [own, ...issue.slices.flatMap((s) => (s.prNumber !== null ? [`${repo}#${s.prNumber}`] : []))];
+  // Its runs by its work, too: those of a work of another tracker have no issue number (B6b).
+  const work = 'workId' in issue && issue.workId !== undefined ? [workRunKey(issue.workId)] : [];
+  return [own, ...work, ...issue.slices.flatMap((s) => (s.prNumber !== null ? [`${repo}#${s.prNumber}`] : []))];
 }
 
 // The PRs of an issue, by the links the repo read made (linkPrs).
@@ -129,6 +131,9 @@ function linkedPrs(gh: RepoGithub, issue: number): number[] {
 // The run keys an item's history is made of: an open issue's (issueRunKeys
 // plus its PRs') when GitHub lists it, otherwise just its own.
 export function itemRunKeys(id: string, gh: RepoGithub | undefined): string[] {
+  // A work of another tracker (`<workspace>/ENG-12`): its own, by its work (B6b), and its PRs'.
+  const work = gh?.issues.find((i) => i.id === id && i.number === undefined);
+  if (work) return issueRunKeys(gh!.repo, { id, ...(work.workId ? { workId: work.workId } : {}), slices: work.slices });
   const number = Number(/#(\d+)$/.exec(id)?.[1] ?? NaN);
   if (!gh || `${gh.repo}#${number}` !== id) return [id];
   const own = gh.issues.find((i) => i.number === number);
@@ -167,7 +172,12 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const { own, id } = issue;
       const tracked = own !== undefined && own.status !== 'other';
       const linked = issue.number !== undefined ? linkedPrs(gh, issue.number) : [];
-      const keys = [...new Set([...issueRunKeys(repo, { id, slices: own?.slices ?? [] }), ...linked.map((n) => `${repo}#${n}`)])];
+      const keys = [
+        ...new Set([
+          ...issueRunKeys(repo, { id, ...(own?.workId ? { workId: own.workId } : {}), slices: own?.slices ?? [] }),
+          ...linked.map((n) => `${repo}#${n}`),
+        ]),
+      ];
       for (const key of keys) seen.add(key);
       const itemRuns = keys.flatMap((key) => runsByKey.get(key) ?? []).sort(newestFirst);
       const slices: SliceView[] = (own?.slices ?? []).map((slice) => {

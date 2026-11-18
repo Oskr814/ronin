@@ -140,6 +140,10 @@ export interface AgentTask {
   type: string;
   issueNumber?: number;
   prNumber?: number;
+  // The work it's for, in the model, and its key (ENG-12): on any tracker
+  // (#501, B6b), also when it has no issue on GitHub.
+  workId?: string;
+  workKey?: string;
   requestNumber?: number;
   meetingNumber?: number;
   sliceIndex?: number;
@@ -299,8 +303,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
 
   const issueNumber = task.issueNumber;
   const prNumber = task.prNumber;
-  const label = prepared.label ?? (issueNumber !== undefined ? `issue #${issueNumber}` : `PR #${prNumber}`);
-  const tag = prepared.tag ?? issueNumber ?? prNumber;
+  const label =
+    prepared.label ?? (issueNumber !== undefined ? `issue #${issueNumber}` : prNumber !== undefined ? `PR #${prNumber}` : (task.workKey ?? task.type));
+  const tag = prepared.tag ?? issueNumber ?? prNumber ?? task.workKey;
   log.info(`starting ${task.type} for ${label} on branch ${branch}`);
   const start = Date.now();
   const model = agentModelFor(task.type);
@@ -313,6 +318,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     label,
     ...(issueNumber !== undefined ? { issueNumber } : {}),
     ...(prNumber !== undefined ? { prNumber } : {}),
+    ...(task.workId !== undefined ? { workId: task.workId } : {}),
     ...(task.requestNumber !== undefined ? { portalRequest: task.requestNumber } : {}),
     ...(task.meetingNumber !== undefined ? { meeting: task.meetingNumber } : {}),
     ...(task.sliceIndex !== undefined ? { sliceIndex: task.sliceIndex, sliceTitle: task.sliceTitle } : {}),

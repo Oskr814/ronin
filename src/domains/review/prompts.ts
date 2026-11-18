@@ -16,13 +16,13 @@ import { dirname } from 'node:path';
 // platform/agents/agent-task.ts runs it.
 
 export type ReviewTask =
-  | { type: 'fix-review'; issueNumber: number | null; issueKey?: string; prNumber: number; openThreads: ReviewThread[] }
+  | { type: 'fix-review'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; openThreads: ReviewThread[] }
   // What ronin's internal review found on one of its own PRs (#194,
   // internal.ts): fix it before a person reviews the PR, and leave what only
   // a person can decide as questions in the description.
-  | { type: 'fix-internal-review'; issueNumber: number | null; issueKey?: string; prNumber: number; findings: ReviewFinding[] }
-  | { type: 'review-request'; issueNumber: number | null; issueKey?: string; prNumber: number; mentions: Comment[] }
-  | { type: 'fix-comments'; issueNumber: number | null; issueKey?: string; prNumber: number; trigger: Comment[]; openThreads: ReviewThread[] }
+  | { type: 'fix-internal-review'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; findings: ReviewFinding[] }
+  | { type: 'review-request'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; mentions: Comment[] }
+  | { type: 'fix-comments'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; trigger: Comment[]; openThreads: ReviewThread[] }
   | { type: 'fix-comments-external'; prNumber: number; headRefName: string; trigger: Comment[]; openThreads: ReviewThread[] }
   // A mention inside a review thread on a non-fork PR ronin didn't open:
   // handled in that thread (fix + reply), not with a whole-PR review.
@@ -240,9 +240,11 @@ async function answerMentions(task: {
 }
 
 export function reviewTask(task: ReviewTask): AgentTask & ReviewTask {
-  // The run's record knows the task by the GitHub issue's number, when it has one.
+  // The run's record knows the task by the GitHub issue's number, when it
+  // has one, and by its work (B6b).
   const number = 'issueNumber' in task ? task.issueNumber : undefined;
-  return { ...task, ...(number === null ? { issueNumber: undefined } : {}), prepare: () => buildReviewTask(task) } as AgentTask & ReviewTask;
+  const work = 'issueKey' in task && task.issueKey ? { workKey: task.issueKey } : {};
+  return { ...task, ...(number === null ? { issueNumber: undefined } : {}), ...work, prepare: () => buildReviewTask(task) } as AgentTask & ReviewTask;
 }
 
 async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {

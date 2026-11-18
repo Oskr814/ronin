@@ -146,9 +146,15 @@ export const branchOf = (issue: TrackingIssue): BranchId => issue.number ?? bran
 export const nameOf = (issue: TrackingIssue): string => (issue.number !== null ? `issue #${issue.number}` : issue.work!.key);
 const keyOf = (issue: TrackingIssue): string => issue.work?.key ?? `${activeRepo().productRepo}#${issue.number}`;
 // The task's issue (prompts.ts).
-const taskIssueOf = (issue: TrackingIssue): TaskIssue => ({ number: issue.number, target: targetOf(issue), branch: branchOf(issue), key: keyOf(issue) });
+const taskIssueOf = (issue: TrackingIssue): TaskIssue => ({
+  number: issue.number,
+  target: targetOf(issue),
+  branch: branchOf(issue),
+  key: keyOf(issue),
+  ...(issue.workId ? { workId: issue.workId } : {}),
+});
 // What a review run on a PR of the work says of its issue.
-const reviewIssueOf = (issue: TrackingIssue) => ({ issueNumber: issue.number, issueKey: keyOf(issue) });
+const reviewIssueOf = (issue: TrackingIssue) => ({ issueNumber: issue.number, issueKey: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) });
 
 async function currentCommit(): Promise<string> {
   try {
@@ -416,7 +422,7 @@ export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
 // GitHub gets ronin's labels; one of another tracker shows it as the model
 // reflects it (#501, B6a).
 async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pick<TickWork, 'ref' | 'key' | 'url'>>): Promise<TrackingIssue | null> {
-  const issue = trackingIssueOf({ url: null, ...work, origin: 'issue', options: {}, attempts: 0 });
+  const issue = trackingIssueOf({ url: null, ...work, origin: 'assigned', options: {}, attempts: 0 });
   try {
     // Added first, before anything else can fail, so a partial failure
     // still leaves the issue ronin-managed (and therefore reachable via
@@ -714,7 +720,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     internalReview: async (change) => {
       const pr = await prOf(change);
       try {
-        await runInternalReview({ number: issue.number, key: keyOf(issue) }, pr);
+        await runInternalReview({ number: issue.number, key: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) }, pr);
       } catch (error) {
         if (isQuotaWait(error)) {
           await modelWrites().quotaWait(targetOf(issue), error, pr.number);
@@ -1312,7 +1318,7 @@ async function inProgressIssues(): Promise<TrackingIssue[]> {
 // didn't come from a spec is a direct issue (fix-issue, its one slice);
 // its attempts and whether its slices stack are the work's.
 export function trackingIssueOf(
-  work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'> & Partial<Pick<WorkingWork, 'ref' | 'key'>>,
+  work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'> & Partial<Pick<WorkingWork, 'ref' | 'key' | 'workId'>>,
 ): TrackingIssue {
   if (work.number === null && (!work.ref || !work.key)) throw new Error(`un trabajo sin issue de GitHub necesita su referencia y su clave`);
   return {
@@ -1320,6 +1326,7 @@ export function trackingIssueOf(
     title: work.title,
     url: work.url ?? (work.number !== null ? issueUrl(work.number) : ''),
     ...(work.number === null ? { work: { ref: work.ref!, key: work.key! } } : {}),
+    ...(work.workId ? { workId: work.workId } : {}),
     labels: [
       LABEL_MANAGED,
       LABEL_STATES['in-progress'],
@@ -1380,7 +1387,7 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
   const repo = activeRepo().productRepo;
   const open = new Set(openPrs.map((pr) => pr.number));
   for (const work of await closedOutsideIssues(db, repo)) {
-    const issue = trackingIssueOf({ ...work, origin: 'issue', options: {}, attempts: 0 });
+    const issue = trackingIssueOf({ ...work, origin: 'assigned', options: {}, attempts: 0 });
     await syncMergedSlices(issue, openPrs);
     const pending = (await getSlices(targetOf(issue))).filter((slice) => !slice.checked);
     if (pending.some((slice) => slice.prNumber !== null && open.has(slice.prNumber))) continue;

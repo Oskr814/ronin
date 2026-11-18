@@ -88,6 +88,7 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
       {
         id: `${REPO}#12`,
         key: `${REPO}#12`,
+        workId: work,
         number: 12,
         title: 'El total',
         url: 'https://github.com/contoso/contoso/issues/12',
