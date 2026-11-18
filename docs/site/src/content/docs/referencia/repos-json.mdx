@@ -5,7 +5,15 @@ description: "La lista de repositorios que supervisa un runner, y lo que se conf
 
 import { Aside } from '@astrojs/starlight/components';
 
-`repos.json`, en la raíz de ronin (o donde diga `REPOS_CONFIG_PATH`), lista los repositorios que supervisa el runner. Va en `.gitignore`: nunca se commitea. Casi todo lo que no son rutas también se cambia desde [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración), que valida el archivo antes de escribirlo y guarda una copia del anterior.
+La lista de repositorios que supervisa ronin, con lo que se configura de cada uno. Con base de datos (`DATABASE_URL`, como en Docker y en el modo personal), los repositorios viven en la base y se cambian desde [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración), también el checkout y la cuenta de Claude. Sin base, viven en `repos.json`, en la raíz de ronin (o donde diga `REPOS_CONFIG_PATH`), que va en `.gitignore` y nunca se commitea.
+
+<Aside title="repos.json con base de datos">
+Al arrancar, ronin importa el `repos.json` que encuentre y lo renombra, así no se vuelve a leer:
+- **La primera vez**, el archivo manda: cada repositorio queda en la base como está en él. Queda como `repos.json.importado`.
+- **Después**, un `repos.json` nuevo (de `ronin init`, o del modo personal con `RONIN_PERSONAL_REPOS`) solo suma los repositorios que la base no tiene. Los que ya están se quedan como los dejó Ajustes. Queda como `repos.json.importado-<fecha>`.
+
+Cada entrada pasa por las mismas reglas de abajo. Si una no pasa, no se importa nada y el archivo se queda donde estaba.
+</Aside>
 
 ```json
 [

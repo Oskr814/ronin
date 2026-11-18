@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { config } from './config.js';
 import type { RepoEntry, AgentDefaults, DeployConfig, PortalRepoConfig } from '../agents/repo-context.js';
 import { log } from '../logger.js';
+import { getDb } from '../db/db.js';
+import { reposInDb } from './repos-store.js';
 
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
 export const MAX_REPO_CONCURRENCY = 10;
@@ -13,7 +15,14 @@ export const MAX_REPO_CONCURRENCY = 10;
 const MODEL_FLAGS = ['import', 'write', 'reflect', 'commentOrders'];
 const DECIDE_VALUES: unknown[] = [undefined, false, true, 'shadow'];
 
+// The repos ronin works on: with a database, from it (#662, repos-store.ts),
+// and from repos.json until the base has them; without one, from the file.
 export async function loadRepos(): Promise<RepoEntry[]> {
+  const db = getDb();
+  if (db) {
+    const stored = await reposInDb(db);
+    if (stored) return validateRepos(stored);
+  }
   let raw: string;
   try {
     raw = await readFile(config.reposConfigPath, 'utf8');

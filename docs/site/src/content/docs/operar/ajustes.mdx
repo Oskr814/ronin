@@ -31,7 +31,7 @@ Solo para administradores:
   - **Qué puede hacer un miembro en cada repositorio:** un conjunto (*Todo*; *Reuniones y pedidos*; *Solo lectura*) o *Personalizado*: subir notas, aprobar reuniones y las acciones del tablero. **Desplegar** se da aparte, repositorio por repositorio. También se le puede ocultar un repositorio.
   - **Quitar de la lista:** deja de entrar al tablero en el momento. Su cuenta sigue, para el portal si la usa.
   - **Los usuarios del portal** (rol *Usuario*): sus aplicaciones, sus pedidos por día, el enlace de la contraseña y desactivarlos. Ver [El portal](/ronin/operar/portal/#las-cuentas).
-- **Cada repositorio,** desde la página de su workspace (su nombre, en *Repositorios*): lo que se escribe en [`repos.json`](/ronin/referencia/repos-json/): el nombre en el portal, la rama base, las aplicaciones (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la key de Linear, la bitácora en las corridas que cambian código, el auto-merge, mergear como administrador lo aprobado en ronin, los despliegues (con el patrón del tag de los pedidos que se despliegan solos) y el modelo de los agentes. Antes de escribir, ronin lo valida y guarda una copia del anterior. Un enlace viejo a *Ajustes → Repositorios* lleva al repositorio dentro de su workspace. Sin base de datos, donde no hay workspaces, sigue la sección *Repositorios*.
+- **Cada repositorio,** desde la página de su workspace (su nombre, en *Repositorios*): lo que se guarda de cada uno ([`repos.json`](/ronin/referencia/repos-json/), o la base de datos si la hay; con base, también su checkout y su cuenta de Claude): el nombre en el portal, la rama base, las aplicaciones (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la key de Linear, la bitácora en las corridas que cambian código, el auto-merge, mergear como administrador lo aprobado en ronin, los despliegues (con el patrón del tag de los pedidos que se despliegan solos) y el modelo de los agentes. Antes de escribir, ronin lo valida y guarda una copia del anterior. Un enlace viejo a *Ajustes → Repositorios* lleva al repositorio dentro de su workspace. Sin base de datos, donde no hay workspaces, sigue la sección *Repositorios*.
 - **Exploración** y **Previews:** la ventana nocturna y sus topes; cuánto vive una preview y cuántas a la vez.
 - **Instalación:** lo que ronin necesita de `.env`: la clave de las integraciones (`RONIN_CONNECTIONS_KEY`), el secreto de los webhooks y las firmas de las sesiones. Solo dice si cada una está, nunca su valor. También los **avisos**: la cuenta de Gmail con la que ronin manda todos los correos, de todos los workspaces, y *Mandar prueba*.
 
@@ -47,7 +47,7 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
   - el nombre, que se cambia;
   - *Borrar*, solo si no tiene repositorios.
 - **Un repositorio está en un solo workspace.** Al moverlo se lleva sus trabajos y pedidos, y la cuenta de Claude que usa si el workspace no la tenía. Los trabajos abiertos siguen en el workspace nuevo, con su issue.
-- **El primero** (`default`) es donde entran los repositorios nuevos de `repos.json`. Se puede renombrar, pero no borrar.
+- **El primero** (`default`) es donde entran los repositorios nuevos de un `repos.json` que se importa. Se puede renombrar, pero no borrar.
 
 Cada cambio queda en el Registro.
 
