@@ -2,7 +2,7 @@ import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { StuckWrites } from '@domains/model/stuck-writes.js';
 import { getItemDiscussions, type Discussion } from '@platform/github/github.js';
-import { prQuestions, type PrQuestion } from '@platform/github/pr-body.js';
+import { issueQuestions, questionsIn, type PrQuestion } from '@platform/github/pr-body.js';
 import { linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
@@ -67,6 +67,9 @@ export interface ItemDetail {
   // The questions ronin's internal review left in its PR's description
   // (#194), with their suggested answers: the page asks them.
   questions?: PrQuestion[];
+  // The ones ronin left on the issue (#660), in its body (a spike) or in
+  // the comment where it stopped to ask, with their suggested answers.
+  issueQuestions?: PrQuestion[];
   // ronin's internal review didn't run on the PR's head (#491): the page
   // says so and offers asking for it again. Read apart (service.ts), not cached.
   internalReviewFailed?: boolean;
@@ -164,7 +167,8 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
     issues.comments(ref.tracker, { last: MAX_COMMENTS }),
     ref.pr !== undefined ? withActiveRepo(entry, async () => (await getItemDiscussions(undefined, ref.pr)).pr) : undefined,
   ]);
-  const questions = pr ? prQuestions(pr.body) : [];
+  const questions = pr ? questionsIn(pr.body) : [];
+  const asked = issueQuestions(work.body, comments);
   return {
     fetchedAt: new Date().toISOString(),
     work: {
@@ -179,6 +183,7 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
     },
     ...(pr ? { pr: { ...pr, comments: pr.comments.slice(-MAX_COMMENTS) } } : {}),
     ...(questions.length ? { questions } : {}),
+    ...(asked.length ? { issueQuestions: asked } : {}),
   };
 }
 
@@ -200,13 +205,15 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
     // comments under the issue, the PR's comments and reviews under the PR.
     const trim = (d: Discussion): Discussion => ({ ...d, comments: d.comments.slice(-MAX_COMMENTS) });
     const linear = issue ? linearRefFrom(issue.comments) : null;
-    const questions = pr ? prQuestions(pr.body) : [];
+    const questions = pr ? questionsIn(pr.body) : [];
+    const asked = issue ? issueQuestions(issue.body, issue.comments) : [];
     return {
       fetchedAt: new Date().toISOString(),
       ...(linear ? { linear } : {}),
       ...(issue ? { issue: trim(issue) } : {}),
       ...(pr ? { pr: trim(pr) } : {}),
       ...(questions.length ? { questions } : {}),
+      ...(asked.length ? { issueQuestions: asked } : {}),
     };
   });
 }

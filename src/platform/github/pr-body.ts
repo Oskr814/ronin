@@ -23,9 +23,10 @@ export function closingRefs(body: string): string[] {
   return [...new Set([...refs].map((m) => m[1]!.toLowerCase()))];
 }
 
-// The section of a ronin PR's description where its internal review (#194)
-// leaves what only a person can decide. While it has a question, auto-merge
-// waits (domains/commands/auto-merge.ts).
+// The section where ronin leaves what only a person can decide: in a PR's
+// description, its internal review (#194), and while it has a question,
+// auto-merge waits (domains/commands/auto-merge.ts); in an issue (#660),
+// a spike in its body or a run that stopped to ask in a comment.
 export const QUESTIONS_SECTION = 'Preguntas';
 
 // What the «Preguntas» section of a PR body says, up to the next section or
@@ -57,8 +58,9 @@ export interface PrQuestion {
 }
 
 // The open questions one by one, with their options (none when they have
-// no hidden block, or it can't be read).
-export function prQuestions(body: string): PrQuestion[] {
+// no hidden block, or it can't be read): of a PR's description, an issue's
+// body or a comment.
+export function questionsIn(body: string): PrQuestion[] {
   return questionsSection(body)
     .split(/^(?=\d+\.[ \t])/m)
     .flatMap((item) => {
@@ -80,4 +82,22 @@ export function prQuestions(body: string): PrQuestion[] {
         .trim();
       return text ? [{ text, options }] : [];
     });
+}
+
+// The questions ronin asked in a comment, when it stopped to ask (#660): the
+// latest comment with a «Preguntas» section whose questions carry ronin's
+// options, which a person's comment doesn't.
+export function commentQuestions(comments: Array<{ body: string }>): PrQuestion[] {
+  for (const c of [...comments].reverse()) {
+    if (!c.body.includes(OPTIONS_MARKER)) continue;
+    const questions = questionsIn(c.body);
+    if (questions.some((q) => q.options.length)) return questions;
+  }
+  return [];
+}
+
+// An issue's open questions: its body's (a spike's), then the ones of the
+// comment where ronin stopped to ask.
+export function issueQuestions(body: string, comments: Array<{ body: string }>): PrQuestion[] {
+  return [...questionsIn(body), ...commentQuestions(comments)];
 }

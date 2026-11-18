@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { closingRefs, HELP_FOOTER_MARKER, openQuestions, prQuestions } from './pr-body.js';
+import { closingRefs, commentQuestions, HELP_FOOTER_MARKER, issueQuestions, openQuestions, questionsIn } from './pr-body.js';
 
 describe('openQuestions', () => {
   it('reads the «Preguntas» section up to the next one', () => {
@@ -22,7 +22,7 @@ describe('openQuestions', () => {
   });
 });
 
-describe('prQuestions', () => {
+describe('questionsIn', () => {
   it('reads each question with the options hidden under it', () => {
     const body = [
       '## Preguntas',
@@ -35,15 +35,35 @@ describe('prQuestions', () => {
       '## Fuera de alcance',
       '- Nada.',
     ].join('\n');
-    expect(prQuestions(body)).toEqual([
+    expect(questionsIn(body)).toEqual([
       { text: '¿Se cobra el envío en pedidos de más de $50? Hoy no se cobra.', options: ['Sí, se cobra siempre', 'No, sigue gratis'] },
       { text: '¿Cuántos días dura la reserva?\nLo pide el issue pero no dice cuánto.', options: [] },
     ]);
   });
 
   it('has no options when the hidden block does not read, and no questions without the section', () => {
-    expect(prQuestions('## Preguntas\n1. ¿Sí?\n   <!-- ronin:opciones [roto -->')).toEqual([{ text: '¿Sí?', options: [] }]);
-    expect(prQuestions('## Qué cambió\n1. Algo.')).toEqual([]);
+    expect(questionsIn('## Preguntas\n1. ¿Sí?\n   <!-- ronin:opciones [roto -->')).toEqual([{ text: '¿Sí?', options: [] }]);
+    expect(questionsIn('## Qué cambió\n1. Algo.')).toEqual([]);
+  });
+});
+
+describe("an issue's questions (#660)", () => {
+  const asked = (n: string) => `Encontré esto.\n\n## Preguntas\n\n1. ¿${n}?\n   <!-- ronin:opciones ["Sí", "No"] -->\n`;
+
+  it("reads the ones ronin asked in its latest comment with them, not a person's «Preguntas»", () => {
+    const comments = [{ body: asked('Primera') }, { body: asked('Cuántos usuarios') }, { body: '## Preguntas\n\n1. ¿Y esto?' }];
+
+    const questions = commentQuestions(comments);
+
+    expect(questions).toEqual([{ text: '¿Cuántos usuarios?', options: ['Sí', 'No'] }]);
+  });
+
+  it("puts the body's first, a spike's, up to its next section, then the comment's", () => {
+    const body = `El pedido.\n\n## Contexto adicional (spike)\n\n### Dónde está hoy\n\nEn auth.\n\n${asked('Cuentan los pacientes')}\n## Slices\n\n- [ ] Slice 1: Fix — PR: #9`;
+
+    const questions = issueQuestions(body, [{ body: asked('Se excluyen los demo') }]);
+
+    expect(questions.map((q) => q.text)).toEqual(['¿Cuentan los pacientes?', '¿Se excluyen los demo?']);
   });
 });
 
