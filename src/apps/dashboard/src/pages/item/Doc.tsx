@@ -1,4 +1,8 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { ItemCommand } from '@apps/dashboard/src/api.js';
+import { commandsKey, itemCommands, runsQuery } from '@apps/dashboard/src/shell/state.js';
+import { CommandRow } from './Commands.js';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { type ItemDetail, reread, type SnapshotItem, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
@@ -15,17 +19,33 @@ import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 type Comment = Doc['comments'][number];
 type Review = NonNullable<Doc['reviews']>[number];
 type Thread = NonNullable<Doc['threads']>[number];
-type Entry = { kind: 'comment'; at: string; c: Comment } | { kind: 'review'; at: string; r: Review } | { kind: 'thread'; at: string; t: Thread };
+type Entry =
+  | { kind: 'comment'; at: string; c: Comment }
+  | { kind: 'review'; at: string; r: Review }
+  | { kind: 'thread'; at: string; t: Thread }
+  | { kind: 'command'; at: string; cmd: ItemCommand };
 
-// The conversation, oldest first: general comments, a PR's reviews (those
-// that say something) and its review threads, each thread where its first
-// comment falls.
-export function conversation(doc: Doc): Entry[] {
+// The conversation, newest first (#659): general comments, a PR's reviews
+// (those that say something), its review threads, each thread where its
+// first comment falls, and what was asked of ronin from the tablero, read
+// from ronin's own database (the commands), never written on GitHub.
+export function conversation(doc: Doc, commands: ItemCommand[] = []): Entry[] {
   return [
     ...doc.comments.map((c): Entry => ({ kind: 'comment', at: c.createdAt, c })),
     ...(doc.reviews ?? []).map((r): Entry => ({ kind: 'review', at: r.submittedAt, r })),
     ...(doc.threads ?? []).map((t): Entry => ({ kind: 'thread', at: t.comments[0].createdAt, t })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+    ...commands.map((cmd): Entry => ({ kind: 'command', at: cmd.createdAt, cmd })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+}
+
+// What was asked of ronin on this issue or PR: an item's commands are its
+// issue's and its PR's (the API reads both), each in its own tab. A work of
+// another tracker has no number of its own: its tab takes all but its PR's.
+export function useAsked(id: string, number: number | null, pr?: number): { commands: ItemCommand[]; runIds: string[] } {
+  const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
+  const { data: runs } = useQuery({ ...runsQuery(id), enabled: false });
+  const commands = (data ?? []).filter((c) => (number === null ? c.number !== pr : c.number === number));
+  return { commands, runIds: (runs ?? []).map((r) => r.runId) };
 }
 
 const REVIEW_STATE: Record<string, [string, string]> = {
@@ -116,8 +136,15 @@ function ThreadEntry({ t, ronin, repo }: { t: Thread; ronin: string; repo: strin
   );
 }
 
-function EntryView({ e, ronin, doc, repo }: { e: Entry; ronin: string; doc: Doc; repo: string }) {
+function EntryView({ e, ronin, doc, repo, item, runIds }: { e: Entry; ronin: string; doc: Doc; repo: string; item?: string; runIds: string[] }) {
   const bot = (author: string) => (author === ronin ? ' bot' : '');
+  if (e.kind === 'command')
+    return (
+      <article className="cm cmdentry">
+        {/* Its run going on spins on the tabs' row: one loader per thing (#519). */}
+        <CommandRow c={e.cmd} first still repo={repo} run={e.cmd.runId ? runIds.indexOf(e.cmd.runId) : -1} item={item ?? ''} />
+      </article>
+    );
   if (e.kind === 'comment')
     return (
       <article className={`cm${bot(e.c.author)}`}>
@@ -137,23 +164,45 @@ function EntryView({ e, ronin, doc, repo }: { e: Entry; ronin: string; doc: Doc;
   return <ThreadEntry t={e.t} ronin={ronin} repo={repo} />;
 }
 
-export function Comments({ doc, ronin, repo }: { doc: Doc; ronin: string; repo: string }) {
+// `asked`: what was asked of ronin on it, among the comments (#659); `item`
+// opens a request's transcript.
+export function Comments({
+  doc,
+  ronin,
+  repo,
+  asked,
+  item,
+}: {
+  doc: Doc;
+  ronin: string;
+  repo: string;
+  asked?: { commands: ItemCommand[]; runIds: string[] };
+  item?: string;
+}) {
   useShellVersion();
   const pending = pendingOn(repo, doc.number, doc.comments);
   return (
     <div className="comments">
-      {conversation(doc).map((e, i) => (
-        <EntryView key={i} e={e} ronin={ronin} doc={doc} repo={repo} />
-      ))}
       {pending.map((w) => (
         <PendingEntry key={w.id} w={w} repo={repo} />
+      ))}
+      {conversation(doc, asked?.commands).map((e) => (
+        <EntryView
+          key={e.kind === 'command' ? `cmd:${e.cmd.id}` : `${e.kind}:${e.at}`}
+          e={e}
+          ronin={ronin}
+          doc={doc}
+          repo={repo}
+          item={item}
+          runIds={asked?.runIds ?? []}
+        />
       ))}
     </div>
   );
 }
 
 // Something just written here that GitHub hasn't brought back yet (#368):
-// at the end of the conversation, said to be on its way until it's there.
+// on top of the conversation, said to be on its way until it's there.
 function PendingEntry({ w, repo }: { w: PendingWrite; repo: string }) {
   const state = <span className={`chip ${w.state === 'sent' ? 'ok' : 'idle'}`}>{w.state === 'sent' ? 'publicado' : 'enviando…'}</span>;
   if (!w.body)
@@ -356,6 +405,8 @@ export function workDoc(work: ItemDetail['work']): Doc | undefined {
 function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
   const work = d.work!;
   const doc = workDoc(work)!;
+  const asked = useAsked(item.id, null, d.pr?.number);
+  const n = doc.comments.length + asked.commands.length;
   return (
     <>
       <div className="page">
@@ -373,14 +424,14 @@ function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
       <section className="conv">
         <h3>
           Comentarios en {work.tracker}
-          {doc.comments.length ? (
+          {n ? (
             <>
               {' '}
-              <span className="c">{doc.comments.length}</span>
+              <span className="c">{n}</span>
             </>
           ) : null}
         </h3>
-        {doc.comments.length ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} /> : <p className="m">Nadie comentó todavía.</p>}
+        {n ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} asked={asked} item={item.id} /> : <p className="m">Nadie comentó todavía.</p>}
         <p className="m">
           Para comentar, hazlo en {work.tracker}: el tablero todavía no comenta con tu cuenta de {work.tracker}.
         </p>
@@ -400,8 +451,9 @@ function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; t
   const doc = (tab === 'issue' ? d.issue : d.pr)!;
   const other = (tab === 'issue') !== (item.kind === 'issue');
   useShellVersion();
+  const asked = useAsked(item.id, doc.number);
   // What was just written here counts too: the first comment of an issue shows at once.
-  const n = conversation(doc).length + pendingOn(item.repo, doc.number, doc.comments).length;
+  const n = conversation(doc, asked.commands).length + pendingOn(item.repo, doc.number, doc.comments).length;
   return (
     <>
       <div className="page">
@@ -431,8 +483,8 @@ function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; t
             </>
           ) : null}
         </h3>
-        {n ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} /> : <p className="m">Nadie comentó todavía.</p>}
         {session.can(item.repo, 'acciones') && <Composer item={item} tab={tab} number={doc.number} />}
+        {n ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} asked={asked} item={item.id} /> : <p className="m">Nadie comentó todavía.</p>}
       </section>
     </>
   );
