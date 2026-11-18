@@ -1,5 +1,6 @@
 import { markProcessed } from '@platform/state/processed-comments.js';
-import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleTableroMention } from '@platform/commands/mentions.js';
+import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleTableroMention, TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
+import { waitingNumbers } from '@platform/commands/store.js';
 import { linearIdInPr, linearRefFrom, withLinearLink } from '@platform/linear/linear.js';
 import { currentCycle, linearKey } from '@platform/linear/linear-api.js';
 import { processLinearAssignments } from '@platform/linear/linear-assign.js';
@@ -1004,6 +1005,29 @@ export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
   ];
 }
 
+// In personal mode (#503) the review's flow doesn't run, but what the dev
+// asks from the dashboard on a PR this ronin didn't open (a team ronin's, a
+// person's) does: only those adjustments, on the PRs that have one waiting,
+// without reviewing nor answering anything else. Before, it stayed queued.
+export async function askedExternalJobs(only?: number[]): Promise<TickJob[]> {
+  const db = getDb();
+  if (!db) return [];
+  const waiting = (await waitingNumbers(db, activeRepo().productRepo, TABLERO_MENTION_KINDS)).filter((n) => !only || only.includes(n));
+  if (!waiting.length) return [];
+
+  let trustedFixCandidates: TrustedFixCandidate[];
+  try {
+    ({ trustedFixCandidates } = await findPrsNeedingReview(waiting));
+  } catch (error) {
+    log.info(`tick: no se pudieron leer los pedidos del tablero en los pull requests ${waiting.join(', ')}: ${(error as Error).message}`);
+    return [];
+  }
+  return trustedFixCandidates.flatMap((c) => {
+    const trigger = c.trigger.filter(isTableroMention);
+    return trigger.length ? [prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate({ ...c, trigger }))] : [];
+  });
+}
+
 // Mentions on the open PR of a spec ronin wrote (#241, domains/slices/spec-revise.ts).
 // Uses the run's list of ronin's PRs when it has one. Same isolation as the
 // other flows: a failed discovery only leaves its own jobs out.
@@ -1529,6 +1553,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   // review of other people's PRs, no specs, explorations, portal or deploys.
   const personal = config.mode === 'personal';
   const runs = (flow: Flow) => (!scope || scope.flows.includes(flow)) && !(personal && PERSONAL_OFF.has(flow));
+  // A flow personal mode leaves off, for what the dev asked from the dashboard only.
+  const asksPersonal = (flow: Flow) => personal && (!scope || scope.flows.includes(flow));
   if (scope) log.info(`evento en ${activeRepo().productRepo}: ${scope.flows.join(', ')} sobre ${scope.resources.join(', ')}`);
   else log.info(`tick start (commit ${await currentCommit()}, repo ${activeRepo().productRepo})`);
   // Out of GitHub API calls, every step would fail one by one: the pass
@@ -1662,7 +1688,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       runs('idle-commands') && allPrs ? idleCommandJobs(allPrs, inProgress) : [],
       // Only ever in an event's scope: a command on a PR, straight to it.
       runs('pr-commands') && prs ? prs.map((pr) => commandJob(pr)) : [],
-      runs('review') ? externalReviewJobs(prs) : [],
+      runs('review') ? externalReviewJobs(prs) : asksPersonal('review') ? askedExternalJobs(prs) : [],
       runs('review') ? specRevisionJobs(allPrs, prs) : [],
       runs('issue-commands') ? spikeJobs(issues) : [],
       runs('updates') ? updateJobs() : [],

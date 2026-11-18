@@ -200,6 +200,12 @@ vi.mock('@platform/notify/notifier.js', () => ({
 }));
 
 const findPrsNeedingReview = vi.fn();
+// What's waiting from the dashboard, by PR (personal mode's adjustments).
+const waiting = vi.hoisted(() => ({ numbers: [] as number[] }));
+vi.mock('@platform/commands/store.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  waitingNumbers: async () => waiting.numbers,
+}));
 vi.mock('@domains/review/external.js', () => ({
   findPrsNeedingReview: (...args: unknown[]) => findPrsNeedingReview(...args),
 }));
@@ -316,6 +322,7 @@ const {
   discoverAssignedIssues,
   processExternalReviewCandidate,
   processTrustedFixCandidate,
+  askedExternalJobs,
   runExternalReviews,
   processSpikeCandidate,
   renderTrackingIssueBody,
@@ -650,6 +657,33 @@ describe('processSpikeCandidate', () => {
     runAgentTask.mockRejectedValue(new Error('boom'));
 
     await expect(processSpikeCandidate(candidate)).resolves.not.toThrow();
+  });
+});
+
+// #503: in personal mode, what the dev asked from the dashboard on a PR this
+// ronin didn't open runs, and only that.
+describe('askedExternalJobs', () => {
+  it("takes only the dashboard's adjustments, on the PRs that have one waiting", async () => {
+    ingest.db = {};
+    waiting.numbers = [499, 500];
+    const asked = { id: 14, kind: 'command', body: 'Que valide el campo', reactionsEyes: 0, authorLogin: 'dev' };
+    const comment = { id: 9, kind: 'issue', body: '@ronin-agent /fix-comments', reactionsEyes: 0, authorLogin: 'alguien' };
+    findPrsNeedingReview.mockReset().mockResolvedValue({
+      reviewCandidates: [{ prNumber: 501 }],
+      threadMentionCandidates: [{ prNumber: 502 }],
+      trustedFixCandidates: [
+        { prNumber: 499, headRefName: 'ronin/489/slice-1', trigger: [asked, comment], openThreads: [] },
+        { prNumber: 500, headRefName: 'x', trigger: [comment], openThreads: [] },
+      ],
+    });
+
+    const jobs = await askedExternalJobs();
+    const none = ((waiting.numbers = []), await askedExternalJobs());
+
+    expect(findPrsNeedingReview).toHaveBeenCalledWith([499, 500]);
+    expect(jobs.map((j) => j.lock)).toEqual(['pr-499']);
+    expect(none).toEqual([]);
+    ingest.db = null;
   });
 });
 
