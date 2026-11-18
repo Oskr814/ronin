@@ -16,7 +16,8 @@ import { join } from 'node:path';
 // who the dashboard says approved a PR, and reviewBodyComments — pure too,
 // and which review texts get read for mentions, and rawReviewOf — pure too,
 // and what those review texts are read from in a tick (#370), and
-// specPrsToStart — pure too, and what starts a spec, and listIssuesWithLabel
+// specPrsToStart — pure too, and what starts a spec, discussionOf — pure
+// too, and what the item's page reads of a PR, and listIssuesWithLabel
 // — against a fake gh on the PATH, because a list bigger than the 1 MB
 // default stopped every portal request of a busy repo.
 vi.mock('../config/config.js', () => ({
@@ -46,6 +47,7 @@ const {
   listAssignedSpecPrs,
   listAssignedIssues,
   roninAssignees,
+  discussionOf,
 } = await import('./github.js');
 const { GithubApiError } = await import('./gh-api.js');
 const { config } = (await import('../config/config.js')) as unknown as { config: { githubApp: { login: string } } };
@@ -392,5 +394,27 @@ describe('listIssuesWithLabel', () => {
 
     vi.unstubAllEnvs();
     expect(issues).toEqual([{ number: 7, body, state: 'OPEN' }]);
+  });
+});
+
+describe('discussionOf (#656)', () => {
+  const raw = {
+    number: 42,
+    title: 'Teléfono',
+    body: '',
+    createdAt: '2026-11-18T10:00:00Z',
+    url: 'https://github.com/acme/tienda/pull/42',
+    state: 'OPEN',
+    author: { login: 'ana-dev' },
+    labels: { nodes: [] },
+    comments: { nodes: [] },
+  };
+
+  it('keeps how many files a PR changes, all of them, apart from the first paths it lists', () => {
+    const pr = discussionOf('pr', { ...raw, changedFiles: 140, files: { nodes: [{ path: 'a.ts' }] } });
+    const issue = discussionOf('issue', { ...raw, changedFiles: 3 });
+
+    expect([pr.changedFiles, pr.files]).toEqual([140, ['a.ts']]);
+    expect(issue.changedFiles).toBeUndefined();
   });
 });

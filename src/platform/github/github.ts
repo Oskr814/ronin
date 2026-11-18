@@ -758,6 +758,9 @@ export interface Discussion {
   // A PR's: the paths it changes (GitHub gives the first 100), to tell which
   // app of ronin.app.json it's about.
   files?: string[];
+  // A PR's: how many files it changes, all of them (the page's Archivos tab
+  // says it before reading them, #656).
+  changedFiles?: number;
 }
 
 // Each reviewer's latest decision, in the order they took it: a later
@@ -838,7 +841,7 @@ async function getDiscussionThreads(prNumber: number): Promise<DiscussionThread[
 export async function getDiscussion(kind: 'issue' | 'pr', number: number): Promise<Discussion> {
   const fields =
     'number,title,body,author,createdAt,url,state,labels,comments' +
-    (kind === 'pr' ? ',mergeable,baseRefName,headRefName,reviews,isDraft,reviewDecision,files' : '');
+    (kind === 'pr' ? ',mergeable,baseRefName,headRefName,reviews,isDraft,reviewDecision,files,changedFiles' : '');
   type Raw = Omit<Discussion, 'author' | 'comments' | 'body' | 'labels' | 'reviews' | 'threads' | 'reviewDecision' | 'decisions' | 'files'> & {
     files?: Array<{ path: string }>;
     reviewDecision?: Discussion['reviewDecision'] | null;
@@ -886,7 +889,7 @@ query($owner: String!, $repo: String!, $issue: Int!, $pr: Int!, $withIssue: Bool
     issue(number: $issue) @include(if: $withIssue) { ${DISCUSSION_FIELDS} stateReason }
     pullRequest(number: $pr) @include(if: $withPr) {
       ${DISCUSSION_FIELDS}
-      mergeable baseRefName headRefName isDraft reviewDecision
+      mergeable baseRefName headRefName isDraft reviewDecision changedFiles
       reviews(last: 100) { nodes { author { login } body state submittedAt } }
       files(first: 100) { nodes { path } }
       reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine comments(first: 50) { nodes { author { login } body createdAt url } } } }
@@ -912,6 +915,7 @@ interface RawItemDiscussion {
   headRefName?: string;
   isDraft?: boolean;
   reviewDecision?: Discussion['reviewDecision'] | null;
+  changedFiles?: number;
   reviews?: { nodes: Array<{ author: RawLogin; body: string; state: string; submittedAt: string | null }> };
   files?: { nodes: Array<{ path: string }> };
   reviewThreads?: {
@@ -957,6 +961,7 @@ export function discussionOf(kind: 'issue' | 'pr', raw: RawItemDiscussion): Disc
     ...(kind === 'pr' ? { reviewDecision: raw.reviewDecision ?? '' } : {}),
     ...(threads ? { threads } : {}),
     ...(raw.files ? { files: raw.files.nodes.map((f) => f.path) } : {}),
+    ...(kind === 'pr' && raw.changedFiles !== undefined ? { changedFiles: raw.changedFiles } : {}),
     body: raw.body ?? '',
     author: raw.author?.login ?? '',
     labels: raw.labels.nodes.map((l) => l.name),
