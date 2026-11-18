@@ -225,6 +225,8 @@ vi.mock('@domains/model/writes.js', () => ({
             ? undefined
             : async (...args: unknown[]) => {
                 if (name === 'slices') return getSlices(...args);
+                // An open block that stops the planner (B6d), when a test says.
+                if (name === 'stopped') return (model as { stopped?: string }).stopped ?? null;
                 if (model.fail) throw model.fail;
                 if (name === 'quotaWait') quotaWaits.push(args);
                 model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
@@ -1374,6 +1376,17 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     await planIssue(issue(), []);
 
     expect(model.writes).toEqual(['state 228 done']);
+  });
+
+  // B6d: one the tick started in the same pass and that was closed outside meanwhile.
+  it('leaves alone a work with an open block that stops it, without asking the planner', async () => {
+    (model as { stopped?: string }).stopped = 'closed_outside';
+
+    await planIssue(issue(), []);
+    delete (model as { stopped?: string }).stopped;
+
+    expect(planWork).not.toHaveBeenCalled();
+    expect(runAgentTask).not.toHaveBeenCalled();
   });
 
   it('does nothing with an issue the model does not have yet', async () => {

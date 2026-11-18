@@ -246,6 +246,19 @@ export class ModelWrites {
     const number = Number(ref.id.slice(ref.id.lastIndexOf('#') + 1));
     const url = ref.url ?? '';
     await this.slicePr(target, index, { number, url, branch: input.branch, draft: input.draft });
+    // A tracker that doesn't see the change on its own gets its link (B6d): Linear's attachment.
+    if (issues.linkChange && url) {
+      await this.on(target, 'enlace del cambio', async (trx, work) => {
+        await enqueueWrite(trx, {
+          connectionId: work.connectionId,
+          operation: 'issues.linkChange',
+          payload: { ref: { connectionId: work.connectionId, kind: 'work' as const, id: work.externalId }, url, title: input.title },
+          key: `link:${work.id}:${number}`,
+          onBehalfOf: null,
+          concerns: { type: 'work', id: work.id },
+        });
+      });
+    }
 
     return { number, url };
   }
@@ -455,6 +468,25 @@ export class ModelWrites {
         },
       );
     });
+  }
+
+  // The reason of an open block that stops the planner on the work (not
+  // the quota's nor a missing responsible), or null. The tick's list of
+  // works already leaves those out, but not one it started in the same pass
+  // and that was closed outside meanwhile (B6d).
+  async stopped(target: WorkTarget): Promise<string | null> {
+    const work = await this.lookup(target);
+    if (!work) return null;
+    const block = await this.deps.db
+      .selectFrom('blocks')
+      .select('reason')
+      .where('entity_type', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .where('resolved_at', 'is', null)
+      .where('reason', 'not in', NON_STOPPING_BLOCK_REASONS)
+      .executeTakeFirst();
+
+    return block?.reason ?? null;
   }
 
   // A comment of ronin's on the work's issue, through its issues

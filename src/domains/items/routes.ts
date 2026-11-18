@@ -36,6 +36,9 @@ import { repoLinear } from './linear.js';
 import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
 import { touchSeen } from '../access/team.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
+import { can } from '../access/team.js';
+import { delegateTrackerIssue, trackerQueues } from './tracker.js';
+import { branchIdOf } from '../slices/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
 import {
@@ -107,6 +110,30 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         return c.json(await snapshot(c.env.access, c.env.session.login), 200);
       })
       .get('/today', async (c) => c.json(await todayWithCycles(c.env.access), 200))
+      // The issues of another tracker (Linear) that can be delegated, by workspace (#501, B6d).
+      .get('/tracker', async (c) => {
+        const repos = (await visibleRepos(c.env.access)).filter((r) => can(c.env.access, r.productRepo, 'acciones'));
+        return c.json({ queues: await trackerQueues(repos) }, 200);
+      })
+      // One of them, delegated to ronin in one of the workspace's repos, and started now.
+      .post(
+        '/tracker/:workspace/delegate',
+        onlyJson,
+        jsonBody(1024, 'falta el issue'),
+        body(z.object({ issue: z.string().min(1).max(200), repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/) })),
+        async (c) => {
+          const { issue, repo } = c.req.valid('json');
+          const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
+          if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
+          const refused = refusal(c, c.env.access, repo, 'acciones');
+          if (refused) return refused;
+          const delegated = await delegateTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login);
+          await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(delegated.key))], ['assign', 'issues']).catch((error) =>
+            log.error(`tablero: no se pudo arrancar ${delegated.key} enseguida; lo toma el próximo tick`, error),
+          );
+          return c.json(delegated, 200);
+        },
+      )
       // { what, ms }: only the kinds the page measures, and a sane time.
       .post(
         '/timings',

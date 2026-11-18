@@ -27,6 +27,8 @@ import { reflectWork } from './reflect.js';
 
 const CTX: EventContext = { source: 'ingest' };
 const WORKING: WorkState[] = ['in_progress', 'in_review'];
+// What a person can close outside: a work delegated and not started yet, too.
+const OPEN: WorkState[] = ['ready', ...WORKING];
 
 export const ingestScope = (repo: string) => `ingest:${repo}`;
 
@@ -229,9 +231,19 @@ export async function finishClosedOutside(db: Db, repo: string, target: WorkTarg
       .where('reason', '=', BLOCK_CLOSED_OUTSIDE)
       .where('resolved_at', 'is', null)
       .executeTakeFirst();
-    const to: WorkState = block?.unblock.closedReason === 'not_planned' ? 'discarded' : 'done';
+    // One that never started can't be done: closed before ronin took it, it's discarded.
+    const to: WorkState = block?.unblock.closedReason === 'not_planned' || work.state === 'ready' ? 'discarded' : 'done';
 
-    await resolveBlock(trx, CTX, { type: 'work', id: work.id }, BLOCK_CLOSED_OUTSIDE);
+    // A closed work isn't blocked: its other blocks go too, as when a person closes it from the dashboard.
+    const open = await trx
+      .selectFrom('blocks')
+      .select('reason')
+      .distinct()
+      .where('entity_type', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .where('resolved_at', 'is', null)
+      .execute();
+    for (const { reason } of open) await resolveBlock(trx, CTX, { type: 'work', id: work.id }, reason, { payload: { closedOutside: true } });
     const { moved } = await moveWork(trx, CTX, work.id, to, { payload: { closedOutside: true } });
     await reflectWork(trx, { id: work.id, connectionId: work.connection_id, externalId: work.external_id });
 
@@ -258,9 +270,6 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
     .where('operation', '=', 'issues.reflectState')
     .orderBy('id', 'desc')
     .execute();
-  // Ronin's reflection goes out next: it wins.
-  if (reflections.some((r) => r.state === 'pending' || r.state === 'sending')) return false;
-
   const blocks = await trx
     .selectFrom('blocks')
     .select('reason')
@@ -269,6 +278,12 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
     .where('resolved_at', 'is', null)
     .execute();
   const has = (reason: string) => blocks.some((b) => b.reason === reason);
+  // Ronin's reflection goes out next: it wins, but not over a close. Closing
+  // it is a person's decision ronin never reflects (B6d: a Linear issue
+  // canceled while ronin's first reflection waited was opened again, and the
+  // cursor had gone past the cancel).
+  const closing = ext.status === 'closed' && OPEN.includes(work.state) && !has(BLOCK_CLOSED_OUTSIDE);
+  if (!closing && reflections.some((r) => r.state === 'pending' || r.state === 'sending')) return false;
   const sent = (reflections.find((r) => r.state === 'done')?.payload as { reflection?: WorkReflection } | undefined)?.reflection;
   const shown = sent?.blocked ?? has(BLOCK_LABELED);
   const on = { type: 'work' as const, id: work.id };
@@ -291,7 +306,7 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
       await resolveBlock(trx, CTX, on, BLOCK_CLOSED_OUTSIDE, { payload: { reopened: true } });
       changed = true;
     }
-  } else if (WORKING.includes(work.state) && !has(BLOCK_CLOSED_OUTSIDE)) {
+  } else if (closing) {
     log.info(`modelo: ${where}: se cerró afuera; termina cuando no le quede un pull request abierto`);
     await openBlock(trx, CTX, {
       on,
@@ -299,6 +314,15 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
       detail: 'El issue se cerró afuera mientras estaba en curso',
       unblock: { closedReason: ext.closedReason ?? 'completed' },
     });
+    // What ronin was going to show of it would open it again.
+    const dropped = await trx
+      .deleteFrom('outbox')
+      .where('entity_type', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .where('operation', '=', 'issues.reflectState')
+      .where('state', '=', 'pending')
+      .executeTakeFirst();
+    if (dropped.numDeletedRows > 0n) log.info(`modelo: ${where}: no sale lo que ronin iba a reflejar, porque se cerró`);
     changed = true;
   }
 

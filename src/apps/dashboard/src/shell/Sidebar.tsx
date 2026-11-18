@@ -1,4 +1,6 @@
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { client, ok } from '../api.js';
 import { GhIcon, LinearIcon } from '../lib/github.js';
 import { announce, useFlash } from '../lib/motion.js';
 import { clock, Dot, RunDot, runKind } from '../lib/runs.js';
@@ -23,12 +25,14 @@ import {
   openSlice,
   projectColor,
   queryClient,
+  refresh,
   repoColor,
   repoShort,
   S,
   safeRepo,
   saveScope,
   select,
+  toast,
   xplCounts,
   xplRows,
   xplToDecide,
@@ -195,6 +199,101 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
               <span className="age">{slice.prNumber ? w.change.ref(slice.prNumber) : ''}</span>
             </button>
           ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+// The issues of a workspace's other tracker (#501, B6d): a Linear team's
+// open issues that ronin doesn't have yet, each delegated to one of the
+// workspace's repos. Read every minute.
+interface TrackerQueue {
+  workspace: string;
+  name: string;
+  label: string;
+  repos: string[];
+  issues: Array<{ id: string; key: string; title: string; url: string; updatedAt: string }>;
+}
+const TRACKER_KEY = ['tracker'];
+
+function TrackerQueues({ q }: { q: string }) {
+  const { data } = useQuery({
+    queryKey: TRACKER_KEY,
+    queryFn: async () => (await ok(client.api.tracker.$get())) as unknown as { queues: TrackerQueue[] },
+    refetchInterval: 60_000,
+  });
+  const queues = data?.queues ?? [];
+  if (!queues.length) return null;
+  return (
+    <>
+      {queues.map((queue) => {
+        const issues = queue.issues.filter((i) => !q || `${i.key} ${i.title}`.toLowerCase().includes(q));
+        return (
+          <Fragment key={queue.workspace}>
+            <div className="grp" data-tracker={queue.workspace}>
+              <LinearIcon />
+              <b>{queue.label}</b>
+              <span className="n">{issues.length}</span>
+            </div>
+            {issues.length ? (
+              issues.map((issue) => <TrackerRow key={issue.id} queue={queue} issue={issue} />)
+            ) : (
+              <div className="grp-empty">{q ? 'Nada coincide.' : 'Ningún issue abierto del equipo para delegar.'}</div>
+            )}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue['issues'][number] }) {
+  const [open, setOpen] = useState(false);
+  const [repo, setRepo] = useState(queue.repos[0]);
+  const [busy, setBusy] = useState(false);
+  const delegate = async () => {
+    setBusy(true);
+    try {
+      await ok(client.api.tracker[':workspace'].delegate.$post({ param: { workspace: queue.workspace }, json: { issue: issue.id, repo } }));
+      toast(`Listo: ${issue.key} quedó delegado a ronin, en ${repoShort(repo)}. ronin lo toma enseguida.`);
+      await queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
+      await refresh();
+    } catch (error) {
+      toast(`No se pudo delegar ${issue.key}: ${(error as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button className="item" data-tracker-issue={issue.key} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="dot pending" aria-hidden="true" />
+        <span className="t">{issue.title}</span>
+        <span className="age">{short(Date.now() - Date.parse(issue.updatedAt))}</span>
+        <span className="sub">
+          <span className="red">{issue.key}</span>, sin delegar
+        </span>
+      </button>
+      {open ? (
+        <div className="kids tracker-delegate">
+          {queue.repos.length > 1 ? (
+            <select className="aj-in" aria-label={`Repositorio para ${issue.key}`} value={repo} onChange={(e) => setRepo(e.target.value)}>
+              {queue.repos.map((r) => (
+                <option key={r} value={r}>
+                  {repoShort(r)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="tracker-repo">En {repoShort(repo)}</span>
+          )}
+          <button className="btn-s primary" disabled={busy} onClick={() => void delegate()}>
+            {busy ? 'Delegando…' : 'Delegar a ronin'}
+          </button>
+          <a className="btn-s" href={issue.url} target="_blank" rel="noreferrer">
+            Abrir en Linear
+          </a>
         </div>
       ) : null}
     </>
@@ -568,6 +667,7 @@ function Tree() {
           </Fragment>
         );
       })}
+      {!S.filter && !S.project && S.scope !== 'cycle' ? <TrackerQueues q={q} /> : null}
     </div>
   );
 }

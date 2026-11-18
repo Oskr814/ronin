@@ -662,6 +662,11 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
 // then reads and decides again, as the tick reads the PR again after
 // answering. A mention on GitHub only gets its answer, here.
 export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus[]): Promise<void> {
+  const stopped = await modelWrites().stopped(targetOf(issue));
+  if (stopped) {
+    log.info(`${nameOf(issue)}: tiene un bloqueo abierto (${stopped}), el planificador no lo toca`);
+    return;
+  }
   const orders = commentOrders();
   const allPrs = await syncMergedSlices(issue, openPrs);
   const prs = new Map<number, StackedPr>();

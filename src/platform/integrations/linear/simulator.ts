@@ -46,6 +46,8 @@ export class LinearSimulator {
   // By issue, the oldest first. `user`: who wrote it; null for the adapter's
   // own, as the simulator doesn't name the key's owner.
   readonly comments = new Map<string, Array<{ id: string; body: string; url: string; createdAt: string; user: { name: string } | null }>>();
+  // By issue, its attachments' URLs and titles, one per URL as in Linear.
+  readonly attachments = new Map<string, Map<string, string>>();
   // Every operation the adapter sent, by name.
   readonly calls: string[] = [];
   private limitedUntil: number | null = null;
@@ -159,6 +161,21 @@ export class LinearSimulator {
         return reply(200, {
           data: { issues: { nodes: page.map((i) => this.node(i)), pageInfo: { hasNextPage, endCursor: hasNextPage ? String(start + page.length) : null } } },
         });
+      }
+      case 'RoninOpen': {
+        const open = [...this.issues.values()]
+          .filter((i) => i.teamId === vars.team && !['completed', 'canceled', 'duplicate'].includes(this.stateOf(i.id).type))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+          .slice(0, vars.first as number);
+        return reply(200, { data: { issues: { nodes: open.map((i) => this.node(i)) } } });
+      }
+      case 'RoninAttach': {
+        const issueId = vars.issueId as string;
+        if (!this.issues.has(issueId)) return notFound('Issue');
+        const links = this.attachments.get(issueId) ?? new Map<string, string>();
+        links.set(vars.url as string, vars.title as string);
+        this.attachments.set(issueId, links);
+        return reply(200, { data: { attachmentLinkURL: { success: true } } });
       }
       case 'RoninTeam': {
         const team = this.teams.get(vars.team as string);

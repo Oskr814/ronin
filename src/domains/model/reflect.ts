@@ -1,7 +1,7 @@
 import { enqueueWrite } from '@domains/outbox/outbox.js';
 import type { Querier } from '@domains/work/events.js';
 import type { TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
-import { REFLECTED_BLOCK_REASONS } from './keys.js';
+import { BLOCK_CLOSED_OUTSIDE, REFLECTED_BLOCK_REASONS } from './keys.js';
 
 // What the tracker shows of a work comes from the model (#501, §8 step 3;
 // in every installation since plan B's B2c): its state, and whether it has
@@ -22,6 +22,18 @@ export interface ReflectedWork {
 // that didn't move its state or its block queues nothing. Returns whether
 // it queued one.
 export async function reflectWork(trx: Querier, work: ReflectedWork): Promise<boolean> {
+  // Closed outside, the tracker already shows it closed: what ronin writes
+  // of it meanwhile (a run still going) would open it again.
+  const closedOutside = await trx
+    .selectFrom('blocks')
+    .select('id')
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('reason', '=', BLOCK_CLOSED_OUTSIDE)
+    .where('resolved_at', 'is', null)
+    .executeTakeFirst();
+  if (closedOutside) return false;
+
   const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
   const block = await trx
     .selectFrom('blocks')

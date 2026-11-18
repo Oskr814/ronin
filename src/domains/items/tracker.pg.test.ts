@@ -1,0 +1,95 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { setDb, type Db } from '@platform/db/db.js';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { LinearClient } from '@platform/integrations/linear/client.js';
+import { LinearIssues } from '@platform/integrations/linear/issues.js';
+import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
+
+// The registry gives the workspace's Linear, on the simulator.
+const linear = vi.hoisted(() => ({ issues: null as IssuesIntegration | null }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({
+  connectionRegistry: () => ({ resolve: async () => linear.issues, forget: () => {} }),
+}));
+
+const { delegateTrackerIssue, trackerQueues } = await import('./tracker.js');
+
+// Delegating an issue of a Linear team from the dashboard (#501, B6d),
+// against a real Postgres and the simulated Linear: the team's open issues
+// the model doesn't have, and the work made in the chosen repo, ready.
+describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let sim: LinearSimulator;
+  let team: string;
+  let conn: string;
+  const REPO = 'northwind/shoppingcart';
+  const entry: RepoEntry = { productRepo: REPO, productRepoPath: '/repos/shoppingcart' };
+
+  beforeAll(async () => ({ db, drop } = await testDb()));
+  afterAll(async () => {
+    setDb(null);
+    await drop();
+  });
+
+  beforeEach(async () => {
+    setDb(db);
+    for (const table of ['outbox', 'events', 'blocks', 'external_refs', 'tasks', 'works', 'projects', 'workspaces', 'connections'] as const)
+      await db.deleteFrom(table).execute();
+    sim = new LinearSimulator();
+    team = sim.addTeam('ENG');
+    conn = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], actor_profile: 'personal', credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    linear.issues = new LinearIssues({ connectionId: conn, client: new LinearClient(sim.transport), profile: 'personal', identity: null, teamId: team });
+    const workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({
+          slug: 'default',
+          name: 'Tienda',
+          issues_connection_id: conn,
+          issues_scope: JSON.stringify({ linear: { connectionId: conn, teamId: team, teamKey: 'ENG', teamName: 'Ingeniería' } }),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).execute();
+  });
+
+  it("lists the team's open issues the model doesn't have, and delegates one to the chosen repo, ready", async () => {
+    const total = sim.createIssue(team, { title: 'El total', description: 'Que sume el IVA' });
+    sim.createIssue(team, { title: 'El recibo' });
+    const done = sim.createIssue(team, { title: 'El correo' });
+    sim.editIssue(done.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'completed')!.id });
+
+    const before = await trackerQueues([entry]);
+    const delegated = await delegateTrackerIssue(entry, 'default', total.id, 'ana');
+    const again = await delegateTrackerIssue(entry, 'default', total.id, 'ana');
+    const after = await trackerQueues([entry]);
+
+    expect(before).toEqual([{ workspace: 'default', name: 'Tienda', label: 'Linear · ENG', repos: [REPO], issues: expect.any(Array) }]);
+    expect(before[0].issues.map((i) => i.key)).toEqual(['ENG-2', 'ENG-1']);
+    expect(again).toEqual(delegated);
+    const work = await db.selectFrom('works').select(['id', 'key', 'title', 'body', 'state']).executeTakeFirstOrThrow();
+    expect(work).toEqual({ id: delegated.workId, key: 'ENG-1', title: 'El total', body: 'Que sume el IVA', state: 'ready' });
+    expect(after[0].issues.map((i) => i.key)).toEqual(['ENG-2']);
+  });
+
+  it('refuses a repo of another workspace, and an issue closed in Linear', async () => {
+    const done = sim.createIssue(team, { title: 'El correo' });
+    sim.editIssue(done.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'canceled')!.id });
+
+    const closed = await delegateTrackerIssue(entry, 'default', done.id, 'ana').catch((error: Error) => error.message);
+    const other = await delegateTrackerIssue({ ...entry, productRepo: 'contoso/contoso' }, 'default', done.id, 'ana').catch((error: Error) => error.message);
+
+    expect(closed).toMatch(/ENG-1 está cerrado/);
+    expect(other).toMatch(/no es de ese workspace/);
+    expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+});

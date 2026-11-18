@@ -46,6 +46,18 @@ describe('the outbox operations', () => {
     expect(isOperation('toString')).toBe(false);
   });
 
+  // #501, B6d: a tracker that sees the change on its own (GitHub Issues) has nothing to link.
+  it("links the work's change where the tracker can, and writes nothing where it can't", async () => {
+    const ref = { connectionId: '7', kind: 'work', id: 'b6d-uuid' };
+    const linked: unknown[] = [];
+    const linear = { linkChange: async (...args: unknown[]) => void linked.push(args) };
+
+    await OPERATIONS['issues.linkChange'].run(linear as never, { ref, url: 'https://x/pull/40', title: 'El total' }, 'k');
+    await OPERATIONS['issues.linkChange'].run({} as never, { ref, url: 'https://x/pull/40', title: 'El total' }, 'k');
+
+    expect(linked).toEqual([[ref, { url: 'https://x/pull/40', title: 'El total' }]]);
+  });
+
   it('doubles the wait with each attempt, up to an hour', () => {
     expect([1, 2, 3].map(backoffMs)).toEqual([BACKOFF_BASE_MS, 2 * BACKOFF_BASE_MS, 4 * BACKOFF_BASE_MS]);
     expect(backoffMs(20)).toBe(BACKOFF_MAX_MS);

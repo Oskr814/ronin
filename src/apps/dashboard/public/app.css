@@ -2120,6 +2120,21 @@ select,
 .kid:hover {
   background: var(--hover);
 }
+/* Delegating an issue of another tracker (#501, B6d): the repo and the buttons, under its row. */
+.tracker-delegate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 6px;
+}
+.tracker-delegate select {
+  max-width: 100%;
+}
+.tracker-repo {
+  font-size: 12.5px;
+  color: var(--muted);
+}
 .kid[aria-current='true'] {
   background: var(--raise);
   color: var(--ink);
