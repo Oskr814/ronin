@@ -247,17 +247,26 @@ export function renderConflictsOutcome(outcome: ConflictsOutcome, login: string)
       return parts.join('\n\n');
     }
     case 'resolved': {
+      // The result first, then only what someone has to look at; how each
+      // file ended up, folded: the diff of the merge has it (#678).
       const r = outcome.resolution;
+      const files = r.archivos.length ? r.archivos : outcome.files.map((f) => `\`${f}\``);
       const parts = [
-        `✅ Resolví los conflictos con ${base} y subí el merge (${outcome.sha.slice(0, 7)}).`,
-        `**Cómo quedó cada archivo**\n${bullets(r.archivos.length ? r.archivos : outcome.files.map((f) => `\`${f}\``))}`,
+        `✅ Resolví los conflictos con ${base} y subí el merge (${outcome.sha.slice(0, 7)}).${r.verificacion ? ` ${sentence(r.verificacion)}` : ''}`,
       ];
       if (r.revisar.length) parts.push(`**Para revisar antes de mergear**\n${bullets(r.revisar)}`);
-      if (r.verificacion) parts.push(`**Verificación:** ${r.verificacion}`);
+      parts.push(`<details><summary>Cómo quedó cada archivo (${files.length})</summary>\n\n${bullets(files)}\n\n</details>`);
       return parts.join('\n\n');
     }
   }
 }
+
+// A line that ends as a sentence, to follow another.
+const sentence = (text: string) => {
+  const line = text.trim().replace(/\s+/g, ' ');
+  const first = line.charAt(0).toUpperCase() + line.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+};
 
 export function renderConflictsFailed(error: Error): string {
   return `❌ No pude resolver los conflictos: ${error.message.split('\n')[0].slice(0, 300)}. No subí nada.`;

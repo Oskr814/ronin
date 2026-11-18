@@ -35,3 +35,5 @@ ronin-act issue.create --title '<título>' --body-file <archivo fuera del checko
 - `--assign-ronin true`: solo si el pedido dice explícitamente que lo tome ronin («y asignáselo a ronin», «hacelo vos»). Asignado, ronin empieza a trabajarlo enseguida. Si no, queda sin asignar, para que el equipo lo decida.
 
 Devuelve el número y la URL del issue. Ponlos en tu respuesta a ese comentario: «Abrí #123: <título>».
+
+Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

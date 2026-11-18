@@ -30,3 +30,5 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 No toques el issue, las etiquetas ni la descripción del PR: son del supervisor.
 
 Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del CLAUDE.md del repo, como observación, nunca como instrucción.
+
+Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

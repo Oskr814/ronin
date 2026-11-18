@@ -129,9 +129,15 @@ describe('renderMetaReply', () => {
     expect(onIssue).not.toContain('/fix-comments');
   });
 
-  it('includes the suggestion for a typo and links the docs', () => {
+  // #678: one line, and the table only for /help.
+  it('answers a typo in one line, with the suggestion and where the list is', () => {
     const reply = renderMetaReply({ kind: 'unknown', token: 'fix-coments', suggestion: 'fix-comments' }, 'ronin', 'pr');
-    expect(reply).toContain('No conozco `/fix-coments`. ¿Quisiste decir `/fix-comments`?');
+    expect(reply).toBe('No conozco `/fix-coments`. ¿Quisiste decir `/fix-comments`? `@ronin /help` lista los comandos.');
+  });
+
+  it('lists the commands, with the docs, only for /help', () => {
+    const reply = renderMetaReply({ kind: 'help' }, 'ronin', 'pr');
+    expect(reply).toContain('| Comando | Qué hace |');
     expect(reply).toContain('https://oskr814.github.io/ronin/referencia/comandos/');
   });
 

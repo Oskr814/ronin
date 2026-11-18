@@ -97,7 +97,7 @@ Deja listos los datos para que la persona pruebe este PR enseguida, sin preparar
 
 9. **Unos 15 minutos como mucho.**
 
-10. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"preparado": ["<una línea por cosa que dejaste lista, en español, diciendo dónde encontrarla — p. ej. \"Usuario de prueba (/usuarios/15) con 30 registros, 4 vencidos\">"], "noPreparado": ["<en español: datos que piden los pasos o el pedido y que no pudiste dejar listos, y por qué>"]}`. «noPreparado» es solo para datos que faltan, no para comprobaciones que no hiciste ni para casos que nadie pidió. Los arreglos vacíos valen. Ese archivo es la única salida.
+10. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"preparado": ["<una línea corta por cosa que dejaste lista, en español, con lo que quien prueba necesita: qué es y dónde encontrarla, sin consultas, ids internos ni cómo revertirlo — p. ej. \"Usuario de prueba (/usuarios/15) con 30 registros, 4 vencidos\">"], "noPreparado": ["<en español: datos que piden los pasos o el pedido y que no pudiste dejar listos, y por qué>"]}`. «noPreparado» es solo para datos que faltan, no para comprobaciones que no hiciste ni para casos que nadie pidió. Los arreglos vacíos valen. Ese archivo es la única salida.
 
     Si la corrida te dio la bitácora, aunque esté vacía, suma `"bitacora"` al mismo objeto: lo que aprendiste de la app para la próxima preview, solo lo que de verdad te costó encontrar (cómo crear un dato que el seed no trae, un flag, la pantalla y el endpoint de lo que cambia el PR):
 

@@ -82,7 +82,7 @@ Para excluir un hilo, resuélvelo tú antes de pedir el comando: los hilos resue
 @ronin-agent /preview [aplicación] [qué datos quieres]
 ```
 
-Levanta la aplicación con el código del pull request, su base y sus seeds, prepara los datos que pide *Cómo probar* en la descripción del pull request (más lo que escribas) y responde con la URL, los usuarios de cada rol y qué datos quedaron listos.
+Levanta la aplicación con el código del pull request, su base y sus seeds, prepara los datos que pide *Cómo probar* en la descripción del pull request (más lo que escribas) y responde con la URL, cuánto dura, qué datos quedaron listos y los usuarios de cada rol.
 
 - **Se actualiza sola** con cada commit nuevo del pull request: en el lugar si el `ronin.app.json` declara `rerunOn`, o de cero si no.
 - **Se baja sola** a la hora, o al mergear o cerrar el pull request. `/preview stop` la baja antes.
@@ -107,6 +107,8 @@ Le pone el label `ronin:auto-merge` y responde qué falta. Apenas el pull reques
 <div class="cmd-scope"><Badge text="Pull request" variant="note" /><Badge text="no fork" variant="caution" /></div>
 
 Trae la base al pull request con un merge, como «Update branch» de GitHub, y resuelve los conflictos manteniendo lo que cambian los dos lados. Si un conflicto necesita una decisión del equipo, no sube nada y explica por qué.
+
+Responde con el resultado y la verificación en una línea, lo que hay que mirar antes de mergear (si hay algo) y, plegado, cómo quedó cada archivo.
 
 ## En un issue
 
@@ -162,9 +164,13 @@ Responde en el mismo hilo con los comandos que aplican ahí: un pull request y u
 - **Un comando mal escrito** (`/fix-coments`): sugiere cuál quisiste decir.
 - **Le faltan argumentos** (`/spike` sin `<aplicación>`): te muestra el uso exacto.
 
+Esas respuestas van en una línea; la tabla de comandos, solo con `/help`.
+
 Estas respuestas no gastan una corrida de agente. Además, todo pull request que abre ronin trae al final de la descripción la misma tabla, plegada, con el link a esta página.
 
 ## Reglas que respeta siempre
+
+- **Responde corto** ([#678](https://github.com/Oskr814/ronin/issues/678)): primero el resultado y si tienes que hacer algo, después solo lo que hay que mirar o decidir. El detalle queda en el diff, el commit, la descripción del pull request o la transcripción de la corrida, no se repite en el comentario.
 
 - Nunca aprueba ni pide cambios con una review formal.
 - Nunca mergea sin la aprobación de una persona, salvo el pull request de un spec: el de ronin, al aprobarlo; el de una persona, al marcarlo *ready for review*. El de exploración lo mergea al aprobarlo, y uno con `ronin:auto-merge` cuando está aprobado y en verde.

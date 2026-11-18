@@ -63,6 +63,20 @@ export const PR_BODY_RULE =
   // The tone of what people read (#611, AGENTS.md «El tono»).
   'People read it: impersonal first and, when you address someone, «tú» without voseo; whole words («repositorio», «aplicación», «pull request»), never «repo», «app» or «PR».';
 
+// The norm for everything ronin publishes (#678): a reply to a command, to
+// a mention or to a request on a PR, a notice, a finding of a review, an
+// issue it opens. Every run that publishes is told it (agent-task.ts), so
+// each skill doesn't keep its own version.
+export const REPLY_STYLE_RULE = [
+  'Norma de lo que publicas en GitHub (comentarios, respuestas, hallazgos, issues), no de los commits ni de la descripción del pull request, que tienen su propio formato:',
+  '1. Primero el resultado, en una línea: qué pasó y si quien lee tiene que hacer algo.',
+  '2. Después, solo lo que alguien tiene que mirar o decidir. Si no hay nada, no hay sección.',
+  '3. No repitas el detalle que ya está en el diff, el commit, la descripción del pull request o en otra respuesta tuya de este pull request.',
+  '4. Nada del proceso interno: cómo preparaste el entorno, qué hiciste tú y qué hace ronin después (commit, push), consultas, ids o rutas largas, salvo que quien lee los necesite.',
+  '5. La verificación en una línea («tests, tipos y lint pasan»); lo que no pudiste correr, solo si importa para mergear.',
+  '6. Corto: un aviso o un resultado simple en 1 o 2 líneas; una respuesta con decisiones, en unas 5 a 8; dentro de una lista, una línea por elemento.',
+].join('\n');
+
 export const AGENT_NOTES_REMINDER =
   'If you are committing code changes for this task and learned something ' +
   'non-obvious while doing it (a hidden constraint, a subtle invariant, a ' +

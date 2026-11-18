@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { tableroConversation } from '../commands/mentions.js';
 import { currentCommands, linkRun } from '../commands/run-link.js';
-import { fenceBlock } from './prompts.js';
+import { fenceBlock, REPLY_STYLE_RULE } from './prompts.js';
 import {
   ensureWorktree,
   ensureExternalReviewWorktree,
@@ -389,7 +389,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       repoAgent(),
       {
         runId: record.runId,
-        prompt: trailer ? `${prompt}\n\n${runTrailerRule(trailer)}` : prompt,
+        // What it publishes follows one norm (#678); a run without actions publishes nothing.
+        prompt: [prompt, ...(server ? [REPLY_STYLE_RULE] : []), ...(trailer ? [runTrailerRule(trailer)] : [])].join('\n\n'),
         label: `${task.type} #${tag}`,
         needs: { sealed: true, actions: server !== null, plugins: true },
         model,
