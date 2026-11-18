@@ -27,6 +27,8 @@ import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
+import { importReposFile } from '@platform/config/repos-store.js';
+import { validateRepos } from '@platform/config/repos.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { enqueue } from './jobs/store.js';
 import { startRunner, type WorkerJob } from './jobs/runner.js';
@@ -55,6 +57,10 @@ if (db) {
   // The integrations' credentials (#501): moved into the base once, and the
   // GitHub token ronin works with, before anything uses it.
   await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
+  // repos.json into the base (#662): from here on the repos live there.
+  await importReposFile(db, config.reposConfigPath, validateRepos).catch((error) =>
+    log.error(`repositorios: no se pudo importar ${config.reposConfigPath}`, error),
+  );
   watchGithubToken(db);
 }
 

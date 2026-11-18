@@ -73,7 +73,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose up -d
    ```
 
-   Al arrancar, ronin clona los repositorios de `repos.json` que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
+   Al arrancar, ronin importa `repos.json` a la base (ver [repos.json](/ronin/referencia/repos-json/)), clona los repositorios que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
 
    Para entrar, crea la cuenta del primer administrador. Imprime el enlace para crear la contraseña, y si hay correo, también lo manda:
 

@@ -224,7 +224,8 @@ export interface Repo {
   concurrency: number | null;
 }
 export interface Repos {
-  path: string;
+  // repos.json, without a database; null when the repos live in it (#662).
+  path: string | null;
   linearKeys: string[];
   models: string[];
   efforts: string[];

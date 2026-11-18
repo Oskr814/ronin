@@ -6,6 +6,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
 import { withJson } from '@platform/fs/atomic-json.js';
+import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
 import { repoApps } from '../items/new-issue.js';
 import { patternProblem } from '../deploys/tag-pattern.js';
@@ -53,7 +54,8 @@ async function linearProjects(entry: RepoEntry, now = Date.now()): Promise<strin
 
 export async function reposView(entries: RepoEntry[]): Promise<unknown> {
   return {
-    path: config.reposConfigPath,
+    // Where they're kept (#662): the database, or repos.json without one.
+    path: getDb() ? null : config.reposConfigPath,
     linearKeys: linearKeyNames(),
     models: MODELS,
     efforts: EFFORTS,
@@ -145,6 +147,27 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     else delete raw.worktreeBaseRef;
     if (before !== ref)
       changes.push({ what: 'rama base', from: before || `la de .env (${config.worktreeBaseRef})`, to: ref || `la de .env (${config.worktreeBaseRef})` });
+  }
+
+  // Its checkout and its Claude account (#662): written only in the base,
+  // where there's no file to change them in.
+  if (body.productRepoPath !== undefined) {
+    if (!getDb()) throw new SettingsError('El checkout se cambia en repos.json.');
+    const path = str(body.productRepoPath);
+    if (!path || !path.startsWith('/')) throw new SettingsError('El checkout es una ruta absoluta, p. ej. /repos/acme/tienda/repo.');
+    const before = raw.productRepoPath as string;
+    raw.productRepoPath = path;
+    if (before !== path) changes.push({ what: 'checkout', from: before, to: path });
+  }
+  if (body.claudeConfigDir !== undefined) {
+    if (!getDb()) throw new SettingsError('La cuenta de Claude se cambia en repos.json.');
+    const dir = body.claudeConfigDir === null ? '' : str(body.claudeConfigDir);
+    if (dir === undefined || (dir && !dir.startsWith('/')))
+      throw new SettingsError('La cuenta de Claude es la ruta absoluta de su carpeta, o vacía para la global.');
+    const before = (raw.claudeConfigDir as string | undefined) ?? '';
+    if (dir) raw.claudeConfigDir = dir;
+    else delete raw.claudeConfigDir;
+    if (before !== dir) changes.push({ what: 'cuenta de Claude', from: before || 'la global', to: dir || 'la global' });
   }
 
   if (body.portalName !== undefined) {
@@ -370,9 +393,44 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
 
 export async function editRepo(admin: string, repo: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const entry = entries.find((e) => e.productRepo === repo);
-  if (!entry) throw new SettingsError('Ese repositorio no está en repos.json.', { status: 404 });
+  if (!entry) throw new SettingsError(getDb() ? 'Ese repositorio no está en la base.' : 'Ese repositorio no está en repos.json.', { status: 404 });
   const manifest = await repoApps(entry);
-  const changes = await withJson<Raw[], Array<{ what: string; from: string; to: string }>>(
+  const changes = getDb() ? await editInDb(repo, body, manifest) : await editInFile(repo, body, manifest);
+  for (const change of changes) await record({ login: admin, what: `Repositorios · ${repo} · ${change.what}`, from: change.from, to: change.to });
+  if (changes.length) log.info(`repositorios: ${admin} cambió ${repo}: ${changes.map((c) => c.what).join(', ')}`);
+  return { changed: changes.length };
+}
+
+type Change = { what: string; from: string; to: string };
+
+// In the database (#662): its project's entry, locked while it changes, and
+// checked with the others as loadRepos would read them.
+async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[]): Promise<Change[]> {
+  return getDb()!
+    .transaction()
+    .execute(async (trx) => {
+      const rows = await trx.selectFrom('projects').select(['repo', 'config']).orderBy('id').forUpdate().execute();
+      const list = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => ({ ...r.config }) as Raw);
+      const raw = list.find((e) => e.productRepo === repo);
+      if (!raw) throw new SettingsError('Ese repositorio no está en la base.', { status: 404 });
+      const found = apply(raw, body, manifest);
+      if (!found.length) return found;
+      try {
+        validateRepos(list);
+      } catch (error) {
+        throw new SettingsError(`No se guardó: el repositorio quedaría mal. ${(error as Error).message}`);
+      }
+      await trx
+        .updateTable('projects')
+        .set({ config: JSON.stringify(raw) })
+        .where('repo', '=', repo)
+        .execute();
+      return found;
+    });
+}
+
+async function editInFile(repo: string, body: Record<string, unknown>, manifest: string[]): Promise<Change[]> {
+  return withJson<Raw[], Change[]>(
     config.reposConfigPath,
     () => {
       throw new SettingsError(`No existe ${config.reposConfigPath}.`, { status: 500 });
@@ -391,7 +449,4 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
       return found;
     },
   );
-  for (const change of changes) await record({ login: admin, what: `Repositorios · ${repo} · ${change.what}`, from: change.from, to: change.to });
-  if (changes.length) log.info(`repositorios: ${admin} cambió ${repo} en repos.json: ${changes.map((c) => c.what).join(', ')}`);
-  return { changed: changes.length };
 }

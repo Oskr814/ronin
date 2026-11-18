@@ -32,7 +32,9 @@ setup_git() {
 
 # Personal mode (#503): the repos scripts/local.sh was told
 # (RONIN_PERSONAL_REPOS, comma-separated owner/name), added to repos.json if
-# they aren't there yet. What's there stays.
+# they aren't there yet. What's there stays. With the database, the API
+# imports that file when it starts: only the repos the base doesn't have go
+# in (#662).
 personal_repos() {
   [ "${RONIN_MODE:-}" = personal ] && [ -n "${RONIN_PERSONAL_REPOS:-}" ] || return 0
   local args=()
@@ -45,16 +47,17 @@ personal_repos() {
   node dist/apps/cli/init.js --steps repos --yes --repos-file "${REPOS_CONFIG_PATH:-$DATA_DIR/repos.json}" --repos-dir "${RONIN_REPOS_DIR:-/repos}" "${args[@]}"
 }
 
-# Every repo of repos.json cloned where its entry
-# says, if it isn't there yet: the repos volume isn't backed up, so a
-# recovered installation clones them again on its first start.
+# Every repo cloned where its entry says, if it isn't there yet: the repos
+# volume isn't backed up, so a recovered installation clones them again on
+# its first start. With the database the repos live there (#662), and a
+# repos.json is only what the API imports when it starts.
 clone_missing() {
   local repos="${REPOS_CONFIG_PATH:-$DATA_DIR/repos.json}"
-  [ -f "$repos" ] || { echo "ronin: no hay $repos todavía (ronin init lo crea)"; return 0; }
-  node -e '
-    for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) {
-      if (e.productRepo && e.productRepoPath) console.log(`${e.productRepo}\t${e.productRepoPath}`);
-    }' "$repos" | while IFS=$'\t' read -r repo path; do
+  if [ -z "${DATABASE_URL:-}" ] && [ ! -f "$repos" ]; then
+    echo "ronin: no hay $repos todavía (ronin init lo crea)"
+    return 0
+  fi
+  node dist/apps/cli/repo-paths.js "$repos" | while IFS=$'\t' read -r repo path; do
     [ -e "$path/.git" ] && continue
     echo "ronin: clonando $repo en $path"
     mkdir -p "$(dirname "$path")"

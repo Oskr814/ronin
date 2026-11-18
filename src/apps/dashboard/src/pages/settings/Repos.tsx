@@ -27,8 +27,17 @@ export function RepoList({ data }: { data: Data }) {
     <>
       <h1>Repositorios</h1>
       <p className="lead">
-        Los repositorios que supervisa ronin. Todo sigue en <code>repos.json</code>: lo que se cambia aquí se escribe ahí, con las mismas reglas que lo leen y
-        una copia del anterior. Agregar o quitar un repositorio, su checkout y su cuenta de Claude se hacen en el archivo.
+        {d.path ? (
+          <>
+            Los repositorios que supervisa ronin. Todo sigue en <code>repos.json</code>: lo que se cambia aquí se escribe ahí, con las mismas reglas que lo leen
+            y una copia del anterior. Agregar o quitar un repositorio, su checkout y su cuenta de Claude se hacen en el archivo.
+          </>
+        ) : (
+          <>
+            Los repositorios que supervisa ronin, guardados en la base de datos. Lo que se cambia aquí se revisa con las mismas reglas de siempre y queda en el
+            registro de Ajustes. Un <code>repos.json</code> que aparezca se importa al arrancar: suma los repositorios que faltan.
+          </>
+        )}
       </p>
       <div className="aj-card">
         <table className="aj-tbl">
@@ -95,9 +104,11 @@ export function RepoList({ data }: { data: Data }) {
           </tbody>
         </table>
       </div>
-      <p className="aj-foot">
-        Archivo: <code>{d.path}</code>
-      </p>
+      {d.path && (
+        <p className="aj-foot">
+          Archivo: <code>{d.path}</code>
+        </p>
+      )}
     </>
   );
 }
@@ -149,7 +160,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
     return (
       <>
         {crumbs}
-        <p className="bad">Ese repositorio no está en repos.json.</p>
+        <p className="bad">Ese repositorio no está entre los de ronin.</p>
       </>
     );
   const [owner, name] = repo.split('/');
@@ -157,7 +168,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
     change(async () => {
       const { changed } = (await ok(client.api.settings.repos[':owner'][':name'].$post({ param: { owner, name }, json: body }))) as { changed: boolean };
       queryClient.setQueryData(['settings', 'repos'], (await ok(client.api.settings.repos.$get())) as unknown as Repos);
-      shell.toast(changed ? 'Guardado en repos.json.' : 'Sin cambios.');
+      shell.toast(changed ? 'Guardado.' : 'Sin cambios.');
     });
   // A field of the repo: empty is none, but the portal's name stays as typed.
   const field = (key: string) =>
@@ -206,8 +217,42 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
             />
           }
         />
-        {fixed('Checkout', r.productRepoPath, 'productRepoPath')}
-        {r.claudeConfigDir ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
+        {d.path ? (
+          <>
+            {fixed('Checkout', r.productRepoPath, 'productRepoPath')}
+            {r.claudeConfigDir ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
+          </>
+        ) : (
+          <>
+            <Row
+              label="Checkout"
+              desc="El clon del repositorio en el servidor: sus worktrees van al lado."
+              ctl={
+                <input
+                  className="aj-in mono"
+                  data-ajr="productRepoPath"
+                  defaultValue={r.productRepoPath}
+                  aria-label="Checkout"
+                  ref={field('productRepoPath')}
+                />
+              }
+            />
+            <Row
+              label="Cuenta de Claude"
+              desc="La carpeta de su cuenta, si no es la global."
+              ctl={
+                <input
+                  className="aj-in mono"
+                  data-ajr="claudeConfigDir"
+                  defaultValue={r.claudeConfigDir ?? ''}
+                  placeholder="la global"
+                  aria-label="Cuenta de Claude"
+                  ref={field('claudeConfigDir')}
+                />
+              }
+            />
+          </>
+        )}
       </Sec>
       <section className="aj-sec">
         <h2>Aplicaciones</h2>
