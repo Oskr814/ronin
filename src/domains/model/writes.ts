@@ -225,6 +225,31 @@ export class ModelWrites {
   // and the task in review. Opening it again for the same branch is the
   // same change.
   async openChange(target: WorkTarget, index: number, input: OpenTaskChange): Promise<{ number: number; url: string }> {
+    const opened = await this.openThroughCode(target, input);
+    await this.slicePr(target, index, { number: opened.number, url: opened.url, branch: input.branch, draft: input.draft });
+    await this.linkOpened(target, opened, input.title);
+
+    return opened;
+  }
+
+  // The change of the work that's no task's (#501, B7b): a spec's PR. It
+  // only links the work ("Parte de #12", "Part of ENG-12"): the spec merges
+  // and the work goes on with its tasks. In the model it's the work's
+  // change, with no task, as the import keeps a spec PR.
+  async openWorkChange(target: WorkTarget, input: Omit<OpenTaskChange, 'closes'>): Promise<{ number: number; url: string }> {
+    const opened = await this.openThroughCode(target, { ...input, closes: false });
+    const pr: SlicePr = { number: opened.number, url: opened.url, branch: input.branch, draft: input.draft };
+    await this.on(target, 'pull request del spec', async (trx, work) => {
+      const existing = await this.changeId(trx, pr.number);
+      if (existing) await this.refreshChange(trx, existing, pr);
+      else await this.createChange(trx, work, pr);
+    });
+    await this.linkOpened(target, opened, input.title);
+
+    return opened;
+  }
+
+  private async openThroughCode(target: WorkTarget, input: OpenTaskChange): Promise<{ number: number; url: string }> {
     const integrations = this.deps.integrations;
     if (!integrations) throw new Error('sin integraciones: no se puede abrir el cambio');
     const work = await this.work(target);
@@ -243,24 +268,27 @@ export class ModelWrites {
       draft: input.draft,
     });
 
-    const number = Number(ref.id.slice(ref.id.lastIndexOf('#') + 1));
-    const url = ref.url ?? '';
-    await this.slicePr(target, index, { number, url, branch: input.branch, draft: input.draft });
-    // A tracker that doesn't see the change on its own gets its link (B6d): Linear's attachment.
-    if (issues.linkChange && url) {
-      await this.on(target, 'enlace del cambio', async (trx, work) => {
-        await enqueueWrite(trx, {
-          connectionId: work.connectionId,
-          operation: 'issues.linkChange',
-          payload: { ref: { connectionId: work.connectionId, kind: 'work' as const, id: work.externalId }, url, title: input.title },
-          key: `link:${work.id}:${number}`,
-          onBehalfOf: null,
-          concerns: { type: 'work', id: work.id },
-        });
-      });
-    }
+    return { number: Number(ref.id.slice(ref.id.lastIndexOf('#') + 1)), url: ref.url ?? '' };
+  }
 
-    return { number, url };
+  // A tracker that doesn't see the change on its own gets its link (B6d): Linear's attachment.
+  private async linkOpened(target: WorkTarget, opened: { number: number; url: string }, title: string): Promise<void> {
+    const integrations = this.deps.integrations!;
+    const work = await this.work(target);
+    if (!work || !opened.url) return;
+    const issues = await integrations.issues(work.connectionId);
+    if (!issues.linkChange) return;
+
+    await this.on(target, 'enlace del cambio', async (trx, work) => {
+      await enqueueWrite(trx, {
+        connectionId: work.connectionId,
+        operation: 'issues.linkChange',
+        payload: { ref: { connectionId: work.connectionId, kind: 'work' as const, id: work.externalId }, url: opened.url, title },
+        key: `link:${work.id}:${opened.number}`,
+        onBehalfOf: null,
+        concerns: { type: 'work', id: work.id },
+      });
+    });
   }
 
   // A slice's PR merged: the change and the task.

@@ -109,3 +109,25 @@ export async function createTrackerWork(
 
   return { id, work, created };
 }
+
+// The work of one of the repo's GitHub issues, made in the model if it
+// isn't there yet (#501, B7b): a /spec asked on an issue that nobody
+// delegated, whose spec PR is the work's change. Only when the workspace's
+// issues are GitHub Issues: with another tracker, a GitHub issue isn't one
+// of its works. Returns whether the model has it.
+export async function adoptRepoIssue(db: Db, repo: string, number: number, from: WorkOriginOptions & { by: string | null }): Promise<boolean> {
+  const row = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
+    .select(['connections.id', 'connections.integration'])
+    .where('projects.repo', '=', repo)
+    .executeTakeFirst();
+  if (!row || row.integration !== 'github') return false;
+
+  const issues = await connectionRegistry().resolve(row.id, 'issues');
+  const work = await issues.get({ connectionId: row.id, kind: 'work', id: `${repo}#${number}` });
+  await adoptTrackerWork(db, repo, work, from.by, from);
+
+  return true;
+}

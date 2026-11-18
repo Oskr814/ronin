@@ -15,6 +15,7 @@ vi.mock('@platform/config/config.js', () => ({
 
 const planTasks = vi.fn();
 const openChange = vi.fn();
+const openWorkChange = vi.fn(async () => ({ number: 45, url: 'https://github.com/northwind/shoppingcart/pull/45' }));
 const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
 // What a work of another tracker reads before its run (#501, B6a).
 const conversation = vi.fn(async () => ({
@@ -25,6 +26,7 @@ vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
     planTasks: (...args: unknown[]) => planTasks(...args),
     openChange: (...args: unknown[]) => openChange(...args),
+    openWorkChange: (...args: unknown[]) => openWorkChange(...(args as [])),
     comment: (...args: unknown[]) => comment(...(args as [])),
     conversation: (...args: unknown[]) => conversation(...(args as [])),
   }),
@@ -60,8 +62,10 @@ vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
 });
 
 const getPullRequestStatus = vi.fn();
+const addIssueAssignees = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
   getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
+  addIssueAssignees: (...args: unknown[]) => addIssueAssignees(...args),
 }));
 
 const rm = vi.fn();
@@ -284,5 +288,23 @@ describe('sliceTask — write-spec (#257)', () => {
     expect(task.prompt).toContain('/tmp/spec-out/mockup.html');
     expect(task.prompt).toContain('aprobalo: esa es la señal');
     expect(task.prompt).toContain('status "done"');
+    expect(task.openChange).toBeUndefined();
+  });
+
+  it("with the issue in the model, opens the PR as the work's change and assigns it to ronin (#501, B7b)", async () => {
+    const task = await buildTask({
+      type: 'write-spec',
+      issueNumber: 900,
+      inModel: true,
+      appName: 'backoffice',
+      trigger: [{ id: 5, kind: 'issue', body: '/spec backoffice', reactionsEyes: 0, authorLogin: 'persona' }],
+      outDir: '/tmp/spec-out',
+    });
+
+    const opened = await task.openChange!({ title: 'Spec: backoffice', body: 'El spec' });
+
+    expect(opened).toEqual({ number: 45, url: 'https://github.com/northwind/shoppingcart/pull/45' });
+    expect(openWorkChange).toHaveBeenCalledWith(900, { branch: 'ronin/900/spec', base: 'main', title: 'Spec: backoffice', body: 'El spec', draft: false });
+    expect(addIssueAssignees).toHaveBeenCalledWith(45, ['ronin-agent']);
   });
 });

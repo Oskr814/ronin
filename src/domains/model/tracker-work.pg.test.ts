@@ -16,7 +16,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   }),
 }));
 
-const { createTrackerWork } = await import('./tracker-work.js');
+const { adoptRepoIssue, createTrackerWork } = await import('./tracker-work.js');
 
 // A work ronin creates (#501, B7a), against a real Postgres: in the tracker
 // of the repo's workspace, once per key, and in the model right there, with
@@ -122,6 +122,29 @@ describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
     await expect(createTrackerWork(db, 'contoso/contoso', { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no tiene un proyecto');
     await expect(createTrackerWork(db, REPO, { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no tiene una integración de issues');
 
+    expect(tracker.asked).toEqual([]);
+    expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+
+  it("adopts one of the repo's GitHub issues as a spec's work, once, when the workspace's issues are GitHub's (B7b)", async () => {
+    await db.updateTable('connections').set({ integration: 'github' }).execute();
+    const issue = { connectionId: conn, kind: 'work', id: `${REPO}#7`, url: `https://github.com/${REPO}/issues/7` };
+    tracker.issues = {
+      get: async () => ({ ref: issue, key: `${REPO}#7`, title: 'El total', body: 'Que sume el IVA', url: issue.url }),
+    } as never;
+
+    const first = await adoptRepoIssue(db, REPO, 7, { origin: 'spec', by: 'ana' });
+    const again = await adoptRepoIssue(db, REPO, 7, { origin: 'spec', by: 'ana' });
+
+    expect([first, again]).toEqual([true, true]);
+    const works = await db.selectFrom('works').select(['key', 'title', 'origin', 'state']).execute();
+    expect(works).toEqual([{ key: `${REPO}#7`, title: 'El total', origin: 'spec', state: 'new' }]);
+  });
+
+  it("doesn't adopt a GitHub issue when the workspace's issues are another tracker's", async () => {
+    const adopted = await adoptRepoIssue(db, REPO, 7, { origin: 'spec', by: 'ana' });
+
+    expect(adopted).toBe(false);
     expect(tracker.asked).toEqual([]);
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
   });
