@@ -20,6 +20,8 @@ export interface OperationPayloads {
   'issues.assign': { ref: ExternalRef; who: IdentityRef | null };
   // Unless capabilities.tasks is 'none'.
   'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
+  // The work's change as a link in the tracker (#501, B6d); nothing where it sees it on its own.
+  'issues.linkChange': { ref: ExternalRef; url: string; title: string };
   'code.openChange': OpenChange;
   'code.updateChange': { ref: ExternalRef; patch: ChangePatch };
   'code.comment': { ref: ExternalRef; body: string; line?: LineRef };
@@ -69,6 +71,12 @@ export const OPERATIONS: OperationTable = {
       if (!issues.reflectTasks) throw unsupported('issues.reflectTasks', 'tasks');
 
       return issues.reflectTasks(p.ref, p.tasks);
+    },
+  },
+  'issues.linkChange': {
+    role: 'issues',
+    run: async (issues, p) => {
+      await issues.linkChange?.(p.ref, { url: p.url, title: p.title });
     },
   },
   'code.openChange': {

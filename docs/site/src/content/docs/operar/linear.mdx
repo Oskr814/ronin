@@ -1,17 +1,33 @@
 ---
 title: "Linear"
-description: "Qué aprovechan ronin y el tablero si el repositorio sincroniza sus issues con Linear."
+description: "Linear como la integración de issues de un workspace, o los issues de GitHub sincronizados con Linear."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Si el repositorio sincroniza sus issues con Linear, ronin y el tablero lo aprovechan. GitHub sigue siendo la fuente de verdad: ronin nunca crea un issue en Linear, la sincronización lo hace.
+Hay dos maneras de trabajar con Linear:
 
-## Sin configurar nada
+- **Linear como la integración de issues del workspace:** el trabajo sale de los issues de un equipo de Linear, sin un issue en GitHub. Ver abajo, [Los issues de un equipo de Linear](#los-issues-de-un-equipo-de-linear).
+- **Los issues de GitHub, sincronizados con Linear:** GitHub sigue siendo la fuente de verdad, ronin nunca crea un issue en Linear (la sincronización lo hace), y ronin y el tablero aprovechan lo que Linear sabe de cada uno.
+
+## Los issues de un equipo de Linear
+
+En [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de **Linear** del workspace: la API key, el equipo y **Usar Linear**. Desde ahí:
+
+- **A la izquierda,** debajo de los repositorios, una sección con el equipo (*Linear · ENG*) lista sus issues abiertos que ronin todavía no tiene, los últimos que cambiaron primero. Se buscan con el mismo cuadro de búsqueda.
+- **Delegar a ronin:** con un clic en el issue aparecen el repositorio donde se trabaja (si el workspace tiene más de uno) y el botón. El trabajo queda en ese repositorio, y ronin lo toma enseguida.
+- **Cómo lo trabaja:** como uno de GitHub, en ramas con su clave (`ronin/eng-12/slice-1`). Lee el issue y sus últimos comentarios de Linear, y si le falta algo, pregunta ahí. Su pull request lleva `Fixes ENG-12` y aparece en el issue de Linear como un adjunto.
+- **Lo que se ve en Linear:** el estado del trabajo mueve el del issue, por tipo de estado: *Todo* al delegarlo, uno iniciado mientras trabaja, el que tenga «review» en el nombre (si el equipo tiene uno) mientras su pull request espera, y *Done* al terminar. Un bloqueo se ve con la etiqueta `ronin:blocked`, que ronin crea la primera vez.
+- **Cerrarlo en Linear** termina el trabajo cuando no le queda un pull request abierto: como hecho, o como descartado si se canceló.
+- **Comentar desde el tablero** en un issue de Linear todavía no se puede ([#617](https://github.com/Oskr814/ronin/issues/617)): se comenta en Linear.
+
+La key es personal: lo que ronin escribe en Linear sale a nombre de quien la creó.
+
+## Los issues de GitHub, sin configurar nada
 
 Cada pull request de slice lleva `Part of ENG-n` (o `Fixes ENG-n` en la última), así Linear lo muestra en su issue y lo mueve de estado. La ficha del tablero muestra `ENG-n ↗`.
 
-## Con una API key del workspace
+## Los issues de GitHub, con una API key del workspace
 
 En la entrada del repositorio en [`repos.json`](/ronin/referencia/repos-json/):
 

@@ -208,6 +208,26 @@ describe('the shell, in React', () => {
     expect(page()).toBe('today');
   });
 
+  // #501, B6d: a Linear team's issues, delegated from the sidebar to one of the workspace's repos.
+  it("lists the Linear team's issues to delegate, and delegates one to the repo chosen", async () => {
+    const before = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (new URL(String(input), 'http://x').pathname !== '/api/tracker' || init?.method === 'POST') return before(input, init);
+      const issues = [{ id: 'u-12', key: 'ENG-12', title: 'El total del carrito', url: 'https://linear.app/x/issue/ENG-12', updatedAt: iso(2) }];
+      const queues = [{ workspace: 'tienda', name: 'Tienda', label: 'Linear · ENG', repos: ['acme/tienda', 'acme/web'], issues }];
+      return new Response(JSON.stringify({ queues }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    await open('/');
+
+    fireEvent.click(await screen.findByText('El total del carrito'));
+    fireEvent.change(screen.getByLabelText('Repositorio para ENG-12'), { target: { value: 'acme/web' } });
+    fireEvent.click(screen.getByText('Delegar a ronin'));
+
+    expect(screen.getByText('Linear · ENG')).toBeTruthy();
+    await waitFor(() => expect(posts.find((p) => p.path === '/api/tracker/tienda/delegate')).toBeTruthy());
+    expect(JSON.parse(posts.find((p) => p.path === '/api/tracker/tienda/delegate')!.body!)).toEqual({ issue: 'u-12', repo: 'acme/web' });
+  });
+
   it('counts and filters the sidebar, and opens an issue by its number', async () => {
     const { container } = await open('/');
     expect(screen.getByText('Corriendo ahora').querySelector('.c')?.textContent).toBe('1');

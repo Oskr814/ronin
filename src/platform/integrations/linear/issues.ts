@@ -66,6 +66,11 @@ const Q = {
   comments: 'query RoninComments($id: String!) { issue(id: $id) { comments(first: 250) { nodes { id body url createdAt user { name } } } } }',
   comment: 'mutation RoninComment($input: CommentCreateInput!) { commentCreate(input: $input) { comment { id url } } }',
   label: 'mutation RoninLabel($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { issueLabel { id name } } }',
+  open: `query RoninOpen($team: ID!, $first: Int!) {
+    issues(filter: { team: { id: { eq: $team } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, orderBy: updatedAt, first: $first, includeArchived: false) {
+      nodes { ${ISSUE_FIELDS} } } }`,
+  attach:
+    'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
 };
 
 export interface LinearIssuesOptions {
@@ -196,6 +201,19 @@ export class LinearIssues implements IssuesIntegration {
 
   // Linear's GitHub integration reads the identifier: "Fixes" moves the
   // issue to done when the PR merges, "Part of" only links it.
+  async openWorks(opts: { first?: number } = {}): Promise<ExternalWork[]> {
+    const data = await this.client.request<{ issues: { nodes: LinearIssueNode[] } }>('RoninOpen', Q.open, {
+      team: this.teamId,
+      first: opts.first ?? this.pageSize,
+    });
+    return data.issues.nodes.map((n) => this.toWork(n));
+  }
+
+  // Linear keeps one attachment per URL on an issue: linking it again updates it.
+  async linkChange(ref: ExternalRef, change: { url: string; title: string }): Promise<void> {
+    await this.client.request('RoninAttach', Q.attach, { issueId: ref.id, url: change.url, title: change.title });
+  }
+
   async changeReference(ref: ExternalRef, { closes }: { closes: boolean; project: ProjectRef }): Promise<string> {
     const { key } = await this.get(ref);
 

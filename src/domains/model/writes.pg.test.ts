@@ -209,6 +209,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     const said: unknown[] = [];
     const tracker = () => ({
       changeReference: async () => 'Fixes ENG-12',
+      linkChange: async () => {},
       comment: async (on: unknown, body: string, key: string) => (
         said.push([on, body, key]),
         { connectionId: linear, kind: 'comment', id: 'c1', url: 'https://linear.app/x/c1' }
@@ -273,6 +274,9 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       expect(await other.slices(ref())).toEqual([{ index: 0, title: 'Fix — El total', checked: false, prNumber: 40 }]);
       expect((await workRow()).state).toBe('in_review');
       expect(imports).toEqual([]);
+      // Linear doesn't see the change on its own: its link goes out (B6d).
+      const link = await db.selectFrom('outbox').select(['operation', 'payload']).where('operation', '=', 'issues.linkChange').executeTakeFirstOrThrow();
+      expect(link.payload).toEqual({ ref: ref(), url: `https://github.com/${REPO}/pull/40`, title: 'El total' });
     });
 
     it('comments on its issue there once per text, and reads the issue and its last comments', async () => {

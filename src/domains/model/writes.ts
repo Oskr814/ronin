@@ -246,6 +246,19 @@ export class ModelWrites {
     const number = Number(ref.id.slice(ref.id.lastIndexOf('#') + 1));
     const url = ref.url ?? '';
     await this.slicePr(target, index, { number, url, branch: input.branch, draft: input.draft });
+    // A tracker that doesn't see the change on its own gets its link (B6d): Linear's attachment.
+    if (issues.linkChange && url) {
+      await this.on(target, 'enlace del cambio', async (trx, work) => {
+        await enqueueWrite(trx, {
+          connectionId: work.connectionId,
+          operation: 'issues.linkChange',
+          payload: { ref: { connectionId: work.connectionId, kind: 'work' as const, id: work.externalId }, url, title: input.title },
+          key: `link:${work.id}:${number}`,
+          onBehalfOf: null,
+          concerns: { type: 'work', id: work.id },
+        });
+      });
+    }
 
     return { number, url };
   }

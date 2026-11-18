@@ -132,3 +132,33 @@ describe('LinearClient', () => {
     await expectIntegrationError(offline.request('RoninIssue', ''), 'transient');
   });
 });
+
+// #501, B6d: what the dashboard offers to delegate, and the change as a link.
+describe("Linear's open issues and the change's link", () => {
+  it('lists the open issues of the team, the last changed first, without the closed ones', async () => {
+    const { sim, issues, open } = setup();
+    const first = open('El total');
+    const second = open('El recibo');
+    const closed = open('El correo');
+    await issues.reflectState(closed, { state: 'done', blocked: false });
+    sim.editIssue(first.id, { title: 'El total con IVA' });
+
+    const listed = await issues.openWorks({ first: 10 });
+
+    expect(listed.map((w) => [w.key, w.title])).toEqual([
+      ['ENG-1', 'El total con IVA'],
+      ['ENG-2', 'El recibo'],
+    ]);
+    expect(listed[1].ref).toMatchObject(second);
+  });
+
+  it('links a change once, as an attachment of the issue', async () => {
+    const { sim, issues, open } = setup();
+    const issue = open('El total');
+
+    await issues.linkChange(issue, { url: 'https://github.com/northwind/shoppingcart/pull/40', title: 'El total' });
+    await issues.linkChange(issue, { url: 'https://github.com/northwind/shoppingcart/pull/40', title: 'El total con IVA' });
+
+    expect([...sim.attachments.get(issue.id)!.entries()]).toEqual([['https://github.com/northwind/shoppingcart/pull/40', 'El total con IVA']]);
+  });
+});

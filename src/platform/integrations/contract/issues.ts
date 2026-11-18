@@ -103,4 +103,12 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
   // Iff capabilities.proposals.
   proposals?(cursor: Cursor | null): Promise<Page<Proposal>>;
+  // The scope's open works (a Linear team's), the last changed first, up to
+  // `first` (#501, B6d): what the dashboard offers to delegate. A tracker
+  // whose issues the dashboard reads another way (GitHub's) doesn't have it.
+  openWorks?(opts?: { first?: number }): Promise<ExternalWork[]>;
+  // Shows the work's change in the tracker as a link to it (Linear's
+  // attachment), when the tracker doesn't see it on its own as GitHub
+  // Issues does. Linking the same change again writes nothing new.
+  linkChange?(ref: ExternalRef, change: { url: string; title: string }): Promise<void>;
 }
