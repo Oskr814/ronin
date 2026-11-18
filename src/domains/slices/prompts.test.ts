@@ -203,7 +203,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
 
 describe('runAgentTask — agent-notes reminder', () => {
   it('is NOT included for plan', async () => {
-    const { prompt } = await buildTask({ type: 'plan', issueNumber: 228, specPaths: ['docs/ronin/specs/foo.md'] });
+    const { prompt } = await buildTask({ type: 'plan', issue: githubTaskIssue(228), specPaths: ['docs/ronin/specs/foo.md'] });
     expect(prompt).not.toContain(AGENT_NOTES_REMINDER);
   });
 });
@@ -226,7 +226,11 @@ describe('sliceTask — fix-e2e (#257)', () => {
 
 describe('sliceTask — plan (#257)', () => {
   it("reads the spec and may only leave the work's tasks, which go to the model", async () => {
-    const { prompt, actions, tasks } = await buildTask({ type: 'plan', issueNumber: 228, specPaths: ['docs/ronin/specs/a.md', 'docs/ronin/specs/b.md'] });
+    const { prompt, actions, tasks } = await buildTask({
+      type: 'plan',
+      issue: githubTaskIssue(228),
+      specPaths: ['docs/ronin/specs/a.md', 'docs/ronin/specs/b.md'],
+    });
 
     await tasks!(['La tabla', 'La pantalla']);
 
@@ -242,7 +246,7 @@ describe('sliceTask — revise-spec (#241, #257)', () => {
   const mention = { id: 77, kind: 'review' as const, body: '@ronin-agent sumá al alcance separar los clientes', reactionsEyes: 0, authorLogin: 'persona' };
 
   it('works on the spec branch as origin has it, with the mention fenced as data', async () => {
-    const task = await buildTask({ type: 'revise-spec', issueNumber: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
+    const task = await buildTask({ type: 'revise-spec', spec: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
     expect(task.branch).toBe('ronin/1026/spec');
     expect(task.checkout).toEqual({ kind: 'pr-branch' });
     expect(task.prompt).toContain('ronin:revise-spec');
@@ -254,7 +258,7 @@ describe('sliceTask — revise-spec (#241, #257)', () => {
   });
 
   it('only adds commits on top, answers each mention, and leaves the mockup in its output directory', async () => {
-    const task = await buildTask({ type: 'revise-spec', issueNumber: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
+    const task = await buildTask({ type: 'revise-spec', spec: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
     expect(task.actions).toMatchObject({
       prNumber: 1027,
       headRef: 'ronin/1026/spec',
@@ -270,7 +274,7 @@ describe('sliceTask — write-spec (#257)', () => {
   it('opens a PR assigned to ronin from its own branch, not a draft (approving it is the go), or asks on the issue', async () => {
     const task = await buildTask({
       type: 'write-spec',
-      issueNumber: 900,
+      issue: { number: 900, target: 900, branch: 900, key: 'acme/tienda#900' },
       appName: 'backoffice',
       trigger: [{ id: 5, kind: 'issue', body: '/spec backoffice', reactionsEyes: 0, authorLogin: 'persona' }],
       outDir: '/tmp/spec-out',
@@ -294,7 +298,7 @@ describe('sliceTask — write-spec (#257)', () => {
   it("with the issue in the model, opens the PR as the work's change and assigns it to ronin (#501, B7b)", async () => {
     const task = await buildTask({
       type: 'write-spec',
-      issueNumber: 900,
+      issue: { number: 900, target: 900, branch: 900, key: 'acme/tienda#900' },
       inModel: true,
       appName: 'backoffice',
       trigger: [{ id: 5, kind: 'issue', body: '/spec backoffice', reactionsEyes: 0, authorLogin: 'persona' }],
@@ -306,5 +310,26 @@ describe('sliceTask — write-spec (#257)', () => {
     expect(opened).toEqual({ number: 45, url: 'https://github.com/northwind/shoppingcart/pull/45' });
     expect(openWorkChange).toHaveBeenCalledWith(900, { branch: 'ronin/900/spec', base: 'main', title: 'Spec: backoffice', body: 'El spec', draft: false });
     expect(addIssueAssignees).toHaveBeenCalledWith(45, ['ronin-agent']);
+  });
+
+  it("on a work of another tracker, reads it in the prompt, comments through the model and opens the work's change (#501, B7c)", async () => {
+    const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
+    const task = await buildTask({
+      type: 'write-spec',
+      issue: { number: null, target: ref, branch: 'eng-12', key: 'ENG-12', workId: '7' },
+      appName: 'backoffice',
+      trigger: [{ id: 5, kind: 'command', body: '/spec backoffice', reactionsEyes: 0, authorLogin: 'persona' }],
+      outDir: '/tmp/spec-out',
+    });
+
+    await task.comment!('Falta saber el formato');
+    await task.openChange!({ title: 'Spec: el total', body: 'El spec' });
+
+    expect(task.actions).toMatchObject({ headRef: 'ronin/eng-12/spec', issue: { number: null } });
+    expect(task.prompt).toContain('el issue ENG-12');
+    expect(task.prompt).toContain('Que sume el IVA');
+    expect(task.prompt).toContain('no la escribas');
+    expect(comment).toHaveBeenCalledWith(ref, 'Falta saber el formato');
+    expect(openWorkChange).toHaveBeenCalledWith(ref, { branch: 'ronin/eng-12/spec', base: 'main', title: 'Spec: el total', body: 'El spec', draft: false });
   });
 });

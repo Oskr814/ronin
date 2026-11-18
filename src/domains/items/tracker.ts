@@ -4,6 +4,7 @@ import { log } from '@platform/logger.js';
 import type { ExternalWork } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { adoptTrackerWork } from '@domains/model/tracker-work.js';
+import { createCommand, type Command } from '@platform/commands/store.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { ActionError } from './actions.js';
@@ -105,6 +106,47 @@ export async function delegateTrackerIssue(entry: RepoEntry, workspace: string, 
   const db = getDb();
   if (!db) throw new ActionError('Para delegar hace falta la base de datos.');
 
+  const ext = await trackerIssue(entry, workspace, issueId);
+  const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
+  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login));
+  log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}`);
+
+  return { key: ext.key, workId: id };
+}
+
+// A /spec of one of the workspace's tracker issues, for `repo` (#501, B7c):
+// its work is made in that repo's project as a spec's (origin spec, not
+// delegated: the spec PR is what's approved), and the /spec waits as a
+// command on the work, which the tick takes like one on a GitHub issue.
+// Asking it again while it waits or runs gives the same command.
+export async function specTrackerIssue(
+  entry: RepoEntry,
+  workspace: string,
+  issueId: string,
+  login: string,
+  ask: { app: string; text?: string },
+): Promise<{ key: string; workId: string; command: Command; existing: boolean }> {
+  const db = getDb();
+  if (!db) throw new ActionError('Para pedir un spec hace falta la base de datos.');
+
+  const ext = await trackerIssue(entry, workspace, issueId);
+  const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login, { origin: 'spec' });
+  const { command, existing } = await createCommand(db, {
+    repo: entry.productRepo,
+    workId: id,
+    kind: 'spec',
+    args: { app: ask.app, ...(ask.text ? { text: ask.text } : {}) },
+    requestedBy: login,
+    dedupeKey: `spec:work:${id}`,
+  });
+  log.info(`tablero: ${login} pidió un spec de ${ext.key}, en ${entry.productRepo} (comando ${command.id})`);
+
+  return { key: ext.key, workId: id, command, existing };
+}
+
+// One of the workspace's tracker issues, open, for one of its repos.
+async function trackerIssue(entry: RepoEntry, workspace: string, issueId: string): Promise<ExternalWork> {
+  const db = getDb()!;
   const row = await db
     .selectFrom('workspaces')
     .innerJoin('projects', 'projects.workspace_id', 'workspaces.id')
@@ -118,9 +160,5 @@ export async function delegateTrackerIssue(entry: RepoEntry, workspace: string, 
   const ext = await issues.get({ connectionId: row.issues_connection_id, kind: 'work', id: issueId });
   if (ext.status === 'closed') throw new ActionError(`${ext.key} está cerrado en su tracker.`);
 
-  const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
-  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login));
-  log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}`);
-
-  return { key: ext.key, workId: id };
+  return ext;
 }

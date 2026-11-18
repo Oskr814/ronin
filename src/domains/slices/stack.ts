@@ -53,6 +53,17 @@ export function issueFromSpecBranch(branch: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+const ANY_SPEC_BRANCH_RE = /^ronin\/([a-z0-9-]+)\/spec$/;
+
+// Whose a spec PR ronin wrote is, by its branch, on any tracker (#501, B7c):
+// the GitHub issue's number (ronin/552/spec) or the work's key in lowercase
+// (ronin/eng-12/spec); null for any other branch.
+export function specIdFromBranch(branch: string): BranchId | null {
+  const id = ANY_SPEC_BRANCH_RE.exec(branch)?.[1];
+  if (id === undefined) return null;
+  return /^\d+$/.test(id) ? Number(id) : id;
+}
+
 const SLICE_BRANCH_RE = /^ronin\/[a-z0-9-]+\/slice-(\d+)$/;
 
 const SLICE_ISSUE_RE = /^ronin\/(\d+)\/slice-\d+$/;

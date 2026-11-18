@@ -2135,6 +2135,18 @@ select,
   font-size: 12.5px;
   color: var(--muted);
 }
+.tracker-spec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.tracker-spec textarea {
+  flex: 1 1 100%;
+  min-width: 0;
+  resize: vertical;
+}
 .kid[aria-current='true'] {
   background: var(--raise);
   color: var(--ink);

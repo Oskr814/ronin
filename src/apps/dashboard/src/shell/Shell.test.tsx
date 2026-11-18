@@ -228,6 +228,33 @@ describe('the shell, in React', () => {
     expect(JSON.parse(posts.find((p) => p.path === '/api/tracker/tienda/delegate')!.body!)).toEqual({ issue: 'u-12', repo: 'acme/web' });
   });
 
+  // #501, B7c: a spec of a Linear team's issue, asked from the sidebar, in one of the repo's apps.
+  it("asks for the spec of a Linear team's issue in the repo's app, and offers it only where the repo has apps", async () => {
+    const before = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (new URL(String(input), 'http://x').pathname !== '/api/tracker' || init?.method === 'POST') return before(input, init);
+      const issues = [{ id: 'u-12', key: 'ENG-12', title: 'El total del carrito', url: 'https://linear.app/x/issue/ENG-12', updatedAt: iso(2) }];
+      const queues = [{ workspace: 'tienda', name: 'Tienda', label: 'Linear · ENG', repos: ['acme/tienda', 'acme/web'], issues }];
+      return new Response(JSON.stringify({ queues }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    await open('/');
+
+    fireEvent.click(await screen.findByText('El total del carrito'));
+    fireEvent.click(screen.getByText('Pedir un spec'));
+    fireEvent.change(screen.getByLabelText('Qué tener en cuenta en el spec de ENG-12 (opcional)'), { target: { value: 'En dos entregas' } });
+    fireEvent.click(screen.getByText('Pedir el spec'));
+    await waitFor(() => expect(posts.find((p) => p.path === '/api/tracker/tienda/spec')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Repositorio para ENG-12'), { target: { value: 'acme/web' } });
+
+    expect(JSON.parse(posts.find((p) => p.path === '/api/tracker/tienda/spec')!.body!)).toEqual({
+      issue: 'u-12',
+      repo: 'acme/tienda',
+      app: 'tienda',
+      text: 'En dos entregas',
+    });
+    expect(screen.queryByText('Pedir un spec')).toBeNull();
+  });
+
   it('counts and filters the sidebar, and opens an issue by its number', async () => {
     const { container } = await open('/');
     expect(screen.getByText('Corriendo ahora').querySelector('.c')?.textContent).toBe('1');

@@ -51,7 +51,7 @@ import {
   withSlots,
 } from '@platform/locks/locks.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask, type TaskIssue } from '@domains/slices/index.js';
+import { githubTaskIssue, sliceTask, type TaskIssue } from '@domains/slices/index.js';
 import { reviewTask } from '@domains/review/index.js';
 import { commandTask } from '@domains/commands/index.js';
 import { internalReviewDue, runExternalReview, runInternalReview } from '@domains/review/index.js';
@@ -94,7 +94,7 @@ import {
   type SpecCandidate,
   type SpikeCandidate,
 } from '@domains/commands/index.js';
-import { processSpecCandidate, findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/index.js';
+import { processSpecCandidate, processSpec, findWorkSpecs, findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/index.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/index.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/index.js';
 import { sweepPreviews } from '@domains/previews/index.js';
@@ -263,6 +263,29 @@ export function needsMoreInfo(agentResult: string): boolean {
   return /RONIN_STATUS:\s*needs-info/i.test(agentResult);
 }
 
+// The issue a merged spec's work goes on (#501, B7c). A /spec's is the
+// issue it came from: on GitHub, its number is in the branch
+// (ronin/<issue>/spec); on another tracker (ronin/eng-12/spec), its PR is the
+// work's change in the model, and the spec's links go on its issue there.
+// A spec a person wrote gets a new GitHub issue. Exported for direct unit
+// testing.
+export async function trackSpec(pr: { number: number; headRefName: string }, specPaths: string[], title: string): Promise<{ task: TaskIssue; url: string }> {
+  const origin = issueFromSpecBranch(pr.headRefName);
+  if (origin !== null) {
+    const adopted = await adoptSpecOrigin(origin, specPaths);
+    return { task: githubTaskIssue(adopted.number), url: adopted.url };
+  }
+
+  const work = await modelWrites().workOfChange(pr.number);
+  if (work) {
+    await modelWrites().addSpecLinks(work.ref, specLinks(specPaths));
+    return { task: { number: null, target: work.ref, branch: branchIdOf(work.key), key: work.key, workId: work.workId }, url: work.url ?? work.key };
+  }
+
+  const created = await createTrackingIssue(`[spec] ${title}`, await renderTrackingIssueBody(specPaths));
+  return { task: githubTaskIssue(created.number), url: created.url };
+}
+
 // Discovery source: a human writes the spec as a PR against the product
 // repo and assigns it to the `ronin` account (GitHub's native Assignees
 // field) once it's ready to hand off — marking it ready for review (not
@@ -300,24 +323,20 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
 
       // A /spec's: the issue it came from (its branch is ronin/<issue>/spec)
       // is the one the work goes on. A spec a person wrote gets a new one.
-      const origin = issueFromSpecBranch(pr.headRefName);
-      let issue: { number: number; url: string };
-      if (origin !== null) issue = await adoptSpecOrigin(origin, specPaths);
-      else {
-        issue = await createTrackingIssue(`[spec] ${title}`, await renderTrackingIssueBody(specPaths));
-      }
+      const issue = await trackSpec(pr, specPaths, title);
       // Without this, the issue stays labeled ronin:ready forever and
       // listTrackingIssues('in-progress') would never find it again.
-      await setState(issue.number, 'in-progress');
-      await claim(issue.number);
+      await setState(issue.task.target, 'in-progress');
+      await claim(issue.task.target);
       await setPrState(pr.number, 'done');
       // The spec PR itself is merged and mostly done at this point — this
       // is the one place a human watching that PR (not the tracking issue)
       // finds out where the actual work moved to.
       await commentOnSpecPr(pr.number, `🚀 Started: tracked in ${issue.url}`);
       // The plan leaves the work's tasks, which the issue shows as its checklist.
-      await runPlan(issue.number, specPaths);
-      started.push({ number: issue.number, title: `[spec] ${title}`, url: issue.url, labels: [LABEL_MANAGED, LABEL_STATES['in-progress']] });
+      await runPlan(issue.task, specPaths);
+      if (issue.task.number !== null)
+        started.push({ number: issue.task.number, title: `[spec] ${title}`, url: issue.url, labels: [LABEL_MANAGED, LABEL_STATES['in-progress']] });
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —
       // never a reason to block on a human. Leave state as-is and retry on
@@ -345,13 +364,13 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
 // Held while the plan runs: its worktree has no PR, and the tick's
 // sweepOrphanedWorktrees would otherwise take it from under it when an
 // event handler is the one running this.
-async function runPlan(issueNumber: number, specPaths: string[]): Promise<void> {
-  const locked = await tryLockResource(issueResource(issueNumber));
+async function runPlan(issue: TaskIssue, specPaths: string[]): Promise<void> {
+  const locked = await tryLockResource(issueResource(issue.branch));
   try {
-    await runAgentTask(sliceTask({ type: 'plan', issueNumber, specPaths }));
+    await runAgentTask(sliceTask({ type: 'plan', issue, specPaths }));
   } finally {
-    await removeWorktree(planBranch(issueNumber));
-    if (locked) await unlockResource(issueResource(issueNumber));
+    await removeWorktree(planBranch(issue.branch));
+    if (locked) await unlockResource(issueResource(issue.branch));
   }
 }
 
@@ -708,8 +727,9 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     },
     plan: async () => {
       log.info(`${nameOf(issue)}: sin slices y con spec, vuelvo a correr su plan`);
-      if (issue.number === null) throw new Error(`${nameOf(issue)}: el plan de un spec es de un issue de GitHub`);
-      await runPlan(issue.number, specPathsOf(await getIssueBody(issue.number)));
+      // The spec's files, from the links its issue got when it started (adoptSpecOrigin, addSpecLinks).
+      const body = issue.number !== null ? await getIssueBody(issue.number) : (await modelWrites().conversation(targetOf(issue), 1)).work.body;
+      await runPlan(taskIssueOf(issue), specPathsOf(body));
     },
     finish: async () => {
       log.info(`${nameOf(issue)}: todas las slices mergeadas, done`);
@@ -1036,7 +1056,7 @@ export async function specRevisionJobs(allPrs: PullRequestStatus[] | null, only?
     const candidates = await findSpecRevisionCandidates(allPrs ?? (await listAllOpenRoninPrs()), only);
     return candidates.map((c) => ({
       ...prJob('revise-spec', c.prNumber, () => processSpecRevision(c)),
-      resources: [prResource(c.prNumber), issueResource(c.issueNumber)],
+      resources: [prResource(c.prNumber), issueResource(c.issue)],
     }));
   } catch (error) {
     log.info(`tick: no se pudieron buscar los comentarios en pull requests de spec, reintentando en el próximo tick: ${(error as Error).message}`);
@@ -1105,9 +1125,16 @@ export async function spikeJobs(only?: number[]): Promise<TickJob[]> {
     log.info(`tick: findIssueCommands falló, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   }
+  // A /spec asked from the tablero on a work of another tracker (#501, B7c):
+  // always read, a query to the base; an event's scope keeps the job of its work.
+  const workSpecs = await findWorkSpecs(activeRepo().productRepo).catch((error: unknown) => {
+    log.info(`tick: no se pudieron leer los spec pedidos en trabajos, reintentando en el próximo tick: ${(error as Error).message}`);
+    return [];
+  });
   return [
     ...candidates.map((c) => issueJob('spike', c.issueNumber, () => processSpikeCandidate(c))),
     ...specs.map((c) => issueJob('spec', c.issueNumber, () => processSpecCandidate(c))),
+    ...workSpecs.map((c) => issueJob('spec', c.issue.branch, () => processSpec(c), c.issue.key)),
     ...explores.slice(0, 1).map((c) => issueJob('explore-launch', c.issueNumber, () => launchExploreCandidate(c))),
     ...prototypes.map((c) => issueJob('prototype-launch', c.issueNumber, () => launchPrototypeCandidate(c))),
   ];
@@ -1225,8 +1252,8 @@ function prJob(kind: string, prNumber: number, run: () => Promise<void>): TickJo
   return { kind, label: `pull request #${prNumber}`, lock: prResource(prNumber), resources: [prResource(prNumber)], run };
 }
 
-function issueJob(kind: string, issueNumber: number, run: () => Promise<void>): TickJob {
-  return { kind, label: `issue #${issueNumber}`, lock: issueResource(issueNumber), resources: [issueResource(issueNumber)], run };
+function issueJob(kind: string, issue: BranchId, run: () => Promise<void>, label = `issue #${issue}`): TickJob {
+  return { kind, label, lock: issueResource(issue), resources: [issueResource(issue)], run };
 }
 
 // Jobs that never run an agent — they answer, launch a worker or apply a

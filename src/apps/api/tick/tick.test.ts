@@ -231,6 +231,8 @@ vi.mock('@domains/model/writes.js', () => ({
             ? undefined
             : async (...args: unknown[]) => {
                 if (name === 'slices') return getSlices(...args);
+                // The work whose change a spec PR is (B7c), when a test says.
+                if (name === 'workOfChange') return (model as { workOfChange?: unknown }).workOfChange ?? null;
                 // An open block that stops the planner (B6d), when a test says.
                 if (name === 'stopped') return (model as { stopped?: string }).stopped ?? null;
                 if (model.fail) throw model.fail;
@@ -310,6 +312,7 @@ const {
   planIssue,
   trackingIssueOf,
   discoverAssignedSpecs,
+  trackSpec,
   specPathsOf,
   runScoped,
   runIssueStep,
@@ -1181,6 +1184,31 @@ describe('without Claude quota', () => {
 
     expect(started).toEqual([]);
     expect(setPrState).not.toHaveBeenCalled();
+  });
+});
+
+// #501, B7c: the issue a merged spec's work goes on.
+describe('trackSpec', () => {
+  beforeEach(() => {
+    model.writes.length = 0;
+    activeRepo.mockReturnValue({ productRepo: 'acme/product', worktreeBaseRef: 'origin/main' });
+  });
+  afterEach(() => {
+    delete (model as { workOfChange?: unknown }).workOfChange;
+  });
+
+  it("takes a Linear work's spec to its work, with the spec's links on its issue there", async () => {
+    const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
+    (model as { workOfChange?: unknown }).workOfChange = { workId: '7', ref, key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' };
+
+    const tracked = await trackSpec({ number: 41, headRefName: 'ronin/eng-12/spec' }, ['docs/ronin/specs/a.md'], 'El total');
+
+    expect(tracked).toEqual({ task: { number: null, target: ref, branch: 'eng-12', key: 'ENG-12', workId: '7' }, url: 'https://linear.app/x/issue/ENG-12' });
+    expect(model.writes).toEqual([
+      expect.stringMatching(
+        /^addSpecLinks \[object Object\] - \[docs\/ronin\/specs\/a\.md\]\(https:\/\/github\.com\/acme\/product\/blob\/main\/docs\/ronin\/specs\/a\.md\)/,
+      ),
+    ]);
   });
 });
 

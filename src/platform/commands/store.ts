@@ -17,7 +17,9 @@ export interface CommandMessage {
 export interface Command {
   id: string;
   repo: string;
-  number: number;
+  // The issue or PR of the repo; null for a work of another tracker (#501, B7c), which has `workId`.
+  number: number | null;
+  workId: string | null;
   kind: string;
   args: Record<string, unknown>;
   requestedBy: string;
@@ -33,7 +35,8 @@ export interface Command {
 type Row = {
   id: string;
   repo: string;
-  number: number;
+  number: number | null;
+  work_id: string | null;
   kind: string;
   args: unknown;
   requested_by: string;
@@ -50,6 +53,7 @@ const toCommand = (row: Row): Command => ({
   id: String(row.id),
   repo: row.repo,
   number: row.number,
+  workId: row.work_id === null ? null : String(row.work_id),
   kind: row.kind,
   args: (row.args ?? {}) as Record<string, unknown>,
   requestedBy: row.requested_by,
@@ -66,6 +70,7 @@ const COLUMNS = [
   'id',
   'repo',
   'number',
+  'work_id',
   'kind',
   'args',
   'requested_by',
@@ -79,13 +84,23 @@ const COLUMNS = [
 ] as const;
 
 function told(db: Db, command: Command): Command {
-  publishQuietly(db, { type: 'command', repo: command.repo, number: command.number, id: command.id, kind: command.kind, status: command.status });
+  publishQuietly(db, {
+    type: 'command',
+    repo: command.repo,
+    ...(command.number !== null ? { number: command.number } : {}),
+    ...(command.workId !== null ? { workId: command.workId } : {}),
+    id: command.id,
+    kind: command.kind,
+    status: command.status,
+  });
   return command;
 }
 
 export interface NewCommand {
   repo: string;
-  number: number;
+  // One of the two: an issue or PR of the repo, or a work of the model (#501, B7c).
+  number?: number;
+  workId?: string;
   kind: string;
   args?: Record<string, unknown>;
   requestedBy: string;
@@ -100,7 +115,8 @@ export async function createCommand(db: Db, given: NewCommand): Promise<{ comman
     .insertInto('commands')
     .values({
       repo: given.repo,
-      number: given.number,
+      number: given.number ?? null,
+      work_id: given.workId ?? null,
       kind: given.kind,
       args: JSON.stringify(given.args ?? {}),
       requested_by: given.requestedBy,
@@ -215,9 +231,10 @@ export async function waitingNumbers(db: Db, repo: string, kinds: string[]): Pro
     .where('repo', '=', repo)
     .where('kind', 'in', kinds)
     .where('status', '=', 'queued')
+    .where('number', 'is not', null)
     .orderBy('number')
     .execute();
-  return rows.map((r) => r.number);
+  return rows.flatMap((r) => (r.number === null ? [] : [r.number]));
 }
 
 // What's waiting on an issue or PR, oldest first: `kinds`, the ones the caller answers.
@@ -228,6 +245,22 @@ export async function waitingCommands(db: Db, repo: string, number: number, kind
     .select(COLUMNS)
     .where('repo', '=', repo)
     .where('number', '=', number)
+    .where('kind', 'in', kinds)
+    .where('status', '=', 'queued')
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
+  return rows.map(toCommand);
+}
+
+// What's waiting on the repo's works (#501, B7c), oldest first: `kinds`, the ones the caller answers.
+export async function waitingWorkCommands(db: Db, repo: string, kinds: string[]): Promise<Command[]> {
+  if (!kinds.length) return [];
+  const rows = await db
+    .selectFrom('commands')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('work_id', 'is not', null)
     .where('kind', 'in', kinds)
     .where('status', '=', 'queued')
     .orderBy('created_at')

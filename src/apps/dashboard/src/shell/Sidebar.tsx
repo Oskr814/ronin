@@ -252,15 +252,44 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
   const [open, setOpen] = useState(false);
   const [repo, setRepo] = useState(queue.repos[0]);
   const [busy, setBusy] = useState(false);
+  // Asking for a spec (#501, B7c): which app, and what to keep in mind.
+  const [spec, setSpec] = useState(false);
+  const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
+  const [app, setApp] = useState('');
+  const [text, setText] = useState('');
+  const chosen = apps.includes(app) ? app : apps[0];
+  const pr = useWords()(repo).change.one;
+  const done = async () => {
+    await queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
+    await refresh();
+  };
   const delegate = async () => {
     setBusy(true);
     try {
       await ok(client.api.tracker[':workspace'].delegate.$post({ param: { workspace: queue.workspace }, json: { issue: issue.id, repo } }));
       toast(`Listo: ${issue.key} quedó delegado a ronin, en ${repoShort(repo)}. ronin lo toma enseguida.`);
-      await queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
-      await refresh();
+      await done();
     } catch (error) {
       toast(`No se pudo delegar ${issue.key}: ${(error as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const askSpec = async () => {
+    if (!chosen) return;
+    setBusy(true);
+    try {
+      const json = { issue: issue.id, repo, app: chosen, ...(text.trim() ? { text: text.trim() } : {}) };
+      const asked = (await ok(client.api.tracker[':workspace'].spec.$post({ param: { workspace: queue.workspace }, json }))) as { existing: boolean };
+      toast(
+        asked.existing
+          ? `El spec de ${issue.key} ya estaba pedido: ronin lo está escribiendo.`
+          : `Listo: ronin escribe el spec de ${issue.key} y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`,
+      );
+      setSpec(false);
+      await done();
+    } catch (error) {
+      toast(`No se pudo pedir el spec de ${issue.key}: ${(error as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -288,9 +317,52 @@ function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue
           ) : (
             <span className="tracker-repo">En {repoShort(repo)}</span>
           )}
-          <button className="btn-s primary" disabled={busy} onClick={() => void delegate()}>
-            {busy ? 'Delegando…' : 'Delegar a ronin'}
-          </button>
+          {spec ? (
+            <div className="tracker-spec" data-tracker-spec={issue.key}>
+              {apps.length > 1 ? (
+                <select className="aj-in" aria-label={`Aplicación del spec de ${issue.key}`} value={chosen} onChange={(e) => setApp(e.target.value)}>
+                  {apps.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="tracker-repo">Aplicación: {chosen}</span>
+              )}
+              <textarea
+                className="aj-in"
+                aria-label={`Qué tener en cuenta en el spec de ${issue.key} (opcional)`}
+                placeholder="Qué tener en cuenta (opcional). Por ejemplo: que se pueda hacer en varias entregas"
+                maxLength={2000}
+                rows={2}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button className="btn-s primary" disabled={busy} onClick={() => void askSpec()}>
+                {busy ? 'Pidiendo…' : 'Pedir el spec'}
+              </button>
+              <button className="btn-s" disabled={busy} onClick={() => setSpec(false)}>
+                Cancelar
+              </button>
+            </div>
+          ) : (
+            <>
+              <button className="btn-s primary" disabled={busy} onClick={() => void delegate()}>
+                {busy ? 'Delegando…' : 'Delegar a ronin'}
+              </button>
+              {apps.length ? (
+                <button
+                  className="btn-s"
+                  disabled={busy}
+                  title={`Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un ${pr} con el spec. Lo implementa cuando apruebas el ${pr}.`}
+                  onClick={() => setSpec(true)}
+                >
+                  Pedir un spec
+                </button>
+              ) : null}
+            </>
+          )}
           <a className="btn-s" href={issue.url} target="_blank" rel="noreferrer">
             Abrir en Linear
           </a>
