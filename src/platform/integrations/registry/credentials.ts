@@ -3,6 +3,16 @@ import { seal, unseal } from '@platform/crypto/sealed.js';
 import type { Kysely } from 'kysely';
 import type { Database } from '@platform/db/schema.js';
 import { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
+import {
+  appConfigOf,
+  appSecretsOf,
+  botEmail,
+  botLogin,
+  installationTokens,
+  sealableSecrets,
+  type AppConfig,
+  type AppSecrets,
+} from '@platform/integrations/github/app.js';
 
 // The integrations of a workspace, by role (#501, docs/INTEGRATIONS.md §4,
 // the plan of 15 Nov): one for issues, one for code and at least one agent,
@@ -210,9 +220,69 @@ export async function claudeConnectionOf(db: Querier, account: string): Promise<
 
 // The GitHub token the installation works with: its GitHub connection's,
 // opened (every workspace shares it for its code).
+// The token ronin works with on GitHub: the code connection's, or — with
+// ronin's GitHub App (#610) — its installation's, minted again before it
+// runs out.
 export async function codeCredential(db: Querier, key: string): Promise<string | null> {
   const github = await githubConnection(db);
-  return github ? openCredential(github.credential_sealed, key) : null;
+  if (!github) return null;
+  const opened = openCredential(github.credential_sealed, key);
+  if (!opened || github.credential_kind !== 'app') return opened;
+
+  const secrets = appSecretsOf(opened);
+  const app = appConfigOf(github.config);
+  if (!secrets || !app) return null;
+  return installationTokens.token(github.id, app, secrets.privateKey);
+}
+
+// Who ronin is on GitHub when its code connection is a GitHub App (#610):
+// the App's bot, the address of its commits and the secret its webhooks are
+// signed with. Null with a token: the account is the token's.
+export async function codeApp(db: Querier, key: string): Promise<{ login: string; email: string; webhookSecret: string | null } | null> {
+  const github = await githubConnection(db);
+  if (!github || github.credential_kind !== 'app') return null;
+  const app = appConfigOf(github.config);
+  if (!app) return null;
+  const secrets = appSecretsOf(openCredential(github.credential_sealed, key) ?? '');
+  return { login: botLogin(app.slug), email: botEmail(app.slug, app.botId), webhookSecret: secrets?.webhookSecret ?? null };
+}
+
+// A token for the code connection: a GitHub App's (#610) goes back to
+// being a token's, a service account's, without its App.
+export async function setGithubToken(db: Querier, connectionId: string, token: string, key: string, by: string): Promise<void> {
+  const row = await db.selectFrom('connections').select(['credential_kind', 'config']).where('id', '=', connectionId).executeTakeFirstOrThrow();
+  if (row.credential_kind === 'app') {
+    const { app: _app, login: _login, userId: _userId, ...rest } = row.config;
+    await db
+      .updateTable('connections')
+      .set({ credential_kind: 'token', actor_profile: 'service_account', config: JSON.stringify(rest) })
+      .where('id', '=', connectionId)
+      .execute();
+  }
+  await setConnectionCredential(db, connectionId, token, key, by);
+}
+
+// The code connection becomes ronin's GitHub App (#610): which App and
+// installation in its config, its secrets sealed. The token it had goes.
+export async function setGithubApp(db: Querier, connectionId: string, app: AppConfig, secrets: AppSecrets, key: string, by: string): Promise<void> {
+  if (!key) throw new Error('falta RONIN_CONNECTIONS_KEY para guardar la credencial');
+  const sealed = seal(sealableSecrets(secrets), key, CONNECTION_CREDENTIAL_PURPOSE);
+
+  await db.transaction().execute(async (trx) => {
+    const row = await trx.selectFrom('connections').select('config').where('id', '=', connectionId).executeTakeFirstOrThrow();
+    const { tokenEnv: _tokenEnv, login: _login, userId: _userId, ...rest } = row.config;
+    await trx
+      .updateTable('connections')
+      .set({
+        credential_kind: 'app',
+        actor_profile: 'app',
+        credential_sealed: sealed,
+        config: JSON.stringify({ ...rest, app, login: botLogin(app.slug), ...(app.botId ? { userId: app.botId } : {}) }),
+      })
+      .where('id', '=', connectionId)
+      .execute();
+    await credentialEvent(trx, connectionId, 'connection.credential_set', by);
+  });
 }
 
 export interface CredentialSources {

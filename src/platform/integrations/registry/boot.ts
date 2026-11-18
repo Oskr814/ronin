@@ -2,6 +2,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
 import {
+  codeApp,
   codeCredential,
   githubConnection,
   migrateCredentials,
@@ -42,9 +43,10 @@ export async function bootCredentials(db: Querier): Promise<void> {
   if (config.mode === 'personal') await resealPersonalToken(db, key);
   await applyLinearKeys(db);
 
+  await applyGithubApp(db, key);
   const token = await codeCredential(db, key);
   if (!token) return;
-  if (process.env.RONIN_GITHUB_TOKEN && process.env.RONIN_GITHUB_TOKEN !== token) {
+  if (process.env.RONIN_GITHUB_TOKEN && process.env.RONIN_GITHUB_TOKEN !== token && !config.githubApp.login) {
     log.info('integraciones: RONIN_GITHUB_TOKEN de .env no es el de la conexión de código: se usa el de la conexión');
   }
   applyGithubToken(token);
@@ -58,13 +60,36 @@ export function applyGithubToken(token: string): void {
   process.env.GH_TOKEN = token;
 }
 
+// With ronin's GitHub App as its code connection (#610), who ronin is: the
+// App's bot is its login, the author of its commits (git reads it from the
+// environment, in this process and the ones it starts), and its webhooks
+// come signed with the App's secret. Without it, the .env's login and
+// git's own config, as before.
+export async function applyGithubApp(db: Querier, key: string): Promise<boolean> {
+  const app = await codeApp(db, key);
+  if (!app) return false;
+  const c = config as { githubLogin: string; githubApp: { login: string; webhookSecret: string } };
+  if (c.githubLogin !== app.login) log.info(`integraciones: ronin trabaja en GitHub como su App, ${app.login}`);
+  c.githubLogin = app.login;
+  c.githubApp.login = app.login;
+  c.githubApp.webhookSecret = app.webhookSecret ?? '';
+  process.env.RONIN_GITHUB_LOGIN = app.login;
+  for (const who of ['AUTHOR', 'COMMITTER']) {
+    process.env[`GIT_${who}_NAME`] = app.login;
+    process.env[`GIT_${who}_EMAIL`] = app.email;
+  }
+  return true;
+}
+
 // A token changed in Ajustes → Workspaces while the process runs: the
 // API applies it at once, and each process looks again every minute, so the
 // runner and what it starts next go with the new one without a restart.
-// Only when it opens and is another than the one in use.
+// Only when it opens and is another than the one in use. With the App, its
+// installation token is minted again here before it runs out.
 export async function refreshGithubToken(db: Querier): Promise<boolean> {
   const key = config.connectionsKey;
   if (!key) return false;
+  await applyGithubApp(db, key);
   const token = await codeCredential(db, key);
   if (!token || token === config.githubToken) return false;
   applyGithubToken(token);

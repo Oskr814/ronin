@@ -16,6 +16,15 @@ import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/clie
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
 import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubStateMapping, type GithubStateReflection } from '@platform/integrations/github/issues.js';
 import { viewerOf } from '@platform/integrations/github/shared.js';
+import {
+  appConfigOf,
+  appSecretsOf,
+  botLogin,
+  InstallationTokens,
+  installationTokens,
+  type AppConfig,
+  type AppSecrets,
+} from '@platform/integrations/github/app.js';
 import { fetchTransport, LinearClient, type LinearTransport } from '@platform/integrations/linear/client.js';
 import { LinearIssues } from '@platform/integrations/linear/issues.js';
 import { dashboardTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
@@ -34,7 +43,10 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 //   registry's `credentialSecret`; else, with `credential_kind` 'token',
 //   the environment variable that `config.tokenEnv` names (the value never
 //   goes into the row). A GitHub App ('app') comes with S4. A token that
-//   isn't there is unauthorized, saying what to set.
+//   isn't there is unauthorized, saying what to set. A GitHub App ('app',
+//   #610): its secrets sealed, which App and installation in `config.app`;
+//   every call goes with the installation's token, minted again before it
+//   runs out, and the account is the App's bot.
 // - The actor: `actor_profile`, and the account from `config.userId` and
 //   `config.login`; without the id, GET /user once with the connection's
 //   token (not written back to the row).
@@ -87,6 +99,8 @@ export interface RegistryOptions {
   timeoutMs?: number;
   // How a Linear key reaches Linear: its API, unless a test's simulator.
   linearTransport?: (key: string) => LinearTransport;
+  // Where a GitHub App's installation tokens are minted and kept (#610).
+  installations?: InstallationTokens;
 }
 
 export { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
@@ -117,6 +131,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
   const githubUrl = opts.githubUrl ?? GITHUB_API_URL;
   const onRateLimit = opts.onRateLimit ?? ((token: string, reading: RateLimitReading) => noteRateLimit(token, reading));
   const connections = new Map<string, Promise<Built>>();
+  const installations = opts.installations ?? new InstallationTokens({ baseUrl: githubUrl });
 
   // A failure isn't kept: the next resolve tries again (the token may be set by then).
   function cached<K, V>(map: Map<K, Promise<V>>, key: K, build: () => Promise<V>): Promise<V> {
@@ -132,12 +147,21 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     return pending;
   }
 
-  function clientWith(token: string, own: boolean): GithubClient {
+  function clientWith(token: string | (() => Promise<string>), own: boolean): GithubClient {
+    // The token each answer's limit was spent with: an App's changes every hour.
+    let last = typeof token === 'string' ? token : '';
+    const current =
+      typeof token === 'string'
+        ? token
+        : async () => {
+            last = await token();
+            return last;
+          };
     return new GithubClient({
-      token,
+      token: current,
       baseUrl: githubUrl,
       ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
-      ...(own ? { onRateLimit: (reading: RateLimitReading) => onRateLimit(token, reading) } : {}),
+      ...(own ? { onRateLimit: (reading: RateLimitReading) => onRateLimit(last, reading) } : {}),
     });
   }
 
@@ -151,6 +175,12 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       throw new IntegrationError('unsupported', `la conexión ${row.name} es de ${row.integration}, que todavía no tiene adaptador`);
     if (!row.actor_profile) throw new IntegrationError('invalid', `la conexión ${row.name} no tiene perfil de actor (actor_profile)`);
 
+    if (row.credential_kind === 'app') {
+      const { app, secrets } = appOf(row);
+      const client = clientWith(() => installations.token(row.id, app, secrets.privateKey), true);
+      return { row, github: { client, profile: row.actor_profile, identity: await botOf(app, client) }, roles: new Map() };
+    }
+
     const token = credentialOf(row);
     const client = clientWith(token, true);
     const identity = await identityOf(row, client);
@@ -158,9 +188,29 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     return { row, github: { client, profile: row.actor_profile, identity }, roles: new Map() };
   }
 
-  function credentialOf(row: ConnectionRow): string {
-    if (row.credential_kind === 'app') throw new IntegrationError('unsupported', `${row.name}: la credencial de una GitHub App llega en S4`);
+  // A GitHub App's connection (#610): which App and installation, and its secrets.
+  function appOf(row: ConnectionRow): { app: AppConfig; secrets: AppSecrets } {
+    const app = appConfigOf(row.config);
+    if (!app) throw new IntegrationError('invalid', `${row.name}: falta config.app (el id de la GitHub App, su slug y la instalación)`);
+    if (!row.credential_sealed) throw new IntegrationError('unauthorized', `${row.name}: falta la clave privada de la GitHub App`);
+    if (!opts.credentialSecret) throw new IntegrationError('unauthorized', `la credencial de ${row.name} está cifrada y falta la clave para abrirla`);
+    const opened = unseal(row.credential_sealed, opts.credentialSecret, CONNECTION_CREDENTIAL_PURPOSE);
+    const secrets = opened ? appSecretsOf(opened) : null;
+    if (!secrets)
+      throw new IntegrationError('unauthorized', `la credencial de ${row.name} no abre con esta clave, o no es de una GitHub App: hay que guardarla de nuevo`);
+    return { app, secrets };
+  }
 
+  // The App's bot: its id, once known, from the row; else GitHub's user of
+  // that name (an installation token has no GET /user).
+  async function botOf(app: AppConfig, client: GithubClient): Promise<IdentityRef> {
+    const login = botLogin(app.slug);
+    if (app.botId) return { id: app.botId, login };
+    const { data } = await client.rest<{ id: number }>('GET', `/users/${encodeURIComponent(login)}`);
+    return { id: String(data.id), login };
+  }
+
+  function credentialOf(row: ConnectionRow): string {
     if (row.credential_sealed) {
       if (!opts.credentialSecret) throw new IntegrationError('unauthorized', `la credencial de ${row.name} está cifrada y falta la clave para abrirla`);
 
@@ -379,6 +429,8 @@ export function connectionRegistry(): ConnectionRegistry {
     sessionSecret: config.dashboard.sessionSecret,
     sessionDays: config.dashboard.sessionDays,
     credentialSecret: config.connectionsKey,
+    // The same installation tokens the process works with (boot.ts).
+    installations: installationTokens,
   });
 
   return shared;

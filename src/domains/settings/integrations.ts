@@ -2,14 +2,7 @@ import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { applyGithubToken } from '@platform/integrations/registry/boot.js';
-import {
-  connectionRow,
-  openCredential,
-  readinessBySlug,
-  setConnectionCredential,
-  workspaceBySlug,
-  type Querier,
-} from '@platform/integrations/registry/credentials.js';
+import { connectionRow, openCredential, readinessBySlug, setGithubToken, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
 import { stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { forgetReadiness } from '../items/service.js';
 import { linearView, setLinearKey, setLinearTeam } from './linear.js';
@@ -190,7 +183,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
   if (!check.ok) throw new SettingsError(check.error ?? 'GitHub no responde con ese token', { status: 422 });
 
   const before = openCredential(code.credential_sealed, config.connectionsKey);
-  await setConnectionCredential(db, code.id, token, config.connectionsKey, login);
+  await setGithubToken(db, code.id, token, config.connectionsKey, login);
   applyGithubToken(token);
   forgetReadiness();
   await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });

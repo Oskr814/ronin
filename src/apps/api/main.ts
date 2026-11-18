@@ -37,10 +37,6 @@ import { startLocalPublisher } from '@domains/previews/local-publisher.js';
 // Personal mode (#503) has no public listener: no webhooks, no portal.
 const personal = config.mode === 'personal';
 
-if (!personal && !config.webhookSecret) {
-  throw new Error('WEBHOOK_SECRET no está seteado — ver .env.example. El servidor no puede arrancar sin validar las firmas de GitHub.');
-}
-
 // With DATABASE_URL (#235, stage 2), the database is brought up to date
 // before anything is served. A migration that fails is logged and the
 // server comes up anyway: what reads the database falls back as when it
@@ -57,6 +53,16 @@ if (db) {
   // GitHub token ronin works with, before anything uses it.
   await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
   watchGithubToken(db);
+}
+
+// The repos' webhooks are signed with WEBHOOK_SECRET; with ronin's GitHub
+// App (#610), with its own secret, which the connection brings.
+if (!personal && !config.webhookSecret && !config.githubApp.webhookSecret) {
+  throw new Error('WEBHOOK_SECRET no está seteado — ver .env.example. El servidor no puede arrancar sin validar las firmas de GitHub.');
+}
+if (!personal && !config.githubToken)
+  log.error('integraciones: ronin no tiene con qué trabajar en GitHub: ni RONIN_GITHUB_TOKEN ni una GitHub App en su conexión de código');
+if (db) {
   // What another process (the runner, the probe) says changed: the
   // dashboard's caches read it again (#641).
   eventHub()?.subscribe(applyLiveEvent);

@@ -33,6 +33,8 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
 
    Completa `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` en `.env`.
 
+   En vez de la cuenta y su token, ronin puede trabajar como una GitHub App: ver [ronin como una GitHub App](#ronin-como-una-github-app).
+
 4. **Comprueba el token:** `pnpm smoke-test` confirma que autentica como `RONIN_GITHUB_LOGIN` y que puede leer cada repositorio.
 
 5. **Crea los labels:** `pnpm init-labels` crea los [`ronin:*`](/ronin/referencia/labels/) en cada repositorio de `repos.json`.
@@ -53,6 +55,30 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
 - **Previews, prototipos y exploración:** un [`ronin.app.json`](/ronin/referencia/app-json/) en el repositorio del producto y `pnpm browsers:install` una vez. `/preview` necesita además Tailscale en el runner.
 - **Un token de lectura para los agentes:** una GitHub App de ronin, para que el agente lea GitHub con un token de solo lectura que dura una hora, mientras ronin se queda con el de escritura. Sin ella, el agente lee con el token de ronin. Ver [abajo](#el-token-de-lectura-de-los-agentes).
 - **Memoria entre corridas:** en el repositorio del producto, un `docs/agent-notes/INDEX.md` vacío y una sección en su `CLAUDE.md` que apunte a él. Ahí dejan los agentes lo que aprenden. Sin esto la convención queda inerte, sin error.
+
+## ronin como una GitHub App
+
+En vez de una cuenta de GitHub con su token, ronin puede trabajar como una GitHub App, con la base de datos. No ocupa un asiento en la organización. Trabaja con tokens de instalación, que duran una hora y ronin renueva solo, y solo sobre los repositorios donde se instaló. Lo que escribe aparece como `<nombre-de-la-app>[bot]`, y sus webhooks llegan sin configurarlos en cada repositorio.
+
+1. **Crea la App** desde la organización (*Settings → Developer settings → GitHub Apps → New GitHub App*):
+   - *Webhook URL*: `https://<tu-dominio>/api/webhooks/github`, con un *Webhook secret* que inventes;
+   - *Repository permissions*: *Contents*, *Issues* y *Pull requests* en lectura y escritura; *Commit statuses* en escritura; *Checks* y *Actions* en lectura. Opcional, *Workflows* en escritura, para que ronin pueda cambiar `.github/workflows/`;
+   - *Subscribe to events*: *Issues*, *Issue comment*, *Pull request*, *Pull request review*, *Pull request review comment*, *Check suite*, *Check run*, *Status* y *Push*.
+2. **Genera la clave privada** (*Private keys → Generate a private key*).
+3. **Instálala** en la organización, solo para los repositorios de `repos.json`. El número al final de la dirección de la instalación (`…/installations/<número>`) es su id.
+4. **Guárdala en la conexión de código**, con el secreto de los webhooks por la entrada:
+
+   ```bash
+   printf '%s' "$SECRETO" | pnpm connections set-github-app --app-id <App ID> --slug <nombre-de-la-app> --installation <id> --key-file app.pem
+   ```
+
+   ronin comprueba que puede sacar un token de la instalación, guarda la clave y el secreto cifrados en la base y, desde el minuto siguiente, trabaja como `<nombre-de-la-app>[bot]`. Borra el `.pem`: ya está en la base. Reinicia el servidor para que acepte los webhooks de la App. `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` ya no hacen falta.
+
+Volver a una cuenta de servicio es guardar su token: `… | pnpm connections set-github-token`, o en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones).
+
+<Aside type="caution">
+Una App no se puede asignar a un issue. Mientras tanto, delega desde el tablero en vez de asignar a ronin en GitHub ([#610](https://github.com/Oskr814/ronin/issues/610)).
+</Aside>
 
 ## El token de lectura de los agentes
 
