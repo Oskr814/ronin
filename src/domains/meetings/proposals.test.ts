@@ -130,4 +130,23 @@ describe('parseProposals', () => {
     expect(() => parseProposals('[]', CTX)).toThrow('no es un objeto JSON');
     expect(() => parseProposals('no', CTX)).toThrow();
   });
+
+  it('with the issues in another tracker, a comment goes on an open issue by its key (#501, B7f)', () => {
+    const ctx: ProposalContext = { ...CTX, openIssues: new Map<number | string, string>([['ENG-12', 'Buscar sin tilde']]) };
+
+    const out = parse(
+      {
+        resumen: '',
+        comentarios: [
+          { issue: 'ENG-12', comentario: 'Prioridad acordada.', citas: [4] },
+          { issue: 'ENG-99', comentario: 'No existe.', citas: [4] },
+          { issue: 12, comentario: 'Un número no es su clave.', citas: [4] },
+        ],
+      },
+      ctx,
+    );
+
+    expect(out.comments).toEqual([{ id: 'c1', issue: 'ENG-12', issueTitle: 'Buscar sin tilde', body: 'Prioridad acordada.', why: '', cites: [4] }]);
+    expect(out.dropped).toEqual(['comentario en ENG-99: no es un issue abierto del repositorio', 'comentario en #12: no es un issue abierto del repositorio']);
+  });
 });

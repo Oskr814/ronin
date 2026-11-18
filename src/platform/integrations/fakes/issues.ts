@@ -2,7 +2,17 @@ import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, Proposal, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
+import type {
+  ExternalWork,
+  IssuesCapabilities,
+  IssuesIntegration,
+  NewWork,
+  Planning,
+  Proposal,
+  TaskView,
+  WorkComment,
+  WorkReflection,
+} from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 
 // An in-memory tracker that keeps the issues contract (#501, §10). The core's
@@ -24,6 +34,8 @@ export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
   initialState?: string;
   // Keeps images of its own, as Linear does: uploadImage exists.
   images?: boolean;
+  // With capabilities.planning: the projects, cycles and people it starts with.
+  planning?: Planning;
 }
 
 interface StoredComment {
@@ -44,6 +56,8 @@ interface StoredWork {
   labels: string[];
   // The project it was created for (what GitHub Issues would create it in).
   project: string | null;
+  // With planning: the tracker's project and cycle it's in.
+  planned: { projectId?: string; cycleId?: string };
   stateName: string;
   blocked: boolean;
   assignee: IdentityRef | null;
@@ -72,7 +86,7 @@ const OPEN_CLOSED: Record<WorkState, string> = {
   discarded: 'closed (not planned)',
 };
 
-const DEFAULT_CAPS: IssuesCapabilities = { tasks: 'subtasks', customStates: true, transitions: false, webhooks: true, proposals: false };
+const DEFAULT_CAPS: IssuesCapabilities = { tasks: 'subtasks', customStates: true, transitions: false, webhooks: true, proposals: false, planning: false };
 
 export class FakeIssues implements IssuesIntegration {
   readonly connectionId: string;
@@ -83,6 +97,16 @@ export class FakeIssues implements IssuesIntegration {
   readonly reflectTasks?: IssuesIntegration['reflectTasks'];
   readonly proposals?: IssuesIntegration['proposals'];
   readonly uploadImage?: IssuesIntegration['uploadImage'];
+  readonly planning?: IssuesIntegration['planning'];
+  readonly createProject?: IssuesIntegration['createProject'];
+  readonly setCycle?: IssuesIntegration['setCycle'];
+  // With planning: its projects, the ones ronin made with the key it made them with.
+  readonly plan: Planning & { made: Map<IdempotencyKey, Planning['projects'][number] & { content: string; url: string }> } = {
+    projects: [],
+    cycles: [],
+    people: [],
+    made: new Map(),
+  };
   // What uploadImage kept, by its URL.
   readonly images = new Map<string, { name: string; contentType: string; size: number }>();
 
@@ -110,6 +134,29 @@ export class FakeIssues implements IssuesIntegration {
     this.world = new FakeIssuesWorld(this);
     if (this.capabilities.tasks !== 'none') this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
     if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
+    if (this.capabilities.planning) {
+      Object.assign(this.plan, structuredClone(opts.planning ?? { projects: [], cycles: [], people: [] }));
+      this.planning = async () => {
+        this.failures.check('planning');
+        return structuredClone({ projects: this.plan.projects, cycles: this.plan.cycles, people: this.plan.people });
+      };
+      this.createProject = async (project, key) => {
+        this.failures.check('createProject');
+        const had = this.plan.made.get(key);
+        if (had) return { id: had.id, url: had.url };
+        const id = `project-${this.plan.projects.length + 1}`;
+        const lead = this.plan.people.find((p) => p.id === project.leadId)?.name;
+        const made = { id, name: project.name, status: 'Backlog', statusType: 'backlog', description: project.description, ...(lead ? { lead } : {}) };
+        this.plan.projects.push(made);
+        this.plan.made.set(key, { ...made, content: project.content, url: `https://tracker.example.com/project/${id}` });
+        return { id, url: `https://tracker.example.com/project/${id}` };
+      };
+      this.setCycle = async (ref, cycleId) => {
+        this.failures.check('setCycle');
+        const work = this.find(ref);
+        if (work.planned.cycleId !== cycleId) this.touch(work, () => (work.planned.cycleId = cycleId));
+      };
+    }
     if (opts.images)
       this.uploadImage = async (image) => {
         this.failures.check('uploadImage');
@@ -132,9 +179,28 @@ export class FakeIssues implements IssuesIntegration {
     if (made) return this.view(made);
 
     const stored = this.store({ title: work.title, body: work.body, assignee: work.assignee ?? null });
-    Object.assign(stored, { createdWith: key, labels: [...(work.labels ?? [])], project: work.project.repo });
+    Object.assign(stored, {
+      createdWith: key,
+      labels: [...(work.labels ?? [])],
+      project: work.project.repo,
+      planned: this.capabilities.planning
+        ? { ...(work.projectId ? { projectId: work.projectId } : {}), ...(work.cycleId ? { cycleId: work.cycleId } : {}) }
+        : {},
+    });
 
     return this.view(stored);
+  }
+
+  // A project's: the ones created for it, and the rest (a person's) too.
+  async openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    this.failures.check('openWorks');
+
+    return [...this.works.values()]
+      .map((w) => ({ w, view: this.view(w) }))
+      .filter(({ w, view }) => view.status === 'open' && (!opts.project || !w.project || w.project === opts.project.repo))
+      .sort((a, b) => b.w.updatedAt.getTime() - a.w.updatedAt.getTime() || b.w.seq - a.w.seq)
+      .slice(0, opts.first ?? this.pageSize)
+      .map(({ view }) => view);
   }
 
   async updateBody(ref: ExternalRef, body: string): Promise<void> {
@@ -245,6 +311,7 @@ export class FakeIssues implements IssuesIntegration {
       key: `${this.keyPrefix}-${id}`,
       title: input.title,
       body: input.body ?? '',
+      planned: {},
       createdWith: null,
       labels: [],
       project: null,
@@ -358,6 +425,11 @@ export class FakeIssuesWorld {
   created(ref: ExternalRef): { labels: string[]; project: string | null } {
     const work = this.fake.find(ref);
     return { labels: [...work.labels], project: work.project };
+  }
+
+  // With planning: the tracker's project and cycle it's in.
+  planned(ref: ExternalRef): { projectId?: string; cycleId?: string } {
+    return { ...this.fake.find(ref).planned };
   }
 
   tasks(ref: ExternalRef): TaskView[] {

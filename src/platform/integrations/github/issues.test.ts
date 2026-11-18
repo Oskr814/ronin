@@ -137,7 +137,7 @@ describe('GithubIssues', () => {
     const on = await setup();
     const off = await setup({ webhooks: false });
 
-    expect(on.issues.capabilities).toEqual({ tasks: 'checklist', customStates: false, transitions: false, webhooks: true, proposals: false });
+    expect(on.issues.capabilities).toEqual({ tasks: 'checklist', customStates: false, transitions: false, webhooks: true, proposals: false, planning: false });
     expect(off.issues.capabilities.webhooks).toBe(false);
   });
 

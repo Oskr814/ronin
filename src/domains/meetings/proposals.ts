@@ -12,8 +12,9 @@ const MAX = { title: 200, body: 6000, why: 600, summary: 1200, topic: 200 };
 export interface ProposalContext {
   // How many lines the notes have (noteLines).
   lines: number;
-  // The repo's open issues, by number, with their titles.
-  openIssues: Map<number, string>;
+  // The repo's open issues, by number (GitHub) or key (ENG-12, another
+  // tracker, #501 B7f), with their titles.
+  openIssues: Map<number | string, string>;
   // Without Linear there are no projects, cycles nor leads.
   linear: { projects: string[]; people: string[] } | null;
 }
@@ -104,16 +105,20 @@ export function parseProposals(raw: string, ctx: ProposalContext): Parsed {
 
   const comments: ProposedComment[] = [];
   for (const [i, x] of list(r.comentarios).entries()) {
-    const number = Number(x.issue);
+    // A number, as a number or as "#12"; a key, as it's written.
+    const raw = typeof x.issue === 'string' ? x.issue.trim().replace(/^#(?=\d+$)/, '') : x.issue;
+    const issue = typeof raw === 'string' && !/^\d+$/.test(raw) ? raw : Number(raw);
     const body = text(x.comentario, MAX.body);
     const c = cites(x.citas);
-    const title = ctx.openIssues.get(number);
+    const title = ctx.openIssues.get(issue);
     if (!title || !body || !c.length) {
-      dropped.push(`comentario en #${String(x.issue)}: ${!title ? 'no es un issue abierto del repositorio' : !body ? 'vacío' : 'sin citas de las notas'}`);
+      dropped.push(
+        `comentario en ${typeof issue === 'number' ? '#' : ''}${String(x.issue)}: ${!title ? 'no es un issue abierto del repositorio' : !body ? 'vacío' : 'sin citas de las notas'}`,
+      );
       continue;
     }
     const cycle = ctx.linear ? cycleOf(x.ciclo) : undefined;
-    comments.push({ id: `c${i + 1}`, issue: number, issueTitle: title, body, why: text(x.por_que, MAX.why), cites: c, ...(cycle ? { cycle } : {}) });
+    comments.push({ id: `c${i + 1}`, issue, issueTitle: title, body, why: text(x.por_que, MAX.why), cites: c, ...(cycle ? { cycle } : {}) });
   }
 
   const discarded: Discarded[] = list(r.descartado)

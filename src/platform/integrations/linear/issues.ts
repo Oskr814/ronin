@@ -2,7 +2,17 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkImage, WorkReflection } from '../contract/issues.js';
+import type {
+  ExternalWork,
+  IssuesCapabilities,
+  IssuesIntegration,
+  NewProject,
+  NewWork,
+  Planning,
+  WorkComment,
+  WorkImage,
+  WorkReflection,
+} from '../contract/issues.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 
@@ -44,6 +54,7 @@ interface LinearIssueNode {
   state: { id: string; name: string; type: LinearStateType };
   assignee: { id: string; name: string } | null;
   labels: { nodes: Array<{ id: string; name: string }> };
+  cycle?: { id: string } | null;
 }
 
 interface LinearCommentNode {
@@ -54,7 +65,27 @@ interface LinearCommentNode {
   user: { name: string } | null;
 }
 
-const ISSUE_FIELDS = 'id identifier title description url updatedAt state { id name type } assignee { id name } labels { nodes { id name } }';
+const ISSUE_FIELDS = 'id identifier title description url updatedAt state { id name type } assignee { id name } labels { nodes { id name } } cycle { id }';
+
+interface LinearPlanningNodes {
+  projects: {
+    nodes: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      content: string | null;
+      url: string;
+      status: { name: string; type: string } | null;
+      lead: { name: string } | null;
+    }>;
+  };
+  cycles: { nodes: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }> };
+  members: { nodes: Array<{ id: string; name: string; active: boolean }> };
+}
+
+// A project's summary in the planning a meeting reads, and Linear's limit on it.
+const DESCRIPTION_MAX = 300;
+const PROJECT_SUMMARY_MAX = 255;
 
 const Q = {
   issue: `query RoninIssue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} } }`,
@@ -74,6 +105,12 @@ const Q = {
   create: `mutation RoninCreate($input: IssueCreateInput!) { issueCreate(input: $input) { issue { ${ISSUE_FIELDS} } } }`,
   upload: `mutation RoninUpload($contentType: String!, $filename: String!, $size: Int!) {
     fileUpload(contentType: $contentType, filename: $filename, size: $size) { success uploadFile { uploadUrl assetUrl headers { key value } } } }`,
+  planning: `query RoninPlanning($team: String!) { team(id: $team) {
+    projects(first: 150) { nodes { id name description content url status { name type } lead { name } } }
+    cycles(first: 4, filter: { isPast: { eq: false } }, orderBy: createdAt) { nodes { id number name startsAt endsAt isActive } }
+    members(first: 100) { nodes { id name active } } } }`,
+  statuses: 'query RoninProjectStatuses { projectStatuses { nodes { id type position } } }',
+  project: 'mutation RoninProjectCreate($input: ProjectCreateInput!) { projectCreate(input: $input) { success project { id url } } }',
   attach:
     'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
 };
@@ -121,7 +158,14 @@ const isReview = (s: { name: string }) => /review|revisi/i.test(s.name);
 export class LinearIssues implements IssuesIntegration {
   readonly connectionId: string;
   readonly actor: Actor;
-  readonly capabilities: Readonly<IssuesCapabilities> = { tasks: 'none', customStates: true, transitions: false, webhooks: false, proposals: false };
+  readonly capabilities: Readonly<IssuesCapabilities> = {
+    tasks: 'none',
+    customStates: true,
+    transitions: false,
+    webhooks: false,
+    proposals: false,
+    planning: true,
+  };
   private readonly client: LinearClient;
   private readonly teamId: string;
   private readonly blockedLabel: string;
@@ -158,6 +202,8 @@ export class LinearIssues implements IssuesIntegration {
         description: withMarker(work.body, marker),
         ...(labelIds.length ? { labelIds } : {}),
         ...(work.assignee ? { assigneeId: work.assignee.id } : {}),
+        ...(work.projectId ? { projectId: work.projectId } : {}),
+        ...(work.cycleId ? { cycleId: work.cycleId } : {}),
       },
     });
     return this.toWork(made.issueCreate.issue);
@@ -267,6 +313,68 @@ export class LinearIssues implements IssuesIntegration {
     return file.assetUrl;
   }
 
+  // The team's projects (with a summary of each), its current and coming
+  // cycles, and its active people.
+  async planning(): Promise<Planning> {
+    const team = await this.planningNodes();
+    return {
+      projects: team.projects.nodes
+        .map((p) => {
+          const description = p.description?.replace(/\s+/g, ' ').trim();
+          return {
+            id: p.id,
+            name: p.name,
+            status: p.status?.name ?? '',
+            statusType: p.status?.type ?? '',
+            ...(description ? { description: description.length > DESCRIPTION_MAX ? `${description.slice(0, DESCRIPTION_MAX - 1)}…` : description } : {}),
+            ...(p.lead ? { lead: p.lead.name } : {}),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      cycles: team.cycles.nodes
+        .map((c) => ({ id: c.id, number: c.number, ...(c.name ? { name: c.name } : {}), startsAt: c.startsAt, endsAt: c.endsAt, current: c.isActive }))
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+      people: team.members.nodes.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name })),
+    };
+  }
+
+  // In the team, in the workspace's first backlog status, with the key's
+  // marker on its page: one already made with it is the one returned.
+  async createProject(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }> {
+    const marker = markerOf(key);
+    const made = (await this.planningNodes()).projects.nodes.find((p) => (p.content ?? '').includes(marker));
+    if (made) return { id: made.id, url: made.url };
+
+    const { projectStatuses } = await this.client.request<{ projectStatuses: { nodes: Array<{ id: string; type: string; position: number }> } }>(
+      'RoninProjectStatuses',
+      Q.statuses,
+    );
+    const backlog = projectStatuses.nodes.filter((s) => s.type === 'backlog').sort((a, b) => a.position - b.position)[0];
+    const summary = project.description.replace(/\s+/g, ' ').trim();
+    const data = await this.client.request<{ projectCreate: { success: boolean; project: { id: string; url: string } | null } }>(
+      'RoninProjectCreate',
+      Q.project,
+      {
+        input: {
+          name: project.name,
+          description: summary.length > PROJECT_SUMMARY_MAX ? `${summary.slice(0, PROJECT_SUMMARY_MAX - 1)}…` : summary,
+          content: withMarker(project.content, marker),
+          teamIds: [this.teamId],
+          ...(backlog ? { statusId: backlog.id } : {}),
+          ...(project.leadId ? { leadId: project.leadId } : {}),
+        },
+      },
+    );
+    if (!data.projectCreate.success || !data.projectCreate.project) throw new IntegrationError('invalid', 'Linear no creó el proyecto');
+    return data.projectCreate.project;
+  }
+
+  async setCycle(ref: ExternalRef, cycleId: string): Promise<void> {
+    const node = await this.node(ref);
+    if (node.cycle?.id === cycleId) return;
+    await this.client.request('RoninUpdate', Q.update, { id: node.id, input: { cycleId } });
+  }
+
   async changeReference(ref: ExternalRef, { closes }: { closes: boolean; project: ProjectRef }): Promise<string> {
     const { key } = await this.get(ref);
 
@@ -277,6 +385,12 @@ export class LinearIssues implements IssuesIntegration {
     const node = await this.node(ref);
     if ((node.assignee?.id ?? null) === (who?.id ?? null)) return;
     await this.client.request('RoninUpdate', Q.update, { id: node.id, input: { assigneeId: who?.id ?? null } });
+  }
+
+  private async planningNodes() {
+    const data = await this.client.request<{ team: LinearPlanningNodes | null }>('RoninPlanning', Q.planning, { team: this.teamId });
+    if (!data.team) throw new IntegrationError('not_found', `Linear: no hay un equipo ${this.teamId}`);
+    return data.team;
   }
 
   private async commentNodes(ref: ExternalRef): Promise<LinearCommentNode[]> {

@@ -18,7 +18,19 @@ interface SimIssue {
   stateId: string;
   assigneeId: string | null;
   labelIds: string[];
+  projectId?: string | null;
+  cycleId?: string | null;
   updatedAt: string;
+}
+
+interface SimProject {
+  id: string;
+  teamId: string;
+  name: string;
+  description: string;
+  content: string;
+  statusId: string | null;
+  leadId: string | null;
 }
 
 const STATES: Array<{ name: string; type: LinearStateType }> = [
@@ -39,8 +51,15 @@ export class LinearSimulator {
       key: string;
       states: Array<{ id: string; name: string; type: LinearStateType; position: number }>;
       labels: Array<{ id: string; name: string }>;
+      cycles: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }>;
     }
   >();
+  readonly projects = new Map<string, SimProject>();
+  // The workspace's project statuses, as Linear has them by default.
+  readonly projectStatuses = [
+    { id: 'ps-planned', name: 'Planned', type: 'planned', position: 1 },
+    { id: 'ps-backlog', name: 'Backlog', type: 'backlog', position: 0 },
+  ];
   readonly users = new Map<string, { id: string; name: string }>();
   readonly issues = new Map<string, SimIssue>();
   // By issue, the oldest first. `user`: who wrote it; null for the adapter's
@@ -58,7 +77,16 @@ export class LinearSimulator {
   addTeam(key: string, opts: { review?: boolean } = {}) {
     const id = randomUUID();
     const states = STATES.filter((s) => opts.review !== false || s.name !== 'In Review').map((s, position) => ({ id: randomUUID(), ...s, position }));
-    this.teams.set(id, { id, key, states, labels: [] });
+    this.teams.set(id, { id, key, states, labels: [], cycles: [] });
+    return id;
+  }
+
+  // A cycle of the team's, the current one or a coming one.
+  addCycle(teamId: string, cycle: { number: number; startsAt: string; endsAt: string; current?: boolean }) {
+    const id = randomUUID();
+    this.teams
+      .get(teamId)!
+      .cycles.push({ id, number: cycle.number, name: null, startsAt: cycle.startsAt, endsAt: cycle.endsAt, isActive: Boolean(cycle.current) });
     return id;
   }
 
@@ -100,7 +128,7 @@ export class LinearSimulator {
     return issue;
   }
 
-  editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds'>>) {
+  editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds' | 'projectId' | 'cycleId'>>) {
     Object.assign(this.issues.get(id)!, patch, { updatedAt: this.tick() });
   }
 
@@ -128,6 +156,7 @@ export class LinearSimulator {
       state: { id: state.id, name: state.name, type: state.type },
       assignee: i.assigneeId ? this.users.get(i.assigneeId)! : null,
       labels: { nodes: team.labels.filter((l) => i.labelIds.includes(l.id)) },
+      cycle: i.cycleId ? { id: i.cycleId } : null,
     };
   }
 
@@ -188,10 +217,25 @@ export class LinearSimulator {
         return reply(200, { data: { issues: { nodes: found.map((i) => this.node(i)) } } });
       }
       case 'RoninCreate': {
-        const input = vars.input as { teamId: string; title: string; description?: string; labelIds?: string[]; assigneeId?: string };
+        const input = vars.input as {
+          teamId: string;
+          title: string;
+          description?: string;
+          labelIds?: string[];
+          assigneeId?: string;
+          projectId?: string;
+          cycleId?: string;
+        };
         if (!this.teams.has(input.teamId)) return notFound('Team');
+        if (input.projectId && !this.projects.has(input.projectId)) return notFound('Project');
+        if (input.cycleId && !this.teams.get(input.teamId)!.cycles.some((c) => c.id === input.cycleId)) return notFound('Cycle');
         const issue = this.createIssue(input.teamId, { title: input.title, description: input.description });
-        Object.assign(issue, { labelIds: input.labelIds ?? [], assigneeId: input.assigneeId ?? null });
+        Object.assign(issue, {
+          labelIds: input.labelIds ?? [],
+          assigneeId: input.assigneeId ?? null,
+          projectId: input.projectId ?? null,
+          cycleId: input.cycleId ?? null,
+        });
         return reply(200, { data: { issueCreate: { issue: this.node(issue) } } });
       }
       case 'RoninUpload': {
@@ -201,6 +245,47 @@ export class LinearSimulator {
         this.signed.set(uploadUrl, { asset, name: vars.filename as string, contentType: vars.contentType as string, size: vars.size as number });
         return reply(200, {
           data: { fileUpload: { success: true, uploadFile: { uploadUrl, assetUrl: asset, headers: [{ key: 'x-goog-meta-sim', value: 'ok' }] } } },
+        });
+      }
+      case 'RoninPlanning': {
+        const team = this.teams.get(vars.team as string);
+        if (!team) return notFound('Team');
+        const projects = [...this.projects.values()]
+          .filter((p) => p.teamId === team.id)
+          .map((p) => {
+            const status = this.projectStatuses.find((s) => s.id === p.statusId);
+            return {
+              id: p.id,
+              name: p.name,
+              description: p.description,
+              content: p.content,
+              url: `https://linear.app/northwind/project/${p.id}`,
+              status: status ? { name: status.name, type: status.type } : null,
+              lead: p.leadId ? { name: this.users.get(p.leadId)!.name } : null,
+            };
+          });
+        const members = [...this.users.values()].map((u) => ({ ...u, active: true }));
+        return reply(200, { data: { team: { projects: { nodes: projects }, cycles: { nodes: team.cycles }, members: { nodes: members } } } });
+      }
+      case 'RoninProjectStatuses':
+        return reply(200, { data: { projectStatuses: { nodes: this.projectStatuses } } });
+      case 'RoninProjectCreate': {
+        const input = vars.input as { name: string; description: string; content: string; teamIds: string[]; statusId?: string; leadId?: string };
+        const teamId = input.teamIds[0]!;
+        if (!this.teams.has(teamId)) return notFound('Team');
+        const project: SimProject = {
+          id: randomUUID(),
+          teamId,
+          name: input.name,
+          description: input.description,
+          content: input.content,
+          statusId: input.statusId ?? null,
+          leadId: input.leadId ?? null,
+        };
+        this.projects.set(project.id, project);
+        this.tick();
+        return reply(200, {
+          data: { projectCreate: { success: true, project: { id: project.id, url: `https://linear.app/northwind/project/${project.id}` } } },
         });
       }
       case 'RoninAttach': {
@@ -218,7 +303,7 @@ export class LinearSimulator {
       case 'RoninUpdate': {
         const issue = this.issues.get(id);
         if (!issue) return notFound('Issue');
-        const input = vars.input as { stateId?: string; assigneeId?: string | null; labelIds?: string[]; description?: string };
+        const input = vars.input as { stateId?: string; assigneeId?: string | null; labelIds?: string[]; description?: string; cycleId?: string };
         this.editIssue(id, input);
         return reply(200, { data: { issueUpdate: { success: true } } });
       }

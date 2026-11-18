@@ -20,6 +20,27 @@ export interface IssuesCapabilities {
   webhooks: boolean;
   // A structured field from which works are proposed (§12): proposals exists.
   proposals: boolean;
+  // Projects and cycles of its own (Linear's), which a meeting's proposals
+  // use (#501, B7f): planning, createProject and setCycle exist, and a new
+  // work can go in a project and a cycle.
+  planning: boolean;
+}
+
+// What the tracker plans work with (Linear's projects and cycles), and who
+// can lead a project: what a meeting's notes are read against (#501, B7f).
+export interface Planning {
+  projects: Array<{ id: string; name: string; status: string; statusType: string; description?: string; lead?: string }>;
+  // The current one and the next, oldest first.
+  cycles: Array<{ id: string; number: number; name?: string; startsAt: string; endsAt: string; current: boolean }>;
+  people: Array<{ id: string; name: string }>;
+}
+
+export interface NewProject {
+  name: string;
+  // The one-line summary; `content`, its page.
+  description: string;
+  content: string;
+  leadId?: string;
 }
 
 export interface ExternalWork {
@@ -80,6 +101,9 @@ export interface NewWork {
   // By name, where the tracker has labels: made the first time one is needed.
   labels?: string[];
   assignee?: IdentityRef | null;
+  // With capabilities.planning: the tracker's project and cycle it goes in.
+  projectId?: string;
+  cycleId?: string;
 }
 
 // An image ronin puts in a work's description (#501, B7d): a capture of
@@ -132,10 +156,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
   // Iff capabilities.proposals.
   proposals?(cursor: Cursor | null): Promise<Page<Proposal>>;
-  // The scope's open works (a Linear team's), the last changed first, up to
-  // `first` (#501, B6d): what the dashboard offers to delegate. A tracker
-  // whose issues the dashboard reads another way (GitHub's) doesn't have it.
-  openWorks?(opts?: { first?: number }): Promise<ExternalWork[]>;
+  // The open works of the scope (a Linear team's) or of `project` (a GitHub
+  // repo's), the last changed first, up to `first` (#501, B6d, B7f): what
+  // the dashboard offers to delegate, what a meeting is read against.
+  openWorks(opts?: { first?: number; project?: ProjectRef }): Promise<ExternalWork[]>;
   // Shows the work's change in the tracker as a link to it (Linear's
   // attachment), when the tracker doesn't see it on its own as GitHub
   // Issues does. Linking the same change again writes nothing new.
@@ -145,4 +169,9 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // keeps elsewhere (GitHub Issues: the repo's evidence branch) doesn't
   // have it.
   uploadImage?(image: WorkImage): Promise<string>;
+  // Iff capabilities.planning: its projects, cycles and people; a project
+  // made once per key; a work moved to a cycle (already there: nothing).
+  planning?(): Promise<Planning>;
+  createProject?(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }>;
+  setCycle?(ref: ExternalRef, cycleId: string): Promise<void>;
 }
