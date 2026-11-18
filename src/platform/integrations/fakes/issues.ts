@@ -22,6 +22,8 @@ export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
   transitions?: Record<string, string[]>;
   // The state a new work starts in.
   initialState?: string;
+  // Keeps images of its own, as Linear does: uploadImage exists.
+  images?: boolean;
 }
 
 interface StoredComment {
@@ -80,6 +82,9 @@ export class FakeIssues implements IssuesIntegration {
   readonly world: FakeIssuesWorld;
   readonly reflectTasks?: IssuesIntegration['reflectTasks'];
   readonly proposals?: IssuesIntegration['proposals'];
+  readonly uploadImage?: IssuesIntegration['uploadImage'];
+  // What uploadImage kept, by its URL.
+  readonly images = new Map<string, { name: string; contentType: string; size: number }>();
 
   private readonly clock: Clock;
   private readonly log = new ChangeLog();
@@ -105,6 +110,13 @@ export class FakeIssues implements IssuesIntegration {
     this.world = new FakeIssuesWorld(this);
     if (this.capabilities.tasks !== 'none') this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
     if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
+    if (opts.images)
+      this.uploadImage = async (image) => {
+        this.failures.check('uploadImage');
+        const url = `https://tracker.example.com/uploads/${this.images.size + 1}/${encodeURIComponent(image.name)}`;
+        this.images.set(url, { name: image.name, contentType: image.contentType, size: image.data.byteLength });
+        return url;
+      };
   }
 
   async get(ref: ExternalRef): Promise<ExternalWork> {

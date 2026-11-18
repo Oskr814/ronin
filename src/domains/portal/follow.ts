@@ -8,7 +8,9 @@ import { getUser } from './accounts.js';
 import { deciderToken, dropDeciderToken } from './dev-decision.js';
 import { closedMail, doneMail, teamPrMail } from './mail.js';
 import { sendPortalMails, teamTo } from './notify.js';
-import { addEvent, addRoninMessage, listRequests, RONINS, updateRequest, type PortalRequest, type RequestStatus } from './requests.js';
+import { addEvent, addRoninMessage, hasIssue, issueName, listRequests, RONINS, updateRequest, type PortalRequest, type RequestStatus } from './requests.js';
+import { requestWorkChange, requestWorkIssue } from './tracker.js';
+import { getDb } from '@platform/db/db.js';
 
 // The tick (and the webhooks of a PR opened or closed and of an issue
 // closed), inside withActiveRepo: follows the issues this repo's portal
@@ -22,6 +24,9 @@ import { addEvent, addRoninMessage, listRequests, RONINS, updateRequest, type Po
 //   - The team's (and an approved one the team closed without its PR): when
 //     the issue closes, the person hears it was solved (completed) or that
 //     the team decided not to do it for now (not planned).
+// A request whose issue is a work of another tracker (#501, B7d) is
+// followed the same way, from the model and the issues contract: its PR is
+// its work's change, and whether it closed is what the tracker says.
 
 export const PR_READY_REPLY = 'Ya hice el cambio. Ahora una persona del equipo lo revisa antes de publicarlo; te aviso por correo cuando esté listo.';
 export const DONE_REPLY = '¡Listo! El cambio ya está hecho y sale en la próxima actualización de la aplicación.';
@@ -48,12 +53,14 @@ export function closedReply(status: 'resolved' | 'declined', note: string): stri
 // request of that issue or PR until its issue closes. Before the issue is
 // closed, so it's there whichever sees it closed first (a webhook, the tick).
 // Null when no open request is behind it.
-export async function noteClosing(repo: string, ref: { issue?: number; pr?: number }, text: string, by: string): Promise<number | null> {
+export async function noteClosing(repo: string, ref: { issue?: number; work?: string; pr?: number }, text: string, by: string): Promise<number | null> {
   const request = (await listRequests()).find(
     (r) =>
       r.repo === repo &&
       FOLLOWED.includes(r.status) &&
-      ((ref.issue !== undefined && r.issue?.number === ref.issue) || (ref.pr !== undefined && r.pr === ref.pr)),
+      ((ref.issue !== undefined && r.issue?.number === ref.issue) ||
+        (ref.work !== undefined && r.work?.ref.id === ref.work) ||
+        (ref.pr !== undefined && r.pr === ref.pr)),
   );
   if (!request) return null;
   await updateRequest(request.number, (r) => {
@@ -72,7 +79,8 @@ export async function dropCloseNote(n: number): Promise<void> {
 // The pass reads every request at its start and GitHub takes seconds: one
 // that changed meanwhile (handed back to ronin, cancelled, its issue
 // unlinked) is no longer what the pass saw, and is left alone (#402).
-const unchanged = (r: PortalRequest, seen: PortalRequest) => r.status === seen.status && r.issue?.number === seen.issue?.number && r.pr === seen.pr;
+const unchanged = (r: PortalRequest, seen: PortalRequest) =>
+  r.status === seen.status && r.issue?.number === seen.issue?.number && r.work?.id === seen.work?.id && r.pr === seen.pr;
 
 async function close(request: PortalRequest, status: 'done' | 'resolved' | 'declined'): Promise<void> {
   const closed = await updateRequest(request.number, (r) => {
@@ -84,10 +92,10 @@ async function close(request: PortalRequest, status: 'done' | 'resolved' | 'decl
     return r;
   });
   if (!closed) {
-    log.info(`portal: el pedido P-${request.number} cambió mientras se seguía su issue #${request.issue?.number}; no lo cierro`);
+    log.info(`portal: el pedido P-${request.number} cambió mientras se seguía su issue ${issueName(request)}; no lo cierro`);
     return;
   }
-  log.info(`portal: el pedido P-${request.number} quedó ${status} (issue #${request.issue?.number})`);
+  log.info(`portal: el pedido P-${request.number} quedó ${status} (issue ${issueName(request)})`);
   const user = await getUser(closed.userId);
   if (user) await sendPortalMails(closed, [status === 'done' ? doneMail(closed, user, config.portal.url) : closedMail(closed, user, config.portal.url)]);
 }
@@ -111,8 +119,10 @@ async function noteResolved(request: PortalRequest, pr: number): Promise<void> {
 // How a closed issue ends the request: done as completed (by an approved
 // one's merge, or the team's work), or not planned.
 async function closedAs(request: PortalRequest): Promise<'done' | 'resolved' | 'declined'> {
-  const { stateReason } = await getIssueState(request.issue!.number);
-  if (stateReason === 'NOT_PLANNED') return 'declined';
+  const notPlanned = request.issue
+    ? (await getIssueState(request.issue.number)).stateReason === 'NOT_PLANNED'
+    : (await requestWorkIssue(request.work!)).closedReason === 'not_planned';
+  if (notPlanned) return 'declined';
   return RONINS.includes(request.status) ? 'done' : 'resolved';
 }
 
@@ -144,18 +154,27 @@ async function approveAsDecider(request: PortalRequest, pr: number): Promise<boo
 
 export async function followPortalIssues(): Promise<void> {
   const repo = activeRepo().productRepo;
-  const followed = (await listRequests()).filter((r) => r.repo === repo && FOLLOWED.includes(r.status) && r.issue);
+  const followed = (await listRequests()).filter((r) => r.repo === repo && FOLLOWED.includes(r.status) && hasIssue(r));
   if (!followed.length) return;
   // One call each per pass, only when needed: the open PRs and what they
-  // close, and which ronin:portal issues are closed.
+  // close, and which ronin:portal issues are closed. A work of another
+  // tracker: its change in the model, and the tracker's issue.
   let closing: Record<number, number[]> | undefined;
   let closedIssues: Set<number> | undefined;
-  const isClosed = async (n: number) => {
+  const isClosed = async (r: PortalRequest) => {
+    if (r.work) return (await requestWorkIssue(r.work)).status === 'closed';
     closedIssues ??= new Set((await listIssuesWithLabel(LABEL_PORTAL)).filter((i) => i.state.toUpperCase() === 'CLOSED').map((i) => i.number));
-    return closedIssues.has(n);
+    return closedIssues.has(r.issue!.number);
+  };
+  const prOf = async (r: PortalRequest): Promise<number | null> => {
+    const db = getDb();
+    if (r.work) return db ? requestWorkChange(db, r.work, repo) : null;
+    closing ??= await listPrClosingIssues();
+    const found = Object.entries(closing).find(([, issues]) => issues.includes(r.issue!.number))?.[0];
+    return found ? Number(found) : null;
   };
   for (const request of followed) {
-    const issue = request.issue!.number;
+    const issue = issueName(request);
     try {
       if (RONINS.includes(request.status) && request.pr) {
         const pr = await getPullRequestStatus(request.pr);
@@ -174,8 +193,7 @@ export async function followPortalIssues(): Promise<void> {
         continue;
       }
       if (RONINS.includes(request.status)) {
-        closing ??= await listPrClosingIssues();
-        const pr = Object.entries(closing).find(([, issues]) => issues.includes(issue))?.[0];
+        const pr = await prOf(request);
         if (pr) {
           await addIssueLabel(Number(pr), LABEL_AUTO_MERGE);
           const approved = await approveAsDecider(request, Number(pr));
@@ -198,9 +216,9 @@ export async function followPortalIssues(): Promise<void> {
           continue;
         }
       }
-      if (await isClosed(issue)) await close(request, await closedAs(request));
+      if (await isClosed(request)) await close(request, await closedAs(request));
     } catch (error) {
-      log.error(`portal: no se pudo seguir el pedido P-${request.number} (issue #${issue})`, error);
+      log.error(`portal: no se pudo seguir el pedido P-${request.number} (issue ${issue})`, error);
     }
   }
 }

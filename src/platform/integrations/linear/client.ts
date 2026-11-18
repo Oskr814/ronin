@@ -35,13 +35,38 @@ export function fetchTransport(key: string, endpoint = LINEAR_ENDPOINT): LinearT
   };
 }
 
+// Puts a file at the signed URL Linear gave for it (fileUpload): the real
+// one with fetch. Returns the HTTP status.
+export type LinearUpload = (url: string, headers: Record<string, string>, data: Uint8Array) => Promise<number>;
+
+export const fetchUpload: LinearUpload = async (url, headers, data) => {
+  const res = await fetch(url, { method: 'PUT', headers, body: new Blob([new Uint8Array(data)]), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  return res.status;
+};
+
 interface GraphqlError {
   message?: string;
   extensions?: { code?: string; type?: string };
 }
 
 export class LinearClient {
-  constructor(private readonly transport: LinearTransport) {}
+  constructor(
+    private readonly transport: LinearTransport,
+    private readonly uploader: LinearUpload = fetchUpload,
+  ) {}
+
+  // A file to the URL fileUpload signed; a refusal comes out as the
+  // contract's error, as a request's does.
+  async upload(url: string, headers: Record<string, string>, data: Uint8Array): Promise<void> {
+    let status: number;
+    try {
+      status = await this.uploader(url, headers, data);
+    } catch (error) {
+      throw new IntegrationError('transient', `Linear no recibió el archivo: ${(error as Error).message}`, { cause: error });
+    }
+    if (status >= 500) throw new IntegrationError('transient', `Linear respondió ${status} al subir el archivo`);
+    if (status >= 300) throw new IntegrationError('invalid', `Linear respondió ${status} al subir el archivo`);
+  }
 
   async request<T>(operation: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
     let reply: LinearReply;

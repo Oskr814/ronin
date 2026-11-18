@@ -16,7 +16,7 @@ function setup(opts: { review?: boolean; pageSize?: number } = {}) {
   const ana = sim.addUser('Ana');
   const issues = new LinearIssues({
     connectionId: 'conn-linear',
-    client: new LinearClient(sim.transport),
+    client: new LinearClient(sim.transport, sim.upload),
     profile: 'personal',
     identity: ana,
     teamId: team,
@@ -46,6 +46,10 @@ describeIssuesContract('Linear (simulado)', async () => {
       commentAsPerson: async (r, body) => {
         sim.addComment(r.id, beto.id, body);
         return 'Beto';
+      },
+      image: async (url) => {
+        const file = sim.files.get(url);
+        return file ? { name: file.name, contentType: file.contentType, size: file.size } : null;
       },
       rateLimitNext: async () => sim.rateLimitNext(),
     },

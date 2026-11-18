@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { sql } from 'kysely';
 import { extname } from 'node:path';
 import { evidenceUrl, publishEvidence } from '../product-app/index.js';
 import { config, LABEL_PORTAL } from '@platform/config/config.js';
@@ -8,7 +9,21 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { getUser, type PortalUser } from './accounts.js';
 import { interviewRecord } from './interview.js';
 import { sendPortalMails, teamMail } from './notify.js';
-import { addEvent, getRequest, patchOf, proposalRounds, prototypePatchPath, requestImagePath, RONINS, shownPrototype, updateRequest, type PortalRequest } from './requests.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import {
+  addEvent,
+  getRequest,
+  hasIssue,
+  patchOf,
+  proposalRounds,
+  prototypePatchPath,
+  requestImagePath,
+  RONINS,
+  shownPrototype,
+  updateRequest,
+  type PortalRequest,
+} from './requests.js';
+import { closeRequestWork, createRequestWork, otherTracker } from './tracker.js';
 
 // The issue a portal request (#114) becomes in its product repo, with label
 // ronin:portal: what the person asked, the conversation, the prototype and
@@ -31,10 +46,17 @@ const MAX_PATCH = 40_000;
 
 // Who said it, in the conversation the issue carries: ronin, the person, or
 // someone of the team writing to the person from the tablero (#353).
-const speaker = (m: PortalRequest['messages'][number], who: string) => (m.from === 'ronin' ? 'ronin' : m.from === 'team' ? `Equipo → persona (${m.by})` : m.to === 'team' ? `${who} → equipo` : who);
+const speaker = (m: PortalRequest['messages'][number], who: string) =>
+  m.from === 'ronin' ? 'ronin' : m.from === 'team' ? `Equipo → persona (${m.by})` : m.to === 'team' ? `${who} → equipo` : who;
 
 // What a person wrote, quoted and without pinging anyone.
-const quote = (text: string) => text.trim().replace(/@/g, '@​').split('\n').map((line) => `> ${line}`).join('\n');
+const quote = (text: string) =>
+  text
+    .trim()
+    .replace(/@/g, '@​')
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
 
 export interface IssueShot {
   url: string;
@@ -49,67 +71,110 @@ function teamReason(request: PortalRequest): string {
   return request.verdict?.reason ?? 'ronin lo juzgó más grande que un ajuste del portal.';
 }
 
-const fencedOutput = (label: string, output: string) => `<details><summary>${label}</summary>\n\n\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\`\n\n</details>`;
+// How the issue shows an image and a section folded away: GitHub's HTML,
+// or plain Markdown for a tracker that doesn't take HTML (Linear, #501 B7d).
+export interface IssueMarkup {
+  image(s: IssueShot): string;
+  fold(summary: string, body: string): string;
+}
+
+export const GITHUB_MARKUP: IssueMarkup = {
+  image: (s) => `<img src="${s.url}" alt="${s.caption.replace(/"/g, "'")}" width="720">`,
+  fold: (summary, body) => `<details><summary>${summary}</summary>\n\n${body}\n\n</details>`,
+};
+
+export const MARKDOWN_MARKUP: IssueMarkup = {
+  image: (s) => `![${s.caption.replace(/[[\]]/g, '')}](${s.url})`,
+  fold: (summary, body) => `**${summary}**\n\n${body}`,
+};
+
+const fencedOutput = (label: string, output: string, m: IssueMarkup) => m.fold(label, `\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\``);
 
 // A table cell of what a person wrote: one line, no pipes, no pings.
-const cell = (text: string) => text.replace(/@/g, '@​').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+const cell = (text: string) =>
+  text
+    .replace(/@/g, '@​')
+    .replace(/\|/g, '\\|')
+    .replace(/\s*\n\s*/g, ' ');
 const bullet = (text: string) => text.replace(/@/g, '@​').replace(/\s*\n\s*/g, ' ');
 
 // The interview of a big request (#225): what the person decided, as the
 // summary they confirmed (or the last one ronin showed them), what stays
 // out, what the team decides, and the questions and answers as they were.
-export function interviewSection(request: PortalRequest): string {
+export function interviewSection(request: PortalRequest, m: IssueMarkup = GITHUB_MARKUP): string {
   const record = interviewRecord(request);
   if (!record) return '';
-  if (record.ended === 'skipped' && !record.rounds.length) return '## Lo que definió la persona\n\nronin le dejó preguntas, pero la persona prefirió enviarlo sin responderlas.';
+  if (record.ended === 'skipped' && !record.rounds.length)
+    return '## Lo que definió la persona\n\nronin le dejó preguntas, pero la persona prefirió enviarlo sin responderlas.';
   const rounds = record.rounds.length;
-  const intro = record.ended === 'confirmed'
-    ? `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas y la persona confirmó este resumen antes de enviarlo.`
-    : record.understood
-      ? `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas. La persona **no confirmó** este resumen: lo envió sin confirmarlo.`
-      : `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas; estas son sus respuestas.`;
+  const intro =
+    record.ended === 'confirmed'
+      ? `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas y la persona confirmó este resumen antes de enviarlo.`
+      : record.understood
+        ? `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas. La persona **no confirmó** este resumen: lo envió sin confirmarlo.`
+        : `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas; estas son sus respuestas.`;
   const u = record.understood;
   const table = u
     ? ['| Tema | Decisión |', '|---|---|', ...u.decisions.map((d) => `| ${cell(d.topic)} | ${cell(d.decision)} |`)].join('\n')
-    : ['| Pregunta | Respuesta |', '|---|---|', ...record.rounds.flat().map((a) => `| ${cell(a.question)} | ${a.unsure ? '_Sin decidir: lo decide el equipo._' : cell(a.answer)} |`)].join('\n');
-  const raw = record.rounds.map((answers, i) => `${rounds > 1 ? `**Ronda ${i + 1}**\n\n` : ''}${answers.map((a) => `- ${bullet(a.question)} → ${a.unsure ? '_No sé, que lo decida el equipo_' : bullet(a.answer)}`).join('\n')}`).join('\n\n');
+    : [
+        '| Pregunta | Respuesta |',
+        '|---|---|',
+        ...record.rounds.flat().map((a) => `| ${cell(a.question)} | ${a.unsure ? '_Sin decidir: lo decide el equipo._' : cell(a.answer)} |`),
+      ].join('\n');
+  const raw = record.rounds
+    .map(
+      (answers, i) =>
+        `${rounds > 1 ? `**Ronda ${i + 1}**\n\n` : ''}${answers.map((a) => `- ${bullet(a.question)} → ${a.unsure ? '_No sé, que lo decida el equipo_' : bullet(a.answer)}`).join('\n')}`,
+    )
+    .join('\n\n');
   return [
     '## Lo que definió la persona',
     intro,
     table,
     u?.out.length ? `**Queda fuera:** ${u.out.map(bullet).join('; ')}.` : '',
     u?.team.length ? `**Para decidir el equipo:** ${u.team.map(bullet).join('; ')}.` : '',
-    u ? `<details><summary>Las preguntas y respuestas tal cual</summary>\n\n${raw}\n\n</details>` : '',
-  ].filter(Boolean).join('\n\n');
+    u ? m.fold('Las preguntas y respuestas tal cual', raw) : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 // A reported error's last try at reproducing it: what ronin did, the test
 // and the images. A test that never failed goes as what was tried, never as
 // proof of the error.
-export function reproductionSection(request: PortalRequest, shots: IssueShot[], image: (s: IssueShot) => string): string {
+export function reproductionSection(request: PortalRequest, shots: IssueShot[], image: (s: IssueShot) => string, m: IssueMarkup = GITHUB_MARKUP): string {
   const bug = request.bug;
   const last = bug?.reproductions.at(-1);
   if (!bug || !last) return bug?.steps ? `## Cómo reproducirlo (según lo entendió ronin)\n\n${bug.steps}` : '';
   const tries = bug.reproductions.length;
   const t = last.test;
-  const test = !t ? 'ronin no escribió un test.'
+  const test = !t
+    ? 'ronin no escribió un test.'
     : [
-      `${t.red ? '**El test que falla**' : '**El test que se intentó**'} (${t.kind === 'e2e' ? 'e2e' : 'directo en la capa del error'}): \`${t.name}\`${t.file ? ` en \`${t.file}\`` : ''}.`,
-      t.red ? `Rojo en la rama base${t.green ? '; en verde con el arreglo de prueba.' : '.'}` : 'No falla con datos de prueba: no prueba el error, va como lo que se intentó.',
-      t.command ? `Se corre con \`${t.command}\`.` : '',
-      t.redOutput ? fencedOutput(t.red ? 'Salida en rojo' : 'Salida', t.redOutput) : '',
-      t.green && t.greenOutput ? fencedOutput('Salida en verde, con el arreglo', t.greenOutput) : '',
-    ].filter(Boolean).join('\n\n');
+        `${t.red ? '**El test que falla**' : '**El test que se intentó**'} (${t.kind === 'e2e' ? 'e2e' : 'directo en la capa del error'}): \`${t.name}\`${t.file ? ` en \`${t.file}\`` : ''}.`,
+        t.red
+          ? `Rojo en la rama base${t.green ? '; en verde con el arreglo de prueba.' : '.'}`
+          : 'No falla con datos de prueba: no prueba el error, va como lo que se intentó.',
+        t.command ? `Se corre con \`${t.command}\`.` : '',
+        t.redOutput ? fencedOutput(t.red ? 'Salida en rojo' : 'Salida', t.redOutput, m) : '',
+        t.green && t.greenOutput ? fencedOutput('Salida en verde, con el arreglo', t.greenOutput, m) : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
   return [
     `## Reproducción${tries > 1 ? ` (intento ${tries})` : ''}`,
-    last.reproduced ? '**Reproducido** en una copia de la aplicación con datos de prueba.' : '**No se pudo reproducir** con datos de prueba: puede depender de datos reales.',
+    last.reproduced
+      ? '**Reproducido** en una copia de la aplicación con datos de prueba.'
+      : '**No se pudo reproducir** con datos de prueba: puede depender de datos reales.',
     bug.steps ? `**Cómo lo entendió ronin al leerlo:**\n\n${bug.steps}` : '',
     last.steps.length ? `**Lo que hizo ronin:**\n\n${last.steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}` : '',
     last.summary ? `**${last.reproduced ? 'Causa' : 'Lo que sospecha ronin'}:**\n\n${last.summary}` : '',
     last.fix === 'big' && last.reason ? `**Por qué el arreglo no es pequeño:** ${last.reason}` : '',
     test,
     shots.length ? shots.map((s) => `**${s.caption}**\n\n${image(s)}`).join('\n\n') : '',
-  ].filter(Boolean).join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 // What the dev answered and noted approving it (#413), for ronin to
@@ -119,14 +184,31 @@ function devAnswersSection(request: PortalRequest): string {
   if (!d?.answers?.length && !d?.note) return '';
   return [
     '## Lo que decidió el equipo',
-    d.answers?.length ? `Al aprobarlo, ${d.by} respondió lo que ronin dejó para decidir. Hacerlo así: si algo no coincide con el borrador o su diff, manda esta respuesta.` : '',
+    d.answers?.length
+      ? `Al aprobarlo, ${d.by} respondió lo que ronin dejó para decidir. Hacerlo así: si algo no coincide con el borrador o su diff, manda esta respuesta.`
+      : '',
     d.answers?.length ? d.answers.map((a) => `- **${a.question}**\n  ${a.answer.replace(/\n+/g, ' ')}`).join('\n') : '',
-    d.note ? `${d.answers?.length ? 'Y agregó' : `Al aprobarlo, ${d.by} agregó`} (si algo no coincide con el borrador o su diff, manda esto):\n\n${d.note.split('\n').map((l) => `> ${l}`).join('\n')}` : '',
-  ].filter(Boolean).join('\n\n');
+    d.note
+      ? `${d.answers?.length ? 'Y agregó' : `Al aprobarlo, ${d.by} agregó`} (si algo no coincide con el borrador o su diff, manda esto):\n\n${d.note
+          .split('\n')
+          .map((l) => `> ${l}`)
+          .join('\n')}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
-export function portalIssueBody(request: PortalRequest, user: PortalUser | undefined, shots: IssueShots, patch: string | undefined, patchFile: string | undefined, appName?: string): string {
-  if (request.status === 'fixing') return fixIssueBody(request, user, shots, patch, patchFile, appName);
+export function portalIssueBody(
+  request: PortalRequest,
+  user: PortalUser | undefined,
+  shots: IssueShots,
+  patch: string | undefined,
+  patchFile: string | undefined,
+  appName?: string,
+  m: IssueMarkup = GITHUB_MARKUP,
+): string {
+  if (request.status === 'fixing') return fixIssueBody(request, user, shots, patch, patchFile, appName, m);
   const approved = request.status === 'approved';
   const v = request.verdict;
   // The last proposal in words only (#409): no prototype of it.
@@ -139,14 +221,20 @@ export function portalIssueBody(request: PortalRequest, user: PortalUser | undef
     .filter((m) => m.text && !m.captions)
     .map((m) => `**${speaker(m, who)}:**\n${m.from === 'ronin' ? m.text : quote(m.text)}`)
     .join('\n\n');
-  const image = (s: IssueShot) => `<img src="${s.url}" alt="${s.caption.replace(/"/g, "'")}" width="720">`;
+  const image = m.image;
   const truncated = patch !== undefined && patch.length > MAX_PATCH;
   const where = `Pedido **P-${request.number}** del portal de pedidos, de ${who}, en **${appName ?? request.app}** (\`${request.app}\` en ronin.app.json).`;
   const bug = request.bug;
   const repro = bug?.reproductions.at(-1);
-  const diffOf = bug ? (repro?.fix === 'small' ? 'la reproducción (el test y el arreglo de prueba)' : 'la reproducción (el test)') : approved ? 'prototipo aprobado' : 'último prototipo';
+  const diffOf = bug
+    ? repro?.fix === 'small'
+      ? 'la reproducción (el test y el arreglo de prueba)'
+      : 'la reproducción (el test)'
+    : approved
+      ? 'prototipo aprobado'
+      : 'último prototipo';
   const diff = patch
-    ? `<details><summary>Diff de${bug ? ' ' : 'l '}${diffOf}</summary>\n\n\`\`\`diff\n${truncated ? `${patch.slice(0, MAX_PATCH)}\n… (recortado)` : patch}\n\`\`\`\n\n</details>${truncated && patchFile ? `\n\nEl diff completo está en el runner: \`${patchFile}\`.` : ''}`
+    ? `${m.fold(`Diff de${bug ? ' ' : 'l '}${diffOf}`, `\`\`\`diff\n${truncated ? `${patch.slice(0, MAX_PATCH)}\n… (recortado)` : patch}\n\`\`\``)}${truncated && patchFile ? `\n\nEl diff completo está en el runner: \`${patchFile}\`.` : ''}`
     : '';
   return [
     issueMarker(request.number),
@@ -155,32 +243,50 @@ export function portalIssueBody(request: PortalRequest, user: PortalUser | undef
       : `${where} ${bug ? 'Es un **reporte de error**, para' : 'Es para'} el equipo de desarrollo: ${teamReason(request)}`,
     approved ? '## El cambio aprobado' : bug ? '## Lo que reporta' : '## Lo que pide',
     approved ? (v?.proposal ?? request.title) : `${request.title}${v?.proposal ? `\n\nLo que ronin le propuso: ${v.proposal}` : ''}`,
-    approved ? '' : interviewSection(request),
+    approved ? '' : interviewSection(request, m),
     devAnswersSection(request),
-    shots.prototype.length ? `## ${approved ? 'El prototipo' : `El último prototipo que vio${rounds > 1 ? ` (de ${rounds})` : ''}`}\n\n${shots.prototype.map((s) => `**${s.caption}**\n\n${image(s)}`).join('\n\n')}` : '',
-    bug ? reproductionSection(request, shots.reproduction ?? [], image) : '',
+    shots.prototype.length
+      ? `## ${approved ? 'El prototipo' : `El último prototipo que vio${rounds > 1 ? ` (de ${rounds})` : ''}`}\n\n${shots.prototype.map((s) => `**${s.caption}**\n\n${image(s)}`).join('\n\n')}`
+      : '',
+    bug ? reproductionSection(request, shots.reproduction ?? [], image, m) : '',
     approved ? '## Para implementarlo' : '## Lo que vio ronin',
-    approved && worded ? 'No hubo prototipo: la persona aprobó la propuesta en palabras. Hacer el cambio que describe, guiándose por el análisis de abajo, con sus tests, sin ampliar el alcance: lo que no esté en la propuesta queda para otro issue.' : '',
-    approved && !worded ? 'Partir del diff del prototipo: es el cambio que la persona vio y aprobó. Completar lo que un borrador deja fuera (tests, tipos, otros tamaños de pantalla que ya muestra el prototipo) sin ampliar el alcance: lo que no esté en el prototipo queda para otro issue.' : '',
+    approved && worded
+      ? 'No hubo prototipo: la persona aprobó la propuesta en palabras. Hacer el cambio que describe, guiándose por el análisis de abajo, con sus tests, sin ampliar el alcance: lo que no esté en la propuesta queda para otro issue.'
+      : '',
+    approved && !worded
+      ? 'Partir del diff del prototipo: es el cambio que la persona vio y aprobó. Completar lo que un borrador deja fuera (tests, tipos, otros tamaños de pantalla que ya muestra el prototipo) sin ampliar el alcance: lo que no esté en el prototipo queda para otro issue.'
+      : '',
     v?.summary ? `**Análisis de ronin al leer el pedido:**\n\n${v.summary}` : '',
     last?.summary ? `**Lo que cambia el prototipo:**\n\n${last.summary}` : '',
     approved && !patch && !worded ? 'El prototipo no dejó diff: el después es una maqueta. Hacer el cambio que muestran las imágenes.' : diff,
-    `<details><summary>La conversación en el portal</summary>\n\n${conversation}${shots.attached.length ? `\n\n${shots.attached.map(image).join('\n')}` : ''}\n\n</details>`,
-    approved ? '' : '_Cuando se cierre este issue, ronin le avisa a la persona por correo: como completado, que quedó resuelto; como no planeado, que el equipo decidió no hacerlo por ahora._',
-  ].filter(Boolean).join('\n\n');
+    m.fold('La conversación en el portal', `${conversation}${shots.attached.length ? `\n\n${shots.attached.map(image).join('\n')}` : ''}`),
+    approved
+      ? ''
+      : '_Cuando se cierre este issue, ronin le avisa a la persona por correo: como completado, que quedó resuelto; como no planeado, que el equipo decidió no hacerlo por ahora._',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 const MAX_FIX_PATCH = MAX_PATCH;
 
 // A reported error ronin reproduced and fixed in a draft (#137): the issue
 // is for making that fix, from the test and the diff.
-function fixIssueBody(request: PortalRequest, user: PortalUser | undefined, shots: IssueShots, patch: string | undefined, patchFile: string | undefined, appName?: string): string {
+function fixIssueBody(
+  request: PortalRequest,
+  user: PortalUser | undefined,
+  shots: IssueShots,
+  patch: string | undefined,
+  patchFile: string | undefined,
+  appName: string | undefined,
+  m: IssueMarkup,
+): string {
   const who = user?.name ?? 'una persona';
   const conversation = request.messages
     .filter((m) => m.text && !m.captions)
     .map((m) => `**${speaker(m, who)}:**\n${m.from === 'ronin' ? m.text : quote(m.text)}`)
     .join('\n\n');
-  const image = (s: IssueShot) => `<img src="${s.url}" alt="${s.caption.replace(/"/g, "'")}" width="720">`;
+  const image = m.image;
   const truncated = patch !== undefined && patch.length > MAX_FIX_PATCH;
   const where = `Pedido **P-${request.number}** del portal de pedidos, de ${who}, en **${appName ?? request.app}** (\`${request.app}\` en ronin.app.json).`;
   return [
@@ -188,22 +294,28 @@ function fixIssueBody(request: PortalRequest, user: PortalUser | undefined, shot
     `${where} Es un **reporte de error**: ronin lo reprodujo con un test que falla y el arreglo es pequeño. Este issue es para hacer ese arreglo.`,
     '## Lo que reporta',
     request.title,
-    reproductionSection(request, shots.reproduction ?? [], image),
+    reproductionSection(request, shots.reproduction ?? [], image, m),
     devAnswersSection(request),
     '## Para implementarlo',
     'Partir del diff de la reproducción: el test ya está y el arreglo de prueba lo pasa a verde. Completar lo que un borrador deja fuera (el mismo error en otros lugares, los tests de alrededor) sin ampliar el alcance: lo que no sea este error queda para otro issue.',
     request.verdict?.summary ? `**Análisis de ronin al leer el reporte:**\n\n${request.verdict.summary}` : '',
-    patch ? `<details><summary>Diff de la reproducción (el test y el arreglo de prueba)</summary>\n\n\`\`\`diff\n${truncated ? `${patch.slice(0, MAX_FIX_PATCH)}\n… (recortado)` : patch}\n\`\`\`\n\n</details>${truncated && patchFile ? `\n\nEl diff completo está en el runner: \`${patchFile}\`.` : ''}` : '',
-    `<details><summary>La conversación en el portal</summary>\n\n${conversation}${shots.attached.length ? `\n\n${shots.attached.map(image).join('\n')}` : ''}\n\n</details>`,
-  ].filter(Boolean).join('\n\n');
+    patch
+      ? `${m.fold('Diff de la reproducción (el test y el arreglo de prueba)', `\`\`\`diff\n${truncated ? `${patch.slice(0, MAX_FIX_PATCH)}\n… (recortado)` : patch}\n\`\`\``)}${truncated && patchFile ? `\n\nEl diff completo está en el runner: \`${patchFile}\`.` : ''}`
+      : '',
+    m.fold('La conversación en el portal', `${conversation}${shots.attached.length ? `\n\n${shots.attached.map(image).join('\n')}` : ''}`),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 // The last prototype's images (none when the last proposal was in words
-// only, #409) and the person's own, on the evidence branch
-// (the product repo is private: only the team sees them). Named like an
-// exploration finding's, so the 'fix-issue' run shows the afters in the PR
-// and leaves the befores out: the person's images are befores too.
-async function publishShots(request: PortalRequest): Promise<IssueShots> {
+// only, #409) and the person's own, where the team sees them: on the
+// evidence branch (the product repo is private: only the team sees them),
+// or uploaded to the tracker when it keeps images of its own (Linear, #501
+// B7d). Named like an exploration finding's, so the 'fix-issue' run shows
+// the afters in the PR and leaves the befores out: the person's images are
+// befores too.
+async function publishShots(request: PortalRequest, tracker?: IssuesIntegration): Promise<IssueShots> {
   const last = shownPrototype(request);
   const shown = last ? request.messages.find((m) => m.id === last.messageId) : undefined;
   const repro = request.bug?.reproductions.at(-1);
@@ -211,14 +323,38 @@ async function publishShots(request: PortalRequest): Promise<IssueShots> {
   const items: Array<{ kind: 'prototype' | 'attached' | 'reproduction'; file: string; caption: string; name: string }> = [];
   const count = { antes: 0, despues: 0 };
   const named = (file: string, kind: 'antes' | 'despues') => `${kind}-${++count[kind]}${extname(file)}`;
-  shown?.images.forEach((file, i) => items.push({ kind: 'prototype', file, caption: shown.captions?.[i] ?? 'Prototipo', name: named(file, /-despues-/.test(file) ? 'despues' : 'antes') }));
+  shown?.images.forEach((file, i) =>
+    items.push({ kind: 'prototype', file, caption: shown.captions?.[i] ?? 'Prototipo', name: named(file, /-despues-/.test(file) ? 'despues' : 'antes') }),
+  );
   // The error is a before; the fix, an after.
-  reproduced?.images.forEach((file, i) => items.push({ kind: 'reproduction', file, caption: reproduced.captions?.[i] ?? 'Reproducción', name: named(file, /-arreglo-/.test(file) ? 'despues' : 'antes') }));
+  reproduced?.images.forEach((file, i) =>
+    items.push({
+      kind: 'reproduction',
+      file,
+      caption: reproduced.captions?.[i] ?? 'Reproducción',
+      name: named(file, /-arreglo-/.test(file) ? 'despues' : 'antes'),
+    }),
+  );
   for (const m of request.messages) {
-    if (m.from === 'person') m.images.forEach((file) => items.push({ kind: 'attached', file, caption: 'Captura que adjuntó la persona', name: named(file, 'antes') }));
+    if (m.from === 'person')
+      m.images.forEach((file) => items.push({ kind: 'attached', file, caption: 'Captura que adjuntó la persona', name: named(file, 'antes') }));
   }
   const result: Required<IssueShots> = { prototype: [], attached: [], reproduction: [] };
   if (!items.length) return result;
+
+  if (tracker?.uploadImage) {
+    for (const item of items) {
+      const data = await readFile(requestImagePath(request.number, item.file));
+      const url = await tracker.uploadImage({
+        name: `P-${request.number}-${item.name}`,
+        contentType: IMAGE_TYPES[extname(item.file).slice(1).toLowerCase()] ?? 'application/octet-stream',
+        data,
+      });
+      result[item.kind].push({ url, caption: item.caption });
+    }
+    return result;
+  }
+
   const prefix = `portal/P-${request.number}-${Date.now()}`;
   const files = items.map((item) => ({ src: requestImagePath(request.number, item.file), path: `${prefix}/${item.name}` }));
   const sha = await publishEvidence(activeRepo().productRepoPath, files, `pedido P-${request.number} del portal`);
@@ -226,27 +362,42 @@ async function publishShots(request: PortalRequest): Promise<IssueShots> {
   return result;
 }
 
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+
 export const cancelComment = (n: number) => `La persona canceló el pedido P-${n} desde el portal de pedidos.`;
 
 // Whether a request still needs its issue: ronin's, or the team's.
-export const needsIssue = (r: PortalRequest) => (RONINS.includes(r.status) || r.status === 'big') && !r.issue;
+export const needsIssue = (r: PortalRequest) => (RONINS.includes(r.status) || r.status === 'big') && !hasIssue(r);
+
+// Its body: what the issue says, with the images where the team sees them.
+async function issueBody(request: PortalRequest, tracker?: IssuesIntegration): Promise<string> {
+  const user = await getUser(request.userId);
+  const file = patchOf(request);
+  const patch = file ? await readFile(prototypePatchPath(request.number, file), 'utf8').catch(() => undefined) : undefined;
+  return portalIssueBody(
+    request,
+    user,
+    await publishShots(request, tracker),
+    patch?.trim(),
+    file ? prototypePatchPath(request.number, file) : undefined,
+    activeRepo().portal?.apps[request.app]?.name,
+    tracker ? MARKDOWN_MARKUP : GITHUB_MARKUP,
+  );
+}
 
 // Inside withActiveRepo. The team hears about theirs here, with the link;
 // the person already heard when it was handed over.
 export async function openPortalIssue(n: number): Promise<void> {
   const request = await getRequest(n);
   if (!request || !needsIssue(request)) return;
+  const tracker = await otherTracker(request.repo);
+  if (tracker) return openPortalWork(request, tracker);
+
   const approved = RONINS.includes(request.status);
-  const user = await getUser(request.userId);
   const existing = (await listIssuesWithLabel(LABEL_PORTAL)).find((i) => i.body.includes(issueMarker(n)));
   let issue: { number: number; url: string };
   if (existing) issue = { number: existing.number, url: `https://github.com/${activeRepo().productRepo}/issues/${existing.number}` };
-  else {
-    const file = patchOf(request);
-    const patch = file ? await readFile(prototypePatchPath(n, file), 'utf8').catch(() => undefined) : undefined;
-    const body = portalIssueBody(request, user, await publishShots(request), patch?.trim(), file ? prototypePatchPath(n, file) : undefined, activeRepo().portal?.apps[request.app]?.name);
-    issue = await createIssue(request.title, body, [LABEL_PORTAL], approved ? [config.githubLogin] : []);
-  }
+  else issue = await createIssue(request.title, await issueBody(request), [LABEL_PORTAL], approved ? [config.githubLogin] : []);
   const updated = await updateRequest(n, (r) => {
     r.issue = issue;
     addEvent(r, { kind: 'issue', number: issue.number, team: !approved });
@@ -258,6 +409,37 @@ export async function openPortalIssue(n: number): Promise<void> {
     await closeIssueNotPlanned(issue.number, cancelComment(n));
     return;
   }
-  log.info(`portal: el pedido P-${n} ${approved ? (request.status === 'fixing' ? 'con su arreglo' : 'aprobado') : 'para el equipo'} es el issue #${issue.number}`);
-  if (!approved && !existing) await sendPortalMails(updated, [await teamMail(updated, user)]);
+  log.info(
+    `portal: el pedido P-${n} ${approved ? (request.status === 'fixing' ? 'con su arreglo' : 'aprobado') : 'para el equipo'} es el issue #${issue.number}`,
+  );
+  if (!approved && !existing) await sendPortalMails(updated, [await teamMail(updated, await getUser(updated.userId))]);
+}
+
+// The same in another tracker (#501, B7d): its work, created once per
+// request (createTrackerWork's key) and delegated when it's ronin's. The
+// body is written only the first time: a worker that died after creating
+// it finds it by its key, and the images aren't uploaded again.
+async function openPortalWork(request: PortalRequest, tracker: NonNullable<Awaited<ReturnType<typeof otherTracker>>>): Promise<void> {
+  const n = request.number;
+  const approved = RONINS.includes(request.status);
+  const existing = await tracker.db
+    .selectFrom('works')
+    .select('id')
+    .where('origin', '=', 'request')
+    .where(sql<boolean>`options @> ${JSON.stringify({ portal: n })}::jsonb`)
+    .executeTakeFirst();
+  const body = existing ? '' : await issueBody(request, tracker.issues);
+  const work = await createRequestWork(tracker, request, body, [LABEL_PORTAL], approved);
+  const updated = await updateRequest(n, (r) => {
+    r.work = work;
+    addEvent(r, { kind: 'work', key: work.key, team: !approved });
+    delete r.worker;
+    return r;
+  });
+  if (updated.status === 'cancelled') {
+    await closeRequestWork(work, 'discarded', cancelComment(n), null);
+    return;
+  }
+  log.info(`portal: el pedido P-${n} ${approved ? (request.status === 'fixing' ? 'con su arreglo' : 'aprobado') : 'para el equipo'} es ${work.key}`);
+  if (!approved && !existing) await sendPortalMails(updated, [await teamMail(updated, await getUser(updated.userId))]);
 }

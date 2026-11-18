@@ -64,10 +64,10 @@ export function waitsLabel(p: Row, w: Words, mine = false): string {
     case 'ronin':
       return p.running
         ? 'ronin trabajando'
-        : p.status === 'approved' && p.issue
-          ? `ronin: el cambio en #${p.issue}`
-          : p.status === 'fixing' && p.issue
-            ? `ronin: el arreglo en #${p.issue}`
+        : p.status === 'approved' && (p.issue || p.work)
+          ? `ronin: el cambio en ${p.issue ? `#${p.issue}` : p.work!.key}`
+          : p.status === 'fixing' && (p.issue || p.work)
+            ? `ronin: el arreglo en ${p.issue ? `#${p.issue}` : p.work!.key}`
             : p.status === 'minor'
               ? 'ronin: el prototipo'
               : p.status === 'reproducing'

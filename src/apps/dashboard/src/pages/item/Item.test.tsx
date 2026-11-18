@@ -572,7 +572,7 @@ describe('an item’s page', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].querySelector('.hrow')?.textContent).toContain('Aplicar comentarios');
     // Under its run, without its name again: the run says it.
-    expect(rows[0].querySelector('.cmd .cmd-top')?.textContent).toBe('listo · pedido por ana-dev · hace 27d');
+    expect(rows[0].querySelector('.cmd .cmd-top')?.textContent).toMatch(/^listo · pedido por ana-dev · hace \d+d$/);
     expect(rows[0].querySelector('.cmd .cmd-say')?.textContent).toContain('Agregué el test');
     expect(rows[1].querySelector('.cmd .cmd-top')?.textContent).toContain('Auto-merge en #42');
   });

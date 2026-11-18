@@ -65,6 +65,20 @@ function Now({ d }: { d: Detail }) {
     </button>
   );
   const desc = (text: string) => <div className="d">{text}</div>;
+  // Its issue: in GitHub, opened in the tablero; in another tracker (#501,
+  // B7d), there.
+  const issue = d.issue
+    ? { name: `#${d.issue.number}`, open: open(d.issue.number, `Abrir #${d.issue.number}`) }
+    : d.work
+      ? {
+          name: d.work.key,
+          open: (
+            <a className="btn-s" href={d.work.url} target="_blank" rel="noopener">
+              Abrir {d.work.key}
+            </a>
+          ),
+        }
+      : null;
   if (running) {
     return card(
       'running',
@@ -131,13 +145,13 @@ function Now({ d }: { d: Detail }) {
           ),
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );
-      if (d.issue)
+      if (issue)
         return card(
           'running',
           k,
-          `ronin va a hacer el arreglo en #${d.issue.number}`,
+          `ronin va a hacer el arreglo en ${issue.name}`,
           desc(`Lo reprodujo con un test que falla y el arreglo de prueba lo pasó a verde. ${who} no tiene que aprobar nada.`),
-          open(d.issue.number, `Abrir #${d.issue.number}`),
+          issue.open,
         );
       return card('running', k, 'ronin va a abrir el issue del arreglo');
     case 'asking':
@@ -196,34 +210,34 @@ function Now({ d }: { d: Detail }) {
           ),
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );
-      if (d.issue)
+      if (issue)
         return card(
           'running',
           k,
-          `ronin va a hacer el cambio en #${d.issue.number}`,
+          `ronin va a hacer el cambio en ${issue.name}`,
           desc(`Lo toma como cualquier issue asignado a ronin y abre ${w.change.the}.`),
-          open(d.issue.number, `Abrir #${d.issue.number}`),
+          issue.open,
         );
       return card('running', k, 'ronin va a abrir el issue del cambio');
     case 'big':
-      if (d.issue && d.pr)
+      if (issue && d.pr)
         return card(
           'waiting',
           k,
-          `Espera al equipo: ${pr(d.pr)} del issue #${d.issue.number}`,
+          `Espera al equipo: ${pr(d.pr)} del issue ${issue.name}`,
           desc(`${who} recibe un correo cuando el issue se cierre. Mientras, ronin no hace nada más con este pedido.`),
           <>
             {open(d.pr, `Abrir ${pr(d.pr)}`)}
-            {open(d.issue.number, `Abrir #${d.issue.number}`)}
+            {issue.open}
           </>,
         );
-      if (d.issue)
+      if (issue)
         return card(
           'waiting',
           k,
-          `Espera al equipo: el issue #${d.issue.number}`,
+          `Espera al equipo: el issue ${issue.name}`,
           desc(`${who} recibe un correo cuando el issue se cierre. Mientras, ronin no hace nada más con este pedido.`),
-          open(d.issue.number, `Abrir #${d.issue.number}`),
+          issue.open,
         );
       return card('running', k, 'ronin va a abrir el issue del equipo');
     default: {
@@ -373,6 +387,8 @@ function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
           ];
     case 'issue':
       return ['ok', 'ok', e.team ? `Abrió el issue del equipo #${e.number}` : `Abrió el issue #${e.number} para ronin`, null];
+    case 'work':
+      return ['ok', 'ok', e.team ? `Abrió el issue del equipo ${e.key}` : `Abrió el issue ${e.key} y se lo delegó a ronin`, null];
     case 'pr':
       return ['ok', 'ok', `ronin abrió ${pr(e.number)}, con ronin:auto-merge`, null];
     case 'pr-closed':

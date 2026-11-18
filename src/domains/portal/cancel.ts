@@ -2,7 +2,8 @@ import { closeIssueNotPlanned, getIssueAssignees } from '@platform/github/github
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { cancelComment } from './issue.js';
-import { addEvent, addRoninMessage, CANCELLABLE, getRequest, RequestError, updateRequest, type PortalRequest } from './requests.js';
+import { addEvent, addRoninMessage, CANCELLABLE, getRequest, hasIssue, issueName, RequestError, updateRequest, type PortalRequest } from './requests.js';
+import { closeRequestWork, requestWorkTaken } from './tracker.js';
 
 // The person cancels a request (#114) while nobody took it: before or while
 // ronin reads it, around its prototype, or once it's the team's while its
@@ -10,7 +11,9 @@ import { addEvent, addRoninMessage, CANCELLABLE, getRequest, RequestError, updat
 // Approved, its issue is ronin's: it can't be cancelled anymore. A worker
 // still running on it finishes and leaves it as it is
 // (updateUnlessClosed). Who took the issue is asked before answering; closing
-// it (three calls to GitHub, over two seconds, #411) happens after.
+// it (three calls to GitHub, over two seconds, #411) happens after. A work
+// of another tracker (#501, B7d) is taken when someone was assigned to it
+// or it was delegated; cancelled, it's discarded in the model.
 
 export const CANCELLED_REPLY = 'Cancelaste este pedido. Si necesitas algo más, puedes enviar uno nuevo cuando quieras.';
 export const TAKEN = 'Alguien del equipo ya tomó este pedido, así que no se puede cancelar desde aquí.';
@@ -19,11 +22,12 @@ const NOT_ANYMORE = 'Este pedido ya no se puede cancelar.';
 export async function cancelRequest(n: number, entries: () => Promise<RepoEntry[]>): Promise<PortalRequest> {
   const request = await getRequest(n);
   if (!request || !CANCELLABLE.includes(request.status)) throw new RequestError(NOT_ANYMORE);
-  const entry = request.issue ? (await entries()).find((e) => e.productRepo === request.repo) : undefined;
-  if (request.issue) {
+  const entry = hasIssue(request) ? (await entries()).find((e) => e.productRepo === request.repo) : undefined;
+  if (hasIssue(request)) {
     if (!entry) throw new RequestError(NOT_ANYMORE);
     await withActiveRepo(entry, async () => {
-      if ((await getIssueAssignees(request.issue!.number)).length) throw new RequestError(TAKEN);
+      const taken = request.work ? await requestWorkTaken(request.work) : (await getIssueAssignees(request.issue!.number)).length > 0;
+      if (taken) throw new RequestError(TAKEN);
     });
   }
   const cancelled = await updateRequest(n, (r) => {
@@ -35,11 +39,14 @@ export async function cancelRequest(n: number, entries: () => Promise<RepoEntry[
     return r;
   });
   log.info(`portal: la persona canceló el pedido P-${n}`);
-  if (request.issue && entry) {
-    const issue = request.issue.number;
-    void withActiveRepo(entry, () => closeIssueNotPlanned(issue, cancelComment(n)))
-      .then(() => log.info(`portal: issue #${issue} del pedido P-${n} cerrado`))
-      .catch((error) => log.error(`portal: no se pudo cerrar el issue #${issue} del pedido cancelado P-${n}`, error));
+  if (hasIssue(request) && entry) {
+    const issue = issueName(request);
+    const work = request.work;
+    void withActiveRepo(entry, () =>
+      work ? closeRequestWork(work, 'discarded', cancelComment(n), null) : closeIssueNotPlanned(request.issue!.number, cancelComment(n)).then(() => undefined),
+    )
+      .then(() => log.info(`portal: issue ${issue} del pedido P-${n} cerrado`))
+      .catch((error) => log.error(`portal: no se pudo cerrar el issue ${issue} del pedido cancelado P-${n}`, error));
   }
   return cancelled;
 }

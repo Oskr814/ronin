@@ -234,7 +234,7 @@ function goes(d: Detail, t: Reproduction, last: boolean, w: Words): [string, str
   if (['fixing', 'done'].includes(d.status) && t.fix === 'small') return ['ok', 'ronin', `hace el arreglo; un dev aprueba ${w.change.the}`];
   if (d.status === 'asking' || d.status === 'thinking' || d.status === 'reproducing') return ['warn', `${firstName(d.person)}`, 'le preguntó lo que necesita'];
   if (d.status === 'cancelled') return ['', 'Nadie', 'cancelado'];
-  return ['', 'Equipo', d.issue ? `issue #${d.issue.number}` : 'va a abrir el issue'];
+  return ['', 'Equipo', d.issue ? `issue #${d.issue.number}` : d.work ? `issue ${d.work.key}` : 'va a abrir el issue'];
 }
 
 function Out({ label, text, cls }: { label: string; text?: string; cls: string }) {

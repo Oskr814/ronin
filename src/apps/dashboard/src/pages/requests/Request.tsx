@@ -90,6 +90,16 @@ function Side({ d }: { d: Detail }) {
               <dd>{gh(d.issue.number, issueUrl(d.repo, d.issue.number) ?? '#', `#${d.issue.number}`)}</dd>
             </>
           )}
+          {d.work && (
+            <>
+              <dt>Issue</dt>
+              <dd>
+                <a href={d.work.url} target="_blank" rel="noopener">
+                  {d.work.key}
+                </a>
+              </dd>
+            </>
+          )}
           {d.pr && (
             <>
               <dt>{capital(w.change.one)}</dt>
@@ -308,6 +318,11 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
             <button className="link" onClick={() => shell.openItem(`${d.repo}#${d.issue!.number}`)}>
               #{d.issue.number}
             </button>
+          )}
+          {d.work && (
+            <a className="link" href={d.work.url} target="_blank" rel="noopener">
+              {d.work.key}
+            </a>
           )}
           {d.pr && (
             <button className="link" onClick={() => shell.openItem(`${d.repo}#${d.pr}`)}>
