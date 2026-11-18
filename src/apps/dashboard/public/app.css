@@ -3418,6 +3418,60 @@ table.fdiff td.n {
   user-select: none;
   white-space: nowrap;
 }
+/* The code's colors in Archivos (#657): highlight.js's classes, on the
+   theme's tokens. The diff's own colors (added, removed) stay the rows'. */
+:root,
+:root[data-theme='dark'] {
+  --syn-keyword: #c58ae0;
+  --syn-string: #8fc27f;
+  --syn-number: #e0a35c;
+  --syn-comment: #6b7287;
+  --syn-title: #7fa8f0;
+  --syn-type: #5fc4b0;
+  --syn-attr: #e4c06a;
+  --syn-meta: #e07f6b;
+}
+:root[data-theme='light'] {
+  --syn-keyword: #8a3fb0;
+  --syn-string: #2f7a2a;
+  --syn-number: #a35a0c;
+  --syn-comment: #737b8c;
+  --syn-title: #2f5fc4;
+  --syn-type: #0f7f6c;
+  --syn-attr: #8a6a10;
+  --syn-meta: #b8432d;
+}
+.hl :is(.hljs-keyword, .hljs-built_in, .hljs-literal, .hljs-selector-tag, .hljs-doctag) {
+  color: var(--syn-keyword);
+}
+.hl :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag, .hljs-symbol) {
+  color: var(--syn-string);
+}
+.hl :is(.hljs-number, .hljs-variable.constant_, .hljs-bullet) {
+  color: var(--syn-number);
+}
+.hl :is(.hljs-comment, .hljs-quote) {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.hl :is(.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class) {
+  color: var(--syn-title);
+}
+.hl :is(.hljs-type, .hljs-class .hljs-title, .hljs-title.class_, .hljs-name, .hljs-tag) {
+  color: var(--syn-type);
+}
+.hl :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-template-variable) {
+  color: var(--syn-attr);
+}
+.hl :is(.hljs-meta, .hljs-deletion, .hljs-subst, .hljs-link) {
+  color: var(--syn-meta);
+}
+.hl .hljs-emphasis {
+  font-style: italic;
+}
+.hl .hljs-strong {
+  font-weight: 600;
+}
 table.fdiff td.c .m {
   display: inline-block;
   width: 12px;

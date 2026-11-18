@@ -1,4 +1,4 @@
-import { Fragment, type ComponentType, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useMemo, type ComponentType, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
@@ -8,6 +8,7 @@ import { canDo, openNewIssue } from '@apps/dashboard/src/shell/state.js';
 import { useExpanded } from '../Doc.js';
 import { Avatar } from '../model.js';
 import type { CardTour, Content } from './Files.js';
+import { highlightLines } from './syntax.js';
 import { hunksOf, isSending, MORE_LINES, SENDING, type Line, type PendingReview, type PrFile, type SeenThread, type Side } from './diff.js';
 import type { PrFiles } from './model.js';
 
@@ -150,6 +151,12 @@ const MARK = { add: '+', del: '−', eq: ' ' };
 export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; file: PrFile; rows: Row[]; Composer: ComposerT; tour?: CardTour }) {
   const cols = ctx.split ? 4 : 3;
   const c = ctx.comp;
+  // Its code in colors (#657), when its language is one of syntax.ts's.
+  const colors = useMemo(() => highlightLines(file.path, linesOf(rows)), [file.path, rows]);
+  const code = (l: Line) => {
+    const html = colors.get(l.t === 'del' ? `o${l.o}` : `n${l.n}`);
+    return html === undefined ? l.text : <span className="hl" dangerouslySetInnerHTML={{ __html: html }} />;
+  };
   const content = ctx.contents.get(`${ctx.item.id}|${file.path}`);
   // The line being commented on, or the range: on one side, inside one hunk.
   const sel = (side: Side, num: number | undefined) =>
@@ -209,7 +216,7 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
         {num(`${l.t}${on}`, side, n, hunk)}
         <td className={`c ${l.t}${on}`}>
           <span className="m">{MARK[l.t]}</span>
-          {l.text}
+          {code(l)}
         </td>
       </>
     );
@@ -251,7 +258,7 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
               {num('', 'RIGHT', r.l.n, r.hunk)}
               <td className="c">
                 <span className="m">{MARK[r.l.t]}</span>
-                {r.l.text}
+                {code(r.l)}
               </td>
             </tr>
             {threads(r.under)}
@@ -289,6 +296,20 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
       <tbody>{rows.map(row)}</tbody>
     </table>
   );
+}
+
+// The lines of a diff's rows, in order, each once (an unchanged line is on
+// both sides of a split diff).
+function linesOf(rows: Row[]): Line[] {
+  const seen = new Set<Line>();
+  for (const r of rows) {
+    if (r.kind === 'line') seen.add(r.l);
+    else if (r.kind === 'pair') {
+      if (r.left) seen.add(r.left);
+      if (r.right) seen.add(r.right);
+    }
+  }
+  return [...seen];
 }
 
 // A thread as a new issue (#458): its first comment's first line as the
