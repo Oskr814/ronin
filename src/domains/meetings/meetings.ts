@@ -61,7 +61,8 @@ export interface ProposedProject {
 // On an issue that's already open: what the meeting adds to it.
 export interface ProposedComment {
   id: string;
-  issue: number;
+  // A GitHub issue's number, or the key of an issue of another tracker (ENG-12, #501 B7f).
+  issue: number | string;
   issueTitle: string;
   body: string;
   why: string;
@@ -102,7 +103,8 @@ export type MeetingEvent = { at: string } & (
 // What became of a proposal someone approved (meetings/approve.ts),
 // by its id: what was created, or why it couldn't be. One created is never
 // created again.
-export type ProposalOutcome = { ok: true; url: string; number?: number; projectId?: string } | { ok: false; error: string };
+// `number`: a GitHub issue's; `key`: an issue's of another tracker (#501, B7f).
+export type ProposalOutcome = { ok: true; url: string; number?: number; key?: string; projectId?: string } | { ok: false; error: string };
 export type ProposalResult = { by: string; at: string } & ProposalOutcome;
 
 export interface MeetingSource {
@@ -178,7 +180,11 @@ export const listMeetings = store.list;
 export const readNotes = (n: number) => readFile(notesPath(n), 'utf8');
 
 // The notes' lines with text, numbered from 1: what ronin cites them by.
-export const noteLines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+export const noteLines = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 export const updateMeeting = store.update;
 
@@ -192,7 +198,10 @@ export function addEvent(meeting: Meeting, event: NewEvent, now = new Date()): v
 export const noteEvent = (n: number, event: NewEvent) => updateMeeting(n, (m) => addEvent(m, event));
 
 // An error's first line, short enough for the activity.
-export const errorLine = (error: unknown) => String((error as Error)?.message ?? error).split('\n')[0].slice(0, 300);
+export const errorLine = (error: unknown) =>
+  String((error as Error)?.message ?? error)
+    .split('\n')[0]
+    .slice(0, 300);
 
 export const ORIGINAL_EXT: Record<Extracted['kind'], string> = { pdf: 'pdf', docx: 'docx', text: 'txt' };
 
@@ -200,9 +209,9 @@ export const TITLE_MAX = 120;
 
 // The person's, the file's name without its extension, or the notes' first line.
 export function meetingTitle(title: string | undefined, fileName: string | undefined, text: string): string {
-  const pick = [title, fileName?.replace(/\.[^.]+$/, ''), text.split('\n').find((line) => line.trim())]
-    .map((s) => (s ?? '').replace(/\s+/g, ' ').trim())
-    .find(Boolean) ?? 'Reunión';
+  const pick =
+    [title, fileName?.replace(/\.[^.]+$/, ''), text.split('\n').find((line) => line.trim())].map((s) => (s ?? '').replace(/\s+/g, ' ').trim()).find(Boolean) ??
+    'Reunión';
   return pick.length > TITLE_MAX ? `${pick.slice(0, TITLE_MAX - 1)}…` : pick;
 }
 

@@ -32,6 +32,7 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
         tasks: async (ref) => fake.world.tasks(ref),
         propose: async (ref) => fake.world.propose(ref, ana),
         image: async (url) => fake.images.get(url) ?? null,
+        planned: async (ref) => fake.world.planned(ref),
         noTransition: async () => {
           const ref = fake.world.createWork({ title: 'Cerrado a mano' });
           fake.world.close(ref, 'completed');
@@ -49,7 +50,21 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
   };
 }
 
-describeIssuesContract('falsa, como Linear', harness({ images: true }));
+describeIssuesContract(
+  'falsa, como Linear',
+  harness({
+    images: true,
+    capabilities: { planning: true },
+    planning: {
+      projects: [],
+      cycles: [
+        { id: 'c-7', number: 7, startsAt: '2026-11-10', endsAt: '2026-11-24', current: true },
+        { id: 'c-8', number: 8, startsAt: '2026-11-24', endsAt: '2026-12-08', current: false },
+      ],
+      people: [{ id: 'u-ana', name: 'Ana' }],
+    },
+  }),
+);
 describeIssuesContract('falsa, como GitHub Issues', harness({ capabilities: { tasks: 'checklist', customStates: false } }));
 describeIssuesContract('falsa, como JIRA', harness({ keyPrefix: 'APP', capabilities: { transitions: true, proposals: true } }));
 describeIssuesContract('falsa, con el token del dev', harness({ actor: { profile: 'personal', identity: ana } }));

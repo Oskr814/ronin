@@ -4,6 +4,8 @@ import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { config } from '@platform/config/config.js';
 import { listOpenIssues } from '@platform/github/github.js';
 import { linearKey, teamContext } from '@platform/linear/linear-api.js';
+import type { Planning } from '@platform/integrations/contract/issues.js';
+import { otherTracker } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -35,19 +37,47 @@ async function checkout(n: number): Promise<string> {
   return dir;
 }
 
-// What the agent reads the notes against. Linear, when the repo has a key:
-// failing to read it fails the reading, since without it ronin would
-// propose projects that may exist.
+// An open issue as the agent reads it: by its number in GitHub, or by its
+// key in another tracker (ENG-12).
+interface OpenIssue {
+  issue: number | string;
+  title: string;
+  labels?: string[];
+}
+
+// The open issues and the planning (projects, cycles, people) the notes are
+// read against. With the workspace's issues in another tracker (#501, B7f),
+// both come from it, through the issues contract; else the repo's GitHub
+// issues and, when the repo has a key, Linear's team. Failing to read the
+// planning fails the reading, since without it ronin would propose
+// projects that may exist.
+async function openAndPlanning(): Promise<{ openIssues: OpenIssue[]; linear: Planning | null }> {
+  const repo = activeRepo();
+  const tracker = await otherTracker(repo.productRepo);
+  if (tracker) {
+    const [open, planning] = await Promise.all([
+      tracker.issues.openWorks({ first: OPEN_MAX, project: { repo: repo.productRepo } }),
+      tracker.issues.planning ? tracker.issues.planning() : Promise.resolve(null),
+    ]);
+    return { openIssues: open.map((w) => ({ issue: w.key, title: w.title })), linear: planning };
+  }
+  const key = linearKey(repo);
+  const [open, linear] = await Promise.all([listOpenIssues(), key ? teamContext(repo, key) : Promise.resolve(null)]);
+  return { openIssues: open.map((i) => ({ issue: i.number, title: i.title, labels: i.labels })), linear };
+}
+
+// How many of the tracker's open issues the agent reads.
+const OPEN_MAX = 150;
+
 async function context(meeting: Meeting) {
-  const key = linearKey(activeRepo());
-  const [openIssues, linear, others] = await Promise.all([listOpenIssues(), key ? teamContext(activeRepo(), key) : Promise.resolve(null), listMeetings()]);
+  const [{ openIssues, linear }, others] = await Promise.all([openAndPlanning(), listMeetings()]);
   const pending = others
     .filter((m) => m.repo === meeting.repo && m.number !== meeting.number && m.status === 'review' && m.proposals)
     .map((m) => ({
       meeting: `R-${m.number}`,
       projects: m.proposals!.projects.map((p) => ({ name: p.name, issues: p.issues.map((i) => i.title) })),
       issues: m.proposals!.issues.map((i) => i.title),
-      comments: m.proposals!.comments.map((c) => `#${c.issue}`),
+      comments: m.proposals!.comments.map((c) => (typeof c.issue === 'number' ? `#${c.issue}` : c.issue)),
     }));
   return { openIssues, linear, pending };
 }
@@ -90,7 +120,9 @@ export async function readMeeting(n: number): Promise<void> {
       contextPath,
       JSON.stringify(
         {
-          openIssues: ctx.openIssues.map((i) => ({ number: i.number, title: i.title, labels: i.labels })),
+          openIssues: ctx.openIssues.map((i) =>
+            typeof i.issue === 'number' ? { number: i.issue, title: i.title, labels: i.labels ?? [] } : { key: i.issue, title: i.title },
+          ),
           ...(ctx.linear
             ? {
                 linear: {
@@ -123,7 +155,7 @@ export async function readMeeting(n: number): Promise<void> {
     );
     const parsed = parseProposals(await host().fs.readFile(outputPath, 'utf8'), {
       lines: lines.length,
-      openIssues: new Map(ctx.openIssues.map((i) => [i.number, i.title])),
+      openIssues: new Map(ctx.openIssues.map((i) => [i.issue, i.title])),
       linear: ctx.linear ? { projects: ctx.linear.projects.map((p) => p.name), people: ctx.linear.people.map((p) => p.name) } : null,
     });
     if (parsed.dropped.length) log.info(`reuniones: R-${n}: quedaron fuera ${parsed.dropped.join('; ')}`);

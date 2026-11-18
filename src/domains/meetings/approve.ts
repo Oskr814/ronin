@@ -17,6 +17,8 @@ import {
 import type { Session } from '../access/http.js';
 import { commentOnIssue, createIssue, GithubUserError } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { otherTracker } from '@domains/model/tracker-work.js';
 
 // Someone approves what they chose of a meeting's proposals (#62), with
 // their edits: the issues and comments go to GitHub as them, with their
@@ -24,6 +26,11 @@ import { DomainError } from '@platform/errors.js';
 // the repo's key, and its issues and their cycles get there through
 // linear-assign once the sync brings them. Each proposal's outcome is kept
 // as soon as it's known, so trying again never creates one twice.
+// With the workspace's issues in another tracker (Linear, #501 B7f), all of
+// it goes there through the issues contract — the issues, the comments, the
+// projects and the cycles (its `planning`) — written by the connection, once
+// per proposal (its key), with the footer that says who approved it: there
+// are no accounts per person until #617.
 
 export class ApproveError extends DomainError {}
 
@@ -77,7 +84,7 @@ export function parseChoices(raw: unknown, meeting: Meeting): Choice[] {
   return choices;
 }
 
-function cycleId(ctx: LinearContext | null, cycle: ProposedCycle | '' | undefined): string | undefined {
+function cycleId(ctx: Pick<LinearContext, 'cycles'> | null, cycle: ProposedCycle | '' | undefined): string | undefined {
   if (!ctx || !cycle) return undefined;
   const current = ctx.cycles.find((c) => c.current);
   if (cycle === 'current') return current?.id;
@@ -122,9 +129,24 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   const choices = parseChoices(raw, meeting);
   const chosen = new Map(choices.map((c) => [c.id, c]));
   const p = meeting.proposals!;
-  const key = linearKey(entry);
-  const ctx = key ? await teamContext(entry, key) : null;
+  const tracker = await otherTracker(entry.productRepo);
+  const key = tracker ? null : linearKey(entry);
+  const ctx: Pick<LinearContext, 'projects' | 'cycles' | 'people'> | null = tracker
+    ? ((await tracker.issues.planning?.()) ?? null)
+    : key
+      ? await teamContext(entry, key)
+      : null;
   if (key && !ctx) throw new ApproveError('No se pudo leer el equipo de Linear del repositorio.', { status: 502 });
+  // Once per proposal: the meeting's number and the proposal's id.
+  const once = (id: string) => `meeting:R-${n}:${id}`;
+  // The tracker's open issues, by key, for the comments: read once.
+  let open: Map<string, ExternalRef> | undefined;
+  const openRef = async (issueKey: string) => {
+    open ??= new Map((await tracker!.issues.openWorks({ first: 250, project: { repo: entry.productRepo } })).map((w) => [w.key, w.ref]));
+    const ref = open.get(issueKey);
+    if (!ref) throw new Error(`${issueKey} ya no está abierto.`);
+    return ref;
+  };
   const results: Record<string, ProposalResult> = { ...meeting.results };
   let created = 0;
   let failed = 0;
@@ -156,11 +178,24 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
 
   const issue = async (proposal: ProposedIssue, projectId: string | undefined) => {
     const choice = chosen.get(proposal.id)!;
+    const cycle = cycleId(ctx, choice.cycle ?? proposal.cycle);
+    if (tracker) {
+      const made = await tracker.issues.create(
+        {
+          title: choice.title ?? proposal.title,
+          body: `${choice.body ?? proposal.body}\n\n${footer}`,
+          project: { repo: entry.productRepo },
+          ...(tracker.issues.capabilities.planning && projectId ? { projectId } : {}),
+          ...(tracker.issues.capabilities.planning && cycle ? { cycleId: cycle } : {}),
+        },
+        once(proposal.id),
+      );
+      return { ok: true as const, url: made.url, key: made.key };
+    }
     const made = await createIssue(session.token, entry.productRepo, {
       title: choice.title ?? proposal.title,
       body: `${choice.body ?? proposal.body}\n\n${footer}`,
     });
-    const cycle = cycleId(ctx, choice.cycle ?? proposal.cycle);
     if (projectId || cycle) {
       await queueLinearAssignment({ number: made.number, ...(projectId ? { projectId } : {}), ...(cycle ? { cycleId: cycle } : {}) });
       queued = true;
@@ -170,16 +205,24 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
 
   for (const project of p.projects) {
     await each(project.id, async () => {
-      if (!key || !ctx) throw new Error('El repositorio no usa Linear: no se pueden crear proyectos.');
+      const createIn = tracker?.issues.createProject?.bind(tracker.issues);
+      if (!ctx || (!key && !createIn)) throw new Error('El repositorio no usa Linear: no se pueden crear proyectos.');
       const choice = chosen.get(project.id)!;
       const leadName = choice.lead ?? project.lead;
       const lead = leadName ? ctx.people.find((x) => x.name === leadName) : undefined;
       const description = choice.body ?? project.description;
-      const made = await createProject(key, {
+      if (createIn) {
+        const made = await createIn(
+          { name: choice.title ?? project.name, description, content: `${description}\n\n${footer}`, ...(lead ? { leadId: lead.id } : {}) },
+          once(project.id),
+        );
+        return { ok: true, url: made.url, projectId: made.id };
+      }
+      const made = await createProject(key!, {
         name: choice.title ?? project.name,
         description,
         content: `${description}\n\n${footer}`,
-        teamId: ctx.teamId,
+        teamId: (ctx as LinearContext).teamId,
         ...(lead ? { leadId: lead.id } : {}),
       });
       return { ok: true, url: made.url, projectId: made.id };
@@ -203,8 +246,17 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   for (const comment of p.comments) {
     await each(comment.id, async () => {
       const choice = chosen.get(comment.id)!;
-      const posted = await commentOnIssue(session.token, entry.productRepo, comment.issue, `${choice.body ?? comment.body}\n\n${footer}`);
       const cycle = cycleId(ctx, choice.cycle ?? comment.cycle);
+      const body = `${choice.body ?? comment.body}\n\n${footer}`;
+      if (tracker) {
+        if (typeof comment.issue === 'number') throw new Error(`#${comment.issue} no es un issue de la integración de issues del workspace.`);
+        const ref = await openRef(comment.issue);
+        const posted = await tracker.issues.comment(ref, body, once(comment.id));
+        if (cycle && tracker.issues.setCycle) await tracker.issues.setCycle(ref, cycle);
+        return { ok: true, url: posted.url ?? ref.url ?? '', key: comment.issue };
+      }
+      if (typeof comment.issue !== 'number') throw new Error(`${comment.issue} no es un issue de GitHub.`);
+      const posted = await commentOnIssue(session.token, entry.productRepo, comment.issue, body);
       if (cycle) {
         await queueLinearAssignment({ number: comment.issue, cycleId: cycle });
         queued = true;

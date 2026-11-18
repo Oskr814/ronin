@@ -22,6 +22,8 @@ function setup(opts: { review?: boolean; pageSize?: number } = {}) {
     teamId: team,
     ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
   });
+  sim.addCycle(team, { number: 7, startsAt: '2026-11-10T00:00:00.000Z', endsAt: '2026-11-24T00:00:00.000Z', current: true });
+  sim.addCycle(team, { number: 8, startsAt: '2026-11-24T00:00:00.000Z', endsAt: '2026-12-08T00:00:00.000Z' });
   const ref = (id: string): ExternalRef => ({ connectionId: 'conn-linear', kind: 'work', id });
   const open = (title: string) => ref(sim.createIssue(team, { title }).id);
   return { sim, team, ana, issues, ref, open };
@@ -46,6 +48,10 @@ describeIssuesContract('Linear (simulado)', async () => {
       commentAsPerson: async (r, body) => {
         sim.addComment(r.id, beto.id, body);
         return 'Beto';
+      },
+      planned: async (r) => {
+        const issue = sim.issues.get(r.id)!;
+        return { ...(issue.projectId ? { projectId: issue.projectId } : {}), ...(issue.cycleId ? { cycleId: issue.cycleId } : {}) };
       },
       image: async (url) => {
         const file = sim.files.get(url);

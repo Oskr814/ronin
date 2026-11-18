@@ -28,6 +28,9 @@ export interface IssuesWorld {
   propose?(ref: ExternalRef): Promise<void>;
   // With capabilities.transitions: a work and a state the tracker has no way to.
   noTransition?(): Promise<{ ref: ExternalRef; state: WorkState }>;
+  // With capabilities.planning: the project and cycle it's in, by their ids.
+  // The tracker starts with two cycles and a person.
+  planned?(ref: ExternalRef): Promise<{ projectId?: string; cycleId?: string }>;
   // With uploadImage: what the tracker keeps at that URL, or null.
   image?(url: string): Promise<{ name: string; contentType: string; size: number } | null>;
   // The API's next answer is its rate limit; returns the reset it announces.
@@ -71,6 +74,50 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
       expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none');
       expectOptional(issues, 'proposals', issues.capabilities.proposals);
+      for (const op of ['planning', 'createProject', 'setCycle'] as const) expectOptional(issues, op, issues.capabilities.planning);
+    });
+
+    it('lista los trabajos abiertos del proyecto, el último que cambió primero, sin los cerrados', async () => {
+      const older = await h.world.createWork({ title: 'Antes' });
+      const closed = await h.world.createWork({ title: 'Cerrado' });
+      await issues.reflectState(closed, { state: 'done', blocked: false });
+      const made = await issues.create({ title: 'Después', body: 'Lo creó ronin', project: h.project }, 'abiertos-1');
+
+      const open = await issues.openWorks({ project: h.project });
+
+      const ids = open.map((w) => w.ref.id);
+      expect(ids).toContain(older.id);
+      expect(ids).not.toContain(closed.id);
+      expect(ids.indexOf(made.ref.id)).toBeLessThan(ids.indexOf(older.id));
+      expect(open.every((w) => w.status === 'open')).toBe(true);
+      expect(await issues.openWorks({ project: h.project, first: 1 })).toHaveLength(1);
+    });
+
+    it('con planificación, crea un proyecto una vez por clave, y un trabajo en él y en un ciclo, que se mueve a otro', async (ctx) => {
+      if (!issues.planning || !issues.createProject || !issues.setCycle) return ctx.skip();
+      if (!h.world.planned) throw new Error('con planning, el harness tiene que dar planned');
+      const before = await issues.planning();
+      const [current, next] = before.cycles;
+
+      const project = await issues.createProject(
+        { name: 'Cupones', description: 'Descuentos por código', content: 'La página', leadId: before.people[0]!.id },
+        'proyecto-1',
+      );
+      const again = await issues.createProject({ name: 'Cupones', description: 'Descuentos por código', content: 'La página' }, 'proyecto-1');
+      const work = await issues.create(
+        { title: 'La tabla', body: 'Del proyecto', project: h.project, projectId: project.id, cycleId: current!.id },
+        'en-proyecto',
+      );
+      await issues.setCycle(work.ref, next!.id);
+      await issues.setCycle(work.ref, next!.id);
+
+      expect(again.id).toBe(project.id);
+      const after = await issues.planning();
+      expect(after.projects.filter((p) => p.id === project.id)).toEqual([
+        expect.objectContaining({ name: 'Cupones', description: 'Descuentos por código', lead: before.people[0]!.name }),
+      ]);
+      expect(current!.current).toBe(true);
+      expect(await h.world.planned(work.ref)).toEqual({ projectId: project.id, cycleId: next!.id });
     });
 
     it('trae un trabajo abierto, con la conexión en su referencia', async () => {

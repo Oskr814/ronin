@@ -113,7 +113,7 @@ export class GithubIssues implements IssuesIntegration {
     this.connectionId = opts.connectionId;
     this.client = opts.client;
     this.actor = actorOf(opts.profile, opts.identity);
-    this.capabilities = { tasks: 'checklist', customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false };
+    this.capabilities = { tasks: 'checklist', customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false, planning: false };
     this.repos = opts.repos.map(repoOf);
     this.states = opts.states ?? DEFAULT_STATE_MAPPING;
     this.blockedLabels = opts.blockedLabels ?? DEFAULT_BLOCKED_LABELS;
@@ -264,6 +264,25 @@ export class GithubIssues implements IssuesIntegration {
   // GitHub closes the issue with "Closes #N" when the PR merges into the
   // default branch, and links it with any other mention of it. In the same
   // repo, as #N; in another, with its key.
+  // The project's open issues (every repo of the connection's without
+  // one), the last changed first; pull requests left out.
+  async openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    const first = opts.first ?? 50;
+    const repos = opts.project ? this.repos.filter((r) => r.fullName.toLowerCase() === opts.project!.repo.toLowerCase()) : this.repos;
+    if (opts.project && !repos.length)
+      throw new IntegrationError('invalid', `GitHub: ${opts.project.repo} no es un repositorio de la conexión ${this.connectionId}`);
+
+    const works: ExternalWork[] = [];
+    for (const repo of repos) {
+      const { data } = await this.client.rest<RestIssue[]>(
+        'GET',
+        `/repos/${repo.fullName}/issues?state=open&sort=updated&direction=desc&per_page=${Math.min(100, first)}`,
+      );
+      works.push(...data.filter((issue) => !issue.pull_request).map((issue) => this.view(repo, issue)));
+    }
+    return works.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, first);
+  }
+
   async changeReference(ref: ExternalRef, { closes, project }: { closes: boolean; project: ProjectRef }): Promise<string> {
     const { repo, number } = this.parseRef(ref);
     // It has to be an issue that's there, not a PR.

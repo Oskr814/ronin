@@ -193,11 +193,9 @@ function Result({ c, id }: { c: Ctx; id: string }) {
   const r = d.results[id];
   if (!r) return null;
   if (!r.ok) return <div className="reu-res bad">No se pudo crear: {r.error}</div>;
-  const label = r.projectId
-    ? 'Proyecto creado en Linear'
-    : r.number && d.proposals!.comments.some((x) => x.id === id)
-      ? `Comentado en #${r.number}`
-      : `Creado #${r.number}`;
+  // A GitHub issue's number, or an issue's key in another tracker (#501, B7f).
+  const name = r.number ? `#${r.number}` : (r.key ?? '');
+  const label = r.projectId ? 'Proyecto creado en Linear' : d.proposals!.comments.some((x) => x.id === id) ? `Comentado en ${name}` : `Creado ${name}`;
   const href = typeof r.url === 'string' && /^https:\/\/(github\.com|linear\.app)\//.test(r.url) ? r.url : null;
   return (
     <div className="reu-res ok">
@@ -387,9 +385,13 @@ export function Proposals({ d, cites, onDone }: { d: Detail; cites: Cites; onDon
         <span className="reu-kind com">comentario</span>
         <b>
           en{' '}
-          <button className="link" onClick={() => shell.openItem(`${d.repo}#${x.issue}`)}>
-            #{x.issue}
-          </button>{' '}
+          {typeof x.issue === 'number' ? (
+            <button className="link" onClick={() => shell.openItem(`${d.repo}#${x.issue}`)}>
+              #{x.issue}
+            </button>
+          ) : (
+            x.issue
+          )}{' '}
           <span className="reu-it">{x.issueTitle}</span>
         </b>
       </div>
