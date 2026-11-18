@@ -407,6 +407,8 @@ export interface ProjectsTable {
   repo: string;
   config: Json<Record<string, unknown>>;
   created_at: Created;
+  // Taken out of ronin from Ajustes (#662): kept, not worked on.
+  archived_at: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface TrackerItemsTable {

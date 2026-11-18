@@ -409,7 +409,7 @@ async function editInDb(repo: string, body: Record<string, unknown>, manifest: s
   return getDb()!
     .transaction()
     .execute(async (trx) => {
-      const rows = await trx.selectFrom('projects').select(['repo', 'config']).orderBy('id').forUpdate().execute();
+      const rows = await trx.selectFrom('projects').select(['repo', 'config']).where('archived_at', 'is', null).orderBy('id').forUpdate().execute();
       const list = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => ({ ...r.config }) as Raw);
       const raw = list.find((e) => e.productRepo === repo);
       if (!raw) throw new SettingsError('Ese repositorio no está en la base.', { status: 404 });

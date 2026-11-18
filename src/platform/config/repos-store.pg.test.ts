@@ -58,6 +58,10 @@ if (TEST_DATABASE_URL) {
 
       expect(done).toEqual({ added: ['acme/web'], updated: [] });
       expect((await reposInDb(db))?.[0]).toEqual(entry('acme/tienda', { autoMerge: false }));
+      await write([entry('acme/tienda'), entry('acme/web')]);
+      expect(await importReposFile(db, file, validateRepos)).toEqual({ added: [], updated: [] });
+      // Nothing new: it goes, with no backup.
+      expect(await exists(file)).toBe(false);
       await rm(dir, { recursive: true });
     });
 

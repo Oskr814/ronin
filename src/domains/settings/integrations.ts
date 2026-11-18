@@ -138,7 +138,9 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     connectionRow(db, workspace?.issues_connection_id ?? null),
   ]);
   const repos = workspace
-    ? (await db.selectFrom('projects').select('repo').where('workspace_id', '=', workspace.id).orderBy('repo').execute()).map((p) => p.repo)
+    ? (await db.selectFrom('projects').select('repo').where('workspace_id', '=', workspace.id).where('archived_at', 'is', null).orderBy('repo').execute()).map(
+        (p) => p.repo,
+      )
     : [];
   const isApp = code?.credential_kind === 'app';
   const app = isApp ? appConfigOf(code.config) : null;

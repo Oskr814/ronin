@@ -158,6 +158,9 @@ export function WorkspaceList({ data }: { data: Data }) {
 export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; slug: string; page: string | null }) {
   const { shell, change, put } = useWorkspaces();
   const repoColor = useRepoColor();
+  // A new repo's name and where to clone it (#662): before any early return, as every hook.
+  const [newRepo, setNewRepo] = useState('');
+  const [newPath, setNewPath] = useState('');
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   const name = w?.name ?? slug;
@@ -229,6 +232,28 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
           : `Listo: ${repo} está en ${toName}.`,
       );
     });
+  // A new repo of ronin's (#662), cloned where it goes; and one taken out.
+  const addRepo = () =>
+    change(async () => {
+      const repo = newRepo.trim();
+      const next = (await ok(
+        client.api.settings.workspaces[':slug'].repos.add.$post({ param, json: { repo, ...(newPath.trim() ? { path: newPath.trim() } : {}) } }),
+      )) as unknown as WorkspacesData;
+      put(next);
+      setNewRepo('');
+      setNewPath('');
+      shell.toast(
+        next.added?.back
+          ? `Listo: ${repo} vuelve a ronin, como estaba.`
+          : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.`,
+      );
+    });
+  const removeRepo = (repo: string) =>
+    change(async () => {
+      if (!confirm(`¿Quitar ${repo} de ronin? Deja de trabajar en él. Su historial y su clon se quedan, y si lo agregas otra vez vuelve como estaba.`)) return;
+      put((await ok(client.api.settings.workspaces[':slug'].repos.remove.$post({ param, json: { repo } }))) as unknown as WorkspacesData);
+      shell.toast(`Listo: ${repo} ya no está en ronin.`);
+    });
   const remove = () =>
     change(async () => {
       if (!confirm(`¿Borrar el workspace ${w.name}? No tiene repositorios; sus integraciones elegidas se pierden.`)) return;
@@ -279,30 +304,69 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
               </a>
             }
             ctl={
-              others.length ? (
-                <select
-                  className="aj-in"
-                  aria-label={`Mover ${repo} a`}
-                  data-ajwsmove={repo}
-                  value=""
-                  onChange={(event) => {
-                    const to = others.find((o) => o.slug === event.target.value);
-                    if (to) void move(repo, to.slug, to.name);
-                  }}
-                >
-                  <option value="">Mover a…</option>
-                  {others.map((o) => (
-                    <option key={o.slug} value={o.slug}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="aj-ro">—</span>
-              )
+              <span className="aj-ctl-row">
+                {others.length ? (
+                  <select
+                    className="aj-in"
+                    aria-label={`Mover ${repo} a`}
+                    data-ajwsmove={repo}
+                    value=""
+                    onChange={(event) => {
+                      const to = others.find((o) => o.slug === event.target.value);
+                      if (to) void move(repo, to.slug, to.name);
+                    }}
+                  >
+                    <option value="">Mover a…</option>
+                    {others.map((o) => (
+                      <option key={o.slug} value={o.slug}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <button type="button" className="btn-s" data-ajwsremove={repo} onClick={() => void removeRepo(repo)}>
+                  Quitar
+                </button>
+              </span>
             }
           />
         ))}
+        <Row
+          label="Repositorio nuevo"
+          desc={
+            data.workspaces?.reposDir
+              ? `owner/nombre. Se clona en ${data.workspaces.reposDir}/owner/nombre/repo.`
+              : 'owner/nombre, y dónde clonarlo en el servidor (una ruta absoluta).'
+          }
+          ctl={
+            <span className="aj-ctl-row">
+              <input
+                className="aj-in mono"
+                id="ajws-new-repo"
+                aria-label="Repositorio nuevo"
+                placeholder="acme/tienda"
+                value={newRepo}
+                onChange={(e) => setNewRepo(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newRepo.trim()) void addRepo();
+                }}
+              />
+              {data.workspaces?.reposDir ? null : (
+                <input
+                  className="aj-in mono"
+                  id="ajws-new-path"
+                  aria-label="Dónde clonarlo"
+                  placeholder="/srv/repos/tienda"
+                  value={newPath}
+                  onChange={(e) => setNewPath(e.target.value)}
+                />
+              )}
+              <button type="button" className="btn-s primary" data-ajwsnew disabled={!newRepo.trim()} onClick={() => void addRepo()}>
+                Agregar
+              </button>
+            </span>
+          }
+        />
         {elsewhere.length ? (
           <Row
             label="Agregar un repositorio"
@@ -334,7 +398,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
         <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
         <Row
           label="Slug"
-          desc={slug === 'default' ? 'Donde entran los repositorios nuevos de repos.json.' : '--workspace en la terminal.'}
+          desc={slug === 'default' ? 'Donde entran los repositorios nuevos de un repos.json que se importa.' : '--workspace en la terminal.'}
           ctl={<span className="aj-ro">{w.slug}</span>}
         />
       </Sec>

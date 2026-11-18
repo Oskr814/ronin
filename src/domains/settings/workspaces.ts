@@ -2,7 +2,19 @@ import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { workspacesReadiness, type Querier } from '@platform/integrations/registry/credentials.js';
-import { createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, renameWorkspace, setWorkspaceAgent, WorkspaceError } from '@domains/model/workspaces.js';
+import {
+  addRepo,
+  createWorkspace,
+  deleteWorkspace,
+  listWorkspaces,
+  moveRepo,
+  removeRepo,
+  renameWorkspace,
+  setWorkspaceAgent,
+  WorkspaceError,
+} from '@domains/model/workspaces.js';
+import { cloneIfMissing } from '@platform/git/clone.js';
+import { log } from '@platform/logger.js';
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
 
@@ -54,6 +66,8 @@ export async function workspacesView(): Promise<unknown> {
     }),
     // The installation's agents, to add to a workspace.
     agents,
+    // Where a repo added here is cloned (#662): `<reposDir>/<owner>/<name>/repo`.
+    reposDir: process.env.RONIN_REPOS_DIR ?? null,
   };
 }
 
@@ -106,5 +120,35 @@ export async function workspaceAgent(login: string, slug: string, body: Record<s
     const name = (await db.selectFrom('connections').select('name').where('id', '=', connection).executeTakeFirst())?.name ?? connection;
     await record({ login, what: `${WHAT} · ${slug} · agentes`, from: on ? '' : name, to: on ? name : 'sin ese agente' });
   }
+  return workspacesView();
+}
+
+// A repo added to the workspace from Ajustes (#662), and cloned in the
+// background where its entry says: `path`, or under RONIN_REPOS_DIR (the
+// repos volume in Docker). One taken out before comes back as it was.
+export async function addRepoTo(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
+  const db = needDb();
+  const repo = typeof body.repo === 'string' ? body.repo.trim() : '';
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new SettingsError('el repositorio va como owner/nombre');
+  const given = typeof body.path === 'string' ? body.path.trim() : '';
+  const dir = process.env.RONIN_REPOS_DIR;
+  const path = given || (dir ? `${dir.replace(/\/+$/, '')}/${repo}/repo` : '');
+  if (!path.startsWith('/')) throw new SettingsError('falta dónde clonarlo: una ruta absoluta');
+  const added = await run(() => addRepo(db, repo, slug, path, login));
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · ${repo}`, from: added.back ? 'quitado' : 'no estaba', to: `en ${slug}` });
+  void cloneIfMissing(repo, added.path).catch((error) => log.error(`repositorios: no se pudo clonar ${repo} en ${added.path}`, error));
+  return { ...((await workspacesView()) as object), added: { repo, back: added.back, path: added.path } };
+}
+
+// A repo taken out of ronin (#662): it stays in the base, with its history,
+// and its clone where it was. Never the last one.
+export async function removeRepoFrom(login: string, body: Record<string, unknown>): Promise<unknown> {
+  const db = needDb();
+  const repo = typeof body.repo === 'string' ? body.repo.trim() : '';
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new SettingsError('el repositorio va como owner/nombre');
+  await run(() => removeRepo(db, repo, login));
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · ${repo}`, from: 'en ronin', to: 'quitado' });
   return workspacesView();
 }

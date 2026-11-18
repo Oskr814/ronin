@@ -8132,6 +8132,19 @@ button.chip.goped:hover {
   background: var(--warn-bg);
   color: var(--warn);
 }
+/* Several controls in a row's place: a repo's Mover a… and Quitar, a new
+   repo's name, path and Agregar (#662). */
+.aj-ctl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.aj-ctl-row .aj-in {
+  min-width: 0;
+  flex: 1 1 140px;
+}
 .aj-ro {
   font:
     12.5px 'JetBrains Mono',

@@ -5,7 +5,7 @@ import { loadRepos } from '@platform/config/repos.js';
 import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
 import { chooseGithubIssues, chooseLinearIssues, integrationsView, linearKey, linearTeam, removeIssues, setCodeToken } from './integrations.js';
 import { appCreated, appInstalled, appManifest, failedPath } from './github-app.js';
-import { addWorkspace, editWorkspace, moveRepoTo, removeWorkspace, workspaceAgent, workspacesView } from './workspaces.js';
+import { addRepoTo, addWorkspace, editWorkspace, moveRepoTo, removeRepoFrom, removeWorkspace, workspaceAgent, workspacesView } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
 import { editRepo, reposView } from './repos.js';
@@ -47,6 +47,8 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>       { name }: renames it
 //   POST /workspaces/<slug>/delete          deletes an empty one
 //   POST /workspaces/<slug>/repos           { repo }: moves a repo into it
+//   POST /workspaces/<slug>/repos/add       { repo, path? }: a new repo of ronin's, cloned (#662)
+//   POST /workspaces/<slug>/repos/remove    { repo }: takes it out of ronin
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
@@ -117,6 +119,12 @@ export function settingsRoutes() {
       .get('/workspaces', workspaces, async (c) => c.json(await workspacesView(), 200))
       .post('/workspaces', workspaces, onlyJson, json(), anyObject(), async (c) => c.json(await addWorkspace(c.env.session.login, c.req.valid('json')), 200))
       .post('/workspaces/:slug/delete', workspaces, onlyJson, async (c) => c.json(await removeWorkspace(c.env.session.login, c.req.param('slug') ?? ''), 200))
+      .post('/workspaces/:slug/repos/add', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await addRepoTo(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/workspaces/:slug/repos/remove', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await removeRepoFrom(c.env.session.login, c.req.valid('json')), 200),
+      )
       .post('/workspaces/:slug/repos', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await moveRepoTo(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )

@@ -123,6 +123,10 @@ export interface Workspaces {
   agents?: Array<{ id: string; name: string; account: string | null }>;
   // After moving a repo: how many of its works are still going.
   moved?: { repo: string; active: number };
+  // Where a repo added from here is cloned (#662), when the server says.
+  reposDir?: string | null;
+  // After adding one: whether it was there before, and where it's cloned.
+  added?: { repo: string; back: boolean; path: string };
 }
 
 export interface LinearCheck {

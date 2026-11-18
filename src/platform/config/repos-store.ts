@@ -1,4 +1,4 @@
-import { readFile, rename, stat } from 'node:fs/promises';
+import { readFile, rename, rm, stat } from 'node:fs/promises';
 import type { Kysely } from 'kysely';
 import type { Database } from '../db/schema.js';
 import type { Db } from '../db/db.js';
@@ -17,7 +17,7 @@ const WORKSPACE_SLUG = 'default';
 
 // The entries, in the order they were added; null while the base has none.
 export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> | null> {
-  const rows = await db.selectFrom('projects').select(['repo', 'config']).orderBy('id').execute();
+  const rows = await db.selectFrom('projects').select(['repo', 'config']).where('archived_at', 'is', null).orderBy('id').execute();
   const entries = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => r.config as Record<string, unknown>);
   return entries.length ? entries : null;
 }
@@ -78,6 +78,12 @@ export async function importReposFile(db: Db, path: string, validate: (list: unk
       }
     }
   });
+  // A file that brought nothing (the personal mode writes its repos on
+  // every start) is all in the base already: it goes, with no backup.
+  if (!first && !added.length && !updated.length) {
+    await rm(path);
+    return { added, updated };
+  }
   const backup = first ? `${path}.importado` : `${path}.importado-${new Date().toISOString().replace(/[:.]/g, '-')}`;
   await rename(path, backup);
   log.info(
