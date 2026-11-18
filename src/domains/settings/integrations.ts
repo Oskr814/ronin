@@ -17,6 +17,8 @@ import { forgetReadiness } from '../items/service.js';
 import { linearView, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
+import { readTeam } from '../access/team.js';
+import type { Db } from '@platform/db/db.js';
 
 // Ajustes → Workspaces (#501, PR 2 of the plan of 15 Nov), admins only:
 // a workspace's integrations by role: `?workspace=<slug>`, the default one
@@ -90,6 +92,35 @@ const needDb = (): Querier => {
   return db;
 };
 
+// ronin's identity on GitHub (#617): its GitHub App, a service account
+// (an account of its own, a token of it) or a person's own account. That
+// one only with one person: with more, what ronin writes would go as them,
+// and they couldn't approve the pull requests ronin opens.
+export type Identity = { kind: 'app' | 'service' | 'person'; login: string | null; person?: string };
+
+// The person of the team whose GitHub account `githubLogin` is: their
+// dashboard login, or the one who connected it in «Mis cuentas».
+export async function personOfGithub(db: Db, githubLogin: string): Promise<string | null> {
+  const wanted = githubLogin.toLowerCase();
+  const team = await readTeam().catch(() => ({ people: {} as Record<string, unknown> }));
+  if (wanted in team.people) return wanted;
+  const connected = await db
+    .selectFrom('person_accounts')
+    .innerJoin('identity_accounts', 'identity_accounts.user_id', 'person_accounts.user_id')
+    .select('identity_accounts.external_id')
+    .where('person_accounts.integration', '=', 'github')
+    .where('identity_accounts.integration', '=', 'github')
+    .where((eb) => eb.fn('lower', ['person_accounts.account_login']), '=', wanted)
+    .executeTakeFirst();
+  return connected?.external_id ?? null;
+}
+
+export async function identityOf(db: Db, app: { slug: string } | null, login: string | null): Promise<Identity> {
+  if (app) return { kind: 'app', login: botLogin(app.slug) };
+  const person = login ? await personOfGithub(db, login) : null;
+  return person || install().ownAccount ? { kind: 'person', login, ...(person ? { person } : {}) } : { kind: 'service', login };
+}
+
 export async function integrationsView(slug?: string | null): Promise<unknown> {
   const db = getDb();
   const key = config.connectionsKey;
@@ -131,6 +162,9 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
       credential: Boolean(isApp ? code.credential_sealed : token),
       github,
       repos,
+      identity: code.integration === 'github' && (app || github?.login) ? await identityOf(db, app, github?.login ?? null) : null,
+      // With more than one person, ronin's identity can't be a person's own account.
+      people: install().people,
       // ronin's GitHub App, when it works as one (#610); one made here and not installed yet.
       app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: `https://github.com/apps/${app.slug}` } : null,
       pendingApp: pending?.slug ? { slug: pending.slug, install: `https://github.com/apps/${pending.slug}/installations/new` } : null,
@@ -220,6 +254,12 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
     throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
   const check = await checkGithub(token);
   if (!check.ok) throw new SettingsError(check.error ?? 'GitHub no responde con ese token', { status: 422 });
+  const person = install().people === 'many' && check.login ? await personOfGithub(db, check.login) : null;
+  if (person)
+    throw new SettingsError(
+      `ese token es de ${check.login}, la cuenta de una persona del equipo (${person}): lo que ronin escribiera saldría a su nombre, y no podría aprobar los pull requests que abre ronin. Usa una GitHub App o el token de una cuenta propia de ronin.`,
+      { status: 409 },
+    );
 
   const before = openCredential(code.credential_sealed, config.connectionsKey);
   await setGithubToken(db, code.id, token, config.connectionsKey, login);

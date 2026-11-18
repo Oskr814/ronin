@@ -297,13 +297,17 @@ function Github({ x }: { x: IntegrationsData }) {
         </h2>
         <div className="aj-card">
           <Row
-            label="Cuenta"
+            label="Identidad de ronin"
             desc={
               code?.app
                 ? `La GitHub App ${code.app.slug}: lo que escribe ronin aparece como ${code.app.slug}[bot].`
-                : github?.login
-                  ? `La cuenta ${github.login}.`
-                  : 'Una cuenta de GitHub con acceso a los repositorios.'
+                : code?.identity?.kind === 'service'
+                  ? `Una cuenta de servicio, ${code.identity.login}: lo que escribe ronin aparece a su nombre.`
+                  : code?.identity?.kind === 'person'
+                    ? `La cuenta de una persona, ${code.identity.login}: lo que escribe ronin sale a su nombre.`
+                    : github?.login
+                      ? `La cuenta ${github.login}.`
+                      : 'Una GitHub App o una cuenta de servicio, con acceso a los repositorios.'
             }
             ctl={answers}
             src={
@@ -312,6 +316,13 @@ function Github({ x }: { x: IntegrationsData }) {
               </button>
             }
           />
+          {code?.identity?.kind === 'person' && code.people === 'many' ? (
+            <p className="aj-note warn" data-intperson>
+              Es la cuenta de {code.identity.person ? `una persona del equipo (${code.identity.person})` : 'una persona'}: lo que ronin escribe sale a su
+              nombre, y esa persona no puede aprobar los {words.change.many} que abre ronin. Con más de una persona, la identidad de ronin es una GitHub App o
+              una cuenta de servicio: créala abajo o reconecta con el token de una cuenta propia de ronin.
+            </p>
+          ) : null}
           {github?.rate ? (
             <Row
               label="Cuota de la API"

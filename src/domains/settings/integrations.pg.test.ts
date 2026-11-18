@@ -8,7 +8,9 @@ const at = vi.hoisted(() => ({
   db: null as unknown,
   log: [] as Array<{ what: string; from: string; to: string }>,
   github: { status: 200, login: 'ronin-bot' },
+  team: {} as Record<string, object>,
 }));
+vi.mock('../access/team.js', async (original) => ({ ...(await original<object>()), readTeam: async () => ({ people: at.team }) }));
 vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
 vi.mock('./settings.js', async (original) => ({
   ...(await original<object>()),
@@ -46,6 +48,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
       await db.deleteFrom(table).execute();
     at.log.length = 0;
     at.github = { status: 200, login: 'ronin-bot' };
+    at.team = {};
     Object.assign(mutable, { connectionsKey: KEY, mode: 'team' });
     github = (
       await db
@@ -113,6 +116,21 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     expect([mutable.githubToken, process.env.GH_TOKEN]).toEqual(['ghp_nuevo', 'ghp_nuevo']);
     expect(at.log).toEqual([{ what: 'Integraciones · código · token', from: 'guardado', to: 'otro, de ronin-bot' }]);
     expect(JSON.stringify(at.log)).not.toContain('ghp_');
+  });
+
+  // #617: with more than one person, ronin's identity is its App or a service account, never a person's.
+  it("says what ronin's identity on GitHub is, and refuses a team person's token as it", async () => {
+    at.team = { ana: { role: 'admin' } };
+    at.github = { status: 200, login: 'Ana' };
+
+    const refused = setCodeToken('jefa', { token: 'ghp_de_ana' });
+
+    await expect(refused).rejects.toThrow('la cuenta de una persona del equipo (ana)');
+    expect(await codeCredential(db, KEY)).not.toBe('ghp_de_ana');
+    at.github = { status: 200, login: 'ronin-bot' };
+    await setCodeToken('jefa', { token: 'ghp_de_ronin' });
+    const view = (await integrationsView()) as { code: { identity: unknown } };
+    expect(view.code.identity).toEqual({ kind: 'service', login: 'ronin-bot' });
   });
 
   // #501, workspaces: each one chooses its issues, and the Registro says which.

@@ -35,7 +35,7 @@ Cada preajuste completa estos ajustes. Cada uno se puede cambiar en `.env` sin c
 | `RONIN_OWN_ACCOUNT` | `true` | `false` | Si la cuenta de ronin en GitHub es la de una persona (su token de `gh`): lo que escribe lleva su firma, ella es la responsable de cada trabajo y no hay auto-merge. |
 | `RONIN_TAKES` | `delegated` | `everything` | Qué toma: solo lo delegado desde el tablero, o también lo que se le da en GitHub (órdenes en comentarios, reviews de pull requests de otros, specs, exploraciones, portal, despliegues). |
 | `RONIN_WEBHOOKS` | `false` | `true` | Si recibe webhooks, en un listener público (que también sirve el portal). |
-| `RONIN_PROBE` | `true` | `false` | Si pregunta a GitHub cada 1 a 10 minutos qué cambió en cada repositorio. |
+| `RONIN_PROBE` | `true` | `true` | Si pregunta a GitHub cada 1 a 10 minutos qué cambió en cada repositorio. Con webhooks es una red de seguridad: un webhook que GitHub no entregó espera 10 minutos como mucho, no hasta la pasada siguiente. Un cambio que ya trajo un webhook no pide otra pasada. |
 | `RONIN_PREVIEWS` | `local` | `tailnet` | Dónde se abren las previews: en esta máquina (`preview.localhost`) o en la tailnet. |
 
 ### En modo personal

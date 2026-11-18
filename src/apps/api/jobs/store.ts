@@ -190,12 +190,13 @@ export async function reapExpired(db: Db): Promise<number> {
 
 // When the last one of `kind` started (or was queued, if none started yet).
 // `whole`: only the ones of every repo (a tick without one).
-export async function lastQueuedOrStarted(db: Db, kind: JobKind, opts: { whole?: boolean } = {}): Promise<Date | null> {
+export async function lastQueuedOrStarted(db: Db, kind: JobKind, opts: { whole?: boolean; repo?: string } = {}): Promise<Date | null> {
   let q = db
     .selectFrom('jobs')
     .select((eb) => eb.fn.max(sql<Date>`coalesce(started_at, created_at)`).as('at'))
     .where('kind', '=', kind);
   if (opts.whole) q = q.where('repo', 'is', null);
+  if (opts.repo) q = q.where('repo', '=', opts.repo);
   const row = await q.executeTakeFirst();
 
   return row?.at ? new Date(row.at) : null;
