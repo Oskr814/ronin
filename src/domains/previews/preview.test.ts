@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
@@ -13,6 +16,8 @@ import {
   renderPreviewFailed,
   renderPreviewReady,
   resolvePreviewArgs,
+  undeclaredAppFolders,
+  untouchedAppNote,
 } from './preview.js';
 import { appsTouched } from '../product-app/manifest.js';
 import type { AppDefinition, TemplateContext } from '../product-app/manifest.js';
@@ -150,7 +155,26 @@ describe('parsePreviewTriage', () => {
 
 describe('resolvePreviewArgs', () => {
   it('uses the only app when nothing is said', () => {
-    expect(resolvePreviewArgs(undefined, ['backoffice'])).toEqual({ appName: 'backoffice' });
+    expect(resolvePreviewArgs(undefined, ['backoffice'], ['backoffice'])).toEqual({ appName: 'backoffice' });
+  });
+
+  it('marks the only app as implicit when the PR does not touch it', () => {
+    expect(resolvePreviewArgs(undefined, ['webapp'], [])).toEqual({ appName: 'webapp', implicit: true });
+    expect(resolvePreviewArgs('un cliente', ['webapp'], [])).toEqual({ appName: 'webapp', instruction: 'un cliente', implicit: true });
+  });
+
+  it('stops when the text names a folder the manifest does not declare', () => {
+    const resolve = () => resolvePreviewArgs('Levanta backoffice, no webapp', ['webapp'], [], ['api', 'backoffice']);
+
+    expect(resolve).toThrow(/no declara la aplicación «backoffice» \(solo webapp\)/);
+    expect(resolve).toThrow(/`\/preview webapp <qué preparar>`/);
+  });
+
+  it('lets a declared app named first through, even if the data mentions an undeclared folder', () => {
+    expect(resolvePreviewArgs('webapp un ticket creado desde el backoffice', ['webapp'], [], ['backoffice'])).toEqual({
+      appName: 'webapp',
+      instruction: 'un ticket creado desde el backoffice',
+    });
   });
 
   it('takes the first word as the app only when the manifest has it', () => {
@@ -162,7 +186,10 @@ describe('resolvePreviewArgs', () => {
   });
 
   it('treats everything as the instruction when the first word is not an app', () => {
-    expect(resolvePreviewArgs('un cliente\ncon 40 catálogos', ['backoffice'])).toEqual({ appName: 'backoffice', instruction: 'un cliente\ncon 40 catálogos' });
+    expect(resolvePreviewArgs('un cliente\ncon 40 catálogos', ['backoffice'], ['backoffice'])).toEqual({
+      appName: 'backoffice',
+      instruction: 'un cliente\ncon 40 catálogos',
+    });
   });
 
   it('asks for the app when there are several and none was named', () => {
@@ -174,6 +201,35 @@ describe('resolvePreviewArgs', () => {
     expect(resolvePreviewArgs(undefined, ['backoffice', 'web'], ['backoffice'])).toEqual({ appName: 'backoffice' });
     expect(resolvePreviewArgs('un cliente', ['backoffice', 'web'], ['backoffice'])).toEqual({ appName: 'backoffice', instruction: 'un cliente' });
     expect(resolvePreviewArgs('web', ['backoffice', 'web'], ['backoffice'])).toEqual({ appName: 'web' });
+  });
+});
+
+describe('undeclaredAppFolders', () => {
+  it('lists the folders next to the declared apps that no app lives in', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'preview-apps-'));
+    for (const folder of ['apps/webapp', 'apps/backoffice', 'apps/api', 'packages/ui']) await mkdir(join(dir, folder), { recursive: true });
+    await writeFile(join(dir, 'apps/Dockerfile'), '');
+
+    const found = await undeclaredAppFolders(dir, { webapp: { path: './apps/webapp/' } });
+
+    expect(found.sort()).toEqual(['api', 'backoffice']);
+  });
+
+  it('finds nothing for an app at the root of the repository', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'preview-apps-'));
+    await mkdir(join(dir, 'src'));
+
+    expect(await undeclaredAppFolders(dir, { web: { path: '.' } })).toEqual([]);
+  });
+});
+
+describe('untouchedAppNote', () => {
+  it('says which folder the PR leaves alone and why that app came up', () => {
+    const note = untouchedAppNote('webapp', './apps/webapp');
+
+    expect(note).toContain('no cambia `apps/webapp/`');
+    expect(note).toContain('levanté `webapp` porque es la única aplicación del ronin.app.json');
+    expect(renderPreviewReady({ appName: 'webapp', sha: 'abcdef1234567', url: 'https://h:1', users: [], note }, 'ronin-agent')).toContain(`⚠️ ${note}`);
   });
 });
 
