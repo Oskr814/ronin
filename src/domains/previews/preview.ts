@@ -1166,10 +1166,10 @@ function renderData(data: PreviewData | undefined): string[] {
   if ('error' in data) return [`⚠️ No pude preparar los datos para probar el pull request (${data.error}): la aplicación tiene solo los seeds base.`, ''];
   if (data.preparado.length === 0 && data.noPreparado.length === 0) {
     const base = data.base ?? [];
-    return ['No hizo falta preparar datos: el pull request se prueba con los seeds base.', ...(base.length > 0 ? ['', ...base.map((l) => `- ${l}`)] : []), ''];
+    return ['No hizo falta preparar datos: se prueba con los seeds base.', ...(base.length > 0 ? ['', ...base.map((l) => `- ${l}`)] : []), ''];
   }
   return [
-    ...(data.preparado.length > 0 ? ['**Datos listos para probar el pull request**', ...data.preparado.map((l) => `- ${l}`), ''] : []),
+    ...(data.preparado.length > 0 ? ['**Datos para probarlo**', ...data.preparado.map((l) => `- ${l}`), ''] : []),
     ...(data.noPreparado.length > 0 ? ['**Lo que no pude preparar**', ...data.noPreparado.map((l) => `- ${l}`), ''] : []),
   ];
 }
@@ -1184,27 +1184,24 @@ export function untouchedAppNote(appName: string, path: string): string {
   return `Este pull request no cambia \`${folder}/\`: levanté \`${appName}\` porque es la única aplicación del ${APP_MANIFEST_FILE}. Si el cambio es de otra aplicación, hay que declararla en el manifiesto.`;
 }
 
+// What's seen when it's up (#678): the address and how long it lives in
+// one line, what was prepared and the users to enter with. How to take it
+// down, update it or ask for more data is in /help and the docs, not here
+// every time.
 export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
-  const lifetime =
-    ttlMinutes > 0
-      ? `Se baja sola en ${describeTtl(ttlMinutes)}, o antes si el pull request se mergea o se cierra.`
-      : 'Se baja sola cuando el pull request se mergea o se cierra.';
+  const lifetime = ttlMinutes > 0 ? `se baja sola en ${describeTtl(ttlMinutes)}` : 'se baja sola al mergear o cerrar el pull request';
+  const where = personal() ? 'se abre en este equipo' : 'solo desde la tailnet';
+  const stop = personal() ? '' : ` \`@${login} /preview stop\` la baja antes.`;
   const users = result.users.map((u) => `| ${u.role} | \`${u.username}\` | \`${u.password}\` |`);
   return [
-    `🚀 Preview de \`${result.appName}\` lista: **${result.url}**`,
+    `🚀 Preview de \`${result.appName}\` lista: **${result.url}** (commit \`${result.sha.slice(0, 7)}\`, ${where}; ${lifetime}).${stop}`,
     '',
     ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
-    `Commit \`${result.sha.slice(0, 7)}\`. ${personal() ? 'Se abre en este equipo; desde otro, con un túnel SSH a su puerto.' : 'Solo se abre desde la tailnet.'}`,
-    '',
     ...renderData(result.data),
-    '| Rol | Usuario | Contraseña |',
-    '|---|---|---|',
-    ...users,
-    '',
-    personal()
-      ? `${lifetime} Para bajarla antes, o levantarla de cero, usa sus acciones en el tablero. Con cada commit nuevo del pull request se actualiza sola.`
-      : `${lifetime} Para bajarla antes: \`@${login} /preview stop\`. Con cada commit nuevo del pull request se actualiza sola; \`/preview\` otra vez la levanta de cero. Lo que escribas después del comando (\`/preview <qué preparar>\`) se suma a lo que piden los pasos de prueba.`,
-  ].join('\n');
+    ...(users.length ? ['| Rol | Usuario | Contraseña |', '|---|---|---|', ...users] : []),
+  ]
+    .join('\n')
+    .trim();
 }
 
 export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'current' }>): string {

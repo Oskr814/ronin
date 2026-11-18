@@ -92,8 +92,21 @@ describe('renderPreviewReady', () => {
 
   it('says when it goes on its own', () => {
     const result = { appName: 'backoffice', sha: 'abcdef1234567', url: 'https://h:20001', users: [] };
-    expect(renderPreviewReady(result, 'r', 60)).toContain('Se baja sola en 1 hora, o antes si el pull request se mergea o se cierra.');
-    expect(renderPreviewReady(result, 'r', 0)).toContain('Se baja sola cuando el pull request se mergea o se cierra.');
+    expect(renderPreviewReady(result, 'r', 60)).toContain('se baja sola en 1 hora)');
+    expect(renderPreviewReady(result, 'r', 0)).toContain('se baja sola al mergear o cerrar el pull request)');
+  });
+
+  // #678: the address, how long it lives and how to take it down, in one line; no instructions repeated every time.
+  it('says what matters in its first line, and nothing that /help already says', () => {
+    const result = { appName: 'webapp', sha: 'abcdef1234567', url: 'https://h:20001', users: [{ role: 'admin', username: 'a@x.com', password: 'p' }] };
+
+    const body = renderPreviewReady(result, 'ronin', 60);
+
+    expect(body.split('\n')[0]).toBe(
+      '🚀 Preview de `webapp` lista: **https://h:20001** (commit `abcdef1`, solo desde la tailnet; se baja sola en 1 hora). `@ronin /preview stop` la baja antes.',
+    );
+    expect(body).not.toContain('se suma a lo que piden');
+    expect(body.length).toBeLessThan(260);
   });
 });
 
@@ -120,7 +133,7 @@ describe('renderPreviewReady with prepared data', () => {
       },
       'ronin-agent',
     );
-    expect(body).toContain('**Datos listos para probar el pull request**\n- Cliente Default Dev (/clientes/15) con 30 catálogos, 4 vencidos');
+    expect(body).toContain('**Datos para probarlo**\n- Cliente Default Dev (/clientes/15) con 30 catálogos, 4 vencidos');
     expect(body).toContain('**Lo que no pude preparar**\n- Un catálogo sin productos: la API no lo permite');
   });
 
@@ -131,7 +144,7 @@ describe('renderPreviewReady with prepared data', () => {
 
   it('lists the seeded records to use when the base seed was enough', () => {
     const body = renderPreviewReady({ ...base, data: { preparado: [], noPreparado: [], base: ['Cliente Ejemplo: 14 catálogos, 3 vencidos'] } }, 'r');
-    expect(body).toContain('No hizo falta preparar datos: el pull request se prueba con los seeds base.\n\n- Cliente Ejemplo: 14 catálogos, 3 vencidos\n');
+    expect(body).toContain('No hizo falta preparar datos: se prueba con los seeds base.\n\n- Cliente Ejemplo: 14 catálogos, 3 vencidos');
   });
 
   it('says nothing about data when it was not attempted', () => {

@@ -136,12 +136,11 @@ describe('waitForLocalPublish', () => {
 });
 
 describe('renderPreviewReady in personal mode', () => {
-  it('says it opens on this machine, and to take it down from the dashboard', () => {
+  it('says it opens on this machine, without the command to take it down', () => {
     const body = renderPreviewReady({ appName: 'webapp', sha: 'abcdef1234567', url: 'http://preview.localhost:20000', users: [] }, 'ana', 60);
 
     expect(body).toContain('**http://preview.localhost:20000**');
-    expect(body).toContain('Se abre en este equipo');
-    expect(body).toContain('tablero');
+    expect(body).toContain('se abre en este equipo');
     expect(body).not.toContain('tailnet');
     expect(body).not.toContain('/preview stop');
   });

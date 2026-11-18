@@ -691,6 +691,8 @@ describe('runAgentTask — fix-comments-external', () => {
     expect(workspace.env).toMatchObject({ RONIN_ACTIONS_URL: 'http://127.0.0.1:9', RONIN_ACTIONS_TOKEN: 'run-token' });
     expect(workspace.env.PATH).toMatch(/\/bin:/);
     expect(closeActions).toHaveBeenCalled();
+    // #678: what it publishes follows one norm, told to every run with actions.
+    expect(run.prompt).toContain('Norma de lo que publicas');
   });
 
   it("reads GitHub with the App's read-only token when there is one, and with ronin's otherwise", async () => {

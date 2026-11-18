@@ -40,7 +40,7 @@ const COMMANDS: CommandSpec[] = [
     name: 'fix-comments',
     scopes: ['pr'],
     usage: '/fix-comments',
-    summary: 'Aplico en un solo pase los hilos de review abiertos, respondo en cada uno y resuelvo los que cambié. Para excluir un hilo, resuélvelo antes.',
+    summary: 'Aplico los hilos de review abiertos, respondo en cada uno y resuelvo los que cambié. Para excluir uno, resuélvelo antes.',
   },
   {
     name: 'preview',
@@ -48,15 +48,14 @@ const COMMANDS: CommandSpec[] = [
     usage: '/preview [aplicación] [qué datos quieres]',
     aliases: ['preview-stop', 'preview-off', 'preview-down'],
     summary:
-      'Levanto la aplicación con el código del pull request, su base y sus seeds, preparo los datos que piden sus pasos de prueba (más lo que me pidas) y te paso una URL de la tailnet para probarla. Se baja sola a la hora o al mergear o cerrar el pull request; `/preview stop` la baja antes. No en pull requests de forks.',
+      'Levanto la aplicación con el código del pull request y los datos que piden sus pasos de prueba (más lo que me pidas), y te paso la URL. Se actualiza con cada commit y se baja sola; `/preview stop` la baja antes, `/preview` otra vez la levanta de cero.',
   },
   {
     name: 'auto-merge',
     scopes: ['pr'],
     usage: '/auto-merge [off]',
     aliases: ['automerge', ...['off', 'stop', 'cancel'].flatMap((w) => [`auto-merge-${w}`, `automerge-${w}`])],
-    summary:
-      'Mergeo el pull request apenas esté aprobado y con los checks en verde (le pongo el label `ronin:auto-merge`, que también puedes poner a mano). `/auto-merge off` o sacar el label lo cancela. Se desactiva solo si el pull request tiene conflictos o el merge falla.',
+    summary: 'Mergeo el pull request apenas esté aprobado y con los checks en verde (label `ronin:auto-merge`). `/auto-merge off` lo cancela.',
   },
   {
     name: 'resolve-conflicts',
@@ -64,21 +63,20 @@ const COMMANDS: CommandSpec[] = [
     usage: '/resolve-conflicts',
     aliases: ['conflicts', 'fix-conflicts', 'resolve-conflict'],
     summary:
-      'Traigo la base al pull request con un merge (como "Update branch" de GitHub, sin reescribir la historia) y resuelvo los conflictos manteniendo lo que cambian los dos lados. Corro las verificaciones del repositorio, subo el merge y te cuento cómo quedó cada archivo. Si un conflicto necesita una decisión del equipo, no subo nada y te explico por qué. No en pull requests de forks.',
+      'Traigo la base con un merge y resuelvo los conflictos conservando los dos lados. Si uno necesita una decisión del equipo, no subo nada y te digo por qué.',
   },
   {
     name: 'spike',
     scopes: ['issue'],
     usage: '/spike <aplicación> [instrucción]',
-    summary: 'Investigo en solo lectura y agrego una sección de contexto al issue. Solo en issues que todavía no me asignaron.',
+    summary: 'Investigo sin tocar código y agrego el contexto al issue. Solo en issues que no me asignaron.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
     name: 'spec',
     scopes: ['issue'],
     usage: '/spec <aplicación> [instrucción]',
-    summary:
-      'Convierto el pedido del issue en un spec: investigo, te pregunto lo que falte y abro un pull request con el spec. Cuando lo apruebas, lo implemento en slices, en este mismo issue.',
+    summary: 'Convierto el pedido en un spec, en un pull request; al aprobarlo, lo implemento en slices.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
@@ -86,7 +84,7 @@ const COMMANDS: CommandSpec[] = [
     scopes: ['issue'],
     usage: '/prototype <aplicación> [qué mostrar]',
     summary:
-      'Levanto la aplicación, aplico un cambio borrador con lo que pide el issue y dejo en el issue las capturas del antes y el después, con el diff. No abro rama ni pull request. Solo en issues que todavía no me asignaron.',
+      'Aplico un cambio borrador y dejo en el issue las capturas del antes y el después, con el diff, sin abrir pull request. Solo en issues que no me asignaron.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
@@ -94,7 +92,7 @@ const COMMANDS: CommandSpec[] = [
     scopes: ['issue'],
     usage: '/explore <aplicación> [cantidad de funciones] [en qué fijarse]',
     summary:
-      'Levanto la aplicación, uso las funciones que tocan lo que pide el issue como cada rol en desktop y mobile, y dejo las propuestas de mejora en el pull request de exploración abierto (o abro uno), sin tocar el código.',
+      'Uso las funciones que toca el issue como cada rol, en desktop y mobile, y dejo las propuestas en el pull request de exploración, sin tocar el código.',
     validateArgs: (rest) => SPIKE_HAS_APP_NAME_RE.test(rest),
   },
   {
@@ -106,7 +104,7 @@ const COMMANDS: CommandSpec[] = [
 ];
 
 const FREE_TEXT_PR_SUMMARY =
-  'En un pull request mío, o en un hilo de review de cualquier pull request (no fork): si el pedido es concreto lo aplico y respondo en ese hilo, si no te respondo por qué. En un comentario general del pull request de otra persona: review de solo lectura enfocada en tu pedido.';
+  'En mi pull request o en un hilo de review: lo aplico si es concreto, o te digo por qué no. En el pull request de otra persona: una review enfocada en tu pedido.';
 
 export type MetaCommand =
   | { kind: 'help' }
@@ -179,24 +177,26 @@ export function renderCommandTable(login: string, context: CommandContext): stri
   return ['| Comando | Qué hace |', '|---|---|', ...rows].join('\n');
 }
 
+// /help answers with the table; everything else, in one line (#678): what
+// was wrong, and where the list is.
 export function renderMetaReply(meta: MetaCommand, login: string, context: CommandContext): string {
-  let intro: string;
-  if (meta.kind === 'help') {
-    intro = 'Estos son los comandos que puedes usar aquí:';
-  } else if (meta.kind === 'free-text') {
-    intro = 'En un issue no atiendo pedidos en palabras: para que lo implemente, asígname el issue. Si no, estos son los comandos que puedes usar aquí:';
-  } else if (meta.kind === 'wrong-context') {
+  const list = `\`@${login} /help\` lista los comandos.`;
+  if (meta.kind === 'help')
+    return ['Los comandos que puedes usar aquí:', '', renderCommandTable(login, context), '', `Más detalle en la [documentación](${COMMANDS_DOCS_URL}).`].join(
+      '\n',
+    );
+  if (meta.kind === 'free-text') return `En un issue no atiendo pedidos en palabras: para que lo implemente, asígname el issue. ${list}`;
+  if (meta.kind === 'wrong-context') {
     const command = COMMANDS.find((c) => c.name === meta.command);
     const where = command ? scopeLabel(command.scopes) : context === 'pr' ? 'issues' : 'pull requests';
-    intro = `\`/${meta.command}\` solo funciona en ${where}. Aquí puedes usar:`;
-  } else if (meta.kind === 'bad-usage') {
-    const command = COMMANDS.find((c) => c.name === meta.command);
-    intro = `Uso: \`@${login} ${command?.usage}\`.`;
-  } else {
-    const guess = meta.suggestion ? ` ¿Quisiste decir \`/${meta.suggestion}\`?` : '';
-    intro = `No conozco \`/${meta.token}\`.${guess} Estos son los comandos que puedes usar aquí:`;
+    return `\`/${meta.command}\` solo funciona en ${where}. ${list}`;
   }
-  return [intro, '', renderCommandTable(login, context), '', `Más detalle en la [documentación](${COMMANDS_DOCS_URL}).`].join('\n');
+  if (meta.kind === 'bad-usage') {
+    const command = COMMANDS.find((c) => c.name === meta.command);
+    return `Uso: \`@${login} ${command?.usage}\`.`;
+  }
+  const guess = meta.suggestion ? ` ¿Quisiste decir \`/${meta.suggestion}\`?` : '';
+  return `No conozco \`/${meta.token}\`.${guess} ${list}`;
 }
 
 export { HELP_FOOTER_MARKER };
