@@ -200,6 +200,50 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect((await tasks()).map((t) => t.state)).toEqual(['pending', 'in_review']);
   });
 
+  it("opens a spec's PR as the work's change with no task, only linking the work, and the same branch again is the same change (B7b)", async () => {
+    const code = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'github', name: 'Código', roles: ['code'], actor_profile: 'service_account', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.updateTable('workspaces').set({ code_connection_id: code }).execute();
+    const asked: unknown[] = [];
+    const bodies: string[] = [];
+    const opening = new ModelWrites({
+      db,
+      repo: REPO,
+      source: 'tick',
+      integrations: {
+        issues: async () =>
+          ({
+            changeReference: async (_ref: unknown, opts: { closes: boolean }) => (asked.push(opts.closes), opts.closes ? 'Closes #12' : 'Parte de #12'),
+          }) as never,
+        code: async (id) =>
+          ({
+            openChange: async (input: { body: string }) => (
+              bodies.push(input.body),
+              { connectionId: id, kind: 'change', id: `${REPO}#45`, url: `https://github.com/${REPO}/pull/45` }
+            ),
+          }) as never,
+      },
+    });
+    const input = { branch: 'ronin/12/spec', base: 'main', title: 'Spec: el total', body: '## El spec', draft: false };
+
+    const first = await opening.openWorkChange(12, input);
+    const again = await opening.openWorkChange(12, input);
+
+    expect(first).toEqual({ number: 45, url: `https://github.com/${REPO}/pull/45` });
+    expect(again).toEqual(first);
+    expect(asked).toEqual([false, false]);
+    expect(bodies[0]).toBe('Parte de #12 <!-- ronin:work -->\n\n## El spec');
+    const changes = await db.selectFrom('changes').select(['work_id', 'branch', 'state']).execute();
+    expect(changes).toEqual([{ work_id: work, branch: 'ronin/12/spec', state: 'open' }]);
+    expect(await tasks()).toEqual([]);
+    expect((await workRow()).state).toBe('new');
+  });
+
   // #501, B6a: the tick works a work of another tracker by its issue there,
   // without importing anything.
   describe('a work of another tracker', () => {

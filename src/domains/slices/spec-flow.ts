@@ -13,6 +13,8 @@ import { notifyBlocker } from '@platform/notify/notifier.js';
 import { specBranch } from './stack.js';
 import type { SpecCandidate } from '../commands/index.js';
 import { host } from '@platform/host/host.js';
+import { getDb } from '@platform/db/db.js';
+import { adoptRepoIssue } from '../model/tracker-work.js';
 
 // /spec — docs/DESIGN.md §11.10, stage 5: from a raw request (or an
 // exploration proposal) to a draft spec PR assigned to ronin. The human
@@ -35,6 +37,20 @@ export async function publishMockup(issueNumber: number, htmlPath: string, outDi
   return evidenceUrl(sha, path);
 }
 
+// The issue as a work in the model, origin spec if it wasn't there (#501,
+// B7b): its spec PR is then the work's change. If it can't be (no base,
+// another tracker, GitHub not answering), the PR opens as before.
+async function specWork(issueNumber: number, by: string | null): Promise<boolean> {
+  const db = getDb();
+  if (!db) return false;
+  try {
+    return await adoptRepoIssue(db, activeRepo().productRepo, issueNumber, { origin: 'spec', by });
+  } catch (error) {
+    log.error(`spec #${issueNumber}: no se pudo tener el issue en el modelo; el pull request se abre como antes`, error);
+    return false;
+  }
+}
+
 export async function processSpecCandidate(candidate: SpecCandidate): Promise<void> {
   // One asked from the tablero (#446) is taken here: another process may have it.
   const trigger = await claimTableroMentions(candidate.trigger);
@@ -48,10 +64,12 @@ export async function processSpecCandidate(candidate: SpecCandidate): Promise<vo
   await host().fs.rm(outDir, { recursive: true, force: true });
   await host().fs.mkdir(outDir, { recursive: true });
   try {
+    const inModel = await specWork(candidate.issueNumber, trigger[0]?.authorLogin ?? null);
     const result = await runAgentTask(
       sliceTask({
         type: 'write-spec',
         issueNumber: candidate.issueNumber,
+        inModel,
         appName: candidate.appName,
         ...(candidate.instruction ? { instruction: candidate.instruction } : {}),
         trigger: candidate.trigger,

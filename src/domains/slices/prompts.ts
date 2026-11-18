@@ -1,6 +1,6 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
-import { getPullRequestStatus, type Comment } from '@platform/github/github.js';
+import { addIssueAssignees, getPullRequestStatus, type Comment } from '@platform/github/github.js';
 import { AGENT_NOTES_REMINDER, COMMIT_STYLE_RULE, describeMention, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
@@ -39,6 +39,9 @@ export type SliceTask =
       // spec-flow.ts. Ends with RONIN_STATUS: done or needs-info.
       type: 'write-spec';
       issueNumber: number;
+      // Whether the issue is a work in the model: its PR opens through the
+      // code integration, as the work's change (#501, B7b).
+      inModel?: boolean;
       appName: string;
       instruction?: string;
       trigger: Comment[];
@@ -257,6 +260,18 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
           allowed: ['issue.comment', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
         },
         services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+        // The work's change, with the line that links it to the issue on
+        // top; assigned to ronin as before, which is how the tick finds it
+        // once approved (discoverAssignedSpecs). The code is GitHub's.
+        ...(task.inModel
+          ? {
+              openChange: async ({ title, body }: { title: string; body: string }) => {
+                const opened = await modelWrites().openWorkChange(task.issueNumber, { branch, base: stripOrigin(base), title, body, draft: false });
+                await addIssueAssignees(opened.number, [config.githubLogin]);
+                return opened;
+              },
+            }
+          : {}),
         sealed: { outputDir: task.outDir },
         prompt: [
           `Usa la skill ronin:write-spec. Eres ronin, actuando como alguien senior del equipo. Una persona te pidió convertir el issue #${task.issueNumber} de ${repoUrl()} en un spec: el documento de diseño que el equipo revisa antes de escribir código, y que después implementarás en PRs chicos.`,
