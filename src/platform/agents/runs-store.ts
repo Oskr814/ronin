@@ -14,28 +14,33 @@ const runDay = (runId: string) => `${runId.slice(0, 4)}-${runId.slice(4, 6)}-${r
 const orNull = <T>(value: T | undefined): T | null => value ?? null;
 
 export async function runStarted(db: Db, runId: string, context: RunContext, startedAt: string, pid = process.pid): Promise<void> {
-  await db.insertInto('runs').values({
-    run_id: runId,
-    day: runDay(runId),
-    repo: context.repo,
-    task_type: context.taskType,
-    label: context.label,
-    issue_number: orNull(context.issueNumber),
-    pr_number: orNull(context.prNumber),
-    portal_request: orNull(context.portalRequest),
-    meeting: orNull(context.meeting),
-    slice_index: orNull(context.sliceIndex),
-    slice_title: orNull(context.sliceTitle),
-    grp: orNull(context.group),
-    model: orNull(context.model),
-    effort: orNull(context.effort),
-    account: context.account,
-    billing: orNull(context.billing),
-    worktree: context.worktree,
-    host: HOST,
-    pid,
-    started_at: startedAt,
-  }).onConflict((oc) => oc.column('run_id').doNothing()).execute();
+  await db
+    .insertInto('runs')
+    .values({
+      run_id: runId,
+      day: runDay(runId),
+      repo: context.repo,
+      task_type: context.taskType,
+      label: context.label,
+      issue_number: orNull(context.issueNumber),
+      pr_number: orNull(context.prNumber),
+      work_id: orNull(context.workId),
+      portal_request: orNull(context.portalRequest),
+      meeting: orNull(context.meeting),
+      slice_index: orNull(context.sliceIndex),
+      slice_title: orNull(context.sliceTitle),
+      grp: orNull(context.group),
+      model: orNull(context.model),
+      effort: orNull(context.effort),
+      account: context.account,
+      billing: orNull(context.billing),
+      worktree: context.worktree,
+      host: HOST,
+      pid,
+      started_at: startedAt,
+    })
+    .onConflict((oc) => oc.column('run_id').doNothing())
+    .execute();
 }
 
 export interface RunEnd {
@@ -49,16 +54,20 @@ export interface RunEnd {
 }
 
 export async function runEnded(db: Db, runId: string, end: RunEnd): Promise<void> {
-  await db.updateTable('runs').set({
-    ended_at: end.endedAt,
-    duration_ms: end.durationMs,
-    outcome: end.outcome,
-    cost_usd: orNull(end.costUsd),
-    error: orNull(end.error),
-    steps: end.steps,
-    last_step: orNull(end.lastStep),
-    updated_at: sql<string>`now()`,
-  }).where('run_id', '=', runId).execute();
+  await db
+    .updateTable('runs')
+    .set({
+      ended_at: end.endedAt,
+      duration_ms: end.durationMs,
+      outcome: end.outcome,
+      cost_usd: orNull(end.costUsd),
+      error: orNull(end.error),
+      steps: end.steps,
+      last_step: orNull(end.lastStep),
+      updated_at: sql<string>`now()`,
+    })
+    .where('run_id', '=', runId)
+    .execute();
 }
 
 // A run as its file says it, whole: for the import, and to catch up a row
@@ -66,11 +75,45 @@ export async function runEnded(db: Db, runId: string, end: RunEnd): Promise<void
 export async function putRun(db: Db, run: RunSummary, pid?: number): Promise<void> {
   const { runId, repo, taskType, label, account, billing, worktree, startedAt } = run;
   await db.deleteFrom('runs').where('run_id', '=', runId).execute();
-  await runStarted(db, runId, { repo, taskType, label, account, ...(billing ? { billing } : {}), worktree, issueNumber: run.issueNumber, prNumber: run.prNumber, portalRequest: run.portalRequest, meeting: run.meeting, sliceIndex: run.sliceIndex, sliceTitle: run.sliceTitle, group: run.group, model: run.model, effort: run.effort }, startedAt, pid);
+  await runStarted(
+    db,
+    runId,
+    {
+      repo,
+      taskType,
+      label,
+      account,
+      ...(billing ? { billing } : {}),
+      worktree,
+      issueNumber: run.issueNumber,
+      prNumber: run.prNumber,
+      portalRequest: run.portalRequest,
+      meeting: run.meeting,
+      sliceIndex: run.sliceIndex,
+      sliceTitle: run.sliceTitle,
+      group: run.group,
+      model: run.model,
+      effort: run.effort,
+    },
+    startedAt,
+    pid,
+  );
   if (run.endedAt) {
-    await runEnded(db, runId, { endedAt: run.endedAt, durationMs: run.durationMs ?? 0, outcome: run.state as RunOutcome, costUsd: run.costUsd, error: run.error, steps: run.steps, lastStep: run.lastStep });
+    await runEnded(db, runId, {
+      endedAt: run.endedAt,
+      durationMs: run.durationMs ?? 0,
+      outcome: run.state as RunOutcome,
+      costUsd: run.costUsd,
+      error: run.error,
+      steps: run.steps,
+      lastStep: run.lastStep,
+    });
   } else {
-    await db.updateTable('runs').set({ steps: run.steps, last_step: orNull(run.lastStep) }).where('run_id', '=', runId).execute();
+    await db
+      .updateTable('runs')
+      .set({ steps: run.steps, last_step: orNull(run.lastStep) })
+      .where('run_id', '=', runId)
+      .execute();
   }
 }
 
@@ -92,6 +135,7 @@ function toSummary(row: Selectable<RunsTable>): RunSummary {
     label: row.label,
     ...opt('issueNumber', row.issue_number),
     ...opt('prNumber', row.pr_number),
+    ...opt('workId', row.work_id),
     ...opt('portalRequest', row.portal_request),
     ...opt('meeting', row.meeting),
     ...(row.slice_index === null ? {} : { sliceIndex: row.slice_index, sliceTitle: row.slice_title ?? undefined }),

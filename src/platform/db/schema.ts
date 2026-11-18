@@ -172,6 +172,8 @@ export interface RunsTable {
   label: string;
   issue_number: MaybeNum;
   pr_number: MaybeNum;
+  // The work it was for (#501, B6b).
+  work_id: ColumnType<string | null, string | null | undefined, string | null>;
   portal_request: MaybeNum;
   meeting: MaybeNum;
   slice_index: MaybeNum;

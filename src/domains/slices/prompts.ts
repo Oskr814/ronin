@@ -21,6 +21,8 @@ export interface TaskIssue {
   target: WorkTarget;
   branch: BranchId;
   key: string;
+  // Its work's id in the model, for the run's record (B6b).
+  workId?: string;
 }
 
 // A GitHub issue of the repo, as a task's issue.
@@ -122,7 +124,8 @@ function implementTask(task: {
 export function sliceTask(task: SliceTask): AgentTask & SliceTask {
   // The run's record and the dashboard know a task by the GitHub issue's number, when it has one.
   const number = 'issue' in task ? task.issue.number : task.issueNumber;
-  return { ...task, ...(number !== null ? { issueNumber: number } : {}), prepare: () => buildSliceTask(task) };
+  const work = 'issue' in task ? { workKey: task.issue.key, ...(task.issue.workId ? { workId: task.issue.workId } : {}) } : {};
+  return { ...task, ...(number !== null ? { issueNumber: number } : {}), ...work, prepare: () => buildSliceTask(task) };
 }
 
 async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {

@@ -172,6 +172,25 @@ describe('buildItems', () => {
     expect(items[0].slices?.map((s) => s.status)).toEqual(['merged', 'open']);
   });
 
+  it('gives a work of another tracker the runs of its work, which have no issue number (#501, B6b)', () => {
+    const work = {
+      id: 'tienda/ENG-12',
+      key: 'ENG-12',
+      workId: '77',
+      title: 'El total',
+      url: 'https://linear.app/northwind/issue/ENG-12',
+      status: 'in-progress' as const,
+      slices: [],
+    };
+    const fix = run({ runId: 'r1', taskType: 'fix-issue', label: 'ENG-12', workId: '77', issueNumber: undefined, prNumber: undefined });
+
+    const items = buildItems([REPO], [fix], [github({ issues: [work] })]);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: 'tienda/ENG-12', runs: 1, lastRun: { runId: 'r1' } });
+    expect(itemRunKeys('tienda/ENG-12', github({ issues: [work] }))).toEqual(['tienda/ENG-12', 'work:77']);
+  });
+
   it("counts a run on a slice's PR alone as the issue's, not as an item of its own", () => {
     const items = buildItems(
       [REPO],

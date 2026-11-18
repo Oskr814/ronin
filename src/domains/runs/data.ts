@@ -58,6 +58,7 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
     label: String(start.label ?? ''),
     ...(pick<number>('issueNumber') !== undefined ? { issueNumber: pick<number>('issueNumber') } : {}),
     ...(pick<number>('prNumber') !== undefined ? { prNumber: pick<number>('prNumber') } : {}),
+    ...(pick<string>('workId') ? { workId: pick<string>('workId') } : {}),
     ...(portalRequest !== undefined ? { portalRequest } : {}),
     ...(pick<number>('meeting') !== undefined ? { meeting: pick<number>('meeting') } : {}),
     ...(pick<number>('sliceIndex') !== undefined ? { sliceIndex: pick<number>('sliceIndex'), sliceTitle: pick<string>('sliceTitle') } : {}),
@@ -135,10 +136,15 @@ function listRunFiles(wanted: Set<string>): RunSummary[] {
 // What the dashboard calls an item: the issue or PR a run was about, or —
 // for runs about neither (a release's entry in Novedades, an exploration) — its task and
 // label.
-export function itemKey(run: Pick<RunSummary, 'repo' | 'issueNumber' | 'prNumber' | 'taskType' | 'label'>): string {
+export function itemKey(run: Pick<RunSummary, 'repo' | 'issueNumber' | 'prNumber' | 'taskType' | 'label' | 'workId'>): string {
   const number = run.issueNumber ?? run.prNumber;
-  return number !== undefined ? `${run.repo}#${number}` : `${run.repo}:${run.taskType}:${run.label}`;
+  if (number !== undefined) return `${run.repo}#${number}`;
+  // A work without an issue of the repo on GitHub (#501, B6b): by its id in the model.
+  return run.workId !== undefined ? workRunKey(run.workId) : `${run.repo}:${run.taskType}:${run.label}`;
 }
+
+// The key of the runs of a work that has no issue of its repo on GitHub.
+export const workRunKey = (workId: string) => `work:${workId}`;
 
 // The agent slots taken in each repo (platform/locks/locks.ts): one lock file per slot,
 // holding its process's pid. Repo → how many; '' for a slot taken outside

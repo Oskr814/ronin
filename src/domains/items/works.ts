@@ -25,6 +25,8 @@ export interface IssueView {
   slices: Slice[];
   // Its issue in the tracker, to read it and write to it by the contract.
   tracker?: ExternalRef;
+  // Its id in the model: what its runs record (#501, B6b).
+  workId?: string;
 }
 
 const GITHUB_KEY = /^([^/\s#]+\/[^/\s#]+)#(\d+)$/;
@@ -99,6 +101,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       {
         id: workItemId(key, work.slug),
         key,
+        workId: work.id,
         ...(number !== undefined ? { number } : {}),
         title: work.title,
         url: ref?.url ?? '',

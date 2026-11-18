@@ -149,6 +149,12 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.prompt).toContain('También en el recibo');
     expect(comment).toHaveBeenCalledWith(ref, 'Una pregunta');
     expect(openChange).toHaveBeenCalledWith(ref, 0, expect.objectContaining({ branch: 'ronin/eng-12/slice-1', closes: true }));
+    // Its run records its work, without an issue number (B6b).
+    expect(sliceTask({ type: 'fix-issue', issue: { ...issue, workId: '77' }, sliceIndex: 0, sliceTitle: 'Fix' })).toMatchObject({
+      workId: '77',
+      workKey: 'ENG-12',
+    });
+    expect(sliceTask({ type: 'fix-issue', issue, sliceIndex: 0, sliceTitle: 'Fix' })).not.toHaveProperty('issueNumber');
   });
 
   it('stacks a later slice on the previous one, while that branch is on origin', async () => {

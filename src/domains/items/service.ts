@@ -289,9 +289,9 @@ export async function workRef(access: Access, id: string) {
     if (!gh || !work?.tracker) continue;
     const open = new Set(gh.prs.map((p) => p.number));
     const pr = work.slices.map((s) => s.prNumber).find((n): n is number => n !== null && open.has(n));
-    const runs = (await visibleRuns(access, HISTORY_DAYS)).filter(
-      (run) => itemKey(run) === id || (pr !== undefined && itemKey(run) === `${entry.productRepo}#${pr}`),
-    );
+    // Its runs record its work (B6b).
+    const keys = [...itemRunKeys(id, gh), ...(pr !== undefined ? [`${entry.productRepo}#${pr}`] : [])];
+    const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
     const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
     const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(pr !== undefined ? { pr } : {}) };
     return { entry, ref, gh, changedSince };

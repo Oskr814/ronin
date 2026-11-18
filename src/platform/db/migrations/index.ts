@@ -30,6 +30,7 @@ import * as m0028 from './0028_change_attempts.js';
 import * as m0029 from './0029_issues_by_hand.js';
 import * as m0030 from './0030_one_project_per_repo.js';
 import * as m0031 from './0031_work_key_and_body.js';
+import * as m0032 from './0032_run_work.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -67,4 +68,5 @@ export const migrations: Record<string, Migration> = {
   '0029_issues_by_hand': m0029,
   '0030_one_project_per_repo': m0030,
   '0031_work_key_and_body': m0031,
+  '0032_run_work': m0032,
 };

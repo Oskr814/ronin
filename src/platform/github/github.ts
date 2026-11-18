@@ -226,6 +226,9 @@ export interface TrackingIssue {
   // The work it is in the model, on any tracker: its issue's ref and the
   // key people call it by (ENG-12). Without it, the issue `number`.
   work?: { ref: ExternalRef; key: string };
+  // Its work's id in the model, when the tick took it from there: what
+  // its runs record (#501, B6b).
+  workId?: string;
 }
 
 // GraphQL, not `gh issue list --label` (issuesByLabel): its two labels
