@@ -21,6 +21,8 @@ import { createPublicHandler } from './http/public.js';
 import { createTailnetHandler } from './http/tailnet.js';
 import { loadTeam } from '@domains/access/team.js';
 import { warmDashboard } from '@domains/items/service.js';
+import { applyLiveEvent } from '@domains/items/freshness.js';
+import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
@@ -55,6 +57,9 @@ if (db) {
   // GitHub token ronin works with, before anything uses it.
   await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
   watchGithubToken(db);
+  // What another process (the runner, the probe) says changed: the
+  // dashboard's caches read it again (#641).
+  eventHub()?.subscribe(applyLiveEvent);
   // The job queue (#235, stage 3): the scheduler queues the tick at its
   // times, and the local runner starts every job — the tick and the
   // webhooks' handlers — in its own process. Cron isn't needed anymore.

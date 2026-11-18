@@ -9,6 +9,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { workingIssues } from '@domains/model/ingest.js';
 import { hasDueWrites } from '@domains/outbox/outbox.js';
 import { GithubClient } from '@platform/integrations/github/client.js';
+import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
 import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 
@@ -97,8 +98,10 @@ export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean>
 // changed outside: a probe of each repo (platform/integrations/github/
 // probe.ts), every minute while a work of the repo waits for something (in
 // progress or in review in the model), every 10 when none does. When it
-// changed, a tick of that repo only. The tick every TICK_INTERVAL_MINUTES
-// stays, over every repo: it's the reconciliation.
+// changed, a tick of that repo only, and an event (`github`, with what
+// changed) for the dashboard, which reads it again as after a webhook
+// (#641). The tick every TICK_INTERVAL_MINUTES stays, over every repo: it's
+// the reconciliation.
 export const PROBE_WAITING_MS = 60_000;
 export const PROBE_IDLE_MS = 10 * 60_000;
 
@@ -107,6 +110,8 @@ export interface ProbeDeps {
   // Whether a work of the repo waits for something outside.
   waiting: (repo: string) => Promise<boolean>;
   probe: (repo: string, last: ProbeState, opts: { prs: boolean }) => Promise<Probed>;
+  // Tells the dashboard what changed in the repo.
+  tell: (event: LiveEvent) => void;
 }
 
 const probes = new Map<string, { state: ProbeState; nextAt: number }>();
@@ -120,9 +125,11 @@ export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps =
 
     const waiting = await deps.waiting(repo);
     try {
-      const { changed, next } = await deps.probe(repo, known.state, { prs: waiting });
+      const { changed, numbers, next } = await deps.probe(repo, known.state, { prs: waiting });
       probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS) });
       if (!changed) continue;
+
+      deps.tell({ type: 'github', repo, numbers });
 
       const id = await enqueue(db, 'tick', { repo, dedupeKey: `tick:${repo}` });
       if (id) {
@@ -144,6 +151,7 @@ function probeDeps(db: Db): ProbeDeps {
     repos: loadRepos,
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
     probe: (repo, last, opts) => probeRepo(client, repo, last, opts),
+    tell: (event) => publishQuietly(db, event),
   };
 }
 

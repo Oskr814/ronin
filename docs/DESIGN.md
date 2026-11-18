@@ -896,6 +896,12 @@ Una lectura que ya estaba en camino cuando se escribió nunca queda como la últ
 
 **Los webhooks también (#368).** El servidor de webhooks y el tablero son el mismo proceso. Un `issues`, `pull_request`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` o `check_suite` vence lo que el tablero tiene de ese issue o PR (`items/freshness.ts`). Lo que alguien tiene abierto (pedido en los últimos 2 minutos) se vuelve a leer en el momento, sin que nadie lo espere; lo demás queda vencido para su próximo pedido. Si llega una ráfaga mientras una lectura está en camino, se suma una sola lectura más, no una por webhook.
 
+**Lo que termina en otro proceso (#641).** Una corrida termina en el runner, y en modo personal la sonda ve lo que cambió en GitHub. Los dos lo avisan por el bus de eventos (`platform/events/bus.ts`), y la API, que lo escucha, vence lo de ese ítem antes de que el tablero lo pida (`applyLiveEvent` en `items/freshness.ts`):
+- **Un comando que terminó** (`command` en `done` o `failed`): la ficha, los archivos y la exploración de su número, como después de escribir (el siguiente pedido espera la lectura), y el repo en segundo plano. Antes, la primera lectura después de la corrida devolvía lo de antes (los conflictos que la corrida acababa de resolver).
+- **Lo que vio la sonda** (`github`, con el repo y los números que pudo saber: el issue o PR de arriba de la primera página y los PRs de ronin cuya línea cambió): lo mismo para esos números. Un PR que GitHub termina de calcular si se puede mergear después de un push cambia su línea, así que también llega.
+
+El tablero escucha los mismos eventos (`listenLive` en `shell/state.ts`) y, si el ítem abierto es de ese repo, vuelve a leer su ficha y, si Archivos está abierto, sus archivos.
+
 **Optimista en el tablero (#368).** Lo que se hace desde el tablero se ve en el momento, como algo en camino, y se deshace si GitHub no lo toma:
 - **Comentar**, en la conversación o en una ficha, y **una acción** que comenta: el comentario aparece al final, con *enviando…*, y queda hasta que una lectura del ítem lo trae (por su URL, o por quién escribió qué; `shell/pending.ts`). Si falla, sale de la conversación y el texto vuelve al cuadro o al diálogo, con el motivo.
 - **Una decisión** (aprobar, ajustar, cerrar) y **una revisión**: el panel se cierra, la ficha dice que va en camino y, al aprobar o pedir cambios, los chips del PR ya lo muestran. Los botones de decisión esperan hasta que GitHub responde. Si falla, se deshace y el panel vuelve con el texto.

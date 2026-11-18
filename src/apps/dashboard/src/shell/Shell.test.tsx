@@ -473,6 +473,39 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
+  it('reads the open item’s page again when a command of its repo ended, or the probe saw it change (#641)', async () => {
+    const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        on: Record<string, (e: { data: string }) => void> = {};
+        onerror: (() => void) | null = null;
+        constructor(public url: string) {
+          sources.push(this);
+        }
+        addEventListener(type: string, fn: (e: { data: string }) => void) {
+          this.on[type] = fn;
+        }
+        close() {}
+      },
+    );
+    await open('/acme/tienda/issues/1');
+    const live = sources.find((s) => s.url === '/api/events')!;
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/items/acme%2Ftienda%231/detail').length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+
+    act(() => live.on.command({ data: JSON.stringify({ type: 'command', repo: 'acme/tienda', number: 1, status: 'running' }) }));
+    act(() => live.on.github({ data: JSON.stringify({ type: 'github', repo: 'acme/web', numbers: [3] }) }));
+    const unrelated = reads();
+    act(() => live.on.command({ data: JSON.stringify({ type: 'command', repo: 'acme/tienda', number: 1, status: 'done' }) }));
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    act(() => live.on.github({ data: JSON.stringify({ type: 'github', repo: 'acme/tienda', numbers: [1] }) }));
+
+    expect(unrelated).toBe(before);
+    await waitFor(() => expect(reads()).toBe(before + 2));
+  });
+
   it('goes to the login when there is no session', async () => {
     vi.stubGlobal(
       'fetch',
