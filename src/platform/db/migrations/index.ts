@@ -33,6 +33,7 @@ import * as m0031 from './0031_work_key_and_body.js';
 import * as m0032 from './0032_run_work.js';
 import * as m0033 from './0033_linear_personal.js';
 import * as m0034 from './0034_command_work.js';
+import * as m0035 from './0035_person_accounts.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -73,4 +74,5 @@ export const migrations: Record<string, Migration> = {
   '0032_run_work': m0032,
   '0033_linear_personal': m0033,
   '0034_command_work': m0034,
+  '0035_person_accounts': m0035,
 };

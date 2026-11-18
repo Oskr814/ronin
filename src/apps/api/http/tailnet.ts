@@ -13,6 +13,7 @@ import { handleDashboard } from './dashboard.js';
 import { handleGithubWebhook } from '../webhooks/github.js';
 import { GITHUB_WEBHOOK_PATHS } from './public.js';
 import { serveStatic, staticAsk, WEB_ROOT } from './static.js';
+import { connectedGithubToken } from '@domains/access/my-accounts.js';
 import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAuth } from './local-login.js';
 
 // What the tailnet listener serves (#65): the whole API under /api and the
@@ -126,7 +127,14 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
         unauthorized('tu usuario de GitHub ya no puede ver ningún repositorio de este tablero');
         return;
       }
-      if (await handleDashboard(req, res, path, session, access)) return;
+      // What it does on GitHub as the person goes with the account they
+      // connected in «Mis cuentas» (#617), if they did; else with the token
+      // their login left.
+      const own = await connectedGithubToken(session.login).catch((error: unknown) => {
+        log.error(`tablero: no se pudo leer la cuenta de GitHub conectada de ${session.login}`, error);
+        return null;
+      });
+      if (await handleDashboard(req, res, path, own ? { ...session, token: own } : session, access)) return;
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ error: 'no existe' }));
       return;
     }

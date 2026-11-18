@@ -234,6 +234,8 @@ Cada persona del equipo elige, repo por repo, qué le llega (Ajustes → Notific
 
 ### 7. Identidad del agente en GitHub
 
+**Mis cuentas (#617).** Cada persona conecta su propia cuenta de una integración con un token suyo (`person_accounts`, sellado con `RONIN_CONNECTIONS_KEY`, propósito `person-account`; `domains/access/my-accounts.ts`). Lo que el tablero hace en GitHub a su nombre va con ese token (`tailnet.ts` lo pone en la sesión de cada pedido), y el registro mergea a su nombre con él antes que con el token de su sesión (`dashboardTokens`, `personGithubToken`). Por ahora, solo GitHub, y el token tiene que ser de la cuenta con la que entró.
+
 **Preajustes en vez de modos (#617).** El código no pregunta por el modo: pregunta por el ajuste que importa (`platform/config/install.ts`, que se lee con `install()`): `people` (una persona o un equipo), `ownAccount` (si la cuenta de ronin en GitHub es la de una persona), `takes` (solo lo delegado, o todo lo que se le da), `webhooks`, `probe` y `previews` (en esta máquina o en la tailnet). «personal» y «equipo» son preajustes que los completan; cada uno se puede cambiar por separado en `.env`.
 
 Los issues/PRs los abre la cuenta de GitHub dedicada `ronin` (no la cuenta personal de quien corre el supervisor) — así el historial de autoría es honesto sobre qué hizo un humano y qué hizo el agente, y el approval-gate del merge (§ Principios de diseño) tiene sentido: el aprobador y el autor nunca pueden ser la misma persona por accidente.
