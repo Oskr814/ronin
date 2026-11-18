@@ -5,7 +5,7 @@ import { config } from '@platform/config/config.js';
 import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
 import { log } from '@platform/logger.js';
 import { dropCloseNote, noteClosing } from '../portal/follow.js';
-import { delegateIssue, runAction, runComment } from './actions.js';
+import { delegateIssue, recordIssueAnswers, runAction, runComment } from './actions.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { HISTORY_DAYS, itemKey } from '../runs/data.js';
 import { runDecision } from './decision.js';
@@ -455,6 +455,17 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           }
         },
       )
+
+      // { text }: the answers to an issue's questions (#661), kept in ronin.
+      .post('/:id/answers', onlyJson, jsonBody(MAX_BODY, 'faltan las respuestas'), body(z.object({ text: z.unknown() })), async (c) => {
+        const ctx = await itemContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_ITEM, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+        const issue = ctx.ref.kind === 'issue' ? ctx.ref.number : ctx.ref.kind === 'pr' ? ctx.ref.issue : undefined;
+        if (issue === undefined) return c.json({ error: 'Este ítem no tiene un issue de GitHub.' }, 400);
+        return c.json(await recordIssueAnswers(ctx.entry, issue, c.env.session.login, c.req.valid('json').text), 200);
+      })
 
       // { on: issue | pr, text }
       .post(

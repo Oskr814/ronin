@@ -258,7 +258,8 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   if (p.kind === 'approve') {
     const checks = checksChip(v.item.pr?.checks);
     const autoMerge = !pr.labels?.includes('ronin:auto-merge') && pr.mergeable !== 'CONFLICTING';
-    const asks = questionsOf(v).length;
+    const asking = questionsOf(v);
+    const asks = asking?.on === 'pr' ? asking.questions.length : 0;
     const when = asks ? (
       <span className="warn">
         {oneOr(asks, 'Tiene una pregunta sin responder', `Tiene ${asks} preguntas sin responder`)}: no se va a mergear hasta que{' '}

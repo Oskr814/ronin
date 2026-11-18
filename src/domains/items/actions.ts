@@ -535,6 +535,22 @@ export async function runAction(
   return { url: posted.url };
 }
 
+// The answers to the questions ronin left on an issue that isn't blocked
+// (#661: a spike's, in its body): kept in ronin, never on GitHub, as a
+// request already answered, so the next run on the issue reads them with
+// what else was asked from the tablero (agent-task.ts's tableroContext). A
+// blocked issue's go with Destrabar instead, which takes it up again.
+export async function recordIssueAnswers(entry: RepoEntry, issueNumber: number, login: string, rawText: unknown): Promise<{ command: Command }> {
+  const db = getDb();
+  if (!db) throw new ActionError('Sin base de datos, responde en el issue.');
+  const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
+  if (!text) throw new ActionError('Elige o escribe al menos una respuesta.');
+  const { command } = await createCommand(db, { repo: entry.productRepo, number: issueNumber, kind: 'issue-answers', args: { text }, requestedBy: login });
+  await noteCommand(db, command.id, 'Guardé tus respuestas: las lee la próxima corrida de este issue.');
+  log.info(`tablero: ${login} respondió las preguntas de ${entry.productRepo}#${issueNumber} (comando ${command.id})`);
+  return { command: (await finishCommand(db, command.id))! };
+}
+
 // Delegated to ronin (#503; in every mode since B5c): ready in the model,
 // and assigned to ronin's account where it has one to assign
 // (ModelWrites.delegate). The issue gets `ronin` (what the import and
