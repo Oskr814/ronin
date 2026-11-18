@@ -41,6 +41,7 @@ import { previewRunGroup, withRunGroup } from '@platform/agents/run-group.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { knowledgeForRun, parseLearned, saveLearned, type KnowledgeForRun } from '../knowledge/knowledge.js';
 import { host } from '@platform/host/host.js';
+import { install } from '@platform/config/reach.js';
 
 // `/preview [app]` on a PR: ronin brings the app up from the PR's head, with
 // its seeds (and the base's ronin.app.json unless the PR changes it), in a worktree of its own, and publishes it on the tailnet with
@@ -164,7 +165,8 @@ export async function unservePort(port: number): Promise<void> {
   await tailscale(['serve', `--https=${port}`, 'off']).catch((error) => log.error(`preview: 'tailscale serve --https=${port} off' falló`, error));
 }
 
-const personal = () => config.mode === 'personal';
+// Previews on this machine (#596, #617), not on the tailnet.
+const personal = () => install().previews === 'local';
 
 // Where a preview's URLs point: the previews node's name over HTTPS, or, in
 // personal mode, the dev's own machine over http. There, on a host of its
@@ -1112,9 +1114,9 @@ async function expireIfDue(prNumber: number, now: Date): Promise<boolean> {
   if (now.getTime() - startedAt < ttlMinutes * 60_000) return false;
   log.info(`preview pull request #${prNumber}: pasaron ${ttlMinutes} min desde que se levantó, bajándola`);
   await stopPreview(prNumber);
-  // In personal mode (#596) the PR is the dev's, and so is the account: the
-  // preview's tab in the dashboard is where they see it went.
-  if (personal()) return true;
+  // With the dev's own account (#596, #617) the PR is the dev's, and so is
+  // the account: the preview's tab in the dashboard is where they see it went.
+  if (install().ownAccount) return true;
   await commentOnSpecPr(prNumber, renderPreviewExpired(ttlMinutes, config.githubLogin)).catch((error) =>
     log.error(`preview pull request #${prNumber}: no se pudo avisar que venció`, error),
   );

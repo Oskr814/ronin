@@ -11,6 +11,7 @@ import {
   setConnectionCredential,
   type Querier,
 } from './credentials.js';
+import { install } from '@platform/config/reach.js';
 
 // At the start of the processes that start the rest (the server and the
 // runner, #501): what still lives elsewhere moves into its connection once,
@@ -34,13 +35,13 @@ export async function bootCredentials(db: Querier): Promise<void> {
   const moved = await migrateCredentials(db, {
     key,
     env: process.env,
-    ...(config.mode === 'personal' ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
+    ...(install().ownAccount ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
     sessionSecret: config.dashboard.sessionSecret,
     claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
   });
   if (moved.length) log.info(`integraciones: credenciales guardadas en la base: ${moved.join(', ')}`);
 
-  if (config.mode === 'personal') await resealPersonalToken(db, key);
+  if (install().ownAccount) await resealPersonalToken(db, key);
   await applyLinearKeys(db);
 
   await applyGithubApp(db, key);

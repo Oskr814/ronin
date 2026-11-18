@@ -54,6 +54,7 @@ import {
   warmFiles,
   workRef,
 } from './service.js';
+import { install } from '@platform/config/reach.js';
 
 // The dashboard's heart (#65), in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them:
@@ -145,7 +146,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
           if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
           const refused = refusal(c, c.env.access, repo, 'acciones');
           if (refused) return refused;
-          if (config.mode === 'personal') return c.json({ error: 'En modo personal no se pide desde aquí.' }, 400);
+          if (install().takes === 'delegated') return c.json({ error: 'Esta instalación toma solo lo delegado: no se pide desde aquí.' }, 400);
           if (!(await repoApps(entry)).includes(app)) return c.json({ error: `${repo} no tiene la aplicación ${app}` }, 400);
           const asked = await specTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login, {
             app,
@@ -177,7 +178,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
           if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
           const refused = refusal(c, c.env.access, repo, 'acciones');
           if (refused) return refused;
-          if (config.mode === 'personal') return c.json({ error: 'En modo personal no se pide desde aquí.' }, 400);
+          if (install().takes === 'delegated') return c.json({ error: 'Esta instalación toma solo lo delegado: no se pide desde aquí.' }, 400);
           if (!(await repoApps(entry)).includes(app)) return c.json({ error: `${repo} no tiene la aplicación ${app}` }, 400);
           const asked = await exploreTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login, {
             app,
@@ -217,7 +218,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
         const linear = await repoLinear(entry, await repoGithub(entry));
-        const personal = config.mode === 'personal';
+        const personal = install().takes === 'delegated';
         const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning, personal);
         // Delegated as from the issue's Acciones (B5c), and started now.
         const delegate = async (number: number) => {

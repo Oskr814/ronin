@@ -12,6 +12,7 @@ import { GithubClient } from '@platform/integrations/github/client.js';
 import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
 import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
+import { install } from '@platform/config/reach.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
 // — the reconciliation pass over every repo — is queued at the same times
@@ -196,7 +197,7 @@ export function startScheduler(db: Db): () => void {
       await scheduleTick(db);
       await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
       await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
-      if (config.mode === 'personal') await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
+      if (install().probe) await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
@@ -212,7 +213,7 @@ export function startScheduler(db: Db): () => void {
   timer.unref();
   void pass();
   log.info(
-    `planificador: un tick cada ${config.tickIntervalMinutes} min${config.mode === 'personal' ? ', y una sonda de cada repositorio cada 1 a 10 min, sin webhooks' : ''}`,
+    `planificador: un tick cada ${config.tickIntervalMinutes} min${install().probe ? ', y una sonda de cada repositorio cada 1 a 10 min, sin webhooks' : ''}`,
   );
   return () => clearInterval(timer);
 }

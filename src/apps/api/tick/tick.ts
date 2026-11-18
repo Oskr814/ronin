@@ -135,6 +135,7 @@ import { log } from '@platform/logger.js';
 import { GITHUB_SPAN, githubOpsOf, measure, type Measurement } from '@platform/timing.js';
 import { withGithubMemo, type EventComment } from '@platform/github/run-memo.js';
 import { host } from '@platform/host/host.js';
+import { install } from '@platform/config/reach.js';
 
 // Best-effort — prints "unknown" rather than throwing if this checkout ever
 // runs without a .git dir (e.g. a packaged install). Exists so a stale
@@ -757,10 +758,10 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         } else log.error(`review interna del pull request #${pr.number}: falló`, error);
         return;
       }
-      // Personal mode has no auto-merge (#592): the sweep would go over
-      // every PR of the repo, a team ronin's too. Only what the dev
-      // approved in ronin (#658).
-      if (config.mode !== 'personal') {
+      // With the dev's own account there's no auto-merge (#592, #617): the
+      // sweep would go over every PR of the repo, a team ronin's too. Only
+      // what the dev approved in ronin (#658).
+      if (!install().ownAccount) {
         await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
       } else {
         await sweepOwnApproved().catch((error) => log.error(`aprobado en ronin: no se pudo revisar después de la review interna de #${pr.number}`, error));
@@ -1588,9 +1589,10 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   const start = Date.now();
   const steps: Record<string, number> = {};
   resetTickMetrics();
-  // In personal mode (#503) ronin works only on what the dev delegated: no
-  // review of other people's PRs, no specs, explorations, portal or deploys.
-  const personal = config.mode === 'personal';
+  // Taking only what's delegated (#503, #617), ronin works only on what the
+  // dev delegated: no review of other people's PRs, no specs, explorations,
+  // portal or deploys.
+  const personal = install().takes === 'delegated';
   const runs = (flow: Flow) => (!scope || scope.flows.includes(flow)) && !(personal && PERSONAL_OFF.has(flow));
   // A flow personal mode leaves off, for what the dev asked from the dashboard only.
   const asksPersonal = (flow: Flow) => personal && (!scope || scope.flows.includes(flow));

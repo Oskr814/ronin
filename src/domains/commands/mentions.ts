@@ -11,6 +11,7 @@ import { launchConflictsWorker } from './conflicts.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
+import { install } from '@platform/config/reach.js';
 
 // Whether ronin takes orders written in GitHub comments: a mention of its
 // account, a /command. Not in personal mode (#503): its account is the dev's,
@@ -21,7 +22,8 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 // actions are written as comments (items/actions.ts), and the mark does nothing.
 export const commentOrders = (): boolean => !personal() && (activeRepo().model?.commentOrders !== false || getDb() === null);
 
-const personal = () => config.mode === 'personal';
+// Taking only what's delegated (#503, #617): ronin reads no orders in comments.
+const personal = () => install().takes === 'delegated';
 
 // The item on ronin's dashboard, where its orders go now.
 const dashboardItem = (context: CommandContext, number: number): string | undefined =>

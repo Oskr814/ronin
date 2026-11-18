@@ -35,6 +35,7 @@ import {
 } from '@platform/integrations/registry/credentials.js';
 import { useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { nextSteps } from './next-steps.js';
+import { install } from '@platform/config/reach.js';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -56,7 +57,8 @@ if (!db) {
 const key = config.connectionsKey;
 const by = values.by ?? process.env.USER ?? 'terminal';
 const slug = values.workspace;
-const personal = config.mode === 'personal';
+// With the dev's own account (#503, #617), the token is gh's.
+const personal = install().ownAccount;
 if (slug && !(await workspaceBySlug(db, slug))) {
   console.error(`No hay un workspace ${slug}.`);
   process.exit(2);

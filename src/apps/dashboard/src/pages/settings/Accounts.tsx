@@ -40,7 +40,8 @@ export const plansLead = (d: AccountsData | undefined) => {
 };
 
 function Card({ c, d }: { c: Account; d: AccountsData }) {
-  const personal = Boolean(useSnapshot().personal);
+  // One person on their machine (#503, #617): claude runs there, not in the container.
+  const personal = useSnapshot().install?.people === 'one';
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();

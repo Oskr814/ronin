@@ -5,6 +5,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import { sessionAccess, type Access } from './access.js';
 import type { NotifyEvent } from '@platform/notify/notifications.js';
+import { install } from '@platform/config/reach.js';
 
 // The team that enters the dashboard with GitHub (#174, stage 2): who they
 // are (their profile), their role and what they can do in each repo. Kept in
@@ -91,7 +92,7 @@ const envLogins = (value: string | undefined) =>
 // Claude, where its token goes, is an admin's.
 export const envAdmins = () => [
   ...envLogins(process.env.DASHBOARD_ADMINS),
-  ...(config.mode === 'personal' && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
+  ...(install().ownAccount && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
 ];
 const envAllowed = () => envLogins(process.env.DASHBOARD_ALLOWED_USERS);
 

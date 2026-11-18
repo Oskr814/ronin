@@ -16,6 +16,7 @@ import { stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/mode
 import { forgetReadiness } from '../items/service.js';
 import { linearView, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
+import { install } from '@platform/config/reach.js';
 
 // Ajustes → Workspaces (#501, PR 2 of the plan of 15 Nov), admins only:
 // a workspace's integrations by role: `?workspace=<slug>`, the default one
@@ -123,7 +124,7 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     ready: state.ready,
     missing: state.missing,
     key: Boolean(key),
-    personal: config.mode === 'personal',
+    personal: install().ownAccount,
     code: code && {
       name: code.name,
       integration: code.integration,
@@ -205,7 +206,7 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 // again on every start: it isn't changed here.
 export async function setCodeToken(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   const db = needDb();
-  if (config.mode === 'personal')
+  if (install().ownAccount)
     throw new SettingsError('en modo personal el token es el de `gh auth token`: cámbialo con `gh auth login` y vuelve a correr scripts/local.sh', {
       status: 409,
     });

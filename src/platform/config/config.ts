@@ -3,7 +3,8 @@ import { assertTimezone } from './timezone.js';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
 import { readSettings } from './settings-store.js';
-import { personalIdentity, roninMode } from './personal.js';
+import { personalIdentity } from './personal.js';
+import { settingsFrom } from './install.js';
 
 const logins = (value: string | undefined) =>
   (value ?? '')
@@ -17,18 +18,25 @@ function requireEnv(name: string): string {
   return value;
 }
 
-// Personal mode (#503) derives what the server asks for: the login from the
-// dev's token, the session secret made once (personal.ts).
-const mode = roninMode();
-const personal =
-  mode === 'personal' ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.') }) : null;
+// What the installation reaches and how it works (#617): its preset and
+// each setting (install.ts).
+const install = settingsFrom();
+const mode = install.preset;
+// With the dev's own account (#503), what the server asks for is derived:
+// the login from the dev's token, the session secret made once (personal.ts).
+const personal = install.ownAccount
+  ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.') })
+  : null;
 
-// Required on a server; in personal mode, empty when unset.
-const serverEnv = (name: string): string => (personal ? (process.env[name] ?? '') : requireEnv(name));
+// Required on a server; with one person on their machine, empty when unset.
+const serverEnv = (name: string): string => (install.people === 'one' ? (process.env[name] ?? '') : requireEnv(name));
 
 export const config = {
-  // team or personal (personal.ts).
+  // The preset it was installed with, personal or team: what reads it
+  // reads one of the settings below instead (#617).
   mode,
+  // What the installation reaches and how it works (#617, install.ts).
+  install,
   // Fine-grained PAT de la cuenta de GitHub dedicada `ronin`, invitada como
   // colaboradora en cada repo de repos.json — reemplaza al GitHub App (ver
   // docs/superpowers/specs/2026-08-19-multi-repo-pat-auth-design.md). Token
@@ -189,7 +197,7 @@ export const config = {
   // Same RUNNER_ID across every repo in repos.json (confirmed requirement:
   // one operator, not one runner per repo) — see docs/DESIGN.md §1 and §9.
   // In personal mode, the dev's login unless set.
-  runnerId: process.env.RUNNER_ID || personal?.login || requireEnv('RUNNER_ID'),
+  runnerId: process.env.RUNNER_ID || personal?.login || (install.people === 'one' ? 'local' : requireEnv('RUNNER_ID')),
   // Base path for the per-machine claim/checks-pending cache — namespaced
   // per active repo by local-state.ts, never read directly as a file path
   // here anymore.
@@ -222,7 +230,10 @@ export const config = {
     // In personal mode, the machine itself (#503), by a name of its own:
     // browsers send ronin.localhost to the machine, and keep its cookies
     // apart from the ones of localhost, where the dev's own servers run.
-    url: (process.env.DASHBOARD_URL || (personal ? `http://ronin.localhost:${Number(process.env.SERVER_TAILNET_PORT ?? 3940)}` : '')).replace(/\/+$/, ''),
+    url: (process.env.DASHBOARD_URL || (install.people === 'one' ? `http://ronin.localhost:${Number(process.env.SERVER_TAILNET_PORT ?? 3940)}` : '')).replace(
+      /\/+$/,
+      '',
+    ),
     // Where it listens: 127.0.0.1, what `tailscale serve` or, in personal
     // mode, the machine's browser reaches. In a container whose port the
     // host publishes on its own 127.0.0.1, 0.0.0.0.

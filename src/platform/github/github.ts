@@ -18,6 +18,7 @@ import { parseRepo } from './rest.js';
 import { apiRequestOf, callGithubApi, GithubApiError } from './gh-api.js';
 import { noteGhRateLimit, PRIMARY_RATE_LIMIT_RE } from './rate-limit.js';
 import { recordActionsExhausted } from '../integrations/github/quota.js';
+import { install } from '@platform/config/reach.js';
 
 const execFileAsync = promisify(execFile);
 const GH_MAX_BUFFER = 64 * 1024 * 1024;
@@ -105,7 +106,7 @@ async function ghApiPages<T>(path: string): Promise<T[]> {
 // it opens or edits, an issue it opens. There every write is the dev's
 // asking. A person's own words from the dashboard (github-as-user.ts) don't.
 export function signed(body: string): string {
-  if (config.mode !== 'personal') return body;
+  if (!install().ownAccount) return body;
 
   return withSignature(body, signature({ login: config.githubLogin, name: config.githubLogin }));
 }

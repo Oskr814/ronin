@@ -5,8 +5,9 @@
 import { resolve } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { issueLoginLink } from '../api/http/local-login.js';
+import { install } from '@platform/config/reach.js';
 
-if (config.mode !== 'personal') {
+if (install().people !== 'one') {
   console.error('ronin open es del modo personal (RONIN_MODE=personal): con servidor, se entra al tablero con GitHub.');
   process.exit(2);
 }
