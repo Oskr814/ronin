@@ -438,7 +438,7 @@ describe('an item’s page', () => {
     expect(document.getElementById('layer')).toBeNull();
     await waitFor(() => expect(container.querySelector('.runs-l .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
-    expect(container.querySelector('.cm.pending')).toBeNull();
+    expect(container.querySelector('.ev.pending')).toBeNull();
     expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en el Historial.');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
@@ -496,7 +496,7 @@ describe('an item’s page', () => {
     const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
     const entries = () =>
       [...container.querySelectorAll('.conv .comments > article')].map((a) =>
-        a.classList.contains('cmdentry') ? `pedido: ${a.querySelector('.cmd-top b')?.textContent}` : a.querySelector('.md')?.textContent?.trim(),
+        a.classList.contains('request') ? `pedido: ${a.querySelector('.ev-what')?.textContent}` : a.querySelector('.md')?.textContent?.trim(),
       );
 
     const onPr = entries();
@@ -504,9 +504,9 @@ describe('an item’s page', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Issue/ }));
     const onIssue = entries();
 
-    expect(onPr).toEqual(['Tercero', 'pedido: Ajuste en #42', 'Primero']);
+    expect(onPr).toEqual(['Tercero', 'pedido: un ajuste', 'Primero']);
     expect(count).toBe('3');
-    expect(onIssue).toEqual(['pedido: Respuesta para destrabar #41']);
+    expect(onIssue).toEqual(['pedido: destrabarlo']);
   });
 
   it('shows only the latest of what was asked again in the conversation: a preview up and down is one entry, Historial keeps all', () => {
@@ -537,9 +537,63 @@ describe('an item’s page', () => {
     const shown = itemRead({ doc: 'pr' });
     const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
 
-    const entries = [...container.querySelectorAll('.conv .cmdentry .cmd')].map((c) => c.getAttribute('data-command'));
+    const entries = [...container.querySelectorAll('.conv .ev.request')].map((c) => c.getAttribute('data-command'));
+    const again = container.querySelector('.conv .ev.request .ev-again')?.textContent;
 
     expect(entries).toEqual(['6', '4']);
+    expect(again).toBe('Pedida 3 veces y bajada 2 veces · Historial');
+  });
+
+  it('marks in red only what failed, and offers the run live while it goes', () => {
+    const asked = (id: string, kind: string, status: string, over: Record<string, unknown> = {}) => ({
+      id,
+      repo: 'acme/tienda',
+      number: 42,
+      kind,
+      args: {},
+      requestedBy: 'ana-dev',
+      status,
+      messages: [],
+      runId: null,
+      error: null,
+      createdAt: `2026-10-21T14:${id}0:00Z`,
+      startedAt: `2026-10-21T14:${id}0:00Z`,
+      finishedAt: null,
+      ...over,
+    });
+    const live = {
+      runId: 'r1',
+      repo: 'acme/tienda',
+      taskType: 'fix-comments',
+      label: '',
+      account: 'a',
+      worktree: '/w',
+      startedAt: '2026-10-21T14:50:00Z',
+      state: 'running' as const,
+      steps: 3,
+    };
+    const shown = itemRead({ doc: 'pr', runs: [live] });
+    const commands = [
+      asked('5', 'adjust', 'running', { args: { text: 'Mover el teléfono' }, runId: 'r1' }),
+      asked('4', 'resolve-conflicts', 'failed', { error: 'No sé cuál vale.' }),
+    ];
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
+    const [going, failed] = [...container.querySelectorAll('.conv .ev.request')];
+
+    const goingSays = [
+      going!.querySelector('.ev-state')?.className,
+      going!.querySelector('.ev-ask')?.textContent,
+      going!.querySelector('.ev-links button')?.textContent,
+    ];
+    const failedSays = [
+      failed!.querySelector('.ev-state')?.className,
+      failed!.querySelector('.ev-icon')?.className,
+      failed!.querySelector('.ev-box')?.className,
+      failed!.querySelector('.ev-box p')?.textContent,
+    ];
+
+    expect(goingSays).toEqual(['ev-state', '«Mover el teléfono»', 'Ver en vivo']);
+    expect(failedSays).toEqual(['ev-state crit', 'ev-icon crit', 'ev-box fail', 'No sé cuál vale.']);
   });
 
   it('comments under the conversation, as on GitHub: c goes to the box, Ctrl+Enter sends it', async () => {
@@ -940,12 +994,12 @@ describe('an item’s page', () => {
       fireEvent.change(box, { target: { value: 'Va con el cliente nuevo' } });
       fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
       await waitFor(() => expect(posted).toHaveLength(1));
-      const pending = container.querySelector('.cm.pending');
+      const pending = container.querySelector('.ev.pending');
       expect(pending?.textContent).toContain('Va con el cliente nuevo');
       expect(pending?.textContent).toContain('enviando…');
       expect(box.value).toBe('');
       release();
-      await waitFor(() => expect(container.querySelector('.cm.pending')?.textContent).toContain('publicado'));
+      await waitFor(() => expect(container.querySelector('.ev.pending')?.textContent).toContain('publicado'));
     });
 
     it('takes a comment GitHub said no to out of the conversation, and puts its text back in the box', async () => {
@@ -955,7 +1009,7 @@ describe('an item’s page', () => {
       fireEvent.change(box, { target: { value: 'Va con el cliente nuevo' } });
       fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('No se pudo comentar: GitHub no respondió'));
-      expect(container.querySelector('.cm.pending')).toBeNull();
+      expect(container.querySelector('.ev.pending')).toBeNull();
       expect(box.value).toBe('Va con el cliente nuevo');
     });
 
@@ -993,9 +1047,9 @@ describe('an item’s page', () => {
       fireEvent.change(document.getElementById('dlg-text')!, { target: { value: 'un pedido con envío' } });
       fireEvent.click(document.getElementById('dlg-yes')!);
       expect(document.getElementById('layer')).toBeNull();
-      await waitFor(() => expect(container.querySelector('.cm.pending')?.textContent).toContain('@ronin-bot /preview tienda un pedido con envío'));
+      await waitFor(() => expect(container.querySelector('.ev.pending')?.textContent).toContain('@ronin-bot /preview tienda un pedido con envío'));
       release();
-      await waitFor(() => expect(container.querySelector('.cm.pending')?.textContent).toContain('publicado'));
+      await waitFor(() => expect(container.querySelector('.ev.pending')?.textContent).toContain('publicado'));
     });
 
     it('brings an action GitHub said no to back to its dialog, with its text and why', async () => {
@@ -1007,7 +1061,7 @@ describe('an item’s page', () => {
       fireEvent.click(document.getElementById('dlg-yes')!);
       await waitFor(() => expect(document.getElementById('dlg-err')?.textContent).toBe('No se pudo: GitHub no respondió'));
       expect((document.getElementById('dlg-text') as HTMLTextAreaElement).value).toBe('otra vez');
-      expect(container.querySelector('.cm.pending')).toBeNull();
+      expect(container.querySelector('.ev.pending')).toBeNull();
     });
   });
 });

@@ -44,10 +44,11 @@ const STATE: Record<string, [string, string]> = {
 // The same thing asked again is one row, its latest: a PR's preview (up,
 // down or moved to a new commit) or its auto-merge, an adjustment, a spike.
 const FAMILY: Record<string, string> = { 'preview-stop': 'preview', 'preview-update': 'preview', 'auto-merge-off': 'auto-merge-on' };
+export const familyOf = (c: ItemCommand) => `${FAMILY[c.kind] ?? c.kind}:${c.number}`;
 export function latestOfEach(list: ItemCommand[]): ItemCommand[] {
   const seen = new Set<string>();
   return list.filter((c) => {
-    const key = `${FAMILY[c.kind] ?? c.kind}:${c.number}`;
+    const key = familyOf(c);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
