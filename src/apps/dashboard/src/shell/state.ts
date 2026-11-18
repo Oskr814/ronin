@@ -459,6 +459,14 @@ export function itemPath(id: string) {
   if (!ref) return `/i/${encodeURIComponent(id)}`;
   return `/${ref[1]}/${itemById(id)?.kind === 'pr' ? 'pull' : 'issues'}/${ref[2]}`;
 }
+// Its path, with the finding open (?f=) and the tab chosen (?tab=).
+export function itemUrl(id: string) {
+  const query = new URLSearchParams();
+  if (S.ficha[id]) query.set('f', S.ficha[id]);
+  if (S.doc[id]) query.set('tab', S.doc[id]);
+  const search = query.toString();
+  return `${itemPath(id)}${search ? `?${search}` : ''}`;
+}
 
 // The list (the shell's query, which the sidebar counts too), and read again now.
 export async function readExplorations(): Promise<ExplorationListRow[]> {
@@ -495,10 +503,25 @@ function shown() {
 function go(path: string) {
   if (location.pathname !== path) history.pushState(null, '', path);
 }
-// Leaves the item open, for one of the pages.
+// Leaves the item open, for one of the pages. A page drops the list's
+// filter: in the sidebar one thing is marked at a time (chooseFilter).
 function toPage(page: Page) {
   S.sel = null;
   S.page = page;
+  S.filter = null;
+}
+
+// Corriendo ahora and En cola filter the list, next to the pages in the
+// sidebar and marked like them, one at a time: chosen from a page, the
+// page gives way to Hoy; chosen again, the filter goes.
+export function chooseFilter(f: 'running' | 'queue') {
+  const on = S.filter !== f;
+  if (S.page) {
+    toPage(null);
+    go('/');
+  }
+  S.filter = on ? f : null;
+  changed();
 }
 
 export function goHome() {
@@ -759,7 +782,7 @@ export async function select(id: string, kind: 'issue' | 'pr' = 'issue') {
   }
   S.sel = id;
   const path = itemPath(id);
-  if (location.pathname !== path) history.pushState(null, '', S.ficha[id] ? `${path}?f=${encodeURIComponent(S.ficha[id])}` : path);
+  if (location.pathname !== path) history.pushState(null, '', itemUrl(id));
   changed();
   shown();
   void loadDetail(id);
@@ -875,8 +898,14 @@ export function showRun(key: string, index: number, view: ItemViewMode) {
   changed();
 }
 
+// The tab chosen goes in the address (?tab=), so reloading the page or
+// sharing the link opens it again (boot, followPath).
 export function showDoc(key: string, tab: string) {
   S.doc[key] = tab;
+  if (S.sel === key) {
+    const url = itemUrl(key);
+    if (location.pathname + location.search !== url) history.replaceState(null, '', url);
+  }
   changed();
 }
 
@@ -886,7 +915,7 @@ export function showFicha(key: string, ficha: string | null, open: boolean) {
   S.fichaOpen[key] = open;
   if (ficha === null) return;
   S.ficha[key] = ficha;
-  const url = `${itemPath(key)}?f=${encodeURIComponent(ficha)}`;
+  const url = itemUrl(key);
   if (location.pathname + location.search !== url) history.replaceState(null, '', url);
 }
 
@@ -974,9 +1003,18 @@ export function itemFromPath(): { id: string; kind?: 'issue' | 'pr' } | null {
   return old ? { id: decodeURIComponent(old[1]) } : null;
 }
 
+// The tab the address asks for (showDoc); one the item doesn't have falls
+// to its first (docOf).
+function tabFromPath(id: string) {
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (tab) S.doc[id] = tab;
+  else delete S.doc[id];
+}
+
 // Back and forward.
 export function followPath() {
   const from = itemFromPath();
+  if (from) tabFromPath(from.id);
   if (from) void select(from.id, from.kind);
   else if (openPortalPath()) return;
   else {
@@ -1009,6 +1047,7 @@ export async function boot() {
     const path = itemPath(fromPath);
     if (!path.startsWith('/i/')) history.replaceState(null, '', `${path}${location.search}`);
   }
+  if (fromPath) tabFromPath(fromPath);
   const ficha = new URLSearchParams(location.search).get('f');
   if (fromPath && ficha) {
     S.ficha[fromPath] = ficha;
