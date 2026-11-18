@@ -151,6 +151,29 @@ describe('executeAction', () => {
     expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(pushed.sha);
   });
 
+  // A PR whose head is resolve-conflicts' merge: the commits it brought from
+  // the base aren't ronin's and have no trailer; only the amended one counts.
+  it('takes an amend of a merge with its trailer, without asking it of what the merge brought', async () => {
+    const { origin, repo, clone, scope, checkout } = await setup();
+    const trailer = 'Ronin-Run: 20261118-fix-comments-external-499';
+    await git(repo, 'checkout', '-q', '-b', 'base', 'HEAD~1');
+    await writeFile(join(repo, 'c.txt'), 'de la base\n');
+    await git(repo, 'add', '.');
+    await git(repo, 'commit', '-qm', 'algo de la base, sin trailer');
+    await git(repo, 'checkout', '-q', 'feat/x');
+    await git(repo, 'merge', '-q', '--no-ff', 'base', '-m', `Merge base en feat/x\n\n${trailer}`);
+    await git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
+    const merge = await git(repo, 'rev-parse', 'HEAD');
+    await git(clone, 'fetch', '-q', 'origin');
+    await git(clone, 'checkout', '-q', '--detach', merge);
+    await writeFile(join(clone, 'a.txt'), 'base\nfeat ajustado\n');
+    await git(clone, 'commit', '-q', '-a', '--amend', '-m', `Merge base en feat/x\n\n${trailer}`);
+
+    const pushed = await executeAction({ ...scope, startSha: merge, trailer }, checkout, { name: 'git.push', input: {} });
+
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(pushed.sha);
+  });
+
   it('refuses a new commit on top, even after the action was validated', async () => {
     const { origin, clone, scope, startSha, checkout } = await setup();
     await writeFile(join(clone, 'b.txt'), 'otro\n');
