@@ -9,7 +9,10 @@ const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...a: unknown[]) => runAgentTask(...a) }));
 const setReviewStatus = vi.fn();
 const commentOnIssue = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ setReviewStatus: (...a: unknown[]) => setReviewStatus(...a), commentOnIssue: (...a: unknown[]) => commentOnIssue(...a) }));
+vi.mock('@platform/github/github.js', () => ({
+  setReviewStatus: (...a: unknown[]) => setReviewStatus(...a),
+  commentOnIssue: (...a: unknown[]) => commentOnIssue(...a),
+}));
 const findUnprocessedMentions = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ findUnprocessedMentions: (...a: unknown[]) => findUnprocessedMentions(...a) }));
 const markProcessed = vi.fn();
@@ -35,7 +38,14 @@ beforeEach(async () => {
 
 describe('openSpecPrs', () => {
   it('keeps the PRs on a spec branch, draft or not, with the issue they came from', () => {
-    expect(openSpecPrs([pr(10, 'ronin/9/spec'), pr(11, 'ronin/8/spec', false), pr(12, 'ronin/9/slice-1'), pr(13, 'feature/spec')])).toEqual([{ prNumber: 10, issueNumber: 9 }, { prNumber: 11, issueNumber: 8 }]);
+    expect(openSpecPrs([pr(10, 'ronin/9/spec'), pr(11, 'ronin/8/spec', false), pr(12, 'ronin/9/slice-1'), pr(13, 'feature/spec')])).toEqual([
+      { prNumber: 10, issue: 9 },
+      { prNumber: 11, issue: 8 },
+    ]);
+  });
+
+  it("keeps a Linear work's spec PR too, by its key in the branch (#501, B7c)", () => {
+    expect(openSpecPrs([pr(14, 'ronin/eng-12/spec')])).toEqual([{ prNumber: 14, issue: 'eng-12' }]);
   });
 });
 
@@ -43,7 +53,7 @@ describe('findSpecRevisionCandidates', () => {
   it('lists the mentions left to answer on each spec PR, without the ones with no author', async () => {
     findUnprocessedMentions.mockImplementation(async (n: number) => (n === 10 ? [mention(1), mention(2, '')] : []));
     const out = await findSpecRevisionCandidates([pr(10, 'ronin/9/spec'), pr(20, 'ronin/19/spec')]);
-    expect(out).toEqual([{ prNumber: 10, issueNumber: 9, mentions: [mention(1)] }]);
+    expect(out).toEqual([{ prNumber: 10, issue: 9, mentions: [mention(1)] }]);
   });
 
   it('only looks at the PRs of an event, and a PR that fails to read leaves the rest', async () => {
@@ -51,18 +61,31 @@ describe('findSpecRevisionCandidates', () => {
       if (n === 10) throw new Error('gh');
       return [mention(3)];
     });
-    expect(await findSpecRevisionCandidates([pr(10, 'ronin/9/spec'), pr(20, 'ronin/19/spec'), pr(30, 'ronin/29/spec')], [10, 20])).toEqual([{ prNumber: 20, issueNumber: 19, mentions: [mention(3)] }]);
+    expect(await findSpecRevisionCandidates([pr(10, 'ronin/9/spec'), pr(20, 'ronin/19/spec'), pr(30, 'ronin/29/spec')], [10, 20])).toEqual([
+      { prNumber: 20, issue: 19, mentions: [mention(3)] },
+    ]);
   });
 });
 
 describe('processSpecRevision', () => {
-  const candidate = { prNumber: 10, issueNumber: 9, mentions: [mention(1), mention(2)] };
+  const candidate = { prNumber: 10, issue: 9, mentions: [mention(1), mention(2)] };
 
   it('runs revise-spec on the spec and marks every mention done once it worked', async () => {
     runAgentTask.mockResolvedValue('listo');
     await processSpecRevision(candidate);
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'revise-spec', issueNumber: 9, prNumber: 10, mentions: candidate.mentions, outDir: join(base, 'spec-out', '9-revise') }));
-    expect(setReviewStatus.mock.calls.map((c) => [c[1], c[3]])).toEqual([['pending', { context: 'ronin/spec' }], ['success', { context: 'ronin/spec' }]]);
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'revise-spec',
+        spec: 9,
+        prNumber: 10,
+        mentions: candidate.mentions,
+        outDir: join(base, 'spec-out', '9-revise'),
+      }),
+    );
+    expect(setReviewStatus.mock.calls.map((c) => [c[1], c[3]])).toEqual([
+      ['pending', { context: 'ronin/spec' }],
+      ['success', { context: 'ronin/spec' }],
+    ]);
     expect(markProcessed.mock.calls.map((c) => c[0].id)).toEqual([1, 2]);
     expect(commentOnIssue).not.toHaveBeenCalled();
   });

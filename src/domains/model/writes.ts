@@ -538,6 +538,38 @@ export class ModelWrites {
     return { work: await issues.get(ref), comments: await issues.comments(ref, { last }) };
   }
 
+  // The work whose change a PR of the repo is (#501, B7c): a spec's, on any
+  // tracker. null when the model has no such change, or it's no work's.
+  async workOfChange(prNumber: number): Promise<{ workId: string; ref: ExternalRef; key: string; url: string | null } | null> {
+    const row = await this.deps.db
+      .selectFrom('external_refs as c')
+      .innerJoin('changes', 'changes.id', 'c.entity_id')
+      .innerJoin('works', 'works.id', 'changes.work_id')
+      .innerJoin('external_refs as w', (join) => join.onRef('w.entity_id', '=', 'works.id').on('w.entity_type', '=', 'work').on('w.kind', '=', 'work'))
+      .select(['works.id', 'works.key', 'w.connection_id', 'w.external_id', 'w.url'])
+      .where('c.entity_type', '=', 'change')
+      .where('c.kind', '=', 'change')
+      .where('c.external_id', '=', refKey(this.deps.repo, prNumber))
+      .executeTakeFirst();
+    if (!row) return null;
+
+    return { workId: row.id, ref: { connectionId: row.connection_id, kind: 'work', id: row.external_id }, key: row.key ?? row.external_id, url: row.url };
+  }
+
+  // A merged spec's links at the end of its work's issue (#501, B7c), on
+  // any tracker: under "## Spec", once. Returns the issue's description as
+  // it stays, which is where a later plan reads the spec's files from.
+  async addSpecLinks(target: WorkTarget, links: string): Promise<string> {
+    const { work, issues } = await this.issuesOf(target, 'escribir en');
+    const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+    const body = (await issues.get(ref)).body.trimEnd();
+    if (body.includes(links.trim())) return body;
+
+    const next = `${body ? `${body}\n\n` : ''}## Spec\n\n${links.trim()}\n`;
+    await issues.updateBody(ref, next);
+    return next;
+  }
+
   private async issuesOf(target: WorkTarget, what: string): Promise<{ work: WorkRef; issues: IssuesIntegration }> {
     const integrations = this.deps.integrations;
     if (!integrations) throw new Error(`sin integraciones: no se puede ${what} el issue`);

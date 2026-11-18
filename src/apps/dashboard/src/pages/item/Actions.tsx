@@ -297,6 +297,7 @@ export function ActionDialog({
       id: `pending-${Date.now()}`,
       repo: v.item.repo,
       number: action.target ?? 0,
+      workId: null,
       kind: action.id,
       args: { ...(body.app ? { app: body.app } : {}), ...(body.text ? { text: body.text } : {}) },
       requestedBy: me,

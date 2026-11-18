@@ -44,7 +44,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const action = (id: string) => (can ? d?.actions?.find((a) => a.id === id) : undefined);
   const again = action('preview');
   const stop = up ? action('preview-stop') : undefined;
-  const prNumber = up?.prNumber ?? d?.preview?.prNumber ?? last?.number;
+  const prNumber = up?.prNumber ?? d?.preview?.prNumber ?? last?.number ?? undefined;
   const left = up?.expiresAt ? Date.parse(up.expiresAt) - Date.now() : null;
   const safe = up && /^https?:\/\//.test(up.url);
   const host = up?.url.replace(/^https?:\/\//, '');

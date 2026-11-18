@@ -8,6 +8,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { findUnprocessedMentions } from '../commands/mentions.js';
 import { sliceTask } from './prompts.js';
 import { publishMockup } from './spec-flow.js';
+import { specIdFromBranch, type BranchId } from './stack.js';
 import { host } from '@platform/host/host.js';
 
 // Talking about a spec on its PR (#241). While the PR of a spec ronin wrote
@@ -21,20 +22,20 @@ import { host } from '@platform/host/host.js';
 // fix-comments-external and thread-reply-external (mentions.ts) — a private
 // repo's PR is only visible to people with access to it.
 
-const SPEC_BRANCH_RE = /^ronin\/(\d+)\/spec$/;
 export const SPEC_STATUS_CONTEXT = 'ronin/spec';
 
 export interface SpecRevisionCandidate {
   prNumber: number;
-  issueNumber: number;
+  // The issue it came from: a GitHub issue's number, or a work's key in lowercase (#501, B7c).
+  issue: BranchId;
   mentions: Comment[];
 }
 
 // The spec PRs among ronin's open PRs, with the issue each came from.
-export function openSpecPrs(prs: Pick<PullRequestStatus, 'number' | 'headRefName'>[]): Array<{ prNumber: number; issueNumber: number }> {
+export function openSpecPrs(prs: Pick<PullRequestStatus, 'number' | 'headRefName'>[]): Array<{ prNumber: number; issue: BranchId }> {
   return prs.flatMap((pr) => {
-    const match = SPEC_BRANCH_RE.exec(pr.headRefName);
-    return match ? [{ prNumber: pr.number, issueNumber: Number(match[1]) }] : [];
+    const issue = specIdFromBranch(pr.headRefName);
+    return issue !== null ? [{ prNumber: pr.number, issue }] : [];
   });
 }
 
@@ -57,8 +58,8 @@ export async function findSpecRevisionCandidates(prs: PullRequestStatus[], only?
 // Every mention of one PR in one run. Marked done only after it succeeds:
 // one that fails is retried on the next tick, like the other flows.
 export async function processSpecRevision(candidate: SpecRevisionCandidate): Promise<void> {
-  const { prNumber, issueNumber } = candidate;
-  const outDir = join(activeRepo().worktreeBasePath, 'spec-out', `${issueNumber}-revise`);
+  const { prNumber, issue } = candidate;
+  const outDir = join(activeRepo().worktreeBasePath, 'spec-out', `${issue}-revise`);
   // Without quota: pending, saying until when; the mentions wait (#508).
   const waiting = await quotaWait();
   if (waiting) {
@@ -72,10 +73,10 @@ export async function processSpecRevision(candidate: SpecRevisionCandidate): Pro
     await host().fs.rm(outDir, { recursive: true, force: true });
     await host().fs.mkdir(outDir, { recursive: true });
     await setReviewStatus(prNumber, 'pending', 'ronin está leyendo los comentarios del spec…', { context: SPEC_STATUS_CONTEXT });
-    await runAgentTask(sliceTask({ type: 'revise-spec', issueNumber, prNumber, mentions: candidate.mentions, outDir }));
+    await runAgentTask(sliceTask({ type: 'revise-spec', spec: issue, prNumber, mentions: candidate.mentions, outDir }));
     const mockup = join(outDir, 'mockup.html');
     if (await host().fs.exists(mockup)) {
-      const url = await publishMockup(issueNumber, mockup, outDir).catch((error: unknown) => {
+      const url = await publishMockup(issue, mockup, outDir).catch((error: unknown) => {
         log.error(`pull request de spec #${prNumber}: no se pudo publicar el mockup`, error);
         return undefined;
       });

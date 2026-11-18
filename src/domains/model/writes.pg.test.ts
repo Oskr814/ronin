@@ -244,6 +244,36 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect((await workRow()).state).toBe('new');
   });
 
+  it("finds the work a spec's PR is the change of, and leaves the spec's links on its issue once (B7c)", async () => {
+    let body = 'Que sume el IVA';
+    const written: string[] = [];
+    const tracking = new ModelWrites({
+      db,
+      repo: REPO,
+      source: 'tick',
+      integrations: {
+        issues: async () =>
+          ({
+            get: async () => ({ body }),
+            updateBody: async (_ref: unknown, next: string) => void written.push((body = next)),
+          }) as never,
+        code: async () => ({}) as never,
+      },
+    });
+    await tracking.slicePr(12, 0, pr(45));
+    await db.deleteFrom('tasks').execute();
+    const links = '- [docs/ronin/specs/a.md](https://github.com/northwind/shoppingcart/blob/main/docs/ronin/specs/a.md)';
+
+    const found = await tracking.workOfChange(45);
+    const missing = await tracking.workOfChange(99);
+    await tracking.addSpecLinks(12, links);
+    await tracking.addSpecLinks(12, links);
+
+    expect(found).toEqual({ workId: work, ref: { connectionId: conn, kind: 'work', id: `${REPO}#12` }, key: `${REPO}#12`, url: null });
+    expect(missing).toBeNull();
+    expect(written).toEqual([`Que sume el IVA\n\n## Spec\n\n${links}\n`]);
+  });
+
   // #501, B6a: the tick works a work of another tracker by its issue there,
   // without importing anything.
   describe('a work of another tracker', () => {

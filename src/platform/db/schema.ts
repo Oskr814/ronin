@@ -224,7 +224,9 @@ export interface QuotasTable {
 export interface CommandsTable {
   id: Generated<string>;
   repo: string;
-  number: number;
+  // An issue or PR of the repo, or a work of the model (#501, B7c): one of the two at least.
+  number: ColumnType<number | null, number | null | undefined, number | null>;
+  work_id: ColumnType<string | null, string | null | undefined, string | null>;
   kind: string;
   args: ColumnType<unknown, string | undefined, string>;
   requested_by: string;

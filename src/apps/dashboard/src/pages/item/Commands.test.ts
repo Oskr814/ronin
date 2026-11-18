@@ -3,7 +3,22 @@ import { describe, expect, it } from 'vitest';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { latestOfEach } from './Commands.js';
 
-const cmd = (id: string, kind: string, number = 42): ItemCommand => ({ id, repo: 'acme/tienda', number, kind, args: {}, requestedBy: 'ana-dev', status: 'done', messages: [], runId: null, error: null, createdAt: '', startedAt: null, finishedAt: null });
+const cmd = (id: string, kind: string, number = 42): ItemCommand => ({
+  id,
+  repo: 'acme/tienda',
+  number,
+  workId: null,
+  kind,
+  args: {},
+  requestedBy: 'ana-dev',
+  status: 'done',
+  messages: [],
+  runId: null,
+  error: null,
+  createdAt: '',
+  startedAt: null,
+  finishedAt: null,
+});
 
 describe('latestOfEach', () => {
   it("keeps, newest first, one row for each thing asked of a PR: a preview's latest, whatever the app or step", () => {
