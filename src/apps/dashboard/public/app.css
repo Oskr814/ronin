@@ -10103,7 +10103,7 @@ p.warnl {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-5);
 }
 .runs-l .hist-l {
   flex: none;
@@ -10116,7 +10116,7 @@ p.warnl {
   gap: var(--s-2);
   font-size: 12px;
   color: var(--ink-2);
-  padding: 2px var(--s-2);
+  padding: var(--s-1) var(--s-3);
   border-radius: 999px;
   background: var(--run-bg);
   white-space: nowrap;
