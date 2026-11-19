@@ -20,7 +20,7 @@ import { missingPortalConfig } from '@domains/portal/http.js';
 import { createPublicHandler } from './http/public.js';
 import { createTailnetHandler } from './http/tailnet.js';
 import { linkByEmail } from '@domains/access/dashboard-accounts.js';
-import { loadTeam } from '@domains/access/team.js';
+import { loadTeam, teamPath } from '@domains/access/team.js';
 import { warmDashboard } from '@domains/items/service.js';
 import { applyLiveEvent } from '@domains/items/freshness.js';
 import { eventHub } from '@platform/events/bus.js';
@@ -28,6 +28,7 @@ import { timedRequests } from './http/timing.js';
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
 import { importReposFile } from '@platform/config/repos-store.js';
+import { importPeopleFile } from '@domains/access/team-store.js';
 import { validateRepos } from '@platform/config/repos.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { enqueue } from './jobs/store.js';
@@ -61,6 +62,8 @@ if (db) {
   await importReposFile(db, config.reposConfigPath, validateRepos).catch((error) =>
     log.error(`repositorios: no se pudo importar ${config.reposConfigPath}`, error),
   );
+  // people.json too (#663): the team lives there from here on.
+  await importPeopleFile(db, teamPath()).catch((error) => log.error(`equipo: no se pudo importar ${teamPath()}`, error));
   watchGithubToken(db);
 }
 

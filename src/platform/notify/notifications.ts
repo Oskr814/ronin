@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '../config/config.js';
 import { log } from '../logger.js';
+import { getDb } from '../db/db.js';
 import type { RepoEntry } from '../agents/repo-context.js';
 
 // Who of the team gets each email ronin sends them (#174, stage 4). Each
@@ -29,25 +30,53 @@ interface Person {
   notify?: Record<string, NotifyEvent[]>;
 }
 
-const splitAddresses = (value: string | undefined) => (value ?? '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
+const splitAddresses = (value: string | undefined) =>
+  (value ?? '')
+    .split(',')
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean);
 
 // What the person gets in the repo before choosing: what .env and
 // repos.json already sent to their email.
 export function defaultEvents(email: string | undefined, entry: Pick<RepoEntry, 'portal'> | undefined): NotifyEvent[] {
   if (!email) return [];
   const mail = email.toLowerCase();
-  return EVENTS.filter((event) => (event === 'bloqueo' ? splitAddresses(config.notifyTo) : (entry?.portal?.notifyTo ?? []).map((a) => a.toLowerCase())).includes(mail));
+  return EVENTS.filter((event) =>
+    (event === 'bloqueo' ? splitAddresses(config.notifyTo) : (entry?.portal?.notifyTo ?? []).map((a) => a.toLowerCase())).includes(mail),
+  );
 }
 
 export function eventsOf(person: Person, repo: string, entry: Pick<RepoEntry, 'portal'> | undefined): NotifyEvent[] {
   return person.notify?.[repo] ?? defaultEvents(person.email, entry);
 }
 
+// The team's emails and what each chose: in the database since #663
+// (domains/access/team-store.ts), else people.json.
 async function readPeople(): Promise<Record<string, Person>> {
+  const db = getDb();
+  if (db) {
+    try {
+      const rows = await db
+        .selectFrom('team_members')
+        .innerJoin('users', 'users.id', 'team_members.user_id')
+        .select(['team_members.login', 'team_members.notify', 'users.email'])
+        .execute();
+      return Object.fromEntries(
+        rows.map((r) => [
+          r.login,
+          { ...(r.email ? { email: r.email } : {}), ...(Object.keys(r.notify).length ? { notify: r.notify as Person['notify'] } : {}) },
+        ]),
+      );
+    } catch (error) {
+      log.error('notificaciones: no se pudo leer el equipo de la base, uso los correos de .env y repos.json', error);
+      return {};
+    }
+  }
   try {
     return (JSON.parse(await readFile(join(config.settings.dataDir, 'people.json'), 'utf8')) as { people?: Record<string, Person> }).people ?? {};
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log.error('notificaciones: no se pudo leer people.json, uso los correos de .env y repos.json', error);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      log.error('notificaciones: no se pudo leer people.json, uso los correos de .env y repos.json', error);
     return {};
   }
 }
@@ -60,7 +89,8 @@ export async function recipientsFor(repo: string, entry: Pick<RepoEntry, 'portal
   const chosen = team.filter((p) => eventsOf(p, repo, entry).includes(event)).map((p) => p.email!.toLowerCase());
   // The old lists' addresses that are nobody's in the team keep getting it.
   const theirs = new Set(team.map((p) => p.email!.toLowerCase()));
-  const old = event === 'bloqueo' ? splitAddresses(config.notifyTo) : PORTAL_EVENTS.includes(event) ? (entry?.portal?.notifyTo ?? []).map((a) => a.toLowerCase()) : [];
+  const old =
+    event === 'bloqueo' ? splitAddresses(config.notifyTo) : PORTAL_EVENTS.includes(event) ? (entry?.portal?.notifyTo ?? []).map((a) => a.toLowerCase()) : [];
   const to = [...new Set([...chosen, ...old.filter((a) => !theirs.has(a))])];
   return to.length ? to.join(', ') : config.notifyTo;
 }

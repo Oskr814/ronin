@@ -6,9 +6,12 @@ import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import { sessionAccess, type Access } from './access.js';
 import type { NotifyEvent } from '@platform/notify/notifications.js';
 import { install } from '@platform/config/reach.js';
+import { getDb } from '@platform/db/db.js';
+import { readTeamDb, withTeamDb } from './team-store.js';
 
 // The team that enters the dashboard with GitHub (#174, stage 2): who they
-// are (their profile), their role and what they can do in each repo. Kept in
+// are (their profile), their role and what they can do in each repo. In the
+// database since #663 (team-store.ts); without one, in
 // <SETTINGS_DATA_DIR>/people.json. GitHub still says which repos each one
 // sees (access/access.ts); here an admin can only take some away and limit what
 // they do in them, never give more.
@@ -69,12 +72,16 @@ export const teamPath = () => join(config.settings.dataDir, 'people.json');
 const empty = (): TeamFile => ({ people: {} });
 
 export async function readTeam(): Promise<TeamFile> {
+  const db = getDb();
+  if (db) return readTeamDb(db);
   const team = await readJson(teamPath(), empty);
   team.people ??= {};
   return team;
 }
 
 export function withTeam<R>(fn: (team: TeamFile) => R | Promise<R>): Promise<R> {
+  const db = getDb();
+  if (db) return withTeamDb(db, fn);
   return withJson(teamPath(), empty, (team) => {
     team.people ??= {};
     return fn(team);

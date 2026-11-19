@@ -330,6 +330,27 @@ export interface UsersTable {
   name: string;
   created_at: Created;
   disabled_at: Date | null;
+  // Their email and who they are in each repo's Linear team (#663).
+  email: ColumnType<string | null, string | null | undefined, string | null>;
+  linear: ColumnType<Record<string, { id: string; name: string }> | null, string | null | undefined, string | null>;
+}
+
+// A person's place in the team (#663, migrations/0037_team.ts), by the login
+// they enter with today.
+export interface TeamMembersTable {
+  user_id: string;
+  login: string;
+  role: ColumnType<string, string | undefined, string>;
+  repos: ColumnType<Record<string, unknown>, string | undefined, string>;
+  notify: ColumnType<Record<string, string[]>, string | undefined, string>;
+  added_by: string | null;
+  added_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  last_seen_at: ColumnType<Date | null, string | null | undefined, string | null>;
+}
+
+export interface TeamSettingsTable {
+  key: string;
+  value: Json<unknown>;
 }
 
 // «Mis cuentas» (#617, migrations/0035_person_accounts.ts).
@@ -586,6 +607,8 @@ export interface Database {
   identity_accounts: IdentityAccountsTable;
   connections: ConnectionsTable;
   workspaces: WorkspacesTable;
+  team_members: TeamMembersTable;
+  team_settings: TeamSettingsTable;
   workspace_members: WorkspaceMembersTable;
   workspace_agents: WorkspaceAgentsTable;
   agent_grants: AgentGrantsTable;
