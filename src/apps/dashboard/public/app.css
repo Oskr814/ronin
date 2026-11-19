@@ -51,6 +51,20 @@
 }
 
 /* Dark by default; light from the theme button. */
+/* The spacing scale (#683): every margin, padding and gap is one of these.
+   Rhythm (docs/DESIGN.md): label→control --s-2, control→help --s-1, field→field --s-4,
+   fields→buttons --s-5, button→button --s-2; a card row --s-4 × --s-5, title→description
+   --s-1; a section's title→its card --s-3, section→section --s-6. */
+:root {
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+}
+
 :root,
 :root[data-theme='dark'] {
   --bg: #11141f;
@@ -218,21 +232,21 @@ a {
   height: 100%;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: var(--s-4);
 }
 .login-card {
   width: min(360px, 100%);
   text-align: center;
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: var(--s-3);
 }
 .login-card h1 {
-  margin: 6px 0 0;
+  margin: var(--s-2) 0 0;
   font-size: 22px;
 }
 .login-card p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s-2);
   color: var(--muted);
 }
 .login-card .bad {
@@ -244,13 +258,13 @@ a {
 .login-form {
   justify-self: stretch;
   display: grid;
-  gap: 18px;
-  margin-top: 10px;
+  gap: var(--s-4);
+  margin-top: var(--s-3);
   text-align: left;
 }
 .login-form .field {
   display: grid;
-  gap: 8px;
+  gap: var(--s-2);
   font-size: 12.5px;
   color: var(--ink-2);
 }
@@ -262,14 +276,14 @@ a {
   color: var(--ink);
   font: inherit;
   font-size: 14px;
-  padding: 8px 10px;
+  padding: var(--s-2) var(--s-3);
 }
 .login-form small {
   color: var(--faint);
 }
 .login-form .btn {
-  margin-top: 10px;
-  padding: 10px 16px;
+  margin-top: var(--s-3);
+  padding: var(--s-3) var(--s-4);
   text-align: center;
   border: 0;
   cursor: pointer;
@@ -8021,13 +8035,13 @@ button.chip.goped:hover {
   background: var(--hover);
 }
 .aj-grp {
-  margin: 14px 8px 4px;
+  margin: var(--s-4) var(--s-2) var(--s-1);
   font-size: 11.5px;
   color: var(--muted);
 }
 .aj-grp span {
   color: var(--faint);
-  margin-left: 4px;
+  margin-left: var(--s-1);
 }
 .today.aj {
   padding: 32px 24px 80px;
@@ -8043,22 +8057,22 @@ button.chip.goped:hover {
     sans-serif;
 }
 .aj-col > .lead {
-  margin-bottom: 24px;
+  margin-bottom: var(--s-5);
   max-width: 640px;
 }
 .aj-col > .lead a {
   color: var(--ink-2);
 }
 .aj-sec {
-  margin: 0 0 28px;
+  margin: 0 0 var(--s-6);
 }
 .aj-sec h2 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s-3);
   font-size: 14px;
   font-weight: 600;
 }
 .aj-d {
-  margin: -4px 0 10px;
+  margin: calc(var(--s-1) * -1) 0 var(--s-4);
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -8070,9 +8084,9 @@ button.chip.goped:hover {
 .aj-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 24px;
+  gap: var(--s-2) var(--s-5);
   align-items: center;
-  padding: 12px 16px;
+  padding: var(--s-4) var(--s-5);
   border-top: 1px solid var(--rule);
 }
 .aj-row:first-child {
@@ -8086,13 +8100,13 @@ button.chip.goped:hover {
   display: block;
   color: var(--muted);
   font-size: 12.5px;
-  margin-top: 2px;
+  margin-top: var(--s-1);
   max-width: 470px;
 }
 .aj-row .ctl {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   justify-content: flex-end;
   min-width: 0;
 }
@@ -8100,7 +8114,7 @@ button.chip.goped:hover {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: var(--s-1) var(--s-2);
   align-items: center;
   font-size: 11.5px;
   color: var(--faint);
@@ -8122,15 +8136,15 @@ button.chip.goped:hover {
 .aj-row.sub {
   border-top: 0;
   border-left: 2px solid var(--rule);
-  margin: 0 16px 14px 32px;
-  padding: 0 0 0 12px;
+  margin: 0 var(--s-4) var(--s-4) var(--s-6);
+  padding: 0 0 0 var(--s-3);
 }
 .aj-ov {
   color: var(--run);
 }
 .aj-env {
   font-size: 11px;
-  padding: 0 6px;
+  padding: 0 var(--s-2);
   border-radius: 99px;
   background: var(--warn-bg);
   color: var(--warn);
@@ -8140,7 +8154,7 @@ button.chip.goped:hover {
 .aj-ctl-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: center;
   justify-content: flex-end;
 }
@@ -8164,7 +8178,7 @@ button.chip.goped:hover {
   color: var(--ink);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: 6px 9px;
+  padding: var(--s-2) var(--s-2);
   font: inherit;
 }
 .aj-in {
@@ -8193,7 +8207,7 @@ select.aj-in {
 }
 .aj-pill {
   font-size: 11.5px;
-  padding: 1px 8px;
+  padding: 1px var(--s-2);
   border-radius: 99px;
   background: var(--raise);
   color: var(--ink-2);
@@ -8211,7 +8225,7 @@ select.aj-in {
   background: var(--panel);
 }
 .aj-seg button {
-  padding: 3px 10px;
+  padding: var(--s-1) var(--s-3);
   border-radius: 5px;
   font-size: 12.5px;
   color: var(--muted);
@@ -8224,8 +8238,8 @@ select.aj-in {
 .aj-log {
   display: grid;
   grid-template-columns: 110px 110px minmax(0, 1fr);
-  gap: 10px;
-  padding: 10px 16px;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
   border-top: 1px solid var(--rule);
   font-size: 12.5px;
   align-items: start;
@@ -8280,9 +8294,9 @@ select.aj-in {
 /* Ajustes → Usuarios (#174) */
 .aj-bar {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: center;
-  margin: 0 0 10px;
+  margin: 0 0 var(--s-3);
 }
 .aj-bar .aj-in {
   width: 260px;
@@ -8299,11 +8313,11 @@ select.aj-in {
   font-weight: 500;
   font-size: 12px;
   color: var(--muted);
-  padding: 8px 16px;
+  padding: var(--s-2) var(--s-4);
   border-bottom: 1px solid var(--rule);
 }
 .aj-tbl td {
-  padding: 10px 16px;
+  padding: var(--s-3) var(--s-4);
   border-bottom: 1px solid var(--rule);
   vertical-align: middle;
 }
@@ -8326,9 +8340,9 @@ select.aj-in {
 }
 .aj-rp {
   display: inline-flex;
-  gap: 5px;
+  gap: var(--s-1);
   align-items: center;
-  margin-right: 12px;
+  margin-right: var(--s-3);
   white-space: nowrap;
 }
 .aj-rp i,
@@ -8338,7 +8352,7 @@ select.aj-in {
   height: 8px;
   border-radius: 2px;
   display: inline-block;
-  margin-right: 6px;
+  margin-right: var(--s-2);
 }
 .aj-rp i {
   margin-right: 0;
@@ -8350,12 +8364,12 @@ select.aj-in {
 .aj-foot {
   color: var(--muted);
   font-size: 12.5px;
-  margin: 10px 0 0;
+  margin: var(--s-3) 0 0;
 }
 .aj-crumbs {
   font-size: 12.5px;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin-bottom: var(--s-2);
 }
 .aj-crumbs a {
   color: var(--muted);
@@ -8365,7 +8379,7 @@ select.aj-in {
   color: var(--ink);
 }
 .aj-repo {
-  margin-bottom: 12px;
+  margin-bottom: var(--s-3);
 }
 .aj-repo.off .aj-row {
   opacity: 0.75;
@@ -8377,9 +8391,9 @@ select.aj-in {
 }
 .aj-perm label {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: flex-start;
-  padding: 10px 16px;
+  padding: var(--s-3) var(--s-4);
   border-left: 1px solid var(--rule);
   cursor: pointer;
 }
@@ -8387,7 +8401,7 @@ select.aj-in {
   border-left: 0;
 }
 .aj-perm input {
-  margin-top: 3px;
+  margin-top: var(--s-1);
   accent-color: var(--ok);
 }
 .aj-perm small {
@@ -8456,12 +8470,12 @@ select.aj-in {
   opacity: 0.55;
 }
 .aj-note {
-  padding: 10px 14px;
+  padding: var(--s-3) var(--s-4);
   border-radius: 8px;
   background: var(--raise);
   color: var(--ink-2);
   font-size: 12.5px;
-  margin: 0 0 14px;
+  margin: 0 0 var(--s-4);
   line-height: 1.5;
 }
 .aj-note.warn {
@@ -8471,23 +8485,23 @@ select.aj-in {
 .aj-note .aj-link {
   display: block;
   width: 100%;
-  margin-top: 8px;
+  margin-top: var(--s-2);
   font:
     12px 'JetBrains Mono',
     monospace;
 }
 .aj-apps .l {
   display: grid;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .aj-chk {
   display: flex;
-  gap: 10px;
+  gap: var(--s-3);
   align-items: flex-start;
   cursor: pointer;
 }
 .aj-chk input {
-  margin-top: 3px;
+  margin-top: var(--s-1);
   accent-color: var(--ok);
 }
 .aj-chk small {
@@ -8497,7 +8511,7 @@ select.aj-in {
 }
 .aj-kind {
   display: flex;
-  margin: 4px 0 8px;
+  margin: var(--s-1) 0 var(--s-2);
 }
 .aj-kind button {
   flex: 1;
@@ -8505,15 +8519,15 @@ select.aj-in {
 .aj-add-apps {
   border: 1px solid var(--rule);
   border-radius: 8px;
-  padding: 8px 12px 10px;
-  margin: 10px 0 0;
+  padding: var(--s-2) var(--s-3) var(--s-3);
+  margin: var(--s-3) 0 0;
   display: grid;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .aj-add-apps legend {
   font-size: 12.5px;
   color: var(--muted);
-  padding: 0 4px;
+  padding: 0 var(--s-1);
 }
 .aj-sw:disabled {
   opacity: 0.45;
@@ -8521,7 +8535,7 @@ select.aj-in {
 }
 /* Ajustes → Repos (#174) */
 .quick .aj-sub {
-  padding-left: 32px;
+  padding-left: var(--s-6);
   font-size: 13px;
 }
 .quick .aj-sub i {
@@ -8529,7 +8543,7 @@ select.aj-in {
   height: 8px;
   border-radius: 2px;
   display: inline-block;
-  margin-left: -16px;
+  margin-left: calc(var(--s-4) * -1);
   margin-right: 0;
 }
 .ok-t {
@@ -8543,13 +8557,13 @@ select.aj-in {
   width: 40%;
 }
 .aj-appcard {
-  margin-bottom: 12px;
+  margin-bottom: var(--s-3);
 }
 .aj-apphead {
-  padding: 10px 16px;
+  padding: var(--s-3) var(--s-4);
   border-bottom: 1px solid var(--rule);
   display: flex;
-  gap: 10px;
+  gap: var(--s-3);
   align-items: baseline;
 }
 .aj-apphead small {
@@ -10164,9 +10178,9 @@ p.warnl {
 .int-notice {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s-3);
   flex: none;
-  padding: 8px 16px;
+  padding: var(--s-2) var(--s-4);
   background: var(--crit-bg);
   border-bottom: 1px solid var(--rule);
   font-size: 13px;
@@ -10176,8 +10190,8 @@ p.warnl {
   min-width: 0;
 }
 .int-missing {
-  margin: 0 0 24px;
-  padding: 10px 14px;
+  margin: 0 0 var(--s-5);
+  padding: var(--s-3) var(--s-4);
   border-radius: 10px;
   background: var(--crit-bg);
   font-size: 13px;
@@ -10185,12 +10199,12 @@ p.warnl {
 .int-role > h2 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .int-chip {
   font-size: 11.5px;
   font-weight: 500;
-  padding: 1px 8px;
+  padding: 1px var(--s-2);
   border-radius: 999px;
   border: 1px solid var(--rule);
 }
@@ -10203,10 +10217,10 @@ p.warnl {
   border-color: transparent;
 }
 .int-role .aj-sec {
-  margin: 0 0 16px;
+  margin: 0 0 var(--s-4);
 }
 .aj-h3 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s-2);
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-2);
@@ -10271,14 +10285,14 @@ p.warnl {
 .int-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
+  gap: var(--s-3);
 }
 .int-card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s-3);
   min-width: 0;
-  padding: 14px;
+  padding: var(--s-4);
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 10px;
@@ -10323,7 +10337,7 @@ a.int-card:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--s-1);
   min-width: 0;
 }
 .int-card-t b {
@@ -10339,7 +10353,7 @@ a.int-card:focus-visible {
 .int-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-3);
 }
 .int-title .int-logo {
   width: 26px;
@@ -10362,15 +10376,42 @@ a.int-card:focus-visible {
 
 /* ronin's GitHub App, made from Ajustes (#610) */
 .int-app {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  padding: 10px 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  border-top: 1px solid var(--rule);
+}
+.int-app .field {
+  display: grid;
+  gap: var(--s-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.int-app .field small {
+  color: var(--faint);
+}
+.int-app .wide {
+  grid-column: 1 / -1;
 }
 .int-app .aj-in {
-  flex: 1 1 180px;
+  width: 100%;
   min-width: 0;
+}
+.int-app .actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+@media (max-width: 640px) {
+  .int-app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A note inside a card: with its own margin, not edge to edge (#683). */
+.aj-card > .aj-note {
+  margin: var(--s-2) var(--s-5) var(--s-4);
 }
 
 /* Ajustes → Usuarios: a person's account of ronin (#617) */
@@ -10378,7 +10419,7 @@ a.int-card:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .aj-inline .aj-in {
   min-width: 0;

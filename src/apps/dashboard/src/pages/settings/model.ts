@@ -280,7 +280,7 @@ export interface PortalChange {
 export const settings = (words: Words): Record<string, [string, string, string]> => ({
   'dashboard.sessionDays': [
     'Duración de la sesión',
-    'Cuánto dura una sesión del tablero antes de volver a entrar con GitHub. Las que ya están abiertas no cambian.',
+    'Cuánto dura una sesión del tablero antes de volver a entrar. Las que ya están abiertas no cambian.',
     'días',
   ],
   'dashboard.githubTtlSeconds': ['Datos de GitHub', 'Cuánto se reusa lo que el tablero leyó de GitHub antes de volver a pedirlo.', 's'],
