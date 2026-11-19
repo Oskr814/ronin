@@ -271,6 +271,46 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(second.cursor.matchingSince).toBe('2026-10-21T01:00:00.000Z');
   });
 
+  // #688: a repo whose workspace has its own GitHub: its works go under that connection, the ones it had too.
+  it("takes a repo's works under its workspace's own GitHub, and moves there the ones it had, without doubling them", async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    const contoso = (
+      await db
+        .insertInto('connections')
+        .values({
+          integration: 'github',
+          name: 'GitHub · Contoso',
+          roles: ['issues', 'code'],
+          actor_profile: 'service_account',
+          credential_kind: 'app',
+          config: '{}',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({ slug: 'contoso', name: 'Contoso', code_connection_id: contoso, issues_scope: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await db.updateTable('projects').set({ workspace_id: workspace }).where('repo', '=', REPO).execute();
+    const works = await count('works');
+
+    await run(snapshot({ issues: [...snapshot().issues, issue(12, { labels: ['ronin', 'ronin:ready'] })] }), '2026-10-21T01:00:00Z');
+
+    const refs = await db
+      .selectFrom('external_refs')
+      .select(['external_id', 'connection_id'])
+      .where('external_id', 'like', `${REPO}#%`)
+      .orderBy('external_id')
+      .execute();
+    expect(refs.map((r) => r.external_id)).toEqual(['acme/tienda#10', 'acme/tienda#11', 'acme/tienda#12', 'acme/tienda#21', 'acme/tienda#22']);
+    expect(new Set(refs.map((r) => r.connection_id))).toEqual(new Set([contoso]));
+    expect(await count('works')).toBe(works + 1);
+  });
+
   it("doesn't take the state of a work it already has from its labels: they are the model's reflection (B2c)", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     const done = snapshot({
