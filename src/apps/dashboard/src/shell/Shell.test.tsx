@@ -208,8 +208,9 @@ describe('the shell, in React', () => {
     expect(page()).toBe('today');
   });
 
-  // #501, B6d: a Linear team's issues that ronin doesn't have; each opens its page, as a GitHub issue nobody took (#699).
-  it("lists the Linear team's issues to delegate, and opens one's page by the id it keeps once delegated", async () => {
+  // #501, B6d: a Linear team's issues that ronin doesn't have, in its workspace's first repo, after ronin's;
+  // each opens its page, as a GitHub issue nobody took (#699).
+  it("lists the Linear team's issues to delegate in their repo, and opens one's page by the id it keeps once delegated", async () => {
     const before = vi.mocked(fetch).getMockImplementation()!;
     const read: string[] = [];
     vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -226,10 +227,16 @@ describe('the shell, in React', () => {
 
     fireEvent.click(await screen.findByText('El total del carrito'));
 
-    expect(screen.getByText('Linear · ENG')).toBeTruthy();
+    expect(screen.queryByText('Linear · ENG')).toBeNull();
+    expect([...document.querySelectorAll('.tree .item[data-id]')].map((b) => b.getAttribute('data-id'))).toEqual([
+      'acme/tienda#1',
+      'acme/tienda#2',
+      'tienda/ENG-12',
+      'acme/web#3',
+    ]);
     expect(screen.queryByText('Delegar a ronin')).toBeNull();
     await waitFor(() => expect(read).toContain('/api/items/tienda%2FENG-12/detail'));
-    expect(document.querySelector('.item[data-tracker-issue="ENG-12"]')?.getAttribute('aria-current')).toBe('true');
+    expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
   });
 
   it('counts and filters the sidebar, and opens an issue by its number', async () => {

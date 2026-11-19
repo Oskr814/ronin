@@ -14,7 +14,7 @@ Hay dos maneras de trabajar con Linear:
 
 En [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de **Linear** del workspace: la API key, el equipo y **Usar Linear**. Desde ahí:
 
-- **A la izquierda,** debajo de los repositorios, una sección con el equipo (*Linear · ENG*) lista sus issues abiertos que ronin todavía no tiene, los últimos que cambiaron primero. Se buscan con el mismo cuadro de búsqueda.
+- **A la izquierda,** en el repositorio del workspace (el primero, si tiene varios), después de los de ronin, los issues abiertos del equipo que ronin todavía no tiene, los últimos que cambiaron primero. Son una sola lista: que están en Linear se ve en su ficha. Se buscan con el mismo cuadro de búsqueda.
 - **Cada issue abre su ficha,** como un issue de GitHub que nadie tomó: el título, la descripción y los últimos comentarios de Linear, con un enlace al issue en Linear. Lo que se hace con él está en **Acciones** (`M`):
   - **Delegar a ronin:** si el workspace tiene más de un repositorio, eliges en cuál se trabaja. ronin lo toma enseguida, y la ficha queda abierta: pasa a ser la del trabajo.
   - **Pedir un spec:** si el repositorio tiene aplicaciones. Eliges la aplicación y, si quieres, qué tener en cuenta. ronin lee el issue de Linear con sus últimos comentarios, escribe el spec y abre un pull request con él, con `Part of ENG-12`, en la rama `ronin/eng-12/spec`. Si le falta algo, pregunta en Linear. Se ajusta como cualquier spec, mencionando a ronin en el pull request, y se implementa al aprobarlo.

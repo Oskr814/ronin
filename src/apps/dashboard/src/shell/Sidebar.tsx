@@ -13,6 +13,7 @@ import {
   chooseFilter,
   goHome,
   inScope,
+  itemById,
   type Item,
   linearRepos,
   openSettings,
@@ -37,7 +38,6 @@ import {
   toast,
   TRACKER_KEY,
   trackerItemId,
-  type TrackerIssue,
   xplCounts,
   xplRows,
   xplToDecide,
@@ -207,50 +207,6 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
         </div>
       ) : null}
     </>
-  );
-}
-
-// The issues of a workspace's other tracker (#501, B6d): a Linear team's
-// open issues that ronin doesn't have yet. Read every minute. Each opens its
-// page (#699), as a GitHub issue nobody took: delegating it, asking for a
-// spec or an exploration, are in its Acciones.
-function TrackerQueues({ q }: { q: string }) {
-  const { data } = useQuery({ queryKey: TRACKER_KEY, queryFn: readTracker, refetchInterval: 60_000 });
-  const queues = data?.queues ?? [];
-  if (!queues.length) return null;
-  return (
-    <>
-      {queues.map((queue) => {
-        const issues = queue.issues.filter((i) => !q || `${i.key} ${i.title}`.toLowerCase().includes(q));
-        return (
-          <Fragment key={queue.workspace}>
-            <div className="grp" data-tracker={queue.workspace}>
-              <LinearIcon />
-              <b>{queue.label}</b>
-              <span className="n">{issues.length}</span>
-            </div>
-            {issues.length ? (
-              issues.map((issue) => <TrackerRow key={issue.id} id={trackerItemId(queue, issue)} issue={issue} />)
-            ) : (
-              <div className="grp-empty">{q ? 'Nada coincide.' : 'Ningún issue abierto del equipo para delegar.'}</div>
-            )}
-          </Fragment>
-        );
-      })}
-    </>
-  );
-}
-
-function TrackerRow({ id, issue }: { id: string; issue: TrackerIssue }) {
-  return (
-    <button className="item" data-id={id} data-tracker-issue={issue.key} aria-current={S.sel === id} onClick={() => void select(id)}>
-      <span className="dot pending" aria-hidden="true" />
-      <span className="t">{issue.title}</span>
-      <span className="age">{short(Date.now() - Date.parse(issue.updatedAt))}</span>
-      <span className="sub">
-        <span className="red">{issue.key}</span>, sin delegar
-      </span>
-    </button>
   );
 }
 
@@ -499,6 +455,10 @@ function Scope() {
 function Tree() {
   const words = useWords();
   const snap = S.snap!;
+  // The open issues of a workspace's other tracker that ronin doesn't have
+  // yet (#501, B6d; #699): in their workspace's first repo, after ronin's,
+  // as more of its issues. Read every minute.
+  const { data: tracker } = useQuery({ queryKey: TRACKER_KEY, queryFn: readTracker, refetchInterval: 60_000 });
   if (S.page === 'ajustes') return <div className="tree" id="tree" />;
   if (S.filter === 'queue') {
     const queue = snap.runner.queue;
@@ -554,6 +514,14 @@ function Tree() {
     return item.listed || S.sel === item.id;
   };
   const row = (item: Item) => <ItemRow key={item.id} item={item} hit={prHit(item)} />;
+  // Neither filtering what runs, nor by a Linear cycle or project: they're in neither.
+  const undelegated = (repo: string): Item[] =>
+    S.filter || S.project || S.scope === 'cycle'
+      ? []
+      : (tracker?.queues ?? [])
+          .filter((queue) => queue.repos[0] === repo)
+          .flatMap((queue) => queue.issues.map((issue) => itemById(trackerItemId(queue, issue))))
+          .filter((item): item is Item => Boolean(item) && !snap.items.some((had) => had.id === item!.id) && (!q || matchQ(item!)));
   // Offered only when nothing has that number, as an issue or one of its PRs.
   const found = num && snap.items.some((item) => item.number === Number(num) || prHit(item) !== null);
   // The apps ronin explores (#155), whose exploration PR is no longer pinned in its repo: searched by the app or the PR's number.
@@ -575,7 +543,7 @@ function Tree() {
       ) : null}
       {snap.repos.map((repo) => {
         // A blocked one in its place, with its red dot: no group of its own.
-        const items = snap.items.filter((item) => item.repo === repo && shown(item));
+        const items = [...snap.items.filter((item) => item.repo === repo && shown(item)), ...undelegated(repo)];
         return (
           <Fragment key={repo}>
             <div className="grp">
@@ -618,7 +586,6 @@ function Tree() {
           </Fragment>
         );
       })}
-      {!S.filter && !S.project && S.scope !== 'cycle' ? <TrackerQueues q={q} /> : null}
     </div>
   );
 }
