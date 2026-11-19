@@ -3,13 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The dashboard's spacing scale (#683): every margin, padding and gap is one
-// of the --s-* tokens (app.css :root). The parts already moved to it can't
-// take a px value again, and the rest can only have fewer: each PR that
-// moves another part lowers LEFT.
+// of the --s-* tokens (app.css :root). Only a hairline (1–2 px) is left in px.
 const CSS = readFileSync(join(import.meta.dirname, '../../src/apps/dashboard/public/app.css'), 'utf8');
-const ON_SCALE = /\.(aj|int)-|\.login/;
-// Out of the scale, in what isn't moved yet. Lower it when a part moves.
-const LEFT = 135;
 
 const SPACING = /^\s*((?:margin|padding)(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:\s*([^;]+);/;
 
@@ -44,13 +39,7 @@ describe('the spacing scale', () => {
       expect(CSS).toContain(`${token}: ${px}px;`);
   });
 
-  it('is all there is in Ajustes and the login', () => {
-    const inScope = offScale().filter((d) => ON_SCALE.test(d.selector));
-
-    expect(inScope).toEqual([]);
-  });
-
-  it('only shrinks elsewhere', () => {
-    expect(offScale().length).toBeLessThanOrEqual(LEFT);
+  it('is all there is: every margin, padding and gap of the dashboard', () => {
+    expect(offScale()).toEqual([]);
   });
 });
