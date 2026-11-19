@@ -337,21 +337,21 @@ a {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px 10px;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-3);
 }
 .brand b {
   font-size: 14.5px;
 }
 .search {
-  margin: 0 10px 8px;
+  margin: 0 var(--s-3) var(--s-2);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: 5px 9px;
+  padding: var(--s-2) var(--s-3);
   color: var(--muted);
 }
 .search input {
@@ -361,15 +361,15 @@ a {
   font-size: 13px;
 }
 .quick {
-  padding: 0 6px 6px;
+  padding: 0 var(--s-2) var(--s-2);
   border-bottom: 1px solid var(--rule);
 }
 .quick button {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 9px;
-  padding: 5px 8px;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-2);
   border-radius: 5px;
   color: var(--ink-2);
 }
@@ -396,13 +396,13 @@ a {
 .tree {
   overflow: auto;
   flex: 1;
-  padding: 6px 6px 16px;
+  padding: var(--s-2) var(--s-2) var(--s-4);
 }
 .grp {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 8px 4px;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-2) var(--s-1);
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -419,16 +419,16 @@ a {
   margin-left: auto;
 }
 .grp-empty {
-  padding: 2px 8px 6px 24px;
+  padding: 2px var(--s-2) var(--s-2) var(--s-5);
   font-size: 12.5px;
   color: var(--faint);
 }
 .item {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
-  gap: 2px 8px;
+  gap: 2px var(--s-2);
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--s-2) var(--s-2);
   border-radius: 6px;
   align-items: start;
 }
@@ -471,8 +471,8 @@ a {
 .queue-row {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
-  gap: 2px 8px;
-  padding: 6px 8px;
+  gap: 2px var(--s-2);
+  padding: var(--s-2) var(--s-2);
   font-size: 13px;
   color: var(--ink-2);
 }
@@ -2177,25 +2177,25 @@ details.ev-box .tc {
   background: var(--side);
 }
 :is(.ctx, .ctx-inline) section {
-  padding: 14px 16px;
+  padding: var(--s-4) var(--s-4);
   border-bottom: 1px solid var(--rule);
 }
 :is(.ctx, .ctx-inline) h3 {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
-  margin: 0 0 8px;
+  margin: 0 0 var(--s-2);
 }
 :is(.ctx, .ctx-inline) .title {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
-  margin: 4px 0 6px;
+  margin: var(--s-1) 0 var(--s-2);
   overflow-wrap: anywhere;
 }
 :is(.ctx, .ctx-inline) .links {
   display: flex;
-  gap: 12px;
+  gap: var(--s-3);
   flex-wrap: wrap;
   font-size: 12.5px;
   color: var(--muted);
@@ -2204,7 +2204,7 @@ details.ev-box .tc {
 .repo-tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--s-1);
 }
 .repo-tag i {
   width: 8px;
@@ -2217,7 +2217,7 @@ details.ev-box .tc {
   flex: none;
   fill: currentColor;
   vertical-align: -2px;
-  margin-right: 4px;
+  margin-right: var(--s-1);
 }
 .ghi.open {
   color: var(--gh-open);
@@ -2596,8 +2596,8 @@ details.ev-box .tc {
   grid-row: 2;
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 0 12px;
+  gap: var(--s-4);
+  padding: 0 var(--s-3);
   border-top: 1px solid var(--rule);
   background: var(--side);
   font-size: 12px;
@@ -2608,7 +2608,7 @@ details.ev-box .tc {
 .meter {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--s-2);
 }
 .meter .m {
   width: 48px;
@@ -2635,7 +2635,7 @@ details.ev-box .tc {
 }
 .host {
   display: flex;
-  gap: 14px;
+  gap: var(--s-4);
 }
 .meter.hot b {
   color: var(--warn);
@@ -2649,7 +2649,7 @@ details.ev-box .tc {
   height: 7px;
   border-radius: 50%;
   background: var(--ok);
-  margin-right: 6px;
+  margin-right: var(--s-2);
 }
 .bar-s .ok-dot.stale {
   background: var(--warn);
@@ -5151,17 +5151,17 @@ table.fdiff tr.uncov td.n:first-child {
 
 /* Linear (#101): cycle and project filter, chips, Hoy */
 .scope {
-  padding: 8px 10px 10px;
+  padding: var(--s-2) var(--s-3) var(--s-3);
   border-bottom: 1px solid var(--rule);
   display: grid;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .scope .lbl {
   font-size: 11.5px;
   color: var(--muted);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .seg {
   display: grid;
@@ -5173,7 +5173,7 @@ table.fdiff tr.uncov td.n:first-child {
 }
 .seg button {
   text-align: center;
-  padding: 4px 6px;
+  padding: var(--s-1) var(--s-2);
   border-radius: 4px;
   font-size: 12.5px;
   color: var(--muted);
@@ -5190,7 +5190,7 @@ table.fdiff tr.uncov td.n:first-child {
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: 4px 6px;
+  padding: var(--s-1) var(--s-2);
   width: 100%;
 }
 .item .sub .red {
@@ -5203,7 +5203,7 @@ table.fdiff tr.uncov td.n:first-child {
   width: 7px;
   height: 7px;
   border-radius: 2px;
-  margin-right: 4px;
+  margin-right: var(--s-1);
   vertical-align: 1px;
 }
 .chip.lin {
@@ -5233,7 +5233,7 @@ table.fdiff tr.uncov td.n:first-child {
   overflow: hidden;
 }
 .tile {
-  padding: 12px 14px;
+  padding: var(--s-3) var(--s-4);
   border-left: 1px solid var(--rule);
   min-width: 0;
 }
@@ -5260,15 +5260,15 @@ table.fdiff tr.uncov td.n:first-child {
 }
 .tile svg {
   display: block;
-  margin-top: 6px;
+  margin-top: var(--s-2);
   overflow: visible;
 }
 .hgrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--s-4);
   max-width: 1100px;
-  margin-top: 16px;
+  margin-top: var(--s-4);
   align-items: start;
 }
 .hgrid.one {
@@ -5276,7 +5276,7 @@ table.fdiff tr.uncov td.n:first-child {
 }
 .rcol {
   display: grid;
-  gap: 16px;
+  gap: var(--s-4);
   align-content: start;
   min-width: 0;
 }
@@ -5284,15 +5284,15 @@ table.fdiff tr.uncov td.n:first-child {
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--panel);
-  padding: 14px 16px;
+  padding: var(--s-4) var(--s-4);
   min-width: 0;
 }
 .card h2 {
   font-size: 14px;
-  margin: 0 0 10px;
+  margin: 0 0 var(--s-3);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   flex-wrap: wrap;
 }
 .card h2 .c {
@@ -5308,7 +5308,7 @@ table.fdiff tr.uncov td.n:first-child {
 .att .ag {
   font-size: 12px;
   color: var(--muted);
-  margin: 10px 0 2px;
+  margin: var(--s-3) 0 2px;
 }
 .att .ag:first-child {
   margin-top: 0;
@@ -5316,9 +5316,9 @@ table.fdiff tr.uncov td.n:first-child {
 .arow {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
-  gap: 2px 10px;
+  gap: 2px var(--s-3);
   align-items: start;
-  padding: 6px 8px;
+  padding: var(--s-2) var(--s-2);
   border-radius: 6px;
   width: 100%;
 }
@@ -5345,23 +5345,23 @@ table.fdiff tr.uncov td.n:first-child {
   white-space: nowrap;
 }
 .arow .dot {
-  margin-top: 5px;
+  margin-top: var(--s-1);
 }
 .att .none {
   font-size: 12.5px;
   color: var(--faint);
-  padding: 2px 8px;
+  padding: 2px var(--s-2);
 }
 .more-l {
   color: var(--run);
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 2px var(--s-2);
 }
 .stack {
   display: flex;
   gap: 2px;
   height: 10px;
-  margin: 4px 0 8px;
+  margin: var(--s-1) 0 var(--s-2);
 }
 .stack i {
   display: block;
@@ -5380,7 +5380,7 @@ table.fdiff tr.uncov td.n:first-child {
 }
 .burn {
   position: relative;
-  margin-top: 14px;
+  margin-top: var(--s-4);
 }
 .burn svg {
   width: 100%;
@@ -5409,7 +5409,7 @@ table.fdiff tr.uncov td.n:first-child {
   background: var(--raise);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: 6px 9px;
+  padding: var(--s-2) var(--s-2);
   font-size: 12px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
   white-space: nowrap;
@@ -5422,37 +5422,37 @@ table.fdiff tr.uncov td.n:first-child {
   width: 10px;
   height: 2px;
   vertical-align: middle;
-  margin-right: 6px;
+  margin-right: var(--s-2);
 }
 .burn .lg {
   display: flex;
-  gap: 14px;
+  gap: var(--s-4);
   font-size: 12px;
   color: var(--muted);
-  margin-top: 6px;
+  margin-top: var(--s-2);
 }
 .burn .lg i {
   display: inline-block;
   width: 12px;
   height: 2px;
   vertical-align: middle;
-  margin-right: 6px;
+  margin-right: var(--s-2);
 }
 .side-list h3 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s-2);
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
 .side-list + .side-list {
-  margin-top: 14px;
+  margin-top: var(--s-4);
 }
 .brow {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 28px;
-  gap: 10px;
+  gap: var(--s-3);
   align-items: center;
-  padding: 4px 6px;
+  padding: var(--s-1) var(--s-2);
   border-radius: 6px;
   width: 100%;
   font-size: 12.5px;
@@ -5465,7 +5465,7 @@ button.brow:hover {
 }
 .brow .bn {
   display: flex;
-  gap: 7px;
+  gap: var(--s-2);
   align-items: center;
   white-space: nowrap;
   overflow: hidden;
@@ -5504,7 +5504,7 @@ button.brow:hover {
 }
 .today .day {
   max-width: 1100px;
-  margin-top: 16px;
+  margin-top: var(--s-4);
 }
 @media (max-width: 1180px) {
   .hgrid {
@@ -5530,7 +5530,7 @@ button.brow:hover {
 .pin-ico {
   width: 13px;
   height: 13px;
-  margin-top: 3px;
+  margin-top: var(--s-1);
   flex: none;
   fill: none;
   stroke: var(--run);
@@ -5548,7 +5548,7 @@ button.brow:hover {
   color: var(--run);
 }
 .grp-add {
-  margin-left: 4px;
+  margin-left: var(--s-1);
   width: 20px;
   height: 20px;
   border-radius: 5px;
@@ -5579,19 +5579,19 @@ button.brow:hover {
   border-radius: 6px;
   color: var(--ink);
   font: inherit;
-  padding: 7px 8px;
+  padding: var(--s-2) var(--s-2);
 }
 .ni-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--s-1);
 }
 .ni-tabs span {
   margin-right: auto;
 }
 .ni-tabs button {
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 2px var(--s-2);
   border-radius: 5px;
   color: var(--muted);
 }
@@ -5605,30 +5605,30 @@ button.brow:hover {
   overflow: auto;
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: var(--s-2) var(--s-3);
   background: var(--panel);
 }
 .ni-after {
   border: 0;
   padding: 0;
-  margin: 0 0 4px;
+  margin: 0 0 var(--s-1);
 }
 .ni-after legend {
   font-size: 12.5px;
   color: var(--ink-2);
-  margin-bottom: 8px;
+  margin-bottom: var(--s-2);
   padding: 0;
 }
 .ni-after .check {
-  margin-bottom: 8px;
+  margin-bottom: var(--s-2);
 }
 .ni-after input:disabled + span {
   opacity: 0.55;
 }
 .ni-cmd {
   border-top: 1px solid var(--rule);
-  padding-top: 12px;
-  margin-top: 4px;
+  padding-top: var(--s-3);
+  margin-top: var(--s-1);
 }
 .ni-cmd code {
   display: block;
@@ -5643,12 +5643,12 @@ button.brow:hover {
 .ni-linear {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: var(--s-3);
 }
 .ni-linear .field span {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-2);
 }
 @media (max-width: 760px) {
   .ni-linear {
