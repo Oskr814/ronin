@@ -162,6 +162,20 @@ export async function findUserByLogin(login: string): Promise<PortalUser | undef
   return (await readAccounts()).users.find((u) => u.login === wanted);
 }
 
+// An account's email, changed by an admin (#663): the one it enters with
+// and gets ronin's emails at. Unique among the accounts.
+export async function setEmail(id: string, email: string): Promise<PortalUser> {
+  const wanted = normalizeEmail(email);
+  return withAccounts((data) => {
+    const user = data.users.find((u) => u.id === id);
+    if (!user) throw new AccountError('No existe esa cuenta.');
+    const taken = data.users.find((u) => u.email === wanted && u.id !== id);
+    if (taken) throw new AccountError(`Ya hay una cuenta con ${wanted}.`);
+    user.email = wanted;
+    return user;
+  });
+}
+
 // The dashboard's login of an account (#617), or none: unique among the
 // accounts, and every session it had ends (it entered as someone else).
 export async function setLogin(id: string, login: string | null): Promise<PortalUser> {

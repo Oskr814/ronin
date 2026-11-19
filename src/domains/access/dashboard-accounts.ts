@@ -12,7 +12,9 @@ import {
   listUsers,
   normalizeEmail,
   normalizeLogin,
+  setEmail,
   setLogin,
+  updateUser as updateAccount,
   type LinkKind,
   type PortalUser,
 } from '@domains/portal/accounts.js';
@@ -132,7 +134,8 @@ export async function giveAccount(
     forgetAccount(user.id);
     await withTeam((t) => {
       const member = t.people[who] ?? { addedBy: admin, addedAt: new Date().toISOString() };
-      t.people[who] = { ...member, email: member.email ?? email, ...(member.name ? {} : { name }) };
+      // One email per person (#663): their account's.
+      t.people[who] = { ...member, email: user.email, ...(member.name ? {} : { name }) };
     });
     log.info(`tablero: ${admin} le dio a ${who} la cuenta de ${user.email}${found ? ' (ya existía)' : ''}`);
     if (user.passwordHash) return { account: accountView(user), sent: false };
@@ -186,4 +189,50 @@ export async function linkByEmail(): Promise<string[]> {
   }
   if (linked.length) log.info(`tablero: unidas por correo las cuentas de ${linked.join(', ')}`);
   return linked;
+}
+
+// One email and one name per person (#663). The email is their account's:
+// the one they enter with and get ronin's emails at, changed only by an
+// admin (Ajustes → Usuarios), and never the admin's own.
+export async function changeAccountEmail(login: string, email: string): Promise<boolean> {
+  const account = await findUserByLogin(login);
+  if (!account) return false;
+  try {
+    await setEmail(account.id, email);
+  } catch (error) {
+    if (error instanceof AccountError) throw new DashboardAccountError(error.message);
+    throw error;
+  }
+  forgetAccount(account.id);
+  return true;
+}
+
+export async function renameAccount(login: string, name: string): Promise<void> {
+  const account = await findUserByLogin(login);
+  if (!account || !name.trim() || account.name === name.trim()) return;
+  await updateAccount(account.id, { name: name.trim() });
+  forgetAccount(account.id);
+}
+
+// At the start (#663): each person of the team with an account gets its
+// email, and the account their name (or they the account's, without one).
+export async function alignWithAccounts(): Promise<string[]> {
+  const accounts = (await listUsers()).filter((u) => u.login);
+  const aligned: string[] = [];
+  const names: Array<[string, string]> = [];
+  await withTeam((team) => {
+    for (const account of accounts) {
+      const member = team.people[account.login!];
+      if (!member) continue;
+      const before = JSON.stringify(member);
+      if (member.email !== account.email) member.email = account.email;
+      if (!member.name && account.name && account.name !== account.login) member.name = account.name;
+      else if (member.name && member.name !== account.name) names.push([account.id, member.name]);
+      if (JSON.stringify(member) !== before) aligned.push(account.login!);
+    }
+  });
+  for (const [id, name] of names)
+    await updateAccount(id, { name }).catch((error) => log.error(`tablero: no se pudo poner el nombre de la cuenta ${id}`, error));
+  if (aligned.length) log.info(`equipo: el correo y el nombre de ${aligned.join(', ')}, los de su cuenta`);
+  return aligned;
 }

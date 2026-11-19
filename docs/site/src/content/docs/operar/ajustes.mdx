@@ -13,7 +13,7 @@ Cada valor dice de dónde viene (`.env`, *Por defecto* o *Cambiado en el tablero
 
 Para todos:
 
-- **Perfil:** tu nombre, tu correo (GitHub no se lo da al tablero: sin él no te llega ningún correo), quién eres en cada equipo de Linear y el tema.
+- **Perfil:** tu nombre (el de tu cuenta también), tu correo, quién eres en cada equipo de Linear y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
 - **Mis cuentas:** tu propia cuenta de GitHub, conectada con un token tuyo (clásico con el scope `repo`, o fine-grained con acceso a los repositorios). Con ella ronin aprueba, mergea, comenta y revisa a tu nombre desde el tablero, y mergea los pull requests que apruebas. Una cuenta de GitHub la conecta una sola persona. ronin prueba el token contra GitHub antes de guardarlo, lo guarda cifrado y avisa cuando le quedan menos de 7 días. Sin conectarla, no puedes aprobar, mergear ni comentar en GitHub desde el tablero, y ves solo los repositorios que te dio un administrador.
 - **Notificaciones:** qué correos de ronin te llegan, repositorio por repositorio: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las eliges tú y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
 
@@ -26,6 +26,7 @@ Solo para administradores:
 - **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*. Con base de datos, el equipo vive en ella: un `people.json` que aparezca en `settings-data` se importa al arrancar (la primera vez tal cual; después solo suma personas nuevas) y queda como `people.json.importado`.
   - **El equipo** entra con su [cuenta de ronin](/ronin/operar/tablero/#entrar): correo y contraseña. Su rol es *Administrador* o *Miembro*. Los de `DASHBOARD_ADMINS` son administradores de respaldo y no se les quita el rol desde aquí.
   - **Agregar persona:** su usuario y su correo. Le llega un enlace para crear la contraseña. Si el portal ya tiene una cuenta con ese correo, es esa: desde ahora es la misma.
+  - **El correo de cada persona** lo cambia un administrador en su página, nunca el suyo propio. Si tiene cuenta, cambia también con qué correo entra; uno que ya usa otra cuenta no se puede. Al arrancar, el correo y el nombre de cada persona del equipo con cuenta quedan iguales a los de su cuenta.
   - **La cuenta de cada persona,** en su página: el correo con el que entra, un enlace nuevo (para crear la contraseña o cambiarla) y *Quitar*. Si el correo no sale, el enlace aparece ahí para pasárselo por otro medio. A quien entraba con GitHub y no tiene cuenta, se la da un administrador desde ahí: si su correo coincide con una cuenta del portal, se une sola al arrancar.
   - **Qué repositorios ve un miembro:** con su cuenta de GitHub conectada en *Mis cuentas*, los que GitHub le da (*triage* o más), y aquí se le pueden ocultar. Sin conectarla, los que se le dan aquí, eligiéndole un conjunto. Nunca más de lo que le da GitHub cuando la conecta.
   - **Qué puede hacer un miembro en cada repositorio:** un conjunto (*Todo*; *Reuniones y pedidos*; *Solo lectura*) o *Personalizado*: subir notas, aprobar reuniones y las acciones del tablero. **Desplegar** se da aparte, repositorio por repositorio. También se le puede ocultar un repositorio.

@@ -570,17 +570,26 @@ export function User({ data, login }: { data: Data; login: string }) {
         />
         <Row
           label="Correo"
+          desc={
+            me
+              ? 'El tuyo lo cambia otro administrador.'
+              : 'Con el que entra y al que le llegan los correos de ronin: si tiene cuenta, cambia también con qué correo entra.'
+          }
           ctl={
-            <input
-              className="aj-in"
-              type="email"
-              maxLength={254}
-              data-ajufield="email"
-              defaultValue={u.email ?? ''}
-              placeholder="persona@gmail.com"
-              aria-label="Correo"
-              ref={onCommit((el) => save({ email: el.value }))}
-            />
+            me ? (
+              <span className="aj-ro">{u.email ?? '—'}</span>
+            ) : (
+              <input
+                className="aj-in"
+                type="email"
+                maxLength={254}
+                data-ajufield="email"
+                defaultValue={u.email ?? ''}
+                placeholder="persona@gmail.com"
+                aria-label="Correo"
+                ref={onCommit((el) => save({ email: el.value }))}
+              />
+            )
           }
         />
       </Sec>

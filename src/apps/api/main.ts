@@ -19,7 +19,7 @@ import { createPortalHandler } from './http/portal.js';
 import { missingPortalConfig } from '@domains/portal/http.js';
 import { createPublicHandler } from './http/public.js';
 import { createTailnetHandler } from './http/tailnet.js';
-import { linkByEmail } from '@domains/access/dashboard-accounts.js';
+import { alignWithAccounts, linkByEmail } from '@domains/access/dashboard-accounts.js';
 import { loadTeam, teamPath } from '@domains/access/team.js';
 import { warmDashboard } from '@domains/items/service.js';
 import { applyLiveEvent } from '@domains/items/freshness.js';
@@ -145,6 +145,8 @@ if (missing.length > 0) {
   await loadTeam();
   // The accounts of the team with a known email join the one ronin has with it (#617).
   if (install.people !== 'one') await linkByEmail().catch((error) => log.error('tablero: no se pudieron unir las cuentas por correo', error));
+  // One email and one name per person (#663): their account's.
+  await alignWithAccounts().catch((error) => log.error('equipo: no se pudieron alinear los correos con las cuentas', error));
   // With one person (#503, #617), the dev with their token, by a link of one use (local-login.ts).
   const local =
     install.people === 'one' ? { login: config.githubLogin, token: config.githubToken, dataDir: resolve(process.env.RONIN_DATA_DIR || '.') } : undefined;
