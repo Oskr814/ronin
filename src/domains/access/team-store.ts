@@ -4,13 +4,13 @@ import type { Db } from '@platform/db/db.js';
 import type { Database } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
 import type { Member, TeamFile } from './team.js';
+import { personOfLogin } from './people.js';
 
 // The team in the database (#663): what people.json kept, read and written
 // as the same TeamFile, so whoever uses readTeam/withTeam (team.ts) doesn't
 // change. Each person is a user (their name, email and Linear), found by
-// the GitHub login they enter with today, as «Mis cuentas» finds them
-// (my-accounts.ts's userOfLogin); their place in the team, a row of
-// team_members by that login. people.json is only imported, at the API's
+// their username in ronin, the login they enter with (people.ts); their
+// place in the team, a row of team_members by that login. people.json is only imported, at the API's
 // start (importPeopleFile), like repos.json (#677).
 
 type Querier = Kysely<Database>;
@@ -59,22 +59,8 @@ export async function readTeamDb(db: Querier): Promise<TeamFile> {
   return team;
 }
 
-// The user a login is: by their GitHub identity, as «Mis cuentas» and the
-// model's import find them; a new one if nobody has it.
-async function userOf(trx: Querier, login: string): Promise<string> {
-  const lower = login.toLowerCase();
-  const found = await trx
-    .selectFrom('identity_accounts')
-    .select('user_id')
-    .where('integration', '=', 'github')
-    .where('site', '=', '')
-    .where((eb) => eb.or([eb('external_id', '=', lower), eb('external_id', '=', login), eb('login', '=', login), eb('login', '=', lower)]))
-    .executeTakeFirst();
-  if (found) return found.user_id;
-  const { id } = await trx.insertInto('users').values({ name: login }).returning('id').executeTakeFirstOrThrow();
-  await trx.insertInto('identity_accounts').values({ user_id: id, integration: 'github', site: '', external_id: lower, login: lower }).execute();
-  return id;
-}
+// The person a login is (#663): by their username in ronin (people.ts).
+const userOf = personOfLogin;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
