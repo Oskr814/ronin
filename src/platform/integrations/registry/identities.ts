@@ -26,6 +26,14 @@ export interface RepoIdentity {
 let byRepo = new Map<string, RepoIdentity>();
 // Every App's webhook secret, the default's included: a delivery is good with any of them.
 let secrets: string[] = [];
+// The default connection's App bot, when it's an App: who the commits of
+// the repos without a GitHub of their own go as.
+let defaultBot: CommitIdentity | null = null;
+
+export interface CommitIdentity {
+  name: string;
+  email: string;
+}
 
 export function identityOf(repo: string | null | undefined): RepoIdentity | null {
   return repo ? (byRepo.get(repo.toLowerCase()) ?? null) : null;
@@ -35,10 +43,20 @@ export function appWebhookSecrets(): string[] {
   return secrets;
 }
 
+// Who the commits in a repo go as, when it's an App's bot (#610): its
+// workspace's App, or the default one's for a repo without a GitHub of its
+// own. Null with a token: the clone keeps the host's git user.
+export function commitIdentity(repo: string | null | undefined): CommitIdentity | null {
+  const own = identityOf(repo);
+  if (own) return own.app ? { name: own.login, email: own.app.email } : null;
+  return defaultBot;
+}
+
 // For tests.
-export function setIdentities(entries: Array<[string, RepoIdentity]>, webhookSecrets: string[] = []): void {
+export function setIdentities(entries: Array<[string, RepoIdentity]>, webhookSecrets: string[] = [], bot: CommitIdentity | null = null): void {
   byRepo = new Map(entries.map(([repo, identity]) => [repo.toLowerCase(), identity]));
   secrets = webhookSecrets;
+  defaultBot = bot;
 }
 
 export async function loadIdentities(db: Querier, key: string): Promise<number> {
@@ -89,12 +107,16 @@ export async function loadIdentities(db: Querier, key: string): Promise<number> 
     const identity = found.get(row.id);
     if (identity && row.id !== fallback?.id) next.set(row.repo.toLowerCase(), identity);
   }
-  // The default's App secret too, when it's one (it's not in a repo's map).
+  // The default's App secret too, when it's one (it's not in a repo's map), and its bot.
+  let bot: CommitIdentity | null = null;
   if (fallback?.credential_kind === 'app') {
     const sealed = appSecretsOf(openCredential(fallback.credential_sealed, key) ?? '');
     if (sealed?.webhookSecret) webhookSecrets.add(sealed.webhookSecret);
+    const app = appConfigOf(fallback.config);
+    if (app) bot = { name: botLogin(app.slug), email: botEmail(app.slug, app.botId) };
   }
   byRepo = next;
   secrets = [...webhookSecrets];
+  defaultBot = bot;
   return next.size;
 }

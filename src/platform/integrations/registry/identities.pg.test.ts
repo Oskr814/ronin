@@ -7,7 +7,7 @@ import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { installationTokens } from '@platform/integrations/github/app.js';
 import { bootCredentials } from './boot.js';
 import { setConnectionCredential, setGithubApp, setGithubToken, WORKSPACE_SLUG } from './credentials.js';
-import { appWebhookSecrets, identityOf, setIdentities } from './identities.js';
+import { appWebhookSecrets, commitIdentity, identityOf, setIdentities } from './identities.js';
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; githubToken: string; githubLogin: string };
@@ -18,6 +18,7 @@ describe.skipIf(!TEST_DATABASE_URL)("each workspace's GitHub", () => {
   let db: Db;
   let drop: () => Promise<void>;
   let contoso: string;
+  let github: string;
   const saved = {
     key: mutable.connectionsKey,
     token: mutable.githubToken,
@@ -36,7 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)("each workspace's GitHub", () => {
 
   beforeEach(async () => {
     for (const table of ['events', 'workspace_agents', 'projects', 'workspaces', 'connections'] as const) await db.deleteFrom(table).execute();
-    const github = (
+    github = (
       await db
         .insertInto('connections')
         .values({ integration: 'github', name: 'GitHub', roles: ['issues', 'code'], actor_profile: 'service_account', credential_kind: 'token', config: '{}' })
@@ -121,6 +122,25 @@ describe.skipIf(!TEST_DATABASE_URL)("each workspace's GitHub", () => {
     expect(identityOf('Contoso/Contoso')?.app?.email).toBe('3+ronin-contoso[bot]@users.noreply.github.com');
     expect(appWebhookSecrets()).toEqual(['whs_contoso']);
     expect(config.githubLogin).not.toBe('ronin-contoso[bot]');
+  });
+
+  // #610: the default workspace's App, as a workspace's own (#688): its repos' commits go as its bot.
+  it("commits as the default App's bot in the repos without a GitHub of their own, and as the host's user with a token", async () => {
+    await setGithubApp(
+      db,
+      github,
+      { appId: '7', slug: 'ronin-tienda', installationId: '8', botId: '9' },
+      { privateKey, webhookSecret: 'whs_tienda' },
+      KEY,
+      'test',
+    );
+    await setGithubToken(db, contoso, 'ghp_de_contoso', KEY, 'test', 'ronin-contoso');
+
+    await bootCredentials(db);
+
+    expect(commitIdentity('northwind/tienda')).toEqual({ name: 'ronin-tienda[bot]', email: '9+ronin-tienda[bot]@users.noreply.github.com' });
+    expect(commitIdentity('contoso/contoso')).toBeNull();
+    expect(appWebhookSecrets()).toEqual(['whs_tienda']);
   });
 
   it("goes with the installation's in a workspace whose GitHub has no credential yet", async () => {
