@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import type { PrFiles } from './files.js';
@@ -61,7 +62,7 @@ function spotOf(body: Record<string, unknown>, files: PrFiles): DiffSpot {
 }
 
 const EVENTS: ReviewEvent[] = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'];
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const same = sameLogin;
 
 type Wrote = <R>(write: Promise<R>) => Promise<R>;
 
