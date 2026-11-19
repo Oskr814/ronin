@@ -1,3 +1,4 @@
+import { sameLogin } from './login.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -1157,7 +1158,7 @@ export interface RawExternalPrForFilter {
 // directly testable — pure logic, no `gh` shelling. A null author (deleted
 // account / ghost) is never the bot, so it stays in.
 export function isExternalReviewable(pr: RawExternalPrForFilter, botLogin: string): boolean {
-  return !pr.isDraft && pr.author?.login !== botLogin;
+  return !pr.isDraft && !sameLogin(pr.author?.login, botLogin);
 }
 
 // Counterpart to listAllOpenRoninPrs above, for the opposite set: every open
@@ -1767,7 +1768,7 @@ export async function botReactedBefore(commentId: number, kind: CommentKind, bot
   if (!path) return false;
   const stdout = await ghApi(['api', `repos/${activeRepo().productRepo}/${path}/${commentId}/reactions?content=eyes&per_page=100`]);
   const raw = JSON.parse(stdout) as Array<{ user: { login: string }; created_at: string }>;
-  return raw.some((r) => r.user.login === botLogin && r.created_at < before);
+  return raw.some((r) => sameLogin(r.user.login, botLogin) && r.created_at < before);
 }
 
 // The "got it" 👀 the webhook server puts on a mention the moment it
@@ -1969,7 +1970,7 @@ async function fetchOpenReviewThreads(prNumber: number): Promise<FetchedThread[]
 // history of its own findings on this PR.
 export async function listBotReviewThreads(prNumber: number, botLogin: string): Promise<BotThread[]> {
   const threads = await fetchReviewThreads(prNumber);
-  return threads.filter((t) => t.authorLogin === botLogin).map(({ authorLogin: _author, ...thread }) => thread);
+  return threads.filter((t) => sameLogin(t.authorLogin, botLogin)).map(({ authorLogin: _author, ...thread }) => thread);
 }
 
 // Only threads ronin itself opened (first comment's author == botLogin) and
@@ -1977,7 +1978,7 @@ export async function listBotReviewThreads(prNumber: number, botLogin: string): 
 // something this bot should touch.
 export async function listBotOpenReviewThreads(prNumber: number, botLogin: string): Promise<ReviewThread[]> {
   const threads = await fetchOpenReviewThreads(prNumber);
-  return threads.filter((t) => t.authorLogin === botLogin).map((t) => ({ id: t.id, body: t.body, url: t.url }));
+  return threads.filter((t) => sameLogin(t.authorLogin, botLogin)).map((t) => ({ id: t.id, body: t.body, url: t.url }));
 }
 
 // Inverse of listBotOpenReviewThreads: every unresolved thread ronin did NOT
@@ -1987,7 +1988,9 @@ export async function listBotOpenReviewThreads(prNumber: number, botLogin: strin
 // looks at resolved threads at all.
 export async function listExternalOpenReviewThreads(prNumber: number, botLogin: string): Promise<ReviewThread[]> {
   const threads = await fetchOpenReviewThreads(prNumber);
-  return threads.filter((t) => t.authorLogin !== botLogin).map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }));
+  return threads
+    .filter((t) => !sameLogin(t.authorLogin, botLogin))
+    .map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }));
 }
 
 // Every unresolved thread regardless of who opened it — used by
@@ -2015,7 +2018,7 @@ export interface RawReviewForMarker {
 export function lastMarkedReviewSha(reviews: RawReviewForMarker[], botLogin: string): string | undefined {
   let latest: { sha: string; at: string } | undefined;
   for (const review of reviews) {
-    if (review.login !== botLogin || !review.body || !review.submittedAt) continue;
+    if (!sameLogin(review.login, botLogin) || !review.body || !review.submittedAt) continue;
     const sha = REVIEW_MARKER_SHA_RE.exec(review.body)?.[1];
     if (sha && (!latest || review.submittedAt > latest.at)) latest = { sha, at: review.submittedAt };
   }

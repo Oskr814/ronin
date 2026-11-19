@@ -6,7 +6,7 @@ import { useSession, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { canDo, openNewIssue } from '@apps/dashboard/src/shell/state.js';
 import { useExpanded } from '../Doc.js';
-import { Avatar } from '../model.js';
+import { Avatar, sameLogin } from '../model.js';
 import type { CardTour, Content } from './Files.js';
 import { highlightLines } from './syntax.js';
 import { hunksOf, isSending, MORE_LINES, SENDING, type Line, type PendingReview, type PrFile, type SeenThread, type Side } from './diff.js';
@@ -386,7 +386,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
           <div>
             <header>
               <b>{x.author || 'alguien'}</b>
-              {x.author === ctx.ronin && <span className="botl">bot</span>}
+              {sameLogin(x.author, ctx.ronin) && <span className="botl">bot</span>}
               {isSending(x) ? (
                 <span className="chip idle">enviando…</span>
               ) : (

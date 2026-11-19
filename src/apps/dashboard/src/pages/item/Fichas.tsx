@@ -30,7 +30,7 @@ import {
   type FindingCard,
   type FindingImage,
 } from './fichas.js';
-import { Avatar } from './model.js';
+import { Avatar, sameLogin } from './model.js';
 
 // An exploration PR's Fichas tab (#93): the findings the PR brings, a list
 // on the left and the finding on the right (one after the other on a
@@ -806,7 +806,7 @@ function Thread({ v, data, f }: { v: ItemView; data: Exploration; f: FindingCard
       at: root.createdAt,
       key: `c${root.id}`,
       el: [root, ...f.comments.filter((c) => c.replyTo === root.id)].map((c) => (
-        <article key={c.id} className={`cm${c.author === data.ronin ? ' bot' : ''}${c.replyTo ? ' reply' : ''}${c.id < 0 ? ' pending' : ''}`}>
+        <article key={c.id} className={`cm${sameLogin(c.author, data.ronin) ? ' bot' : ''}${c.replyTo ? ' reply' : ''}${c.id < 0 ? ' pending' : ''}`}>
           <header>
             <Avatar login={c.author} />
             <b>{c.author}</b>
