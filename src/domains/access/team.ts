@@ -114,18 +114,28 @@ export function entryModeOf(team: TeamFile): 'github' | 'lista' {
 // when the server starts and after every change to the team. With entrada
 // "lista", DASHBOARD_ALLOWED_USERS stays in: nobody it let in is shut out
 // by switching.
+// The admins: .env's and the team's.
+export const adminsOf = (team: TeamFile): string[] => [
+  ...new Set([
+    ...envAdmins(),
+    ...Object.entries(team.people)
+      .filter(([, m]) => m.role === 'admin')
+      .map(([login]) => login),
+  ]),
+];
+
+// The same, read now (#663): for a process that never loaded the team into
+// config.dashboard, as the runner, whose model import writes each person's
+// role in the workspace.
+export async function teamAdmins(): Promise<string[]> {
+  return adminsOf(await readTeam());
+}
+
 export function applyTeam(
   team: TeamFile,
   target: { admins: string[]; allowedUsers: string[] } = config.dashboard as unknown as { admins: string[]; allowedUsers: string[] },
 ): void {
-  const admins = [
-    ...new Set([
-      ...envAdmins(),
-      ...Object.entries(team.people)
-        .filter(([, m]) => m.role === 'admin')
-        .map(([login]) => login),
-    ]),
-  ];
+  const admins = adminsOf(team);
   const allowed = entryModeOf(team) === 'github' ? [] : [...new Set([...envAllowed(), ...Object.keys(team.people)])];
   target.admins.splice(0, target.admins.length, ...admins);
   target.allowedUsers.splice(0, target.allowedUsers.length, ...allowed);
@@ -158,15 +168,7 @@ export async function teamAccess(session: { login: string; token: string }, entr
     log.error(`equipo: no se pudo leer ${teamPath()}, uso solo lo de .env`, error);
     return empty();
   });
-  const admins = [
-    ...new Set([
-      ...envAdmins(),
-      ...Object.entries(team.people)
-        .filter(([, m]) => m.role === 'admin')
-        .map(([login]) => login),
-    ]),
-  ];
-  const base = await sessionAccess(session, entries, admins);
+  const base = await sessionAccess(session, entries, adminsOf(team));
   if (base.admin) return { admin: true, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
   const grants = team.people[session.login]?.repos ?? {};
   const repos: Access['repos'] = base.github

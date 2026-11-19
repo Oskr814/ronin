@@ -5,6 +5,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
+import { teamAdmins } from '@domains/access/team.js';
 import type { Db } from '@platform/db/db.js';
 import { readStateDb } from '@platform/state/local-state-db.js';
 import { applyRepo, type Diff } from './apply.js';
@@ -131,7 +132,9 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
       const boot = await bootstrap(rec, {
         repos,
         roninLogin,
-        admins: opts.admins ?? config.dashboard.admins,
+        // The team's (#663), from the base: the runner, where this runs on
+        // schedule, never loads them into config.dashboard.
+        admins: opts.admins ?? (await teamAdmins()),
         people: [...mapped.people, ...ordered.map((c) => c.requested_by)],
         accounts: claudeAccounts(repos),
         githubApp: Boolean(config.githubApp.appId),

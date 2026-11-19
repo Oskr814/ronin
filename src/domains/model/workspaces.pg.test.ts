@@ -8,6 +8,8 @@ import { useGithubIssues, useLinearIssues } from './connections.js';
 import { runModelImport } from './run.js';
 import { addRepo, createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, removeRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
 import { reposInDb } from '@platform/config/repos-store.js';
+import { setDb } from '@platform/db/db.js';
+import { withTeam } from '@domains/access/team.js';
 
 const KEY = 'clave-de-las-conexiones';
 
@@ -244,5 +246,29 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const refused = await removeRepo(db, 'northwind/tienda', 'carla').catch((error: Error) => error.message);
 
     expect(refused).toContain('único repositorio');
+  });
+
+  it("writes each one's role from the team in the base, also where the team was never loaded, as the runner (#663)", async () => {
+    setDb(db);
+    await withTeam((team) => {
+      team.people['dana-ops'] = { role: 'admin' };
+    });
+
+    await runModelImport(db, {
+      repo: 'northwind/tienda',
+      repos,
+      roninLogin: 'ronin-bot',
+      now: () => new Date('2026-11-19T10:00:00Z'),
+      read: async () => ({ snapshot: { repo: 'northwind/tienda', issues: [], prs: [] } satisfies Snapshot, calls: 1 }),
+    });
+    const role = await db
+      .selectFrom('workspace_members')
+      .innerJoin('identity_accounts', 'identity_accounts.user_id', 'workspace_members.user_id')
+      .select('workspace_members.role')
+      .where('identity_accounts.login', '=', 'dana-ops')
+      .executeTakeFirst();
+    setDb(null);
+
+    expect(role?.role).toBe('admin');
   });
 });
