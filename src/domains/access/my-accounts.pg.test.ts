@@ -89,13 +89,21 @@ describe.skipIf(!TEST_DATABASE_URL)('Mis cuentas', () => {
     expect(await connectedGithubToken('ana')).toBeNull();
   });
 
-  it('takes a GitHub account with another login than the dashboard one, and knows them by it too', async () => {
+  it('takes a GitHub account with another login than the dashboard one, and what the model knows of it is theirs', async () => {
     at.github = { status: 200, login: 'Ana-GH', id: 9, expires: null };
 
     await connectGithub('ana', { token: 'ghp_de_ana' });
 
+    const github = await db
+      .selectFrom('identity_accounts')
+      .select('user_id')
+      .where('integration', '=', 'github')
+      .where('external_id', '=', 'ana-gh')
+      .executeTakeFirst();
+
     expect(await connectedGithubToken('ana')).toBe('ghp_de_ana');
-    expect(await userOfLogin(db, 'ana-gh')).toBe(await userOfLogin(db, 'ana'));
+    // What the model imports of that GitHub account is hers (#663).
+    expect(github?.user_id).toBe(await userOfLogin(db, 'ana'));
   });
 
   it('finds the user the model import made for that login, and makes one otherwise', async () => {
@@ -106,5 +114,20 @@ describe.skipIf(!TEST_DATABASE_URL)('Mis cuentas', () => {
     const beto = await userOfLogin(db, 'beto');
     expect(beto).not.toBe(id);
     expect(await userOfLogin(db, 'beto')).toBe(beto);
+  });
+
+  it("finds a person by their username in ronin, never by someone else's GitHub account of that login (#663)", async () => {
+    const actor = await db.insertInto('users').values({ name: 'carla' }).returning('id').executeTakeFirstOrThrow();
+    await db.insertInto('identity_accounts').values({ user_id: actor.id, integration: 'github', site: '', external_id: 'carla', login: 'carla' }).execute();
+    const dana = await userOfLogin(db, 'dana');
+    await db.insertInto('identity_accounts').values({ user_id: dana, integration: 'github', site: '', external_id: 'dana-gh', login: 'dana-gh' }).execute();
+
+    // carla, whom the model only knew from GitHub, becomes the person; dana-gh is dana's GitHub, not a username.
+    const carla = await userOfLogin(db, 'carla');
+    const other = await userOfLogin(db, 'dana-gh');
+
+    expect(carla).toBe(actor.id);
+    expect(other).not.toBe(dana);
+    expect((await db.selectFrom('identity_accounts').select('id').where('user_id', '=', other).execute()).length).toBe(0);
   });
 });

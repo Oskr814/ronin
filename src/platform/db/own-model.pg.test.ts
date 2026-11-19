@@ -260,13 +260,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     // What came after and points at its tables goes first, and comes back last.
     const accounts = await import('./migrations/0035_person_accounts.js');
     const team = await import('./migrations/0037_team.js');
+    const login = await import('./migrations/0038_person_login.js');
 
+    await changingSchema(() => login.down(db as never));
     await changingSchema(() => team.down(db as never));
     await changingSchema(() => accounts.down(db as never));
     await changingSchema(() => migration.down(db as never));
     await changingSchema(() => migration.up(db as never));
     await changingSchema(() => accounts.up(db as never));
     await changingSchema(() => team.up(db as never));
+    await changingSchema(() => login.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
   });

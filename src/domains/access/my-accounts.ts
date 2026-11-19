@@ -4,6 +4,8 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { DomainError } from '@platform/errors.js';
 import { PERSON_ACCOUNT_PURPOSE } from '@platform/integrations/registry/purpose.js';
+import { sql } from 'kysely';
+import { linkGithub, personOfLogin } from './people.js';
 
 // «Mis cuentas» (#617): each person connects their own account in the
 // integrations (GitHub, for now) with a token of theirs, sealed in the base
@@ -34,22 +36,9 @@ const needDb = (): Db => {
 
 // ronin's user of a dashboard login, made if it isn't there (as the model's
 // import makes them: the login is the GitHub account's id for now).
+// The person a login is (#663): by their username in ronin (people.ts).
 export async function userOfLogin(db: Db, login: string): Promise<string> {
-  const lower = login.toLowerCase();
-  const found = await db
-    .selectFrom('identity_accounts')
-    .select('user_id')
-    .where('integration', '=', 'github')
-    .where('site', '=', '')
-    .where((eb) => eb.or([eb('external_id', '=', lower), eb('external_id', '=', login), eb('login', '=', login), eb('login', '=', lower)]))
-    .executeTakeFirst();
-  if (found) return found.user_id;
-
-  return db.transaction().execute(async (trx) => {
-    const { id } = await trx.insertInto('users').values({ name: login }).returning('id').executeTakeFirstOrThrow();
-    await trx.insertInto('identity_accounts').values({ user_id: id, integration: 'github', site: '', external_id: lower, login: lower }).execute();
-    return id;
-  });
+  return personOfLogin(db, login);
 }
 
 // The person's GitHub tokens in memory for a minute: every dashboard
@@ -71,13 +60,13 @@ export async function connectedGithubToken(login: string, now = Date.now()): Pro
   const db = getDb();
   let token: string | null = null;
   if (db && config.connectionsKey) {
+    // By their username in ronin (#663), not a GitHub account of that login.
     const row = await db
       .selectFrom('person_accounts')
-      .innerJoin('identity_accounts', 'identity_accounts.user_id', 'person_accounts.user_id')
+      .innerJoin('users', 'users.id', 'person_accounts.user_id')
       .select('person_accounts.token_sealed')
       .where('person_accounts.integration', '=', 'github')
-      .where('identity_accounts.integration', '=', 'github')
-      .where((eb) => eb.or([eb('identity_accounts.external_id', '=', key), eb('identity_accounts.login', '=', key)]))
+      .where(sql<string>`lower(users.login)`, '=', key)
       .executeTakeFirst();
     token = row ? unseal(row.token_sealed, config.connectionsKey, PERSON_ACCOUNT_PURPOSE) : null;
   }
@@ -138,14 +127,9 @@ export async function connectGithub(login: string, body: Record<string, unknown>
     .where('user_id', '!=', userId)
     .executeTakeFirst();
   if (other) throw new MyAccountsError(`la cuenta de GitHub ${who.login} ya la conectó otra persona: conecta una tuya`, { status: 422 });
-  // Who they are on GitHub, for the model: when it isn't their dashboard login.
-  const githubLogin = who.login.toLowerCase();
-  if (githubLogin !== login.toLowerCase())
-    await db
-      .insertInto('identity_accounts')
-      .values({ user_id: userId, integration: 'github', site: '', external_id: githubLogin, login: githubLogin })
-      .onConflict((oc) => oc.doNothing())
-      .execute();
+  // Who they are on GitHub, for the model (#663): what it imports of that
+  // account is theirs from now on.
+  await linkGithub(db, userId, who.login);
 
   const row = {
     user_id: userId,

@@ -330,6 +330,9 @@ export interface UsersTable {
   name: string;
   created_at: Created;
   disabled_at: Date | null;
+  // Their username in ronin, the login they enter with (#663): unique, not
+  // their GitHub login. Null for whom the model only knows from GitHub.
+  login: ColumnType<string | null, string | null | undefined, string | null>;
   // Their email and who they are in each repo's Linear team (#663).
   email: ColumnType<string | null, string | null | undefined, string | null>;
   linear: ColumnType<Record<string, { id: string; name: string }> | null, string | null | undefined, string | null>;
