@@ -226,6 +226,16 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
       put((await ok(client.api.settings.integrations.issues.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
       shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
     });
+  // Neither App nor token (#610): to choose again.
+  const removeCode = () => {
+    const what = x.code?.app ? `la GitHub App ${x.code.app.slug}` : x.code?.credential ? 'el token' : 'la App sin instalar';
+    if (!confirm(`¿Quitar ${what}? ronin deja de trabajar en GitHub hasta que tenga una App o un token.`)) return;
+    void change(async () => {
+      const next = (await ok(client.api.settings.integrations.code.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData;
+      put(next);
+      shell.toast(`Quitaste ${what}: elige una App o un token.`);
+    });
+  };
   const setToken = (el: HTMLInputElement) =>
     change(async () => {
       const token = el.value.trim();
@@ -440,6 +450,21 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
               }
             />
           )}
+          {!x.personal && (code?.credential || code?.pendingApp) ? (
+            <Row
+              label={code.app ? 'Quitar la App' : code.credential ? 'Quitar el token' : 'Descartar la App sin instalar'}
+              desc={
+                code.app
+                  ? 'La conexión queda sin App ni token, para elegir de nuevo. ronin no trabaja en GitHub hasta que tenga uno. La App sigue en GitHub: se desinstala y se borra allá.'
+                  : 'La conexión queda sin App ni token, para elegir de nuevo. ronin no trabaja en GitHub hasta que tenga uno.'
+              }
+              ctl={
+                <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                  {code.app ? 'Quitar la App' : code.credential ? 'Quitar el token' : 'Descartar'}
+                </button>
+              }
+            />
+          ) : null}
         </div>
       </section>
 

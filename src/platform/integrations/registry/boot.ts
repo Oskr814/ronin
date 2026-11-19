@@ -84,6 +84,17 @@ export async function applyGithubApp(db: Querier, key: string): Promise<boolean>
 
 // Back to a token, a service account's (#610): ronin is that account again,
 // and its commits go with git's own config.
+// The login .env gave, before an App took its place: who ronin is again without it.
+const ENV_LOGIN = process.env.RONIN_GITHUB_LOGIN ?? '';
+
+// The code connection lost its credential (#610, removed in Ajustes): no
+// token and no App, in this process and in what it starts next.
+export function forgetGithubCredential(): void {
+  if (config.githubApp.login) forgetGithubApp(ENV_LOGIN);
+  applyGithubToken('');
+  delete process.env.GH_TOKEN;
+}
+
 export function forgetGithubApp(login: string): void {
   const c = config as { githubLogin: string; githubApp: { login: string; webhookSecret: string } };
   c.githubLogin = login;
@@ -106,7 +117,17 @@ export async function refreshGithubToken(db: Querier): Promise<boolean> {
   if (!key) return false;
   await applyGithubApp(db, key);
   const token = await codeCredential(db, key);
-  if (!token || token === config.githubToken) return false;
+  if (!token) {
+    // Taken away in Ajustes while this process ran: it stops using it too.
+    const code = await githubConnection(db);
+    if (code && !code.credential_sealed && config.githubToken) {
+      forgetGithubCredential();
+      log.info('integraciones: la conexión de código ya no tiene credencial: ronin no trabaja en GitHub hasta que tenga una');
+      return true;
+    }
+    return false;
+  }
+  if (token === config.githubToken) return false;
   applyGithubToken(token);
   log.info('integraciones: la conexión de código tiene un token nuevo: se usa desde ahora');
   return true;
@@ -152,7 +173,8 @@ export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
 async function resealPersonalToken(db: Querier, key: string): Promise<void> {
   const fresh = process.env.RONIN_GITHUB_TOKEN;
   const code = await githubConnection(db);
-  if (!fresh || !code) return;
+  // A GitHub App the dev chose stays: its secrets aren't a token to replace.
+  if (!fresh || !code || code.credential_kind === 'app') return;
   if (openCredential(code.credential_sealed, key) === fresh) return;
   await setConnectionCredential(db, code.id, fresh, key, PERSONAL_TOKEN_SOURCE);
 }
