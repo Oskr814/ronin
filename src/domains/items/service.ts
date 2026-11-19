@@ -21,6 +21,7 @@ import { listUsers, type PortalUser } from '../portal/accounts.js';
 import { listRequests } from '../portal/requests.js';
 import { sees, type Access } from '../access/access.js';
 import { listActions } from './actions.js';
+import { pendingTrackerIssue } from './tracker.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
 import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
@@ -299,7 +300,24 @@ export async function workRef(access: Access, id: string) {
     const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(pr !== undefined ? { pr } : {}) };
     return { entry, ref, gh, changedSince };
   }
-  return null;
+  return pendingWorkRef(access, id);
+}
+
+// `<workspace>/ENG-12`: a tracker's key, after its workspace.
+const PENDING_ID = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/;
+
+// An open issue of a workspace's tracker the model doesn't have yet (#699):
+// its page, with the id it'll keep once delegated, in its workspace's first
+// repo the person sees.
+async function pendingWorkRef(access: Access, id: string) {
+  const match = PENDING_ID.exec(id);
+  if (!match) return null;
+  const repos = await visibleRepos(access);
+  const found = await pendingTrackerIssue(repos, match[1], match[2]);
+  const entry = found && repos.find((r) => r.productRepo === found.repos[0]);
+  if (!found || !entry) return null;
+  const ref: ItemRef = { kind: 'work', id, key: found.key, tracker: found.tracker, pending: { workspace: match[1], repos: found.repos } };
+  return { entry, ref, gh: await repoGithub(entry), changedSince: 0 };
 }
 
 // The item, with what GitHub has on it.

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
-import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam, type Action } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 import { addPending, dropPending, sentPending } from '@apps/dashboard/src/shell/pending.js';
-import { commandsKey, loadRuns, queryClient } from '@apps/dashboard/src/shell/state.js';
+import { commandsKey, loadRuns, queryClient, repoShort, TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
 import { commandName } from './Commands.js';
 
 // The item's actions (#85): each one a command that exists on GitHub,
@@ -104,6 +104,8 @@ const ACTION_TIMEOUT_MS = 30_000;
 // when something was written.
 const CLOSES = new Set(['close-issue', 'finish-work', 'discard-work']);
 const SILENT = new Set(['assign', 'rerun-checks', ...CLOSES]);
+// What's done to an issue of another tracker ronin doesn't have yet (#699): no comment, to the model.
+const FROM_TRACKER = new Set(['assign', 'spec', 'explore']);
 
 export interface Asked {
   item: string;
@@ -131,9 +133,12 @@ export function ActionDialog({
   const shell = useShell();
   const session = useSession();
   const markdown = useMarkdown();
+  const pr = useWords()(v.item.repo).change.one;
   const { action } = asked;
   const [text, setText] = useState(asked.retry?.text ?? '');
   const [app, setApp] = useState(asked.retry?.app ?? action.app ?? action.apps?.[0] ?? '');
+  // Where, among its workspace's repos: an issue of another tracker (#699).
+  const [repo, setRepo] = useState(action.repos?.[0] ?? '');
   const [error, setError] = useState<string | null>(asked.retry?.error ?? null);
   const first = useRef<HTMLTextAreaElement & HTMLButtonElement>(null);
   // Sent once: the dialog closes as it goes, so the page's Escape is never held up by it.
@@ -162,7 +167,11 @@ export function ActionDialog({
     action.target === undefined
       ? action.id === 'unblock'
         ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
-        : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
+        : action.id === 'assign'
+          ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
+          : FROM_TRACKER.has(action.id)
+            ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
+            : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
       : action.id === 'assign'
         ? typed
           ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
@@ -193,7 +202,7 @@ export function ActionDialog({
   const send = async () => {
     if (sent.current || disabled) return;
     sent.current = true;
-    const body = { action: action.id, ...(text.trim() ? { text: text.trim() } : {}), ...(action.apps ? { app } : {}) };
+    const body = { action: action.id, ...(text.trim() ? { text: text.trim() } : {}), ...(action.apps ? { app } : {}), ...(action.repos ? { repo } : {}) };
     if (action.direct) return askRonin(body);
     if (action.target === undefined) return toModel(body);
     const shown = clickTimer('accion');
@@ -269,12 +278,26 @@ export function ActionDialog({
     const shown = clickTimer('accion');
     close();
     try {
-      await ok(
+      const done = (await ok(
         client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }),
-      );
+      )) as { existing?: boolean };
       shell.toast(
-        action.id === 'unblock' ? 'Listo: ronin retoma el trabajo.' : action.id === 'finish-work' ? 'Listo: lo marcaste como hecho.' : 'Listo: lo descartaste.',
+        action.id === 'unblock'
+          ? 'Listo: ronin retoma el trabajo.'
+          : action.id === 'finish-work'
+            ? 'Listo: lo marcaste como hecho.'
+            : action.id === 'discard-work'
+              ? 'Listo: lo descartaste.'
+              : action.id === 'assign'
+                ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
+                : done.existing
+                  ? 'Ya estaba pedido: ronin está en eso.'
+                  : action.id === 'spec'
+                    ? `Listo: ronin escribe el spec y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`
+                    : `Listo: ronin explora ${app} con foco en lo que pide el issue. Las fichas quedan en el ${pr} de exploración.`,
       );
+      // It leaves the tracker's list: it's ronin's now, with the same page.
+      if (FROM_TRACKER.has(action.id)) void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
       shown(reread(asked.item));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
@@ -377,6 +400,18 @@ export function ActionDialog({
               </select>
             </label>
           )}
+          {action.repos && (
+            <label className="field">
+              <span>Repositorio</span>
+              <select id="dlg-repo" value={repo} onChange={(e) => setRepo(e.target.value)}>
+                {action.repos.map((r) => (
+                  <option key={r} value={r}>
+                    {repoShort(r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {action.text && (
             <label className="field">
               <span>{action.text.label}</span>
@@ -395,7 +430,12 @@ export function ActionDialog({
             <div className="lbl" id="dlg-said">
               {said}
             </div>
-            <div className="md" id="dlg-prev" hidden={!preview || action.direct} dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }} />
+            <div
+              className="md"
+              id="dlg-prev"
+              hidden={!preview || action.direct || (action.target === undefined && FROM_TRACKER.has(action.id))}
+              dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }}
+            />
           </div>
           <p className="bad" id="dlg-err" hidden={!error}>
             {error ?? ''}
@@ -409,7 +449,7 @@ export function ActionDialog({
                   ? 'cerrar'
                   : action.id === 'rerun-checks'
                     ? 'relanzar'
-                    : action.direct
+                    : action.direct || action.target === undefined
                       ? 'pedir'
                       : 'comentar'}
             </span>
