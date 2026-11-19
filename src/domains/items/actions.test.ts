@@ -176,6 +176,27 @@ describe('listActions', () => {
   });
 });
 
+// #699: an issue of another tracker that ronin doesn't have yet, as a GitHub issue nobody took.
+describe('listActions on an issue of another tracker not yet delegated', () => {
+  const pending = (repos: string[]) => ({ ...WORK_REF, pending: { workspace: 'tienda', repos } });
+
+  it('offers delegating it, and a spec and an exploration where the repo has apps, none with a comment', () => {
+    const actions = listActions(pending(['acme/product']), gh(), { fetchedAt: '', work: WORK_DOC }, 'oskr814', APPS);
+
+    expect(ids(actions)).toEqual(['assign', 'spec', 'explore']);
+    expect(actions.every((a) => a.target === undefined && !a.direct)).toBe(true);
+    expect(actions[0].repos).toBeUndefined();
+    expect(actions[0].help).toContain('comentarios de Linear');
+  });
+
+  it('lets the repo be chosen when the workspace has several, and only delegating without apps', () => {
+    const actions = listActions(pending(['acme/product', 'acme/web']), gh(), undefined, 'oskr814', []);
+
+    expect(ids(actions)).toEqual(['assign']);
+    expect(actions[0].repos).toEqual(['acme/product', 'acme/web']);
+  });
+});
+
 describe('rerun-checks (#491)', () => {
   const failing = () => gh({ prs: [{ ...pr(849), checks: [{ name: 'CI', outcome: 'failed' }] }] });
   const detail = { fetchedAt: '', pr: discussion(849) };

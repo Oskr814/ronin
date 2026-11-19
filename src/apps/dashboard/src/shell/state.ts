@@ -221,6 +221,52 @@ export function knowItem(id: string, kind: 'issue' | 'pr') {
   if (!itemById(id) && n)
     S.extra[id] = { id, repo: n[1], number: Number(n[2]), kind, title: `#${n[2]}`, status: 'open', runs: 0, listed: false } as unknown as Item;
 }
+// The open issues of a workspace's other tracker that ronin doesn't have
+// yet (#501, B6d), for the sidebar. Each is an item too (#699), known as
+// one opened by its number is: by the id it keeps once delegated
+// (`<workspace>/ENG-12`), in its workspace's first repo, so its page opens
+// like a GitHub issue nobody took.
+export interface TrackerIssue {
+  id: string;
+  key: string;
+  title: string;
+  url: string;
+  updatedAt: string;
+}
+export interface TrackerQueue {
+  workspace: string;
+  name: string;
+  label: string;
+  repos: string[];
+  issues: TrackerIssue[];
+}
+export const TRACKER_KEY = ['tracker'];
+export const trackerItemId = (queue: TrackerQueue, issue: TrackerIssue) => `${queue.workspace}/${issue.key}`;
+
+export async function readTracker(): Promise<{ queues: TrackerQueue[] }> {
+  const read = await api<{ queues: TrackerQueue[] }>('/api/tracker');
+  let added = false;
+  for (const queue of read.queues)
+    for (const issue of queue.issues) {
+      const id = trackerItemId(queue, issue);
+      if (S.extra[id]?.title === issue.title) continue;
+      S.extra[id] = {
+        id,
+        repo: queue.repos[0],
+        key: issue.key,
+        kind: 'issue',
+        title: issue.title,
+        url: issue.url,
+        status: 'open',
+        runs: 0,
+        listed: false,
+      } as unknown as Item;
+      added = true;
+    }
+  if (added) changed();
+  return read;
+}
+
 export const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
 export const md = (text: string, repo: string) => markdown(text, repo, S.snap?.repos ?? []);
 

@@ -76,6 +76,9 @@ export interface ActionView {
   text?: { required: boolean; label: string; placeholder: string };
   // The app it runs on, one of the repo's ronin.app.json: `{app}` in the preview stands for it.
   apps?: string[];
+  // The repo it's done in, when there's a choice: an issue of another
+  // tracker whose workspace has several (#699). The first, the item's.
+  repos?: string[];
   // The one picked to start with, and why, next to it in the list: for a
   // preview, the one up now or the only app the PR changes.
   app?: string;
@@ -214,6 +217,7 @@ export function listActions(
   // does with it (B5c). Without a comment: the dashboard doesn't comment
   // there until each person connects their account (#617).
   if (ref.kind === 'work') {
+    if (ref.pending) return finished(pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps));
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);
     const tracker = detail?.work?.tracker ?? 'el tracker';
@@ -390,6 +394,44 @@ function closeWorkActions(work: { status: string }, target: number | undefined, 
       ...why,
     },
   ];
+}
+
+// An issue of another tracker that ronin doesn't have yet (#699), as a
+// GitHub issue nobody took: delegated, or a spec or an exploration asked,
+// in the model and without a comment. `repos`: its workspace's, where it'd
+// be delegated (the first one, its page's); `apps`, that one's.
+function pendingActions(repos: string[], tracker: string, apps: string[]): Array<Omit<ActionView, 'preview'>> {
+  const actions: Array<Omit<ActionView, 'preview'>> = [
+    {
+      id: 'assign',
+      label: 'Delegar a ronin',
+      command: 'delegar',
+      primary: true,
+      ...(repos.length > 1 ? { repos } : {}),
+      help: `Lo toma enseguida: lee el issue con sus últimos comentarios de ${tracker} y, si no queda claro qué hacer, pregunta ahí antes de tocar código. Si queda claro, abre un pull request.`,
+    },
+  ];
+  if (apps.length) {
+    actions.push(
+      {
+        id: 'spec',
+        label: 'Pedir un spec',
+        command: '/spec',
+        apps,
+        help: `Lo convierte en un spec: investiga, pregunta en ${tracker} lo que falte y abre un pull request con el spec. Lo implementa cuando apruebas el pull request.`,
+        text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
+      },
+      {
+        id: 'explore',
+        label: 'Explorar',
+        command: '/explore',
+        apps,
+        help: 'Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el pull request de exploración. No lo toma ni cambia el código.',
+        text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
+      },
+    );
+  }
+  return actions;
 }
 
 function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {

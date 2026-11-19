@@ -13,7 +13,8 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => linear.issues, forget: () => {} }),
 }));
 
-const { delegateTrackerIssue, exploreTrackerIssue, specTrackerIssue, trackerQueues } = await import('./tracker.js');
+const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, specTrackerIssue, trackerQueues } =
+  await import('./tracker.js');
 const { findWorkExplores } = await import('@domains/commands/spike.js');
 const { findWorkSpecs } = await import('@domains/slices/spec-flow.js');
 
@@ -37,6 +38,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
 
   beforeEach(async () => {
     setDb(db);
+    forgetOpen();
     for (const table of ['commands', 'outbox', 'events', 'blocks', 'external_refs', 'tasks', 'works', 'projects', 'workspaces', 'connections'] as const)
       await db.deleteFrom(table).execute();
     sim = new LinearSimulator();
@@ -81,6 +83,23 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     const work = await db.selectFrom('works').select(['id', 'key', 'title', 'body', 'state']).executeTakeFirstOrThrow();
     expect(work).toEqual({ id: delegated.workId, key: 'ENG-1', title: 'El total', body: 'Que sume el IVA', state: 'ready' });
     expect(after[0].issues.map((i) => i.key)).toEqual(['ENG-2']);
+  });
+
+  // #699: one of them opens its page by its key, and is delegated from there; then it's the model's.
+  it('finds an issue the model does not have by its key, and delegates it from its page', async () => {
+    const total = sim.createIssue(team, { title: 'El total' });
+
+    const found = await pendingTrackerIssue([entry], 'default', 'ENG-1');
+    const elsewhere = await pendingTrackerIssue([entry], 'otro', 'ENG-1');
+    const ref = { kind: 'work' as const, id: 'default/ENG-1', key: 'ENG-1', tracker: found!.tracker, pending: { workspace: 'default', repos: found!.repos } };
+    const delegated = await runPendingAction(entry, ref, 'ana', { id: 'assign' }, {});
+    const after = await pendingTrackerIssue([entry], 'default', 'ENG-1');
+
+    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO] });
+    expect(elsewhere).toBeNull();
+    expect(delegated.key).toBe('ENG-1');
+    expect(await db.selectFrom('works').select(['key', 'state']).executeTakeFirstOrThrow()).toEqual({ key: 'ENG-1', state: 'ready' });
+    expect(after).toBeNull();
   });
 
   it('refuses a repo of another workspace, and an issue closed in Linear', async () => {

@@ -5,11 +5,11 @@ import { config } from '@platform/config/config.js';
 import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
 import { log } from '@platform/logger.js';
 import { dropCloseNote, noteClosing } from '../portal/follow.js';
-import { delegateIssue, recordIssueAnswers, runAction, runComment } from './actions.js';
+import { ActionError, delegateIssue, listActions, recordIssueAnswers, runAction, runComment } from './actions.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { HISTORY_DAYS, itemKey } from '../runs/data.js';
 import { runDecision } from './decision.js';
-import { addDetailComment, expireDetails, refIssue, refNumbers, type ItemRef } from './detail.js';
+import { addDetailComment, expireDetails, refIssue, refNumbers, type ItemRef, type WorkItemRef } from './detail.js';
 import { expireExploration } from '../explorations/review.js';
 import { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from '../explorations/review-actions.js';
 import { expirePersonFiles, fileContent, knownPending, personFiles } from './files.js';
@@ -36,9 +36,9 @@ import { listCommands } from '@platform/commands/store.js';
 import { repoLinear } from './linear.js';
 import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
 import { touchSeen } from '../access/team.js';
-import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
+import { PERM_REFUSAL, refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { can } from '../access/team.js';
-import { delegateTrackerIssue, exploreTrackerIssue, specTrackerIssue, trackerQueues } from './tracker.js';
+import { runPendingAction, trackerQueues } from './tracker.js';
 import { branchIdOf } from '../slices/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
@@ -55,6 +55,7 @@ import {
   workRef,
 } from './service.js';
 import { install } from '@platform/config/reach.js';
+import { DomainError } from '@platform/errors.js';
 
 // The dashboard's heart (#65), in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them:
@@ -93,6 +94,36 @@ const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-w
 // repo stay.
 const numbersOf = (ref: ItemRef) => refNumbers(ref);
 
+// What's done to an issue of another tracker that ronin doesn't have yet
+// (#699), from its page: in the repo picked among its workspace's (the
+// item's, otherwise), then started now. Only what its Acciones offer.
+async function askPending(
+  env: DashboardEnv['Bindings'],
+  ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>,
+  asked: { action: string; text?: unknown; app?: unknown; repo?: string },
+  wake: Wake | undefined,
+) {
+  const ref = ctx.ref as WorkItemRef & { pending: NonNullable<WorkItemRef['pending']> };
+  const repo = asked.repo ?? ctx.entry.productRepo;
+  const entry = ref.pending.repos.includes(repo) ? (await visibleRepos(env.access)).find((r) => r.productRepo === repo) : undefined;
+  if (!entry) throw new ActionError(`${repo} no es un repositorio de ese workspace.`);
+  if (!can(env.access, repo, 'acciones')) throw new DomainError(PERM_REFUSAL.acciones, { status: 403 });
+  const apps = await repoApps(entry);
+  const action = listActions(ref, ctx.gh, ctx.detail, env.session.login, apps).find((a) => a.id === asked.action);
+  if (!action || (asked.repo !== undefined && asked.repo !== ctx.entry.productRepo && !action.repos))
+    throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+  const app = typeof asked.app === 'string' ? asked.app : '';
+  if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
+  const text = typeof asked.text === 'string' ? asked.text.trim().replace(/\s+/g, ' ').slice(0, 2000) : '';
+  const done = await runPendingAction(entry, ref, env.session.login, action, { ...(app ? { app } : {}), ...(text ? { text } : {}) });
+  if (!done.existing)
+    await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(done.key))], action.id === 'assign' ? ['assign', 'issues'] : ['issue-commands']).catch(
+      (error) => log.error(`tablero: no se pudo arrancar ${done.key} enseguida; lo toma el próximo tick`, error),
+    );
+  expireGithub(repo);
+  return done;
+}
+
 // `wake`: starts the run of a delegated new issue now (personal mode, #503).
 export function boardRoutes({ wake }: { wake?: Wake } = {}) {
   return (
@@ -108,89 +139,6 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         const repos = (await visibleRepos(c.env.access)).filter((r) => can(c.env.access, r.productRepo, 'acciones'));
         return c.json({ queues: await trackerQueues(repos) }, 200);
       })
-      // One of them, delegated to ronin in one of the workspace's repos, and started now.
-      .post(
-        '/tracker/:workspace/delegate',
-        onlyJson,
-        jsonBody(1024, 'falta el issue'),
-        body(z.object({ issue: z.string().min(1).max(200), repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/) })),
-        async (c) => {
-          const { issue, repo } = c.req.valid('json');
-          const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-          if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
-          const refused = refusal(c, c.env.access, repo, 'acciones');
-          if (refused) return refused;
-          const delegated = await delegateTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login);
-          await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(delegated.key))], ['assign', 'issues']).catch((error) =>
-            log.error(`tablero: no se pudo arrancar ${delegated.key} enseguida; lo toma el próximo tick`, error),
-          );
-          return c.json(delegated, 200);
-        },
-      )
-      // A /spec of one of them, in one of the workspace's repos and one of its apps (#501, B7c).
-      .post(
-        '/tracker/:workspace/spec',
-        onlyJson,
-        jsonBody(4096, 'falta el issue'),
-        body(
-          z.object({
-            issue: z.string().min(1).max(200),
-            repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
-            app: z.string().min(1).max(100),
-            text: z.string().max(2000).optional(),
-          }),
-        ),
-        async (c) => {
-          const { issue, repo, app, text } = c.req.valid('json');
-          const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-          if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
-          const refused = refusal(c, c.env.access, repo, 'acciones');
-          if (refused) return refused;
-          if (install().takes === 'delegated') return c.json({ error: 'Esta instalación toma solo lo delegado: no se pide desde aquí.' }, 400);
-          if (!(await repoApps(entry)).includes(app)) return c.json({ error: `${repo} no tiene la aplicación ${app}` }, 400);
-          const asked = await specTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login, {
-            app,
-            ...(text?.trim() ? { text: text.trim() } : {}),
-          });
-          if (!asked.existing)
-            await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(asked.key))], ['issue-commands']).catch((error) =>
-              log.error(`tablero: no se pudo arrancar el spec de ${asked.key} enseguida; lo toma el próximo tick`, error),
-            );
-          return c.json(asked, 200);
-        },
-      )
-      // { issue, repo, app, text? }: an /explore with the issue as its focus (#501, B7e).
-      .post(
-        '/tracker/:workspace/explore',
-        onlyJson,
-        jsonBody(4096, 'falta el issue'),
-        body(
-          z.object({
-            issue: z.string().min(1).max(200),
-            repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
-            app: z.string().min(1).max(100),
-            text: z.string().max(2000).optional(),
-          }),
-        ),
-        async (c) => {
-          const { issue, repo, app, text } = c.req.valid('json');
-          const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-          if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
-          const refused = refusal(c, c.env.access, repo, 'acciones');
-          if (refused) return refused;
-          if (install().takes === 'delegated') return c.json({ error: 'Esta instalación toma solo lo delegado: no se pide desde aquí.' }, 400);
-          if (!(await repoApps(entry)).includes(app)) return c.json({ error: `${repo} no tiene la aplicación ${app}` }, 400);
-          const asked = await exploreTrackerIssue(entry, c.req.param('workspace'), issue, c.env.session.login, {
-            app,
-            ...(text?.trim() ? { text: text.trim() } : {}),
-          });
-          if (!asked.existing)
-            await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(asked.key))], ['issue-commands']).catch((error) =>
-              log.error(`tablero: no se pudo arrancar la exploración de ${asked.key} enseguida; la toma el próximo tick`, error),
-            );
-          return c.json(asked, 200);
-        },
-      )
       // { what, ms }: only the kinds the page measures, and a sane time.
       .post(
         '/timings',
@@ -405,18 +353,26 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         return found ? c.json(found, 200) : c.json(NO_EXPLORATION, 404);
       })
 
-      // { action, text?, app? }
+      // { action, text?, app?, repo? }
       .post(
         '/:id/actions',
         onlyJson,
         jsonBody(MAX_BODY, 'falta la acción'),
-        body(z.object({ action: z.string({ error: 'falta la acción' }), text: z.unknown().optional(), app: z.unknown().optional() })),
+        body(
+          z.object({
+            action: z.string({ error: 'falta la acción' }),
+            text: z.unknown().optional(),
+            app: z.unknown().optional(),
+            repo: z.string().max(200).optional(),
+          }),
+        ),
         async (c) => {
-          const { action, text, app } = c.req.valid('json');
+          const { action, text, app, repo } = c.req.valid('json');
           const ctx = await itemContext(c.env.access, c.req.param('id'));
           if (!ctx) return c.json(NO_ITEM, 404);
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
+          if (ctx.ref.kind === 'work' && ctx.ref.pending) return c.json(await askPending(c.env, ctx, { action, text, app, repo }, wake), 200);
           // Closing a portal request's issue with a reason: the person gets it
           // too, as when its PR is closed from the tablero (the decision).
           const reason = typeof text === 'string' ? text.trim() : '';

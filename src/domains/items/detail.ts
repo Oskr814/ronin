@@ -39,6 +39,9 @@ export interface WorkItemRef {
   key: string;
   tracker: ExternalRef;
   pr?: number;
+  // One the model doesn't have yet (#699): an open issue of the workspace's
+  // tracker, its page offering to delegate it, in one of `repos`.
+  pending?: { workspace: string; repos: string[] };
 }
 
 // A work of another tracker as its page shows it (#501, B5b): read by the

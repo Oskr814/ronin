@@ -33,7 +33,11 @@ import {
   safeRepo,
   saveScope,
   select,
+  readTracker,
   toast,
+  TRACKER_KEY,
+  trackerItemId,
+  type TrackerIssue,
   xplCounts,
   xplRows,
   xplToDecide,
@@ -207,23 +211,11 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
 }
 
 // The issues of a workspace's other tracker (#501, B6d): a Linear team's
-// open issues that ronin doesn't have yet, each delegated to one of the
-// workspace's repos. Read every minute.
-interface TrackerQueue {
-  workspace: string;
-  name: string;
-  label: string;
-  repos: string[];
-  issues: Array<{ id: string; key: string; title: string; url: string; updatedAt: string }>;
-}
-const TRACKER_KEY = ['tracker'];
-
+// open issues that ronin doesn't have yet. Read every minute. Each opens its
+// page (#699), as a GitHub issue nobody took: delegating it, asking for a
+// spec or an exploration, are in its Acciones.
 function TrackerQueues({ q }: { q: string }) {
-  const { data } = useQuery({
-    queryKey: TRACKER_KEY,
-    queryFn: async () => (await ok(client.api.tracker.$get())) as unknown as { queues: TrackerQueue[] },
-    refetchInterval: 60_000,
-  });
+  const { data } = useQuery({ queryKey: TRACKER_KEY, queryFn: readTracker, refetchInterval: 60_000 });
   const queues = data?.queues ?? [];
   if (!queues.length) return null;
   return (
@@ -238,7 +230,7 @@ function TrackerQueues({ q }: { q: string }) {
               <span className="n">{issues.length}</span>
             </div>
             {issues.length ? (
-              issues.map((issue) => <TrackerRow key={issue.id} queue={queue} issue={issue} />)
+              issues.map((issue) => <TrackerRow key={issue.id} id={trackerItemId(queue, issue)} issue={issue} />)
             ) : (
               <div className="grp-empty">{q ? 'Nada coincide.' : 'Ningún issue abierto del equipo para delegar.'}</div>
             )}
@@ -249,154 +241,16 @@ function TrackerQueues({ q }: { q: string }) {
   );
 }
 
-function TrackerRow({ queue, issue }: { queue: TrackerQueue; issue: TrackerQueue['issues'][number] }) {
-  const [open, setOpen] = useState(false);
-  const [repo, setRepo] = useState(queue.repos[0]);
-  const [busy, setBusy] = useState(false);
-  // Asking for a spec (#501, B7c) or an exploration (B7e): which app, and
-  // what to keep in mind.
-  const [asking, setAsking] = useState<'spec' | 'explore' | null>(null);
-  // Neither when it takes only what's delegated, as in an issue's Acciones (#503, #617).
-  const apps = S.snap?.install?.takes === 'delegated' ? [] : ((S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? []);
-  const [app, setApp] = useState('');
-  const [text, setText] = useState('');
-  const chosen = apps.includes(app) ? app : apps[0];
-  const pr = useWords()(repo).change.one;
-  const done = async () => {
-    await queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
-    await refresh();
-  };
-  const delegate = async () => {
-    setBusy(true);
-    try {
-      await ok(client.api.tracker[':workspace'].delegate.$post({ param: { workspace: queue.workspace }, json: { issue: issue.id, repo } }));
-      toast(`Listo: ${issue.key} quedó delegado a ronin, en ${repoShort(repo)}. ronin lo toma enseguida.`);
-      await done();
-    } catch (error) {
-      toast(`No se pudo delegar ${issue.key}: ${(error as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const ask = async () => {
-    if (!chosen || !asking) return;
-    setBusy(true);
-    const json = { issue: issue.id, repo, app: chosen, ...(text.trim() ? { text: text.trim() } : {}) };
-    const param = { workspace: queue.workspace };
-    try {
-      if (asking === 'spec') {
-        const asked = (await ok(client.api.tracker[':workspace'].spec.$post({ param, json }))) as { existing: boolean };
-        toast(
-          asked.existing
-            ? `El spec de ${issue.key} ya estaba pedido: ronin lo está escribiendo.`
-            : `Listo: ronin escribe el spec de ${issue.key} y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`,
-        );
-      } else {
-        const asked = (await ok(client.api.tracker[':workspace'].explore.$post({ param, json }))) as { existing: boolean };
-        toast(
-          asked.existing
-            ? `La exploración de ${chosen} con foco en ${issue.key} ya estaba pedida.`
-            : `Listo: ronin explora ${chosen} con foco en lo que pide ${issue.key}. Las fichas quedan en el ${pr} de exploración.`,
-        );
-      }
-      setAsking(null);
-      await done();
-    } catch (error) {
-      toast(`No se pudo pedir ${asking === 'spec' ? 'el spec' : 'la exploración'} de ${issue.key}: ${(error as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const what = asking === 'explore' ? 'la exploración' : 'el spec';
+function TrackerRow({ id, issue }: { id: string; issue: TrackerIssue }) {
   return (
-    <>
-      <button className="item" data-tracker-issue={issue.key} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="dot pending" aria-hidden="true" />
-        <span className="t">{issue.title}</span>
-        <span className="age">{short(Date.now() - Date.parse(issue.updatedAt))}</span>
-        <span className="sub">
-          <span className="red">{issue.key}</span>, sin delegar
-        </span>
-      </button>
-      {open ? (
-        <div className="kids tracker-delegate">
-          {queue.repos.length > 1 ? (
-            <select className="aj-in" aria-label={`Repositorio para ${issue.key}`} value={repo} onChange={(e) => setRepo(e.target.value)}>
-              {queue.repos.map((r) => (
-                <option key={r} value={r}>
-                  {repoShort(r)}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="tracker-repo">En {repoShort(repo)}</span>
-          )}
-          {asking ? (
-            <div className="tracker-spec" data-tracker-spec={issue.key} data-asking={asking}>
-              {apps.length > 1 ? (
-                <select className="aj-in" aria-label={`Aplicación de ${what} de ${issue.key}`} value={chosen} onChange={(e) => setApp(e.target.value)}>
-                  {apps.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="tracker-repo">Aplicación: {chosen}</span>
-              )}
-              <textarea
-                className="aj-in"
-                aria-label={`${asking === 'spec' ? 'Qué tener en cuenta' : 'En qué fijarse'} en ${what} de ${issue.key} (opcional)`}
-                placeholder={
-                  asking === 'spec'
-                    ? 'Qué tener en cuenta (opcional). Por ejemplo: que se pueda hacer en varias entregas'
-                    : 'En qué fijarse, además de lo que dice el issue (opcional). Por ejemplo: sobre todo en el teléfono'
-                }
-                maxLength={2000}
-                rows={2}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <button className="btn-s primary" disabled={busy} onClick={() => void ask()}>
-                {busy ? 'Pidiendo…' : asking === 'spec' ? 'Pedir el spec' : 'Explorar'}
-              </button>
-              <button className="btn-s" disabled={busy} onClick={() => setAsking(null)}>
-                Cancelar
-              </button>
-            </div>
-          ) : (
-            <>
-              <button className="btn-s primary" disabled={busy} onClick={() => void delegate()}>
-                {busy ? 'Delegando…' : 'Delegar a ronin'}
-              </button>
-              {apps.length ? (
-                <button
-                  className="btn-s"
-                  disabled={busy}
-                  title={`Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un ${pr} con el spec. Lo implementa cuando apruebas el ${pr}.`}
-                  onClick={() => setAsking('spec')}
-                >
-                  Pedir un spec
-                </button>
-              ) : null}
-              {apps.length ? (
-                <button
-                  className="btn-s"
-                  disabled={busy}
-                  title={`Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el ${pr} de exploración. No lo toma ni cambia el código.`}
-                  onClick={() => setAsking('explore')}
-                >
-                  Explorar
-                </button>
-              ) : null}
-            </>
-          )}
-          <a className="btn-s" href={issue.url} target="_blank" rel="noreferrer">
-            Abrir en Linear
-          </a>
-        </div>
-      ) : null}
-    </>
+    <button className="item" data-id={id} data-tracker-issue={issue.key} aria-current={S.sel === id} onClick={() => void select(id)}>
+      <span className="dot pending" aria-hidden="true" />
+      <span className="t">{issue.title}</span>
+      <span className="age">{short(Date.now() - Date.parse(issue.updatedAt))}</span>
+      <span className="sub">
+        <span className="red">{issue.key}</span>, sin delegar
+      </span>
+    </button>
   );
 }
 

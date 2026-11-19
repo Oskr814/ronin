@@ -644,6 +644,52 @@ describe('an item’s page', () => {
     expect(document.getElementById('dcomment')).toBeNull();
   });
 
+  it('opens an issue of another tracker that ronin does not have yet, and delegates it from Acciones in the repo chosen (#699)', async () => {
+    const assign = {
+      id: 'assign' as const,
+      label: 'Delegar a ronin',
+      command: 'delegar',
+      help: 'Lo toma enseguida.',
+      primary: true,
+      repos: ['acme/tienda', 'acme/web'],
+      preview: '',
+    };
+    const pending = detail({
+      ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
+      issue: undefined,
+      pr: undefined,
+      work: {
+        tracker: 'Linear',
+        key: 'ENG-12',
+        title: 'El total del carrito',
+        body: 'Que sume el envío.',
+        url: 'https://linear.app/northwind/issue/ENG-12',
+        status: 'open',
+        stateName: 'Todo',
+        comments: [],
+      },
+      actions: [assign],
+    } as Partial<ItemDetail>);
+    const { shell } = show({
+      item: { id: 'tienda/ENG-12', number: undefined, key: 'ENG-12', title: 'El total del carrito', status: 'open', listed: false, pr: undefined },
+      detail: pending,
+      doc: 'issue',
+    });
+
+    const page = screen.getByText('ENG-12 en Linear ↗');
+    fireEvent.keyDown(document, { key: 'm' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
+    fireEvent.change(document.getElementById('dlg-repo')!, { target: { value: 'acme/web' } });
+    const said = document.getElementById('dlg-said')!.textContent;
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(page).toBeTruthy();
+    expect(said).toContain('en web: Linear lo muestra delegado, sin comentario');
+    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: se lo delegaste a ronin. Lo toma enseguida.'));
+  });
+
   it("decides a PR a person opened the same as one of ronin's: Cerrar, Ajustar, Aprobar", () => {
     show({ detail: { ...person, pr: { ...person.pr!, isDraft: false } } });
     expect(screen.getByRole('button', { name: /^Ajustar/ })).toBeTruthy();
