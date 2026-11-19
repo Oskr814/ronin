@@ -61,6 +61,10 @@ interface ConnectionSpec {
   actor_profile: ActorProfile | null;
   credential_kind: string | null;
   config: Record<string, unknown>;
+  // The credential is set from Ajustes, not by the import (#610): once the
+  // connection exists, the import only keeps its name, its roles and its
+  // key; its kind (a token or a GitHub App), its actor and its config stay.
+  credentialFromAjustes?: boolean;
 }
 
 // Found by the key the import gives it (config.importKey): a connection has
@@ -89,6 +93,19 @@ async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<st
     return id;
   }
 
+  if (spec.credentialFromAjustes) {
+    const kept = row.config as Record<string, unknown>;
+    if (row.credential_kind === 'app') want.actor_profile = row.actor_profile;
+    want.credential_kind = row.credential_kind;
+    want.config = {
+      ...kept,
+      importKey: spec.key,
+      // What the import still says, where Ajustes said nothing.
+      ...Object.fromEntries(
+        Object.entries(spec.config).filter(([k]) => k === 'readTokenApp' || (k === 'login' && row.credential_kind !== 'app' && !kept.login)),
+      ),
+    };
+  }
   const diff = changedFields(want, row);
   if (!diff) {
     rec.count('connections', 'unchanged');
@@ -97,7 +114,7 @@ async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<st
 
   await rec.trx
     .updateTable('connections')
-    .set({ ...want, config: JSON.stringify(config) })
+    .set({ ...want, config: JSON.stringify(want.config) })
     .where('id', '=', row.id)
     .execute();
 
@@ -160,6 +177,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     actor_profile: input.personal ? 'personal' : 'service_account',
     credential_kind: 'token',
     config: { tokenEnv: 'RONIN_GITHUB_TOKEN', login: input.roninLogin, ...(input.githubApp ? { readTokenApp: true } : {}) },
+    credentialFromAjustes: true,
   });
 
   const linearByEnv = new Map<string, string>();
