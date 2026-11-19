@@ -24,7 +24,7 @@ vi.mock('@platform/github/rest.js', () => ({
     }),
 }));
 
-const { chooseGithubIssues, integrationsView, removeIssues, setCodeToken } = await import('./integrations.js');
+const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, setCodeToken } = await import('./integrations.js');
 const { addWorkspace, moveRepoTo, removeWorkspace, workspacesView } = await import('./workspaces.js');
 
 const KEY = 'clave-de-las-conexiones';
@@ -131,6 +131,29 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await setCodeToken('jefa', { token: 'ghp_de_ronin' });
     const view = (await integrationsView()) as { code: { identity: unknown } };
     expect(view.code.identity).toEqual({ kind: 'service', login: 'ronin-bot' });
+  });
+
+  // #610: neither App nor token, to choose again; nothing brings the old one back.
+  it('takes the code connection back to nothing, and the old token goes for good', async () => {
+    await db
+      .updateTable('connections')
+      .set({ config: JSON.stringify({ tokenEnv: 'RONIN_GITHUB_TOKEN' }) })
+      .where('id', '=', github)
+      .execute();
+    await setCodeToken('jefa', { token: 'ghp_de_ronin' });
+
+    await removeCodeCredential('jefa');
+
+    const row = await db
+      .selectFrom('connections')
+      .select(['credential_sealed', 'credential_kind', 'config'])
+      .where('id', '=', github)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ credential_sealed: null, credential_kind: 'token', config: {} });
+    expect(await codeCredential(db, KEY)).toBeNull();
+    expect(mutable.githubToken).toBe('');
+    expect(at.log.at(-1)).toEqual({ what: 'Integraciones · código', from: 'un token', to: 'sin credencial' });
+    await expect(removeCodeCredential('jefa')).rejects.toThrow('ya no tiene ni App ni token');
   });
 
   // #501, workspaces: each one chooses its issues, and the Registro says which.

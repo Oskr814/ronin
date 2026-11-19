@@ -1,8 +1,9 @@
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
-import { applyGithubToken, forgetGithubApp } from '@platform/integrations/registry/boot.js';
+import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
 import {
+  clearGithubCredential,
   codeCredential,
   connectionRow,
   openCredential,
@@ -240,6 +241,24 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 // kept, and from then it's the one this process and the next jobs use. In
 // personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
 // again on every start: it isn't changed here.
+// POST /api/settings/integrations/code/remove (#610): the code connection
+// without its App or its token, to choose again. ronin doesn't work on
+// GitHub until it has one; with one person, their `gh` token comes back at
+// the next start (scripts/local.sh).
+export async function removeCodeCredential(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const workspace = await workspaceBySlug(db, slug);
+  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
+  if (!code || code.integration !== 'github') throw new SettingsError('el workspace no tiene su conexión de GitHub', { status: 409 });
+  if (!code.credential_sealed && !code.config.pendingApp) throw new SettingsError('la conexión de GitHub ya no tiene ni App ni token', { status: 409 });
+  const was = code.credential_kind === 'app' ? `la GitHub App ${appConfigOf(code.config)?.slug ?? ''}`.trim() : 'un token';
+  await clearGithubCredential(db, code.id, login);
+  forgetGithubCredential();
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · código`, from: was, to: 'sin credencial' });
+  return integrationsView(slug);
+}
+
 export async function setCodeToken(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   const db = needDb();
   if (install().ownAccount)

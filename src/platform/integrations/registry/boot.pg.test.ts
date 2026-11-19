@@ -4,7 +4,7 @@ import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { applyLinearKeys, bootCredentials, refreshGithubToken } from './boot.js';
-import { codeCredential, setConnectionCredential, setGithubApp, setGithubToken, WORKSPACE_SLUG } from './credentials.js';
+import { codeCredential, removeConnectionCredential, setConnectionCredential, setGithubApp, setGithubToken, WORKSPACE_SLUG } from './credentials.js';
 import { installationTokens } from '@platform/integrations/github/app.js';
 
 const KEY = 'clave-de-las-conexiones';
@@ -66,6 +66,29 @@ describe.skipIf(!TEST_DATABASE_URL)('bootCredentials', () => {
 
     expect(await codeCredential(db, KEY)).toBe('gho_nuevo');
     expect(process.env.GH_TOKEN).toBe('gho_nuevo');
+  });
+
+  // #610: a GitHub App the dev chose isn't a token to seal over.
+  it("in personal mode, leaves a GitHub App alone: gh's token doesn't replace it", async () => {
+    mutable.mode = 'personal';
+    await db.updateTable('connections').set({ credential_kind: 'app', credential_sealed: 'sellado-de-la-app' }).where('id', '=', github).execute();
+    process.env.RONIN_GITHUB_TOKEN = 'gho_nuevo';
+
+    await bootCredentials(db);
+
+    const row = await db.selectFrom('connections').select(['credential_kind', 'credential_sealed']).where('id', '=', github).executeTakeFirstOrThrow();
+    expect(row).toEqual({ credential_kind: 'app', credential_sealed: 'sellado-de-la-app' });
+  });
+
+  it('stops using a credential taken away while it runs', async () => {
+    await setConnectionCredential(db, github, 'ghp_de_ronin', KEY, 'test');
+    await bootCredentials(db);
+    await removeConnectionCredential(db, github, 'test');
+
+    expect(await refreshGithubToken(db)).toBe(true);
+
+    expect(mutable.githubToken).toBe('');
+    expect(process.env.GH_TOKEN).toBeUndefined();
   });
 
   it('touches nothing without the key', async () => {

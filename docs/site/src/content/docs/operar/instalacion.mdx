@@ -85,7 +85,7 @@ Si algo falla en el camino, la página dice qué. Una App creada y sin instalar 
 
    ronin comprueba que puede sacar un token de la instalación, guarda la clave y el secreto cifrados en la base y, desde el minuto siguiente, trabaja como `<nombre-de-la-app>[bot]`. Borra el `.pem`: ya está en la base. Reinicia el servidor para que acepte los webhooks de la App. `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` ya no hacen falta.
 
-Volver a una cuenta de servicio es guardar su token: `… | pnpm connections set-github-token`, o en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones).
+Volver a una cuenta de servicio es guardar su token: `… | pnpm connections set-github-token`, o en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), quitando la App y conectando el token.
 
 <Aside type="caution" title="Una App no se puede asignar">
 GitHub no deja asignarle un issue a una App. El trabajo se le da a ronin desde el tablero, con **Delegar a ronin**. Lo que ronin abre para sí mismo (los pedidos aprobados del portal, los issues de las exploraciones, un issue que se le pide en un comentario) queda delegado solo. Sus pull requests de spec se aprueban como siempre: los encuentra por su autor. Un spec escrito por una persona, en cambio, no tiene cómo pasárselo todavía.

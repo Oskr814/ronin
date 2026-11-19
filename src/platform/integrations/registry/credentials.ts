@@ -262,6 +262,22 @@ export async function setGithubToken(db: Querier, connectionId: string, token: s
   await setConnectionCredential(db, connectionId, token, key, by);
 }
 
+// The code connection without its credential (#610): neither the App nor a
+// token, to choose again. What could bring the old one back at the next
+// start goes too (the .env variable it came from, `tokenEnv`).
+export async function clearGithubCredential(db: Querier, connectionId: string, by: string): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    const row = await trx.selectFrom('connections').select('config').where('id', '=', connectionId).executeTakeFirstOrThrow();
+    const { app: _app, pendingApp: _pending, login: _login, userId: _userId, tokenEnv: _tokenEnv, ...rest } = row.config;
+    await trx
+      .updateTable('connections')
+      .set({ credential_kind: 'token', actor_profile: 'service_account', credential_sealed: null, config: JSON.stringify(rest) })
+      .where('id', '=', connectionId)
+      .execute();
+    await credentialEvent(trx, connectionId, 'connection.credential_removed', by);
+  });
+}
+
 // The code connection becomes ronin's GitHub App (#610): which App and
 // installation in its config, its secrets sealed. The token it had goes.
 export async function setGithubApp(db: Querier, connectionId: string, app: AppConfig, secrets: AppSecrets, key: string, by: string): Promise<void> {
