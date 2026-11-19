@@ -17,7 +17,17 @@ import {
   type TeamFile,
 } from '../access/team.js';
 import { githubFetch } from '@platform/github/rest.js';
-import { accountsByLogin, accountView, giveAccount, resendAccountLink, takeAccount, type AccountOf } from '../access/dashboard-accounts.js';
+import {
+  accountsByLogin,
+  accountView,
+  changeAccountEmail,
+  DashboardAccountError,
+  giveAccount,
+  renameAccount,
+  resendAccountLink,
+  takeAccount,
+  type AccountOf,
+} from '../access/dashboard-accounts.js';
 import { isLogin } from '../portal/accounts.js';
 
 // Ajustes → Usuarios (#174, stage 2), admins only:
@@ -212,6 +222,19 @@ const setLabel = (grant: RepoGrant | undefined, team: TeamFile) =>
 // POST /api/settings/users/<login>: one change at a time, as the page saves.
 export async function updateUser(admin: string, login: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
+  // One email per person (#663): an admin changes someone else's, and with
+  // it the one their account enters with, first, so a taken one changes nothing.
+  if (body.email !== undefined) {
+    if (login === admin) throw new SettingsError('No puedes cambiar tu propio correo: pídeselo a otro administrador.', { status: 403 });
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new SettingsError('Ese correo no es válido.');
+    try {
+      await changeAccountEmail(login, email);
+    } catch (error) {
+      if (error instanceof DashboardAccountError) throw new SettingsError(error.message);
+      throw error;
+    }
+  }
   await withTeam((team) => {
     if (!team.people[login] && !envAdmins().includes(login)) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
     const m: Member = { ...(team.people[login] ?? {}) };
@@ -285,6 +308,9 @@ export async function updateUser(admin: string, login: string, body: Record<stri
     team.people[login] = m;
     applyTeam(team);
   });
+  // One name per person (#663): their account's too.
+  if (typeof body.name === 'string' && body.name.trim())
+    await renameAccount(login, body.name).catch((error) => log.error(`equipo: no se pudo poner el nombre de la cuenta de ${login}`, error));
   for (const change of changes) await record({ login: admin, ...change });
   return userView(login, entries);
 }

@@ -26,6 +26,7 @@ vi.mock('@platform/linear/linear-api.js', () => ({
 }));
 
 const { SettingsError, settingsPageView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue } = await import('./settings.js');
+const { withTeam } = await import('../access/team.js');
 
 const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
 const BM = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/bm' };
@@ -77,26 +78,29 @@ describe('setValue', () => {
 });
 
 describe('saveProfile', () => {
-  it("saves the person's name, email and who they are in Linear", async () => {
+  it("saves the person's name and who they are in Linear, never their email: an admin changes it (#663)", async () => {
     const teams = await linearTeams([SC, BM]);
     expect(teams).toEqual([expect.objectContaining({ repo: SC.productRepo, team: 'ENG' })]);
-    await saveProfile('ana-dev', { name: ' Ana Rivera ', email: 'Persona@Gmail.com', linear: { repo: SC.productRepo, id: 'u1' } }, teams);
+
+    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { repo: SC.productRepo, id: 'u1' } }, teams);
+    const refused = saveProfile('ana-dev', { email: 'persona@gmail.com' }, teams);
+
+    await expect(refused).rejects.toThrow(/lo cambia un administrador/);
     const view = (await settingsPageView('ana-dev', false, [SC])) as { perfil: unknown; valores?: unknown };
-    expect(view.perfil).toEqual({ name: 'Ana Rivera', email: 'persona@gmail.com', linear: { [SC.productRepo]: { id: 'u1', name: 'Ana Rivera' } } });
+    expect(view.perfil).toEqual({ name: 'Ana Rivera', linear: { [SC.productRepo]: { id: 'u1', name: 'Ana Rivera' } } });
     expect(view.valores).toBeUndefined();
-    expect((await readSettingsLog()).map((e) => e.what)).toEqual([`Perfil · Linear de ${SC.productRepo}`, 'Perfil · correo', 'Perfil · nombre']);
+    expect((await readSettingsLog()).map((e) => e.what)).toEqual([`Perfil · Linear de ${SC.productRepo}`, 'Perfil · nombre']);
   });
 
   it("refuses a bad email, or someone who isn't in the team", async () => {
     const teams = await linearTeams([SC]);
-    await expect(saveProfile('ana-dev', { email: 'no-es-correo' }, teams)).rejects.toThrow(/correo/);
     await expect(saveProfile('ana-dev', { linear: { repo: SC.productRepo, id: 'u9' } }, teams)).rejects.toThrow(/equipo de Linear/);
     await expect(saveProfile('ana-dev', { linear: { repo: BM.productRepo, id: 'u1' } }, teams)).rejects.toThrow(/no tiene Linear/);
   });
 
   it('clears a field with an empty string', async () => {
-    await saveProfile('ana-dev', { email: 'persona@gmail.com' }, []);
-    await saveProfile('ana-dev', { email: '' }, []);
+    await saveProfile('ana-dev', { name: 'Ana' }, []);
+    await saveProfile('ana-dev', { name: '' }, []);
     expect((await settingsPageView('ana-dev', false, [])) as { perfil: unknown }).toMatchObject({ perfil: {} });
   });
 });
@@ -113,7 +117,9 @@ describe('settingsPageView', () => {
 describe('saveNotifications', () => {
   it("saves the person's choice in a repo they see, starting from their defaults, and records it", async () => {
     const sc = { ...SC, portal: { name: 'Northwind', apps: {}, notifyTo: ['persona@gmail.com'] } };
-    await saveProfile('ana-dev', { email: 'persona@gmail.com' }, []);
+    await withTeam((team) => {
+      team.people['ana-dev'] = { email: 'persona@gmail.com' };
+    });
     let view = (await settingsPageView('ana-dev', false, [sc])) as { notificaciones: Array<{ events: string[]; chosen: boolean }> };
     expect(view.notificaciones[0]).toMatchObject({ events: ['pedido-equipo', 'pedido-revisar', 'pedido-prioritario', 'reunion'], chosen: false });
     const out = (await saveNotifications('ana-dev', { repo: sc.productRepo, event: 'reunion', on: false }, [sc])) as typeof view;

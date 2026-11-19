@@ -23,6 +23,7 @@ import {
 import { taskDefaultEffort, taskDefaultModel, taskEnvEffort, taskEnvModel } from '@platform/config/config.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { readTeam, withTeam, type Member } from '../access/team.js';
+import { renameAccount } from '../access/dashboard-accounts.js';
 import { EVENTS, eventsOf, isEvent } from '@platform/notify/notifications.js';
 import { DomainError } from '@platform/errors.js';
 
@@ -195,14 +196,9 @@ export async function saveProfile(
       if (name) p.name = name;
       else delete p.name;
     }
-    if (body.email !== undefined) {
-      if (typeof body.email !== 'string') throw new SettingsError('El correo no es válido.');
-      const email = body.email.trim().toLowerCase();
-      if (email && !isEmail(email)) throw new SettingsError('Ese correo no es válido.');
-      if ((p.email ?? '') !== email) changes.push({ what: 'Perfil · correo', from: p.email ?? '—', to: email || '—' });
-      if (email) p.email = email;
-      else delete p.email;
-    }
+    // One email per person (#663): the one they enter with, which only an
+    // admin changes, in Usuarios.
+    if (body.email !== undefined) throw new SettingsError('Tu correo lo cambia un administrador, en Ajustes → Usuarios.', { status: 403 });
     if (body.linear !== undefined) {
       const { repo, id } = (body.linear ?? {}) as { repo?: unknown; id?: unknown };
       const team = teams.find((t) => t.repo === repo);
@@ -220,6 +216,9 @@ export async function saveProfile(
     file.people[login] = p;
     return profile(p);
   });
+  // One name per person (#663): their account's too.
+  if (typeof body.name === 'string' && body.name.trim())
+    await renameAccount(login, body.name).catch((error) => log.error(`equipo: no se pudo poner el nombre de la cuenta de ${login}`, error));
   for (const change of changes) await record({ login, ...change });
   return { perfil: saved };
 }

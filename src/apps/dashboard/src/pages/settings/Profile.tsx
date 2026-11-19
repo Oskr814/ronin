@@ -46,18 +46,11 @@ export function Profile({ d }: { d: Page }) {
         />
         <Row
           label="Correo"
-          desc="Adonde te escribe ronin: lo que eliges en Notificaciones. GitHub no se lo da al tablero."
+          desc="Con el que entras y adonde te escribe ronin: lo que eliges en Notificaciones. Lo cambia un administrador, en Usuarios."
           ctl={
-            <input
-              className="aj-in"
-              type="email"
-              maxLength={254}
-              data-ajme="email"
-              defaultValue={p.email ?? ''}
-              placeholder="persona@gmail.com"
-              aria-label="Correo"
-              ref={onCommit((el) => save({ email: el.value }))}
-            />
+            <span className="aj-ro" data-ajme="email">
+              {p.email ?? 'Sin correo'}
+            </span>
           }
         />
       </Sec>
@@ -138,7 +131,7 @@ export function Notifications({ d }: { d: Page }) {
       </p>
       {email ? null : (
         <div className="aj-note warn">
-          <b>Sin correo.</b> Agrégalo en <SectionLink to="perfil">Perfil</SectionLink> para recibir algo.
+          <b>Sin correo.</b> Pídele a un administrador que lo agregue en Usuarios para recibir algo.
         </div>
       )}
       {d.notificaciones.map((n) => (
