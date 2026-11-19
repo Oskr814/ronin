@@ -102,6 +102,8 @@ describe('tailnet listener', () => {
     expect(await res.text()).toContain('<title>ronin</title>');
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+    // #610: the GitHub App's manifest is a form the browser posts to GitHub; nowhere else.
+    expect(res.headers.get('content-security-policy')).toMatch(/form-action 'self' https:\/\/github\.com$/);
     expect((await fetch(`${base}/app.js`)).headers.get('content-type')).toContain('text/javascript');
   });
 

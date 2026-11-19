@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { handleAuth, readSession, type AuthConfig, type AuthDeps } from './auth.js';
+import { GITHUB_WEB } from '@domains/settings/github-app.js';
 import { cachedSessions, sessionStore, type SessionStore } from './sessions.js';
 import { log } from '@platform/logger.js';
 import type { Session } from '@domains/access/http.js';
@@ -20,9 +21,10 @@ import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAut
 
 // Inline style attributes are allowed (the app sets widths and colors with
 // them); scripts only from the app's own files.
-const SECURITY_HEADERS = {
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+// Forms post only here, and to GitHub: creating ronin's GitHub App posts
+// its manifest there from the browser (#610, domains/settings/github-app.ts).
+export const SECURITY_HEADERS = {
+  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' ${GITHUB_WEB}`,
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
 };
