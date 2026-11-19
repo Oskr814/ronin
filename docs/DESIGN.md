@@ -917,7 +917,7 @@ Una lectura que ya estaba en camino cuando se escribió nunca queda como la últ
 - **avisos y formularios:** un aviso dentro de una tarjeta lleva su margen y no va de borde a borde; cada campo lleva su etiqueta visible, no solo el placeholder.
 - **un diálogo:** relleno `--s-5`; del texto de ayuda a los campos y entre campos, `--s-4`; de los campos a los botones, `--s-5`.
 
-Ajustes, el login, la página del ítem (la conversación, Archivos, las fichas, la barra de decisión, Preview y las pestañas), la barra lateral, la columna de contexto, la barra de estado, los filtros de Linear, los diálogos y Pedidos del portal ya la siguen. Los selectores llevan todos la misma flecha, con el mismo margen que su texto. El resto se pasa por partes, y `test/style/spacing.test.ts` impide que lo que ya está en la escala vuelva a usar px y que el resto sume valores fuera de ella.
+Todo el tablero la sigue: `test/style/spacing.test.ts` falla si un `margin`, `padding` o `gap` de `app.css` usa px fuera de un borde de 1–2 px. Los selectores llevan todos la misma flecha, con el mismo margen que su texto.
 
 **Lo que termina en otro proceso (#641).** Una corrida termina en el runner, y en modo personal la sonda ve lo que cambió en GitHub. Los dos lo avisan por el bus de eventos (`platform/events/bus.ts`), y la API, que lo escucha, vence lo de ese ítem antes de que el tablero lo pida (`applyLiveEvent` en `items/freshness.ts`):
 - **Un comando que terminó** (`command` en `done` o `failed`): la ficha, los archivos y la exploración de su número, como después de escribir (el siguiente pedido espera la lectura), y el repo en segundo plano. Antes, la primera lectura después de la corrida devolvía lo de antes (los conflictos que la corrida acababa de resolver).
