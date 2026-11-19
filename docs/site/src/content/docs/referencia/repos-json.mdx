@@ -5,7 +5,7 @@ description: "La lista de repositorios que supervisa un runner, y lo que se conf
 
 import { Aside } from '@astrojs/starlight/components';
 
-La lista de repositorios que supervisa ronin, con lo que se configura de cada uno. Con base de datos (`DATABASE_URL`, como en Docker y en el modo personal), los repositorios viven en la base: se agregan y se quitan desde la página de su workspace en [Ajustes → Workspaces](/ronin/operar/ajustes/#administración), y cada uno se cambia desde su página, también el checkout y la cuenta de Claude. Sin base, viven en `repos.json`, en la raíz de ronin (o donde diga `REPOS_CONFIG_PATH`), que va en `.gitignore` y nunca se commitea.
+La lista de repositorios que supervisa ronin, con lo que se configura de cada uno. Con base de datos (`DATABASE_URL`, como en Docker y en el modo personal), los repositorios viven en la base: se agregan y se quitan desde la página de GitHub de su workspace en [Ajustes → Workspaces](/ronin/operar/ajustes/#administración), y cada uno se cambia desde su página, también el checkout y la cuenta de Claude. Sin base, viven en `repos.json`, en la raíz de ronin (o donde diga `REPOS_CONFIG_PATH`), que va en `.gitignore` y nunca se commitea.
 
 <Aside title="repos.json con base de datos">
 Al arrancar, ronin importa el `repos.json` que encuentre y lo renombra, así no se vuelve a leer:
