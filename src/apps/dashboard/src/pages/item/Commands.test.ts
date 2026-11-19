@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { latestOfEach } from './Commands.js';
 
-const cmd = (id: string, kind: string, number = 42): ItemCommand => ({
+const cmd = (id: string, kind: string, number = 42, text?: string): ItemCommand => ({
   id,
   repo: 'acme/tienda',
   number,
   workId: null,
   kind,
-  args: {},
+  args: text ? { text } : {},
   requestedBy: 'ana-dev',
   status: 'done',
   messages: [],
@@ -28,5 +28,20 @@ describe('latestOfEach', () => {
 
   it('counts turning the auto-merge on and off as the same thing', () => {
     expect(latestOfEach([cmd('2', 'auto-merge-off'), cmd('1', 'auto-merge-on')]).map((c) => c.id)).toEqual(['2']);
+  });
+});
+
+describe('what came with words (#703)', () => {
+  it('is never folded into another of its kind: each adjustment and answer stays', () => {
+    const asked = [
+      cmd('4', 'adjust', 42, 'Que diga «Guardar»'),
+      cmd('3', 'preview'),
+      cmd('2', 'answer', 42, 'Sí, en pesos'),
+      cmd('1', 'adjust', 42, 'Sin el borde rojo'),
+    ];
+
+    const kept = latestOfEach(asked);
+
+    expect(kept.map((c) => c.id)).toEqual(['4', '3', '2', '1']);
   });
 });

@@ -43,8 +43,8 @@ export function conversation(doc: Doc, commands: ItemCommand[] = []): Entry[] {
 // issue's and its PR's (the API reads both), each in its own tab. A work of
 // another tracker has no number of its own: its tab takes all but its PR's.
 // The same thing asked again is one entry, its latest: a preview asked,
-// taken down and asked again, or an adjustment after another, are one each
-// (latestOfEach); Historial keeps them all.
+// taken down and asked again is one (latestOfEach); Historial keeps them
+// all. What came with words (an adjustment) is each in its place (#703).
 export interface Asked {
   commands: ItemCommand[];
   runIds: string[];

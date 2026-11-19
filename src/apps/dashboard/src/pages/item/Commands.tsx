@@ -42,9 +42,12 @@ const STATE: Record<string, [string, string]> = {
   failed: ['error', 'no se pudo'],
 };
 // The same thing asked again is one row, its latest: a PR's preview (up,
-// down or moved to a new commit) or its auto-merge, an adjustment, a spike.
+// down or moved to a new commit) or its auto-merge. What comes with the
+// person's words (an adjustment, the answers to its questions) is a
+// conversation, and is never left out (#703).
 const FAMILY: Record<string, string> = { 'preview-stop': 'preview', 'preview-update': 'preview', 'auto-merge-off': 'auto-merge-on' };
-export const familyOf = (c: ItemCommand) => `${FAMILY[c.kind] ?? c.kind}:${c.number}`;
+const talked = (c: ItemCommand) => typeof c.args.text === 'string' && c.args.text.trim() !== '';
+export const familyOf = (c: ItemCommand) => (talked(c) ? `said:${c.id}` : `${FAMILY[c.kind] ?? c.kind}:${c.number}`);
 export function latestOfEach(list: ItemCommand[]): ItemCommand[] {
   const seen = new Set<string>();
   return list.filter((c) => {
