@@ -192,6 +192,46 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(notGithub).toContain('no es de GitHub');
   });
 
+  // #610: what's set in Ajustes → Integraciones stays; the import ran every hour and put the .env's token back.
+  it("keeps the GitHub App set from Ajustes, and doesn't bring back a token taken away there", async () => {
+    await run(snapshot(), '2026-10-21T00:00:00Z');
+    const app = { appId: '1', slug: 'ronin-tienda', installationId: '2', botId: '3' };
+    await db
+      .updateTable('connections')
+      .set({
+        credential_kind: 'app',
+        actor_profile: 'app',
+        credential_sealed: 'sellado',
+        config: JSON.stringify({ importKey: 'github', app, login: 'ronin-tienda[bot]' }),
+      })
+      .where('integration', '=', 'github')
+      .execute();
+
+    await run(snapshot(), '2026-10-21T01:00:00Z');
+
+    const kept = await db
+      .selectFrom('connections')
+      .select(['credential_kind', 'actor_profile', 'credential_sealed', 'config'])
+      .where('integration', '=', 'github')
+      .executeTakeFirstOrThrow();
+    expect(kept).toEqual({
+      credential_kind: 'app',
+      actor_profile: 'app',
+      credential_sealed: 'sellado',
+      config: { importKey: 'github', app, login: 'ronin-tienda[bot]' },
+    });
+
+    await db
+      .updateTable('connections')
+      .set({ credential_kind: 'token', actor_profile: 'service_account', credential_sealed: null, config: JSON.stringify({ importKey: 'github' }) })
+      .where('integration', '=', 'github')
+      .execute();
+    await run(snapshot(), '2026-10-21T02:00:00Z');
+
+    const cleared = await db.selectFrom('connections').select('config').where('integration', '=', 'github').executeTakeFirstOrThrow();
+    expect(cleared.config.tokenEnv).toBeUndefined();
+  });
+
   it("in personal mode, GitHub's connection writes as the dev (#503)", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z', { personal: true });
 
