@@ -48,7 +48,7 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
   - el nombre, que se cambia;
   - *Borrar*, solo si no tiene repositorios.
 - **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con *Mover a…* y **Quitar**, *Agregar un repositorio* de otro workspace y **Repositorio nuevo**. El nombre de cada uno abre su página.
-- **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios). Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página. Hace falta la base de datos.
+- **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página. Hace falta la base de datos.
 - **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve como estaba. El último no se puede quitar.
 - **Un repositorio está en un solo workspace.** Al moverlo se lleva sus trabajos y pedidos, y la cuenta de Claude que usa si el workspace no la tenía. Los trabajos abiertos siguen en el workspace nuevo, con su issue.
 - **El primero** (`default`) es donde entran los repositorios nuevos de un `repos.json` que se importa. Se puede renombrar, pero no borrar.
