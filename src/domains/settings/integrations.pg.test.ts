@@ -156,6 +156,47 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await expect(removeCodeCredential('jefa')).rejects.toThrow('ya no tiene ni App ni token');
   });
 
+  // #688: configuring a workspace's GitHub touches no other's.
+  it("gives a workspace that shared the default's GitHub one of its own when it's configured, and leaves the default's as it was", async () => {
+    const shared = (await db.selectFrom('connections').select('id').where('id', '=', github).executeTakeFirstOrThrow()).id;
+    await db
+      .insertInto('workspaces')
+      .values({ slug: 'contoso', name: 'Contoso', code_connection_id: shared, issues_connection_id: shared, issues_scope: '{}' })
+      .execute();
+    at.github = { status: 200, login: 'ronin-contoso' };
+
+    await setCodeToken('jefa', { token: 'ghp_de_contoso' }, 'contoso');
+
+    const contoso = await db
+      .selectFrom('workspaces')
+      .select(['code_connection_id', 'issues_connection_id'])
+      .where('slug', '=', 'contoso')
+      .executeTakeFirstOrThrow();
+    const own = await db.selectFrom('connections').select(['name', 'config']).where('id', '=', contoso.code_connection_id!).executeTakeFirstOrThrow();
+    expect(contoso.code_connection_id).not.toBe(shared);
+    expect(contoso.issues_connection_id).toBe(contoso.code_connection_id);
+    expect(own).toEqual({ name: 'GitHub · Contoso', config: { login: 'ronin-contoso' } });
+    expect(await codeCredential(db, KEY)).toBe('ghp_viejo');
+    expect(mutable.githubToken).not.toBe('ghp_de_contoso');
+  });
+
+  it("takes a workspace off the default's GitHub when it's taken away there, without touching the default's", async () => {
+    await db.insertInto('workspaces').values({ slug: 'contoso', name: 'Contoso', code_connection_id: github, issues_scope: '{}' }).execute();
+
+    const view = (await removeCodeCredential('jefa', 'contoso')) as { code: { credential: boolean; shared: boolean } };
+
+    expect(view.code).toMatchObject({ credential: false, shared: false });
+    expect(await codeCredential(db, KEY)).toBe('ghp_viejo');
+  });
+
+  it("changes the default workspace's GitHub in place: the import keeps it as the installation's", async () => {
+    await setCodeToken('jefa', { token: 'ghp_nuevo' });
+
+    const base = await db.selectFrom('workspaces').select('code_connection_id').where('slug', '=', WORKSPACE_SLUG).executeTakeFirstOrThrow();
+    expect(base.code_connection_id).toBe(github);
+    expect(await codeCredential(db, KEY)).toBe('ghp_nuevo');
+  });
+
   // #501, workspaces: each one chooses its issues, and the Registro says which.
   it("chooses the issues of one workspace, and leaves the default's as they were", async () => {
     await addWorkspace('ana-dev', { name: 'Contoso', slug: 'contoso' });

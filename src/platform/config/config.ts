@@ -330,6 +330,37 @@ export const config = {
 // waits for it.
 applySettings(config as unknown as Record<string, unknown>, await readSettings(config.settings.dataDir));
 
+// ronin's token and login on GitHub depend on the repo (#688): each
+// workspace configures its own GitHub. In a repo's context, the ones of its
+// workspace's connection (platform/integrations/registry/identities.ts, set
+// at start by registry/boot.ts); otherwise, and for the repos of the
+// default connection, these. Setting them sets the defaults.
+type GithubIdentity = { token: string; login: string } | null;
+let repoGithubIdentity: () => GithubIdentity = () => null;
+export function resolveGithubIdentity(fn: () => GithubIdentity): void {
+  repoGithubIdentity = fn;
+}
+const githubDefaults = { token: config.githubToken, login: config.githubLogin };
+Object.defineProperties(config, {
+  githubToken: {
+    get: () => repoGithubIdentity()?.token || githubDefaults.token,
+    set: (value: string) => {
+      githubDefaults.token = value;
+    },
+    enumerable: true,
+  },
+  githubLogin: {
+    get: () => repoGithubIdentity()?.login || githubDefaults.login,
+    set: (value: string) => {
+      githubDefaults.login = value;
+    },
+    enumerable: true,
+  },
+});
+// The defaults themselves, whatever the active repo: what the installation's connection holds.
+export const defaultGithubToken = () => githubDefaults.token;
+export const defaultGithubLogin = () => githubDefaults.login;
+
 // Per task type, the model a run uses when its env var isn't set — anything
 // not listed falls back to config.agentModel.
 const TASK_MODEL_DEFAULTS: Record<string, string> = {

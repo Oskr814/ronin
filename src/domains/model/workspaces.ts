@@ -76,8 +76,9 @@ const need = async (db: Querier, slug: string) => {
   return workspace;
 };
 
-// A new workspace, empty: its code is the installation's GitHub, as the
-// default's, and its issues are chosen by hand, as always. Its agents come
+// A new workspace, empty: its own GitHub connection without a credential
+// (#688), to give it its App or its token; its issues are chosen by hand,
+// as always. Its agents come
 // with its repos (moveRepo).
 export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string): Promise<void> {
   const name = cleanName(input.name);
@@ -85,11 +86,23 @@ export async function createWorkspace(db: Querier, input: { name: unknown; slug:
   if (!SLUG.test(slug)) throw new WorkspaceError('el slug va en minúsculas, números y guiones, de 2 a 40 caracteres');
   if (await workspaceBySlug(db, slug)) throw new WorkspaceError(`ya hay un workspace ${slug}`, 409);
 
-  const base = await workspaceBySlug(db);
   await db.transaction().execute(async (trx) => {
+    // Its own GitHub, empty (#688): its App or its token are chosen in its page.
+    const code = await trx
+      .insertInto('connections')
+      .values({
+        integration: 'github',
+        name: `GitHub · ${name}`,
+        roles: ['issues', 'code'],
+        actor_profile: 'service_account',
+        credential_kind: 'token',
+        config: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
     const { id } = await trx
       .insertInto('workspaces')
-      .values({ slug, name, code_connection_id: base?.code_connection_id ?? null, issues_scope: '{}' })
+      .values({ slug, name, code_connection_id: code.id, issues_scope: '{}' })
       .returning('id')
       .executeTakeFirstOrThrow();
     await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id }, kind: 'workspace.created', payload: { by, slug, name } });

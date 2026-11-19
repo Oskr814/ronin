@@ -37,10 +37,11 @@ Solo para administradores:
 
 ## Workspaces
 
-Una instalación puede atender a varios equipos, cada uno con su fuente de issues: por ejemplo, uno con JIRA y otro con Linear. Cada workspace tiene sus repositorios y elige sus [integraciones](#integraciones). Las conexiones (las credenciales) son de la instalación: el mismo GitHub sirve a todos para el código. También en [modo personal](/ronin/operar/modo-personal/).
+Una instalación puede atender a varios equipos, cada uno con su fuente de issues: por ejemplo, uno con JIRA y otro con Linear. Cada workspace tiene sus repositorios y elige sus [integraciones](#integraciones), también su GitHub ([#688](https://github.com/Oskr814/ronin/issues/688)): su propia GitHub App o su token, así un workspace puede atender los repositorios de una organización y otro los de otra. También en [modo personal](/ronin/operar/modo-personal/).
 
 - **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
-- **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío.
+- **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
+- **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
 - **Su página** (`/ajustes/workspaces/<slug>`):
   - sus [integraciones](#integraciones), con lo que le falta;
   - el nombre, que se cambia;

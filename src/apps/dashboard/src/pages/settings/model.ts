@@ -94,6 +94,8 @@ export interface Integrations {
     // ronin's identity on GitHub (#617).
     identity?: { kind: 'app' | 'service' | 'person'; login: string | null; person?: string } | null;
     people?: 'one' | 'many';
+    // It still goes with the default workspace's GitHub (#688).
+    shared?: boolean;
   } | null;
   // ronin's public address (the portal's): where a GitHub App's webhooks go.
   publicUrl?: string;

@@ -1,5 +1,5 @@
 import { recordEvent, type Querier } from '@domains/work/events.js';
-import { connectionRow, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
+import { connectionRow, workspaceBySlug, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
 
 // The workspace's integrations that are its decision (#501, the plan of 15
 // Nov): which one holds its issues. Never the import: someone chooses it.
@@ -66,5 +66,50 @@ export async function stopUsingIssues(db: Querier, by: string, slug?: string | n
       { source: SOURCE, connectionId },
       { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.issues_unset', payload: { by } },
     );
+  });
+}
+
+// The workspace's own GitHub connection for its code (#688), to configure
+// its App or its token without touching another workspace's: one it shares
+// (a workspace made before, which took the default's) is split off — a new
+// connection, empty, with its issues too when they were GitHub's on it. The
+// default workspace keeps the import's connection (model/bootstrap.ts puts
+// it back every hour): the workspaces still sharing it change with it.
+export async function ownCodeConnection(db: Querier, by: string, slug?: string | null): Promise<string> {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new Error(slug ? `no hay un workspace ${slug}` : 'todavía no hay un workspace: ronin lo arma al importar el modelo');
+  const current = workspace.code_connection_id;
+  if (workspace.slug === WORKSPACE_SLUG) {
+    if (!current) throw new Error('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo');
+    return current;
+  }
+  if (current) {
+    const others = await db.selectFrom('workspaces').select('id').where('code_connection_id', '=', current).where('id', '!=', workspace.id).executeTakeFirst();
+    if (!others) return current;
+  }
+  return db.transaction().execute(async (trx) => {
+    const { id } = await trx
+      .insertInto('connections')
+      .values({
+        integration: 'github',
+        name: `GitHub · ${workspace.name}`,
+        roles: ['issues', 'code'],
+        actor_profile: 'service_account',
+        credential_kind: 'token',
+        config: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await trx
+      .updateTable('workspaces')
+      .set({ code_connection_id: id, ...(current && workspace.issues_connection_id === current ? { issues_connection_id: id } : {}) })
+      .where('id', '=', workspace.id)
+      .execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId: id },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.code_own', payload: { by, from: current } },
+    );
+    return id;
   });
 }

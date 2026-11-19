@@ -249,13 +249,16 @@ export async function codeApp(db: Querier, key: string): Promise<{ login: string
 
 // A token for the code connection: a GitHub App's (#610) goes back to
 // being a token's, a service account's, without its App.
-export async function setGithubToken(db: Querier, connectionId: string, token: string, key: string, by: string): Promise<void> {
+// `login`: whose the token is, when known: ronin's login in the repos of
+// this connection's workspaces (#688, identities.ts).
+export async function setGithubToken(db: Querier, connectionId: string, token: string, key: string, by: string, login?: string): Promise<void> {
   const row = await db.selectFrom('connections').select(['credential_kind', 'config']).where('id', '=', connectionId).executeTakeFirstOrThrow();
-  if (row.credential_kind === 'app') {
+  if (row.credential_kind === 'app' || login) {
     const { app: _app, login: _login, userId: _userId, ...rest } = row.config;
+    const keep = row.credential_kind === 'app' ? rest : { ...row.config };
     await db
       .updateTable('connections')
-      .set({ credential_kind: 'token', actor_profile: 'service_account', config: JSON.stringify(rest) })
+      .set({ credential_kind: 'token', actor_profile: 'service_account', config: JSON.stringify({ ...keep, ...(login ? { login } : {}) }) })
       .where('id', '=', connectionId)
       .execute();
   }

@@ -65,7 +65,9 @@ En vez de una cuenta de GitHub con su token, ronin puede trabajar como una GitHu
 1. Escribe la organización (vacío, tu cuenta), el nombre de la App y la dirección pública de ronin, adonde llegan los webhooks (la del portal, por defecto).
 2. **Crear la App en GitHub** te lleva a GitHub con todo completo: los permisos, los eventos y los webhooks. Confirmas la App.
 3. GitHub vuelve a ronin, que guarda su clave y su secreto cifrados en la base, y te lleva a instalarla. Eliges los repositorios de `repos.json`.
-4. Al volver, si la instalación le da un token, ronin trabaja como la App desde ese momento. Reinicia el servidor para que acepte los webhooks de la App; los de cada repositorio, si los configuraste, ya no hacen falta.
+4. Al volver, si la instalación le da un token, ronin trabaja como la App desde ese momento, con sus webhooks. Los de cada repositorio, si los configuraste, ya no hacen falta.
+
+**Una por workspace:** la App es del workspace donde se crea ([#688](https://github.com/Oskr814/ronin/issues/688)). En sus repositorios, ronin trabaja como ella: su token, su bot como autor y sus webhooks. Para repositorios de otra organización, otro workspace con su propia App, creada en esa organización.
 
 Si algo falla en el camino, la página dice qué. Una App creada y sin instalar queda esperando con **Instalar la App**.
 

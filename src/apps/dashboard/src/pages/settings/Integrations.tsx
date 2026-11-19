@@ -327,6 +327,11 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
               </button>
             }
           />
+          {code?.shared ? (
+            <p className="aj-note" data-intshared>
+              Este workspace usa el GitHub del workspace principal. Para darle el suyo (otra App, u otro token), quítalo aquí y elige: el principal no cambia.
+            </p>
+          ) : null}
           {code?.identity?.kind === 'person' && code.people === 'many' ? (
             <p className="aj-note warn" data-intperson>
               Es la cuenta de {code.identity.person ? `una persona del equipo (${code.identity.person})` : 'una persona'}: lo que ronin escribe sale a su
