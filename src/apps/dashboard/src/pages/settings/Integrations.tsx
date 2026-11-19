@@ -331,7 +331,7 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
             <p className="aj-note warn" data-intperson>
               Es la cuenta de {code.identity.person ? `una persona del equipo (${code.identity.person})` : 'una persona'}: lo que ronin escribe sale a su
               nombre, y esa persona no puede aprobar los {words.change.many} que abre ronin. Con más de una persona, la identidad de ronin es una GitHub App o
-              una cuenta de servicio: créala abajo o reconecta con el token de una cuenta propia de ronin.
+              una cuenta de servicio: quita el token y elige una GitHub App o el token de una cuenta propia de ronin.
             </p>
           ) : null}
           {github?.rate ? (
@@ -350,9 +350,14 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
               label="Instalación"
               desc="Los repositorios donde trabaja ronin son los de la instalación de la App. Se cambian en GitHub."
               ctl={
-                <a className="btn-s" href={`${code.app.url}/installations/new`} target="_blank" rel="noopener">
-                  Cambiar los repositorios
-                </a>
+                <div className="aj-inline">
+                  <a className="btn-s" href={`${code.app.url}/installations/new`} target="_blank" rel="noopener">
+                    Cambiar los repositorios
+                  </a>
+                  <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                    Quitar la App
+                  </button>
+                </div>
               }
             />
           ) : null}
@@ -361,13 +366,18 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
               label="Falta instalarla"
               desc={`La App ${code.pendingApp.slug} ya está creada: falta instalarla en los repositorios. Al volver, ronin trabaja como ella.`}
               ctl={
-                <a className="btn-s primary" href={code.pendingApp.install}>
-                  Instalar la App
-                </a>
+                <div className="aj-inline">
+                  <a className="btn-s primary" href={code.pendingApp.install}>
+                    Instalar la App
+                  </a>
+                  <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                    Descartar
+                  </button>
+                </div>
               }
             />
           ) : null}
-          {!x.personal && !code?.app ? (
+          {!x.personal && !code?.credential && !code?.pendingApp ? (
             appForm ? (
               <div className="aj-row int-app" data-intapp>
                 <input
@@ -427,14 +437,20 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
               }
               ctl={<span className="aj-ro">{code?.credential ? 'El de gh' : 'Sin token'}</span>}
             />
+          ) : code?.app || code?.pendingApp ? null : code?.credential ? (
+            <Row
+              label="Token"
+              desc="Un PAT fine-grained de la cuenta de ronin. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
+              ctl={
+                <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                  Quitar el token
+                </button>
+              }
+            />
           ) : (
             <Row
-              label={code?.app ? 'Volver a una cuenta' : code?.credential ? 'Reconectar con otro token' : 'Conectar'}
-              desc={
-                code?.app
-                  ? 'Un PAT fine-grained de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora.'
-                  : 'Un PAT fine-grained de la cuenta de ronin. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.'
-              }
+              label="Conectar con un token"
+              desc="Un PAT fine-grained de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar."
               ctl={
                 <input
                   className="aj-in mono"
@@ -442,7 +458,7 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
                   autoComplete="off"
                   spellCheck={false}
                   data-intcodetoken
-                  placeholder={code?.credential ? 'Pegar otro token' : 'github_pat_…'}
+                  placeholder="github_pat_…"
                   aria-label="Token de GitHub"
                   disabled={!x.key}
                   ref={onCommit(setToken)}
@@ -450,21 +466,6 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
               }
             />
           )}
-          {!x.personal && (code?.credential || code?.pendingApp) ? (
-            <Row
-              label={code.app ? 'Quitar la App' : code.credential ? 'Quitar el token' : 'Descartar la App sin instalar'}
-              desc={
-                code.app
-                  ? 'La conexión queda sin App ni token, para elegir de nuevo. ronin no trabaja en GitHub hasta que tenga uno. La App sigue en GitHub: se desinstala y se borra allá.'
-                  : 'La conexión queda sin App ni token, para elegir de nuevo. ronin no trabaja en GitHub hasta que tenga uno.'
-              }
-              ctl={
-                <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
-                  {code.app ? 'Quitar la App' : code.credential ? 'Quitar el token' : 'Descartar'}
-                </button>
-              }
-            />
-          ) : null}
         </div>
       </section>
 

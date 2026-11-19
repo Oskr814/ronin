@@ -360,24 +360,49 @@ describe('Ajustes, in React', () => {
       expect(screen.queryByText(/Falta elegir la integración de issues/)).toBeNull();
     });
 
-    it("takes another GitHub token without showing it, and doesn't offer it in personal mode", async () => {
+    // #610: with a token or an App, only what there is and how to take it away; with none, both ways.
+    it('offers to take the token away, and then both ways: a GitHub App or a token, kept without showing it', async () => {
       who = 'admin';
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const empty = { ...INTEGRATIONS, code: { ...INTEGRATIONS.code, credential: false, github: null } };
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://x');
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
+        if (url.pathname === '/api/settings/integrations/code/remove') return json(empty);
+        if (url.pathname === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
+        if (url.pathname === '/api/settings/integrations') return json(INTEGRATIONS);
+        if (url.pathname === '/api/settings/workspaces') return json(WORKSPACES);
+        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
       const shell = show({ section: 'workspaces', workspace: 'default', integration: 'github' });
+      fireEvent.click(await screen.findByText('Quitar el token'));
+      expect(screen.queryByText('Crear una GitHub App')).toBeNull();
 
-      fireEvent.change(await screen.findByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
+      await waitFor(() => expect(screen.getByText('Crear una GitHub App')).toBeTruthy());
+      fireEvent.change(screen.getByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: el código va con el token de ronin-bot desde ahora.'));
-      expect(calls).toEqual([{ path: '/api/settings/integrations/code/token', body: { token: 'github_pat_inventado' } }]);
-      cleanup();
+      expect(calls).toEqual([
+        { path: '/api/settings/integrations/code/remove', body: {} },
+        { path: '/api/settings/integrations/code/token', body: { token: 'github_pat_inventado' } },
+      ]);
+    });
+
+    it("doesn't offer a token in personal mode: it's gh's", async () => {
+      who = 'admin';
       vi.mocked(fetch).mockImplementation(async (input) => {
         const path = new URL(String(input), 'http://x').pathname;
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
         if (path === '/api/settings/workspaces') return json(WORKSPACES);
         return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
       });
+
       show({ section: 'workspaces', workspace: 'default', integration: 'github' });
+
       expect(await screen.findByText('El de gh')).toBeTruthy();
       expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
+      expect(screen.queryByText('Quitar el token')).toBeNull();
     });
 
     it('connects Linear with a key, chooses the workspace team, and then uses it for the issues', async () => {
