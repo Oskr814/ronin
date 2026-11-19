@@ -221,7 +221,7 @@ a {
   padding: 16px;
 }
 .login-card {
-  max-width: 340px;
+  width: min(360px, 100%);
   text-align: center;
   display: grid;
   justify-items: center;
@@ -242,10 +242,10 @@ a {
   color: var(--ok, var(--muted));
 }
 .login-form {
-  width: 100%;
-  min-width: min(300px, 100%);
+  justify-self: stretch;
   display: grid;
-  gap: 12px;
+  gap: 14px;
+  margin-top: 6px;
   text-align: left;
 }
 .login-form .field {
@@ -268,6 +268,9 @@ a {
   color: var(--faint);
 }
 .login-form .btn {
+  margin-top: 4px;
+  padding: 10px 16px;
+  text-align: center;
   border: 0;
   cursor: pointer;
   font: inherit;
