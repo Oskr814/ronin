@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const CSS = readFileSync(join(import.meta.dirname, '../../src/apps/dashboard/public/app.css'), 'utf8');
 const ON_SCALE = /\.(aj|int)-|\.login/;
 // Out of the scale, in what isn't moved yet. Lower it when a part moves.
-const LEFT = 313;
+const LEFT = 312;
 
 const SPACING = /^\s*((?:margin|padding)(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:\s*([^;]+);/;
 
