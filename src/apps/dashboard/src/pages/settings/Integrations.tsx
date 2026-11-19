@@ -384,35 +384,40 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
           ) : null}
           {!x.personal && !code?.credential && !code?.pendingApp ? (
             appForm ? (
-              <div className="aj-row int-app" data-intapp>
-                <input
-                  className="aj-in"
-                  aria-label="Organización de GitHub (vacío: tu cuenta)"
-                  placeholder="Organización (vacío: tu cuenta)"
-                  value={appForm.owner}
-                  onChange={(e) => setAppForm({ ...appForm, owner: e.target.value })}
-                />
-                <input
-                  className="aj-in"
-                  aria-label="Nombre de la App"
-                  placeholder="Nombre de la App"
-                  maxLength={34}
-                  value={appForm.name}
-                  onChange={(e) => setAppForm({ ...appForm, name: e.target.value })}
-                />
-                <input
-                  className="aj-in mono"
-                  aria-label="Dirección pública de ronin, adonde llegan los webhooks"
-                  placeholder="https://ronin.example.com"
-                  value={appForm.hooks}
-                  onChange={(e) => setAppForm({ ...appForm, hooks: e.target.value })}
-                />
-                <button className="btn-s primary" disabled={!x.key || !appForm.name.trim() || !appForm.hooks.trim()} onClick={createApp}>
-                  Crear la App en GitHub
-                </button>
-                <button className="btn-s" onClick={() => setAppForm(null)}>
-                  Cancelar
-                </button>
+              <div className="int-app" data-intapp>
+                <label className="field">
+                  <span>Organización</span>
+                  <input
+                    className="aj-in"
+                    placeholder="Vacío: tu cuenta"
+                    value={appForm.owner}
+                    onChange={(e) => setAppForm({ ...appForm, owner: e.target.value })}
+                  />
+                  <small>Donde se crea la App. Solo se instala en esa cuenta u organización.</small>
+                </label>
+                <label className="field">
+                  <span>Nombre de la App</span>
+                  <input className="aj-in" maxLength={34} value={appForm.name} onChange={(e) => setAppForm({ ...appForm, name: e.target.value })} />
+                  <small>Lo que escribe ronin aparece como este nombre con [bot].</small>
+                </label>
+                <label className="field wide">
+                  <span>Dirección pública de ronin</span>
+                  <input
+                    className="aj-in mono"
+                    placeholder="https://ronin.example.com"
+                    value={appForm.hooks}
+                    onChange={(e) => setAppForm({ ...appForm, hooks: e.target.value })}
+                  />
+                  <small>Con https://. Ahí manda GitHub los webhooks de la App.</small>
+                </label>
+                <div className="actions">
+                  <button className="btn-s primary" disabled={!x.key || !appForm.name.trim() || !appForm.hooks.trim()} onClick={createApp}>
+                    Crear la App en GitHub
+                  </button>
+                  <button className="btn-s" onClick={() => setAppForm(null)}>
+                    Cancelar
+                  </button>
+                </div>
               </div>
             ) : (
               <Row

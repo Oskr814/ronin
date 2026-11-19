@@ -909,6 +909,15 @@ Una lectura que ya estaba en camino cuando se escribió nunca queda como la últ
 
 **Los webhooks también (#368).** El servidor de webhooks y el tablero son el mismo proceso. Un `issues`, `pull_request`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` o `check_suite` vence lo que el tablero tiene de ese issue o PR (`items/freshness.ts`). Lo que alguien tiene abierto (pedido en los últimos 2 minutos) se vuelve a leer en el momento, sin que nadie lo espere; lo demás queda vencido para su próximo pedido. Si llega una ráfaga mientras una lectura está en camino, se suma una sola lectura más, no una por webhook.
 
+**La escala de espacios (#683).** Todo `margin`, `padding` y `gap` del tablero usa un token de `:root` en `app.css`: `--s-1` 4px, `--s-2` 8px, `--s-3` 12px, `--s-4` 16px, `--s-5` 24px, `--s-6` 32px, `--s-7` 48px. Un borde de 1–2 px es la única excepción. El ritmo:
+- **en un campo:** de la etiqueta al control, `--s-2`; del control a su ayuda, `--s-1`;
+- **en un formulario:** entre campos, `--s-4`; de los campos a los botones, `--s-5`; entre botones, `--s-2`;
+- **en una fila de tarjeta:** `--s-4` arriba y abajo y `--s-5` a los lados; del título a la descripción, `--s-1`;
+- **en una página:** del título de una sección a su tarjeta, `--s-3`; entre secciones, `--s-6`;
+- **avisos y formularios:** un aviso dentro de una tarjeta lleva su margen y no va de borde a borde; cada campo lleva su etiqueta visible, no solo el placeholder.
+
+Ajustes y el login ya la siguen. El resto se pasa por partes, y `test/style/spacing.test.ts` impide que lo que ya está en la escala vuelva a usar px y que el resto sume valores fuera de ella.
+
 **Lo que termina en otro proceso (#641).** Una corrida termina en el runner, y en modo personal la sonda ve lo que cambió en GitHub. Los dos lo avisan por el bus de eventos (`platform/events/bus.ts`), y la API, que lo escucha, vence lo de ese ítem antes de que el tablero lo pida (`applyLiveEvent` en `items/freshness.ts`):
 - **Un comando que terminó** (`command` en `done` o `failed`): la ficha, los archivos y la exploración de su número, como después de escribir (el siguiente pedido espera la lectura), y el repo en segundo plano. Antes, la primera lectura después de la corrida devolvía lo de antes (los conflictos que la corrida acababa de resolver).
 - **Lo que vio la sonda** (`github`, con el repo y los números que pudo saber: el issue o PR de arriba de la primera página y los PRs de ronin cuya línea cambió): lo mismo para esos números. Un PR que GitHub termina de calcular si se puede mergear después de un push cambia su línea, así que también llega.
