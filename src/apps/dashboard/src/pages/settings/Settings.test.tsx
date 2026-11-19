@@ -279,10 +279,9 @@ describe('Ajustes, in React', () => {
     it('adds a new repo, where to clone it too when the server has no folder for them, and takes one out (#662)', async () => {
       who = 'admin';
       vi.spyOn(window, 'confirm').mockReturnValue(true);
-      const shell = show({ section: 'workspaces', workspace: 'contoso' });
-      expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
-
-      fireEvent.change(screen.getByLabelText('Repositorio nuevo'), { target: { value: 'acme/web' } });
+      // On the workspace's code integration's page.
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      fireEvent.change(await screen.findByLabelText('Repositorio nuevo'), { target: { value: 'acme/web' } });
       fireEvent.change(screen.getByLabelText('Dónde clonarlo'), { target: { value: '/srv/repos/web' } });
       fireEvent.click(document.querySelector('[data-ajwsnew]')!);
       await waitFor(() =>
@@ -300,11 +299,15 @@ describe('Ajustes, in React', () => {
 
     it("moves a repo into one, says its works go along, and toggles its agents on its Claude page; the default can't be deleted", async () => {
       who = 'admin';
-      const shell = show({ section: 'workspaces', workspace: 'contoso' });
+      show({ section: 'workspaces', workspace: 'contoso' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
       expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
+      // Its repos are on its code integration's page.
+      expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
+      cleanup();
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
 
-      fireEvent.change(screen.getByLabelText('Agregar un repositorio'), { target: { value: 'acme/tienda' } });
+      fireEvent.change(await screen.findByLabelText('Agregar un repositorio'), { target: { value: 'acme/tienda' } });
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: acme/tienda está en Contoso. Sus 2 trabajos abiertos siguen ahí, con su issue.'));
       cleanup();
       show({ section: 'workspaces', workspace: 'contoso', integration: 'claude' });

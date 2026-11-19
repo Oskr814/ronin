@@ -11,6 +11,7 @@ import { AgentModels } from './Values.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import type { Integrations as IntegrationsData, Page } from './model.js';
 import type { Data } from './Settings.js';
+import { WorkspaceRepos } from './WorkspaceRepos.js';
 
 // A workspace's integrations (#501), on its page in Ajustes → Workspaces:
 // what ronin works with there, by role. Issues and code, one each, and at
@@ -113,7 +114,7 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
         Las integraciones viven en la base de datos: sin <code>DATABASE_URL</code>, ronin trabaja con lo de <code>.env</code>, como antes.
       </p>
     );
-  if (page === 'github') return <Github x={x} />;
+  if (page === 'github') return <Github x={x} data={data} slug={slug} />;
   if (page === 'claude') return <Claude d={d} data={data} slug={slug} />;
   if (page === 'linear') return <Linear x={x} />;
   return <p className="bad">Esa integración no está en ronin.</p>;
@@ -198,7 +199,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   );
 }
 
-function Github({ x }: { x: IntegrationsData }) {
+function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
   const shell = useShell();
   const words = useCommonWords(x.code?.repos);
   const queryClient = useQueryClient();
@@ -270,6 +271,7 @@ function Github({ x }: { x: IntegrationsData }) {
   };
 
   const code = x.code?.integration === 'github' ? x.code : null;
+  const repos = code?.repos.length ? code.repos.join(', ') : 'Ninguno todavía.';
   const github = code?.github ?? null;
   const days = github?.expires ? Math.round((Date.parse(github.expires) - Date.now()) / 86_400_000) : null;
   const answers = github ? (
@@ -281,7 +283,6 @@ function Github({ x }: { x: IntegrationsData }) {
   ) : (
     <span className="bad">○ Sin credencial</span>
   );
-  const repos = code?.repos.length ? code.repos.join(', ') : 'Ninguno todavía: se agregan en repos.json.';
 
   return (
     <>
@@ -334,7 +335,6 @@ function Github({ x }: { x: IntegrationsData }) {
               }
             />
           ) : null}
-          <Row label="Repositorios" desc="Cada uno es un proyecto del workspace." ctl={<span className="aj-ro">{repos}</span>} />
           {code?.app ? (
             <Row
               label="Instalación"
@@ -442,6 +442,8 @@ function Github({ x }: { x: IntegrationsData }) {
           )}
         </div>
       </section>
+
+      <WorkspaceRepos data={data} slug={slug} />
 
       <section className="aj-sec int-role" data-role="Issues">
         <h2>Issues {x.issues?.integration === 'github' ? <Chip good>● En uso</Chip> : <Chip good={null}>Sin usar</Chip>}</h2>
