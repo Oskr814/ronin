@@ -1,7 +1,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ApiError, client, ok, type Exploration } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { itemParam } from './model.js';
+import { itemParam, sameLogin } from './model.js';
 
 // An exploration PR's findings (#93), as its Fichas tab reviews them: read
 // into their parts, with their threads. Approving or rejecting one is kept
@@ -110,7 +110,7 @@ export function fichaStatus(f: FindingCard, data: Pick<Exploration, 'ronin' | 'd
   const lastAsked = asked[asked.length - 1];
   if (lastAsked && (!last || lastAsked.createdAt > (last.createdAt ?? ''))) return marked ? 'lista' : 'respondida';
   if (!last) return marked ? 'lista' : 'decidir';
-  if (last.author !== ronin && (!last.replyTo || RONIN_MENTION.test(last.body))) return 'esperando';
+  if (!sameLogin(last.author, ronin) && (!last.replyTo || RONIN_MENTION.test(last.body))) return 'esperando';
   return marked ? 'lista' : 'respondida';
 }
 

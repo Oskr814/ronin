@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -198,7 +199,7 @@ async function writtenBy(access: DashboardEnv['Bindings']['access'], ctx: FilesC
   const repo = ctx.entry.productRepo;
   const gh = await repoGithub(ctx.entry);
   const issueNumber = gh?.prIssue[ctx.prNumber];
-  const own = ctx.files.author === config.githubLogin;
+  const own = sameLogin(ctx.files.author, config.githubLogin);
   const keys = own ? [...itemRunKeys(`${repo}#${issueNumber ?? ctx.prNumber}`, gh), `${repo}#${ctx.prNumber}`] : [];
   const runIds = own ? codeRuns((await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)))) : [];
   return { runIds, ...(issueNumber !== undefined ? { issueNumber } : {}) };

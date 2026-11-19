@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { delegateRepoIssue } from '@domains/model/tracker-work.js';
 import type { AgentDefinition, AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
@@ -66,7 +67,7 @@ function describeThread(t: BotThread): string {
   const visible = t.body.split('<details>')[0].trim();
   const reactions = t.thumbsUp + t.thumbsDown > 0 ? ` — reacciones: 👍 ${t.thumbsUp}, 👎 ${t.thumbsDown}` : '';
   const replies = t.replies.map(
-    (r) => `\n  - Respuesta ${r.authorLogin === config.githubLogin ? 'tuya' : 'de una persona'}: ${fence('REPLY', r.body.slice(0, THREAD_REPLY_MAX))}`,
+    (r) => `\n  - Respuesta ${sameLogin(r.authorLogin, config.githubLogin) ? 'tuya' : 'de una persona'}: ${fence('REPLY', r.body.slice(0, THREAD_REPLY_MAX))}`,
   );
   return `- Hilo ${t.id}${where}${reactions}: ${fence('THREAD', visible)}${replies.join('')}`;
 }

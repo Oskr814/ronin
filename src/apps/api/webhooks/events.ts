@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { EventComment } from '@platform/github/run-memo.js';
 
@@ -164,7 +165,7 @@ export const comesInBursts = (eventName: string): boolean => BURST_EVENTS.has(ev
 export function scopeForEvent(eventName: string, payload: EventPayload, trackedRepos: string[], botLogin: string): { repo: string; scope: Scope } | null {
   const repo = payload.repository?.full_name;
   if (!repo || !trackedRepos.includes(repo)) return null;
-  if (COMMENT_EVENTS.includes(eventName) && payload.sender?.login?.toLowerCase() === botLogin.toLowerCase()) return null;
+  if (COMMENT_EVENTS.includes(eventName) && sameLogin(payload.sender?.login, botLogin)) return null;
   // Nor another app's comments that don't mention ronin (#370): Linear's,
   // linking an issue, are a run of four flows each that finds nothing to do
   // (ronin reads that link later, in the issue's own run). A bot's review
@@ -178,7 +179,7 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   if (
     eventName === 'issues' &&
     payload.action === 'labeled' &&
-    (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || payload.sender?.login?.toLowerCase() === botLogin.toLowerCase())
+    (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || sameLogin(payload.sender?.login, botLogin))
   )
     return null;
 
@@ -237,7 +238,7 @@ export function commentOf(eventName: string, payload: EventPayload): EventCommen
 // other than ronin. Null for anything else.
 export function ackTarget(eventName: string, payload: EventPayload, botLogin: string): { commentId: number; kind: 'issue' | 'review' } | null {
   if (payload.action !== 'created' || typeof payload.comment?.id !== 'number') return null;
-  if (payload.sender?.login?.toLowerCase() === botLogin.toLowerCase()) return null;
+  if (sameLogin(payload.sender?.login, botLogin)) return null;
   // Same rule as mentions.ts's mentionsHandle.
   if (!new RegExp(`\\B@${botLogin}\\b`, 'i').test(payload.comment.body ?? '')) return null;
   if (eventName === 'issue_comment') return { commentId: payload.comment.id, kind: 'issue' };

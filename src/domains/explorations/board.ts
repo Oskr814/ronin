@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { config } from '@platform/config/config.js';
 import { getNightlyExploration, setNightlyExploration } from '@platform/state/local-state.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -111,7 +112,7 @@ export function countFindingCards(fichas: FindingCard[], ronin = config.githubLo
     else {
       // The same reading as explorations/review-actions.ts's waitingOnRonin.
       const last = f.comments[f.comments.length - 1];
-      const waiting = last && last.author.toLowerCase() !== ronin.toLowerCase() && (!last.replyTo || mention.test(last.body));
+      const waiting = last && !sameLogin(last.author, ronin) && (!last.replyTo || mention.test(last.body));
       if (waiting) counts.esperando++;
       else counts.decidir++;
     }

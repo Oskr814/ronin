@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { config } from '@platform/config/config.js';
 import { withResourceLock } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
@@ -39,7 +40,7 @@ const deployView = (d: DeployRecord) => ({
   state: d.state,
   mode: d.mode,
   by: d.by,
-  auto: d.by === config.githubLogin,
+  auto: sameLogin(d.by, config.githubLogin),
   at: d.at,
   pedidos: d.pedidos,
   changes: d.changes.length,

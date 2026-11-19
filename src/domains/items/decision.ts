@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import type { Discussion } from '@platform/github/github.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
@@ -47,7 +48,7 @@ export type Decision = 'approve' | 'adjust' | 'adjust-line' | 'close' | 'answer'
 // GitHub's own limit on a comment's body.
 const MAX_TEXT = 65_536;
 const AUTO_MERGE_LABEL = 'ronin:auto-merge';
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const same = sameLogin;
 
 export interface DecisionTarget {
   prNumber: number;

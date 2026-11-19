@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { isProcessed, markProcessed } from '@platform/state/processed-comments.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { join } from 'node:path';
@@ -179,7 +180,7 @@ export function issueRequest(
   const body = issue.body.trim();
   if (body) said.push(body);
   for (const c of issue.comments) {
-    if (!c.author || c.author.toLowerCase() === bot.toLowerCase() || c.author.endsWith('[bot]')) continue;
+    if (!c.author || sameLogin(c.author, bot) || c.author.endsWith('[bot]')) continue;
     // Of the /explore itself, only what comes after its app and count.
     const text = c.body.replace(command, '').trim();
     if (text) said.push(text);
@@ -326,7 +327,7 @@ interface PendingFeedback {
   conversacion: NonNullable<FindingFeedback['conversacion']>;
 }
 
-const isBot = (login: string) => login.toLowerCase() === config.githubLogin.toLowerCase();
+const isBot = (login: string) => sameLogin(login, config.githubLogin);
 
 // A new comment on a finding file is feedback; inside a thread, a reply is
 // only when it mentions ronin — people also talk among themselves there.

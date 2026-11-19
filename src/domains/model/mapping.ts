@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_PORTAL, LABEL_STACK_PRS, LABEL_STATES } from '@platform/config/config.js';
 import type { ChangeState, TaskState, WorkOrigin, WorkState } from '@platform/db/schema.js';
 import { linearIdInPr, linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
@@ -261,7 +262,7 @@ function specWorkOf(pr: GithubPr, roninLogin: string): number | null {
   if (fromBranch !== null) return fromBranch;
 
   for (const c of pr.comments) {
-    if (c.author.toLowerCase() !== roninLogin.toLowerCase()) continue;
+    if (!sameLogin(c.author, roninLogin)) continue;
 
     const m = SPEC_STARTED.exec(c.body);
     if (m) return Number(m[1]);

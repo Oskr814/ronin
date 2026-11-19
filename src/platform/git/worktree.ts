@@ -1,4 +1,4 @@
-import { identityOf } from '@platform/integrations/registry/identities.js';
+import { commitIdentity } from '@platform/integrations/registry/identities.js';
 import { basename, join } from 'node:path';
 import { config } from '../config/config.js';
 import { activeRepo } from '../agents/repo-context.js';
@@ -432,11 +432,11 @@ export async function agentCloneAt(dir: string, ref: string, user: AgentUser): P
     ).stdout.trim();
     if (value) await git(['config', key, value]);
   }
-  // A workspace with its own GitHub App (#688): its commits go as the App's bot.
-  const own = identityOf(activeRepo().productRepo);
-  if (own?.app) {
-    await git(['config', 'user.name', own.login]);
-    await git(['config', 'user.email', own.app.email]);
+  // With a GitHub App, its workspace's or the default one (#610, #688): the commits go as its bot.
+  const bot = commitIdentity(activeRepo().productRepo);
+  if (bot) {
+    await git(['config', 'user.name', bot.name]);
+    await git(['config', 'user.email', bot.email]);
   }
   await git(['checkout', '--quiet', '--detach', ref]);
   return dir;

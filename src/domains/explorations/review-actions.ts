@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
@@ -138,7 +139,7 @@ export function waitingOnRonin(review: ExplorationReview, ronin = config.githubL
     if (f.estado !== 'propuesto') return false;
     if (going.has(`${f.app}/${f.id}`)) return true;
     const last = f.comments[f.comments.length - 1];
-    return Boolean(last && last.author.toLowerCase() !== ronin.toLowerCase() && (!last.replyTo || mention.test(last.body)));
+    return Boolean(last && !sameLogin(last.author, ronin) && (!last.replyTo || mention.test(last.body)));
   });
 }
 
