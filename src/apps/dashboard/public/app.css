@@ -5669,11 +5669,11 @@ button.brow:hover {
   font-weight: 500;
   font-size: 12px;
   color: var(--muted);
-  padding: 6px 10px;
+  padding: var(--s-2) var(--s-3);
   border-bottom: 1px solid var(--rule);
 }
 .padm-t td {
-  padding: 9px 10px;
+  padding: var(--s-2) var(--s-3);
   border-bottom: 1px solid var(--rule);
   vertical-align: top;
 }
@@ -5695,25 +5695,25 @@ button.brow:hover {
 .padm-t .tag {
   display: inline-block;
   font-size: 11.5px;
-  padding: 0 6px;
+  padding: 0 var(--s-2);
   border-radius: 4px;
   background: var(--hover);
   color: var(--ink-2);
-  margin: 1px 4px 1px 0;
+  margin: 1px var(--s-1) 1px 0;
 }
 @media (max-width: 760px) {
   .padm-t .hide-m {
     display: none;
   }
   .xpl-doc {
-    padding: 12px 16px 32px;
+    padding: var(--s-3) var(--s-4) var(--s-6);
   }
 }
 
 /* the portal's requests (#132) */
 .pd-ptabs {
   padding: 0;
-  margin: 0 0 12px;
+  margin: 0 0 var(--s-3);
 }
 .pd .m,
 .pd-body .m {
@@ -5727,23 +5727,23 @@ button.brow:hover {
   color: var(--muted);
 }
 .item .sub .pd-pn {
-  margin-right: 5px;
+  margin-right: var(--s-1);
   color: var(--ink-2);
 }
 .pd-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
 }
 .pd-filters button {
   font-size: 12.5px;
-  padding: 3px 10px;
+  padding: var(--s-1) var(--s-3);
   border-radius: 999px;
   border: 1px solid var(--rule);
   color: var(--ink-2);
   display: inline-flex;
-  gap: 6px;
+  gap: var(--s-2);
   align-items: center;
 }
 .pd-filters button:hover {
@@ -5761,13 +5761,13 @@ button.brow:hover {
 .pd-filters .sep {
   width: 1px;
   background: var(--rule);
-  margin: 3px 2px;
+  margin: var(--s-1) 2px;
 }
 .pd-pager {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
   font-size: 12.5px;
   color: var(--muted);
 }
@@ -5801,20 +5801,20 @@ button.brow:hover {
   cursor: default;
 }
 .pd-pager .gap {
-  padding: 0 4px;
+  padding: 0 var(--s-1);
   color: var(--faint);
 }
 .pd-ghbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: var(--s-4);
 }
 .pd-ghbar .sp {
   margin-left: auto;
   display: flex;
-  gap: 6px;
+  gap: var(--s-2);
   align-items: center;
 }
 .pd-ghbar .seg {
@@ -5825,12 +5825,12 @@ button.brow:hover {
   gap: 2px;
 }
 .pd-ghbar .seg button {
-  padding: 3px 10px;
+  padding: var(--s-1) var(--s-3);
   border-radius: 5px;
   font-size: 12.5px;
   color: var(--muted);
   display: inline-flex;
-  gap: 6px;
+  gap: var(--s-2);
   align-items: center;
 }
 .pd-ghbar .seg button[aria-pressed='true'] {
@@ -5866,11 +5866,11 @@ button.brow:hover {
 }
 /* Why the requests aren't deploying on their own (#353). */
 .dep-auto {
-  margin: 10px 13px 0;
+  margin: var(--s-3) var(--s-3) 0;
   background: var(--warn-bg);
   color: var(--ink);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: var(--s-2) var(--s-3);
   font-size: 12.5px;
 }
 .dep-card > header b {
@@ -5884,10 +5884,10 @@ button.brow:hover {
   margin-left: auto;
 }
 .dep-card > .bad {
-  padding: 0 13px 11px;
+  padding: 0 var(--s-3) var(--s-3);
 }
 .dep-pend {
-  padding: 10px 13px;
+  padding: var(--s-3) var(--s-3);
   font-size: 12.5px;
   color: var(--ink-2);
 }
@@ -5897,14 +5897,14 @@ button.brow:hover {
 }
 .dep-list {
   list-style: none;
-  margin: 6px 0 0;
+  margin: var(--s-2) 0 0;
   padding: 0;
   display: grid;
-  gap: 5px;
+  gap: var(--s-1);
 }
 .dep-list li {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: baseline;
   flex-wrap: wrap;
 }
@@ -5939,17 +5939,17 @@ button.brow:hover {
     ui-monospace,
     monospace;
   color: var(--ink);
-  margin-right: 6px;
+  margin-right: var(--s-2);
 }
 .dep-tag a {
   color: inherit;
 }
 .dep-t .chip {
-  margin-right: 4px;
+  margin-right: var(--s-1);
 }
 .dep-wf {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--s-2);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -5985,7 +5985,7 @@ button.brow:hover {
 }
 .dep-seg button {
   flex: 1;
-  padding: 4px 10px;
+  padding: var(--s-1) var(--s-3);
   border-radius: 5px;
   font-size: 12.5px;
   color: var(--muted);
@@ -6001,16 +6001,16 @@ button.brow:hover {
   color: var(--muted);
 }
 .dep-pick {
-  margin-top: 8px;
+  margin-top: var(--s-2);
   border: 1px solid var(--rule);
   border-radius: 8px;
   overflow: hidden;
 }
 .dep-pick label {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: baseline;
-  padding: 7px 10px;
+  padding: var(--s-2) var(--s-3);
   border-top: 1px solid var(--rule);
   font-size: 12.5px;
   cursor: pointer;
@@ -6035,14 +6035,14 @@ button.brow:hover {
   margin-top: 2px;
 }
 .dep-pick .m {
-  margin: 8px 10px;
+  margin: var(--s-2) var(--s-3);
   color: var(--muted);
 }
 .dep-probe {
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: var(--s-2) var(--s-3);
   font-size: 12.5px;
-  margin: -4px 0 12px;
+  margin: calc(var(--s-1) * -1) 0 var(--s-3);
 }
 .dep-probe.ok {
   background: var(--ok-bg);
@@ -6054,7 +6054,7 @@ button.brow:hover {
 }
 .dep-where {
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: var(--s-2) var(--s-3);
   font-size: 12.5px;
   margin: 0;
 }
@@ -6072,14 +6072,14 @@ button.brow:hover {
 }
 .dep-nl .btn-s {
   margin-left: auto;
-  padding: 2px 9px;
+  padding: 2px var(--s-2);
   font-size: 12px;
 }
 .pd-ghhead {
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--panel);
-  padding: 12px 14px;
+  padding: var(--s-3) var(--s-4);
 }
 .pd-ghhead h2 {
   margin: 0;
@@ -6094,18 +6094,18 @@ button.brow:hover {
 .pd-ghhead .state {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-top: 8px;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-2);
   font-size: 12.5px;
   color: var(--ink-2);
   align-items: center;
 }
 .pd-main .pd-ghpage {
-  padding: 16px 0 4px;
+  padding: var(--s-4) 0 var(--s-1);
   max-width: none;
 }
 .pd-main .comments {
-  padding: 12px 0 0;
+  padding: var(--s-3) 0 0;
   max-width: none;
 }
 .pd-t td.pn {
@@ -6133,7 +6133,7 @@ button.brow:hover {
 }
 .pd-waits {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--s-2);
   align-items: center;
   font-size: 12.5px;
   color: var(--ink-2);
@@ -6143,8 +6143,8 @@ button.brow:hover {
 }
 .pd-mini {
   display: flex;
-  gap: 3px;
-  margin-top: 6px;
+  gap: var(--s-1);
+  margin-top: var(--s-2);
 }
 .pd-mini i {
   width: 14px;
@@ -6179,14 +6179,14 @@ button.brow:hover {
 .pd-steps {
   display: flex;
   align-items: center;
-  margin-top: 12px;
+  margin-top: var(--s-3);
   overflow-x: auto;
   padding-bottom: 2px;
 }
 .pd-steps .st {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--s-2);
   font-size: 12.5px;
   color: var(--faint);
   white-space: nowrap;
@@ -6245,7 +6245,7 @@ button.brow:hover {
   width: 24px;
   height: 1.5px;
   background: var(--rule);
-  margin: 0 6px;
+  margin: 0 var(--s-2);
   flex: none;
 }
 .pd-steps .ln.ok {
@@ -6260,15 +6260,15 @@ button.brow:hover {
 .pd-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 290px;
-  gap: 24px;
-  padding: 16px 24px 48px;
+  gap: var(--s-5);
+  padding: var(--s-4) var(--s-5) var(--s-7);
   max-width: 1180px;
 }
 .pd-main {
   min-width: 0;
 }
 .pd-note {
-  margin: 0 0 12px;
+  margin: 0 0 var(--s-3);
   font-size: 12.5px;
 }
 
@@ -6276,8 +6276,8 @@ button.brow:hover {
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--panel);
-  padding: 12px 14px;
-  margin-bottom: 18px;
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: var(--s-4);
 }
 .pd-now.waiting {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--rule));
@@ -6294,7 +6294,7 @@ button.brow:hover {
   letter-spacing: 0.05em;
   color: var(--faint);
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: center;
 }
 .pd-now .k svg {
@@ -6310,15 +6310,15 @@ button.brow:hover {
 .pd-now .t {
   font-size: 14.5px;
   font-weight: 600;
-  margin-top: 4px;
+  margin-top: var(--s-1);
 }
 .pd-now .d {
   color: var(--ink-2);
-  margin-top: 3px;
+  margin-top: var(--s-1);
 }
 .pd-now .feed,
 .pd-now .err {
-  margin-top: 8px;
+  margin-top: var(--s-2);
   font:
     12px 'JetBrains Mono',
     ui-monospace,
@@ -6326,7 +6326,7 @@ button.brow:hover {
   color: var(--ink-2);
   background: var(--bg);
   border-radius: 6px;
-  padding: 7px 9px;
+  padding: var(--s-2) var(--s-2);
   overflow-wrap: anywhere;
 }
 .pd-now .err {
@@ -6335,8 +6335,8 @@ button.brow:hover {
 }
 .pd-now .acts {
   display: flex;
-  gap: 6px;
-  margin-top: 10px;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
   flex-wrap: wrap;
 }
 /* A dev's decision (#353): what would be made, and the three choices. */
@@ -6344,7 +6344,7 @@ button.brow:hover {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  margin: 12px 0 2px;
+  margin: var(--s-3) 0 2px;
 }
 .pd-now h4 + p {
   margin: 0;
@@ -6352,14 +6352,14 @@ button.brow:hover {
   max-width: 72ch;
 }
 .pd-now .pd-thumbs {
-  margin-top: 10px;
+  margin-top: var(--s-3);
 }
 .pd-dpatch {
-  margin-top: 10px;
+  margin-top: var(--s-3);
 }
 .pd-dd {
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
   border-top: 1px solid var(--rule);
 }
 .pd-dd p {
@@ -6369,8 +6369,8 @@ button.brow:hover {
 }
 .pd-dd .field {
   display: grid;
-  gap: 6px;
-  margin-top: 10px;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
   font-size: 12.5px;
   color: var(--ink-2);
   max-width: 72ch;
@@ -6384,7 +6384,7 @@ button.brow:hover {
   color: var(--ink);
   font: inherit;
   font-size: 13px;
-  padding: 6px 8px;
+  padding: var(--s-2) var(--s-2);
   resize: vertical;
   min-height: 60px;
 }
@@ -6415,12 +6415,12 @@ button.brow:hover {
 .pd-dc-row {
   display: grid;
   grid-template-columns: 140px 1fr;
-  gap: 6px 16px;
-  padding: 12px 0;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) 0;
   border-top: 1px solid var(--rule);
 }
 .pd-dc > .pd-dc-row:first-of-type {
-  margin-top: 12px;
+  margin-top: var(--s-3);
 }
 .pd-dc-row > .l {
   color: var(--muted);
@@ -6433,39 +6433,39 @@ button.brow:hover {
   max-width: 72ch;
 }
 .pd-dc-row p + p {
-  margin-top: 6px;
+  margin-top: var(--s-2);
 }
 .pd-dc-row ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--s-4);
 }
 .pd-dc-row li {
   margin: 2px 0;
   max-width: 72ch;
 }
 .pd-dc-row .pd-pairs {
-  margin-top: 10px;
+  margin-top: var(--s-3);
 }
 .pd-dc-ask {
   background: var(--warn-bg);
   border-radius: 8px;
-  padding: 8px 12px 8px 30px !important;
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-6) !important;
 }
 .pd-dc-ask li + li {
-  margin-top: 8px;
+  margin-top: var(--s-2);
 }
 .pd-dc-ans {
   display: block;
   width: 100%;
   max-width: 72ch;
-  margin-top: 5px;
+  margin-top: var(--s-1);
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 6px;
   color: var(--ink);
   font: inherit;
   font-size: 13px;
-  padding: 5px 8px;
+  padding: var(--s-1) var(--s-2);
   resize: vertical;
   field-sizing: content;
   min-height: 30px;
@@ -6475,22 +6475,22 @@ button.brow:hover {
   border-color: var(--run);
 }
 .pd-dd p.pd-dd-ans {
-  margin-top: 6px;
+  margin-top: var(--s-2);
   color: var(--muted);
 }
 .pd-dc-sum {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: center;
   flex-wrap: wrap;
-  padding: 10px 0;
+  padding: var(--s-3) 0;
   border-top: 1px solid var(--rule);
   font-size: 13px;
 }
 .pd-dc-sum .tag {
   background: var(--raise);
   border-radius: 6px;
-  padding: 1px 7px;
+  padding: 1px var(--s-2);
   font-size: 12.5px;
 }
 .pd-dc-sum .sep {
@@ -6518,7 +6518,7 @@ button.brow:hover {
 }
 .pd-dc-more > summary {
   cursor: pointer;
-  padding: 10px 0;
+  padding: var(--s-3) 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -6528,12 +6528,12 @@ button.brow:hover {
 }
 .pd-dc-quote {
   border-left: 3px solid var(--repo-2);
-  padding: 2px 0 2px 10px;
+  padding: 2px 0 2px var(--s-3);
   color: var(--ink-2);
   white-space: pre-wrap;
 }
 .pd-dc-quote + .pd-dc-quote {
-  margin-top: 6px;
+  margin-top: var(--s-2);
 }
 .pd-dc-quote small {
   display: block;
@@ -6547,7 +6547,7 @@ button.brow:hover {
 }
 .pd-dc-tests li {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .pd-dc-tests .i {
   width: 14px;
@@ -6573,7 +6573,7 @@ button.brow:hover {
 .pd-dc-files > div {
   display: grid;
   grid-template-columns: 1fr auto auto;
-  gap: 12px;
+  gap: var(--s-3);
 }
 .pd-dc-files span:first-child {
   overflow-wrap: anywhere;
@@ -6592,15 +6592,15 @@ button.brow:hover {
 /* A prototype's or a reproduction's shots, in pairs (#407), and comparing them. */
 .pd-pairs {
   display: flex;
-  gap: 10px;
+  gap: var(--s-3);
   flex-wrap: wrap;
-  margin-top: 8px;
+  margin-top: var(--s-2);
 }
 .pd-pair {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-2);
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--bg);
@@ -6652,10 +6652,10 @@ button.brow:hover {
 }
 .cmp-bar {
   display: flex;
-  gap: 10px;
+  gap: var(--s-3);
   align-items: center;
   flex-wrap: wrap;
-  padding: 10px 16px;
+  padding: var(--s-3) var(--s-4);
 }
 .cmp-bar .sp {
   flex: 1;
@@ -6669,7 +6669,7 @@ button.brow:hover {
   color: #e4e7f0;
   border: 0;
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: var(--s-1) var(--s-3);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -6681,8 +6681,8 @@ button.brow:hover {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 0 16px 16px;
+  gap: var(--s-3);
+  padding: 0 var(--s-4) var(--s-4);
   min-height: 0;
 }
 .cmp-stage.one {
@@ -6696,13 +6696,13 @@ button.brow:hover {
 .cmp-side .h {
   color: #b4bacc;
   font-size: 12.5px;
-  padding: 4px 0 6px;
+  padding: var(--s-1) 0 var(--s-2);
 }
 .cmp-side .h b {
   text-transform: uppercase;
   font-size: 11px;
   letter-spacing: 0.05em;
-  margin-right: 6px;
+  margin-right: var(--s-2);
   color: #868da3;
 }
 .cmp-side.after .h b {
@@ -6727,13 +6727,13 @@ button.brow:hover {
 .pd-now .pd-exp {
   color: var(--muted);
   font-size: 12.5px;
-  margin-top: 6px;
+  margin-top: var(--s-2);
 }
 .pd-close {
-  margin-top: 10px;
+  margin-top: var(--s-3);
 }
 .pd-close.pd-dd {
-  margin-top: 12px;
+  margin-top: var(--s-3);
 }
 
 .pd-tl {
@@ -6753,10 +6753,10 @@ button.brow:hover {
 }
 .pd-ev {
   position: relative;
-  padding: 0 0 16px 32px;
+  padding: 0 0 var(--s-4) var(--s-6);
 }
 .pd-ev.small {
-  padding-bottom: 10px;
+  padding-bottom: var(--s-3);
   color: var(--ink-2);
 }
 .pd-ev.small b {
@@ -6811,7 +6811,7 @@ button.brow:hover {
 }
 .pd-ev .h {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: baseline;
   flex-wrap: wrap;
   min-height: 21px;
@@ -6832,11 +6832,11 @@ button.brow:hover {
   white-space: nowrap;
 }
 .pd-ev .bx {
-  margin-top: 6px;
+  margin-top: var(--s-2);
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--panel);
-  padding: 9px 11px;
+  padding: var(--s-2) var(--s-3);
   color: var(--ink-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -6859,20 +6859,20 @@ button.brow:hover {
 .pd-body .more {
   font-size: 12px;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: var(--s-1);
 }
 .pd-body .more:hover {
   color: var(--ink);
 }
 .pd-run {
-  margin-top: 6px;
+  margin-top: var(--s-2);
   display: flex;
-  gap: 6px 10px;
+  gap: var(--s-2) var(--s-3);
   align-items: center;
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--panel);
-  padding: 7px 10px;
+  padding: var(--s-2) var(--s-3);
   font-size: 12.5px;
   flex-wrap: wrap;
 }
@@ -6907,8 +6907,8 @@ button.brow:hover {
 }
 .pd-thumbs {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
   flex-wrap: wrap;
 }
 .pd-thumbs figure {
@@ -6933,12 +6933,12 @@ button.brow:hover {
 
 .pd-chat {
   display: grid;
-  gap: 10px;
+  gap: var(--s-3);
   max-width: 760px;
 }
 .pd-chat .msg {
   border-radius: 10px;
-  padding: 9px 12px;
+  padding: var(--s-2) var(--s-3);
   max-width: 86%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -6961,14 +6961,14 @@ button.brow:hover {
 /* The team writes to the person (#353). */
 .pd-tw {
   max-width: 760px;
-  margin-top: 16px;
+  margin-top: var(--s-4);
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--panel);
-  padding: 10px 12px;
+  padding: var(--s-3) var(--s-3);
 }
 .pd-tw h4 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--s-2);
   font-size: 13px;
 }
 .pd-tw textarea {
@@ -6978,9 +6978,9 @@ button.brow:hover {
 }
 .pd-tw .pend {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   flex-wrap: wrap;
-  margin-top: 6px;
+  margin-top: var(--s-2);
 }
 .pd-tw .pend span {
   position: relative;
@@ -7006,8 +7006,8 @@ button.brow:hover {
 .pd-tw .cf {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
   flex-wrap: wrap;
 }
 .pd-tw .cf .m {
@@ -7018,20 +7018,20 @@ button.brow:hover {
 .pd-chat .w {
   font-size: 11.5px;
   color: var(--muted);
-  margin-bottom: 3px;
+  margin-bottom: var(--s-1);
   white-space: normal;
 }
 /* the interview of a big request (#225) */
 .pd-qs,
 .pd-qa {
   white-space: normal;
-  margin: 6px 0 0;
+  margin: var(--s-2) 0 0;
   font-size: 13px;
 }
 .pd-qs {
-  padding-left: 18px;
+  padding-left: var(--s-4);
   display: grid;
-  gap: 4px;
+  gap: var(--s-1);
 }
 .pd-qs .m {
   font-size: 11.5px;
@@ -7043,12 +7043,12 @@ button.brow:hover {
 }
 .pd-qa {
   display: grid;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .pd-qa div {
   display: grid;
   grid-template-columns: minmax(120px, 34%) minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--s-3);
 }
 .pd-qa dt {
   color: var(--muted);
@@ -7065,7 +7065,7 @@ button.brow:hover {
   max-width: 860px;
 }
 .pd-doc h4 {
-  margin: 16px 0 4px;
+  margin: var(--s-4) 0 var(--s-1);
   font-size: 13px;
   color: var(--ink);
 }
@@ -7073,17 +7073,17 @@ button.brow:hover {
   margin-top: 0;
 }
 .pd-doc p {
-  margin: 4px 0 8px;
+  margin: var(--s-1) 0 var(--s-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .pd-doc .diff {
-  margin-top: 6px;
+  margin-top: var(--s-2);
   max-height: 520px;
 }
 .pd-doc ol {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  margin: var(--s-1) 0 var(--s-2);
+  padding-left: var(--s-5);
   display: grid;
   gap: 2px;
 }
@@ -7094,14 +7094,14 @@ button.brow:hover {
     monospace;
   background: var(--raise);
   border-radius: 4px;
-  padding: 0 4px;
+  padding: 0 var(--s-1);
   overflow-wrap: anywhere;
 }
 .pd-tag {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: var(--s-2);
   font-size: 11.5px;
-  padding: 0 7px;
+  padding: 0 var(--s-2);
   border-radius: 999px;
   background: var(--crit-bg);
   color: var(--crit);
@@ -7138,35 +7138,35 @@ button.brow:hover {
 .pd-prio-card > .m {
   color: var(--muted);
   font-size: 12.5px;
-  margin-top: 4px;
+  margin-top: var(--s-1);
 }
 .pd-prio-card > .acts {
-  margin-top: 10px;
+  margin-top: var(--s-3);
 }
 .pd-t td > .chip + .chip {
   display: flex;
   width: fit-content;
-  margin-top: 4px;
+  margin-top: var(--s-1);
 }
 .pd-repro {
-  margin-bottom: 22px;
+  margin-bottom: var(--s-5);
 }
 .pd-repro > h4 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s-2);
   font-size: 13px;
   color: var(--ink);
 }
 .pd-vc {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
 }
 .pd-vc > div {
   border: 1px solid var(--rule);
   border-radius: 9px;
   background: var(--panel);
-  padding: 8px 11px;
+  padding: var(--s-2) var(--s-3);
   display: grid;
   gap: 1px;
 }
@@ -7194,10 +7194,10 @@ button.brow:hover {
 .pd-tdd {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 8px;
+  gap: var(--s-2);
 }
 .pd-out .lab {
-  margin-bottom: 4px;
+  margin-bottom: var(--s-1);
 }
 .pd-out pre {
   margin: 0;
@@ -7208,7 +7208,7 @@ button.brow:hover {
   background: var(--bg);
   border: 1px solid var(--rule);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: var(--s-2) var(--s-3);
   overflow-x: auto;
   max-height: 260px;
   color: var(--ink-2);
@@ -7222,9 +7222,9 @@ button.brow:hover {
 .pd-runrow {
   display: grid;
   grid-template-columns: 130px minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--s-3);
   align-items: start;
-  margin-bottom: 8px;
+  margin-bottom: var(--s-2);
 }
 .pd-runrow .tm {
   font:
@@ -7232,7 +7232,7 @@ button.brow:hover {
     ui-monospace,
     monospace;
   color: var(--faint);
-  padding-top: 14px;
+  padding-top: var(--s-4);
 }
 .pd-runrow.cur .pd-run {
   border-color: var(--run);
@@ -7240,20 +7240,20 @@ button.brow:hover {
 .pd-runview {
   border: 1px solid var(--rule);
   border-radius: 10px;
-  margin-bottom: 16px;
+  margin-bottom: var(--s-4);
   overflow: hidden;
 }
 .pd-runbar {
   display: flex;
-  gap: 10px;
+  gap: var(--s-3);
   align-items: center;
-  padding: 8px 12px;
+  padding: var(--s-2) var(--s-3);
   background: var(--raise);
   border-bottom: 1px solid var(--rule);
 }
 .pd-runbar .btn-s {
   margin-left: auto;
-  padding: 3px 10px;
+  padding: var(--s-1) var(--s-3);
 }
 .pd-tx {
   max-height: 60vh;
@@ -7261,14 +7261,14 @@ button.brow:hover {
 
 .pd-side {
   display: grid;
-  gap: 14px;
+  gap: var(--s-4);
   align-content: start;
 }
 .pd-card {
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--panel);
-  padding: 11px 13px;
+  padding: var(--s-3) var(--s-3);
 }
 .xpl-empty {
   max-width: 640px;
@@ -7278,27 +7278,27 @@ button.brow:hover {
 .xpl-empty + .note,
 .xpl-empty + .empty,
 .xpl-empty + .xi-lead {
-  margin-top: 16px;
+  margin-top: var(--s-4);
 }
 .xpl-doc {
-  padding: 14px 20px 40px;
+  padding: var(--s-4) var(--s-5) var(--s-7);
   max-width: 1100px;
 }
 .xr-list {
   display: grid;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .xr {
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--panel);
-  padding: 10px 12px;
+  padding: var(--s-3) var(--s-3);
   display: grid;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .xr-h {
   display: flex;
-  gap: 8px;
+  gap: var(--s-2);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -7310,7 +7310,7 @@ button.brow:hover {
 }
 .xr-h .tag {
   font-size: 11.5px;
-  padding: 0 6px;
+  padding: 0 var(--s-2);
   border-radius: 4px;
   background: var(--raise);
   color: var(--ink-2);
@@ -7331,12 +7331,12 @@ button.brow:hover {
 .xr-fns,
 .xr-ags {
   display: flex;
-  gap: 6px;
+  gap: var(--s-2);
   flex-wrap: wrap;
 }
 .xr-fn {
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 2px var(--s-2);
   border-radius: 999px;
   background: var(--raise);
   color: var(--ink-2);
@@ -7369,7 +7369,7 @@ button.brow:hover {
 }
 .xr-f {
   display: flex;
-  gap: 4px 14px;
+  gap: var(--s-1) var(--s-4);
   flex-wrap: wrap;
   font-size: 12.5px;
   color: var(--muted);
@@ -7377,9 +7377,9 @@ button.brow:hover {
 .xr-ag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-2);
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 2px var(--s-2);
   border: 1px solid var(--rule);
   border-radius: 6px;
   color: var(--ink-2);
@@ -7397,7 +7397,7 @@ button.brow:hover {
   border-color: var(--run);
 }
 .xi-lead {
-  margin: 0 0 10px;
+  margin: 0 0 var(--s-3);
   color: var(--muted);
   font-size: 12.5px;
   max-width: 760px;
@@ -7410,7 +7410,7 @@ button.brow:hover {
 }
 .xi-p {
   font-size: 11px;
-  padding: 0 6px;
+  padding: 0 var(--s-2);
   border-radius: 4px;
   background: var(--raise);
   color: var(--ink-2);
@@ -7430,7 +7430,7 @@ button.brow:hover {
 .xi-mx {
   display: inline-flex;
   gap: 2px;
-  margin-right: 6px;
+  margin-right: var(--s-2);
   vertical-align: -1px;
 }
 .xi-mx i {
@@ -7453,7 +7453,7 @@ button.brow:hover {
   color: var(--ink-2);
 }
 .pd-card h3 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s-2);
   font-size: 12px;
   font-weight: 500;
   color: var(--faint);
@@ -7479,13 +7479,13 @@ button.brow:hover {
     monospace;
   color: var(--ink-2);
   display: grid;
-  gap: 4px;
+  gap: var(--s-1);
 }
 .pd-costs div,
 .pd-mails div {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .pd-mails div {
   justify-content: flex-start;
@@ -7495,7 +7495,7 @@ button.brow:hover {
 }
 .pd-costs .tot {
   border-top: 1px solid var(--rule);
-  padding-top: 4px;
+  padding-top: var(--s-1);
   color: var(--ink);
 }
 @media (max-width: 1100px) {
@@ -7505,7 +7505,7 @@ button.brow:hover {
 }
 @media (max-width: 760px) {
   .pd-cols {
-    padding: 14px 16px 32px;
+    padding: var(--s-4) var(--s-4) var(--s-6);
   }
   .pd-t .hide-m {
     display: none;
@@ -10428,4 +10428,17 @@ a.int-card:focus-visible {
 code.aj-link {
   word-break: break-all;
   user-select: all;
+}
+
+/* Every select with the same arrow, inset as far as its text (#683): the
+   browser's own sat against the right edge. At the end, so it wins over each
+   select's padding shorthand. */
+select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23868da3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--s-3) center;
+  background-size: 12px 12px;
+  padding-right: var(--s-6);
 }
