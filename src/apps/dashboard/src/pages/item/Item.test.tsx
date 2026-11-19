@@ -544,6 +544,37 @@ describe('an item’s page', () => {
     expect(again).toBe('Pedida 3 veces y bajada 2 veces · Historial');
   });
 
+  it('keeps every adjustment in the conversation, each with its words, where it was asked (#703)', () => {
+    const asked = (id: string, minute: number, text: string) => ({
+      id,
+      repo: 'acme/tienda',
+      number: 42,
+      kind: 'adjust',
+      args: { text },
+      requestedBy: 'ana-dev',
+      status: 'done',
+      messages: [{ at: '', text: `Hecho: ${text}` }],
+      runId: null,
+      error: null,
+      createdAt: `2026-10-21T14:${minute}:00Z`,
+      startedAt: null,
+      finishedAt: null,
+    });
+    const commands = [asked('3', 30, 'Tercero'), asked('2', 20, 'Segundo'), asked('1', 10, 'Primero')];
+    const shown = itemRead({ doc: 'pr' });
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
+
+    const entries = [...container.querySelectorAll('.conv .ev.request')].map((c) => [c.getAttribute('data-command'), c.querySelector('.ev-ask')?.textContent]);
+    const again = container.querySelector('.conv .ev.request .ev-again');
+
+    expect(entries).toEqual([
+      ['3', '«Tercero»'],
+      ['2', '«Segundo»'],
+      ['1', '«Primero»'],
+    ]);
+    expect(again).toBeNull();
+  });
+
   it('marks in red only what failed, and offers the run live while it goes', () => {
     const asked = (id: string, kind: string, status: string, over: Record<string, unknown> = {}) => ({
       id,
