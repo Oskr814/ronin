@@ -89,13 +89,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     await importRepo('contoso/contoso');
   });
 
-  it('creates one empty, with the code of the default and its issues still to choose', async () => {
+  // #688: each workspace configures its own GitHub.
+  it('creates one empty, with a GitHub of its own without a credential, and its issues still to choose', async () => {
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
 
     const [base, created] = await listWorkspaces(db);
 
     expect(base).toMatchObject({ slug: 'default', repos: ['contoso/contoso', 'northwind/tienda'] });
-    expect(created).toEqual({ slug: 'contoso', name: 'Contoso', repos: [], agents: [], issues: null, code: base.code });
+    expect(created).toMatchObject({ slug: 'contoso', name: 'Contoso', repos: [], agents: [], issues: null });
+    expect(created.code).not.toEqual(base.code);
+    const own = await db
+      .selectFrom('connections')
+      .select(['integration', 'credential_sealed'])
+      .where('name', '=', 'GitHub · Contoso')
+      .executeTakeFirstOrThrow();
+    expect(own).toEqual({ integration: 'github', credential_sealed: null });
   });
 
   it('refuses a bad or taken slug, and an empty name', async () => {
@@ -159,6 +167,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
       await setConnectionCredential(db, c.id, 'sk-ant-oat-token', KEY, 'test');
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
     await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+    const own = await db.selectFrom('connections').select('id').where('name', '=', 'GitHub · Contoso').executeTakeFirstOrThrow();
+    await setConnectionCredential(db, own.id, 'ghp_de_contoso', KEY, 'test');
 
     await useGithubIssues(db, 'carla', 'contoso');
 

@@ -4,7 +4,9 @@ import { getDb } from '@platform/db/db.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
 import { botLogin, mintInstallationToken, type AppFetch, type AppSecrets } from '@platform/integrations/github/app.js';
 import { applyGithubApp, applyGithubToken } from '@platform/integrations/registry/boot.js';
-import { codeCredential, connectionRow, setGithubApp, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
+import { codeCredential, connectionRow, githubConnection, setGithubApp, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
+import { loadIdentities } from '@platform/integrations/registry/identities.js';
+import { ownCodeConnection } from '@domains/model/connections.js';
 import { CONNECTION_CREDENTIAL_PURPOSE } from '@platform/integrations/registry/purpose.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { log } from '@platform/logger.js';
@@ -169,6 +171,10 @@ export async function appCreated(by: string, query: Record<string, unknown>, dep
   const code = str(query.code);
   if (!/^[\w-]+$/.test(code)) throw new SettingsError('la vuelta de GitHub no trae el código de la App', { status: 400 });
   const db = needDb();
+  // Its own connection (#688): one it shared with another workspace is split off here.
+  await ownCodeConnection(db, by, state.workspace).catch((error: unknown) => {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  });
   const connection = await codeConnectionOf(db, state.workspace);
   const fetchFn = deps.fetch ?? (fetch as unknown as AppFetch);
   const made = await json<Conversion>(
@@ -236,9 +242,13 @@ export async function appInstalled(by: string, query: Record<string, unknown>, d
     .execute();
 
   connectionRegistry().forget(connection.id);
-  await applyGithubApp(db, config.connectionsKey);
-  const token = await codeCredential(db, config.connectionsKey);
-  if (token) applyGithubToken(token);
+  // The installation's default connection is config's; another workspace's goes by its repos (#688).
+  if ((await githubConnection(db))?.id === connection.id) {
+    await applyGithubApp(db, config.connectionsKey);
+    const token = await codeCredential(db, config.connectionsKey);
+    if (token) applyGithubToken(token);
+  }
+  await loadIdentities(db, config.connectionsKey);
   forgetReadiness();
   await record({
     login: by,

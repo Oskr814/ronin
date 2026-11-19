@@ -1,4 +1,6 @@
-import { config } from '@platform/config/config.js';
+import { config, defaultGithubToken, resolveGithubIdentity } from '@platform/config/config.js';
+import { currentRepo } from '@platform/agents/repo-context.js';
+import { identityOf, loadIdentities } from './identities.js';
 import { log } from '@platform/logger.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
 import {
@@ -45,12 +47,20 @@ export async function bootCredentials(db: Querier): Promise<void> {
   await applyLinearKeys(db);
 
   await applyGithubApp(db, key);
+  useRepoIdentities();
+  await loadIdentities(db, key).catch((error) => log.error('integraciones: no se pudo leer el GitHub de cada workspace', error));
   const token = await codeCredential(db, key);
   if (!token) return;
   if (process.env.RONIN_GITHUB_TOKEN && process.env.RONIN_GITHUB_TOKEN !== token && !config.githubApp.login) {
     log.info('integraciones: RONIN_GITHUB_TOKEN de .env no es el de la conexión de código: se usa el de la conexión');
   }
   applyGithubToken(token);
+}
+
+// Each workspace's own GitHub (#688): config's token and login, in a repo's
+// context, are those of its workspace's connection.
+function useRepoIdentities(): void {
+  resolveGithubIdentity(() => identityOf(currentRepo()?.productRepo));
 }
 
 // The token every GitHub call of this process and its children goes with.
@@ -116,18 +126,20 @@ export async function refreshGithubToken(db: Querier): Promise<boolean> {
   const key = config.connectionsKey;
   if (!key) return false;
   await applyGithubApp(db, key);
+  useRepoIdentities();
+  await loadIdentities(db, key).catch((error) => log.error('integraciones: no se pudo leer el GitHub de cada workspace', error));
   const token = await codeCredential(db, key);
   if (!token) {
     // Taken away in Ajustes while this process ran: it stops using it too.
     const code = await githubConnection(db);
-    if (code && !code.credential_sealed && config.githubToken) {
+    if (code && !code.credential_sealed && defaultGithubToken()) {
       forgetGithubCredential();
       log.info('integraciones: la conexión de código ya no tiene credencial: ronin no trabaja en GitHub hasta que tenga una');
       return true;
     }
     return false;
   }
-  if (token === config.githubToken) return false;
+  if (token === defaultGithubToken()) return false;
   applyGithubToken(token);
   log.info('integraciones: la conexión de código tiene un token nuevo: se usa desde ahora');
   return true;

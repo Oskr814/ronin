@@ -11,6 +11,7 @@ import { launchWorker } from '@platform/workers/worker-launch.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from '../jobs/store.js';
 import { EventDebouncer } from './debounce.js';
+import { appWebhookSecrets } from '@platform/integrations/registry/identities.js';
 import { verifyAnySignature, scopeForEvent, ackTarget, comesInBursts, type EventPayload } from './events.js';
 import { addAckReaction } from '@platform/github/github.js';
 import { applyGithubChange, githubChangeOf } from '@domains/items/freshness.js';
@@ -64,7 +65,7 @@ export async function handleGithubWebhook(req: IncomingMessage, res: ServerRespo
   // (#610), with the App's own secret.
   const signature = req.headers['x-hub-signature-256'];
   const signed = typeof signature === 'string' ? signature : undefined;
-  if (!verifyAnySignature(rawBody, signed, [config.webhookSecret, config.githubApp.webhookSecret])) {
+  if (!verifyAnySignature(rawBody, signed, [config.webhookSecret, config.githubApp.webhookSecret, ...appWebhookSecrets()])) {
     log.info('webhook: firma inválida, rechazado');
     res.writeHead(401).end();
     return;

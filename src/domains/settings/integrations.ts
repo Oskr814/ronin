@@ -3,6 +3,8 @@ import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
 import {
+  WORKSPACE_SLUG,
+  githubConnection,
   clearGithubCredential,
   codeCredential,
   connectionRow,
@@ -13,7 +15,8 @@ import {
   type Querier,
 } from '@platform/integrations/registry/credentials.js';
 import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
-import { stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
+import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
+import { loadIdentities } from '@platform/integrations/registry/identities.js';
 import { forgetReadiness } from '../items/service.js';
 import { linearView, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
@@ -168,6 +171,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
       identity: code.integration === 'github' && (app || github?.login) ? await identityOf(db, app, github?.login ?? null) : null,
       // With more than one person, ronin's identity can't be a person's own account.
       people: install().people,
+      // Another workspace that still goes with the default's GitHub (#688): configuring it gives it its own.
+      shared: Boolean(workspace && workspace.slug !== WORKSPACE_SLUG && (await githubConnection(db))?.id === code.id),
       // ronin's GitHub App, when it works as one (#610); one made here and not installed yet.
       app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: `https://github.com/apps/${app.slug}` } : null,
       pendingApp: pending?.slug ? { slug: pending.slug, install: `https://github.com/apps/${pending.slug}/installations/new` } : null,
@@ -241,6 +246,18 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 // kept, and from then it's the one this process and the next jobs use. In
 // personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
 // again on every start: it isn't changed here.
+// The workspace's own connection (#688): one it shared is split off first.
+async function ownConnection(db: Querier, by: string, slug?: string | null): Promise<string> {
+  try {
+    return await ownCodeConnection(db, by, slug);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+}
+
+// The installation's default connection: its token and login are config's.
+const isDefaultConnection = async (db: Querier, id: string) => (await githubConnection(db))?.id === id;
+
 // POST /api/settings/integrations/code/remove (#610): the code connection
 // without its App or its token, to choose again. ronin doesn't work on
 // GitHub until it has one; with one person, their `gh` token comes back at
@@ -248,12 +265,21 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 export async function removeCodeCredential(login: string, slug?: string | null): Promise<unknown> {
   const db = needDb();
   const workspace = await workspaceBySlug(db, slug);
-  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
+  const own = workspace ? await ownConnection(db, login, slug) : null;
+  // It shared the default's (#688): now it has its own, empty, to choose; the default's stays.
+  if (own && own !== workspace?.code_connection_id) {
+    await loadIdentities(db, config.connectionsKey);
+    forgetReadiness();
+    await record({ login, what: `${WHAT} · código`, from: 'el GitHub del workspace principal', to: 'el suyo, sin credencial' });
+    return integrationsView(slug);
+  }
+  const code = await connectionRow(db, own);
   if (!code || code.integration !== 'github') throw new SettingsError('el workspace no tiene su conexión de GitHub', { status: 409 });
   if (!code.credential_sealed && !code.config.pendingApp) throw new SettingsError('la conexión de GitHub ya no tiene ni App ni token', { status: 409 });
   const was = code.credential_kind === 'app' ? `la GitHub App ${appConfigOf(code.config)?.slug ?? ''}`.trim() : 'un token';
   await clearGithubCredential(db, code.id, login);
-  forgetGithubCredential();
+  if (await isDefaultConnection(db, code.id)) forgetGithubCredential();
+  await loadIdentities(db, config.connectionsKey);
   forgetReadiness();
   await record({ login, what: `${WHAT} · código`, from: was, to: 'sin credencial' });
   return integrationsView(slug);
@@ -269,10 +295,6 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pega el token, sin espacios');
 
-  const workspace = await workspaceBySlug(db, slug);
-  const code = await connectionRow(db, workspace?.code_connection_id ?? null);
-  if (!code || code.integration !== 'github')
-    throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
   const check = await checkGithub(token);
   if (!check.ok) throw new SettingsError(check.error ?? 'GitHub no responde con ese token', { status: 422 });
   const person = install().people === 'many' && check.login ? await personOfGithub(db, check.login) : null;
@@ -282,10 +304,17 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
       { status: 409 },
     );
 
+  const workspace = await workspaceBySlug(db, slug);
+  const code = await connectionRow(db, workspace ? await ownConnection(db, login, slug) : null);
+  if (!code || code.integration !== 'github')
+    throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
   const before = openCredential(code.credential_sealed, config.connectionsKey);
-  await setGithubToken(db, code.id, token, config.connectionsKey, login);
-  if (code.credential_kind === 'app' && check.login) forgetGithubApp(check.login);
-  applyGithubToken(token);
+  await setGithubToken(db, code.id, token, config.connectionsKey, login, check.login);
+  if (await isDefaultConnection(db, code.id)) {
+    if (code.credential_kind === 'app' && check.login) forgetGithubApp(check.login);
+    applyGithubToken(token);
+  }
+  await loadIdentities(db, config.connectionsKey);
   forgetReadiness();
   await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });
   return integrationsView(slug);
