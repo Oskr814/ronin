@@ -92,7 +92,7 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
     numbers.set(row.external_id, number);
     const requests = deps.requests ? await deps.requests(number) : 0;
     // Asked only of a change without checks: one with them is in a repo that runs CI.
-    const ci = ciChecks(external).length > 0 || !code.runsCi || (await code.runsCi(external.project));
+    const ci = ciChecks(external).length > 0 || (await runsCi(await deps.code(row.connection_id), external));
     changes.push({ ...viewOf(external, row.external_id, position, row.attempts, number, counters, ci), requests });
   }
   changes.sort((a, b) => a.position - b.position);
@@ -157,6 +157,10 @@ function viewOf(
 // ronin/fix-comments…) report its work on the change, not the code. With
 // none at all yet, CI hasn't started: pending. In a project that runs no
 // CI (`runsCi` false) none will come: passing, and nothing waits for it.
+async function runsCi(code: CodeIntegration, change: ExternalChange): Promise<boolean> {
+  return code.runsCi ? code.runsCi(change.project) : true;
+}
+
 const ciChecks = (change: Pick<ExternalChange, 'checks'>) => change.checks.filter((c) => !c.name.startsWith('ronin/'));
 
 export function checksOf(change: Pick<ExternalChange, 'checks'>, runsCi = true): ChecksState {
