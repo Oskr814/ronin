@@ -193,7 +193,7 @@ export function RunsLink({ v }: { v: ItemView }) {
     chip = (
       <button className="run-l" onClick={() => showRun(item.id, v.runIdx, 'history')}>
         <RunDot state={going.status === 'queued' ? 'open' : 'running'} />
-        {commandName(going)}
+        {commandName(going, item.id)}
         <span className="m">{going.status === 'queued' ? 'en cola' : 'arrancando'}</span>
       </button>
     );

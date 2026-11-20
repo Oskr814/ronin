@@ -101,6 +101,36 @@ describe('Hoy, in React', () => {
     expect(burn.querySelector<HTMLElement>('.btip')!.hidden).toBe(true);
   });
 
+  it('names a blocked work of another tracker by its key: it has no issue number', async () => {
+    const work = {
+      id: 'tienda/TIE-31',
+      repo: 'acme/tienda',
+      key: 'TIE-31',
+      kind: 'issue',
+      title: 'El total no suma el envío',
+      status: 'blocked',
+      github: 'open',
+      runs: 1,
+      listed: true,
+      block: { reason: 'falta saber si el envío lleva impuesto', at: '2026-10-21T12:00:00.000Z' },
+      linear: { id: 'TIE-31', url: 'https://linear.app/x', state: 'In Progress' },
+    };
+    // The repo's own issue keeps its «#», though its workspace names issues by key.
+    const own = { ...work, id: 'acme/tienda#22', key: undefined, number: 22, linear: undefined, block: { ...work.block, reason: 'falta el diseño' } };
+    const linear = {
+      change: { one: 'pull request', many: 'pull requests', article: 'el', prefix: '#' },
+      issue: { one: 'issue', many: 'issues', article: 'el', prefix: '' },
+    };
+    const { container } = show({ ...DATA.snapshot, items: [work, own], vocabulary: { 'acme/tienda': linear } } as Snapshot);
+
+    await waitFor(() => expect(container.querySelector('.att .arow')).not.toBeNull());
+    const rows = [...container.querySelectorAll('.att .arow .s')].slice(0, 2).map((r) => r.textContent);
+
+    expect(rows[0]).toMatch(/TIE-31 · falta saber si el envío lleva impuesto$/);
+    expect(rows[0]).not.toContain('#');
+    expect(rows[1]).toMatch(/#22 · falta el diseño$/);
+  });
+
   it('says when there is nothing', async () => {
     today = DATA.empty;
     const { container } = show(DATA.emptySnap);

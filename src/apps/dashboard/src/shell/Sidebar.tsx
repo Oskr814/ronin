@@ -63,7 +63,9 @@ export const SliceMark = ({ slice, repo }: { slice: Slice; repo?: string }) =>
 // In its repo's words (#611): «#12», «pull request #12».
 export function itemRef(item: Item, w: Words) {
   // A work of another tracker has no issue number: its key (ENG-12, #501).
-  if (item.kind === 'issue') return item.number !== undefined ? w.issue.ref(item.number) : (item.key ?? '');
+  // One with a number is the repo's own on GitHub: «#12», even where the
+  // workspace's tracker names its issues by key (Linear, JIRA).
+  if (item.kind === 'issue') return item.number !== undefined ? `#${item.number}` : (item.key ?? '');
   if (item.kind === 'pr') return `${w.change.one} ${w.change.ref(item.number ?? '')}`;
   return item.lastRun ? runKind(item.lastRun) : '';
 }

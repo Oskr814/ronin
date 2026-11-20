@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { latestOfEach } from './Commands.js';
+import { commandName, latestOfEach } from './Commands.js';
 
-const cmd = (id: string, kind: string, number = 42, text?: string): ItemCommand => ({
+const cmd = (id: string, kind: string, number: number | null = 42, text?: string): ItemCommand => ({
   id,
   repo: 'acme/tienda',
   number,
@@ -43,5 +43,17 @@ describe('what came with words (#703)', () => {
     const kept = latestOfEach(asked);
 
     expect(kept.map((c) => c.id)).toEqual(['4', '3', '2', '1']);
+  });
+});
+
+describe('commandName', () => {
+  it("says what it was asked on: the number, or the key of another tracker's work, which has none", () => {
+    const onIssue = commandName(cmd('1', 'spec'), 'acme/tienda#42');
+    const onWork = commandName(cmd('2', 'spec', null), 'tienda/TIE-31');
+    const unknown = commandName(cmd('3', 'unblock', null));
+
+    expect(onIssue).toBe('Spec para #42');
+    expect(onWork).toBe('Spec para TIE-31');
+    expect(unknown).toBe('Respuesta para destrabar el issue');
   });
 });

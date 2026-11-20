@@ -3,7 +3,7 @@ import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { type ItemView, showRun, useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
 import { runsOf } from './model.js';
-import { commandsKey, itemCommands, loadRuns, queryClient } from '@apps/dashboard/src/shell/state.js';
+import { commandsKey, itemCommands, loadRuns, queryClient, trackerKeyOf } from '@apps/dashboard/src/shell/state.js';
 import { RunDot } from '@apps/dashboard/src/lib/runs.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
@@ -16,24 +16,25 @@ import { short } from '@ui/time.js';
 const SHOWN = 3;
 const RECENT_MS = 24 * 60 * 60 * 1000;
 
-const NAME: Record<string, (c: ItemCommand) => string> = {
-  preview: (c) => `Preview${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} en #${c.number}`,
-  'preview-stop': (c) => `Bajar la preview de #${c.number}`,
-  'preview-update': (c) => `La preview de #${c.number} al último commit`,
-  adjust: (c) => `Ajuste en #${c.number}`,
-  'resolve-conflicts': (c) => `Resolver los conflictos de #${c.number}`,
-  'auto-merge-on': (c) => `Auto-merge en #${c.number}`,
-  'auto-merge-off': (c) => `Sacar el auto-merge de #${c.number}`,
-  unblock: (c) => `Respuesta para destrabar #${c.number}`,
-  spike: (c) => `Spike${typeof c.args.app === 'string' ? ` en ${c.args.app}` : ''} de #${c.number}`,
-  prototype: (c) => `Prototipo${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para #${c.number}`,
-  spec: (c) => `Spec${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para #${c.number}`,
-  explore: (c) => `Exploración${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} con el foco de #${c.number}`,
-  answer: (c) => `Respuestas a sus preguntas en #${c.number}`,
-  'issue-answers': (c) => `Respuestas a las preguntas de #${c.number}`,
-  'internal-review': (c) => `La review interna de #${c.number}`,
-  'retry-writes': (c) => `Reintentar las escrituras de #${c.number}`,
-  'discard-writes': (c) => `Descartar las escrituras de #${c.number}`,
+// `at`: what it was asked on, «#12», or the key of another tracker's work (ENG-12), which has no number.
+const NAME: Record<string, (c: ItemCommand, at: string) => string> = {
+  preview: (c, at) => `Preview${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} en ${at}`,
+  'preview-stop': (c, at) => `Bajar la preview de ${at}`,
+  'preview-update': (c, at) => `La preview de ${at} al último commit`,
+  adjust: (c, at) => `Ajuste en ${at}`,
+  'resolve-conflicts': (c, at) => `Resolver los conflictos de ${at}`,
+  'auto-merge-on': (c, at) => `Auto-merge en ${at}`,
+  'auto-merge-off': (c, at) => `Sacar el auto-merge de ${at}`,
+  unblock: (c, at) => `Respuesta para destrabar ${at}`,
+  spike: (c, at) => `Spike${typeof c.args.app === 'string' ? ` en ${c.args.app}` : ''} de ${at}`,
+  prototype: (c, at) => `Prototipo${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para ${at}`,
+  spec: (c, at) => `Spec${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} para ${at}`,
+  explore: (c, at) => `Exploración${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} con el foco de ${at}`,
+  answer: (c, at) => `Respuestas a sus preguntas en ${at}`,
+  'issue-answers': (c, at) => `Respuestas a las preguntas de ${at}`,
+  'internal-review': (c, at) => `La review interna de ${at}`,
+  'retry-writes': (c, at) => `Reintentar las escrituras de ${at}`,
+  'discard-writes': (c, at) => `Descartar las escrituras de ${at}`,
 };
 const STATE: Record<string, [string, string]> = {
   queued: ['open', 'en cola'],
@@ -57,7 +58,11 @@ export function latestOfEach(list: ItemCommand[]): ItemCommand[] {
     return true;
   });
 }
-export const commandName = (c: ItemCommand) => (NAME[c.kind] ?? ((x: ItemCommand) => x.kind))(c);
+// `item`: the item's id, for the key of one without a number.
+export const commandName = (c: ItemCommand, item?: string) => {
+  const at = c.number !== null ? `#${c.number}` : ((item && trackerKeyOf(item)) ?? 'el issue');
+  return NAME[c.kind] ? NAME[c.kind](c, at) : c.kind;
+};
 
 // What the server answered for something asked straight to ronin: under the
 // item's activity at once, and its runs read again.
@@ -130,7 +135,7 @@ export function CommandRow({
           {nested ? null : (
             <>
               <RunDot state={state} still={still} />
-              <b>{commandName(c)}</b>
+              <b>{commandName(c, item)}</b>
             </>
           )}
           <span className="m">
