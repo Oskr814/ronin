@@ -91,7 +91,9 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
 
     numbers.set(row.external_id, number);
     const requests = deps.requests ? await deps.requests(number) : 0;
-    changes.push({ ...viewOf(external, row.external_id, position, row.attempts, number, counters), requests });
+    // Asked only of a change without checks: one with them is in a repo that runs CI.
+    const ci = ciChecks(external).length > 0 || !code.runsCi || (await code.runsCi(external.project));
+    changes.push({ ...viewOf(external, row.external_id, position, row.attempts, number, counters, ci), requests });
   }
   changes.sort((a, b) => a.position - b.position);
 
@@ -128,13 +130,21 @@ export function failureOf(failed: { outOfMinutes?: boolean }[], signature: strin
   };
 }
 
-function viewOf(external: ExternalChange, key: string, position: number, attempts: number, number: number, counters: Counters): Omit<ChangeView, 'requests'> {
+function viewOf(
+  external: ExternalChange,
+  key: string,
+  position: number,
+  attempts: number,
+  number: number,
+  counters: Counters,
+  ci: boolean,
+): Omit<ChangeView, 'requests'> {
   return {
     key,
     position,
     base: external.base,
     draft: external.draft,
-    checks: checksOf(external),
+    checks: checksOf(external, ci),
     reviewDecision: external.reviewDecision,
     changesOnHead: external.reviews.some((r) => r.state === 'changes_requested' && r.commitSha === external.headSha),
     attempts,
@@ -145,10 +155,14 @@ function viewOf(external: ExternalChange, key: string, position: number, attempt
 
 // What the CI says about the code. ronin's own statuses (ronin/review,
 // ronin/fix-comments…) report its work on the change, not the code. With
-// none at all yet, CI hasn't started: pending.
-export function checksOf(change: Pick<ExternalChange, 'checks'>): ChecksState {
-  const ci = change.checks.filter((c) => !c.name.startsWith('ronin/'));
-  if (ci.length === 0 || ci.some((c) => c.state === 'pending')) return 'pending';
+// none at all yet, CI hasn't started: pending. In a project that runs no
+// CI (`runsCi` false) none will come: passing, and nothing waits for it.
+const ciChecks = (change: Pick<ExternalChange, 'checks'>) => change.checks.filter((c) => !c.name.startsWith('ronin/'));
+
+export function checksOf(change: Pick<ExternalChange, 'checks'>, runsCi = true): ChecksState {
+  const ci = ciChecks(change);
+  if (ci.length === 0) return runsCi ? 'pending' : 'passing';
+  if (ci.some((c) => c.state === 'pending')) return 'pending';
 
   return ci.every((c) => c.state === 'success' || c.state === 'skipped') ? 'passing' : 'failing';
 }

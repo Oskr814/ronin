@@ -76,6 +76,8 @@ const DEFAULT_CAPS: CodeCapabilities = { nativeAutoMerge: true, requiredChecks: 
 
 const DEFAULT_PAGE_SIZE = 50;
 
+const CI_TTL_MS = 10 * 60_000;
+
 // GitHub's limit for a commit status' description.
 const STATUS_DESCRIPTION_MAX = 140;
 
@@ -185,6 +187,8 @@ export class GithubCode implements CodeIntegration {
   private readonly mergeMethod: GithubMergeMethod;
   private readonly pageSize: number;
   private readonly now: () => Date;
+  // repo → whether it runs CI, and when that was read (runsCi).
+  private readonly ci = new Map<string, { at: number; value: Promise<boolean> }>();
 
   constructor(opts: GithubCodeOptions) {
     this.connectionId = opts.connectionId;
@@ -365,6 +369,20 @@ export class GithubCode implements CodeIntegration {
     if (this.client.rateLimits().length === 0) await this.client.rest('GET', '/rate_limit');
 
     return apiQuotaView(this.client.rateLimits(), this.now());
+  }
+
+  // A repo runs CI when it has a GitHub Actions workflow. Read again at
+  // most every 10 minutes; unreadable, it does: better to wait for checks
+  // than to go on without the CI a repo has.
+  async runsCi(project: ProjectRef): Promise<boolean> {
+    const known = this.ci.get(project.repo);
+    if (known && this.now().getTime() - known.at < CI_TTL_MS) return known.value;
+    const value = this.client
+      .rest<{ total_count?: unknown }>('GET', `/repos/${repoOf(project.repo).fullName}/actions/workflows?per_page=1`)
+      .then(({ data }) => data.total_count !== 0)
+      .catch(() => true);
+    this.ci.set(project.repo, { at: this.now().getTime(), value });
+    return value;
   }
 
   private mustBePerson(as: IdentityRef): void {

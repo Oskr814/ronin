@@ -132,6 +132,8 @@ export interface SimRepo {
   checkRuns: Map<string, SimCheckRun[]>;
   protection: Map<string, SimProtection>;
   shas: Set<string>;
+  // Its GitHub Actions workflows, by path; none: the repo runs no CI.
+  workflows: string[];
 }
 
 // An HTTP answer the REST handlers throw: GitHub's status and body.
@@ -253,7 +255,7 @@ export class GithubSimulator {
 
   // ── Repos and branches ──
 
-  addRepo(fullName: string, opts: { defaultBranch?: string; allowAutoMerge?: boolean } = {}): SimRepo {
+  addRepo(fullName: string, opts: { defaultBranch?: string; allowAutoMerge?: boolean; workflows?: string[] } = {}): SimRepo {
     const [owner = '', name = ''] = fullName.split('/');
     const id = this.id();
     const repo: SimRepo = {
@@ -271,6 +273,7 @@ export class GithubSimulator {
       checkRuns: new Map(),
       protection: new Map(),
       shas: new Set(),
+      workflows: opts.workflows ?? ['.github/workflows/ci.yml'],
     };
 
     this.repos.set(fullName, repo);

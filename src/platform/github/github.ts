@@ -353,20 +353,55 @@ function checkOutcome(c: RollupEntry): CheckOutcome {
 // once ronin had reviewed a slice PR (Contoso/contoso#401,
 // northwind/shoppingcart#849), and a ronin/* "error" would have sent
 // fix-e2e after a CI failure that doesn't exist.
-export function checksStatus(rollup: RollupEntry[]): { checksPassing: boolean; checksPending: boolean } {
-  const outcomes = rollup.filter((c) => !(c.__typename === 'StatusContext' && c.context?.startsWith('ronin/'))).map(checkOutcome);
+//
+// `ci`: whether the repo runs CI at all (repoRunsCi). Without, no check
+// will ever come, and none is passing: the PR doesn't wait for one.
+const ciOf = (rollup: RollupEntry[]) => rollup.filter((c) => !(c.__typename === 'StatusContext' && c.context?.startsWith('ronin/')));
+
+export function checksStatus(rollup: RollupEntry[], ci = true): { checksPassing: boolean; checksPending: boolean } {
+  const outcomes = ciOf(rollup).map(checkOutcome);
+  if (outcomes.length === 0 && !ci) return { checksPassing: true, checksPending: false };
   return {
     checksPassing: outcomes.length > 0 && outcomes.every((o) => o === 'passed'),
     checksPending: outcomes.length === 0 || outcomes.includes('pending'),
   };
 }
 
-function toPullRequestStatus(raw: RawPr): PullRequestStatus {
+// Whether the repo runs CI: it has a GitHub Actions workflow. A repo with
+// none never gets checks, and its PRs would wait for them until the planner
+// blocks them ("CI nunca reportó resultados"). Read again at most every
+// 10 minutes; when it can't be read, it does, as before: better to wait
+// than to merge without the CI a repo has.
+const CI_TTL_MS = 10 * 60_000;
+const ciOfRepo = new Map<string, { at: number; value: Promise<boolean> }>();
+
+export function forgetRepoCi(): void {
+  ciOfRepo.clear();
+}
+
+export function repoRunsCi(repo: string, now = Date.now()): Promise<boolean> {
+  const known = ciOfRepo.get(repo);
+  if (known && now - known.at < CI_TTL_MS) return known.value;
+  const value = ghApi(['api', `repos/${repo}/actions/workflows?per_page=1`])
+    .then((text) => (JSON.parse(text) as { total_count?: unknown }).total_count !== 0)
+    .catch(() => true);
+  ciOfRepo.set(repo, { at: now, value });
+  return value;
+}
+
+// Only asked when a PR has no checks of its own: a repo whose PRs report
+// checks runs CI, and costs nothing more.
+async function toPullRequestStatuses(raw: RawPr[]): Promise<PullRequestStatus[]> {
+  const ci = raw.some((pr) => ciOf(pr.statusCheckRollup).length === 0) ? await repoRunsCi(activeRepo().productRepo) : true;
+  return raw.map((pr) => toPullRequestStatus(pr, ci));
+}
+
+function toPullRequestStatus(raw: RawPr, ci = true): PullRequestStatus {
   return {
     number: raw.number,
     state: raw.state,
     reviewDecision: raw.reviewDecision ?? '',
-    ...checksStatus(raw.statusCheckRollup),
+    ...checksStatus(raw.statusCheckRollup, ci),
     mergeable: raw.mergeable === 'MERGEABLE',
     headRefName: raw.headRefName,
     headRefOid: raw.headRefOid,
@@ -445,7 +480,7 @@ async function ranOutOfMinutes(jobId: string): Promise<boolean> {
 
 export async function getPullRequestStatus(prNumber: number): Promise<PullRequestStatus> {
   const stdout = await gh(['pr', 'view', String(prNumber), '--json', PR_JSON_FIELDS]);
-  return toPullRequestStatus(JSON.parse(stdout) as RawPr);
+  return (await toPullRequestStatuses([JSON.parse(stdout) as RawPr]))[0];
 }
 
 // Every open PR must fit in one page — gh pr list defaults to 30 results, far
@@ -484,7 +519,7 @@ export async function listAllOpenRoninPrs(): Promise<PullRequestStatus[]> {
   if (raw.length === PR_LIST_LIMIT) {
     log.error(`listAllOpenRoninPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber pull requests no traídos, subir PR_LIST_LIMIT`);
   }
-  return raw.map(toPullRequestStatus);
+  return toPullRequestStatuses(raw);
 }
 
 // --- for the dashboard (#65): the whole repo in two reads ---
@@ -1212,8 +1247,9 @@ export interface AutoMergeCandidate {
 
 export async function listOpenPrsForAutoMerge(): Promise<AutoMergeCandidate[]> {
   const raw = await listOpenPrs<RawPr & { labels: Array<{ name: string }> }>(`${PR_JSON_FIELDS},labels`);
-  return raw.map((pr) => ({
-    status: toPullRequestStatus(pr),
+  const statuses = await toPullRequestStatuses(raw);
+  return raw.map((pr, i) => ({
+    status: statuses[i],
     conflicting: pr.mergeable === 'CONFLICTING',
     labels: pr.labels.map((l) => l.name),
   }));
@@ -2202,11 +2238,11 @@ export async function listTagRuns(tag: string): Promise<WorkflowRun[]> {
 export async function findOpenPrByHead(headBranch: string): Promise<PullRequestStatus | null> {
   const stdout = await gh(['pr', 'list', '--state', 'open', '--head', headBranch, '--json', PR_JSON_FIELDS]);
   const raw = JSON.parse(stdout) as RawPr[];
-  return raw.length > 0 ? toPullRequestStatus(raw[0]) : null;
+  return raw.length > 0 ? (await toPullRequestStatuses(raw.slice(0, 1)))[0] : null;
 }
 
 export async function listOpenPrsByHeadPrefix(prefix: string): Promise<PullRequestStatus[]> {
-  return (await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith(prefix)).map(toPullRequestStatus);
+  return toPullRequestStatuses((await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith(prefix)));
 }
 
 // REST, not `gh pr create`: same deprecated-Projects GraphQL failure as `gh

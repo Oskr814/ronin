@@ -120,6 +120,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'checks_running', change: ref.id, count: 'checks_pending' }]);
   });
 
+  it("doesn't wait for checks in a repo that runs no CI: the internal review comes next, not a block", async () => {
+    const { ref, id } = await addChange(1);
+    await addTask(1, 'in_review', id);
+    code.world.withoutCi({ repo: REPO });
+    counters.checksPendingCounts[ref.id.split('#')[1]!] = 100;
+
+    const planned = await planWork(deps(), 12);
+
+    expect(planned?.snapshot.changes).toEqual([expect.objectContaining({ key: ref.id, checks: 'passing' })]);
+    expect(planned?.actions).toEqual([{ kind: 'internal_review', change: ref.id }]);
+  });
+
   it('sees whether the request for changes is on the head, and runs fix-review only then', async () => {
     const { ref, id } = await addChange(1);
     await addTask(1, 'in_review', id);

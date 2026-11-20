@@ -76,6 +76,8 @@ export class FakeCode implements CodeIntegration {
   /** @internal */ limitedUntil: Date | null = null;
   // repo → base → approvals its rules require (world.requireApprovals).
   /** @internal */ readonly requiredApprovals = new Map<string, Map<string, number>>();
+  // The repos without CI (world.withoutCi).
+  /** @internal */ readonly ciless = new Set<string>();
 
   constructor(opts: FakeCodeOptions = {}) {
     this.connectionId = opts.connectionId ?? 'conn-code';
@@ -181,6 +183,10 @@ export class FakeCode implements CodeIntegration {
 
     this.touch(change, () => (change.autoMergeBy = as));
     this.world.settle(change);
+  }
+
+  async runsCi(project: ProjectRef): Promise<boolean> {
+    return !this.ciless.has(project.repo);
   }
 
   async quota(): Promise<QuotaView> {
@@ -384,6 +390,11 @@ export class FakeCodeWorld {
   }
 
   // The base's rules ask for this many approvals; 0 takes the rule away.
+  // The repo has no CI: its changes never get checks.
+  withoutCi(project: ProjectRef): void {
+    this.fake.ciless.add(project.repo);
+  }
+
   requireApprovals(project: ProjectRef, base: string, count: number): void {
     const repo = this.fake.requiredApprovals.get(project.repo) ?? new Map<string, number>();
     repo.set(base, count);

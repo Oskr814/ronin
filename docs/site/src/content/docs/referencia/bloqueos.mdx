@@ -13,7 +13,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 |---|---|
 | **E2E que no converge** | Los checks de una slice siguen fallando después de 2 intentos de fix. |
 | **Review que no converge** | El pull request sigue con cambios pedidos después de 3 intentos de fix. |
-| **CI que nunca termina** | Los checks siguen pendientes durante 60 ticks, unas 5 horas. |
+| **CI que nunca termina** | Los checks siguen pendientes durante 60 ticks, unas 5 horas. Un repositorio sin CI no llega a esto: ver abajo. |
 | **Stack sin retarget** | El pull request del fondo del stack sigue apuntando a una rama que no es la raíz. |
 | **Errores repetidos** | Procesar el issue falla varias veces seguidas con un error inesperado. |
 | **Plan vacío o slices huérfanas** | El plan no dejó slices, o quedan slices sin mergear y ningún pull request abierto. |
@@ -27,6 +27,7 @@ Un pedido que contradice el spec no bloquea: si trae una razón concreta lo apli
 
 - Un pull request esperando review o aprobación.
 - El CI corriendo o en cola.
+- Un repositorio sin CI (sin workflows de GitHub Actions): sus pull requests no esperan checks que no van a llegar. Sin checks, cuentan como en verde.
 - Comentarios de review accionables: los resuelve y sigue.
 - Un pull request aprobado y en verde esperando que alguien lo mergee.
 - La cuota de Claude agotada: no arranca nada, no gasta intentos y se reanuda solo cuando vuelve. El tablero dice hasta cuándo, y los checks de ronin quedan pendientes, nunca en rojo.
