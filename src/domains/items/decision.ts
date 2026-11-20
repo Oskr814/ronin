@@ -231,13 +231,13 @@ export async function runDecision(
         // The pending review first: it's what may be old, before anything else is written.
         if (pending) await wrote(discardReview(session.token, repo, pending.id));
         if (reason) await wrote(commentOnIssue(session.token, repo, prNumber, reason));
-        const closed = await wrote(closePr(session.token, repo, prNumber));
-        // Left open, ronin blocks the issue: a slice without an open PR.
-        if (body.closeIssue === true && target.issueNumber !== undefined) {
-          const issue = await closeIssue(session.token, repo, target.issueNumber);
-          return { url: closed.url, issueUrl: issue.url };
-        }
-        return closed;
+        // Left open, ronin blocks the issue: a slice without an open PR. Both at once (#504).
+        const issueNumber = body.closeIssue === true ? target.issueNumber : undefined;
+        const [closed, issue] = await Promise.all([
+          wrote(closePr(session.token, repo, prNumber)),
+          issueNumber !== undefined ? closeIssue(session.token, repo, issueNumber) : null,
+        ]);
+        return issue ? { url: closed.url, issueUrl: issue.url } : closed;
       }
       default:
         throw new DecisionError('no existe esa decisión');

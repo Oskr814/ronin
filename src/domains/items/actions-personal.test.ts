@@ -11,7 +11,7 @@ vi.mock('@platform/config/config.js', () => ({
   LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
 }));
 vi.mock('@platform/github/github.js', () => ({
-  addIssueLabel: async (issue: number, label: string) => calls.push(`label #${issue} ${label}`),
+  addIssueLabels: async (issue: number, labels: string[]) => calls.push(`labels #${issue} ${labels.join(' ')}`),
 }));
 vi.mock('@domains/model/run.js', () => ({
   runModelImport: async (_db: unknown, opts: { repo: string; adopt?: number[] }) => calls.push(`import ${opts.repo} ${opts.adopt?.join(',') ?? 'todo'}`),
@@ -109,7 +109,7 @@ describe('the actions in personal mode', () => {
     );
 
     expect(post).toHaveBeenCalledWith('gho_del_dev', 'contoso/contoso', 901, 'Falla sin pedidos');
-    expect(calls).toEqual(['label #901 ronin', 'label #901 ronin:issue-fix', 'import contoso/contoso 901', 'delegate #901 ana']);
+    expect(calls).toEqual(['labels #901 ronin ronin:issue-fix', 'delegate #901 ana']);
     expect(wake).toHaveBeenCalledWith('contoso/contoso', ['issue-901'], ['assign', 'issues']);
   });
 

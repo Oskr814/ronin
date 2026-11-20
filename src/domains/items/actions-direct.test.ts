@@ -25,7 +25,8 @@ vi.mock('@platform/state/local-state.js', () => ({ clearInternalReviewFailure: (
 const unblockStuckWrites = vi.fn(async (..._args: unknown[]) => 2);
 vi.mock('@domains/model/stuck-writes.js', () => ({ unblockStuckWrites: (...args: unknown[]) => unblockStuckWrites(...args) }));
 
-const { listActions, runAction } = await import('./actions.js');
+const { listActions, runAction, autoMergesSettled } = await import('./actions.js');
+const { getCommand } = await import('@platform/commands/store.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const pr = {
@@ -136,9 +137,39 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     const conflicts = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'resolve-conflicts', undefined, vi.fn());
     expect(launchConflictsWorker).toHaveBeenCalledWith({ repo: 'acme/product', prNumber: 849, command: conflicts.command!.id });
     setAutoMerge.mockResolvedValueOnce({ reply: '🔀 Auto-merge activado.', refused: false });
+
     const on = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn());
+    await autoMergesSettled();
+
     expect(setAutoMerge).toHaveBeenCalledWith(849, 'on');
-    expect(on.command).toMatchObject({ kind: 'auto-merge-on', status: 'done', messages: [expect.objectContaining({ text: '🔀 Auto-merge activado.' })] });
+    expect(await getCommand(db, on.command!.id)).toMatchObject({
+      kind: 'auto-merge-on',
+      status: 'done',
+      messages: [expect.objectContaining({ text: '🔀 Auto-merge activado.' })],
+    });
+  });
+
+  // #504: reading the open PRs and writing the label don't hold the answer.
+  it('answers with the auto-merge running, and ends it after, also when GitHub fails', async () => {
+    let release = () => {};
+    setAutoMerge.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ reply: '🔀 Auto-merge activado.', refused: false });
+        }),
+    );
+    setAutoMerge.mockRejectedValueOnce(new Error('GitHub no contestó'));
+
+    const on = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn());
+    const running = await getCommand(db, on.command!.id);
+    release();
+    const failed = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn());
+    await autoMergesSettled();
+
+    expect(on.command).toMatchObject({ kind: 'auto-merge-on', status: 'running' });
+    expect(running?.status).toBe('running');
+    expect((await getCommand(db, on.command!.id))?.status).toBe('done');
+    expect(await getCommand(db, failed.command!.id)).toMatchObject({ status: 'failed', error: 'GitHub no contestó' });
   });
 
   it('asks for the internal review again: due again on its head, and the issue woken (#491)', async () => {
