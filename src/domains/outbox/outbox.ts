@@ -3,7 +3,7 @@ import { openBlock as openModelBlock, resolveBlock, type BlockedThing } from '@d
 import { recordEvent } from '@domains/work/events.js';
 import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
-import type { Actor, ExternalRef, IdempotencyKey } from '@platform/integrations/contract/common.js';
+import type { Actor, ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { IntegrationError, isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { OPERATIONS, isOperation, signature, type OperationName, type OperationPayloads, type Roles, type WriteRole } from './operations.js';
 
@@ -284,11 +284,13 @@ async function send(db: Db, row: OutboxRow, operation: OperationName, registry: 
   const op = OPERATIONS[operation] as unknown as {
     role: WriteRole;
     sign?: (payload: unknown, footer: string) => unknown;
-    run: (integration: unknown, payload: unknown, key: string) => Promise<ExternalRef | void>;
+    run: (integration: unknown, payload: unknown, key: string, attempt: WriteAttempt) => Promise<ExternalRef | void>;
   };
   const integration = await registry.resolve(row.connection_id, op.role);
   const payload = op.sign && !integration.actor.distinctActor ? op.sign(row.payload, signature(await requester(db, row))) : row.payload;
-  const ref = await op.run(integration, payload, row.idempotency_key);
+  // Each claim counts as an attempt (claimDue): the first one is the only
+  // one that can't have written anything before.
+  const ref = await op.run(integration, payload, row.idempotency_key, { firstTry: row.attempts === 1 });
 
   return { ref: ref ?? null, actor: integration.actor };
 }

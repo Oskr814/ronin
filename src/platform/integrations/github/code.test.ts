@@ -190,6 +190,49 @@ describe('GithubCode', () => {
     await expect(s.code.changedSince(project, second.next)).resolves.toMatchObject({ items: [], hasMore: false });
   });
 
+  it('lee una página de N PRs con dos llamadas, no con N + 1', async () => {
+    const s = await setup({ pageSize: 5 });
+    for (const branch of ['feature/a', 'feature/b', 'feature/c', 'feature/d', 'feature/e']) await openPull(s, branch);
+    const before = s.sim.requests.length;
+
+    const page = await s.code.changedSince(project, null);
+
+    const calls = s.sim.requests.slice(before).map((r) => r.operation ?? `${r.method} ${r.path.split('?')[0]}`);
+    expect(page.items).toHaveLength(5);
+    expect(calls).toEqual([`GET /repos/${REPO}/issues`, 'PullRequestsByNumber']);
+  });
+
+  it('lee varios PRs en una sola consulta, en el orden pedido, y dice not_found si falta uno', async () => {
+    const s = await setup();
+    const a = await openPull(s, 'feature/a');
+    const b = await openPull(s, 'feature/b');
+    s.sim.setCheck(REPO, 'feature/b', { name: 'test', conclusion: 'failure' });
+    const before = s.sim.requests.length;
+
+    const read = await s.code.getChanges([b.ref, a.ref]);
+
+    expect(read.map((c) => [c.ref.id, c.checks.map((k) => k.state)])).toEqual([
+      [b.ref.id, ['failure']],
+      [a.ref.id, []],
+    ]);
+    expect(s.sim.requests.slice(before).map((r) => r.operation)).toEqual(['PullRequestsByNumber']);
+    await expectIntegrationError(s.code.getChanges([a.ref, { ...a.ref, id: `${REPO}#999` }]), 'not_found');
+  });
+
+  it('en el primer intento de la escritura comenta sin leer antes los comentarios', async () => {
+    const s = await setup();
+    const { ref } = await openPull(s, 'feature/a');
+    const before = s.sim.requests.length;
+
+    await s.code.comment(ref, 'Listo', 'k-1', undefined, { firstTry: true });
+    await s.code.comment(ref, 'Acá', 'k-2', { path: 'src/a.ts', line: 3 }, { firstTry: true });
+
+    const calls = s.sim.requests.slice(before).map((r) => `${r.method} ${r.path.split('?')[0]}`);
+    const n = numberOf(ref);
+    expect(calls).toEqual([`POST /repos/${REPO}/issues/${n}/comments`, `GET /repos/${REPO}/pulls/${n}`, `POST /repos/${REPO}/pulls/${n}/comments`]);
+    await expect(s.code.comment(ref, 'Listo', 'k-1')).resolves.toMatchObject({ id: String(s.sim.pull(REPO, n).comments[0]!.id) });
+  });
+
   it('un cursor que no es suyo dice invalid', async () => {
     const s = await setup();
 

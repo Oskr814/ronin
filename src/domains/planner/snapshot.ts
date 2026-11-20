@@ -78,9 +78,9 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
   const now = new Map<string, ChangeState>();
   const changes: ChangeView[] = [];
   const numbers = new Map<string, number>();
+  const read = await readChanges(deps, open);
   for (const row of open) {
-    const code = await deps.code(row.connection_id);
-    const external = await code.getChange({ connectionId: row.connection_id, kind: 'change', id: row.external_id, ...(row.url ? { url: row.url } : {}) });
+    const external = read.get(row.id)!;
     // Merged or closed since the model last heard: it's no longer in the stack.
     now.set(row.id, external.state);
     if (external.state !== 'open') continue;
@@ -116,6 +116,25 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
       quota: await deps.quota(),
     },
   };
+}
+
+// The work's open changes, one read per connection and not one per change
+// (#548): a stack of slices is as cheap as a single PR.
+async function readChanges(
+  deps: SnapshotDeps,
+  rows: { id: string; external_id: string; connection_id: string; url: string | null }[],
+): Promise<Map<string, ExternalChange>> {
+  const byConnection = new Map<string, typeof rows>();
+  for (const row of rows) byConnection.set(row.connection_id, [...(byConnection.get(row.connection_id) ?? []), row]);
+
+  const read = new Map<string, ExternalChange>();
+  for (const [connectionId, group] of byConnection) {
+    const code = await deps.code(connectionId);
+    const changes = await code.getChanges(group.map((row) => ({ connectionId, kind: 'change', id: row.external_id, ...(row.url ? { url: row.url } : {}) })));
+    group.forEach((row, i) => read.set(row.id, changes[i]!));
+  }
+
+  return read;
 }
 
 // Why a change's checks fail, from its failed checks: the fingerprint and

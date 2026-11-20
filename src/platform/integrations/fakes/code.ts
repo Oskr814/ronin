@@ -1,5 +1,5 @@
 import type { ChangeState } from '@platform/db/schema.js';
-import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView } from '../contract/common.js';
+import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView, WriteAttempt } from '../contract/common.js';
 import { sameIdentity } from '../contract/common.js';
 import type {
   ChangePatch,
@@ -101,6 +101,12 @@ export class FakeCode implements CodeIntegration {
     return this.view(this.find(ref));
   }
 
+  async getChanges(refs: ExternalRef[]): Promise<ExternalChange[]> {
+    this.failures.check('getChange');
+
+    return refs.map((ref) => this.view(this.find(ref)));
+  }
+
   async openChange(input: OpenChange): Promise<ExternalRef> {
     this.failures.check('openChange');
 
@@ -145,7 +151,8 @@ export class FakeCode implements CodeIntegration {
     this.touch(change, () => Object.assign(change, Object.fromEntries(fields)));
   }
 
-  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef> {
+  // In memory, looking for the key costs nothing: it always looks.
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef, _attempt?: WriteAttempt): Promise<ExternalRef> {
     this.failures.check('comment');
 
     const change = this.find(ref);

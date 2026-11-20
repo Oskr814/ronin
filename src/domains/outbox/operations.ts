@@ -1,4 +1,4 @@
-import type { ExternalRef, IdempotencyKey, IdentityRef } from '@platform/integrations/contract/common.js';
+import type { ExternalRef, IdempotencyKey, IdentityRef, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { signature, withFooter } from '@platform/integrations/contract/signature.js';
 import type { ChangePatch, ChangeStatus, CodeIntegration, LineRef, OpenChange } from '@platform/integrations/contract/code.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
@@ -45,7 +45,7 @@ interface Operation<R extends WriteRole, P> {
   // that doesn't tell ronin apart from a person. Without it, the operation
   // writes nothing a person would read as theirs.
   sign?: (payload: P, footer: string) => P;
-  run(integration: Roles[R], payload: P, key: IdempotencyKey): Promise<ExternalRef | void>;
+  run(integration: Roles[R], payload: P, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef | void>;
 }
 
 type OperationTable = { [O in OperationName]: Operation<OperationRole<O>, OperationPayloads[O]> };
@@ -55,7 +55,7 @@ export const OPERATIONS: OperationTable = {
   'issues.comment': {
     role: 'issues',
     sign: (p, footer) => ({ ...p, body: withFooter(p.body, footer) }),
-    run: (issues, p, key) => issues.comment(p.ref, p.body, key),
+    run: (issues, p, key, attempt) => issues.comment(p.ref, p.body, key, attempt),
   },
   'issues.reflectState': {
     role: 'issues',
@@ -92,7 +92,7 @@ export const OPERATIONS: OperationTable = {
   'code.comment': {
     role: 'code',
     sign: (p, footer) => ({ ...p, body: withFooter(p.body, footer) }),
-    run: (code, p, key) => code.comment(p.ref, p.body, key, p.line),
+    run: (code, p, key, attempt) => code.comment(p.ref, p.body, key, p.line, attempt),
   },
   'code.setStatus': {
     role: 'code',
