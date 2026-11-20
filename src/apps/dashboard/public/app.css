@@ -10606,8 +10606,9 @@ select:not([multiple]) {
 
 /* Changing workspace (#708, workspace.ts): one view transition. The rest of
    the page (the menu, the search) stays still; the sidebar's list, the
-   center and the panel each go: the old content leaves up a little and fast,
-   the new one rises into place a beat after the one before. */
+   center and the panel go in turn: the old content leaves up, quickly, and
+   only then the new one rises into place, each a beat after the one before.
+   Never the two on top of each other. */
 html.ws-change #tree {
   view-transition-name: ws-tree;
 }
@@ -10626,39 +10627,38 @@ html.ws-change .bar-s {
 }
 ::view-transition-group(ws-tree),
 ::view-transition-group(ws-center),
-::view-transition-group(ws-ctx) {
-  animation-duration: 0.32s;
+::view-transition-group(ws-ctx),
+::view-transition-group(ws-bar) {
+  animation-duration: 0.36s;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 ::view-transition-old(ws-tree),
 ::view-transition-old(ws-center),
-::view-transition-old(ws-ctx) {
-  animation: ws-leave 0.12s ease-in both;
+::view-transition-old(ws-ctx),
+::view-transition-old(ws-bar) {
+  animation: ws-leave 0.1s ease-in both;
 }
 ::view-transition-new(ws-tree),
 ::view-transition-new(ws-center),
-::view-transition-new(ws-ctx) {
-  animation: ws-arrive 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+::view-transition-new(ws-ctx),
+::view-transition-new(ws-bar) {
+  animation: ws-arrive 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
 }
 ::view-transition-new(ws-center) {
-  animation-delay: 0.04s;
+  animation-delay: 0.12s;
 }
 ::view-transition-new(ws-ctx) {
-  animation-delay: 0.08s;
-}
-::view-transition-old(ws-bar),
-::view-transition-new(ws-bar) {
-  animation-duration: 0.2s;
+  animation-delay: 0.16s;
 }
 @keyframes ws-leave {
   to {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-6px);
   }
 }
 @keyframes ws-arrive {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
 }

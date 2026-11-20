@@ -52,32 +52,32 @@ function remember(slug: string): void {
   document.cookie = `${WORKSPACE_COOKIE}=${encodeURIComponent(slug)}; Path=/; Max-Age=${YEAR_S}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
 }
 
-// The change itself (app.css, `html.ws-change`): the next workspace is read
-// first, with the old one still on screen, and then the sidebar, the center
-// and the panel move to it in one view transition: the old content leaves
-// up a little as the new one rises into place, each a beat after the one
-// before. Never an empty screen between the two. Without view transitions,
-// or with less motion asked for, it changes at once.
+// The change itself (app.css, `html.ws-change`): one view transition. The
+// old workspace is captured as it is, the next one is read meanwhile (the
+// screen holds still), and then the sidebar's list, the center and the
+// panel go: the old content leaves up, quickly, and the new one rises into
+// place, each a beat after the one before. Without view transitions, or
+// with less motion asked for, it changes at once.
 type Transitioning = Document & { startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void> } };
 
 // React and the snapshot's query render a moment later: the new state is captured after that.
 const rendered = () => new Promise<void>((done) => setTimeout(() => setTimeout(done, 0), 0));
 
-async function transition(update: () => void): Promise<void> {
+async function transition(update: () => Promise<void>): Promise<void> {
   const doc = document as Transitioning;
-  if (!doc.startViewTransition || reducedMotion()) {
-    update();
-    return;
-  }
+  if (!doc.startViewTransition || reducedMotion()) return update();
   const root = document.documentElement;
   root.classList.add('ws-change');
+  let done = false;
   try {
     await doc.startViewTransition(async () => {
-      update();
+      await update();
+      done = true;
       await rendered();
     }).finished;
   } catch {
     // Skipped (the tab hidden, another transition): the change is made all the same.
+    if (!done) await update();
   } finally {
     root.classList.remove('ws-change');
   }
@@ -92,13 +92,8 @@ export async function enterWorkspace(slug: string, { stay = false }: { stay?: bo
   const target = workspaceList().find((w) => w.slug === slug);
   if (!target) return;
   remember(slug);
-  let next: Snapshot | null = null;
-  try {
-    next = await readSnapshot();
-  } catch {
-    // Said already (the login), or read again below.
-  }
-  await transition(() => {
+  await transition(async () => {
+    const next: Snapshot | null = await readSnapshot().catch(() => null);
     const inside = (id: string) => workspaceOfItem(id)?.slug === slug;
     S.open = S.open.filter(inside);
     S.pinned = S.pinned.filter(inside);
