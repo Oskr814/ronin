@@ -1,6 +1,6 @@
 import { hhmm, pct, untilShort, when } from '../lib/format.js';
 import { short } from '@ui/time.js';
-import { changed, logout, MINUTE, repoShort, S } from './state.js';
+import { MINUTE, repoShort, S } from './state.js';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
 
 // The status bar: each Claude account's quota, the runner's machine, the
@@ -91,17 +91,6 @@ export function StatusBar() {
   const snap = S.snap!;
   const { slots, queue, tick } = snap.runner;
   const tickAge = tick.lastTickAt ? Date.now() - Date.parse(tick.lastTickAt) : null;
-  const dark = document.documentElement.dataset.theme !== 'light';
-  const theme = () => {
-    const next = dark ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem('ronin-theme', next);
-    } catch {
-      /* sin storage */
-    }
-    changed();
-  };
   const badGithub = snap.github.filter((g) => g.error);
   return (
     <footer className="bar-s" id="statusbar">
@@ -133,13 +122,6 @@ export function StatusBar() {
           tick lento
         </span>
       ) : null}
-      <span className="hide-m">{snap.me}</span>
-      <button id="theme" onClick={theme}>
-        {dark ? 'Tema claro' : 'Tema oscuro'}
-      </button>
-      <button id="logout" onClick={() => void logout()}>
-        Salir
-      </button>
     </footer>
   );
 }

@@ -1,0 +1,139 @@
+import { useEffect, useRef, useState } from 'react';
+import { changed, logout, openSettings, S } from './state.js';
+import { currentWorkspace, enterWorkspace, initials, workspaceColor, workspaceList, type WorkspaceOption } from './workspace.js';
+
+// Top left of the sidebar (#708): the workspace the dashboard is in, and
+// what's the person's: their preferences, the workspace's settings for an
+// admin, changing workspace and logging out. ronin's seal stays on the right.
+// No keyboard shortcuts: Escape closes it, as any menu.
+
+function Avatar({ w }: { w: Pick<WorkspaceOption, 'slug' | 'name'> }) {
+  return (
+    <span className="ws-av" style={{ background: workspaceColor(w.slug) }} aria-hidden="true">
+      {initials(w.name)}
+    </span>
+  );
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem('ronin-theme', next);
+  } catch {
+    /* sin storage */
+  }
+  changed();
+}
+
+export function WorkspaceMenu() {
+  const [open, setOpen] = useState(false);
+  const [sub, setSub] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const snap = S.snap!;
+  const list = workspaceList();
+  const current = currentWorkspace() ?? { slug: 'default', name: 'ronin', repos: [] };
+  const admin = Boolean(snap.access?.admin);
+  const dark = document.documentElement.dataset.theme !== 'light';
+
+  const close = () => {
+    setOpen(false);
+    setSub(false);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const act = (fn: () => void) => () => {
+    close();
+    fn();
+  };
+
+  return (
+    <div className="brand" ref={box}>
+      <button className="ws-trigger" id="ws-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <Avatar w={current} />
+        <b>{current.name}</b>
+        <svg className="chev" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <span className="seal" title="ronin" aria-label="ronin">
+        浪人
+      </span>
+      {open ? (
+        <div className="wsm" role="menu" aria-label="Workspace y cuenta">
+          <div className="who">
+            <span className="me-av" aria-hidden="true">
+              {initials(snap.me)}
+            </span>
+            <div>
+              <b>{snap.me}</b>
+              {admin ? <small>Administrador</small> : null}
+            </div>
+          </div>
+          <hr />
+          <button role="menuitem" onClick={act(() => openSettings('perfil'))}>
+            <span className="lbl">Preferencias</span>
+          </button>
+          <button role="menuitem" id="theme" onClick={act(toggleTheme)}>
+            <span className="lbl">{dark ? 'Tema claro' : 'Tema oscuro'}</span>
+          </button>
+          {admin ? (
+            <>
+              <hr />
+              <button role="menuitem" onClick={act(() => openSettings('workspaces', list.length ? current.slug : null))}>
+                <span className="lbl">Ajustes del workspace</span>
+              </button>
+              <button role="menuitem" onClick={act(() => openSettings('usuarios'))}>
+                <span className="lbl">Invitar y gestionar personas</span>
+              </button>
+            </>
+          ) : null}
+          <hr />
+          {list.length > 1 ? (
+            <div className="ws-switch" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
+              <button role="menuitem" aria-haspopup="menu" aria-expanded={sub} className={sub ? 'on' : ''} onClick={() => setSub(!sub)}>
+                <span className="lbl">Cambiar de workspace</span>
+                <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+              {sub ? (
+                <div className="wss" role="menu" aria-label="Workspaces">
+                  {list.map((w) => (
+                    <button key={w.slug} role="menuitemradio" aria-checked={w.slug === current.slug} onClick={act(() => void enterWorkspace(w.slug))}>
+                      <Avatar w={w} />
+                      <span className="lbl">
+                        <span>{w.name}</span>
+                        <span className="repos">{w.repos.length === 1 ? '1 repositorio' : `${w.repos.length} repositorios`}</span>
+                      </span>
+                      <svg className="check" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 12.5 10 17l9-10" />
+                      </svg>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <button role="menuitem" id="logout" onClick={act(() => void logout())}>
+            <span className="lbl">Cerrar sesión</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

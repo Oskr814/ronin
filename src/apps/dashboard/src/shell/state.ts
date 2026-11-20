@@ -810,6 +810,11 @@ export async function select(id: string, kind: 'issue' | 'pr' = 'issue') {
     delete S.doc[id];
     id = host;
   }
+  // An item of another workspace (a link, a search): into that one first,
+  // since what's read is narrowed to the workspace the page is in (#708).
+  const { enterWorkspace, workspaceOfItem } = await import('./workspace.js');
+  const home = workspaceOfItem(id);
+  if (home && home.slug !== S.snap?.workspaces?.current) await enterWorkspace(home.slug, { stay: true });
   knowItem(id, host ? 'issue' : kind);
   // An exploration PR is its app's page (#155).
   const xr = xplOfItem(id);

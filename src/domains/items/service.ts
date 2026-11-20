@@ -22,6 +22,7 @@ import { listRequests } from '../portal/requests.js';
 import { sees, type Access } from '../access/access.js';
 import { listActions } from './actions.js';
 import { pendingTrackerIssue } from './tracker.js';
+import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
 import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
@@ -77,8 +78,10 @@ async function slotsView(entries: RepoEntry[]) {
 // database, where there are no workspaces.
 let readinessMemo: { at: number; value: { all: WorkspaceReadiness[]; base: Readiness; list: Array<{ slug: string; name: string }> } } | null = null;
 // After a change in Ajustes → Workspaces: the next snapshot says it.
+// The workspaces' repos too: one added or moved is in its workspace at once.
 export const forgetReadiness = () => {
   readinessMemo = null;
+  forgetWorkspaces();
 };
 
 // Of the workspaces of the repos the person sees: the ones that take no work
