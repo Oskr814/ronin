@@ -232,6 +232,12 @@ describe('checksStatus', () => {
     expect(checksStatus([])).toEqual({ checksPassing: false, checksPending: true });
     expect(checksStatus([status('ronin/review', 'SUCCESS')])).toEqual({ checksPassing: false, checksPending: true });
   });
+
+  it('passes with no checks in a repo that runs no CI: none will come', () => {
+    expect(checksStatus([], false)).toEqual({ checksPassing: true, checksPending: false });
+    expect(checksStatus([status('ronin/review', 'SUCCESS')], false)).toEqual({ checksPassing: true, checksPending: false });
+    expect(checksStatus([run('FAILURE')], false)).toEqual({ checksPassing: false, checksPending: false });
+  });
 });
 
 describe('reviewerDecisions', () => {

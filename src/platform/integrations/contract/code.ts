@@ -123,4 +123,7 @@ export interface CodeIntegration extends Connection<CodeCapabilities> {
   setAutoMerge?(ref: ExternalRef, as: IdentityRef | null): Promise<void>;
   // The API calls its credential has left (#508); null if it can't say.
   quota(): Promise<QuotaView | null>;
+  // Whether the project runs CI at all. false: its changes never get
+  // checks, and none is passing. Absent, or when it can't tell: true.
+  runsCi?(project: ProjectRef): Promise<boolean>;
 }

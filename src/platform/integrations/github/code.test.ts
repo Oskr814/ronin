@@ -357,6 +357,34 @@ describe('GithubCode', () => {
     expect(error.resetAt?.getTime()).toBe(resetAt.getTime());
   });
 
+  describe('runsCi', () => {
+    it('says a repo runs CI by its workflows, and reads it once every 10 minutes', async () => {
+      const s = await setup();
+      s.sim.addRepo('northwind/docs', { workflows: [] });
+      const asked = () => s.sim.requests.filter((r) => r.path.includes('/actions/workflows')).length;
+
+      const withCi = await s.code.runsCi({ repo: REPO });
+      const without = await s.code.runsCi({ repo: 'northwind/docs' });
+      await s.code.runsCi({ repo: 'northwind/docs' });
+      const reads = asked();
+      s.sim.clock.advance(11 * 60_000);
+      await s.code.runsCi({ repo: 'northwind/docs' });
+
+      expect(withCi).toBe(true);
+      expect(without).toBe(false);
+      expect(reads).toBe(2);
+      expect(asked()).toBe(3);
+    });
+
+    it("runs CI when it can't tell: better to wait for checks than to skip them", async () => {
+      const s = await setup();
+
+      const unknown = await s.code.runsCi({ repo: 'northwind/missing' });
+
+      expect(unknown).toBe(true);
+    });
+  });
+
   describe('quota', () => {
     it('before any call, asks GET /rate_limit, which spends nothing', async () => {
       const s = await setup();

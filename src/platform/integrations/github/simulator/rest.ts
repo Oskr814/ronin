@@ -117,6 +117,13 @@ route('GET', `${REPO}/branches/(.+)`, (ctx) => {
   return { body: { name, commit: { sha, url: `${ctx.api}/repos/${repo.fullName}/commits/${sha}` }, protected: repo.protection.has(name) } };
 });
 
+route('GET', `${REPO}/actions/workflows`, (ctx) => {
+  const { workflows } = ctx.sim.repo(repoOf(ctx));
+  const perPage = Number(ctx.query.get('per_page') ?? 30);
+
+  return { body: { total_count: workflows.length, workflows: workflows.slice(0, perPage).map((path, i) => ({ id: i + 1, path, state: 'active' })) } };
+});
+
 // ── Issues (pull requests included, as in GitHub) ──
 
 route('GET', `${REPO}/issues`, (ctx) => {
