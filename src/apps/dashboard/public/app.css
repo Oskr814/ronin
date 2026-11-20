@@ -10607,8 +10607,8 @@ select:not([multiple]) {
 /* Changing workspace (#708, workspace.ts): one view transition. The rest of
    the page (the menu, the search) stays still; the sidebar's list, the
    center and the panel go in turn: the old content leaves up, quickly, and
-   only then the new one rises into place, each a beat after the one before.
-   Never the two on top of each other. */
+   the new one rises into place as it goes, each a beat after the one before.
+   The two barely overlap: never doubled, never an empty screen. */
 html.ws-change #tree {
   view-transition-name: ws-tree;
 }
@@ -10642,13 +10642,13 @@ html.ws-change .bar-s {
 ::view-transition-new(ws-center),
 ::view-transition-new(ws-ctx),
 ::view-transition-new(ws-bar) {
-  animation: ws-arrive 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
+  animation: ws-arrive 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
 }
 ::view-transition-new(ws-center) {
-  animation-delay: 0.12s;
+  animation-delay: 0.07s;
 }
 ::view-transition-new(ws-ctx) {
-  animation-delay: 0.16s;
+  animation-delay: 0.09s;
 }
 @keyframes ws-leave {
   to {
