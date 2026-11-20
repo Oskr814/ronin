@@ -2,6 +2,7 @@ import { config, defaultGithubToken, resolveGithubIdentity } from '@platform/con
 import { currentRepo } from '@platform/agents/repo-context.js';
 import { identityOf, loadIdentities } from './identities.js';
 import { log } from '@platform/logger.js';
+import { setGitToken } from '@platform/host/host.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
 import {
   codeApp,
@@ -28,6 +29,7 @@ import { install } from '@platform/config/reach.js';
 // not .env.personal: if it changed, it's sealed again, so a new gh login
 // works as before.
 export async function bootCredentials(db: Querier): Promise<void> {
+  gitWithRepoToken();
   const key = config.connectionsKey;
   if (!key) {
     log.error('integraciones: falta RONIN_CONNECTIONS_KEY en .env: las credenciales no se pueden guardar ni abrir, y ronin no toma trabajo');
@@ -122,7 +124,14 @@ export function forgetGithubApp(login: string): void {
 // runner and what it starts next go with the new one without a restart.
 // Only when it opens and is another than the one in use. With the App, its
 // installation token is minted again here before it runs out.
+// git, in a repo whose workspace has its own GitHub (#688), with its token
+// (platform/host/host.ts): the process's GH_TOKEN is the installation's.
+function gitWithRepoToken(): void {
+  setGitToken(() => identityOf(currentRepo()?.productRepo)?.token);
+}
+
 export async function refreshGithubToken(db: Querier): Promise<boolean> {
+  gitWithRepoToken();
   const key = config.connectionsKey;
   if (!key) return false;
   await applyGithubApp(db, key);

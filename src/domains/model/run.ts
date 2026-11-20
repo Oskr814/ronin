@@ -145,6 +145,18 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
       // The repo's workspace (#501, workspaces), not always the default.
       const workspaceId = boot.workspaceByRepo.get(opts.repo)!;
       const requestByNumber = await importRequests(rec, workspaceId, projectId, opts.repo);
+      // Its works and changes are its workspace's GitHub's (#688): another
+      // workspace's own connection, whose writes go with its App or token.
+      // The installation's otherwise.
+      const own = await trx
+        .selectFrom('workspaces')
+        .innerJoin('connections', 'connections.id', 'workspaces.code_connection_id')
+        .select('connections.id')
+        .where('workspaces.id', '=', workspaceId)
+        .where('connections.integration', '=', 'github')
+        .where('connections.disabled_at', 'is', null)
+        .executeTakeFirst();
+      const githubId = own?.id ?? boot.githubId;
 
       const scope = cursorScope(opts.repo);
       const saved = await trx
@@ -162,7 +174,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
           repo: opts.repo,
           workspaceId,
           projectId,
-          githubId: boot.githubId,
+          githubId,
           linearId: async () => (linearEnv ? boot.linearByEnv.get(linearEnv)! : linkbackConnection(rec)),
           agentId: boot.agentByAccount.get(accountName(entry.claudeConfigDir ?? config.claudeConfigDir ?? '')) ?? null,
           userByLogin: boot.userByLogin,

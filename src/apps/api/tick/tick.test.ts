@@ -38,6 +38,8 @@ vi.mock('@platform/config/config.js', () => ({
 
 // What a scoped run did, in order (runScoped).
 const order = vi.hoisted(() => [] as string[]);
+// The repo is there: each pass doesn't clone it (#688, git/clone.ts).
+vi.mock('@platform/git/clone.js', () => ({ ensureCloned: async () => true }));
 vi.mock('@domains/ci/quota.js', () => ({
   followCiQuota: async () => {
     order.push('ci-quota');

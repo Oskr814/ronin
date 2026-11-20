@@ -1,3 +1,4 @@
+import { ensureCloned } from '@platform/git/clone.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleTableroMention, TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { waitingNumbers } from '@platform/commands/store.js';
@@ -1601,6 +1602,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   // Out of GitHub API calls, every step would fail one by one: the pass
   // waits for the reset instead, and nothing counts an attempt (#508).
   if (await githubWait()) return;
+  // Not cloned yet (#688): its workspace's GitHub came after it was added.
+  if (!(await ensureCloned(activeRepo().productRepo, activeRepo().productRepoPath))) return;
 
   let justStarted: TrackingIssue[] = [];
   await repoStep(

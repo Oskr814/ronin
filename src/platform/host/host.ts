@@ -101,13 +101,35 @@ const localFs: HostFs = {
   readFile: ((path: string, encoding?: 'utf8') => (encoding ? fsp.readFile(path, encoding) : fsp.readFile(path))) as HostFs['readFile'],
   writeFile: (path, data, opts) => fsp.writeFile(path, data, opts),
   appendFile: (path, data) => fsp.appendFile(path, data),
-  mkdir: async (path, opts) => { await fsp.mkdir(path, opts); },
+  mkdir: async (path, opts) => {
+    await fsp.mkdir(path, opts);
+  },
   rm: (path, opts) => fsp.rm(path, opts),
   rename: (from, to) => fsp.rename(from, to),
   readdir: ((path: string, opts?: { withFileTypes: true }) => (opts ? fsp.readdir(path, opts) : fsp.readdir(path))) as HostFs['readdir'],
-  exists: (path) => fsp.access(path).then(() => true, () => false),
+  exists: (path) =>
+    fsp.access(path).then(
+      () => true,
+      () => false,
+    ),
   mkdtemp: (prefix) => fsp.mkdtemp(join(tmpdir(), prefix)),
 };
+
+// git reaches GitHub through `gh auth git-credential`, which reads GH_TOKEN
+// from the environment: the process's is the installation's. In a repo
+// whose workspace has its own GitHub (#688), its token, unless the caller
+// already set one. Who says which is the integrations' (registry/boot.ts):
+// the host knows nothing of workspaces.
+let gitToken: () => string | null | undefined = () => null;
+export function setGitToken(provider: () => string | null | undefined): void {
+  gitToken = provider;
+}
+
+function gitOptions<O extends { env?: NodeJS.ProcessEnv }>(file: string, opts: O): O {
+  if (file !== 'git' || opts.env?.GH_TOKEN !== undefined) return opts;
+  const token = gitToken();
+  return token ? { ...opts, env: { ...(opts.env ?? process.env), GH_TOKEN: token } } : opts;
+}
 
 export const localHost: Host = {
   name: 'local',
@@ -115,12 +137,12 @@ export const localHost: Host = {
 
   async exec(file, args, opts = {}) {
     // The options as given: utf8 is execFile's own default.
-    const { stdout, stderr } = await execFileAsync(file, [...args], opts);
+    const { stdout, stderr } = await execFileAsync(file, [...args], gitOptions(file, opts));
     return { stdout: String(stdout), stderr: String(stderr) };
   },
 
   async execBuffer(file, args, opts = {}) {
-    const { stdout } = await execFileAsync(file, [...args], { ...opts, encoding: 'buffer' });
+    const { stdout } = await execFileAsync(file, [...args], { ...gitOptions(file, opts), encoding: 'buffer' });
     return { stdout };
   },
 
@@ -131,7 +153,10 @@ export const localHost: Host = {
       await new Promise<void>((resolve, reject) => {
         const child = spawn('sh', ['-c', command], { cwd, env, uid, gid, stdio: ['ignore', fd, fd] });
         const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
-        child.on('error', (error) => { clearTimeout(timer); reject(error); });
+        child.on('error', (error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
         child.on('close', (code) => {
           clearTimeout(timer);
           if (code === 0) resolve();

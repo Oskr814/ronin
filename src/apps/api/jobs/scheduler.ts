@@ -1,7 +1,8 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Db } from '@platform/db/db.js';
-import { config } from '@platform/config/config.js';
+import { config, defaultGithubToken } from '@platform/config/config.js';
+import { identityOf } from '@platform/integrations/registry/identities.js';
 import { log } from '@platform/logger.js';
 import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
@@ -157,11 +158,13 @@ export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps =
 }
 
 function probeDeps(db: Db): ProbeDeps {
-  const client = new GithubClient({ token: config.githubToken });
+  // Each repo with its workspace's GitHub (#688): another workspace's App
+  // is the only one that sees its repos.
+  const clientOf = (repo: string) => new GithubClient({ token: identityOf(repo)?.token || defaultGithubToken() });
   return {
     repos: loadRepos,
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
-    probe: (repo, last, opts) => probeRepo(client, repo, last, opts),
+    probe: (repo, last, opts) => probeRepo(clientOf(repo), repo, last, opts),
     tell: (event) => publishQuietly(db, event),
     ...(install().webhooks ? { delivered: (repo: string) => lastQueuedOrStarted(db, 'event', { repo }) } : {}),
   };

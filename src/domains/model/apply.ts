@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import type { WorkOrigin, WorkState } from '@platform/db/schema.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
 import { BLOCK_LABELED, IMPORT_BLOCK_REASONS, type MappedBlock, type MappedRepo } from './mapping.js';
@@ -64,13 +65,50 @@ export async function applyRepo(ctx: ApplyContext, mapped: MappedRepo): Promise<
   const diffs: Diff[] = [];
   const classOf = (touchedAt: string): DiffClass => (!ctx.lastPassAt || Date.parse(touchedAt) > Date.parse(ctx.lastPassAt) ? 'drift' : 'mismatch');
 
-  // What the model has of this project, by its issue and PR on GitHub.
+  // What the model has of this project, by its issue and PR on GitHub:
+  // under whichever GitHub connection it was taken (#688). One taken under
+  // another (the installation's, before the repo's workspace had its own)
+  // moves to the repo's, the one its writes go with.
   const refs = await trx
     .selectFrom('external_refs')
-    .select(['entity_type', 'entity_id', 'kind', 'external_id'])
-    .where('connection_id', '=', ctx.githubId)
-    .where('external_id', 'like', `${repo}#%`)
+    .innerJoin('connections', 'connections.id', 'external_refs.connection_id')
+    .select([
+      'external_refs.id',
+      'external_refs.entity_type',
+      'external_refs.entity_id',
+      'external_refs.kind',
+      'external_refs.external_id',
+      'external_refs.connection_id',
+    ])
+    .where('connections.integration', '=', 'github')
+    .where('external_refs.external_id', 'like', `${repo}#%`)
     .execute();
+  const moved = refs.filter((r) => r.connection_id !== ctx.githubId);
+  if (moved.length) {
+    await trx
+      .updateTable('external_refs')
+      .set({ connection_id: ctx.githubId })
+      .where(
+        'id',
+        'in',
+        moved.map((r) => r.id),
+      )
+      .execute();
+    // And their writes that haven't gone out yet, or failed for it: they go with that one too.
+    // Their ref in the payload names the connection too.
+    for (const r of moved)
+      await trx
+        .updateTable('outbox')
+        .set({
+          connection_id: ctx.githubId,
+          payload: sql`case when payload->'ref'->>'connectionId' = ${r.connection_id} then jsonb_set(payload, '{ref,connectionId}', to_jsonb(${ctx.githubId}::text)) else payload end`,
+        })
+        .where('entity_type', '=', r.entity_type as 'work' | 'change')
+        .where('entity_id', '=', r.entity_id)
+        .where('connection_id', '=', r.connection_id)
+        .where('state', 'in', ['pending', 'failed'])
+        .execute();
+  }
   const workByKey = new Map(refs.filter((r) => r.entity_type === 'work' && r.kind === 'work').map((r) => [r.external_id, r.entity_id]));
   const changeByKey = new Map(refs.filter((r) => r.entity_type === 'change' && r.kind === 'change').map((r) => [r.external_id, r.entity_id]));
   const prOfChange = new Map([...changeByKey].map(([key, id]) => [id, prNumberOf(key)]));
