@@ -33,6 +33,8 @@ interface Setup {
   open: (title: string, extra?: { repo?: string; labels?: string[]; assignees?: string[] }) => ExternalRef;
   // The write requests the adapter sent from now on.
   writes: () => () => string[];
+  // What's left of the limit after each answer, as the client heard it.
+  remaining: number[];
 }
 
 interface SetupOptions extends Partial<Pick<GithubIssuesOptions, 'repos' | 'states' | 'blockedLabels' | 'pageSize' | 'webhooks'>> {
@@ -56,9 +58,15 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
   const ana = addUser('ana');
   for (const repo of new Set([...repos, REPO, OTHER])) sim.addRepo(repo);
 
+  const remaining: number[] = [];
   const common = {
     connectionId: 'conn-github',
-    client: new GithubClient({ token: (bot ?? beto).token, baseUrl: gh.url, now: () => sim.clock.now() }),
+    client: new GithubClient({
+      token: (bot ?? beto).token,
+      baseUrl: gh.url,
+      now: () => sim.clock.now(),
+      onRateLimit: (r) => void remaining.push(r.remaining ?? -1),
+    }),
     profile,
     repos,
     states: opts.states,
@@ -72,6 +80,7 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
   return {
     sim,
     issues,
+    remaining,
     beto: beto.identity,
     ana: ana.identity,
     open: (title, extra = {}) => {
@@ -475,6 +484,50 @@ describe('GithubIssues', () => {
 
       expect(s.sim.item(REPO, numberOf(ref)).body).toBe('## Spec\n\n- [a](x)\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n\n<!-- el plan -->');
     });
+  });
+
+  it('a read with nothing new is a 304, which spends nothing of the limit', async () => {
+    const s = await setup({ repos: [REPO, OTHER] });
+    s.open('Uno');
+    s.open('Dos', { repo: OTHER });
+    const first = await readAll((c) => s.issues.changedSince(c), null);
+    const settled = await s.issues.changedSince(first.next);
+    const before = s.sim.requests.length;
+    const left = s.remaining.at(-1);
+
+    const again = await s.issues.changedSince(settled.next);
+
+    expect(again).toEqual({ items: [], next: settled.next, hasMore: false });
+    expect(s.sim.requests.length - before).toBe(2);
+    expect(s.remaining.at(-1)).toBe(left);
+  });
+
+  it('after a 304, what changed comes in the next read', async () => {
+    const s = await setup();
+    const ref = s.open('Uno');
+    const first = await readAll((c) => s.issues.changedSince(c), null);
+    const settled = await s.issues.changedSince(first.next);
+    await s.issues.changedSince(settled.next);
+    s.sim.edit(s.sim.item(REPO, numberOf(ref)), { title: 'Uno, corregido' });
+
+    const read = await readAll((c) => s.issues.changedSince(c), settled.next);
+
+    expect(read.items.map((w) => w.title)).toEqual(['Uno, corregido']);
+  });
+
+  it("on the write's first try, comments without reading the conversation first", async () => {
+    const s = await setup();
+    const ref = s.open('Comentar');
+    const path = `/repos/${REPO}/issues/${numberOf(ref)}/comments`;
+    const before = s.sim.requests.length;
+
+    await s.issues.comment(ref, 'Empiezo', 'k-1', { firstTry: true });
+    const firstTry = s.sim.requests.slice(before).map((r) => `${r.method} ${r.path.split('?')[0]}`);
+    const retry = await s.issues.comment(ref, 'Empiezo', 'k-1');
+
+    expect(firstTry).toEqual([`GET /repos/${REPO}/issues/${numberOf(ref)}`, `POST ${path}`]);
+    expect(retry.id).toBe(String(s.sim.item(REPO, numberOf(ref)).comments[0]!.id));
+    expect(s.sim.item(REPO, numberOf(ref)).comments).toHaveLength(1);
   });
 
   it('keeps the comment key in a hidden marker', async () => {

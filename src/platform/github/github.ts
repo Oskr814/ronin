@@ -144,8 +144,21 @@ export async function getIssueLabels(issueNumber: number): Promise<string[]> {
 }
 
 export async function addIssueLabel(issueNumber: number, label: string): Promise<void> {
-  await ensureLabel(label);
-  await gh(['issue', 'edit', String(issueNumber), '--add-label', label]);
+  await addIssueLabels(issueNumber, [label]);
+}
+
+// Several at once, in one call (#504): GitHub's REST API creates a label
+// the repo doesn't have yet (gray, as ensureLabel's), so none is made sure
+// of first. Delegating used to spend 1.7 s on that before the edit.
+export async function addIssueLabels(issueNumber: number, labels: string[]): Promise<void> {
+  await ghApi([
+    'api',
+    '-X',
+    'POST',
+    `repos/${activeRepo().productRepo}/issues/${issueNumber}/labels`,
+    ...labels.flatMap((label) => ['-f', `labels[]=${label}`]),
+  ]);
+  for (const label of labels) ensuredLabels.add(`${activeRepo().productRepo}:${label}`);
 }
 
 export async function removeIssueLabel(issueNumber: number, label: string): Promise<void> {

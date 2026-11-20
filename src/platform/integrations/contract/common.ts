@@ -24,6 +24,15 @@ export type Cursor = string;
 // write with it returns what the first one wrote and writes nothing new.
 export type IdempotencyKey = string;
 
+// What the core knows of a write as it sends it (#548). On its first try
+// nothing of it can be out there yet: the integration may skip looking for
+// its key before writing. A retry (or a send that may have gone out before
+// its answer was lost) always looks. Only the outbox says it, and only for
+// keys nothing else writes with.
+export interface WriteAttempt {
+  firstTry?: boolean;
+}
+
 // An account in that integration: a Linear user, a GitHub login, an e-mail
 // address (identity_accounts.external_id and login).
 export interface IdentityRef {

@@ -115,6 +115,20 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
       await expectIntegrationError(code.merge(h.missingRef, h.person), 'not_found');
     });
 
+    it('lee varios cambios a la vez, en el orden pedido, y dice not_found si falta uno', async () => {
+      const a = await open('A');
+      const b = await open('B');
+      await code.setStatus(b.ref, { name: 'ronin/review', state: 'pending' });
+
+      const read = await code.getChanges([b.ref, a.ref]);
+
+      expect(read.map((c) => [c.ref.id, c.headSha, c.checks.map((k) => k.name)])).toEqual([
+        [b.ref.id, b.sha, ['ronin/review']],
+        [a.ref.id, a.sha, []],
+      ]);
+      await expectIntegrationError(code.getChanges([a.ref, h.missingRef]), 'not_found');
+    });
+
     it('lee con el cursor lo que cambió, y releer sin cambios no trae nada', async () => {
       const a = await open('A');
       const b = await open('B');

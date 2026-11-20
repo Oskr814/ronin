@@ -112,6 +112,12 @@ Lo que se ve enseguida ya está: el comentario aparece como *enviando…* y la d
 
 Una decisión, sumar un comentario a la revisión y *Terminar revisión* ya no le piden a GitHub la revisión pendiente antes de escribir: usan la que leyó Archivos, que el tablero guarda por persona. Si quedó vieja (la persona la mandó o la empezó en github.com), GitHub la rechaza, se vuelve a leer y se intenta una vez más, mientras no se haya escrito nada. Aprobar o cerrar sin comentarios pendientes tampoco hace esperar la relectura de lo de la persona, porque no lo cambió. Es una llamada a GitHub menos por clic, unos 700 ms. Se va a ver en el `CLIC decision` cuando se despliegue.
 
+Después, lo que quedaba en la confirmación sin ser lo que se pidió:
+
+- **Aprobar con auto-merge:** después de la review, el clic esperaba también al auto-merge, que lee todos los PRs abiertos y pone el label (1 a 3 s). Ahora el pedido de auto-merge vuelve en curso y termina en segundo plano. La página lo ve terminar por el bus, en su fila del Historial. Lo mismo pasa con *Activar auto-merge* desde Acciones.
+- **Delegar un issue:** ponía los dos labels uno tras otro y después importaba el repositorio entero de GitHub al modelo, aunque el issue ya estuviera. En la instalación de prueba fueron 4,9 s con 5 llamadas. Ahora los labels van en una sola llamada a la API REST, que crea los que el repositorio no tiene (antes se aseguraba cada uno primero: 1,7 s de los 3,4 s que quedaban), el contexto se comenta al mismo tiempo, y se importa solo si el modelo no tiene el issue.
+- **Cerrar con su issue:** el PR y el issue se cierran a la vez, no uno después del otro.
+
 ### El tick
 
 Desde el despliegue del 14 de noviembre, 20:12 UTC (12 ticks por repo):

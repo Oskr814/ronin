@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
@@ -157,6 +157,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
 
     expect(failures).toEqual([Number(ref.id.split('#')[1])]);
     expect(planned?.actions).toEqual([{ kind: 'fix_checks', change: ref.id, signature: 'abc' }]);
+  });
+
+  it('reads all the open changes of a stack in one read of the code host, not one each', async () => {
+    const first = await addChange(1);
+    const second = await addChange(2);
+    await addTask(1, 'in_review', first.id);
+    await addTask(2, 'in_review', second.id);
+    const many = vi.spyOn(code, 'getChanges');
+    const one = vi.spyOn(code, 'getChange');
+
+    const planned = await planWork(deps(), 12);
+
+    expect(planned?.snapshot.changes.map((c) => c.key)).toEqual([first.ref.id, second.ref.id]);
+    expect(many).toHaveBeenCalledTimes(1);
+    expect(one).not.toHaveBeenCalled();
   });
 
   it('takes a change merged since the model last heard out of the stack, with its task merged', async () => {

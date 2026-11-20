@@ -1,5 +1,5 @@
 import type { ChangeState } from '@platform/db/schema.js';
-import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView } from './common.js';
+import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView, WriteAttempt } from './common.js';
 
 // The code role (#501, §4): repos, branches, changes (PRs), checks, reviews
 // and merge. GitHub; later, GitLab.
@@ -104,9 +104,14 @@ export interface MergeOptions {
 export interface CodeIntegration extends Connection<CodeCapabilities> {
   changedSince(project: ProjectRef, cursor: Cursor | null): Promise<Page<ExternalChange>>;
   getChange(ref: ExternalRef): Promise<ExternalChange>;
+  // Several at once, in the order asked, in as few reads as the API lets
+  // (#548): what the planner reads of a work's open changes. One that isn't
+  // there: not_found.
+  getChanges(refs: ExternalRef[]): Promise<ExternalChange[]>;
   openChange(input: OpenChange): Promise<ExternalRef>;
   updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void>;
-  comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef>;
+  // The key is looked for before writing, unless it's the write's first try.
+  comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef, attempt?: WriteAttempt): Promise<ExternalRef>;
   setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void>;
   // The approval gate (§4): only as a person, with that person's
   // credential. As the integration's own distinct actor (ronin[bot],

@@ -1,6 +1,6 @@
 import type { TaskState, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from './code.js';
-import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from './common.js';
+import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from './common.js';
 
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
 // Issues. ronin owns a work's state (§6) and the tracker reflects it.
@@ -140,8 +140,9 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // without it). ronin's own come too, with the key's marker as written.
   comments(ref: ExternalRef, opts?: { last?: number }): Promise<WorkComment[]>;
   // Returns the comment's ref. The key goes where the integration can keep
-  // it (a hidden marker) and is looked for before writing.
-  comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef>;
+  // it (a hidden marker) and is looked for before writing, unless it's the
+  // write's first try.
+  comment(ref: ExternalRef, body: string, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef>;
   // null leaves it unassigned. Already like that: nothing.
   assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
   // The line a change of `project` carries to tie it to the work (plan B's

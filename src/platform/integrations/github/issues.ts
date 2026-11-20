@@ -1,5 +1,5 @@
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
-import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
+import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
@@ -184,6 +184,8 @@ export class GithubIssues implements IssuesIntegration {
       const read = await readFeed(this.client, repo, from[repo.fullName] ?? FEED_START, {
         pageSize: this.pageSize,
         view: async (issue) => (issue.pull_request ? null : this.view(repo, issue)),
+        // Nothing changed in the repo since the last read: a 304, which doesn't count against the limit (#548).
+        conditional: true,
       });
 
       items.push(...read.items);
@@ -199,6 +201,11 @@ export class GithubIssues implements IssuesIntegration {
   // goes after the labels and reopening before them, so the issue is never
   // closed with an open state's label, which today's tick would read as
   // finished.
+  //
+  // A DELETE per label taken off, on purpose (#548): GitHub's REST has no
+  // way to take off several, and the ones that write the whole list (PUT
+  // /labels, PATCH with labels) would drop a label a person put between the
+  // read and the write. A move takes off one label, two at most.
   async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
     const { repo, number } = this.parseRef(ref);
     const want = this.states[state];
@@ -254,11 +261,11 @@ export class GithubIssues implements IssuesIntegration {
     }));
   }
 
-  async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, attempt: WriteAttempt = {}): Promise<ExternalRef> {
     const { repo, number } = this.parseRef(ref);
     await this.readIssue(repo, number);
 
-    return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key));
+    return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key, attempt));
   }
 
   // GitHub closes the issue with "Closes #N" when the PR merges into the
