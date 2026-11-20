@@ -1,6 +1,6 @@
 import { appsTouched } from '../product-app/manifest.js';
 import { config, LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
-import { addIssueLabel } from '@platform/github/github.js';
+import { addIssueLabels } from '@platform/github/github.js';
 import { modelWrites, type ClosedAs, type WorkTarget } from '@domains/model/writes.js';
 import { InvalidMoveError } from '@domains/work/states.js';
 import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
@@ -533,9 +533,8 @@ export async function runAction(
   }
   const target = action.target;
   if (action.id === 'assign') {
-    // The context first, so it's on the issue when ronin reads it.
-    if (text) await post(session.token, entry.productRepo, target, text);
-    await delegateIssue(entry, target, session.login);
+    // The context alongside: it's on the issue before the wake, when ronin reads it.
+    await Promise.all([text ? post(session.token, entry.productRepo, target, text) : null, delegateIssue(entry, target, session.login)]);
     await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['assign', 'issues']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${target}; lo toma el próximo tick`, error),
     );
@@ -605,13 +604,11 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
   if (!db) throw new ActionError('Para delegar hace falta la base de datos.');
 
   await withActiveRepo(entry, async () => {
-    await addIssueLabel(issue, LABEL_MANAGED);
-    await addIssueLabel(issue, LABEL_DIRECT_ISSUE);
-    // Loaded only then: the import reads GitHub and the whole configuration.
-    const { runModelImport } = await import('@domains/model/run.js');
-    // Only this issue, besides what the model has (#592): the repo's other
-    // issues can be a team ronin's.
-    await runModelImport(db, { repo: entry.productRepo, adopt: [issue] });
+    await addIssueLabels(issue, [LABEL_MANAGED, LABEL_DIRECT_ISSUE]);
+    // An issue the model doesn't have yet, the write imports first, only it
+    // besides what the model has (#592): the repo's other issues can be a
+    // team ronin's. One it has goes straight on (#504): the import read
+    // the whole repo on GitHub on every delegation.
     await modelWrites('dashboard')
       .delegate(issue, login)
       .catch((error) => {
@@ -739,19 +736,34 @@ async function askRonin(
 
 // Auto-merge on or off, asked from the tablero (#446): the label, and the
 // answer in the command — also after approving from the decision bar.
+// It answers with the command running (#504): turning it on reads every open
+// PR and writes the label, 1 to 3 s, and an approval waited for it. The rest
+// goes on here, and the page sees it end by the bus (the command's event).
+const autoMerges = new Set<Promise<unknown>>();
+
 export async function autoMergeDirect(entry: RepoEntry, prNumber: number, login: string, on: boolean): Promise<Command> {
   const db = getDb()!;
   const { command } = await createCommand(db, { repo: entry.productRepo, number: prNumber, kind: on ? 'auto-merge-on' : 'auto-merge-off', requestedBy: login });
-  await startCommand(db, command.id);
-  try {
-    const { reply, refused } = await withActiveRepo(entry, () => setAutoMerge(prNumber, on ? 'on' : 'off'));
-    await noteCommand(db, command.id, reply);
-    log.info(`tablero: ${login} ${on ? 'activó' : 'desactivó'} el auto-merge de ${entry.productRepo}#${prNumber} (comando ${command.id})`);
-    return (await finishCommand(db, command.id, refused ? { error: reply } : {}))!;
-  } catch (error) {
-    await finishCommand(db, command.id, { error: (error as Error).message });
-    throw error;
-  }
+  const started = (await startCommand(db, command.id)) ?? command;
+  const going = (async () => {
+    try {
+      const { reply, refused } = await withActiveRepo(entry, () => setAutoMerge(prNumber, on ? 'on' : 'off'));
+      await noteCommand(db, command.id, reply);
+      log.info(`tablero: ${login} ${on ? 'activó' : 'desactivó'} el auto-merge de ${entry.productRepo}#${prNumber} (comando ${command.id})`);
+      await finishCommand(db, command.id, refused ? { error: reply } : {});
+    } catch (error) {
+      log.error(`tablero: no se pudo cambiar el auto-merge de ${entry.productRepo}#${prNumber} (comando ${command.id})`, error);
+      await finishCommand(db, command.id, { error: (error as Error).message }).catch(() => {});
+    }
+  })();
+  autoMerges.add(going);
+  void going.finally(() => autoMerges.delete(going));
+  return started;
+}
+
+// For the tests: the auto-merges still going, ended.
+export async function autoMergesSettled(): Promise<void> {
+  await Promise.all([...autoMerges]);
 }
 
 // A comment on the item's issue or PR (its tab's), as the person, from the

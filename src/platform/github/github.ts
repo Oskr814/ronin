@@ -144,8 +144,13 @@ export async function getIssueLabels(issueNumber: number): Promise<string[]> {
 }
 
 export async function addIssueLabel(issueNumber: number, label: string): Promise<void> {
-  await ensureLabel(label);
-  await gh(['issue', 'edit', String(issueNumber), '--add-label', label]);
+  await addIssueLabels(issueNumber, [label]);
+}
+
+// Several at once: the labels made sure of side by side, and one edit (#504).
+export async function addIssueLabels(issueNumber: number, labels: string[]): Promise<void> {
+  await Promise.all(labels.map((label) => ensureLabel(label)));
+  await gh(['issue', 'edit', String(issueNumber), ...labels.flatMap((label) => ['--add-label', label])]);
 }
 
 export async function removeIssueLabel(issueNumber: number, label: string): Promise<void> {

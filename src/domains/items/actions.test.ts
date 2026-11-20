@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@platform/github/github.js', () => ({ addIssueLabel: async (issue: number, label: string) => model.writes.push(`label ${issue} ${label}`) }));
+vi.mock('@platform/github/github.js', () => ({
+  addIssueLabels: async (issue: number, labels: string[]) => model.writes.push(`labels ${issue} ${labels.join(' ')}`),
+}));
 vi.mock('@domains/model/run.js', () => ({
   runModelImport: async (_db: unknown, opts: { adopt?: number[] }) => model.writes.push(`import ${opts.adopt?.join(',')}`),
 }));
@@ -293,7 +295,7 @@ describe('runAction', () => {
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', ' el caso es un cliente sin pedidos ', post, APPS);
 
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 901, 'el caso es un cliente sin pedidos');
-    expect(model.writes).toEqual(['comment', 'label 901 ronin', 'label 901 ronin:issue-fix', 'import 901', 'delegate 901 oskr814']);
+    expect(model.writes).toEqual(['comment', 'labels 901 ronin ronin:issue-fix', 'delegate 901 oskr814']);
   });
 
   it('delegates without commenting when there is no context', async () => {
