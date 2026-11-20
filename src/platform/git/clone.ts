@@ -15,7 +15,9 @@ export async function cloneIfMissing(repo: string, path: string): Promise<'there
   await host().fs.mkdir(dirname(path), { recursive: true });
   log.info(`repositorios: clonando ${repo} en ${path}`);
   const token = identityOf(repo)?.token || defaultGithubToken();
-  const helper = token ? ['-c', 'credential.helper=', '-c', 'credential.helper=!f() { echo username=x-access-token; echo "password=$RONIN_CLONE_TOKEN"; }; f'] : [];
+  const helper = token
+    ? ['-c', 'credential.helper=', '-c', 'credential.helper=!f() { echo username=x-access-token; echo "password=$RONIN_CLONE_TOKEN"; }; f']
+    : [];
   await host().exec('git', [...helper, 'clone', '--quiet', `https://github.com/${repo}.git`, path], {
     timeout: 30 * 60_000,
     ...(token ? { env: { ...process.env, RONIN_CLONE_TOKEN: token } } : {}),
