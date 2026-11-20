@@ -335,13 +335,174 @@ a {
   min-height: 0;
 }
 .brand {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-3) var(--s-4) var(--s-3);
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-3) var(--s-2);
 }
-.brand b {
+/* The workspace and its menu (#708): rows of the same height, the dashboard's spacing. */
+.ws-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--s-2);
+  border-radius: 6px;
+}
+.ws-trigger:hover,
+.ws-trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+.ws-trigger b {
   font-size: 14.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-trigger .chev,
+.wsm .arrow,
+.wss .check {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  color: var(--muted);
+}
+.ws-trigger .chev {
+  transition: transform 0.12s;
+}
+.ws-trigger[aria-expanded='true'] .chev {
+  transform: rotate(180deg);
+}
+.ws-av,
+.me-av {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.ws-av {
+  border-radius: 5px;
+  color: #fff;
+  letter-spacing: 0.3px;
+}
+.me-av {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--hover);
+  border: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+.wsm,
+.wss {
+  position: absolute;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  padding: var(--s-1);
+  z-index: 30;
+}
+.wsm {
+  left: var(--s-3);
+  top: calc(100% - var(--s-1));
+  width: min(260px, calc(100vw - var(--s-6)));
+}
+.ws-switch {
+  position: relative;
+}
+.wss {
+  left: calc(100% + var(--s-2));
+  top: calc(-1 * var(--s-1) - 1px);
+  width: 240px;
+}
+/* The gap to the submenu is still the submenu: the pointer crossing it doesn't close it. */
+.wss::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: calc(var(--s-2) + 1px);
+}
+.wsm hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: var(--s-1) calc(-1 * var(--s-1));
+}
+.wsm .who {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2);
+}
+.wsm .who div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.wsm .who b {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wsm .who small,
+.wss .repos {
+  color: var(--muted);
+  font-size: 12px;
+}
+.wsm button {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 5px;
+  text-align: left;
+}
+.wss button {
+  padding-top: var(--s-2);
+  padding-bottom: var(--s-2);
+}
+.wsm button:hover,
+.wsm button:focus-visible,
+.wsm button.on {
+  background: var(--hover);
+}
+.wsm .lbl {
+  flex: 1;
+  min-width: 0;
+}
+.wss .lbl {
+  display: grid;
+  gap: 2px;
+  line-height: 1.2;
+}
+/* Always in its place, marked or not: every row the same width. */
+.wss .check {
+  color: var(--ink-2);
+  stroke-width: 2.4;
+  visibility: hidden;
+}
+.wss [aria-checked='true'] .check {
+  visibility: visible;
+}
+@media (max-width: 720px) {
+  .wss {
+    left: var(--s-2);
+    top: calc(100% - var(--s-2));
+  }
 }
 .search {
   margin: 0 var(--s-3) var(--s-2);
@@ -10441,4 +10602,63 @@ select:not([multiple]) {
   background-position: right var(--s-3) center;
   background-size: 12px 12px;
   padding-right: var(--s-6);
+}
+
+/* Changing workspace (#708, workspace.ts): one view transition. The rest of
+   the page (the menu, the search) stays still; the sidebar's list, the
+   center and the panel go in turn: the old content leaves up, quickly, and
+   the new one rises into place as it goes, each a beat after the one before.
+   The two barely overlap: never doubled, never an empty screen. */
+html.ws-change #tree {
+  view-transition-name: ws-tree;
+}
+html.ws-change .center {
+  view-transition-name: ws-center;
+}
+html.ws-change .ctx {
+  view-transition-name: ws-ctx;
+}
+html.ws-change .bar-s {
+  view-transition-name: ws-bar;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(ws-tree),
+::view-transition-group(ws-center),
+::view-transition-group(ws-ctx),
+::view-transition-group(ws-bar) {
+  animation-duration: 0.36s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(ws-tree),
+::view-transition-old(ws-center),
+::view-transition-old(ws-ctx),
+::view-transition-old(ws-bar) {
+  animation: ws-leave 0.1s ease-in both;
+}
+::view-transition-new(ws-tree),
+::view-transition-new(ws-center),
+::view-transition-new(ws-ctx),
+::view-transition-new(ws-bar) {
+  animation: ws-arrive 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
+}
+::view-transition-new(ws-center) {
+  animation-delay: 0.07s;
+}
+::view-transition-new(ws-ctx) {
+  animation-delay: 0.09s;
+}
+@keyframes ws-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes ws-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }

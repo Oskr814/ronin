@@ -37,6 +37,7 @@ import { listCommands } from '@platform/commands/store.js';
 import { repoLinear } from './linear.js';
 import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
 import { touchSeen } from '../access/team.js';
+import { NO_SCOPE } from '../access/workspace-scope.js';
 import { PERM_REFUSAL, refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { can } from '../access/team.js';
 import { runPendingAction, trackerQueues } from './tracker.js';
@@ -132,7 +133,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       .onError(onError)
       .get('/snapshot', async (c) => {
         await touchSeen(c.env.session.login);
-        return c.json(await snapshot(c.env.access, c.env.session.login), 200);
+        return c.json({ ...(await snapshot(c.env.access, c.env.session.login)), workspaces: c.env.scope ?? NO_SCOPE }, 200);
       })
       .get('/today', async (c) => c.json(await todayWithCycles(c.env.access), 200))
       // The issues of another tracker (Linear) that can be delegated, by workspace (#501, B6d).

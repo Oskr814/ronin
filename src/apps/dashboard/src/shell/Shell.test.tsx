@@ -640,3 +640,95 @@ describe('the shell, in React', () => {
     scrim.remove();
   });
 });
+
+// The workspace the dashboard is in (#708): the server narrows what's read
+// to the one in the cookie, and answers with it and the person's others.
+describe('the workspace menu', () => {
+  const WORKSPACES = {
+    current: 'acme',
+    list: [
+      { slug: 'acme', name: 'Acme', repos: ['acme/tienda'] },
+      { slug: 'northwind', name: 'Northwind Traders', repos: ['northwind/shoppingcart', 'northwind/backoffice'] },
+    ],
+  };
+
+  beforeEach(() => {
+    document.cookie = 'ronin_workspace=; Max-Age=0; Path=/';
+  });
+
+  it('shows the workspace with its initials, and moves who, theme and logout out of the status bar', async () => {
+    snap = { ...SNAP, workspaces: WORKSPACES };
+
+    await open('/');
+    fireEvent.click(document.querySelector('#ws-trigger')!);
+
+    expect(document.querySelector('#ws-trigger')?.textContent).toBe('ACAcme');
+    expect(document.querySelector('.brand .seal')).not.toBeNull();
+    expect([...document.querySelectorAll('.wsm [role=menuitem]')].map((b) => b.textContent)).toEqual([
+      'Preferencias',
+      'Tema claro',
+      'Ajustes del workspace',
+      'Invitar y gestionar personas',
+      'Cambiar de workspace',
+      'Cerrar sesión',
+    ]);
+    expect(document.querySelector('#statusbar')?.textContent).not.toMatch(/ana-dev|Tema|Salir/);
+  });
+
+  it('changes workspace from the list: the cookie, and Hoy read again', async () => {
+    snap = { ...SNAP, workspaces: WORKSPACES };
+    await open('/acme/tienda/issues/1');
+    fireEvent.click(document.querySelector('#ws-trigger')!);
+    fireEvent.click(screen.getByText('Cambiar de workspace'));
+
+    const rows = [...document.querySelectorAll('.wss [role=menuitemradio]')];
+    const checked = rows.map((r) => r.getAttribute('aria-checked'));
+    snap = { ...SNAP, items: [], workspaces: { ...WORKSPACES, current: 'northwind' } };
+    fireEvent.click(rows[1]);
+    expect(rows.map((r) => r.textContent)).toEqual(['ACAcme1 repositorio', 'NTNorthwind Traders2 repositorios']);
+    expect(checked).toEqual(['true', 'false']);
+    expect(document.cookie).toContain('ronin_workspace=northwind');
+    await waitFor(() => expect(location.pathname).toBe('/'));
+    expect(document.querySelector('#ws-trigger')?.textContent).toBe('NTNorthwind Traders');
+  });
+
+  it('keeps the list open while the pointer crosses the gap to it, and closes it when the pointer goes', async () => {
+    snap = { ...SNAP, workspaces: WORKSPACES };
+    await open('/');
+    fireEvent.click(document.querySelector('#ws-trigger')!);
+    const row = document.querySelector('.ws-switch')!;
+    fireEvent.mouseEnter(row);
+    vi.useFakeTimers();
+
+    fireEvent.mouseLeave(row);
+    act(() => void vi.advanceTimersByTime(100));
+    fireEvent.mouseEnter(row);
+    act(() => void vi.advanceTimersByTime(500));
+    const crossed = document.querySelector('.wss');
+    fireEvent.mouseLeave(row);
+    act(() => void vi.advanceTimersByTime(300));
+    vi.useRealTimers();
+
+    expect(crossed).not.toBeNull();
+    expect(document.querySelector('.wss')).toBeNull();
+  });
+
+  it('without another workspace, nor admin, offers neither the change nor the settings', async () => {
+    snap = { ...SNAP, access: { admin: false, repos: [] }, workspaces: { current: 'acme', list: [WORKSPACES.list[0]] } };
+
+    await open('/');
+    fireEvent.click(document.querySelector('#ws-trigger')!);
+
+    expect([...document.querySelectorAll('.wsm [role=menuitem]')].map((b) => b.textContent)).toEqual(['Preferencias', 'Tema claro', 'Cerrar sesión']);
+  });
+
+  it('opens a link to an item of another workspace in that workspace', async () => {
+    snap = { ...SNAP, workspaces: { ...WORKSPACES, current: 'northwind' } };
+
+    await open('/acme/tienda/issues/1');
+    await waitFor(() => expect(page()).toBe('item'));
+
+    expect(document.cookie).toContain('ronin_workspace=acme');
+    expect(location.pathname).toBe('/acme/tienda/issues/1');
+  });
+});
