@@ -69,6 +69,9 @@ export interface GithubCodeOptions {
   mergeMethod?: GithubMergeMethod;
   // Items per REST page when reading what changed.
   pageSize?: number;
+  // Where whether a repo runs CI is kept between processes (runsCi): `read`
+  // asks GitHub, null when it can't tell.
+  rememberCi?: (repo: string, read: () => Promise<boolean | null>) => Promise<boolean>;
   now?: () => Date;
 }
 
@@ -188,6 +191,7 @@ export class GithubCode implements CodeIntegration {
   private readonly pageSize: number;
   private readonly now: () => Date;
   // repo → whether it runs CI, and when that was read (runsCi).
+  private readonly rememberCi: GithubCodeOptions['rememberCi'];
   private readonly ci = new Map<string, { at: number; value: Promise<boolean> }>();
 
   constructor(opts: GithubCodeOptions) {
@@ -199,6 +203,7 @@ export class GithubCode implements CodeIntegration {
     this.mergeMethod = opts.mergeMethod ?? 'merge';
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
     this.now = opts.now ?? (() => new Date());
+    this.rememberCi = opts.rememberCi;
     if (this.capabilities.nativeAutoMerge) this.setAutoMerge = (ref, as) => this.doSetAutoMerge(ref, as);
   }
 
@@ -372,15 +377,18 @@ export class GithubCode implements CodeIntegration {
   }
 
   // A repo runs CI when it has a GitHub Actions workflow. Read again at
-  // most every 10 minutes; unreadable, it does: better to wait for checks
-  // than to go on without the CI a repo has.
+  // most every 10 minutes, here and, with `rememberCi`, across processes;
+  // unreadable, it does: better to wait for checks than to go on without
+  // the CI a repo has.
   async runsCi(project: ProjectRef): Promise<boolean> {
     const known = this.ci.get(project.repo);
     if (known && this.now().getTime() - known.at < CI_TTL_MS) return known.value;
-    const value = this.client
-      .rest<{ total_count?: unknown }>('GET', `/repos/${repoOf(project.repo).fullName}/actions/workflows?per_page=1`)
-      .then(({ data }) => data.total_count !== 0)
-      .catch(() => true);
+    const read = () =>
+      this.client
+        .rest<{ total_count?: unknown }>('GET', `/repos/${repoOf(project.repo).fullName}/actions/workflows?per_page=1`)
+        .then(({ data }) => (typeof data.total_count === 'number' ? data.total_count > 0 : null))
+        .catch(() => null);
+    const value = this.rememberCi ? this.rememberCi(project.repo, read) : read().then((runs) => runs ?? true);
     this.ci.set(project.repo, { at: this.now().getTime(), value });
     return value;
   }

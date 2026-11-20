@@ -2,6 +2,7 @@ import { config } from '@platform/config/config.js';
 import { unseal } from '@platform/crypto/sealed.js';
 import { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
 import { getDb, type Db } from '@platform/db/db.js';
+import { rememberedRepoCi } from '@platform/state/local-state.js';
 import type { ActorProfile, IntegrationRole, WorkState } from '@platform/db/schema.js';
 import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
 import { noteRateLimit } from '@platform/github/rate-limit.js';
@@ -302,6 +303,8 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
         capabilities: { ...(nativeAutoMerge !== undefined ? { nativeAutoMerge } : {}), ...(webhooks !== undefined ? { webhooks } : {}) },
         ...(mergeMethod ? { mergeMethod: mergeMethod as GithubMergeMethod } : {}),
         clientFor: (as) => clientFor(row, github, as),
+        // Each tick is a process: whether a repo runs CI lasts in its local state.
+        rememberCi: (repo, read) => rememberedRepoCi(repo, read),
       });
     }
 

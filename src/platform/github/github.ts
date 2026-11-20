@@ -12,7 +12,7 @@ import type { ExternalRef } from '../integrations/contract/common.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
 import type { FailedCheck } from '../agents/failure-signature.js';
-import type { OwnApproval } from '../state/local-state.js';
+import { rememberedRepoCi, type OwnApproval } from '../state/local-state.js';
 import { githubCaller, timedGithub } from '../timing.js';
 import { forgetGithubMemo, ghWrites, inGithubMemo, memoized, remember } from './run-memo.js';
 import { parseRepo } from './rest.js';
@@ -369,24 +369,21 @@ export function checksStatus(rollup: RollupEntry[], ci = true): { checksPassing:
 
 // Whether the repo runs CI: it has a GitHub Actions workflow. A repo with
 // none never gets checks, and its PRs would wait for them until the planner
-// blocks them ("CI nunca reportó resultados"). Read again at most every
-// 10 minutes; when it can't be read, it does, as before: better to wait
-// than to merge without the CI a repo has.
-const CI_TTL_MS = 10 * 60_000;
-const ciOfRepo = new Map<string, { at: number; value: Promise<boolean> }>();
-
-export function forgetRepoCi(): void {
-  ciOfRepo.clear();
+// blocks them ("CI nunca reportó resultados"). Kept in the local state for
+// 10 minutes, since each tick is a process of its own; when it can't be
+// read, it does, as before: better to wait than to merge without the CI a
+// repo has.
+export async function readRepoCi(read: () => Promise<string>): Promise<boolean | null> {
+  try {
+    const count = (JSON.parse(await read()) as { total_count?: unknown }).total_count;
+    return typeof count === 'number' ? count > 0 : null;
+  } catch {
+    return null;
+  }
 }
 
-export function repoRunsCi(repo: string, now = Date.now()): Promise<boolean> {
-  const known = ciOfRepo.get(repo);
-  if (known && now - known.at < CI_TTL_MS) return known.value;
-  const value = ghApi(['api', `repos/${repo}/actions/workflows?per_page=1`])
-    .then((text) => (JSON.parse(text) as { total_count?: unknown }).total_count !== 0)
-    .catch(() => true);
-  ciOfRepo.set(repo, { at: now, value });
-  return value;
+export function repoRunsCi(repo: string): Promise<boolean> {
+  return rememberedRepoCi(repo, () => readRepoCi(() => ghApi(['api', `repos/${repo}/actions/workflows?per_page=1`])));
 }
 
 // Only asked when a PR has no checks of its own: a repo whose PRs report

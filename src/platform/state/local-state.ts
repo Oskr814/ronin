@@ -88,6 +88,10 @@ export interface LocalState {
   // given on, who and when. Auto-merge, the merge and a spec's start count
   // it while the PR is still on that head, like an approval on GitHub.
   ownApprovals: Record<string, OwnApproval>;
+  // Whether the repo runs CI (it has a GitHub Actions workflow), and when
+  // that was read: each tick is a process of its own, and asks again only
+  // once it's old (rememberedRepoCi).
+  repoCi?: { at: string; value: boolean };
 }
 
 export interface OwnApproval {
@@ -199,6 +203,7 @@ export async function readStateFile(path: string): Promise<LocalState> {
       ...(raw.autoMergeDefaulted ? { autoMergeDefaulted: raw.autoMergeDefaulted } : {}),
       ...(raw.autoDeploy ? { autoDeploy: raw.autoDeploy } : {}),
       ...(raw.ciHosting ? { ciHosting: raw.ciHosting } : {}),
+      ...(raw.repoCi ? { repoCi: raw.repoCi } : {}),
     };
   } catch {
     return {
@@ -431,6 +436,27 @@ export async function setCiHosting(next: CiHostingState): Promise<void> {
     state.ciHosting = next;
     await writeLocalState(state);
   });
+}
+
+// Whether `repo` runs CI, from what a tick before read if it's younger than
+// `ttlMs`; otherwise `read` asks GitHub, and its answer is kept for the
+// next ticks. null from `read`: it couldn't tell, and nothing is kept (a
+// repo that can't be read runs CI, as before). Outside that repo's run
+// (another repo, the dashboard), it's asked every time.
+export const REPO_CI_TTL_MS = 10 * 60_000;
+
+export async function rememberedRepoCi(repo: string, read: () => Promise<boolean | null>, ttlMs = REPO_CI_TTL_MS, now = Date.now()): Promise<boolean> {
+  if (currentRepo()?.productRepo !== repo) return (await read()) ?? true;
+  const known = (await readLocalState()).repoCi;
+  if (known && now - Date.parse(known.at) < ttlMs) return known.value;
+  const value = await read();
+  if (value === null) return true;
+  await withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.repoCi = { at: new Date(now).toISOString(), value };
+    await writeLocalState(state);
+  });
+  return value;
 }
 
 export async function getAutoMergeDefaulted(): Promise<number[] | undefined> {
