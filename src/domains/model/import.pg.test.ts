@@ -19,6 +19,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
       'sync_cursors',
       'events',
       'blocks',
+      'outbox',
       'external_refs',
       'tasks',
       'changes',
@@ -297,6 +298,26 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     ).id;
     await db.updateTable('projects').set({ workspace_id: workspace }).where('repo', '=', REPO).execute();
     const works = await count('works');
+    const ten = await db
+      .selectFrom('external_refs')
+      .select(['entity_id', 'connection_id'])
+      .where('external_id', '=', 'acme/tienda#10')
+      .executeTakeFirstOrThrow();
+    const pending = (
+      await db
+        .insertInto('outbox')
+        .values({
+          connection_id: ten.connection_id,
+          operation: 'issues.reflectState',
+          payload: JSON.stringify({ ref: { id: 'acme/tienda#10', kind: 'work', connectionId: ten.connection_id } }),
+          idempotency_key: 'reflect:10',
+          acting_as: 'service_account',
+          entity_type: 'work',
+          entity_id: ten.entity_id,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
 
     await run(snapshot({ issues: [...snapshot().issues, issue(12, { labels: ['ronin', 'ronin:ready'] })] }), '2026-10-21T01:00:00Z');
 
@@ -309,6 +330,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(refs.map((r) => r.external_id)).toEqual(['acme/tienda#10', 'acme/tienda#11', 'acme/tienda#12', 'acme/tienda#21', 'acme/tienda#22']);
     expect(new Set(refs.map((r) => r.connection_id))).toEqual(new Set([contoso]));
     expect(await count('works')).toBe(works + 1);
+    const write = await db.selectFrom('outbox').select(['connection_id', 'payload']).where('id', '=', pending).executeTakeFirstOrThrow();
+    expect([write.connection_id, (write.payload as { ref: { connectionId: string } }).ref.connectionId]).toEqual([contoso, contoso]);
   });
 
   it("doesn't take the state of a work it already has from its labels: they are the model's reflection (B2c)", async () => {
