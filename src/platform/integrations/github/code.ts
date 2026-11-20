@@ -9,6 +9,7 @@ import {
   type IdentityRef,
   type Page,
   type QuotaView,
+  type WriteAttempt,
 } from '../contract/common.js';
 import type {
   ChangePatch,
@@ -83,32 +84,50 @@ const REVIEW_COMMENT = 'review-comment:';
 
 const AUTHOR = `login ... on User { databaseId } ... on Bot { databaseId } ... on Mannequin { databaseId }`;
 
-const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision updatedAt
-      author { ${AUTHOR} }
-      autoMergeRequest { enabledBy { ${AUTHOR} } }
-      latestReviews(first: 100) { nodes { author { ${AUTHOR} } state body submittedAt commit { oid } } }
-      commits(last: 1) {
-        nodes {
-          commit {
-            oid
-            statusCheckRollup {
-              contexts(first: 100) {
-                nodes {
-                  __typename
-                  ... on CheckRun { name status conclusion detailsUrl }
-                  ... on StatusContext { context state targetUrl }
-                }
-              }
+// What ronin reads of a pull request, in one read or in many at once.
+const PULL_REQUEST_FIELDS = `id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision updatedAt
+  author { ${AUTHOR} }
+  autoMergeRequest { enabledBy { ${AUTHOR} } }
+  latestReviews(first: 100) { nodes { author { ${AUTHOR} } state body submittedAt commit { oid } } }
+  commits(last: 1) {
+    nodes {
+      commit {
+        oid
+        statusCheckRollup {
+          contexts(first: 100) {
+            nodes {
+              __typename
+              ... on CheckRun { name status conclusion detailsUrl }
+              ... on StatusContext { context state targetUrl }
             }
           }
         }
       }
     }
+  }`;
+
+const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { ${PULL_REQUEST_FIELDS} }
   }
 }`;
+
+// Several pull requests of a repo in one query (#548), an alias each: pK
+// is the number in $nK. The numbers go as variables, never in the text.
+function pullRequestsQuery(count: number): string {
+  const vars = Array.from({ length: count }, (_, i) => `, $n${i}: Int!`).join('');
+  const fields = Array.from({ length: count }, (_, i) => `p${i}: pullRequest(number: $n${i}) { ${PULL_REQUEST_FIELDS} }`).join('\n    ');
+
+  return `query PullRequestsByNumber($owner: String!, $name: String!${vars}) {
+  repository(owner: $owner, name: $name) {
+    ${fields}
+  }
+}`;
+}
+
+// How many pull requests go in one query: a page of changedSince, or the
+// open changes of a work.
+const PULLS_PER_QUERY = 50;
 
 const pullRequestMutation = (name: string, field: string, extra = '') =>
   `mutation ${name}($pullRequestId: ID!${extra ? `, ${extra}` : ''}) {
@@ -212,16 +231,21 @@ export class GithubCode implements CodeIntegration {
     const repo = repoOf(project.repo);
     const from = cursor === null ? FEED_START : decodeCursor(cursor, isCursorState);
 
+    // Every pull request of a page in one query, not one each (#548). One
+    // that isn't there anymore (a transferred repo) has nothing to say.
+    let nodes = new Map<number, PullRequestNode>();
     const { items, position, hasMore } = await readFeed(this.client, repo, from, {
       pageSize: this.pageSize,
+      preload: async (issues) => {
+        nodes = await this.pullRequestNodes(
+          repo,
+          issues.filter((i) => i.pull_request).map((i) => i.number),
+        );
+      },
       view: async (issue) => {
-        if (!issue.pull_request) return null;
+        const node = issue.pull_request ? nodes.get(issue.number) : undefined;
 
-        return this.read(repo, issue.number).catch((e: unknown) => {
-          // Gone between the list and the read (a transferred repo): nothing to say.
-          if (isIntegrationError(e, 'not_found')) return null;
-          throw e;
-        });
+        return node ? this.view(repo, node) : null;
       },
     });
 
@@ -232,6 +256,27 @@ export class GithubCode implements CodeIntegration {
     const { repo, number } = this.parseRef(ref);
 
     return this.read(repo, number);
+  }
+
+  // One query per repo (and per PULLS_PER_QUERY), whatever the number of refs.
+  async getChanges(refs: ExternalRef[]): Promise<ExternalChange[]> {
+    const parsed = refs.map((ref) => ({ ref, ...this.parseRef(ref) }));
+    const byRepo = new Map<string, { repo: Repo; numbers: number[] }>();
+    for (const { repo, number } of parsed) {
+      const entry = byRepo.get(repo.fullName) ?? { repo, numbers: [] };
+      entry.numbers.push(number);
+      byRepo.set(repo.fullName, entry);
+    }
+
+    const nodes = new Map<string, Map<number, PullRequestNode>>();
+    for (const [fullName, { repo, numbers }] of byRepo) nodes.set(fullName, await this.pullRequestNodes(repo, [...new Set(numbers)]));
+
+    return parsed.map(({ ref, repo, number }) => {
+      const node = nodes.get(repo.fullName)?.get(number);
+      if (!node) throw new IntegrationError('not_found', `GitHub: no hay un pull request ${ref.id}`);
+
+      return this.view(repo, node);
+    });
   }
 
   async openChange(input: OpenChange): Promise<ExternalRef> {
@@ -276,13 +321,16 @@ export class GithubCode implements CodeIntegration {
     }
   }
 
-  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef): Promise<ExternalRef> {
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef, attempt: WriteAttempt = {}): Promise<ExternalRef> {
     const { repo, number } = this.parseRef(ref);
     const base = `/repos/${repo.fullName}`;
 
     if (line) {
       const marker = markerOf(key);
-      const existing = (await this.client.paginate<RestComment>(`${base}/pulls/${number}/comments`)).find((c) => c.body?.includes(marker));
+      // On the first try there's nothing to find: a long review is several pages.
+      const existing = attempt.firstTry
+        ? undefined
+        : (await this.client.paginate<RestComment>(`${base}/pulls/${number}/comments`)).find((c) => c.body?.includes(marker));
       if (existing) return this.commentRef(`${REVIEW_COMMENT}${existing.id}`, existing.html_url);
 
       const pull = await this.restPull(this.client, repo, number);
@@ -297,7 +345,7 @@ export class GithubCode implements CodeIntegration {
       return this.commentRef(`${REVIEW_COMMENT}${data.id}`, data.html_url);
     }
 
-    return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key));
+    return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key, attempt));
   }
 
   async setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void> {
@@ -387,6 +435,30 @@ export class GithubCode implements CodeIntegration {
     if (!node) throw new IntegrationError('not_found', `GitHub: no hay un pull request ${repo.fullName}#${number}`);
 
     return node;
+  }
+
+  // The pull requests of a repo by number, in as few queries as fit; one
+  // that isn't a pull request is left out.
+  private async pullRequestNodes(repo: Repo, numbers: number[]): Promise<Map<number, PullRequestNode>> {
+    const nodes = new Map<number, PullRequestNode>();
+
+    for (let start = 0; start < numbers.length; start += PULLS_PER_QUERY) {
+      const chunk = numbers.slice(start, start + PULLS_PER_QUERY);
+      const variables: Record<string, unknown> = { owner: repo.owner, name: repo.name };
+      chunk.forEach((n, i) => (variables[`n${i}`] = n));
+
+      const data = await this.client.graphql<{ repository: Record<string, PullRequestNode | null> | null }>(pullRequestsQuery(chunk.length), variables, {
+        missingOk: true,
+      });
+      if (!data?.repository) throw new IntegrationError('not_found', `GitHub: no hay un repositorio ${repo.fullName}`);
+
+      chunk.forEach((n, i) => {
+        const node = data.repository![`p${i}`];
+        if (node) nodes.set(n, node);
+      });
+    }
+
+    return nodes;
   }
 
   private async restPull(client: GithubClient, repo: Repo, number: number): Promise<RestPull> {

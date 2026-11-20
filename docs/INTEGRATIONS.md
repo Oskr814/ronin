@@ -111,7 +111,7 @@ El contrato de un rol es el mismo para todas las integraciones que lo cumplen:
 
 - **Capacidades:** qué sabe hacer, por ejemplo si un tracker tiene subtareas o si el código tiene auto-merge propio. El núcleo pregunta antes de usar algo opcional, y nunca por el nombre de la integración.
 - **Lecturas:** listar y traer, con un cursor para pedir solo lo que cambió.
-- **Escrituras:** idempotentes, con una clave propia, para que reintentar no duplique un comentario o un PR. La integración guarda la clave donde pueda (un marcador oculto en el comentario, la rama del PR) y antes de escribir busca si ya está.
+- **Escrituras:** idempotentes, con una clave propia, para que reintentar no duplique un comentario o un PR. La integración guarda la clave donde pueda (un marcador oculto en el comentario, la rama del PR) y antes de escribir busca si ya está. En el primer intento de una escritura de la salida (§7) no hay nada que buscar, y la salida se lo dice (`firstTry`): un comentario se escribe sin leer antes la conversación (#548).
 - **Eventos:** webhooks si los hay, o polling con el cursor. El núcleo no distingue de dónde vino un evento.
 - **Credenciales:** qué tipo pide (token, OAuth, app) y con qué alcance mínimo. El agente nunca las recibe en crudo (§9).
 - **Actor:** con qué perfil de credencial escribe (§5) y si esa cuenta distingue a ronin de una persona (`distinctActor`). Si no la distingue, toda escritura lleva la firma visible.
@@ -299,7 +299,7 @@ from events where kind = 'import.diff' and payload->>'class' = 'mismatch' order 
 
    **La segunda mitad, que el planificador decida con el modelo, empieza en sombra** (`"decide": "shadow"`, que pide `write`; `domains/planner/`). El planificador tiene cuatro partes:
    - **Ponerse al día** con lo que pasó afuera: un cambio mergeado o cerrado, su head nuevo. En sombra lo hace la doble escritura; la foto ya toma un cambio que GitHub dice mergeado como fuera del stack, con su tarea mergeada.
-   - **Leer una foto del trabajo** (`snapshot.ts`): del modelo, el trabajo, sus tareas y sus cambios abiertos con sus intentos. De la integración de código, la base, el borrador, los checks y las reviews de cada cambio (`getChange`). Del estado propio de ronin, los contadores de checks pendientes, las firmas de falla y la review interna.
+   - **Leer una foto del trabajo** (`snapshot.ts`): del modelo, el trabajo, sus tareas y sus cambios abiertos con sus intentos. De la integración de código, la base, el borrador, los checks y las reviews de todos sus cambios abiertos, en una sola lectura (`getChanges`, #548). Del estado propio de ronin, los contadores de checks pendientes, las firmas de falla y la review interna.
    - **Decidir** (`decide.ts`): una función pura que devuelve las acciones, con los mismos casos y en el mismo orden que `processIssue` y `processSlicePr`.
    - **Ejecutarlas.**
 

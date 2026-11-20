@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Cursor, ExternalRef, IdempotencyKey, IdentityRef } from '../contract/common.js';
+import type { Cursor, ExternalRef, IdempotencyKey, IdentityRef, WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import { nextPageOf, type GithubClient } from './client.js';
 
@@ -64,12 +64,21 @@ export interface RestComment {
 }
 
 // A comment on an issue or a pull request's conversation, once per key: the
-// one that already carries the key's marker, or a new one with it.
-export async function commentOnce(client: GithubClient, repo: Repo, number: number, body: string, key: IdempotencyKey): Promise<{ id: string; url: string }> {
+// one that already carries the key's marker, or a new one with it. On the
+// write's first try there's nothing to look for: a long conversation is
+// several pages, read for nothing (#548).
+export async function commentOnce(
+  client: GithubClient,
+  repo: Repo,
+  number: number,
+  body: string,
+  key: IdempotencyKey,
+  attempt: WriteAttempt = {},
+): Promise<{ id: string; url: string }> {
   const marker = markerOf(key);
   const path = `/repos/${repo.fullName}/issues/${number}/comments`;
 
-  const existing = (await client.paginate<RestComment>(path)).find((c) => c.body?.includes(marker));
+  const existing = attempt.firstTry ? undefined : (await client.paginate<RestComment>(path)).find((c) => c.body?.includes(marker));
   if (existing) return { id: String(existing.id), url: existing.html_url };
 
   const { data } = await client.rest<RestComment>('POST', path, { body: withMarker(body, marker) });
@@ -104,6 +113,10 @@ export interface RestIssue {
 export interface FeedPosition {
   at: string | null;
   seen: Record<string, string>;
+  // The ETag of the list's answer from `at`, when that answer was all of
+  // it: the next read from the same place asks If-None-Match, and a 304
+  // (nothing changed) doesn't count against the limit (#548).
+  etag?: string | null;
 }
 
 export const FEED_START: FeedPosition = { at: null, seen: {} };
@@ -113,6 +126,13 @@ export interface FeedOptions<T> {
   // What an entry of the list is to the role, or null to skip it (it still
   // moves the position forward).
   view: (issue: RestIssue) => Promise<T | null>;
+  // Before the entries of a page: what view needs of all of them, read at once.
+  preload?: (issues: RestIssue[]) => Promise<void>;
+  // Ask the first page with the ETag of the last read (If-None-Match). Only
+  // when view comes from the list alone: the same answer is then the same
+  // items. A pull request's view is read elsewhere and can change within
+  // the same second without the list changing (a push).
+  conditional?: boolean;
 }
 
 // One read of a repo's issues list after `from`, oldest change first: one
@@ -132,8 +152,21 @@ export async function readFeed<T>(
   let path: string | null = `/repos/${repo.fullName}/issues?${query}`;
   let hasMore = false;
 
+  const first = path;
+  let etag: string | null = null;
   while (path) {
-    const page: { data: RestIssue[]; headers: Headers } = await client.rest<RestIssue[]>('GET', path);
+    let page: { data: RestIssue[]; headers: Headers };
+    if (path === first) {
+      const answer = await client.conditional<RestIssue[]>(path, opts.conditional ? (from.etag ?? null) : null);
+      // Nothing changed since the read that left this position.
+      if (!answer) return { items: [], position: from, hasMore: false };
+
+      page = answer;
+      etag = answer.etag;
+    } else {
+      page = await client.rest<RestIssue[]>('GET', path);
+    }
+    await opts.preload?.(page.data);
     let onlyBoundary = true;
 
     for (const issue of page.data) {
@@ -164,15 +197,22 @@ export async function readFeed<T>(
 
   if (at === from.at) Object.assign(seen, { ...from.seen, ...seen });
 
-  return { items, position: { at, seen }, hasMore };
+  // The ETag is of the answer from `from.at`: it's worth keeping only if
+  // the next read asks from there again, and only if that answer was the
+  // whole list (a later page can change without the first one changing).
+  const keep = opts.conditional && at === from.at && !hasMore && etag;
+
+  return { items, position: { at, seen, ...(keep ? { etag } : {}) }, hasMore };
 }
 
 export function isFeedPosition(value: unknown): value is FeedPosition {
   if (typeof value !== 'object' || value === null) return false;
 
-  const { at, seen } = value as Record<string, unknown>;
+  const { at, seen, etag } = value as Record<string, unknown>;
 
-  return (at === null || typeof at === 'string') && typeof seen === 'object' && seen !== null;
+  return (
+    (at === null || typeof at === 'string') && typeof seen === 'object' && seen !== null && (etag === undefined || etag === null || typeof etag === 'string')
+  );
 }
 
 function digestOf(value: unknown): string {

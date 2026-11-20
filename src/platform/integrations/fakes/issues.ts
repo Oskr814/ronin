@@ -1,5 +1,5 @@
 import type { WorkState } from '@platform/db/schema.js';
-import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page } from '../contract/common.js';
+import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type {
@@ -242,7 +242,8 @@ export class FakeIssues implements IssuesIntegration {
     return opts.last !== undefined ? all.slice(-opts.last) : all;
   }
 
-  async comment(ref: ExternalRef, body: string, key: IdempotencyKey): Promise<ExternalRef> {
+  // In memory, looking for the key costs nothing: it always looks.
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, _attempt?: WriteAttempt): Promise<ExternalRef> {
     this.failures.check('comment');
 
     const work = this.find(ref);

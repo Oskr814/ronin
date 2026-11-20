@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { operationOf } from '../client.js';
 import { graphqlOperation } from './graphql.js';
 import { matchRoute, type RestResult } from './rest.js';
-import { GithubSimulator, SimGraphqlError, SimHttpError, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
+import { GithubSimulator, SimGraphqlError, SimHttpError, SimPartial, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
 
 // The simulated GitHub over real HTTP (#501, S3 step 1): the adapters'
 // client talks to it as it would to api.github.com, with its headers,
@@ -167,8 +167,15 @@ function sendGraphql(
 
   try {
     const variables = (body.variables ?? {}) as Record<string, unknown>;
+    const result = run({ sim, viewer, variables });
 
-    send(res, 200, { data: run({ sim, viewer, variables }) }, headers);
+    if (result instanceof SimPartial) {
+      const errors = result.errors.map((e) => ({ type: e.type, message: e.message, ...(e.path ? { path: e.path } : {}) }));
+      send(res, 200, { data: result.data, ...(errors.length ? { errors } : {}) }, headers);
+      return;
+    }
+
+    send(res, 200, { data: result }, headers);
   } catch (error) {
     if (error instanceof SimGraphqlError) {
       send(res, 200, { data: null, errors: [{ type: error.type, message: error.message, ...(error.path ? { path: error.path } : {}) }] }, headers);

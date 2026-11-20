@@ -110,8 +110,10 @@ export class GithubClient {
   }
 
   // GraphQL's data; its errors as IntegrationError, including the rate
-  // limit it answers with a 200.
-  async graphql<T = unknown>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  // limit it answers with a 200. With `missingOk`, a query that reads many
+  // things at once (aliases, #548) gets its data when every error is a
+  // NOT_FOUND of one of them: that field comes null, the rest is there.
+  async graphql<T = unknown>(query: string, variables: Record<string, unknown> = {}, opts: { missingOk?: boolean } = {}): Promise<T> {
     const label = `graphql ${operationOf(query)}`;
     const response = await this.send('POST', this.graphqlUrl, label, { query, variables });
     const text = await this.textOf(response, label);
@@ -135,6 +137,7 @@ export class GithubClient {
     }
 
     await this.noteRateLimit(reading, bucket);
+    if (opts.missingOk && body?.data && errors.every((e) => e.type === 'NOT_FOUND')) return body.data;
     if (errors.length > 0) {
       const first = errors[0]!;
       const message = `GitHub ${label}: ${errors.map((e) => `${e.message}${e.type ? ` (${e.type})` : ''}`).join('; ')}`;

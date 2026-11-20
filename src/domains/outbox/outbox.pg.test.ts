@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
@@ -147,6 +147,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
 
     expect(issues.world.comments(issue)).toHaveLength(1);
     expect(await row('work-1:plan')).toMatchObject({ state: 'done' });
+  });
+
+  it("tells the integration it's the write's first try only on its first claim", async () => {
+    await comment('work-1:plan');
+    const sent = vi.spyOn(issues, 'comment');
+    issues.failures.failNext('comment', new IntegrationError('transient', 'un 502'));
+
+    await dispatch();
+    clock.advance(BACKOFF_BASE_MS);
+    await dispatch();
+
+    expect(sent.mock.calls.map((c) => c[3])).toEqual([{ firstTry: true }, { firstTry: false }]);
+    expect(issues.world.comments(issue)).toHaveLength(1);
   });
 
   it('retries a transient failure with the same key and a growing wait', async () => {

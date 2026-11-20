@@ -157,6 +157,15 @@ export class SimGraphqlError extends Error {
   }
 }
 
+// An answer with data and errors both, as GitHub gives for a query that
+// reads several things at once: what wasn't found comes null, with its error.
+export class SimPartial {
+  constructor(
+    readonly data: unknown,
+    readonly errors: SimGraphqlError[],
+  ) {}
+}
+
 // What the next request answers instead of what it asked, once.
 export type SimFault =
   // The primary limit: a 403 with nothing left (REST), RATE_LIMITED with a 200 (GraphQL).
