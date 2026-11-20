@@ -147,10 +147,18 @@ export async function addIssueLabel(issueNumber: number, label: string): Promise
   await addIssueLabels(issueNumber, [label]);
 }
 
-// Several at once: the labels made sure of side by side, and one edit (#504).
+// Several at once, in one call (#504): GitHub's REST API creates a label
+// the repo doesn't have yet (gray, as ensureLabel's), so none is made sure
+// of first. Delegating used to spend 1.7 s on that before the edit.
 export async function addIssueLabels(issueNumber: number, labels: string[]): Promise<void> {
-  await Promise.all(labels.map((label) => ensureLabel(label)));
-  await gh(['issue', 'edit', String(issueNumber), ...labels.flatMap((label) => ['--add-label', label])]);
+  await ghApi([
+    'api',
+    '-X',
+    'POST',
+    `repos/${activeRepo().productRepo}/issues/${issueNumber}/labels`,
+    ...labels.flatMap((label) => ['-f', `labels[]=${label}`]),
+  ]);
+  for (const label of labels) ensuredLabels.add(`${activeRepo().productRepo}:${label}`);
 }
 
 export async function removeIssueLabel(issueNumber: number, label: string): Promise<void> {
