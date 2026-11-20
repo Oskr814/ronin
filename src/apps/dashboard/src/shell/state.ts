@@ -567,11 +567,16 @@ export function chooseFilter(f: 'running' | 'queue') {
   changed();
 }
 
-export function goHome() {
+// To Hoy with the snapshot just read (a change of workspace): not read again.
+export function toHome() {
   toPage(null);
   go('/');
   changed();
   shown();
+}
+
+export function goHome() {
+  toHome();
   void refresh();
 }
 

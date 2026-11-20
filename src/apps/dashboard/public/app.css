@@ -426,22 +426,6 @@ a {
   top: calc(-1 * var(--s-1) - 1px);
   width: 240px;
 }
-/* Changing workspace: the old one fades out while the new one is read, and the new one fades in. */
-.side #tree,
-.center,
-.ctx,
-.bar-s {
-  transition: opacity 0.18s ease-out;
-}
-.shell.switching #tree,
-.shell.switching .center,
-.shell.switching .ctx,
-.shell.switching .bar-s {
-  opacity: 0;
-  pointer-events: none;
-  transition-duration: 0.15s;
-  transition-timing-function: ease-in;
-}
 /* The gap to the submenu is still the submenu: the pointer crossing it doesn't close it. */
 .wss::before {
   content: '';
@@ -10618,4 +10602,63 @@ select:not([multiple]) {
   background-position: right var(--s-3) center;
   background-size: 12px 12px;
   padding-right: var(--s-6);
+}
+
+/* Changing workspace (#708, workspace.ts): one view transition. The rest of
+   the page (the menu, the search) stays still; the sidebar's list, the
+   center and the panel each go: the old content leaves up a little and fast,
+   the new one rises into place a beat after the one before. */
+html.ws-change #tree {
+  view-transition-name: ws-tree;
+}
+html.ws-change .center {
+  view-transition-name: ws-center;
+}
+html.ws-change .ctx {
+  view-transition-name: ws-ctx;
+}
+html.ws-change .bar-s {
+  view-transition-name: ws-bar;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(ws-tree),
+::view-transition-group(ws-center),
+::view-transition-group(ws-ctx) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(ws-tree),
+::view-transition-old(ws-center),
+::view-transition-old(ws-ctx) {
+  animation: ws-leave 0.12s ease-in both;
+}
+::view-transition-new(ws-tree),
+::view-transition-new(ws-center),
+::view-transition-new(ws-ctx) {
+  animation: ws-arrive 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-new(ws-center) {
+  animation-delay: 0.04s;
+}
+::view-transition-new(ws-ctx) {
+  animation-delay: 0.08s;
+}
+::view-transition-old(ws-bar),
+::view-transition-new(ws-bar) {
+  animation-duration: 0.2s;
+}
+@keyframes ws-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes ws-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }

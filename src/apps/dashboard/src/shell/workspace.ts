@@ -1,5 +1,6 @@
 import { reducedMotion } from '../lib/motion.js';
-import { changed, goHome, queryClient, refresh, S, SNAPSHOT_KEY } from './state.js';
+import type { Snapshot } from '../api.js';
+import { changed, queryClient, readSnapshot, refresh, S, SNAPSHOT_KEY, toHome } from './state.js';
 
 // The workspace the dashboard is in (#708): what the sidebar, Hoy and every
 // page show is that workspace's. The server narrows each request to it by a
@@ -51,17 +52,39 @@ function remember(slug: string): void {
   document.cookie = `${WORKSPACE_COOKIE}=${encodeURIComponent(slug)}; Path=/; Max-Age=${YEAR_S}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
 }
 
-// While the next workspace is read, what's on screen fades out (app.css,
-// `.shell.switching`), and the new one fades in already in place: never the
-// old workspace's Hoy for a moment, nor the new one all at once.
-const FADE_MS = 150;
-let switching = false;
-export const switchingWorkspace = () => switching;
+// The change itself (app.css, `html.ws-change`): the next workspace is read
+// first, with the old one still on screen, and then the sidebar, the center
+// and the panel move to it in one view transition: the old content leaves
+// up a little as the new one rises into place, each a beat after the one
+// before. Never an empty screen between the two. Without view transitions,
+// or with less motion asked for, it changes at once.
+type Transitioning = Document & { startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void> } };
 
-const faded = () => new Promise<void>((done) => setTimeout(done, reducedMotion() ? 0 : FADE_MS));
+// React and the snapshot's query render a moment later: the new state is captured after that.
+const rendered = () => new Promise<void>((done) => setTimeout(() => setTimeout(done, 0), 0));
+
+async function transition(update: () => void): Promise<void> {
+  const doc = document as Transitioning;
+  if (!doc.startViewTransition || reducedMotion()) {
+    update();
+    return;
+  }
+  const root = document.documentElement;
+  root.classList.add('ws-change');
+  try {
+    await doc.startViewTransition(async () => {
+      update();
+      await rendered();
+    }).finished;
+  } catch {
+    // Skipped (the tab hidden, another transition): the change is made all the same.
+  } finally {
+    root.classList.remove('ws-change');
+  }
+}
 
 // Into another workspace: what was read of the one before goes, the open
-// tabs of other workspaces close, and the snapshot is read again. `stay`:
+// tabs of other workspaces close, and the snapshot is the new one's. `stay`:
 // an item of that workspace is opening (a link), so the page stays on it;
 // chosen from the menu, it goes to Hoy.
 export async function enterWorkspace(slug: string, { stay = false }: { stay?: boolean } = {}): Promise<void> {
@@ -69,18 +92,21 @@ export async function enterWorkspace(slug: string, { stay = false }: { stay?: bo
   const target = workspaceList().find((w) => w.slug === slug);
   if (!target) return;
   remember(slug);
-  switching = true;
-  changed();
-  const inside = (id: string) => workspaceOfItem(id)?.slug === slug;
-  S.open = S.open.filter(inside);
-  S.pinned = S.pinned.filter(inside);
-  S.extra = {};
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SNAPSHOT_KEY[0] });
+  let next: Snapshot | null = null;
   try {
-    await Promise.all([refresh(), faded()]);
-    if (!stay) goHome();
-  } finally {
-    switching = false;
-    changed();
+    next = await readSnapshot();
+  } catch {
+    // Said already (the login), or read again below.
   }
+  await transition(() => {
+    const inside = (id: string) => workspaceOfItem(id)?.slug === slug;
+    S.open = S.open.filter(inside);
+    S.pinned = S.pinned.filter(inside);
+    S.extra = {};
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SNAPSHOT_KEY[0] });
+    if (next) queryClient.setQueryData(SNAPSHOT_KEY, next);
+    else void refresh();
+    if (stay) changed();
+    else toHome();
+  });
 }

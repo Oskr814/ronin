@@ -685,15 +685,11 @@ describe('the workspace menu', () => {
     const checked = rows.map((r) => r.getAttribute('aria-checked'));
     snap = { ...SNAP, items: [], workspaces: { ...WORKSPACES, current: 'northwind' } };
     fireEvent.click(rows[1]);
-    const fading = document.querySelector('#shell')?.classList.contains('switching');
-
-    expect(fading).toBe(true);
     expect(rows.map((r) => r.textContent)).toEqual(['ACAcme1 repositorio', 'NTNorthwind Traders2 repositorios']);
     expect(checked).toEqual(['true', 'false']);
     expect(document.cookie).toContain('ronin_workspace=northwind');
     await waitFor(() => expect(location.pathname).toBe('/'));
     expect(document.querySelector('#ws-trigger')?.textContent).toBe('NTNorthwind Traders');
-    expect(document.querySelector('#shell')?.classList.contains('switching')).toBe(false);
   });
 
   it('keeps the list open while the pointer crosses the gap to it, and closes it when the pointer goes', async () => {
