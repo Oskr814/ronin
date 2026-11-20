@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { itemRef } from '@apps/dashboard/src/shell/Sidebar.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { repoShort } from '@apps/dashboard/src/lib/format.js';
 import { GhIcon } from '@apps/dashboard/src/lib/github.js';
@@ -16,7 +17,8 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
   const common = useCommonWords();
   const change = (repo: string, n: number | undefined) => `${capital(words(repo).change.one)} ${words(repo).change.ref(n ?? '')}`;
   const [all, setAll] = useViewState('today.attention', false);
-  const ref = (i: Item) => [`#${i.number}`, i.linear?.id].filter(Boolean).join(' · ');
+  // A work of another tracker has no number: its key (ENG-12), once.
+  const ref = (i: Item) => [...new Set([itemRef(i, words(i.repo)), i.linear?.id].filter(Boolean))].join(' · ');
   const row = (key: string, cls: string, title: string, sub: string, when: string, id: string | undefined, icon: ReactNode = null) => (
     <button key={key} className="arow" onClick={id ? () => shell.openItem(id) : undefined}>
       <Dot cls={cls} />

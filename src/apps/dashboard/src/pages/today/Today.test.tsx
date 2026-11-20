@@ -101,6 +101,29 @@ describe('Hoy, in React', () => {
     expect(burn.querySelector<HTMLElement>('.btip')!.hidden).toBe(true);
   });
 
+  it('names a blocked work of another tracker by its key: it has no issue number', async () => {
+    const work = {
+      id: 'tienda/TIE-31',
+      repo: 'acme/tienda',
+      key: 'TIE-31',
+      kind: 'issue',
+      title: 'El total no suma el envío',
+      status: 'blocked',
+      github: 'open',
+      runs: 1,
+      listed: true,
+      block: { reason: 'falta saber si el envío lleva impuesto', at: '2026-10-21T12:00:00.000Z' },
+      linear: { id: 'TIE-31', url: 'https://linear.app/x', state: 'In Progress' },
+    };
+    const { container } = show({ ...DATA.snapshot, items: [work] });
+
+    await waitFor(() => expect(container.querySelector('.att .arow')).not.toBeNull());
+    const row = container.querySelector('.att .arow .s')?.textContent;
+
+    expect(row).toMatch(/TIE-31 · falta saber si el envío lleva impuesto$/);
+    expect(row).not.toContain('#');
+  });
+
   it('says when there is nothing', async () => {
     today = DATA.empty;
     const { container } = show(DATA.emptySnap);

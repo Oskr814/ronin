@@ -242,6 +242,8 @@ export interface TrackerQueue {
 }
 export const TRACKER_KEY = ['tracker'];
 export const trackerItemId = (queue: TrackerQueue, issue: TrackerIssue) => `${queue.workspace}/${issue.key}`;
+// The key of another tracker's item (ENG-12) from its id, null for a repo's.
+export const trackerKeyOf = (id: string): string | null => /^[a-z0-9-]+\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id)?.[1] ?? null;
 
 export async function readTracker(): Promise<{ queues: TrackerQueue[] }> {
   const read = await api<{ queues: TrackerQueue[] }>('/api/tracker');
