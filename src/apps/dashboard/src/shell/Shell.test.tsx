@@ -693,6 +693,27 @@ describe('the workspace menu', () => {
     expect(location.pathname).toBe('/');
   });
 
+  it('keeps the list open while the pointer crosses the gap to it, and closes it when the pointer goes', async () => {
+    snap = { ...SNAP, workspaces: WORKSPACES };
+    await open('/');
+    fireEvent.click(document.querySelector('#ws-trigger')!);
+    const row = document.querySelector('.ws-switch')!;
+    fireEvent.mouseEnter(row);
+    vi.useFakeTimers();
+
+    fireEvent.mouseLeave(row);
+    act(() => void vi.advanceTimersByTime(100));
+    fireEvent.mouseEnter(row);
+    act(() => void vi.advanceTimersByTime(500));
+    const crossed = document.querySelector('.wss');
+    fireEvent.mouseLeave(row);
+    act(() => void vi.advanceTimersByTime(300));
+    vi.useRealTimers();
+
+    expect(crossed).not.toBeNull();
+    expect(document.querySelector('.wss')).toBeNull();
+  });
+
   it('without another workspace, nor admin, offers neither the change nor the settings', async () => {
     snap = { ...SNAP, access: { admin: false, repos: [] }, workspaces: { current: 'acme', list: [WORKSPACES.list[0]] } };
 

@@ -426,6 +426,15 @@ a {
   top: calc(-1 * var(--s-1) - 1px);
   width: 240px;
 }
+/* The gap to the submenu is still the submenu: the pointer crossing it doesn't close it. */
+.wss::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: calc(var(--s-2) + 1px);
+}
 .wsm hr {
   border: 0;
   border-top: 1px solid var(--rule);

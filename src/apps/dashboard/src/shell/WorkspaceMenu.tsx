@@ -30,16 +30,32 @@ export function WorkspaceMenu() {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snap = S.snap!;
   const list = workspaceList();
   const current = currentWorkspace() ?? { slug: 'default', name: 'ronin', repos: [] };
   const admin = Boolean(snap.access?.admin);
   const dark = document.documentElement.dataset.theme !== 'light';
 
+  const stay = () => {
+    if (leaving.current) clearTimeout(leaving.current);
+    leaving.current = null;
+  };
   const close = () => {
+    stay();
     setOpen(false);
     setSub(false);
   };
+  // A pointer on its way to the submenu may cut across another row: it closes a moment later, not at once.
+  const enterSwitch = () => {
+    stay();
+    setSub(true);
+  };
+  const leaveSwitch = () => {
+    stay();
+    leaving.current = setTimeout(() => setSub(false), 250);
+  };
+  useEffect(() => stay, []);
   useEffect(() => {
     if (!open) return;
     const outside = (e: MouseEvent) => {
@@ -104,7 +120,7 @@ export function WorkspaceMenu() {
           ) : null}
           <hr />
           {list.length > 1 ? (
-            <div className="ws-switch" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
+            <div className="ws-switch" onMouseEnter={enterSwitch} onMouseLeave={leaveSwitch}>
               <button role="menuitem" aria-haspopup="menu" aria-expanded={sub} className={sub ? 'on' : ''} onClick={() => setSub(!sub)}>
                 <span className="lbl">Cambiar de workspace</span>
                 <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
