@@ -11,6 +11,7 @@ import { Login } from './Login.js';
 import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './Sidebar.js';
 import { StatusBar } from './StatusBar.js';
+import { switchingWorkspace } from './workspace.js';
 import {
   boot,
   changed,
@@ -154,7 +155,12 @@ export function Shell() {
   return (
     <ShellContext.Provider value={shellActions}>
       <Login />
-      <div className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}`} id="shell" data-m={S.m} hidden={!at || Boolean(S.login)}>
+      <div
+        className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${switchingWorkspace() ? ' switching' : ''}`}
+        id="shell"
+        data-m={S.m}
+        hidden={!at || Boolean(S.login)}
+      >
         {at ? (
           <>
             <Sidebar />

@@ -426,6 +426,22 @@ a {
   top: calc(-1 * var(--s-1) - 1px);
   width: 240px;
 }
+/* Changing workspace: the old one fades out while the new one is read, and the new one fades in. */
+.side #tree,
+.center,
+.ctx,
+.bar-s {
+  transition: opacity 0.18s ease-out;
+}
+.shell.switching #tree,
+.shell.switching .center,
+.shell.switching .ctx,
+.shell.switching .bar-s {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 0.15s;
+  transition-timing-function: ease-in;
+}
 /* The gap to the submenu is still the submenu: the pointer crossing it doesn't close it. */
 .wss::before {
   content: '';

@@ -1,3 +1,4 @@
+import { reducedMotion } from '../lib/motion.js';
 import { changed, goHome, queryClient, refresh, S, SNAPSHOT_KEY } from './state.js';
 
 // The workspace the dashboard is in (#708): what the sidebar, Hoy and every
@@ -50,6 +51,15 @@ function remember(slug: string): void {
   document.cookie = `${WORKSPACE_COOKIE}=${encodeURIComponent(slug)}; Path=/; Max-Age=${YEAR_S}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
 }
 
+// While the next workspace is read, what's on screen fades out (app.css,
+// `.shell.switching`), and the new one fades in already in place: never the
+// old workspace's Hoy for a moment, nor the new one all at once.
+const FADE_MS = 150;
+let switching = false;
+export const switchingWorkspace = () => switching;
+
+const faded = () => new Promise<void>((done) => setTimeout(done, reducedMotion() ? 0 : FADE_MS));
+
 // Into another workspace: what was read of the one before goes, the open
 // tabs of other workspaces close, and the snapshot is read again. `stay`:
 // an item of that workspace is opening (a link), so the page stays on it;
@@ -59,15 +69,18 @@ export async function enterWorkspace(slug: string, { stay = false }: { stay?: bo
   const target = workspaceList().find((w) => w.slug === slug);
   if (!target) return;
   remember(slug);
+  switching = true;
+  changed();
   const inside = (id: string) => workspaceOfItem(id)?.slug === slug;
   S.open = S.open.filter(inside);
   S.pinned = S.pinned.filter(inside);
   S.extra = {};
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SNAPSHOT_KEY[0] });
-  if (stay) {
-    await refresh();
+  try {
+    await Promise.all([refresh(), faded()]);
+    if (!stay) goHome();
+  } finally {
+    switching = false;
     changed();
-    return;
   }
-  goHome();
 }
