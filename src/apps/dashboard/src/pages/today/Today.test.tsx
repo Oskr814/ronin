@@ -115,13 +115,20 @@ describe('Hoy, in React', () => {
       block: { reason: 'falta saber si el envío lleva impuesto', at: '2026-10-21T12:00:00.000Z' },
       linear: { id: 'TIE-31', url: 'https://linear.app/x', state: 'In Progress' },
     };
-    const { container } = show({ ...DATA.snapshot, items: [work] });
+    // The repo's own issue keeps its «#», though its workspace names issues by key.
+    const own = { ...work, id: 'acme/tienda#22', key: undefined, number: 22, linear: undefined, block: { ...work.block, reason: 'falta el diseño' } };
+    const linear = {
+      change: { one: 'pull request', many: 'pull requests', article: 'el', prefix: '#' },
+      issue: { one: 'issue', many: 'issues', article: 'el', prefix: '' },
+    };
+    const { container } = show({ ...DATA.snapshot, items: [work, own], vocabulary: { 'acme/tienda': linear } } as Snapshot);
 
     await waitFor(() => expect(container.querySelector('.att .arow')).not.toBeNull());
-    const row = container.querySelector('.att .arow .s')?.textContent;
+    const rows = [...container.querySelectorAll('.att .arow .s')].slice(0, 2).map((r) => r.textContent);
 
-    expect(row).toMatch(/TIE-31 · falta saber si el envío lleva impuesto$/);
-    expect(row).not.toContain('#');
+    expect(rows[0]).toMatch(/TIE-31 · falta saber si el envío lleva impuesto$/);
+    expect(rows[0]).not.toContain('#');
+    expect(rows[1]).toMatch(/#22 · falta el diseño$/);
   });
 
   it('says when there is nothing', async () => {
