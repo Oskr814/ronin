@@ -15,6 +15,15 @@ export function blockedItemNumber(url: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// What the block is kept under (local state): a GitHub issue's or PR's
+// number, or the key of another tracker's work, in its URL
+// (linear.app/…/issue/ENG-12/…, …/browse/ENG-12): it has no number.
+export function blockedItemKey(url: string): string | null {
+  const number = blockedItemNumber(url);
+  if (number !== null) return String(number);
+  return /\/([A-Z][A-Z0-9_]*-\d+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
+}
+
 export interface BlockerNotification {
   issueUrl: string;
   prUrl?: string;
@@ -77,10 +86,10 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
 
   // Kept in the local state for the dashboard (#65), before
   // the email: a failed send must not lose it. Never throws either.
-  const itemNumber = blockedItemNumber(notification.issueUrl);
-  if (itemNumber !== null) {
+  const itemKey = blockedItemKey(notification.issueUrl);
+  if (itemKey !== null) {
     await recordBlock(
-      itemNumber,
+      itemKey,
       {
         reason: notification.reason,
         url: notification.issueUrl,
@@ -92,7 +101,8 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
     ).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
     // And in the record Métricas reads (#222), which doesn't forget it.
     const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(notification.issueUrl)?.[1];
-    if (repo) {
+    const itemNumber = blockedItemNumber(notification.issueUrl);
+    if (repo && itemNumber !== null) {
       await recordBlockEvent({ repo, item: itemNumber, reason: notification.reason, at: new Date().toISOString() }).catch((error) =>
         log.error('notifyBlocker: no se pudo guardar el bloqueo para las métricas', error),
       );

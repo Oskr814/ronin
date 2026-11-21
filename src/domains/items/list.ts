@@ -196,6 +196,9 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const movingPr = moving?.prNumber != null ? prs.get(moving.prNumber) : linked.map((n) => prs.get(n)).find(Boolean);
       const running = itemRuns.some((run) => run.state === 'running');
       const blocked = own?.status === 'blocked';
+      // Why, kept by its number, or another tracker's work by its key (ENG-12).
+      const blockKey = issue.number ?? own?.key;
+      const block = blocked && blockKey !== undefined ? gh.blocks[blockKey] : undefined;
       const nextSlice = slices.find((s) => s.status === 'pending');
       const preview = previewFor([...slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...linked]);
       let note: string | undefined;
@@ -220,7 +223,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         ...(slices.length ? { slices } : {}),
         ...(movingPr ? { pr: prView(movingPr) } : {}),
         ...(preview ? { preview } : {}),
-        ...(blocked && issue.number !== undefined && gh.blocks[issue.number] ? { block: gh.blocks[issue.number] } : {}),
+        ...(block ? { block } : {}),
         listed: own !== undefined || itemRuns.length > 0,
         ...(linked.length ? { prs: linked } : {}),
       });

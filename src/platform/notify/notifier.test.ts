@@ -18,7 +18,7 @@ vi.mock('../state/local-state.js', () => ({ recordBlock: (...args: unknown[]) =>
 const recordBlockEvent = vi.fn();
 vi.mock('./block-log.js', () => ({ recordBlockEvent: (...args: unknown[]) => recordBlockEvent(...args) }));
 
-const { notifyBlocker, blockedItemNumber, sendMail: sendOther } = await import('./notifier.js');
+const { notifyBlocker, blockedItemNumber, blockedItemKey, sendMail: sendOther } = await import('./notifier.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -50,7 +50,7 @@ describe('notifyBlocker', () => {
 
     await notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/7', reason: 'falta información' });
 
-    expect(recordBlock).toHaveBeenCalledWith(7, expect.objectContaining({ reason: 'falta información' }), expect.any(Number));
+    expect(recordBlock).toHaveBeenCalledWith('7', expect.objectContaining({ reason: 'falta información' }), expect.any(Number));
     expect(sendMail).not.toHaveBeenCalled();
   });
 
@@ -72,7 +72,7 @@ describe('notifyBlocker — reason kept for the dashboard', () => {
       excerpt: 'Pull request #409, 3 intentos',
     });
     expect(recordBlock).toHaveBeenCalledWith(
-      401,
+      '401',
       {
         reason: 'e2e falla 3 veces',
         url: 'https://github.com/a/b/issues/401',
@@ -106,6 +106,17 @@ describe('notifyBlocker — reason kept for the dashboard', () => {
     recordBlock.mockRejectedValueOnce(new Error('disk full'));
     await expect(notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/1', reason: 'x' })).resolves.toBeUndefined();
     expect(sendMail).toHaveBeenCalled();
+  });
+});
+
+describe('blockedItemKey', () => {
+  it("is a GitHub issue's number, or the key of another tracker's work, which has none", () => {
+    const github = blockedItemKey('https://github.com/a/b/issues/401');
+    const linear = blockedItemKey('https://linear.app/northwind/issue/ENG-12/el-total-del-carrito');
+    const jira = blockedItemKey('https://northwind.atlassian.net/browse/TIE-7');
+    const other = blockedItemKey('https://github.com/a/b/releases/tag/v1.2.3');
+
+    expect([github, linear, jira, other]).toEqual(['401', 'ENG-12', 'TIE-7', null]);
   });
 });
 

@@ -497,10 +497,11 @@ export async function getBlocks(): Promise<LocalState['blocks']> {
 // The latest block of an item replaces the one before. Entries older than
 // `maxAgeMs` go, like processedComments: an item blocked that long ago has
 // long been unblocked or closed.
-export async function recordBlock(itemNumber: number, block: BlockRecord, maxAgeMs: number): Promise<void> {
+// `item`: the issue's or PR's number, or another tracker's key (ENG-12).
+export async function recordBlock(item: number | string, block: BlockRecord, maxAgeMs: number): Promise<void> {
   return withLocalStateLock(async () => {
     const state = await readLocalState();
-    state.blocks[itemNumber] = block;
+    state.blocks[item] = block;
     const now = Date.parse(block.at);
     for (const [k, b] of Object.entries(state.blocks)) {
       if (now - Date.parse(b.at) > maxAgeMs) delete state.blocks[k];

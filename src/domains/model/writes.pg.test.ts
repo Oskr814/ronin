@@ -330,6 +330,15 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       });
     });
 
+    it('opens its block with the reason ronin kept by its key: it has no number', async () => {
+      blocks.value = { 'ENG-12': { reason: 'CI nunca reportó resultados', url: 'https://linear.app/x/issue/ENG-12', at: '2026-11-20T02:50:25.000Z' } };
+
+      await other.blocked(ref());
+
+      const open = await db.selectFrom('blocks').select(['reason', 'detail']).where('resolved_at', 'is', null).execute();
+      expect(open).toEqual([{ reason: 'labeled', detail: 'CI nunca reportó resultados' }]);
+    });
+
     it('seeds its task, starts it and opens its change with the reference of its tracker', async () => {
       await other.seedTask(ref(), 'Fix — El total');
       await other.state(ref(), 'in-progress');

@@ -295,6 +295,15 @@ describe('buildItems', () => {
     expect(item).toMatchObject({ status: 'blocked', block, preview: { prNumber: 894 } });
   });
 
+  it('shows the reason of a blocked work of another tracker, kept by its key', () => {
+    const block = { reason: 'CI nunca reportó resultados', url: 'https://linear.app/northwind/issue/ENG-12', at: '2026-10-16T09:00:00Z' };
+    const work = { id: 'tienda/ENG-12', key: 'ENG-12', title: 'El total', url: block.url, status: 'blocked' as const, slices: [] };
+
+    const [item] = buildItems([REPO], [], [github({ issues: [work], blocks: { 'ENG-12': block } })]);
+
+    expect(item).toMatchObject({ id: 'tienda/ENG-12', status: 'blocked', block });
+  });
+
   it('ignores a block reason once the issue is not blocked anymore', () => {
     const [item] = buildItems([REPO], [], [github({ issues: [ISSUE_879], blocks: { 879: { reason: 'viejo', url: 'u', at: 'x' } } })]);
     expect(item.block).toBeUndefined();

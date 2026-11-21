@@ -396,8 +396,10 @@ export class ModelWrites {
   async blocked(target: WorkTarget): Promise<void> {
     await this.on(target, 'bloqueo', async (trx, work) => {
       if (await this.closedBy(trx, work, 'bloqueo')) return;
-      // What notifyBlocker kept, by the GitHub issue's number.
-      const record = typeof target === 'number' ? (await getBlocks())[target] : undefined;
+      // What notifyBlocker kept, by the GitHub issue's number, or by the
+      // key of another tracker's work (ENG-12).
+      const key = typeof target === 'number' ? String(target) : (await trx.selectFrom('works').select('key').where('id', '=', work.id).executeTakeFirst())?.key;
+      const record = key ? (await getBlocks())[key] : undefined;
 
       await openBlock(trx, this.ctx, {
         on: { type: 'work', id: work.id },
