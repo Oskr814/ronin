@@ -30,7 +30,10 @@ beforeEach(async () => {
 describe('portal admin', () => {
   it('creates an account and emails the invitation with the link and the apps it can ask in', async () => {
     const out = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'MF@example.com', name: 'María', grants: [grant], dailyLimit: 3 });
-    expect(out).toMatchObject({ sent: true, user: { email: 'mf@example.com', name: 'María', grants: [grant], dailyLimit: 3, hasPassword: false, link: { kind: 'invite' }, createdBy: 'oskr814' } });
+    expect(out).toMatchObject({
+      sent: true,
+      user: { email: 'mf@example.com', name: 'María', grants: [grant], dailyLimit: 3, hasPassword: false, link: { kind: 'invite' }, createdBy: 'oskr814' },
+    });
     expect(out).not.toHaveProperty('url');
     const [mail, from] = send.mock.calls[0] as unknown as [{ to: string; subject: string; text: string; html: string }, string];
     expect(mail).toMatchObject({ to: 'mf@example.com', subject: 'Te dieron acceso al portal de pedidos de ajustes' });
@@ -47,13 +50,34 @@ describe('portal admin', () => {
   });
 
   it('only grants apps of the portal', async () => {
-    await expect(runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [{ repo: 'northwind/shoppingcart', app: 'tienda' }] })).rejects.toThrow(/no está en el portal/);
+    await expect(
+      runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [{ repo: 'northwind/shoppingcart', app: 'tienda' }] }),
+    ).rejects.toThrow(/no está en el portal/);
     await expect(runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: 'todo' })).rejects.toThrow(/no está en el portal/);
+  });
+
+  it('keeps a grant for an app that left the portal while the admin edits the others, without giving it to anyone else', async () => {
+    const tienda = { repo: 'northwind/shoppingcart', app: 'tienda' };
+    const withTienda = {
+      ...ctx,
+      entries: [{ ...ctx.entries[0], portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda' } } } }, ctx.entries[1]],
+    };
+    const { user } = await runPortalAdmin(withTienda, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [tienda] });
+
+    const edited = await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { grants: [tienda, grant] });
+    const other = runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'jp@x.com', name: 'Juan', grants: [tienda] });
+
+    expect(edited.user.grants).toEqual([tienda, grant]);
+    await expect(other).rejects.toThrow(/no está en el portal/);
   });
 
   it('edits and disables an account, and sends a new link: an invitation until it has a password', async () => {
     const { user } = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [] });
-    const edited = await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { name: 'María F.', grants: [grant, { repo: 'Contoso/contoso', app: 'webapp' }], dailyLimit: null });
+    const edited = await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, {
+      name: 'María F.',
+      grants: [grant, { repo: 'Contoso/contoso', app: 'webapp' }],
+      dailyLimit: null,
+    });
     expect(edited.user).toMatchObject({ name: 'María F.', grants: [grant, { repo: 'Contoso/contoso', app: 'webapp' }] });
 
     send.mockClear();
@@ -78,9 +102,15 @@ describe('portal admin', () => {
     const { user: jp } = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'jp@x.com', name: 'Juan', grants: [grant] });
     await createRequest({ userId: mf.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'uno', images: [] });
     await createRequest({ userId: mf.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'dos', images: [] });
-    await createRequest({ userId: jp.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'de ayer', images: [] }, new Date(Date.now() - 3 * 24 * 3600_000));
+    await createRequest(
+      { userId: jp.id, repo: 'northwind/shoppingcart', app: 'backoffice', text: 'de ayer', images: [] },
+      new Date(Date.now() - 3 * 24 * 3600_000),
+    );
     const users = (await portalAdminView(ctx)).users;
-    expect(users.map((u) => [u.name, u.today])).toEqual([['Juan', { used: 0, limit: 5 }], ['María', { used: 2, limit: 2 }]]);
+    expect(users.map((u) => [u.name, u.today])).toEqual([
+      ['Juan', { used: 0, limit: 5 }],
+      ['María', { used: 2, limit: 2 }],
+    ]);
   });
 
   it('records each change in the Registro of Ajustes (#174)', async () => {
@@ -97,6 +127,8 @@ describe('portal admin', () => {
   });
 
   it('refuses to change anything while the portal is not configured', async () => {
-    await expect(runPortalAdmin({ ...ctx, enabled: false }, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [] })).rejects.toThrow(/no está configurado/);
+    await expect(runPortalAdmin({ ...ctx, enabled: false }, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [] })).rejects.toThrow(
+      /no está configurado/,
+    );
   });
 });

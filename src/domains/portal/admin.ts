@@ -42,14 +42,15 @@ export async function portalAdminView(ctx: PortalAdminContext) {
   };
 }
 
-function fields(body: Record<string, unknown>, entries: RepoEntry[], creating: boolean): Partial<UserFields> & { disabled?: boolean } {
+function fields(body: Record<string, unknown>, entries: RepoEntry[], before?: PortalUser): Partial<UserFields> & { disabled?: boolean } {
+  const creating = !before;
   const out: Partial<UserFields> & { disabled?: boolean } = {};
   if (creating || body.name !== undefined) {
     if (typeof body.name !== 'string') throw new PortalAdminError('Falta el nombre.');
     out.name = body.name;
   }
   if (creating || body.grants !== undefined) {
-    const grants = validGrants(body.grants ?? [], entries);
+    const grants = validGrants(body.grants ?? [], entries, before?.grants);
     if (!grants) throw new PortalAdminError('Alguna de las aplicaciones no está en el portal (portal.apps de repos.json).');
     out.grants = grants;
   }
@@ -98,7 +99,7 @@ async function change<T>(ctx: PortalAdminContext, fn: () => Promise<T>): Promise
 export function createAccount(ctx: PortalAdminContext, body: Record<string, unknown>) {
   return change(ctx, async () => {
     if (typeof body.email !== 'string') throw new PortalAdminError('Falta el correo.');
-    const user = await createUser({ ...(fields(body, ctx.entries, true) as UserFields), email: body.email, createdBy: ctx.admin });
+    const user = await createUser({ ...(fields(body, ctx.entries) as UserFields), email: body.email, createdBy: ctx.admin });
     log.info(`portal: ${ctx.admin} creó la cuenta de ${user.email}`);
     await record({ login: ctx.admin, what: `Usuarios · ${user.email}`, from: '—', to: 'invitado al portal' });
     const { sent, url } = await sendPasswordLink(user, 'invite', { portalUrl: ctx.url, entries: ctx.entries, send: ctx.send });
@@ -124,10 +125,10 @@ export function sendAccountLink(ctx: PortalAdminContext, id: string) {
 export function editAccount(ctx: PortalAdminContext, id: string, body: Record<string, unknown>) {
   return change(ctx, async () => {
     const before = await getUser(id);
-    const user = await updateUser(id, fields(body, ctx.entries, false));
-    if (before)
-      for (const change of accountChanges(before, user))
-        await record({ login: ctx.admin, what: `Usuarios · ${user.email} · ${change.what}`, from: change.from, to: change.to });
+    if (!before) throw new PortalAdminError('No existe esa cuenta.', { status: 404 });
+    const user = await updateUser(id, fields(body, ctx.entries, before));
+    for (const change of accountChanges(before, user))
+      await record({ login: ctx.admin, what: `Usuarios · ${user.email} · ${change.what}`, from: change.from, to: change.to });
     log.info(
       `portal: ${ctx.admin} cambió la cuenta de ${user.email}${body.disabled === true ? ' (desactivada)' : body.disabled === false ? ' (reactivada)' : ''}`,
     );
