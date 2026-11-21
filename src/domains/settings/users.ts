@@ -2,20 +2,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { SettingsError, notificationsOf, record } from './settings.js';
-import {
-  applyTeam,
-  entryModeOf,
-  envAdmins,
-  isAdmin,
-  isSetName,
-  permsFor,
-  readTeam,
-  SETS,
-  withTeam,
-  type Member,
-  type RepoGrant,
-  type TeamFile,
-} from '../access/team.js';
+import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, readTeam, withTeam, type Member, type TeamFile } from '../access/team.js';
 import { githubFetch } from '@platform/github/rest.js';
 import {
   accountsByLogin,
@@ -29,12 +16,14 @@ import {
   type AccountOf,
 } from '../access/dashboard-accounts.js';
 import { isLogin } from '../portal/accounts.js';
+import { rolesByWorkspace, workspacesOf } from './access.js';
 
 // Ajustes → Usuarios (#174, stage 2), admins only:
-//   GET  /api/settings/users                 the team, who gets in and the default set
-//   GET  /api/settings/users/<login>         one of them, repo by repo: what GitHub gives and what they can do
+//   GET  /api/settings/users                 the team, who gets in, and each one's role in each workspace
+//   GET  /api/settings/users/<login>         one of them, with their role in each workspace (#713)
 //   POST /api/settings/users                 { login, role, email? }: adds someone, with their account if there's an email
-//   POST /api/settings/users/<login>         { role? | name? | email? | repo?: { repo, set?, custom?, desplegar?, hidden? } }
+//   POST /api/settings/users/<login>         { role? | name? | email? }
+// What each one does in a workspace is in its Acceso (settings/access.ts).
 //   POST /api/settings/users/<login>/remove  takes them off the list, and their account off the dashboard
 //   POST /api/settings/users/<login>/account { email }: their account of ronin (#617), and the link to set its password
 //   POST /api/settings/users/<login>/account/link    a new link
@@ -46,7 +35,6 @@ import { isLogin } from '../portal/accounts.js';
 
 const GITHUB_TTL_MS = 10 * 60_000;
 const SET_NAME = { todo: 'Todo', reuniones: 'Reuniones y pedidos', lectura: 'Solo lectura' };
-const PERM_NAME = { notas: 'subir notas', aprobar: 'aprobar', acciones: 'acciones', desplegar: 'desplegar' };
 
 const githubGet = (path: string) => githubFetch(`/${path}`, { token: config.githubToken });
 
@@ -69,24 +57,6 @@ export async function githubRole(repo: string, login: string, now = Date.now()):
   return role;
 }
 
-const ENOUGH = ['triage', 'write', 'maintain', 'admin'];
-const githubLets = (role: string | null) => role !== null && ENOUGH.includes(role);
-
-async function rolesOf(login: string, entries: RepoEntry[]) {
-  return Promise.all(
-    entries.map(
-      async (entry) =>
-        [
-          entry.productRepo,
-          await githubRole(entry.productRepo, login).catch((error) => {
-            log.error(`usuarios: no se pudo leer el permiso de ${login} en ${entry.productRepo}`, error);
-            return undefined;
-          }),
-        ] as const,
-    ),
-  );
-}
-
 function row(team: TeamFile, login: string, account?: AccountOf) {
   const m = team.people[login] ?? {};
   return {
@@ -105,25 +75,11 @@ export async function usersView(entries: RepoEntry[]): Promise<unknown> {
   const team = await readTeam();
   const logins = [...new Set([...envAdmins(), ...Object.keys(team.people)])].sort();
   const accounts = await accountsByLogin();
-  const people = await Promise.all(
-    logins.map(async (login) => {
-      const github = await rolesOf(login, entries);
-      const account = accounts.get(login);
-      return {
-        ...row(team, login, account && accountView(account)),
-        repos: github.map(([repo, role]) => {
-          const grant = team.people[login]?.repos?.[repo];
-          return {
-            repo,
-            github: role ?? null,
-            set: grant?.custom ? 'custom' : (grant?.set ?? null),
-            hidden: grant?.hidden === true,
-            desplegar: grant?.desplegar === true,
-          };
-        }),
-      };
-    }),
-  );
+  const workspaces = await workspacesOf(entries);
+  const people = logins.map((login) => {
+    const account = accounts.get(login);
+    return { ...row(team, login, account && accountView(account)), workspaces: rolesByWorkspace(team, login, workspaces) };
+  });
   return {
     entrada: entryModeOf(team),
     entradaSet: team.entrada !== undefined,
@@ -139,26 +95,14 @@ export async function usersView(entries: RepoEntry[]): Promise<unknown> {
 export async function userView(login: string, entries: RepoEntry[]): Promise<unknown | null> {
   const team = await readTeam();
   if (!team.people[login] && !envAdmins().includes(login)) return null;
-  const github = await rolesOf(login, entries);
   const account = (await accountsByLogin()).get(login);
   return {
     ...row(team, login, account && accountView(account)),
     ...(team.people[login]?.linear ? { linear: team.people[login].linear } : {}),
-    porDefecto: team.porDefecto ?? 'todo',
     entrada: entryModeOf(team),
     // Theirs to choose; an admin only sees them.
     notificaciones: notificationsOf(team.people[login], entries),
-    repos: github.map(([repo, role]) => {
-      const grant = team.people[login]?.repos?.[repo] ?? {};
-      return {
-        repo,
-        github: role ?? null,
-        githubLets: role === undefined ? null : githubLets(role),
-        set: grant.custom ? 'custom' : (grant.set ?? null),
-        hidden: grant.hidden === true,
-        perms: permsFor(team, login, repo),
-      };
-    }),
+    workspaces: rolesByWorkspace(team, login, await workspacesOf(entries)),
   };
 }
 
@@ -216,9 +160,6 @@ export async function takeUserAccount(admin: string, login: string): Promise<unk
   return { account: null };
 }
 
-const setLabel = (grant: RepoGrant | undefined, team: TeamFile) =>
-  grant?.custom ? 'Personalizado' : grant?.set ? SET_NAME[grant.set] : `Por defecto (${SET_NAME[team.porDefecto ?? 'todo']})`;
-
 // POST /api/settings/users/<login>: one change at a time, as the page saves.
 export async function updateUser(admin: string, login: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
@@ -258,52 +199,6 @@ export async function updateUser(admin: string, login: string, body: Record<stri
       if ((m[field] ?? '') !== clean) changes.push({ what: `${who} · ${field === 'name' ? 'nombre' : 'correo'}`, from: m[field] ?? '—', to: clean || '—' });
       if (clean) m[field] = clean;
       else delete m[field];
-    }
-    if (body.repo !== undefined) {
-      const change = (body.repo ?? {}) as Record<string, unknown>;
-      const repo = typeof change.repo === 'string' ? change.repo : '';
-      if (!entries.some((e) => e.productRepo === repo)) throw new SettingsError('Ese repositorio no está en repos.json.');
-      const before = m.repos?.[repo];
-      const grant: RepoGrant = { ...(before ?? {}) };
-      if (change.set !== undefined) {
-        if (change.set !== null && !isSetName(change.set)) throw new SettingsError('Ese conjunto de permisos no existe.');
-        delete grant.custom;
-        if (change.set === null) delete grant.set;
-        else grant.set = change.set as RepoGrant['set'];
-      }
-      if (change.custom !== undefined) {
-        const c = change.custom as Record<string, unknown> | null;
-        if (!c || typeof c !== 'object' || (['notas', 'aprobar', 'acciones'] as const).some((k) => typeof c[k] !== 'boolean'))
-          throw new SettingsError('Faltan los permisos.');
-        grant.custom = { notas: c.notas as boolean, aprobar: c.aprobar as boolean, acciones: c.acciones as boolean };
-        delete grant.set;
-        // Back to a set when it matches one: Personalizado only when it isn't one.
-        const same = (Object.keys(SETS) as Array<keyof typeof SETS>).find((name) =>
-          (['notas', 'aprobar', 'acciones'] as const).every((k) => SETS[name][k] === grant.custom![k]),
-        );
-        if (same) {
-          delete grant.custom;
-          grant.set = same;
-        }
-      }
-      if (change.desplegar !== undefined) {
-        if (typeof change.desplegar !== 'boolean') throw new SettingsError('Desplegar es sí o no.');
-        if (change.desplegar) grant.desplegar = true;
-        else delete grant.desplegar;
-      }
-      if (change.hidden !== undefined) {
-        if (typeof change.hidden !== 'boolean') throw new SettingsError('Oculto es sí o no.');
-        if (change.hidden) grant.hidden = true;
-        else delete grant.hidden;
-      }
-      const label = (g: RepoGrant | undefined) =>
-        [g?.hidden ? 'oculto' : setLabel(g, team), g?.desplegar ? `${PERM_NAME.desplegar}` : ''].filter(Boolean).join(' + ');
-      if (label(before) !== label(grant)) changes.push({ what: `${who} · ${repo}`, from: label(before), to: label(grant) });
-      const repos = { ...(m.repos ?? {}) };
-      if (Object.keys(grant).length) repos[repo] = grant;
-      else delete repos[repo];
-      if (Object.keys(repos).length) m.repos = repos;
-      else delete m.repos;
     }
     team.people[login] = m;
     applyTeam(team);

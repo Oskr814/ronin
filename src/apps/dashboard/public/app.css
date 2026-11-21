@@ -8499,6 +8499,128 @@ select.aj-in {
 .aj-tbl b {
   font-weight: 500;
 }
+/* A workspace's tabs (#713). */
+.aj-tabs {
+  margin: var(--s-3) 0 var(--s-4);
+  align-self: flex-start;
+}
+/* A workspace's Acceso (#713): a row per person, opened to their repos. */
+.aj-acc .aj-in {
+  width: auto;
+  min-width: 0;
+}
+.aj-acc-person {
+  cursor: pointer;
+}
+.aj-acc-person:hover,
+.aj-acc-person.open {
+  background: var(--hover);
+}
+.aj-acc-toggle {
+  color: var(--muted);
+  margin-right: var(--s-1);
+  display: inline-block;
+  transition: transform 0.12s;
+}
+.aj-acc-person.open .aj-acc-toggle {
+  transform: rotate(90deg);
+}
+.aj-acc-repos > td {
+  padding-top: 0;
+}
+.aj-acc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: var(--s-2) var(--s-3);
+  align-items: center;
+  padding-left: var(--s-4);
+}
+.aj-acc-grid[data-deploys='true'] {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+}
+.aj-acc-grid .h {
+  color: var(--muted);
+  font-size: 12px;
+}
+.aj-acc-grid .aj-in {
+  width: 100%;
+}
+.aj-acc-grid .own {
+  color: var(--run);
+}
+/* The repos a person sees: names, and +N with the rest in a popover. */
+.aj-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+}
+.aj-names > .aj-name:has(+ .aj-name)::after {
+  content: ',';
+}
+.aj-name {
+  white-space: nowrap;
+}
+.aj-more {
+  position: relative;
+  font-size: 12px;
+  color: var(--ink-2);
+  padding: 0 var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  cursor: default;
+}
+.aj-more:hover,
+.aj-more:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+  outline: none;
+}
+.aj-more-pop {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--s-1));
+  z-index: 30;
+  min-width: 160px;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+}
+.aj-more-pop::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--s-2);
+}
+.aj-more:hover .aj-more-pop,
+.aj-more:focus .aj-more-pop {
+  display: flex;
+}
+/* Usuarios: a member's role in each workspace (#713). */
+.aj-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.aj-chip {
+  font-size: 12px;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.aj-chip b {
+  color: var(--ink);
+}
 .aj-rp {
   display: inline-flex;
   gap: var(--s-1);

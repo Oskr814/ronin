@@ -143,14 +143,14 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       </a>{' '}
       ›{' '}
       <a
-        href={`/ajustes/workspaces/${workspace}/github`}
+        href={`/ajustes/workspaces/${workspace}/repositorios`}
         data-ajwscode
         onClick={(event) => {
           event.preventDefault();
-          shell.openSettings('workspaces', `${workspace}/github`);
+          shell.openSettings('workspaces', `${workspace}/repositorios`);
         }}
       >
-        GitHub
+        Repositorios
       </a>{' '}
       › <span>{repo}</span>
     </div>

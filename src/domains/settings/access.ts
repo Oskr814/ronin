@@ -31,17 +31,34 @@ import { listWorkspaces } from '../model/workspaces.js';
 
 export const ROLE_NAME: Record<Role, string> = { todo: 'Todo', reuniones: 'Reuniones', lectura: 'Lectura', ninguno: 'Sin acceso' };
 
-// The workspace's name and its repos; without a database, the one there is,
-// with every repo.
-async function workspaceOf(slug: string, entries: RepoEntry[]): Promise<{ slug: string; name: string; repos: string[] }> {
+// The workspaces, their names and repos; without a database, the one
+// there is, with every repo.
+export async function workspacesOf(entries: RepoEntry[]): Promise<Array<{ slug: string; name: string; repos: string[] }>> {
   const db = getDb();
-  if (!db) {
-    if (slug !== 'default') throw new SettingsError(`No hay un workspace ${slug}.`, { status: 404 });
-    return { slug, name: 'ronin', repos: entries.map((e) => e.productRepo) };
-  }
-  const w = (await listWorkspaces(db)).find((x) => x.slug === slug);
+  if (!db) return [{ slug: 'default', name: 'ronin', repos: entries.map((e) => e.productRepo) }];
+  return (await listWorkspaces(db)).map((w) => ({ slug: w.slug, name: w.name, repos: w.repos }));
+}
+
+async function workspaceOf(slug: string, entries: RepoEntry[]): Promise<{ slug: string; name: string; repos: string[] }> {
+  const w = (await workspacesOf(entries)).find((x) => x.slug === slug);
   if (!w) throw new SettingsError(`No hay un workspace ${slug}.`, { status: 404 });
-  return { slug, name: w.name, repos: w.repos };
+  return w;
+}
+
+// A member's role in each workspace, for Usuarios: the chosen one or the
+// default, and how many of its repos have their own.
+export function rolesByWorkspace(team: TeamFile, login: string, workspaces: Array<{ slug: string; name: string; repos: string[] }>) {
+  const m = team.people[login];
+  return workspaces.map((w) => {
+    const chosen = m?.workspaces?.[w.slug]?.role;
+    return {
+      slug: w.slug,
+      name: w.name,
+      role: chosen ?? null,
+      default: workspaceDefault(team, w.slug),
+      exceptions: w.repos.filter((repo) => Object.keys(ownOf(m?.repos?.[repo])).length).length,
+    };
+  });
 }
 
 const needPerson = (team: TeamFile, login: string) => {

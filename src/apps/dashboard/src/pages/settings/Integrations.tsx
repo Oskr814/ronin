@@ -11,7 +11,6 @@ import { AgentModels } from './Values.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import type { Integrations as IntegrationsData, Page } from './model.js';
 import type { Data } from './Settings.js';
-import { WorkspaceRepos } from './WorkspaceRepos.js';
 
 // A workspace's integrations (#501), on its page in Ajustes → Workspaces:
 // what ronin works with there, by role. Issues and code, one each, and at
@@ -478,8 +477,6 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
           )}
         </div>
       </section>
-
-      <WorkspaceRepos data={data} slug={slug} />
 
       <section className="aj-sec int-role" data-role="Issues">
         <h2>Issues {x.issues?.integration === 'github' ? <Chip good>● En uso</Chip> : <Chip good={null}>Sin usar</Chip>}</h2>

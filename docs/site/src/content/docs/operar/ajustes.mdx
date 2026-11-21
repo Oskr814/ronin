@@ -28,11 +28,11 @@ Solo para administradores:
   - **Agregar persona:** su usuario y su correo. Le llega un enlace para crear la contraseña. Si el portal ya tiene una cuenta con ese correo, es esa: desde ahora es la misma.
   - **El correo de cada persona** lo cambia un administrador en su página, nunca el suyo propio. Si tiene cuenta, cambia también con qué correo entra; uno que ya usa otra cuenta no se puede. Al arrancar, el correo y el nombre de cada persona del equipo con cuenta quedan iguales a los de su cuenta.
   - **La cuenta de cada persona,** en su página: el correo con el que entra, un enlace nuevo (para crear la contraseña o cambiarla) y *Quitar*. Si el correo no sale, el enlace aparece ahí para pasárselo por otro medio. A quien entraba con GitHub y no tiene cuenta, se la da un administrador desde ahí: si su correo coincide con una cuenta del portal, se une sola al arrancar.
-  - **Qué repositorios ve un miembro:** con su cuenta de GitHub conectada en *Mis cuentas*, los que GitHub le da (*triage* o más), y aquí se le pueden ocultar. Sin conectarla, los que se le dan aquí, eligiéndole un conjunto. Nunca más de lo que le da GitHub cuando la conecta.
-  - **Qué puede hacer un miembro en cada repositorio:** un conjunto (*Todo*; *Reuniones y pedidos*; *Solo lectura*): subir notas, aprobar reuniones y las acciones del tablero. *Personalizado* ya no existe: lo que se guardó así vale como el conjunto más cercano. **Desplegar** se da aparte, repositorio por repositorio. También se le puede ocultar un repositorio, y entonces tampoco lo despliega.
+  - **La lista** muestra el rol de cada miembro en cada workspace donde ve algo, por ejemplo *Contoso · Todo*, o *(por defecto)* si nadie se lo eligió.
+  - **Su página** tiene su rol en cada workspace, que se cambia ahí mismo, y *Por repositorio*, que abre el [Acceso](#acceso) del workspace para cambiarlo en un repositorio.
   - **Quitar de la lista:** deja de entrar al tablero en el momento. Su cuenta sigue, para el portal si la usa.
   - **Los usuarios del portal** (rol *Usuario*): sus aplicaciones, sus pedidos por día, el enlace de la contraseña y desactivarlos. Ver [El portal](/ronin/operar/portal/#las-cuentas).
-- **Cada repositorio,** desde la página de GitHub de su workspace (su nombre, en *Repositorios*): lo que se guarda de cada uno ([`repos.json`](/ronin/referencia/repos-json/), o la base de datos si la hay; con base, también su checkout y su cuenta de Claude): el nombre en el portal, la rama base, las aplicaciones (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la key de Linear, la bitácora en las corridas que cambian código, el auto-merge, mergear como administrador lo aprobado en ronin, los despliegues (con el patrón del tag de los pedidos que se despliegan solos) y el modelo de los agentes. Antes de escribir, ronin lo valida y guarda una copia del anterior. Un enlace viejo a *Ajustes → Repositorios* lleva al repositorio dentro de su workspace. Sin base de datos, donde no hay workspaces, sigue la sección *Repositorios*.
+- **Cada repositorio,** desde la pestaña *Repositorios* de su workspace (su nombre): lo que se guarda de cada uno ([`repos.json`](/ronin/referencia/repos-json/), o la base de datos si la hay; con base, también su checkout y su cuenta de Claude): el nombre en el portal, la rama base, las aplicaciones (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la key de Linear, la bitácora en las corridas que cambian código, el auto-merge, mergear como administrador lo aprobado en ronin, los despliegues (con el patrón del tag de los pedidos que se despliegan solos) y el modelo de los agentes. Antes de escribir, ronin lo valida y guarda una copia del anterior. Un enlace viejo a *Ajustes → Repositorios* lleva al repositorio dentro de su workspace. Sin base de datos, donde no hay workspaces, sigue la sección *Repositorios*.
 - **Exploración** y **Previews:** la ventana nocturna y sus topes; cuánto vive una preview y cuántas a la vez.
 - **Instalación:** lo que ronin necesita de `.env`: la clave de las integraciones (`RONIN_CONNECTIONS_KEY`), el secreto de los webhooks y las firmas de las sesiones. Solo dice si cada una está, nunca su valor. También los **avisos**: la cuenta de Gmail con la que ronin manda todos los correos, de todos los workspaces, y *Mandar prueba*.
 
@@ -43,17 +43,37 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 - **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
 - **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
 - **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
-- **Su página** (`/ajustes/workspaces/<slug>`):
-  - sus [integraciones](#integraciones), con lo que le falta;
-  - el nombre, que se cambia;
-  - *Borrar*, solo si no tiene repositorios ni trabajos de antes.
-- **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
+- **Su página** (`/ajustes/workspaces/<slug>`) tiene cuatro pestañas:
+  - **Integraciones:** sus [integraciones](#integraciones), con lo que le falta.
+  - **Repositorios** (`…/repositorios`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
+  - **Acceso** (`…/acceso`): quién trabaja en él y qué puede hacer. Ver [Acceso](#acceso).
+  - **General** (`…/general`): el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
 - **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página. Hace falta la base de datos.
 - **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve con ellos. El último no se puede quitar.
 - **Un repositorio está en un solo workspace.** Para pasarlo a otro, se quita en el suyo y se agrega en el otro: llega con sus trabajos y pedidos, y los abiertos siguen ahí con su issue. Si todavía está en otro workspace, agregarlo dice en cuál y no lo agrega. Sus agentes son los del workspace nuevo.
 - **El primero** (`default`) es donde entran los repositorios nuevos de un `repos.json` que se importa. Se puede renombrar, pero no borrar.
 
 Cada cambio queda en el Registro.
+
+### Acceso
+
+Quién trabaja en el workspace y qué puede hacer, en la pestaña *Acceso*. Cada persona del equipo tiene un rol que vale para todos los repositorios del workspace:
+
+- **Todo:** subir notas, aprobar lo que propone una reunión y las acciones del tablero (asignar a ronin, `/spike`, `/spec`, revisar, auto-merge).
+- **Reuniones:** subir notas y aprobar lo que propone una reunión.
+- **Lectura:** ver el tablero, sin cambiar nada.
+- **Sin acceso:** no ve los repositorios del workspace, aunque GitHub se los dé.
+
+**Desplegar** se da aparte, con su interruptor, y aparece solo si algún repositorio del workspace tiene despliegues.
+
+- **Rol por defecto:** el de quien entra sin que se lo hayan elegido. En la lista aparece *Lectura · por defecto*, por ejemplo. Para que solo entren las personas elegidas, el rol por defecto es *Sin acceso*.
+- **Por repositorio:** al abrir a una persona se ve cada repositorio con lo que le da GitHub, y ahí se le puede dar otro rol u otro desplegar. *Igual* toma el del workspace. Lo distinto se marca en color.
+- **La columna Repositorios** lista los que ve, con los dos primeros por nombre y *+N* con el resto al pasar el mouse. Debajo dice cuántas excepciones tiene y cuántos no le da GitHub.
+- **GitHub pone el tope:** con su cuenta de GitHub conectada en *Mis cuentas*, nadie ve un repositorio que GitHub no le deja al menos *triage*. Sin conectarla, ve solo los repositorios donde un administrador le eligió un rol, en el workspace o en el repositorio; el rol por defecto no alcanza.
+- **Los administradores** tienen todo en todos los workspaces.
+- **Una persona nueva** se agrega en *Usuarios*.
+
+Lo que se guardaba antes repositorio por repositorio sigue valiendo: un conjunto es el rol de ese repositorio y uno oculto es *Sin acceso*. Donde alguien tenía lo mismo en todos los repositorios de un workspace, pasó a ser su rol ahí. *Personalizado* ya no existe: vale como el rol más cercano.
 
 ## Integraciones
 

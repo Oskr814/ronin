@@ -22,7 +22,7 @@ export function useWorkspaces() {
   return { shell, change, put };
 }
 
-// A workspace's repos (#662), on its code integration's page: each opens
+// A workspace's repos (#662), in its Repositorios tab (#713): each opens
 // its settings or is taken out of ronin, and a new one is added and cloned.
 // A repo is in one workspace only (#713): to have it in another, it's taken
 // out here and added there, with its works and requests.

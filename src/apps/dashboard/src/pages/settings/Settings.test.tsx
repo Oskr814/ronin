@@ -53,18 +53,39 @@ const USER = {
   role: 'member',
   envAdmin: false,
   lastSeenAt: '2026-10-20T10:00:00Z',
-  porDefecto: 'todo',
   entrada: 'github',
   notificaciones,
-  repos: [
+  // #713: their role in each workspace.
+  workspaces: [
+    { slug: 'default', name: 'Northwind', role: null, default: 'todo', exceptions: 0 },
+    { slug: 'contoso', name: 'Contoso', role: 'lectura', default: 'ninguno', exceptions: 1 },
+  ],
+};
+// Contoso's Acceso (#713): an admin, and two members, one with a repo of their own.
+const repoOf = (repo: string, github: string | null, role: string, own = {}) => ({ repo, github, role, desplegar: false, own });
+const CONTOSO_REPOS = ['acme/web', 'acme/api', 'acme/docs', 'acme/landing'];
+const ACCESS = {
+  workspace: { slug: 'contoso', name: 'Contoso' },
+  repos: CONTOSO_REPOS,
+  deploys: true,
+  default: 'lectura',
+  people: [
+    { login: 'ana-dev', admin: true, envAdmin: true, role: null, desplegar: true, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'admin', 'todo')) },
     {
-      repo: 'acme/tienda',
-      github: 'write',
-      githubLets: true,
-      set: 'custom',
-      hidden: false,
-      perms: { notas: true, aprobar: false, acciones: true, desplegar: false },
+      login: 'beto-qa',
+      name: 'Beto QA',
+      admin: false,
+      envAdmin: false,
+      role: 'todo',
+      desplegar: false,
+      repos: [
+        repoOf('acme/web', 'write', 'todo'),
+        repoOf('acme/api', 'write', 'todo'),
+        repoOf('acme/docs', 'read', 'todo'),
+        repoOf('acme/landing', 'triage', 'ninguno', { role: 'ninguno' }),
+      ],
     },
+    { login: 'carla-pm', admin: false, envAdmin: false, role: null, desplegar: false, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'triage', 'lectura')) },
   ],
 };
 const ACCOUNTS = {
@@ -145,6 +166,7 @@ beforeEach(() => {
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
       if (path === '/api/settings/workspaces/contoso/repos/add')
         return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
       if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
@@ -207,17 +229,19 @@ describe('Ajustes, in React', () => {
     expect(calls[1].body).toEqual({ key: 'portal.dailyLimit', value: null });
   });
 
-  it('shows one of the team, changes a permission and takes them off the list', async () => {
+  it('shows one of the team with their role in each workspace, changes one, opens its Acceso and takes them off the list', async () => {
     who = 'admin';
     const shell = show({ section: 'usuarios', login: 'beto-qa' });
     expect(await screen.findByRole('heading', { name: 'Beto QA' })).toBeTruthy();
     expect(screen.getByText('@beto-qa')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/^Aprobar/));
+    expect(screen.getByText('1 repositorio con su propio rol')).toBeTruthy();
+    expect((screen.getByLabelText('Rol de Beto QA en Northwind') as HTMLSelectElement).value).toBe('');
+    expect(screen.getByRole('option', { name: 'Todo · por defecto' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Rol de Beto QA en Contoso'), { target: { value: 'reuniones' } });
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({
-      path: '/api/settings/users/beto-qa',
-      body: { repo: { repo: 'acme/tienda', custom: { notas: true, aprobar: true, acciones: true } } },
-    });
+    expect(calls[0]).toEqual({ path: '/api/settings/workspaces/contoso/access', body: { login: 'beto-qa', role: 'reuniones' } });
+    fireEvent.click(document.querySelector('[data-ajuwsopen="contoso"]')!);
+    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso/acceso');
     fireEvent.click(screen.getByText('Quitar de la lista'));
     await waitFor(() => expect(shell.openSettings).toHaveBeenCalledWith('usuarios'));
     expect(calls[1].path).toBe('/api/settings/users/beto-qa/remove');
@@ -236,6 +260,7 @@ describe('Ajustes, in React', () => {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
       return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
     });
 
@@ -278,8 +303,8 @@ describe('Ajustes, in React', () => {
     it('adds a new repo, where to clone it too when the server has no folder for them, and takes one out (#662)', async () => {
       who = 'admin';
       vi.spyOn(window, 'confirm').mockReturnValue(true);
-      // On the workspace's code integration's page.
-      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      // In the workspace's Repositorios tab (#713).
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'repositorios' });
       fireEvent.change(await screen.findByLabelText('Repositorio nuevo'), { target: { value: 'acme/web' } });
       fireEvent.change(screen.getByLabelText('Dónde clonarlo'), { target: { value: '/srv/repos/web' } });
       fireEvent.click(document.querySelector('[data-ajwsnew]')!);
@@ -298,13 +323,13 @@ describe('Ajustes, in React', () => {
 
     it("offers no way to move a repo between workspaces (#713), toggles its agents on its Claude page; the default can't be deleted", async () => {
       who = 'admin';
-      show({ section: 'workspaces', workspace: 'contoso' });
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'general' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
       expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
-      // Its repos are on its code integration's page.
-      expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
+      // Its repos are in its Repositorios tab (#713).
+      expect(screen.queryByLabelText('Repositorio nuevo')).toBeNull();
       cleanup();
-      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'repositorios' });
       expect(await screen.findByLabelText('Repositorio nuevo')).toBeTruthy();
       expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
       expect(screen.queryByLabelText('Mover acme/web a')).toBeNull();
@@ -316,9 +341,48 @@ describe('Ajustes, in React', () => {
       await waitFor(() => expect(calls).toHaveLength(1));
       expect(calls).toEqual([{ path: '/api/settings/workspaces/contoso/agents', body: { connection: '7', on: true } }]);
       cleanup();
-      show({ section: 'workspaces', workspace: 'default' });
+      show({ section: 'workspaces', workspace: 'default', integration: 'general' });
       expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
       expect(screen.queryByText('Borrar el workspace')).toBeNull();
+    });
+
+    // #713: who works in the workspace, a role each for all its repos, and a repo's own.
+    it("shows its tabs, and in Acceso each one's role, the repos they see and, opened, a repo's own", async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'acceso' });
+
+      expect(await screen.findByLabelText('Rol de Beto QA')).toBeTruthy();
+      expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
+        ['Integraciones', 'false'],
+        ['Repositorios', 'false'],
+        ['Acceso', 'true'],
+        ['General', 'false'],
+      ]);
+      expect(screen.queryByLabelText('Rol de ana-dev')).toBeNull();
+      expect((screen.getByLabelText('Rol de carla-pm') as HTMLSelectElement).value).toBe('');
+      expect(screen.getAllByRole('option', { name: 'Lectura · por defecto' })).toHaveLength(2);
+      // Beto sees web and api; GitHub gives docs only read, and landing is his to none.
+      const beto = document.querySelector('[data-ajaccess="beto-qa"]')!;
+      expect(beto.querySelector('.aj-names')!.textContent).toBe('webapi');
+      expect(beto.textContent).toContain('1 excepción · GitHub no le da 1');
+      expect(document.querySelector('[data-ajaccess="ana-dev"] .aj-more')!.getAttribute('aria-label')).toBe('2 más: docs, landing');
+
+      fireEvent.change(screen.getByLabelText('Rol por defecto'), { target: { value: 'ninguno' } });
+      fireEvent.click(screen.getByLabelText('Ver los repositorios de Beto QA'));
+      const own = screen.getByLabelText('Rol de Beto QA en acme/landing') as HTMLSelectElement;
+      expect(own.value).toBe('ninguno');
+      expect((screen.getByLabelText('Rol de Beto QA en acme/docs') as HTMLSelectElement).disabled).toBe(true);
+      fireEvent.change(own, { target: { value: '' } });
+      fireEvent.click(screen.getByLabelText('Beto QA despliega en Contoso'));
+
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(calls).toEqual([
+        { path: '/api/settings/workspaces/contoso/access/default', body: { role: 'ninguno' } },
+        { path: '/api/settings/workspaces/contoso/access/repo', body: { login: 'beto-qa', repo: 'acme/landing', role: null } },
+        { path: '/api/settings/workspaces/contoso/access', body: { login: 'beto-qa', desplegar: true } },
+      ]);
+      fireEvent.click(screen.getByRole('tab', { name: 'Repositorios' }));
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso/repositorios');
     });
   });
 
@@ -392,6 +456,7 @@ describe('Ajustes, in React', () => {
         const path = new URL(String(input), 'http://x').pathname;
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
         if (path === '/api/settings/workspaces') return json(WORKSPACES);
+        if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
         return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
       });
 

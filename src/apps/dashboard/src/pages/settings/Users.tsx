@@ -5,26 +5,26 @@ import { useRepoColor, useSession, useShell, useWords } from '@apps/dashboard/sr
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { short } from '@ui/time.js';
 import { AddPerson } from './AddPerson.js';
-import { onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
+import { onCommit, Row, Sec, SectionLink, useChange } from './parts.js';
 import {
   appLabel,
   events,
-  PERMS,
   portalStatus,
-  repoShort,
-  setName,
-  SETS,
+  roleName,
+  ROLES,
   type Person,
+  type Role,
   type RoninAccount,
-  type SetName,
   type Team,
   type User as UserData,
+  type WorkspaceRole,
 } from './model.js';
 import type { Data } from './Settings.js';
 
 // Ajustes → Usuarios (#174, stage 2): the team, their account of ronin
-// (#617), their role and what each can do repo by repo; and the portal's
-// accounts (stage 3), with the role Usuario.
+// (#617) and their role; and the portal's accounts (stage 3), with the role
+// Usuario. What each member does in a workspace is in its Acceso (#713):
+// here, their role in each one.
 
 export const since = (iso: string | undefined) => (iso ? `hace ${short(Date.now() - Date.parse(iso))}` : 'nunca');
 
@@ -68,27 +68,23 @@ export function Users({ data }: { data: Data }) {
   const portalData = data.portal;
   const query = q.trim().toLowerCase();
   const people = d.people.filter((u) => !query || `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(query));
-  const repos = (u: Team['people'][number]) =>
-    u.role === 'admin' ? (
-      <span className="m">Todos</span>
+  // Their role in each workspace where they see something; admins, all.
+  const workspaces = (u: Team['people'][number]) => {
+    if (u.role === 'admin') return <span className="m">Todos</span>;
+    const shown = u.workspaces.filter((w) => (w.role ?? w.default) !== 'ninguno');
+    return shown.length ? (
+      <span className="aj-chips">
+        {shown.map((w) => (
+          <span key={w.slug} className="aj-chip">
+            {w.name} · <b>{roleName(w.role ?? w.default)}</b>
+            {w.role ? '' : ' (por defecto)'}
+          </span>
+        ))}
+      </span>
     ) : (
-      (() => {
-        const shown = u.repos.filter((r) => r.github);
-        return shown.length ? (
-          shown.map((r) => {
-            const label = r.hidden ? 'oculto' : setName(r.set, d.porDefecto) + (r.set ? '' : '*') + (r.desplegar ? ' + desplegar' : '');
-            return (
-              <span key={r.repo} className={`aj-rp${r.hidden ? ' off' : ''}`}>
-                <i style={{ background: repoColor(r.repo) }} />
-                {repoShort(r.repo)} <span className="m">{label}</span>
-              </span>
-            );
-          })
-        ) : (
-          <span className="m">Ninguno en GitHub</span>
-        );
-      })()
+      <span className="m">Ninguno</span>
     );
+  };
   const portal = portalAdmin ? (portalData?.users ?? []).filter((u) => !query || `${u.name} ${u.email}`.toLowerCase().includes(query)) : [];
   const f = portalAdmin ? data.filter : 'equipo';
   const open = (login: string) => shell.openSettings('usuarios', login);
@@ -119,7 +115,7 @@ export function Users({ data }: { data: Data }) {
         <AdminPill u={u} />
         <small className={accountState(u.account)[0]}>{accountState(u.account)[1]}</small>
       </td>
-      <td className="hide-m">{repos(u)}</td>
+      <td className="hide-m">{workspaces(u)}</td>
       <td className="hide-m m">
         {since(u.lastSeenAt)}
         {u.addedBy ? <small>agregado por @{u.addedBy}</small> : null}
@@ -200,19 +196,12 @@ export function Users({ data }: { data: Data }) {
       ))}
     </div>
   ) : null;
-  const team = (patch: { entrada?: string; porDefecto?: string }) =>
-    change(async () => {
-      const out = (await ok(client.api.settings.team.$post({ json: patch }))) as Partial<Team>;
-      queryClient.setQueryData<Team>(['settings', 'users'], (x) => x && { ...x, ...out, entradaSet: true });
-      shell.toast('Guardado.');
-    });
   return (
     <>
       <h1>Usuarios</h1>
       <p className="lead">
-        Todos los que usan ronin, cada uno con su cuenta: correo y contraseña. <b>Administradores</b> y <b>miembros</b> son el equipo y entran al tablero. Quien
-        conectó su cuenta de GitHub ve los repositorios que GitHub le da (permiso <i>triage</i> o más), y aquí se le pueden quitar o limitar; quien no la
-        conectó ve los que se le dan aquí.
+        Todos los que usan ronin, cada uno con su cuenta: correo y contraseña. <b>Administradores</b> y <b>miembros</b> son el equipo y entran al tablero. Lo
+        que cada miembro ve y hace se da en el <i>Acceso</i> de cada workspace, nunca más de lo que le da GitHub.
         {portalAdmin ? (
           <>
             {' '}
@@ -220,29 +209,6 @@ export function Users({ data }: { data: Data }) {
           </>
         ) : null}
       </p>
-      {f === 'portal' ? null : (
-        <Sec title="Miembros">
-          <Row
-            label="Permisos por defecto"
-            desc="Los de un miembro en cada repositorio, si no se le eligieron otros. Desplegar se da aparte, repositorio por repositorio."
-            ctl={
-              <select
-                className="aj-in"
-                data-ajdef
-                aria-label="Permisos por defecto"
-                defaultValue={d.porDefecto}
-                ref={onCommit((el) => team({ porDefecto: el.value }))}
-              >
-                {Object.entries(SETS).map(([id, [name, desc]]) => (
-                  <option key={id} value={id}>
-                    {name} ({desc})
-                  </option>
-                ))}
-              </select>
-            }
-          />
-        </Sec>
-      )}
       <div className="aj-bar">
         {filter}
         <input
@@ -263,7 +229,7 @@ export function Users({ data }: { data: Data }) {
             <tr>
               <th>Persona</th>
               <th>Rol</th>
-              <th className="hide-m">{f === 'portal' ? 'Aplicaciones' : 'Repositorios'}</th>
+              <th className="hide-m">{f === 'portal' ? 'Aplicaciones' : f === 'equipo' ? 'Workspaces' : 'Workspaces o aplicaciones'}</th>
               <th className="hide-m">Entró</th>
             </tr>
           </thead>
@@ -281,7 +247,7 @@ export function Users({ data }: { data: Data }) {
         </table>
       </div>
       <p className="aj-foot">
-        Del equipo aparece quien entró alguna vez o agregó un administrador; * = los permisos por defecto.
+        Del equipo aparece quien entró alguna vez o agregó un administrador.
         {portalAdmin ? ' Las cuentas del portal existen solo si alguien las invita.' : ''}
       </p>
       {adding && <AddPerson portal={portalData} portalFirst={portalAdmin && f === 'portal'} onClose={() => setAdding(false)} />}
@@ -389,8 +355,8 @@ function AccountRow({ login, account, me }: { login: string; account: RoninAccou
   );
 }
 
-// One of the team: their role, their name and email, and what they can do
-// in each repo.
+// One of the team: their role, their name and email, and their role in
+// each workspace (#713).
 export function User({ data, login }: { data: Data; login: string }) {
   const shell = useShell();
   const repoColor = useRepoColor();
@@ -449,84 +415,6 @@ export function User({ data, login }: { data: Data; login: string }) {
       </button>
     </div>
   );
-  const repoCard = (r: UserData['repos'][number]) => {
-    const name = (
-      <b>
-        <i style={{ background: repoColor(r.repo) }} />
-        {r.repo}
-      </b>
-    );
-    const noGithub = r.githubLets === false || r.github === null;
-    const custom = r.set === 'custom';
-    return (
-      <div key={r.repo} className={`aj-card aj-repo${r.hidden ? ' off' : ''}`}>
-        <div className="aj-row">
-          <div className="l">
-            {name}
-            <small>
-              {noGithub ? 'GitHub no le da acceso: lo ve si se lo das aquí, mientras no conecte su cuenta de GitHub' : `GitHub: ${r.github}`}
-              {r.hidden ? (
-                <>
-                  {' '}
-                  · <span className="warn-t">oculto en el tablero</span>
-                </>
-              ) : null}
-            </small>
-          </div>
-          <div className="ctl">
-            <select
-              className="aj-in"
-              data-ajset={r.repo}
-              disabled={r.hidden}
-              aria-label={`Permisos en ${r.repo}`}
-              defaultValue={r.set ?? ''}
-              ref={onCommit((el) => {
-                if (el.value !== 'custom') save({ repo: { repo: r.repo, set: el.value || null } });
-              })}
-            >
-              <option value="">Por defecto ({SETS[u.porDefecto as SetName]?.[0] ?? 'Todo'})</option>
-              {Object.entries(SETS).map(([id, [n]]) => (
-                <option key={id} value={id}>
-                  {n}
-                </option>
-              ))}
-              {custom ? <option value="custom">Personalizado</option> : null}
-            </select>
-            <Switch
-              on={!r.hidden}
-              data-ajhide={r.repo}
-              title={r.hidden ? 'Mostrarle este repositorio' : 'Ocultarle este repositorio'}
-              label={`Ve ${r.repo} en el tablero`}
-              onToggle={() => save({ repo: { repo: r.repo, hidden: !r.hidden } })}
-            />
-          </div>
-        </div>
-        {r.hidden ? null : (
-          <div className="aj-perm">
-            {PERMS.map(([id, n, hint]) => (
-              <label key={id} title={hint}>
-                <input
-                  type="checkbox"
-                  data-ajperm={r.repo}
-                  data-p={id}
-                  defaultChecked={r.perms[id]}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    if (id === 'desplegar') return save({ repo: { repo: r.repo, desplegar: checked } });
-                    save({ repo: { repo: r.repo, custom: { notas: r.perms.notas, aprobar: r.perms.aprobar, acciones: r.perms.acciones, [id]: checked } } });
-                  }}
-                />
-                <span>
-                  {n}
-                  <small>{hint}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
   return (
     <>
       {crumbs}
@@ -593,31 +481,14 @@ export function User({ data, login }: { data: Data; login: string }) {
           }
         />
       </Sec>
-      {admin ? (
-        <Sec title="Repositorios">
-          {u.repos.map((r) => (
-            <Row
-              key={r.repo}
-              label={
-                <>
-                  <i className="aj-sq" style={{ background: repoColor(r.repo) }} />
-                  {r.repo}
-                </>
-              }
-              desc="Todo, como administrador."
-              ctl={<span className="aj-pill">GitHub: {r.github ?? '—'}</span>}
-            />
-          ))}
-        </Sec>
-      ) : (
-        <section className="aj-sec">
-          <h2>Repositorios y permisos</h2>
-          <p className="aj-d">
-            Un conjunto marca los permisos; tocar uno lo deja como <i>Personalizado</i>. Desplegar se da aparte.
-          </p>
-          {u.repos.map(repoCard)}
-        </section>
-      )}
+      <Sec
+        title="Workspaces"
+        lead={admin ? 'Todo, en todos, como administrador.' : 'Su rol en cada uno. Lo de cada repositorio se cambia en el Acceso del workspace.'}
+      >
+        {u.workspaces.map((w) => (
+          <WorkspaceRow key={w.slug} w={w} admin={admin} login={login} name={u.name || login} />
+        ))}
+      </Sec>
       <Sec
         title="Notificaciones"
         lead={
@@ -662,5 +533,56 @@ export function User({ data, login }: { data: Data; login: string }) {
         </section>
       )}
     </>
+  );
+}
+
+// Their role in a workspace, chosen here or the workspace's default, and
+// the way to its Acceso for each repo.
+function WorkspaceRow({ w, admin, login, name }: { w: WorkspaceRole; admin: boolean; login: string; name: string }) {
+  const shell = useShell();
+  const queryClient = useQueryClient();
+  const change = useChange();
+  const save = (role: Role | null) =>
+    change(async () => {
+      await ok(client.api.settings.workspaces[':slug'].access.$post({ param: { slug: w.slug }, json: { login, role } }));
+      queryClient.setQueryData<UserData>(
+        ['settings', 'user', login],
+        (x) => x && { ...x, workspaces: x.workspaces.map((y) => (y.slug === w.slug ? { ...y, role } : y)) },
+      );
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'users'] });
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'access', w.slug] });
+      shell.toast('Guardado.');
+    });
+  const exceptions = w.exceptions ? `${w.exceptions} ${w.exceptions === 1 ? 'repositorio con su propio rol' : 'repositorios con su propio rol'}` : undefined;
+  return (
+    <Row
+      label={w.name}
+      desc={admin ? undefined : exceptions}
+      ctl={
+        admin ? (
+          <span className="aj-ro">Todo</span>
+        ) : (
+          <span className="aj-ctl-row">
+            <select
+              className="aj-in"
+              aria-label={`Rol de ${name} en ${w.name}`}
+              data-ajuws={w.slug}
+              value={w.role ?? ''}
+              onChange={(event) => void save((event.target.value || null) as Role | null)}
+            >
+              <option value="">{roleName(w.default)} · por defecto</option>
+              {(Object.keys(ROLES) as Role[]).map((id) => (
+                <option key={id} value={id}>
+                  {roleName(id)}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn-s" data-ajuwsopen={w.slug} onClick={() => shell.openSettings('workspaces', `${w.slug}/acceso`)}>
+              Por repositorio
+            </button>
+          </span>
+        )
+      }
+    />
   );
 }

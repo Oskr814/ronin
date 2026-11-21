@@ -186,19 +186,53 @@ export interface Person {
   lastSeenAt?: string;
   addedBy?: string;
 }
+// A member's role in a workspace (#713): the chosen one (null: the
+// workspace's default), and how many of its repos have their own.
+export interface WorkspaceRole {
+  slug: string;
+  name: string;
+  role: Role | null;
+  default: Role;
+  exceptions: number;
+}
 export interface Team {
   entrada: 'github' | 'lista';
   entradaSet: boolean;
-  porDefecto: SetName;
   envAllowed: string[];
-  people: Array<Person & { repos: Array<{ repo: string; github: string | null; set: string | null; hidden: boolean; desplegar: boolean }> }>;
+  people: Array<Person & { workspaces: WorkspaceRole[] }>;
 }
-export type Perms = Record<'notas' | 'aprobar' | 'acciones' | 'desplegar', boolean>;
 export interface User extends Person {
-  porDefecto: SetName;
   entrada: 'github' | 'lista';
   notificaciones: Notifications[];
-  repos: Array<{ repo: string; github: string | null; githubLets: boolean | null; set: string | null; hidden: boolean; perms: Perms }>;
+  workspaces: WorkspaceRole[];
+}
+
+// A workspace's Acceso (#713): each person's role there and in each repo.
+export interface AccessRepo {
+  repo: string;
+  // What GitHub gives them there (read, triage, write, maintain, admin), or null.
+  github: string | null;
+  role: Role;
+  desplegar: boolean;
+  own: { role?: Role; desplegar?: boolean };
+}
+export interface AccessPerson {
+  login: string;
+  name?: string;
+  email?: string;
+  admin: boolean;
+  envAdmin: boolean;
+  role: Role | null;
+  desplegar: boolean;
+  lastSeenAt?: string;
+  repos: AccessRepo[];
+}
+export interface Access {
+  workspace: { slug: string; name: string };
+  repos: string[];
+  deploys: boolean;
+  default: Role;
+  people: AccessPerson[];
 }
 
 export interface RepoApp {
@@ -362,25 +396,28 @@ export const events = (words: Words) =>
     ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
     ['bloqueo', 'Bloqueos', `${capital(words.issue.a)} o ${words.change.a} de ronin necesita a alguien (docs/BLOCKING.md).`],
   ] as const;
-// Ajustes → Usuarios (#174, stage 2): what each person can do repo by repo,
-// never more than GitHub gives.
-export const SETS = {
-  todo: ['Todo', 'como hoy'],
-  reuniones: ['Reuniones y pedidos', 'sin tocar código'],
-  lectura: ['Solo lectura', 've el repositorio, no hace nada'],
+// What a member does in a workspace (#713), never more than GitHub gives.
+export const ROLES = {
+  todo: ['Todo', 'notas, aprobar y las acciones del tablero'],
+  reuniones: ['Reuniones', 'subir notas y aprobar lo que propone una reunión'],
+  lectura: ['Lectura', 'ver el tablero, sin cambiar nada'],
+  ninguno: ['Sin acceso', 'no ve los repositorios'],
 } as const;
-export type SetName = keyof typeof SETS;
-export const PERMS = [
-  ['notas', 'Subir notas', 'de reuniones'],
-  ['aprobar', 'Aprobar', 'lo que propone una reunión'],
-  ['acciones', 'Acciones', 'asignar a ronin, /spike, /spec, revisar, auto-merge'],
-  ['desplegar', 'Desplegar', 'publicar un release'],
-] as const;
+export type Role = keyof typeof ROLES;
+export const roleName = (role: Role) => ROLES[role][0];
+// GitHub's permission, in words; triage or more is enough.
+export const GITHUB_PERMISSION: Record<string, string> = {
+  admin: 'administración',
+  maintain: 'mantenimiento',
+  write: 'escritura',
+  triage: 'triage',
+  read: 'solo lectura',
+};
+export const githubLets = (permission: string | null) => permission !== null && ['triage', 'write', 'maintain', 'admin'].includes(permission);
 
 export const word = (value: Value | null | undefined) =>
   value === true ? 'sí' : value === false ? 'no' : value === '' ? '(lo que diga Claude)' : String(value);
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
-export const setName = (set: string | null, def?: SetName) => (set === 'custom' ? 'Personalizado' : set ? SETS[set as SetName][0] : SETS[def ?? 'todo'][0]);
 // "General · portal.dailyLimit" reads as the setting's name.
 export const what = (w: string, words: Words) => {
   const named = settings(words);
