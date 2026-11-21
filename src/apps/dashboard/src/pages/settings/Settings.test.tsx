@@ -145,7 +145,6 @@ beforeEach(() => {
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
-      if (path === '/api/settings/workspaces/contoso/repos') return json({ ...WORKSPACES, moved: { repo: body.repo, active: 2 } });
       if (path === '/api/settings/workspaces/contoso/repos/add')
         return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
       if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
@@ -297,7 +296,7 @@ describe('Ajustes, in React', () => {
       ]);
     });
 
-    it("moves a repo into one, says its works go along, and toggles its agents on its Claude page; the default can't be deleted", async () => {
+    it("offers no way to move a repo between workspaces (#713), toggles its agents on its Claude page; the default can't be deleted", async () => {
       who = 'admin';
       show({ section: 'workspaces', workspace: 'contoso' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
@@ -305,19 +304,17 @@ describe('Ajustes, in React', () => {
       // Its repos are on its code integration's page.
       expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
       cleanup();
-      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
-
-      fireEvent.change(await screen.findByLabelText('Agregar un repositorio'), { target: { value: 'acme/tienda' } });
-      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: acme/tienda está en Contoso. Sus 2 trabajos abiertos siguen ahí, con su issue.'));
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      expect(await screen.findByLabelText('Repositorio nuevo')).toBeTruthy();
+      expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
+      expect(screen.queryByLabelText('Mover acme/web a')).toBeNull();
+      expect(screen.queryByText('Mover a…')).toBeNull();
       cleanup();
       show({ section: 'workspaces', workspace: 'contoso', integration: 'claude' });
       fireEvent.click(await screen.findByLabelText('Claude · acme en Contoso'));
 
-      await waitFor(() => expect(calls).toHaveLength(2));
-      expect(calls).toEqual([
-        { path: '/api/settings/workspaces/contoso/repos', body: { repo: 'acme/tienda' } },
-        { path: '/api/settings/workspaces/contoso/agents', body: { connection: '7', on: true } },
-      ]);
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls).toEqual([{ path: '/api/settings/workspaces/contoso/agents', body: { connection: '7', on: true } }]);
       cleanup();
       show({ section: 'workspaces', workspace: 'default' });
       expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
