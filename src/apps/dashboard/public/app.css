@@ -8310,7 +8310,7 @@ button.chip.goped:hover {
   background: var(--warn-bg);
   color: var(--warn);
 }
-/* Several controls in a row's place: a repo's Mover a… and Quitar, a new
+/* Several controls in a row's place: a repo's Configurar and Quitar, a new
    repo's name, path and Agregar (#662). */
 .aj-ctl-row {
   display: flex;

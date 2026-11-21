@@ -101,7 +101,7 @@ export function WorkspaceList({ data }: { data: Data }) {
         ))}
       </div>
 
-      <Sec title="Nuevo workspace" lead="Empieza vacío: después se le mueven sus repositorios y se eligen sus integraciones.">
+      <Sec title="Nuevo workspace" lead="Empieza vacío: después se le agregan sus repositorios y se eligen sus integraciones.">
         <Row
           label="Nombre"
           desc="Cómo se lo ve en el tablero."
@@ -242,7 +242,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
         <Sec title="Borrar">
           <Row
             label="Borrar el workspace"
-            desc={w.repos.length ? 'Primero hay que mover sus repositorios a otro workspace.' : 'No tiene repositorios. No se puede deshacer.'}
+            desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
             ctl={
               <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
                 Borrar

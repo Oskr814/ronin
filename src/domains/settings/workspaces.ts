@@ -7,7 +7,6 @@ import {
   createWorkspace,
   deleteWorkspace,
   listWorkspaces,
-  moveRepo,
   removeRepo,
   renameWorkspace,
   setWorkspaceAgent,
@@ -95,20 +94,6 @@ export async function removeWorkspace(login: string, slug: string): Promise<unkn
   return workspacesView();
 }
 
-// Says how many of the repo's works are still going: they go on in the new workspace.
-export async function moveRepoTo(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
-  const db = needDb();
-  const repo = typeof body.repo === 'string' ? body.repo.trim() : '';
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new SettingsError('el repositorio va como owner/nombre');
-  const from = (await listWorkspaces(db)).find((w) => w.repos.includes(repo));
-  const { moved, active } = await run(() => moveRepo(db, repo, slug, login));
-  if (moved) {
-    forgetReadiness();
-    await record({ login, what: `${WHAT} · ${repo}`, from: from?.name ?? '', to: (await listWorkspaces(db)).find((w) => w.slug === slug)?.name ?? slug });
-  }
-  return { ...((await workspacesView()) as object), moved: { repo, active } };
-}
-
 export async function workspaceAgent(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
   const connection = typeof body.connection === 'string' ? body.connection : '';
@@ -125,7 +110,8 @@ export async function workspaceAgent(login: string, slug: string, body: Record<s
 
 // A repo added to the workspace from Ajustes (#662), and cloned in the
 // background where its entry says: `path`, or under RONIN_REPOS_DIR (the
-// repos volume in Docker). One taken out before comes back as it was.
+// repos volume in Docker). One taken out before comes back here, with its
+// works and requests, also from another workspace (#713).
 export async function addRepoTo(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
   const repo = typeof body.repo === 'string' ? body.repo.trim() : '';

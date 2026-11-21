@@ -11,6 +11,8 @@ const at = vi.hoisted(() => ({
   team: {} as Record<string, object>,
 }));
 vi.mock('../access/team.js', async (original) => ({ ...(await original<object>()), readTeam: async () => ({ people: at.team }) }));
+// A repo added here isn't cloned.
+vi.mock('@platform/git/clone.js', () => ({ cloneIfMissing: async () => 'there' }));
 vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
 vi.mock('./settings.js', async (original) => ({
   ...(await original<object>()),
@@ -25,7 +27,7 @@ vi.mock('@platform/github/rest.js', () => ({
 }));
 
 const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, setCodeToken } = await import('./integrations.js');
-const { addWorkspace, moveRepoTo, removeWorkspace, workspacesView } = await import('./workspaces.js');
+const { addRepoTo, addWorkspace, removeRepoFrom, removeWorkspace, workspacesView } = await import('./workspaces.js');
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
@@ -218,21 +220,23 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await expect(integrationsView('otro')).rejects.toThrow('no hay un workspace otro');
   });
 
-  it('creates a workspace, moves a repo into it, and deletes it once empty, each in the Registro', async () => {
+  it('creates a workspace, adds a repo to it, and deletes it once the repo is taken out, each in the Registro', async () => {
     await addWorkspace('ana-dev', { name: 'Contoso', slug: 'contoso' });
 
-    const moved = (await moveRepoTo('ana-dev', 'contoso', { repo: 'acme/tienda' })) as { workspaces: Array<{ slug: string; repos: string[] }>; moved: unknown };
+    const added = (await addRepoTo('ana-dev', 'contoso', { repo: 'acme/web', path: '/srv/repos/web' })) as {
+      workspaces: Array<{ slug: string; repos: string[] }>;
+    };
+    await expect(addRepoTo('ana-dev', 'default', { repo: 'acme/web', path: '/srv/repos/web' })).rejects.toThrow('ya está en Contoso: quítalo de allá primero');
     await expect(removeWorkspace('ana-dev', 'contoso')).rejects.toThrow('tiene repositorios');
-    await moveRepoTo('ana-dev', 'default', { repo: 'acme/tienda' });
+    await removeRepoFrom('ana-dev', { repo: 'acme/web' });
     await removeWorkspace('ana-dev', 'contoso');
 
-    expect(moved.workspaces.map((w) => [w.slug, w.repos])).toEqual([
-      ['default', []],
-      ['contoso', ['acme/tienda']],
+    expect(added.workspaces.map((w) => [w.slug, w.repos])).toEqual([
+      ['default', ['acme/tienda']],
+      ['contoso', ['acme/web']],
     ]);
-    expect(moved.moved).toEqual({ repo: 'acme/tienda', active: 0 });
     expect(((await workspacesView()) as { workspaces: unknown[] }).workspaces).toHaveLength(1);
-    expect(at.log.map((l) => l.what)).toEqual(['Workspaces · Contoso', 'Workspaces · acme/tienda', 'Workspaces · acme/tienda', 'Workspaces · Contoso']);
+    expect(at.log.map((l) => l.what)).toEqual(['Workspaces · Contoso', 'Workspaces · acme/web', 'Workspaces · acme/web', 'Workspaces · Contoso']);
   });
 
   it("doesn't change the token in personal mode, where it's gh's", async () => {

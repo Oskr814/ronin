@@ -23,8 +23,9 @@ export function useWorkspaces() {
 }
 
 // A workspace's repos (#662), on its code integration's page: each opens
-// its settings, moves to another workspace or is taken out of ronin; one of
-// another workspace comes in, and a new one is added and cloned.
+// its settings or is taken out of ronin, and a new one is added and cloned.
+// A repo is in one workspace only (#713): to have it in another, it's taken
+// out here and added there, with its works and requests.
 export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
   const { shell, change, put } = useWorkspaces();
   const repoColor = useRepoColor();
@@ -34,19 +35,7 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   if (!list || !w) return null;
-  const others = list.workspaces.filter((x) => x.slug !== slug);
   const param = { slug };
-  const move = (repo: string, to: string, toName: string) =>
-    change(async () => {
-      const next = (await ok(client.api.settings.workspaces[':slug'].repos.$post({ param: { slug: to }, json: { repo } }))) as unknown as WorkspacesData;
-      put(next);
-      const active = next.moved?.active ?? 0;
-      shell.toast(
-        active
-          ? `Listo: ${repo} está en ${toName}. Sus ${active} trabajo${active === 1 ? '' : 's'} abierto${active === 1 ? '' : 's'} siguen ahí, con su issue.`
-          : `Listo: ${repo} está en ${toName}.`,
-      );
-    });
   // A new repo of ronin's (#662), cloned where it goes; and one taken out.
   const addRepo = () =>
     change(async () => {
@@ -59,21 +48,25 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
       setNewPath('');
       shell.toast(
         next.added?.back
-          ? `Listo: ${repo} vuelve a ronin, como estaba.`
+          ? `Listo: ${repo} vuelve a ronin en ${w.name}, con sus trabajos y pedidos.`
           : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.`,
       );
     });
   const removeRepo = (repo: string) =>
     change(async () => {
-      if (!confirm(`¿Quitar ${repo} de ronin? Deja de trabajar en él. Su historial y su clon se quedan, y si lo agregas otra vez vuelve como estaba.`)) return;
+      if (
+        !confirm(
+          `¿Quitar ${repo} de ronin? Deja de trabajar en él. Su historial y su clon se quedan: si lo agregas otra vez, aquí o en otro workspace, vuelve con sus trabajos y pedidos.`,
+        )
+      )
+        return;
       put((await ok(client.api.settings.workspaces[':slug'].repos.remove.$post({ param, json: { repo } }))) as unknown as WorkspacesData);
       shell.toast(`Listo: ${repo} ya no está en ronin.`);
     });
-  const elsewhere = others.flatMap((x) => x.repos.map((repo) => ({ repo, from: x })));
   return (
     <Sec
       title="Repositorios"
-      lead="Un repositorio está en un solo workspace. Al moverlo se lleva sus trabajos y pedidos, y su cuenta de Claude si este no la tenía. Su configuración se abre desde su nombre."
+      lead="Un repositorio está en un solo workspace. Para pasarlo a otro, quítalo aquí y agrégalo allá: llega con sus trabajos y pedidos. Su configuración se abre desde su nombre."
     >
       {w.repos.map((repo) => (
         <Row
@@ -93,25 +86,6 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
           }
           ctl={
             <span className="aj-ctl-row">
-              {others.length ? (
-                <select
-                  className="aj-in"
-                  aria-label={`Mover ${repo} a`}
-                  data-ajwsmove={repo}
-                  value=""
-                  onChange={(event) => {
-                    const to = others.find((o) => o.slug === event.target.value);
-                    if (to) void move(repo, to.slug, to.name);
-                  }}
-                >
-                  <option value="">Mover a…</option>
-                  {others.map((o) => (
-                    <option key={o.slug} value={o.slug}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
               <button type="button" className="btn-s" data-ajwsremove={repo} onClick={() => void removeRepo(repo)}>
                 Quitar
               </button>
@@ -155,31 +129,7 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
           </span>
         }
       />
-      {elsewhere.length ? (
-        <Row
-          label="Agregar un repositorio"
-          desc="De otro workspace."
-          ctl={
-            <select
-              className="aj-in"
-              aria-label="Agregar un repositorio"
-              data-ajwsadd
-              value=""
-              onChange={(event) => {
-                if (event.target.value) void move(event.target.value, slug, w.name);
-              }}
-            >
-              <option value="">Elegir…</option>
-              {elsewhere.map(({ repo, from }) => (
-                <option key={repo} value={repo}>
-                  {repo} ({from.name})
-                </option>
-              ))}
-            </select>
-          }
-        />
-      ) : null}
-      {!w.repos.length && !elsewhere.length ? <Row label="Sin repositorios" ctl={<span className="aj-ro">—</span>} /> : null}
+      {!w.repos.length ? <Row label="Sin repositorios" ctl={<span className="aj-ro">—</span>} /> : null}
     </Sec>
   );
 }

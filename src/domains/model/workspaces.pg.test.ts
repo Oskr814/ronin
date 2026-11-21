@@ -6,7 +6,7 @@ import { readiness, setConnectionCredential, workspacesReadiness } from '@platfo
 import type { GithubIssue, Snapshot } from './mapping.js';
 import { useGithubIssues, useLinearIssues } from './connections.js';
 import { runModelImport } from './run.js';
-import { addRepo, createWorkspace, deleteWorkspace, listWorkspaces, moveRepo, removeRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
+import { addRepo, createWorkspace, deleteWorkspace, listWorkspaces, removeRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
 import { reposInDb } from '@platform/config/repos-store.js';
 import { setDb } from '@platform/db/db.js';
 import { withTeam } from '@domains/access/team.js';
@@ -51,6 +51,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
       read: async () => ({ snapshot: { repo, issues: [issue(repo, 7)], prs: [] } satisfies Snapshot, calls: 1 }),
     });
 
+  // A repo into another workspace (#713): taken out of its own, added there.
+  const moveTo = async (repo: string, slug: string) => {
+    await removeRepo(db, repo, 'carla');
+    await addRepo(db, repo, slug, '/x', 'carla');
+  };
   const workspaceOfRepo = async (repo: string) =>
     (
       await db
@@ -122,10 +127,13 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     expect(errors).toEqual([expect.stringContaining('minúsculas'), 'ya hay un workspace contoso', expect.stringContaining('nombre')]);
   });
 
-  it('moves a repo with its works, brings its agent along, and says how many are still going', async () => {
+  it('takes a repo out of one workspace and adds it to another, with its works (#713)', async () => {
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
+    const still = await addRepo(db, 'contoso/contoso', 'contoso', '/x', 'carla').catch((error: Error) => error.message);
+    const here = await addRepo(db, 'northwind/tienda', 'default', '/x', 'carla').catch((error: Error) => error.message);
+    await removeRepo(db, 'contoso/contoso', 'carla');
 
-    const result = await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+    const result = await addRepo(db, 'contoso/contoso', 'contoso', '/x', 'carla');
 
     const [base, contoso] = await listWorkspaces(db);
     const works = await db
@@ -135,21 +143,24 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
       .select(['projects.repo', 'workspaces.slug'])
       .orderBy('projects.repo')
       .execute();
-    const moved = await db.selectFrom('events').select('payload').where('kind', '=', 'project.moved').executeTakeFirstOrThrow();
-    expect(result).toEqual({ moved: true, active: 1 });
+    const restored = await db.selectFrom('events').select('payload').where('kind', '=', 'project.restored').executeTakeFirstOrThrow();
+    expect(still).toBe(`contoso/contoso ya está en ${base.name}: quítalo de allá primero`);
+    expect(here).toBe('northwind/tienda ya está en este workspace');
+    expect(result).toEqual({ back: true, path: '/repos/contoso' });
     expect([base.repos, contoso.repos]).toEqual([['northwind/tienda'], ['contoso/contoso']]);
-    expect(contoso.agents).toEqual([{ id: expect.any(String), name: 'Claude · contoso', account: 'contoso', default: true }]);
+    expect(contoso.agents).toEqual([]);
     expect(works).toEqual([
       { repo: 'contoso/contoso', slug: 'contoso' },
       { repo: 'northwind/tienda', slug: 'default' },
     ]);
-    expect(moved.payload).toEqual({ by: 'carla', repo: 'contoso/contoso', from: 'default', to: 'contoso', active: 1 });
+    expect(restored.payload).toEqual({ by: 'carla', repo: 'contoso/contoso', from: 'default', to: 'contoso' });
   });
 
   it('keeps a moved repo, and an agent taken out, where they are on the next import', async () => {
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
-    await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
-    const contosoAgent = (await listWorkspaces(db))[1].agents[0].id;
+    await moveTo('contoso/contoso', 'contoso');
+    const contosoAgent = (await db.selectFrom('connections').select('id').where('name', '=', 'Claude · contoso').executeTakeFirstOrThrow()).id;
+    await setWorkspaceAgent(db, 'contoso', contosoAgent, true, 'carla');
     await setWorkspaceAgent(db, 'default', contosoAgent, false, 'carla');
 
     await importRepo('contoso/contoso', '2026-11-15T11:00:00Z');
@@ -168,7 +179,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     for (const c of await db.selectFrom('connections').select('id').where('integration', '=', 'claude').execute())
       await setConnectionCredential(db, c.id, 'sk-ant-oat-token', KEY, 'test');
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
-    await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+    await moveTo('contoso/contoso', 'contoso');
+    const contosoAgent = (await db.selectFrom('connections').select('id').where('name', '=', 'Claude · contoso').executeTakeFirstOrThrow()).id;
+    await setWorkspaceAgent(db, 'contoso', contosoAgent, true, 'carla');
     const own = await db.selectFrom('connections').select('id').where('name', '=', 'GitHub · Contoso').executeTakeFirstOrThrow();
     await setConnectionCredential(db, own.id, 'ghp_de_contoso', KEY, 'test');
 
@@ -217,10 +230,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
   it('renames one, and deletes only an empty one that is not the default', async () => {
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
     await renameWorkspace(db, 'default', 'Northwind', 'carla');
-    await moveRepo(db, 'contoso/contoso', 'contoso', 'carla');
+    await moveTo('contoso/contoso', 'contoso');
 
     const refused = await Promise.all(['default', 'contoso'].map((slug) => deleteWorkspace(db, slug, 'carla').catch((error: Error) => error.message)));
-    await moveRepo(db, 'contoso/contoso', 'default', 'carla');
+    await moveTo('contoso/contoso', 'default');
     await deleteWorkspace(db, 'contoso', 'carla');
 
     const names = (await listWorkspaces(db)).map((w) => w.name);
@@ -240,7 +253,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const kinds = (await db.selectFrom('events').select('kind').where('kind', 'like', 'project.%').orderBy('id').execute()).map((e) => e.kind);
 
     expect(added).toEqual({ back: false, path: '/repos/northwind/web/repo' });
-    expect(twice).toContain('ya está en ronin');
+    expect(twice).toBe('northwind/web ya está en este workspace');
     expect(left).toEqual(['northwind/tienda', 'northwind/web']);
     expect(listed).toEqual([
       ['default', ['northwind/tienda']],
