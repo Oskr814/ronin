@@ -9,9 +9,9 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { AccountCards, plansLead } from './Accounts.js';
 import { AgentModels } from './Values.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
+import { WorkspaceRepos } from './WorkspaceRepos.js';
 import type { Integrations as IntegrationsData, Page } from './model.js';
 import type { Data } from './Settings.js';
-import { WorkspaceRepos } from './WorkspaceRepos.js';
 
 // A workspace's integrations (#501), on its page in Ajustes → Workspaces:
 // what ronin works with there, by role. Issues and code, one each, and at

@@ -7,7 +7,8 @@ import { IntegrationCards, IntegrationPage, Missing, PAGES } from './Integration
 import { onCommit, Row, Sec, SectionLink, useChange } from './parts.js';
 import type { Page, WorkspaceRow, Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
-import { KEY, useWorkspaces } from './WorkspaceRepos.js';
+import { useWorkspaces } from './WorkspaceRepos.js';
+import { WorkspaceAccess } from './WorkspaceAccess.js';
 
 // Ajustes → Workspaces (#501, the plan of 15 Nov): one installation, several
 // teams, each with its repos and its integrations by role. A workspace's
@@ -138,18 +139,27 @@ export function WorkspaceList({ data }: { data: Data }) {
   );
 }
 
-// A workspace: its integrations, its repos, its name; or, with `page`, one
-// of its integrations (github, claude).
+// A workspace's tabs (#713): General, its integrations (its repos are its
+// code's), its name and Borrar; and Acceso, who works in it. At
+// /ajustes/workspaces/<slug>[/acceso]; an old /general is General.
+export const TABS = [
+  ['', 'General'],
+  ['acceso', 'Acceso'],
+] as const;
+const TAB_IDS: readonly string[] = [...TABS.map(([id]) => id), 'general'];
+
+// A workspace: its tabs; or, with `page`, one of its integrations (github, claude).
 export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; slug: string; page: string | null }) {
   const { shell, change, put } = useWorkspaces();
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   const name = w?.name ?? slug;
-  const integration = page ? PAGES[page] : null;
+  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' ? 'acceso' : '') : null;
+  const integration = page && tab === null ? PAGES[page] : null;
   const crumbs = (
     <div className="aj-crumbs">
       <SectionLink to="workspaces">Workspaces</SectionLink> ›{' '}
-      {page ? (
+      {tab === null ? (
         <>
           <a
             href={`/ajustes/workspaces/${slug}`}
@@ -183,7 +193,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       </>
     );
 
-  if (page)
+  if (tab === null)
     return (
       <>
         {crumbs}
@@ -191,7 +201,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
           {integration ? <Logo name={integration.logo} title={integration.name} /> : null}
           {integration?.name ?? page}
         </h1>
-        <IntegrationPage d={d} data={data} slug={slug} page={page} />
+        <IntegrationPage d={d} data={data} slug={slug} page={page!} />
       </>
     );
 
@@ -210,46 +220,67 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
     });
 
   const x = data.integrations;
+  const tabs = (
+    <div className="aj-seg aj-tabs" role="tablist" aria-label={`Ajustes de ${w.name}`}>
+      {TABS.map(([id, label]) => (
+        <button
+          key={id || 'general'}
+          role="tab"
+          data-ajwstab={id || 'general'}
+          aria-pressed={tab === id}
+          aria-selected={tab === id}
+          onClick={() => shell.openSettings('workspaces', id ? `${slug}/${id}` : slug)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
       {crumbs}
       <h1>{w.name}</h1>
-      <p className="lead">
-        Con qué trabaja ronin en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en
-        ellos. Cada integración se configura en su página.
-      </p>
-      {x ? (
-        x.db ? (
-          <>
-            <Missing x={x} />
-            <IntegrationCards x={x} data={data} slug={slug} />
-          </>
-        ) : null
+      {tabs}
+      {tab === 'acceso' ? (
+        <WorkspaceAccess data={data} slug={slug} />
       ) : (
-        <div className="empty">Leyendo las integraciones…</div>
-      )}
-
-      <Sec title="General">
-        <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
-        <Row
-          label="Slug"
-          desc={slug === 'default' ? 'Donde entran los repositorios nuevos de un repos.json que se importa.' : '--workspace en la terminal.'}
-          ctl={<span className="aj-ro">{w.slug}</span>}
-        />
-      </Sec>
-
-      {slug === 'default' ? null : (
-        <Sec title="Borrar">
-          <Row
-            label="Borrar el workspace"
-            desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
-            ctl={
-              <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
-                Borrar
-              </button>
-            }
-          />
-        </Sec>
+        <>
+          <p className="lead">
+            Con qué trabaja ronin en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en
+            ellos. Cada integración se configura en su página.
+          </p>
+          {x ? (
+            x.db ? (
+              <>
+                <Missing x={x} />
+                <IntegrationCards x={x} data={data} slug={slug} />
+              </>
+            ) : null
+          ) : (
+            <div className="empty">Leyendo las integraciones…</div>
+          )}
+          <Sec title="Workspace">
+            <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
+            <Row
+              label="Slug"
+              desc={slug === 'default' ? 'Donde entran los repositorios nuevos de un repos.json que se importa.' : '--workspace en la terminal.'}
+              ctl={<span className="aj-ro">{w.slug}</span>}
+            />
+          </Sec>
+          {slug === 'default' ? null : (
+            <Sec title="Borrar">
+              <Row
+                label="Borrar el workspace"
+                desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
+                ctl={
+                  <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
+                    Borrar
+                  </button>
+                }
+              />
+            </Sec>
+          )}
+        </>
       )}
     </>
   );

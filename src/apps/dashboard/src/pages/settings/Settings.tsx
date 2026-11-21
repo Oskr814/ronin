@@ -11,7 +11,9 @@ import { User, Users } from './Users.js';
 import { Exploration, General, Previews } from './Values.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { ChangeContext, makeChange } from './parts.js';
+import { accessKey } from './WorkspaceAccess.js';
 import type {
+  Access,
   Accounts as AccountsData,
   Connections as ConnectionsData,
   Integrations as IntegrationsData,
@@ -39,6 +41,8 @@ export interface Data {
   accounts?: AccountsData;
   integrations?: IntegrationsData;
   workspaces?: WorkspacesData;
+  // A workspace's Acceso (#713).
+  access?: Access;
   team?: Team;
   user?: UserData;
   portal?: Portal;
@@ -122,6 +126,12 @@ export function Settings() {
     enabled: ready && sec === 'workspaces',
     queryFn: () => ok(client.api.settings.workspaces.$get()) as Promise<unknown> as Promise<WorkspacesData>,
   });
+  // A workspace's Acceso tab (#713).
+  const access = useQuery({
+    queryKey: accessKey(view.workspace ?? ''),
+    enabled: ready && inWorkspace && view.integration === 'acceso',
+    queryFn: () => ok(client.api.settings.workspaces[':slug'].access.$get({ param: { slug: view.workspace! } })) as Promise<unknown> as Promise<Access>,
+  });
   const user = useQuery({
     queryKey: ['settings', 'user', login],
     enabled: ready && sec === 'usuarios' && Boolean(login),
@@ -139,7 +149,7 @@ export function Settings() {
     queryFn: () => ok(client.api['portal-admin'].$get()) as Promise<unknown> as Promise<Portal>,
   });
 
-  const queries = [main, log, repos, connections, accounts, integrations, workspaces, user, team, portal];
+  const queries = [main, log, repos, connections, accounts, integrations, workspaces, access, user, team, portal];
   const error = queries.find((q) => q.error)?.error;
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) shell.unauthorized(error.message);
@@ -153,6 +163,7 @@ export function Settings() {
     connections: connections.data,
     accounts: accounts.data,
     integrations: integrations.data,
+    access: access.data,
     workspaces: workspaces.data,
     team: team.data,
     user: user.data,

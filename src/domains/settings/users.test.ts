@@ -55,16 +55,14 @@ describe('addUser', () => {
     await expect(addUser('jefa', { login: 'ana' })).rejects.toThrow(/ya está/);
     await expect(addUser('jefa', { login: 'no válido' })).rejects.toThrow(/solo puede tener/);
     const view = (await usersView(ENTRIES)) as {
-      people: Array<{ login: string; role: string; addedBy?: string; repos: Array<{ repo: string; github: string | null }> }>;
+      people: Array<{ login: string; role: string; addedBy?: string; workspaces: unknown[] }>;
     };
     expect(view.people.map((p) => p.login)).toEqual(['ana', 'jefa']);
+    // #713: their role in each workspace; without a database, the one there is.
     expect(view.people[0]).toMatchObject({
       role: 'member',
       addedBy: 'jefa',
-      repos: [
-        { repo: SC, github: 'write' },
-        { repo: BM, github: null },
-      ],
+      workspaces: [{ slug: 'default', name: 'ronin', role: null, default: 'todo', exceptions: 0 }],
     });
     expect((await readSettingsLog())[0]).toMatchObject({ login: 'jefa', what: 'Usuarios · @ana', to: 'agregado como miembro' });
   });
@@ -116,23 +114,17 @@ describe('updateUser', () => {
     await expect(updateUser('luis', 'luis', { role: 'member' }, ENTRIES)).rejects.toThrow(/a ti mismo/);
   });
 
-  it("sets a repo's permissions: a set, their own choice (back to a set when it is one), deploying, hidden", async () => {
+  // #713: what they do is in each workspace's Acceso; here, only their role in each.
+  it('shows their role in each workspace, and how many repos have their own', async () => {
     await addUser('jefa', { login: 'ana' });
-    let view = (await updateUser('jefa', 'ana', { repo: { repo: SC, set: 'reuniones' } }, ENTRIES)) as {
-      repos: Array<{ repo: string; set: string | null; perms: Record<string, boolean>; hidden: boolean }>;
-    };
-    expect(view.repos[0]).toMatchObject({ set: 'reuniones', perms: { notas: true, aprobar: true, acciones: false, desplegar: false } });
-    view = (await updateUser('jefa', 'ana', { repo: { repo: SC, custom: { notas: false, aprobar: true, acciones: true } } }, ENTRIES)) as typeof view;
-    expect(view.repos[0].set).toBe('custom');
-    view = (await updateUser('jefa', 'ana', { repo: { repo: SC, custom: { notas: false, aprobar: false, acciones: false } } }, ENTRIES)) as typeof view;
-    expect(view.repos[0].set).toBe('lectura');
-    view = (await updateUser('jefa', 'ana', { repo: { repo: SC, desplegar: true, hidden: true } }, ENTRIES)) as typeof view;
-    // Hidden is no access (#713): nothing to deploy either.
-    expect(view.repos[0]).toMatchObject({ hidden: true, perms: { desplegar: false } });
-    await expect(updateUser('jefa', 'ana', { repo: { repo: 'otro/repo', set: 'todo' } }, ENTRIES)).rejects.toThrow(/repos.json/);
-    const whats = (await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`);
-    expect(whats[0]).toBe(`@ana · ${SC}: Solo lectura → oculto + desplegar`);
-    expect(whats).toContain(`@ana · ${SC}: Por defecto (Todo) → Reuniones y pedidos`);
+    const { setRepoRole, setWorkspaceRole } = await import('./access.js');
+    await setWorkspaceRole('jefa', 'default', { login: 'ana', role: 'lectura' }, ENTRIES);
+    await setRepoRole('jefa', 'default', { login: 'ana', repo: BM, role: 'ninguno' }, ENTRIES);
+
+    const view = (await userView('ana', ENTRIES)) as { workspaces: unknown[]; repos?: unknown };
+
+    expect(view.workspaces).toEqual([{ slug: 'default', name: 'ronin', role: 'lectura', default: 'todo', exceptions: 1 }]);
+    expect(view.repos).toBeUndefined();
   });
 
   it('corrects their name and email', async () => {
