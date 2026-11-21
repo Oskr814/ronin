@@ -40,7 +40,9 @@ export interface Page {
   perfil: { name?: string; email?: string; linear?: Record<string, { id: string; name?: string }> };
   notificaciones: Notifications[];
   notifyTo?: string;
-  linear: Array<{ repo: string; team: string; workspace?: string | null; people: Array<{ id: string; name: string }> }>;
+  // Who they are in Linear (#713): one per workspace with its Linear team
+  // (`key` its slug), or per repo where the workspace has none.
+  linear: Array<{ key: string; name: string; repos: string[]; team: string; workspace?: string | null; people: Array<{ id: string; name: string }> }>;
   valores: Setting[];
   tareas: Task[];
   fixed: { previewPortRange: string; runnerId: string; githubLogin: string };

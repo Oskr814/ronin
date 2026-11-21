@@ -337,6 +337,26 @@ export async function createProject(
   return { id: data.projectCreate.project.id, url: data.projectCreate.project.url };
 }
 
+// A team's active people by its id (#713): the team a workspace chose, for
+// someone to say which one they are in Ajustes → Perfil. Its organization
+// too, to name it.
+const TEAM_PEOPLE_QUERY = `query($id: String!) {
+  team(id: $id) { key organization { urlKey } members(first: 100) { nodes { id name active } } }
+}`;
+
+export async function teamPeopleById(key: string, teamId: string): Promise<{ team: string; workspace?: string; people: Array<{ id: string; name: string }> }> {
+  type Raw = { team: { key: string; organization: { urlKey: string } | null; members: { nodes: Array<{ id: string; name: string; active: boolean }> } } };
+  const { team } = await query<Raw>(key, TEAM_PEOPLE_QUERY, { id: teamId });
+  return {
+    team: team.key,
+    ...(team.organization?.urlKey ? { workspace: team.organization.urlKey } : {}),
+    people: team.members.nodes
+      .filter((m) => m.active)
+      .map((m) => ({ id: m.id, name: m.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+  };
+}
+
 // The team's active people, for someone to say which one they are in
 // Ajustes → Perfil (#174). Its workspace too, to name it.
 const PEOPLE_QUERY = `query($prefix: String!) {

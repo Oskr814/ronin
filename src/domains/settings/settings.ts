@@ -1,7 +1,9 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { linearKey, teamPeople } from '@platform/linear/linear-api.js';
+import { linearKey, teamPeople, teamPeopleById } from '@platform/linear/linear-api.js';
+import { linearKeyEnv } from '@platform/linear/key-env.js';
+import { getDb } from '@platform/db/db.js';
 import {
   applySettings,
   EFFORTS,
@@ -29,7 +31,7 @@ import { DomainError } from '@platform/errors.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
-//   POST /api/settings/profile    { name?, email?, linear?: { repo, id } }: their own profile (in people.json, access/team.ts)
+//   POST /api/settings/profile    { name?, email?, linear?: { key, id } }: their own profile (in people.json, access/team.ts); `key`, a workspace's slug or, where it has no Linear team, a repo
 //   POST /api/settings/values   { key, value }: a setting (admins); value null goes back to .env's
 //   GET  /api/settings/log  every change made here, newest first (admins)
 //   POST /api/settings/notifications  { repo, event, on }: one of their own emails (stage 4)
@@ -67,27 +69,83 @@ export async function profileOf(login: string): Promise<Profile> {
   return profile((await readTeam()).people[login]);
 }
 
-// Each repo the person sees that has Linear, with its team's people, read
-// once every few minutes. A Linear that doesn't answer leaves that repo out.
-const linearCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof teamPeople>> }>();
-export async function linearTeams(entries: RepoEntry[], now = Date.now()) {
-  const teams = await Promise.all(
-    entries.map(async (entry) => {
-      const key = linearKey(entry);
-      if (!key) return null;
-      const cached = linearCache.get(entry.productRepo);
-      let value = cached && now - cached.at < LINEAR_TTL_MS ? cached.value : undefined;
-      if (value === undefined) {
-        value = await teamPeople(entry, key).catch((error) => {
-          log.error(`ajustes: no se pudo leer el equipo de Linear de ${entry.productRepo}`, error);
-          return cached?.value ?? null;
-        });
-        linearCache.set(entry.productRepo, { at: now, value });
-      }
-      return value ? { repo: entry.productRepo, ...value } : null;
+// Who someone is in Linear, for Perfil (#713): one per workspace the
+// person sees whose Linear team is chosen, with that team's people; and,
+// for the repos of the others (or without a database), one per repo that
+// has Linear, as before. Each read once every few minutes; a Linear that
+// doesn't answer leaves it out.
+export interface LinearTeam {
+  // What the person's choice is kept under: the workspace's slug, or the repo.
+  key: string;
+  name: string;
+  repos: string[];
+  team: string;
+  workspace?: string;
+  people: Array<{ id: string; name: string }>;
+}
+
+const linearCache = new Map<string, { at: number; value: { team: string; workspace?: string; people: Array<{ id: string; name: string }> } | null }>();
+async function cachedPeople(
+  id: string,
+  read: () => Promise<{ team: string; workspace?: string; people: Array<{ id: string; name: string }> } | null>,
+  what: string,
+  now: number,
+) {
+  const cached = linearCache.get(id);
+  if (cached && now - cached.at < LINEAR_TTL_MS) return cached.value;
+  const value = await read().catch((error) => {
+    log.error(`ajustes: no se pudo leer el equipo de Linear de ${what}`, error);
+    return cached?.value ?? null;
+  });
+  linearCache.set(id, { at: now, value });
+  return value;
+}
+
+// The workspaces with their Linear team chosen: their repos, and the key of their connection.
+async function workspaceTeams(): Promise<Array<{ slug: string; name: string; repos: string[]; teamId: string; key: string | null }>> {
+  const db = getDb();
+  if (!db) return [];
+  const rows = await db.selectFrom('workspaces').select(['id', 'slug', 'name', 'issues_scope']).execute();
+  const projects = await db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).execute();
+  const out = [];
+  for (const w of rows) {
+    const linear = (w.issues_scope as { linear?: { connectionId?: string; teamId?: string } } | null)?.linear;
+    if (!linear?.connectionId || !linear.teamId) continue;
+    const connection = await db.selectFrom('connections').select(['id', 'config']).where('id', '=', linear.connectionId).executeTakeFirst();
+    if (!connection) continue;
+    out.push({
+      slug: w.slug,
+      name: w.name,
+      repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
+      teamId: linear.teamId,
+      key: process.env[linearKeyEnv(connection.id, connection.config)] || null,
+    });
+  }
+  return out;
+}
+
+export async function linearTeams(entries: RepoEntry[], now = Date.now()): Promise<LinearTeam[]> {
+  const seen = new Set(entries.map((e) => e.productRepo));
+  const workspaces = (await workspaceTeams()).filter((w) => w.repos.some((r) => seen.has(r)));
+  const covered = new Set(workspaces.flatMap((w) => w.repos));
+  const byWorkspace = await Promise.all(
+    workspaces.map(async (w) => {
+      if (!w.key) return null;
+      const value = await cachedPeople(`workspace:${w.slug}:${w.teamId}`, () => teamPeopleById(w.key!, w.teamId), w.name, now);
+      return value ? { key: w.slug, name: w.name, repos: w.repos, ...value } : null;
     }),
   );
-  return teams.filter((t) => t !== null);
+  const byRepo = await Promise.all(
+    entries
+      .filter((entry) => !covered.has(entry.productRepo))
+      .map(async (entry) => {
+        const key = linearKey(entry);
+        if (!key) return null;
+        const value = await cachedPeople(`repo:${entry.productRepo}`, () => teamPeople(entry, key), entry.productRepo, now);
+        return value ? { key: entry.productRepo, name: entry.productRepo, repos: [entry.productRepo], ...value } : null;
+      }),
+  );
+  return [...byWorkspace, ...byRepo].filter((t) => t !== null);
 }
 
 // Each repo the person sees, with the emails they get from it: what they
@@ -184,7 +242,7 @@ export async function setValue(login: string, body: Record<string, unknown>): Pr
 export async function saveProfile(
   login: string,
   body: Record<string, unknown>,
-  teams: Array<{ repo: string; people: Array<{ id: string; name: string }> }>,
+  teams: Array<Pick<LinearTeam, 'key' | 'name' | 'repos' | 'people'>>,
 ): Promise<unknown> {
   const changes: Array<Omit<SettingsLogEntry, 'at' | 'login'>> = [];
   const saved = await withTeam((file) => {
@@ -200,16 +258,19 @@ export async function saveProfile(
     // admin changes, in Usuarios.
     if (body.email !== undefined) throw new SettingsError('Tu correo lo cambia un administrador, en Ajustes → Usuarios.', { status: 403 });
     if (body.linear !== undefined) {
-      const { repo, id } = (body.linear ?? {}) as { repo?: unknown; id?: unknown };
-      const team = teams.find((t) => t.repo === repo);
-      if (!team) throw new SettingsError('Ese repositorio no tiene Linear, o no lo ves.');
+      // `repo` is what the page sent before #713.
+      const { key, repo, id } = (body.linear ?? {}) as { key?: unknown; repo?: unknown; id?: unknown };
+      const team = teams.find((t) => t.key === (key ?? repo));
+      if (!team) throw new SettingsError('Ese workspace no tiene Linear, o no lo ves.');
       const person = id === null || id === '' ? null : team.people.find((x) => x.id === id);
       if (person === undefined) throw new SettingsError('Esa persona no está en el equipo de Linear.');
       const linear = { ...(p.linear ?? {}) };
-      const was = linear[team.repo]?.name ?? '—';
-      if (person) linear[team.repo] = { id: person.id, name: person.name };
-      else delete linear[team.repo];
-      if (was !== (person?.name ?? '—')) changes.push({ what: `Perfil · Linear de ${team.repo}`, from: was, to: person?.name ?? '—' });
+      const was = (linear[team.key] ?? team.repos.map((r) => linear[r]).find(Boolean))?.name ?? '—';
+      // A workspace's replaces what was chosen repo by repo in it.
+      for (const r of team.repos) if (r !== team.key) delete linear[r];
+      if (person) linear[team.key] = { id: person.id, name: person.name };
+      else delete linear[team.key];
+      if (was !== (person?.name ?? '—')) changes.push({ what: `Perfil · Linear de ${team.name}`, from: was, to: person?.name ?? '—' });
       if (Object.keys(linear).length) p.linear = linear;
       else delete p.linear;
     }

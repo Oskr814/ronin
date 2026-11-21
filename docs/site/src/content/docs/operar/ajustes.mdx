@@ -13,7 +13,7 @@ Cada valor dice de dónde viene (`.env`, *Por defecto* o *Cambiado en el tablero
 
 Para todos:
 
-- **Perfil:** tu nombre (el de tu cuenta también), tu correo, quién eres en cada equipo de Linear y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
+- **Perfil:** tu nombre (el de tu cuenta también), tu correo, quién eres en el equipo de Linear de cada workspace (o, donde el workspace no eligió equipo, en el de cada repositorio con Linear) y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
 - **Mis cuentas:** tu propia cuenta de GitHub, conectada con un token tuyo (clásico con el scope `repo`, o fine-grained con acceso a los repositorios). Tu usuario de ronin y tu login de GitHub pueden ser distintos: al conectarla, lo que ronin trae de esa cuenta de GitHub (sus issues y comentarios) queda a tu nombre. Con ella ronin aprueba, mergea, comenta y revisa a tu nombre desde el tablero, y mergea los pull requests que apruebas. Una cuenta de GitHub la conecta una sola persona. ronin prueba el token contra GitHub antes de guardarlo, lo guarda cifrado y avisa cuando le quedan menos de 7 días. Sin conectarla, no puedes aprobar, mergear ni comentar en GitHub desde el tablero, y ves solo los repositorios que te dio un administrador.
 - **Notificaciones:** qué correos de ronin te llegan, repositorio por repositorio: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las eliges tú y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
 
