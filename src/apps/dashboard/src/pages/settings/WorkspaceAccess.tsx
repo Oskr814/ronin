@@ -234,9 +234,9 @@ export function WorkspaceAccess({ data, slug }: { data: Data; slug: string }) {
   return (
     <>
       <p className="lead">
-        Quién trabaja en {d.workspace.name} y qué puede hacer. El rol vale para sus {d.repos.length} repositorios; abre a una persona para cambiarlo en uno de
-        ellos. Quien GitHub deja entrar y nadie eligió tiene el rol por defecto; para que alguien no entre, dale <i>Sin acceso</i>. GitHub pone el tope: nadie
-        ve aquí un repositorio que GitHub no le deja al menos <i>triage</i>.
+        Quién trabaja en {d.workspace.name} y qué puede hacer. El rol vale para {d.repos.length === 1 ? 'su repositorio' : `sus ${d.repos.length} repositorios`}
+        ; abre a una persona para cambiarlo en uno de ellos. Quien GitHub deja entrar y nadie eligió tiene el rol por defecto; para que alguien no entre, dale{' '}
+        <i>Sin acceso</i>. GitHub pone el tope: nadie ve aquí un repositorio que GitHub no le deja al menos <i>triage</i>.
       </p>
       <Sec title="Por defecto">
         <Row
