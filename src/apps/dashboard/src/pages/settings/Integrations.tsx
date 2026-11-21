@@ -704,7 +704,8 @@ function Linear({ x }: { x: IntegrationsData }) {
     <>
       <p className="lead">
         Los issues de un equipo de Linear. La conexión es de la instalación, una por organización de Linear, con su API key cifrada en la base: la comparten los
-        workspaces que la usan, y cada uno elige su equipo.
+        workspaces que la usan, y cada uno elige su equipo. Con el equipo elegido, todos sus repositorios usan esta conexión también para los ciclos, los
+        proyectos, las reuniones y las exploraciones.
       </p>
       <Sec title="Conexión" lead="Una API key personal de Linear (Settings → Security & access → API keys). Se prueba contra Linear antes de guardarla.">
         {linear.connections.map((c) => (

@@ -15,6 +15,7 @@ import {
   type Querier,
 } from './credentials.js';
 import { install } from '@platform/config/reach.js';
+import { linearKeyEnv } from '@platform/linear/key-env.js';
 
 // At the start of the processes that start the rest (the server and the
 // runner, #501): what still lives elsewhere moves into its connection once,
@@ -154,26 +155,25 @@ export async function refreshGithubToken(db: Querier): Promise<boolean> {
   return true;
 }
 
-// The Linear keys (#501): each connection that comes from repos.json
-// (`config.apiKeyEnv`) puts its sealed key where repos.json says, so what
-// reads Linear today (cycles, projects, assignments, meetings) reads it
-// from there, as before. One changed in Ajustes is there within a minute.
-// Says how many changed.
+// The Linear keys (#501): each connection puts its sealed key in the
+// environment (linearKeyEnv), so what reads Linear (cycles, projects,
+// assignments, meetings) reads it from there, as before. One changed in
+// Ajustes is there within a minute. Says how many changed.
 export async function applyLinearKeys(db: Querier): Promise<number> {
   const key = config.connectionsKey;
   if (!key) return 0;
   const rows = await db
     .selectFrom('connections')
-    .select(['config', 'credential_sealed'])
+    .select(['id', 'config', 'credential_sealed'])
     .where('integration', '=', 'linear')
     .where('disabled_at', 'is', null)
     .where('credential_sealed', 'is not', null)
     .execute();
   let changed = 0;
   for (const row of rows) {
-    const env = typeof row.config.apiKeyEnv === 'string' ? row.config.apiKeyEnv : null;
+    const env = linearKeyEnv(row.id, row.config);
     const value = openCredential(row.credential_sealed, key);
-    if (!env || !value || process.env[env] === value) continue;
+    if (!value || process.env[env] === value) continue;
     process.env[env] = value;
     changed += 1;
   }

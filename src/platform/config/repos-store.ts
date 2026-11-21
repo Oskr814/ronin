@@ -1,8 +1,9 @@
 import { readFile, rename, rm, stat } from 'node:fs/promises';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Database } from '../db/schema.js';
 import type { Db } from '../db/db.js';
 import { log } from '../logger.js';
+import { linearKeyEnv } from '../linear/key-env.js';
 
 // The repos in the database (#662). With DATABASE_URL, each repo's entry
 // (what repos.json had for it) is its project's `config`: that's where
@@ -23,12 +24,35 @@ export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> 
     .selectFrom('projects')
     .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
     .leftJoin('connections', 'connections.id', 'workspaces.default_agent_connection_id')
-    .select(['projects.repo', 'projects.config', 'workspaces.agent', 'connections.config as agentConfig'])
+    .leftJoin('connections as linear', (join) => join.on(sql`linear.id::text`, '=', sql`workspaces.issues_scope->'linear'->>'connectionId'`))
+    .select([
+      'projects.repo',
+      'projects.config',
+      'workspaces.agent',
+      'connections.config as agentConfig',
+      'linear.id as linearId',
+      'linear.config as linearConfig',
+    ])
     .where('projects.archived_at', 'is', null)
     .orderBy('projects.id')
     .execute();
-  const entries = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => withWorkspaceAgent(r.config, r.agent, r.agentConfig));
+  const entries = rows
+    .filter((r) => typeof r.config?.productRepo === 'string')
+    .map((r) => withWorkspaceLinear(withWorkspaceAgent(r.config, r.agent, r.agentConfig), r.linearId, r.linearConfig));
   return entries.length ? entries : null;
+}
+
+// Its workspace's Linear (#713): the key of the connection the workspace
+// chose its team with, over the one the entry named. Its projects by app
+// (`explorationProject`) stay the entry's.
+export function withWorkspaceLinear(
+  entry: Record<string, unknown>,
+  id: string | null | undefined,
+  connectionConfig: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  if (!id) return entry;
+  const own = (entry.linear as Record<string, unknown> | undefined) ?? {};
+  return { ...entry, linear: { ...own, apiKeyEnv: linearKeyEnv(id, connectionConfig) } };
 }
 
 export function withWorkspaceAgent(

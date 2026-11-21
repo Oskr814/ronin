@@ -447,29 +447,32 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
           ))}
         </Sec>
       ) : null}
-      <Sec title="Linear">
-        <Row
-          label="API key"
-          desc="El nombre de la variable de .env que la tiene. La key nunca pasa por el tablero."
-          ctl={
-            <select className="aj-in mono" data-ajr="linear" aria-label="API key de Linear" defaultValue={r.linear?.apiKeyEnv ?? ''} ref={field('linear')}>
-              <option value="">Sin Linear</option>
-              {options([...new Set([...(r.linear ? [r.linear.apiKeyEnv] : []), ...d.linearKeys])])}
-            </select>
-          }
-          src={
-            r.linear ? (
-              r.linear.connected ? (
-                <span className="ok-t">● Conectado</span>
+      {/* In a workspace, its Linear page has it (#713). */}
+      {workspace ? null : (
+        <Sec title="Linear">
+          <Row
+            label="API key"
+            desc="El nombre de la variable de .env que la tiene. La key nunca pasa por el tablero."
+            ctl={
+              <select className="aj-in mono" data-ajr="linear" aria-label="API key de Linear" defaultValue={r.linear?.apiKeyEnv ?? ''} ref={field('linear')}>
+                <option value="">Sin Linear</option>
+                {options([...new Set([...(r.linear ? [r.linear.apiKeyEnv] : []), ...d.linearKeys])])}
+              </select>
+            }
+            src={
+              r.linear ? (
+                r.linear.connected ? (
+                  <span className="ok-t">● Conectado</span>
+                ) : (
+                  <span className="warn-t">○ Esa variable no está en .env</span>
+                )
               ) : (
-                <span className="warn-t">○ Esa variable no está en .env</span>
+                <span>Solo se listan las variables LINEAR_API_KEY_* que hay en .env.</span>
               )
-            ) : (
-              <span>Solo se listan las variables LINEAR_API_KEY_* que hay en .env.</span>
-            )
-          }
-        />
-      </Sec>
+            }
+          />
+        </Sec>
+      )}
       <Sec title="Ejecución">
         <Row
           label="Tareas en paralelo"
