@@ -8,6 +8,7 @@ import type { NotifyEvent } from '@platform/notify/notifications.js';
 import { install } from '@platform/config/reach.js';
 import { getDb } from '@platform/db/db.js';
 import { readTeamDb, withTeamDb } from './team-store.js';
+import { repoWorkspaces } from './workspace-scope.js';
 
 // The team that enters the dashboard with GitHub (#174, stage 2): who they
 // are (their profile), their role and what they can do in each repo. In the
@@ -36,12 +37,27 @@ export const SETS = {
 export type SetName = keyof typeof SETS;
 export const isSetName = (value: unknown): value is SetName => typeof value === 'string' && value in SETS;
 
-export interface RepoGrant {
-  set?: SetName;
-  // Their own choice instead of a set (Personalizado).
-  custom?: SetPerms;
+// A member's role in a workspace (#713): one of the sets, or none (they
+// don't see its repos). It holds for every repo of the workspace; a repo
+// can have its own (RepoGrant).
+export const ROLES = ['todo', 'reuniones', 'lectura', 'ninguno'] as const;
+export type Role = (typeof ROLES)[number];
+export const isRole = (value: unknown): value is Role => typeof value === 'string' && (ROLES as readonly string[]).includes(value);
+
+export interface WorkspaceGrant {
+  role?: Role;
   desplegar?: boolean;
-  // Taken out of the dashboard for them, though GitHub gives it.
+}
+
+// A repo's exception to the workspace's role (#713): `role` and `desplegar`.
+// What was saved repo by repo before (#174) still reads as one: `set` is
+// its role, `hidden` is none, and `custom` (Personalizado, gone) the
+// nearest role.
+export interface RepoGrant {
+  role?: Role;
+  desplegar?: boolean;
+  set?: SetName;
+  custom?: SetPerms;
   hidden?: boolean;
 }
 
@@ -51,6 +67,8 @@ export interface Member {
   // Who they are in each repo's Linear team, by productRepo.
   linear?: Record<string, { id: string; name: string }>;
   role?: 'admin' | 'member';
+  // Their role in each workspace, by slug (#713).
+  workspaces?: Record<string, WorkspaceGrant>;
   repos?: Record<string, RepoGrant>;
   addedBy?: string;
   addedAt?: string;
@@ -65,7 +83,11 @@ export interface TeamFile {
   // here (and the admins). Unset, DASHBOARD_ALLOWED_USERS decides, as before.
   entrada?: 'github' | 'lista';
   // The set of a member in a repo they have none chosen for. Unset: todo.
+  // Since #713, what a workspace without its own default takes.
   porDefecto?: SetName;
+  // Each workspace's default role, by slug (#713): the one of whoever
+  // enters it without one chosen.
+  workspaceDefaults?: Record<string, Role>;
 }
 
 export const teamPath = () => join(config.settings.dataDir, 'people.json');
@@ -149,32 +171,67 @@ export async function loadTeam(): Promise<void> {
   }
 }
 
-export function permsFor(team: TeamFile, login: string, repo: string): Perms {
-  if (isAdmin(team, login)) return { notas: true, aprobar: true, acciones: true, desplegar: true };
-  const grant = team.people[login]?.repos?.[repo];
-  const base = grant?.custom ?? SETS[grant?.set ?? team.porDefecto ?? 'todo'];
-  return { ...base, desplegar: grant?.desplegar === true };
+// Personalizado (#174) is gone: its nearest role.
+function nearest(custom: SetPerms): Role {
+  if (custom.acciones) return 'todo';
+  return custom.notas || custom.aprobar ? 'reuniones' : 'lectura';
 }
 
-// Whether an admin gave the member the repo (Ajustes → Usuarios): what
-// they see without their GitHub account connected (#617).
-const given = (grant: RepoGrant | undefined) => Boolean(grant && !grant.hidden && (grant.set || grant.custom || grant.desplegar));
+// The repo's own role, if it has one.
+export function repoRoleOf(grant: RepoGrant | undefined): Role | undefined {
+  if (!grant) return undefined;
+  if (grant.hidden) return 'ninguno';
+  return grant.role ?? grant.set ?? (grant.custom ? nearest(grant.custom) : undefined);
+}
+
+export const workspaceDefault = (team: TeamFile, workspace: string): Role => team.workspaceDefaults?.[workspace] ?? team.porDefecto ?? 'todo';
+
+// A member's role in a repo of `workspace` and whether they deploy it: the
+// repo's own, else the workspace's, else the workspace's default.
+export function roleIn(team: TeamFile, login: string, repo: string, workspace: string): { role: Role; desplegar: boolean } {
+  const m = team.people[login];
+  const grant = m?.repos?.[repo];
+  const ws = m?.workspaces?.[workspace];
+  const role = repoRoleOf(grant) ?? ws?.role ?? workspaceDefault(team, workspace);
+  return { role, desplegar: role !== 'ninguno' && (grant?.desplegar ?? ws?.desplegar ?? false) };
+}
+
+const NONE: Perms = { notas: false, aprobar: false, acciones: false, desplegar: false };
+
+export function permsFor(team: TeamFile, login: string, repo: string, workspace = 'default'): Perms {
+  if (isAdmin(team, login)) return { notas: true, aprobar: true, acciones: true, desplegar: true };
+  const { role, desplegar } = roleIn(team, login, repo, workspace);
+  return role === 'ninguno' ? NONE : { ...SETS[role], desplegar };
+}
+
+// Whether an admin gave the member the repo, in its workspace or in the repo
+// itself: what they see without their GitHub account connected (#617).
+function given(team: TeamFile, login: string, repo: string, workspace: string): boolean {
+  const m = team.people[login];
+  const grant = m?.repos?.[repo];
+  const chosen = repoRoleOf(grant) ?? m?.workspaces?.[workspace]?.role;
+  if (chosen) return chosen !== 'ninguno';
+  return grant?.desplegar === true;
+}
 
 // Which repos a session sees and what it can do in each: GitHub's answer
-// with their connected account (access/access.ts), less what an admin hid;
-// without one, what an admin gave them. With each repo's permissions.
+// with their connected account (access/access.ts), less the ones where
+// their role is none; without one, what an admin gave them. With each
+// repo's permissions, by its workspace (#713).
 export async function teamAccess(session: { login: string; token: string }, entries: RepoEntry[]): Promise<Access> {
   const team = await readTeam().catch((error) => {
     log.error(`equipo: no se pudo leer ${teamPath()}, uso solo lo de .env`, error);
     return empty();
   });
   const base = await sessionAccess(session, entries, adminsOf(team));
-  if (base.admin) return { admin: true, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
-  const grants = team.people[session.login]?.repos ?? {};
+  const workspaceOf = await repoWorkspaces();
+  const ws = (repo: string) => workspaceOf.get(repo) ?? 'default';
+  const login = session.login;
+  if (base.admin) return { admin: true, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, login, r.repo, ws(r.repo)) })) };
   const repos: Access['repos'] = base.github
-    ? base.repos.filter((r) => !grants[r.repo]?.hidden)
-    : entries.filter((e) => given(grants[e.productRepo])).map((e) => ({ repo: e.productRepo, permission: 'dado-en-ronin' as const }));
-  return { admin: false, repos: repos.map((r) => ({ ...r, perms: permsFor(team, session.login, r.repo) })) };
+    ? base.repos.filter((r) => roleIn(team, login, r.repo, ws(r.repo)).role !== 'ninguno')
+    : entries.filter((e) => given(team, login, e.productRepo, ws(e.productRepo))).map((e) => ({ repo: e.productRepo, permission: 'dado-en-ronin' as const }));
+  return { admin: false, repos: repos.map((r) => ({ ...r, perms: permsFor(team, login, r.repo, ws(r.repo)) })) };
 }
 
 // Whether the session can do that in the repo. Without permissions worked

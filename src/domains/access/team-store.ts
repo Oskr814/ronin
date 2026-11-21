@@ -15,7 +15,7 @@ import { personOfLogin } from './people.js';
 
 type Querier = Kysely<Database>;
 
-const SETTINGS = ['entrada', 'porDefecto'] as const;
+const SETTINGS = ['entrada', 'porDefecto', 'workspaceDefaults'] as const;
 
 export async function readTeamDb(db: Querier): Promise<TeamFile> {
   const [rows, settings] = await Promise.all([
@@ -26,6 +26,7 @@ export async function readTeamDb(db: Querier): Promise<TeamFile> {
         'team_members.login',
         'team_members.role',
         'team_members.repos',
+        'team_members.workspaces',
         'team_members.notify',
         'team_members.added_by',
         'team_members.added_at',
@@ -47,6 +48,7 @@ export async function readTeamDb(db: Querier): Promise<TeamFile> {
       ...(r.linear && Object.keys(r.linear).length ? { linear: r.linear } : {}),
       // A member is the default: only an admin says it.
       ...(r.role === 'admin' ? { role: 'admin' as const } : {}),
+      ...(Object.keys(r.workspaces).length ? { workspaces: r.workspaces as Member['workspaces'] } : {}),
       ...(Object.keys(r.repos).length ? { repos: r.repos as Member['repos'] } : {}),
       ...(r.added_by ? { addedBy: r.added_by } : {}),
       ...(r.added_at ? { addedAt: new Date(r.added_at).toISOString() } : {}),
@@ -79,6 +81,7 @@ export async function writeTeamDb(trx: Querier, before: TeamFile, after: TeamFil
       login,
       role: member.role ?? 'member',
       repos: JSON.stringify(member.repos ?? {}),
+      workspaces: JSON.stringify(member.workspaces ?? {}),
       notify: JSON.stringify(member.notify ?? {}),
       added_by: member.addedBy ?? null,
       added_at: member.addedAt ?? null,

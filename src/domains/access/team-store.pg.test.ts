@@ -33,6 +33,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the team in the database', () => {
       'beto-qa': {
         email: 'beto@example.com',
         repos: { 'acme/tienda': { set: 'reuniones', desplegar: true } },
+        // #713: their role in a workspace, for its repos without their own.
+        workspaces: { default: { role: 'lectura' } },
         linear: { 'acme/tienda': { id: 'u1', name: 'Beto' } },
       },
     },
@@ -97,6 +99,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the team in the database', () => {
     expect(team.people['beto-qa']!.name).toBe('Beto QA');
     expect(permsFor(team, 'beto-qa', 'acme/tienda')).toEqual({ notas: true, aprobar: true, acciones: false, desplegar: true });
     expect(permsFor(team, 'beto-qa', 'acme/web')).toEqual({ notas: false, aprobar: false, acciones: false, desplegar: false });
+    expect(team.people['beto-qa']!.workspaces).toEqual({ default: { role: 'lectura' } });
     expect((await db.selectFrom('users').select('name').execute()).map((u) => u.name).sort()).toEqual(['Ana', 'Beto QA']);
   });
 
