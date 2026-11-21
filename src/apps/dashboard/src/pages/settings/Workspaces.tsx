@@ -139,14 +139,14 @@ export function WorkspaceList({ data }: { data: Data }) {
   );
 }
 
-// A workspace's tabs (#713): its integrations (its repos are its code's),
-// who works in it and its name. Each at /ajustes/workspaces/<slug>[/<tab>].
+// A workspace's tabs (#713): General, its integrations (its repos are its
+// code's), its name and Borrar; and Acceso, who works in it. At
+// /ajustes/workspaces/<slug>[/acceso]; an old /general is General.
 export const TABS = [
-  ['', 'Integraciones'],
+  ['', 'General'],
   ['acceso', 'Acceso'],
-  ['general', 'General'],
 ] as const;
-const TAB_IDS: readonly string[] = TABS.map(([id]) => id);
+const TAB_IDS: readonly string[] = [...TABS.map(([id]) => id), 'general'];
 
 // A workspace: its tabs; or, with `page`, one of its integrations (github, claude).
 export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; slug: string; page: string | null }) {
@@ -154,7 +154,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   const name = w?.name ?? slug;
-  const tab = page === null || TAB_IDS.includes(page) ? (page ?? '') : null;
+  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' ? 'acceso' : '') : null;
   const integration = page && tab === null ? PAGES[page] : null;
   const crumbs = (
     <div className="aj-crumbs">
@@ -224,9 +224,9 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
     <div className="aj-seg aj-tabs" role="tablist" aria-label={`Ajustes de ${w.name}`}>
       {TABS.map(([id, label]) => (
         <button
-          key={id || 'integraciones'}
+          key={id || 'general'}
           role="tab"
-          data-ajwstab={id || 'integraciones'}
+          data-ajwstab={id || 'general'}
           aria-pressed={tab === id}
           aria-selected={tab === id}
           onClick={() => shell.openSettings('workspaces', id ? `${slug}/${id}` : slug)}
@@ -243,9 +243,23 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       {tabs}
       {tab === 'acceso' ? (
         <WorkspaceAccess data={data} slug={slug} />
-      ) : tab === 'general' ? (
+      ) : (
         <>
-          <Sec title="General">
+          <p className="lead">
+            Con qué trabaja ronin en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en
+            ellos. Cada integración se configura en su página.
+          </p>
+          {x ? (
+            x.db ? (
+              <>
+                <Missing x={x} />
+                <IntegrationCards x={x} data={data} slug={slug} />
+              </>
+            ) : null
+          ) : (
+            <div className="empty">Leyendo las integraciones…</div>
+          )}
+          <Sec title="Workspace">
             <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
             <Row
               label="Slug"
@@ -265,23 +279,6 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
                 }
               />
             </Sec>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="lead">
-            Con qué trabaja ronin en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en
-            ellos. Cada integración se configura en su página.
-          </p>
-          {x ? (
-            x.db ? (
-              <>
-                <Missing x={x} />
-                <IntegrationCards x={x} data={data} slug={slug} />
-              </>
-            ) : null
-          ) : (
-            <div className="empty">Leyendo las integraciones…</div>
           )}
         </>
       )}

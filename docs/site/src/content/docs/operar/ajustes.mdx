@@ -43,10 +43,9 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 - **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
 - **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
 - **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
-- **Su página** (`/ajustes/workspaces/<slug>`) tiene tres pestañas:
-  - **Integraciones:** sus [integraciones](#integraciones), con lo que le falta.
+- **Su página** (`/ajustes/workspaces/<slug>`) tiene dos pestañas:
+  - **General:** sus [integraciones](#integraciones), con lo que le falta; debajo, el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
   - **Acceso** (`…/acceso`): quién trabaja en él y qué puede hacer. Ver [Acceso](#acceso).
-  - **General** (`…/general`): el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
 - **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
 - **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página. Hace falta la base de datos.
 - **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve con ellos. El último no se puede quitar.

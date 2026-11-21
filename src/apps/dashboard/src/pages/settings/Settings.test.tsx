@@ -323,7 +323,7 @@ describe('Ajustes, in React', () => {
 
     it("offers no way to move a repo between workspaces (#713), toggles its agents on its Claude page; the default can't be deleted", async () => {
       who = 'admin';
-      show({ section: 'workspaces', workspace: 'contoso', integration: 'general' });
+      show({ section: 'workspaces', workspace: 'contoso' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
       expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
       // Its repos are on its code integration's page.
@@ -341,7 +341,7 @@ describe('Ajustes, in React', () => {
       await waitFor(() => expect(calls).toHaveLength(1));
       expect(calls).toEqual([{ path: '/api/settings/workspaces/contoso/agents', body: { connection: '7', on: true } }]);
       cleanup();
-      show({ section: 'workspaces', workspace: 'default', integration: 'general' });
+      show({ section: 'workspaces', workspace: 'default' });
       expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
       expect(screen.queryByText('Borrar el workspace')).toBeNull();
     });
@@ -353,9 +353,8 @@ describe('Ajustes, in React', () => {
 
       expect(await screen.findByLabelText('Rol de Beto QA')).toBeTruthy();
       expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
-        ['Integraciones', 'false'],
-        ['Acceso', 'true'],
         ['General', 'false'],
+        ['Acceso', 'true'],
       ]);
       expect(screen.queryByLabelText('Rol de ana-dev')).toBeNull();
       expect((screen.getByLabelText('Rol de carla-pm') as HTMLSelectElement).value).toBe('');
@@ -381,7 +380,7 @@ describe('Ajustes, in React', () => {
         { path: '/api/settings/workspaces/contoso/access', body: { login: 'beto-qa', desplegar: true } },
       ]);
       fireEvent.click(screen.getByRole('tab', { name: 'General' }));
-      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso/general');
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso');
     });
   });
 
