@@ -581,9 +581,12 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
         {connected ? (
           <Row
             label={mine!.name}
-            desc="Corre las tareas de sus repositorios."
-            ctl={<span className="ok-t">● Conectada</span>}
-            src={
+            desc={
+              <>
+                <span className="ok-t">● Conectada</span> · corre las tareas de sus repositorios.
+              </>
+            }
+            ctl={
               <button className="btn-s danger" data-intclauderemove onClick={() => void remove()}>
                 Quitar
               </button>
@@ -593,11 +596,13 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
           <Row
             label={mine.name}
             desc="Sin token: no corre tareas hasta que pegues el suyo."
-            ctl={tokenInput}
-            src={
-              <button className="btn-s danger" data-intclauderemove onClick={() => void remove()}>
-                Quitar
-              </button>
+            ctl={
+              <span className="aj-ctl-row">
+                {tokenInput}
+                <button className="btn-s danger" data-intclauderemove onClick={() => void remove()}>
+                  Quitar
+                </button>
+              </span>
             }
           />
         ) : (
@@ -747,9 +752,13 @@ function Linear({ x }: { x: IntegrationsData }) {
         {current ? (
           <Row
             label={current.check?.org ? current.check.org.name : current.name}
-            desc={current.check?.user ? `La key de ${current.check.user}.` : undefined}
-            ctl={status(current)}
-            src={
+            desc={
+              <>
+                {status(current)}
+                {current.check?.user ? ` · la key de ${current.check.user}.` : null}
+              </>
+            }
+            ctl={
               current.credential ? (
                 <button className="btn-s danger" data-intlinearremove disabled={!x.key} onClick={() => void removeKey()}>
                   Quitar

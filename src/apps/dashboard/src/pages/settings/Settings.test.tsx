@@ -319,7 +319,7 @@ describe('Ajustes, in React', () => {
     ACCOUNTS.cuentas[0].tokenSet = true;
     try {
       show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
-      expect(await screen.findByText('Corre las tareas de sus repositorios.')).toBeTruthy();
+      expect(await screen.findByText(/corre las tareas de sus repositorios/)).toBeTruthy();
       expect(screen.queryByLabelText('Token de Claude')).toBeNull();
       expect(screen.queryByLabelText('Token de acme')).toBeNull();
       fireEvent.click(document.querySelector('[data-intclauderemove]')!);
