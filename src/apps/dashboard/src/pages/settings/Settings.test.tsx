@@ -38,6 +38,7 @@ const PAGE = {
       setting('portal.sessionDays', 30),
       setting('portal.remindHours', 12),
       setting('portal.expireHours', 24),
+      { ...setting('agent.model', 0), type: 'enum', value: 'opus', base: 'opus', options: ['opus', 'sonnet', 'haiku'] },
     ],
     tareas: [],
     fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' },
@@ -344,6 +345,21 @@ describe('Ajustes, in React', () => {
       show({ section: 'workspaces', workspace: 'default' });
       expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
       expect(screen.queryByText('Borrar el workspace')).toBeNull();
+    });
+
+    // #713: the workspace's agent runs its repos' tasks, with its model.
+    it("sets the model of a workspace's runs on its Claude page, over the general one", async () => {
+      who = 'admin';
+      show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+
+      const model = (await screen.findByLabelText('Modelo en Northwind')) as HTMLSelectElement;
+      expect(model.value).toBe('');
+      expect(screen.getByRole('option', { name: 'El general (opus)' })).toBeTruthy();
+      expect(screen.getByText('Corre las tareas de sus repositorios.')).toBeTruthy();
+      fireEvent.change(model, { target: { value: 'sonnet' } });
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { model: 'sonnet' } });
     });
 
     // #713: who works in the workspace, a role each for all its repos, and a repo's own.

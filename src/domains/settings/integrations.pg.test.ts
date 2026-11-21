@@ -27,7 +27,7 @@ vi.mock('@platform/github/rest.js', () => ({
 }));
 
 const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, setCodeToken } = await import('./integrations.js');
-const { addRepoTo, addWorkspace, removeRepoFrom, removeWorkspace, workspacesView } = await import('./workspaces.js');
+const { addRepoTo, addWorkspace, removeRepoFrom, removeWorkspace, workspaceAgent, workspaceAgentSettings, workspacesView } = await import('./workspaces.js');
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
@@ -237,6 +237,44 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     ]);
     expect(((await workspacesView()) as { workspaces: unknown[] }).workspaces).toHaveLength(1);
     expect(at.log.map((l) => l.what)).toEqual(['Workspaces · Contoso', 'Workspaces · acme/web', 'Workspaces · acme/web', 'Workspaces · Contoso']);
+  });
+
+  // #713: a workspace's agent runs its repos' tasks, with its model and effort.
+  it('chooses which of its agents runs its tasks, and its model and effort, each in the Registro', async () => {
+    const agent = async (account: string) =>
+      (
+        await db
+          .insertInto('connections')
+          .values({
+            integration: 'claude',
+            name: `Claude · ${account}`,
+            roles: ['agent'],
+            credential_kind: 'subscription',
+            config: JSON.stringify({ account }),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+    const [uno, dos] = [await agent('uno'), await agent('dos')];
+    await workspaceAgent('ana-dev', 'default', { connection: uno, on: true });
+    await workspaceAgent('ana-dev', 'default', { connection: dos, on: true });
+
+    await workspaceAgent('ana-dev', 'default', { connection: dos, default: true });
+    const view = (await workspaceAgentSettings('ana-dev', 'default', { model: 'sonnet', effort: null })) as {
+      workspaces: Array<{ agents: Array<{ name: string; default: boolean }>; agent: unknown }>;
+    };
+    const refused = await workspaceAgentSettings('ana-dev', 'default', { model: 'gpt' }).catch((error: Error) => error.message);
+
+    expect(view.workspaces[0].agents.map((a) => [a.name, a.default])).toEqual([
+      ['Claude · dos', true],
+      ['Claude · uno', false],
+    ]);
+    expect(view.workspaces[0].agent).toEqual({ model: 'sonnet' });
+    expect(refused).toBe('Ese modelo no existe.');
+    expect(at.log.slice(-2).map((l) => [l.what, l.to])).toEqual([
+      ['Workspaces · default · agente por defecto', 'Claude · dos'],
+      ['Workspaces · default · modelo', 'sonnet, esfuerzo general'],
+    ]);
   });
 
   it("doesn't change the token in personal mode, where it's gh's", async () => {

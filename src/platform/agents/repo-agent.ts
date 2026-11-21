@@ -6,11 +6,10 @@ import { claudeQuotaKey } from '../integrations/claude/quota.js';
 import { activeRepo, type RepoEntry } from './repo-context.js';
 
 // The agent a repo's tasks run on (#501, S3): the Claude account of its
-// repos.json entry (claudeConfigDir), or ronin's default one, behind the
-// agent role's contract. Built here from the repo, not resolved from the
-// workspace's connections, because the tick doesn't need the model to run
-// its agents; when works are assigned to an agent from ronin (S4), it comes
-// from the registry instead.
+// entry (claudeConfigDir), or ronin's default one, behind the agent role's
+// contract. With a database the entry already carries its workspace's
+// default agent and its model (#713, reposInDb), so this stays synchronous
+// and doesn't ask the registry.
 
 type AccountOf = Pick<RepoEntry, 'claudeConfigDir'> | null;
 

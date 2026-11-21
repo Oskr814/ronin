@@ -231,7 +231,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
         {d.path ? (
           <>
             {fixed('Checkout', r.productRepoPath, 'productRepoPath')}
-            {r.claudeConfigDir ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
+            {r.claudeConfigDir && !workspace ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
           </>
         ) : (
           <>
@@ -248,20 +248,23 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                 />
               }
             />
-            <Row
-              label="Cuenta de Claude"
-              desc="La carpeta de su cuenta, si no es la global."
-              ctl={
-                <input
-                  className="aj-in mono"
-                  data-ajr="claudeConfigDir"
-                  defaultValue={r.claudeConfigDir ?? ''}
-                  placeholder="la global"
-                  aria-label="Cuenta de Claude"
-                  ref={field('claudeConfigDir')}
-                />
-              }
-            />
+            {/* In a workspace, its agent's (#713). */}
+            {workspace ? null : (
+              <Row
+                label="Cuenta de Claude"
+                desc="La carpeta de su cuenta, si no es la global."
+                ctl={
+                  <input
+                    className="aj-in mono"
+                    data-ajr="claudeConfigDir"
+                    defaultValue={r.claudeConfigDir ?? ''}
+                    placeholder="la global"
+                    aria-label="Cuenta de Claude"
+                    ref={field('claudeConfigDir')}
+                  />
+                }
+              />
+            )}
           </>
         )}
       </Sec>
@@ -582,39 +585,42 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
           </>
         ) : null}
       </Sec>
-      <Sec title="Agentes en este repositorio" lead="Gana sobre lo general para todo lo que corre en este repositorio.">
-        <Row
-          label="Modelo"
-          desc="Para una cuenta de Claude con límites más bajos."
-          ctl={
-            <select
-              className="aj-in"
-              data-ajagent="model"
-              aria-label="Modelo"
-              defaultValue={d.models.includes(r.agent.model) ? r.agent.model : ''}
-              ref={onCommit((el) => save({ agent: { model: el.value || null } }))}
-            >
-              <option value="">El general ({d.defaults.model})</option>
-              {options(d.models)}
-            </select>
-          }
-        />
-        <Row
-          label="Esfuerzo"
-          ctl={
-            <select
-              className="aj-in"
-              data-ajagent="effort"
-              aria-label="Esfuerzo"
-              defaultValue={d.efforts.includes(r.agent.effort) ? r.agent.effort : ''}
-              ref={onCommit((el) => save({ agent: { effort: el.value || null } }))}
-            >
-              <option value="">El general ({d.defaults.effort})</option>
-              {options(d.efforts)}
-            </select>
-          }
-        />
-      </Sec>
+      {/* In a workspace, its Claude page has them (#713). */}
+      {workspace ? null : (
+        <Sec title="Agentes en este repositorio" lead="Gana sobre lo general para todo lo que corre en este repositorio.">
+          <Row
+            label="Modelo"
+            desc="Para una cuenta de Claude con límites más bajos."
+            ctl={
+              <select
+                className="aj-in"
+                data-ajagent="model"
+                aria-label="Modelo"
+                defaultValue={d.models.includes(r.agent.model) ? r.agent.model : ''}
+                ref={onCommit((el) => save({ agent: { model: el.value || null } }))}
+              >
+                <option value="">El general ({d.defaults.model})</option>
+                {options(d.models)}
+              </select>
+            }
+          />
+          <Row
+            label="Esfuerzo"
+            ctl={
+              <select
+                className="aj-in"
+                data-ajagent="effort"
+                aria-label="Esfuerzo"
+                defaultValue={d.efforts.includes(r.agent.effort) ? r.agent.effort : ''}
+                ref={onCommit((el) => save({ agent: { effort: el.value || null } }))}
+              >
+                <option value="">El general ({d.defaults.effort})</option>
+                {options(d.efforts)}
+              </select>
+            }
+          />
+        </Sec>
+      )}
     </>
   );
 }

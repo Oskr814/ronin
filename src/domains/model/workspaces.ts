@@ -25,6 +25,8 @@ export interface WorkspaceView {
   repos: string[];
   // `account`: the Claude account it is, for the dashboard to match its card.
   agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
+  // The model and effort of its runs (#713); none: the general ones.
+  agent: { model?: string; effort?: string };
   issues: string | null;
   code: string | null;
 }
@@ -55,6 +57,7 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     agents: agents
       .filter((a) => a.workspace_id === w.id)
       .map((a) => ({ id: a.id, name: a.name, account: a.account, default: a.id === w.default_agent_connection_id })),
+    agent: w.agent ?? {},
     issues: nameOf(w.issues_connection_id),
     code: nameOf(w.code_connection_id),
   }));
@@ -172,6 +175,60 @@ async function addAgent(trx: Querier, workspaceId: string, connectionId: string,
     .execute();
   await recordEvent(trx, { source: SOURCE, connectionId }, { entity: { type: 'workspace', id: workspaceId }, kind: 'workspace.agent_added', payload: { by } });
   return true;
+}
+
+// Which of its agents runs a workspace's tasks (#713): one it has.
+export async function setDefaultAgent(db: Querier, slug: string, connectionId: string, by: string): Promise<boolean> {
+  const workspace = await need(db, slug);
+  const has = await db
+    .selectFrom('workspace_agents')
+    .select('connection_id')
+    .where('workspace_id', '=', workspace.id)
+    .where('connection_id', '=', connectionId)
+    .executeTakeFirst();
+  if (!has) throw new WorkspaceError('ese agente no está en el workspace', 404);
+  const current = (await db.selectFrom('workspaces').select('default_agent_connection_id').where('id', '=', workspace.id).executeTakeFirstOrThrow())
+    .default_agent_connection_id;
+  if (current === connectionId) return false;
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ default_agent_connection_id: connectionId }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_default', payload: { by } },
+    );
+  });
+  return true;
+}
+
+// The model and effort of a workspace's runs (#713); null takes one back to the general.
+export async function setWorkspaceAgentSettings(
+  db: Querier,
+  slug: string,
+  change: { model?: string | null; effort?: string | null },
+  by: string,
+): Promise<{ before: { model?: string; effort?: string }; after: { model?: string; effort?: string } }> {
+  const workspace = await need(db, slug);
+  const before = (await db.selectFrom('workspaces').select('agent').where('id', '=', workspace.id).executeTakeFirstOrThrow()).agent ?? {};
+  const after = { ...before };
+  for (const key of ['model', 'effort'] as const) {
+    if (change[key] === undefined) continue;
+    if (change[key] === null) delete after[key];
+    else after[key] = change[key];
+  }
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .updateTable('workspaces')
+      .set({ agent: JSON.stringify(after) })
+      .where('id', '=', workspace.id)
+      .execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_settings', payload: { by, ...after } },
+    );
+  });
+  return { before, after };
 }
 
 // An agent of the installation in or out of a workspace. Out, it stops being

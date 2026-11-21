@@ -113,6 +113,8 @@ export interface WorkspaceRow {
   name: string;
   repos: string[];
   agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
+  // The model and effort of its runs (#713); none: the general ones.
+  agent?: { model?: string; effort?: string };
   issues: string | null;
   code: string | null;
   ready: boolean | null;
