@@ -345,6 +345,7 @@ export interface TeamMembersTable {
   login: string;
   role: ColumnType<string, string | undefined, string>;
   repos: ColumnType<Record<string, unknown>, string | undefined, string>;
+  workspaces: ColumnType<Record<string, unknown>, string | undefined, string>;
   notify: ColumnType<Record<string, string[]>, string | undefined, string>;
   added_by: string | null;
   added_at: ColumnType<Date | null, string | null | undefined, string | null>;

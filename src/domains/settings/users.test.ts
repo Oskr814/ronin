@@ -127,7 +127,8 @@ describe('updateUser', () => {
     view = (await updateUser('jefa', 'ana', { repo: { repo: SC, custom: { notas: false, aprobar: false, acciones: false } } }, ENTRIES)) as typeof view;
     expect(view.repos[0].set).toBe('lectura');
     view = (await updateUser('jefa', 'ana', { repo: { repo: SC, desplegar: true, hidden: true } }, ENTRIES)) as typeof view;
-    expect(view.repos[0]).toMatchObject({ hidden: true, perms: { desplegar: true } });
+    // Hidden is no access (#713): nothing to deploy either.
+    expect(view.repos[0]).toMatchObject({ hidden: true, perms: { desplegar: false } });
     await expect(updateUser('jefa', 'ana', { repo: { repo: 'otro/repo', set: 'todo' } }, ENTRIES)).rejects.toThrow(/repos.json/);
     const whats = (await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`);
     expect(whats[0]).toBe(`@ana · ${SC}: Solo lectura → oculto + desplegar`);

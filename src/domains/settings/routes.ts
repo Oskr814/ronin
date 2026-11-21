@@ -18,6 +18,7 @@ import { addRepoTo, addWorkspace, editWorkspace, removeRepoFrom, removeWorkspace
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
 import { editRepo, reposView } from './repos.js';
+import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from './access.js';
 import { addUser, giveUserAccount, removeUser, sendUserLink, takeUserAccount, updateTeamDefaults, updateUser, usersView, userView } from './users.js';
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
@@ -59,6 +60,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/repos/add       { repo, path? }: a new repo of ronin's, cloned (#662), or one taken out, back
 //   POST /workspaces/<slug>/repos/remove    { repo }: takes it out of ronin
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out
+//   GET  /workspaces/<slug>/access          its Acceso (#713, settings/access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
 //   GET  /repos                   the repos of repos.json (settings/repos.ts)
@@ -136,6 +138,16 @@ export function settingsRoutes() {
       )
       .post('/workspaces/:slug/repos/remove', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await removeRepoFrom(c.env.session.login, c.req.valid('json')), 200),
+      )
+      .get('/workspaces/:slug/access', users, async (c) => c.json(await workspaceAccessView(c.req.param('slug') ?? '', await loadRepos()), 200))
+      .post('/workspaces/:slug/access', users, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setWorkspaceRole(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
+      )
+      .post('/workspaces/:slug/access/repo', users, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setRepoRole(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
+      )
+      .post('/workspaces/:slug/access/default', users, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setWorkspaceDefault(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
       )
       .post('/workspaces/:slug/agents', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await workspaceAgent(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),

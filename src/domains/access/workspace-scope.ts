@@ -66,6 +66,12 @@ async function workspaces(now = Date.now()): Promise<WorkspaceOption[]> {
   return memo.value;
 }
 
+// Each repo's workspace, by slug (#713): the role of a member is the
+// workspace's. Empty without a database: everything is `default`.
+export async function repoWorkspaces(): Promise<Map<string, string>> {
+  return new Map((await workspaces()).flatMap((w) => w.repos.map((repo) => [repo, w.slug] as const)));
+}
+
 // The person's workspaces and the one asked for, or their first.
 export function scopeOf(all: WorkspaceOption[], access: Access, asked: string | null): { access: Access; scope: WorkspaceScope } {
   const seen = new Set(access.repos.map((r) => r.repo));
