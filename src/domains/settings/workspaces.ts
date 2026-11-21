@@ -16,6 +16,8 @@ import {
 } from '@domains/model/workspaces.js';
 import { cloneIfMissing } from '@platform/git/clone.js';
 import { EFFORTS, MODELS } from '@platform/config/settings.js';
+import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
+import { claudeConnectionOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
@@ -169,5 +171,66 @@ export async function workspaceAgentSettings(login: string, slug: string, body: 
   const { before, after } = await run(() => setWorkspaceAgentSettings(db, slug, change, login));
   const label = (a: { model?: string; effort?: string }) => `${a.model ?? 'modelo general'}, ${a.effort ?? 'esfuerzo general'}`;
   if (label(before) !== label(after)) await record({ login, what: `${WHAT} · ${slug} · modelo`, from: label(before), to: label(after) });
+  return workspacesView();
+}
+
+// A workspace's Claude (#713): its account is its token. Pasted, it goes to
+// the account that runs its tasks; without one, to a new account of the
+// workspace's, which then runs them. One with its token refuses another:
+// it's taken out first.
+export async function connectWorkspaceClaude(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
+  const db = needDb();
+  const token = normalizeClaudeToken(body.token);
+  if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
+  const w = (await listWorkspaces(db)).find((x) => x.slug === slug);
+  if (!w) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
+  const current = w.agents.find((a) => a.default) ?? w.agents[0];
+  if (current?.account && (await claudeAccountToken(current.account)))
+    throw new SettingsError(`${w.name} ya tiene su cuenta de Claude (${current.account}) con su token: quítala antes de conectar otra`, { status: 409 });
+  let account = current?.account ?? null;
+  if (!account) {
+    account = slug;
+    const existing = await claudeConnectionOf(db, account);
+    const id =
+      existing?.id ??
+      (
+        await db
+          .insertInto('connections')
+          .values({
+            integration: 'claude',
+            name: `Claude · ${account}`,
+            roles: ['agent'],
+            actor_profile: 'service_account',
+            credential_kind: 'subscription',
+            config: JSON.stringify({ account, claudeConfigDir: `/claude/${account}` }),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+    await run(() => setWorkspaceAgent(db, slug, id, true, login));
+    await run(() => setDefaultAgent(db, slug, id, login));
+  }
+  await setClaudeAccountToken(account, token, login).catch((error: unknown) => {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  });
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · ${slug} · Claude`, from: 'sin token', to: `${account}, conectada` });
+  return workspacesView();
+}
+
+// The workspace's Claude out: it stops running its tasks, and its token goes
+// unless another workspace runs on the same account.
+export async function removeWorkspaceClaude(login: string, slug: string): Promise<unknown> {
+  const db = needDb();
+  const all = await listWorkspaces(db);
+  const w = all.find((x) => x.slug === slug);
+  if (!w) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
+  const current = w.agents.find((a) => a.default) ?? w.agents[0];
+  if (!current) throw new SettingsError(`${w.name} no tiene una cuenta de Claude`, { status: 404 });
+  const shared = all.some((x) => x.slug !== slug && x.agents.some((a) => a.id === current.id));
+  if (!shared && current.account) await removeClaudeAccountToken(current.account, login);
+  await run(() => setWorkspaceAgent(db, slug, current.id, false, login));
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · ${slug} · Claude`, from: current.account ?? current.name, to: 'sin cuenta' });
   return workspacesView();
 }

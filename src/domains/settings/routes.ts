@@ -8,6 +8,7 @@ import {
   chooseLinearIssues,
   integrationsView,
   linearKey,
+  linearRemove,
   linearTeam,
   removeCodeCredential,
   removeIssues,
@@ -17,9 +18,11 @@ import { appCreated, appInstalled, appManifest, failedPath } from './github-app.
 import {
   addRepoTo,
   addWorkspace,
+  connectWorkspaceClaude,
   editWorkspace,
   removeRepoFrom,
   removeWorkspace,
+  removeWorkspaceClaude,
   workspaceAgent,
   workspaceAgentSettings,
   workspacesView,
@@ -59,7 +62,8 @@ const inWorkspace = zValidator(
 //   POST /integrations/code/token      another token for the code connection
 //   POST /integrations/code/remove     neither App nor token, to choose again (#610)
 //   POST /integrations/code/app/manifest, GET …/created, GET …/installed: ronin's GitHub App (#610)
-//   POST /integrations/linear/key      { key, connection? }: a Linear key, checked and sealed (settings/linear.ts)
+//   POST /integrations/linear/key      { key }: the workspace's Linear key, checked and sealed (settings/linear.ts)
+//   POST /integrations/linear/remove   the workspace's Linear out (#713)
 //   POST /integrations/linear/team     { connection, team }: the workspace's Linear team
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
 //   GET  /workspaces              the workspaces, their repos and agents (#501, settings/workspaces.ts)
@@ -69,6 +73,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/repos/add       { repo, path? }: a new repo of ronin's, cloned (#662), or one taken out, back
 //   POST /workspaces/<slug>/repos/remove    { repo }: takes it out of ronin
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out; { connection, default: true }: the one that runs its tasks
+//   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
 //   GET  /workspaces/<slug>/access          its Acceso (#713, settings/access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
@@ -120,6 +125,9 @@ export function settingsRoutes() {
       .post('/integrations/linear/key', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
         c.json(await linearKey(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
       )
+      .post('/integrations/linear/remove', integrations, onlyJson, inWorkspace, async (c) =>
+        c.json(await linearRemove(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
       .post('/integrations/linear/team', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
         c.json(await linearTeam(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
       )
@@ -158,6 +166,12 @@ export function settingsRoutes() {
       )
       .post('/workspaces/:slug/access/default', users, onlyJson, json(), anyObject(), async (c) =>
         c.json(await setWorkspaceDefault(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
+      )
+      .post('/workspaces/:slug/claude', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await connectWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/workspaces/:slug/claude/remove', workspaces, onlyJson, async (c) =>
+        c.json(await removeWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? ''), 200),
       )
       .post('/workspaces/:slug/agent', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await workspaceAgentSettings(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),

@@ -137,7 +137,7 @@ const WORKSPACES = {
       slug: 'default',
       name: 'Northwind',
       repos: ['acme/tienda'],
-      agents: [{ id: '7', name: 'Claude · acme', default: true }],
+      agents: [{ id: '7', name: 'Claude · acme', account: 'acme', default: true }],
       issues: 'GitHub',
       code: 'GitHub',
       ready: true,
@@ -304,20 +304,30 @@ describe('Ajustes, in React', () => {
     expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
   });
 
-  it("takes an account's token without ever showing it, and takes it out", async () => {
+  // #713: a workspace's Claude is its token: paste it, or take the account out.
+  it("connects the workspace's Claude with a token, never shows it, and has only Quitar once connected", async () => {
     who = 'admin';
     const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
-    expect(await screen.findByText('○ Sin token')).toBeTruthy();
+    expect(await screen.findByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: /Claude · acme en/ })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Token de acme'), { target: { value: ' sk-ant-oat01-inventado ' } });
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: acme queda conectada con su token.'));
-    expect(calls).toEqual([{ path: '/api/settings/accounts/acme/token', body: { token: 'sk-ant-oat01-inventado' } }]);
-    expect((screen.getByLabelText('Token de acme') as HTMLInputElement).value).toBe('');
-    expect(await screen.findByText('● Conectada')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Token de Claude'), { target: { value: ' sk-ant-oat01-inventado ' } });
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: Northwind queda conectado a Claude.'));
+    expect(calls).toEqual([{ path: '/api/settings/workspaces/default/claude', body: { token: 'sk-ant-oat01-inventado' } }]);
+    cleanup();
 
-    fireEvent.click(screen.getByText('Quitar el token'));
-    await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[1].path).toBe('/api/settings/accounts/acme/token/remove');
+    ACCOUNTS.cuentas[0].tokenSet = true;
+    try {
+      show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+      expect(await screen.findByText('Corre las tareas de sus repositorios.')).toBeTruthy();
+      expect(screen.queryByLabelText('Token de Claude')).toBeNull();
+      expect(screen.queryByLabelText('Token de acme')).toBeNull();
+      fireEvent.click(document.querySelector('[data-intclauderemove]')!);
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls[1].path).toBe('/api/settings/workspaces/default/claude/remove');
+    } finally {
+      ACCOUNTS.cuentas[0].tokenSet = false;
+    }
   });
 
   describe('Workspaces (#501)', () => {
@@ -355,7 +365,7 @@ describe('Ajustes, in React', () => {
       ]);
     });
 
-    it("offers no way to move a repo between workspaces (#713), toggles its agents on its Claude page; the default can't be deleted", async () => {
+    it("offers no way to move a repo between workspaces (#713), nor agents to switch on its Claude page; the default can't be deleted", async () => {
       who = 'admin';
       show({ section: 'workspaces', workspace: 'contoso' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
@@ -370,10 +380,8 @@ describe('Ajustes, in React', () => {
       expect(screen.queryByText('Mover a…')).toBeNull();
       cleanup();
       show({ section: 'workspaces', workspace: 'contoso', integration: 'claude' });
-      fireEvent.click(await screen.findByLabelText('Claude · acme en Contoso'));
-
-      await waitFor(() => expect(calls).toHaveLength(1));
-      expect(calls).toEqual([{ path: '/api/settings/workspaces/contoso/agents', body: { connection: '7', on: true } }]);
+      expect(await screen.findByLabelText('Token de Claude')).toBeTruthy();
+      expect(screen.queryByLabelText('Claude · acme en Contoso')).toBeNull();
       cleanup();
       show({ section: 'workspaces', workspace: 'default' });
       expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
@@ -388,7 +396,7 @@ describe('Ajustes, in React', () => {
       const model = (await screen.findByLabelText('Modelo en Northwind')) as HTMLSelectElement;
       expect(model.value).toBe('');
       expect(screen.getByRole('option', { name: 'El general (opus)' })).toBeTruthy();
-      expect(screen.getByText('Corre las tareas de sus repositorios.')).toBeTruthy();
+      expect(screen.getByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
       fireEvent.change(model, { target: { value: 'sonnet' } });
 
       await waitFor(() => expect(calls).toHaveLength(1));
@@ -516,23 +524,21 @@ describe('Ajustes, in React', () => {
 
     it('connects Linear with a key, chooses the workspace team, and then uses it for the issues', async () => {
       who = 'admin';
-      const linear = {
-        connections: [
-          {
-            id: '9',
-            name: 'Linear · Northwind',
-            credential: true,
-            apiKeyEnv: null,
-            check: { ok: true, user: 'Ana', org: { name: 'Northwind', urlKey: 'northwind' }, teams: [{ id: 't-eng', key: 'ENG', name: 'Ingeniería' }] },
-          },
-        ],
-        scope: null,
-        suggested: null,
+      const connection = {
+        id: '9',
+        name: 'Linear · Northwind',
+        credential: true,
+        apiKeyEnv: null,
+        check: { ok: true, user: 'Ana', org: { name: 'Northwind', urlKey: 'northwind' }, teams: [{ id: 't-eng', key: 'ENG', name: 'Ingeniería' }] },
       };
+      const linear = { connections: [connection] as unknown[], scope: null, suggested: null };
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input), 'http://x');
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: JSON.parse(String(init.body)) });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
+        // The workspace's connection comes with its key (#713), and goes with Quitar.
+        if (url.pathname.endsWith('/linear/key')) linear.connections = [connection];
+        if (url.pathname.endsWith('/linear/remove')) linear.connections = [];
         if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...INTEGRATIONS, linear });
         if (url.pathname === '/api/settings/workspaces') return json(WORKSPACES);
         return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
@@ -543,16 +549,26 @@ describe('Ajustes, in React', () => {
       expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/linear');
       cleanup();
 
+      linear.connections = [];
       show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
+      expect(screen.queryByText('Otra organización')).toBeNull();
       fireEvent.change(await screen.findByLabelText('API key de Linear'), { target: { value: ' lin_api_inventada ' } });
       await waitFor(() => expect(calls).toHaveLength(1));
+      // Connected: its organization and Quitar, never a field to paste another key.
+      expect(await screen.findByText('Northwind')).toBeTruthy();
+      expect(screen.queryByLabelText('API key de Linear')).toBeNull();
       fireEvent.change(screen.getByLabelText('Equipo de Linear'), { target: { value: 't-eng' } });
-
       await waitFor(() => expect(calls).toHaveLength(2));
+      fireEvent.click(document.querySelector('[data-intlinearremove]')!);
+
+      await waitFor(() => expect(calls).toHaveLength(3));
       expect(calls).toEqual([
         { path: '/api/settings/integrations/linear/key?workspace=contoso', body: { key: 'lin_api_inventada' } },
         { path: '/api/settings/integrations/linear/team?workspace=contoso', body: { connection: '9', team: 't-eng' } },
+        { path: '/api/settings/integrations/linear/remove?workspace=contoso', body: {} },
       ]);
+      expect(await screen.findByLabelText('API key de Linear')).toBeTruthy();
+      linear.connections = [connection];
       const use = screen.getByText('Usar Linear para los issues').closest('.aj-row')!;
       expect(use.textContent).toContain('Hace falta conectar Linear y elegir el equipo');
       expect(use.querySelector<HTMLButtonElement>('[data-intlinearissues]')!.disabled).toBe(true);

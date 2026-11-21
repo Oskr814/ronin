@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { codeCredential, setConnectionCredential, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+import { codeCredential, openCredential, setConnectionCredential, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
 
 const at = vi.hoisted(() => ({
   db: null as unknown,
@@ -27,7 +27,17 @@ vi.mock('@platform/github/rest.js', () => ({
 }));
 
 const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, setCodeToken } = await import('./integrations.js');
-const { addRepoTo, addWorkspace, removeRepoFrom, removeWorkspace, workspaceAgent, workspaceAgentSettings, workspacesView } = await import('./workspaces.js');
+const {
+  addRepoTo,
+  addWorkspace,
+  connectWorkspaceClaude,
+  removeRepoFrom,
+  removeWorkspace,
+  removeWorkspaceClaude,
+  workspaceAgent,
+  workspaceAgentSettings,
+  workspacesView,
+} = await import('./workspaces.js');
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
@@ -275,6 +285,31 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
       ['Workspaces · default · agente por defecto', 'Claude · dos'],
       ['Workspaces · default · modelo', 'sonnet, esfuerzo general'],
     ]);
+  });
+
+  // #713: a workspace's Claude is its token, into the account that runs its tasks or a new one.
+  it("connects a workspace's Claude by its token, refuses a second, and takes it out", async () => {
+    await addWorkspace('ana-dev', { name: 'Contoso', slug: 'contoso' });
+    const TOKEN = 'sk-ant-oat01-de-contoso';
+
+    await connectWorkspaceClaude('ana-dev', 'contoso', { token: TOKEN });
+    const refused = await connectWorkspaceClaude('ana-dev', 'contoso', { token: 'sk-ant-oat01-otro' }).catch((error: Error) => error.message);
+    const row = await db.selectFrom('connections').select(['id', 'config', 'credential_sealed']).where('integration', '=', 'claude').executeTakeFirstOrThrow();
+    const connected = ((await workspacesView()) as { workspaces: Array<{ slug: string; agents: Array<{ account: string | null; default: boolean }> }> })
+      .workspaces;
+    await removeWorkspaceClaude('ana-dev', 'contoso');
+    const after = await db.selectFrom('connections').select('credential_sealed').where('id', '=', row.id).executeTakeFirstOrThrow();
+    const removed = ((await workspacesView()) as { workspaces: Array<{ slug: string; agents: unknown[] }> }).workspaces;
+    const bad = await connectWorkspaceClaude('ana-dev', 'contoso', { token: 'no-es-un-token' }).catch((error: Error) => error.message);
+
+    expect(row.config).toEqual({ account: 'contoso', claudeConfigDir: '/claude/contoso' });
+    expect(openCredential(row.credential_sealed, KEY)).toBe(TOKEN);
+    expect(connected.find((w) => w.slug === 'contoso')!.agents).toEqual([expect.objectContaining({ account: 'contoso', default: true })]);
+    expect(refused).toBe('Contoso ya tiene su cuenta de Claude (contoso) con su token: quítala antes de conectar otra');
+    expect(after.credential_sealed).toBeNull();
+    expect(removed.find((w) => w.slug === 'contoso')!.agents).toEqual([]);
+    expect(bad).toContain('Ese no es un token de Claude');
+    expect(JSON.stringify(at.log)).not.toContain('sk-ant');
   });
 
   it("doesn't change the token in personal mode, where it's gh's", async () => {

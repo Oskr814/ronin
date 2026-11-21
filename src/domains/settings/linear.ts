@@ -7,12 +7,14 @@ import { openCredential, setConnectionCredential, workspaceBySlug, type Querier 
 import { recordEvent } from '@domains/work/events.js';
 import { record, SettingsError } from './settings.js';
 
-// Linear in a workspace (#501, PR 1 of the plan of 16 Nov), admins only: the
+// Linear in a workspace (#501, PR 1 of the plan of 16 Nov), admins only: its
 // connection (one per Linear organization, the installation's, with its
-// API key sealed) and the workspace's team, its scope. Choosing Linear for
-// the workspace's issues comes when ronin can take work from it (PR 3).
-//   POST /api/settings/integrations/linear/key?workspace=   { key, connection? }
-//   POST /api/settings/integrations/linear/team?workspace=  { connection, team }
+// API key sealed; two workspaces of the same organization share it) and
+// the workspace's team, its scope. A workspace has one Linear organization:
+// to use another, its connection is taken out first.
+//   POST /api/settings/integrations/linear/key?workspace=     { key }
+//   POST /api/settings/integrations/linear/team?workspace=    { connection, team }
+//   POST /api/settings/integrations/linear/remove?workspace=  takes the workspace's connection out
 // The connections repos.json names (`linear.apiKeyEnv`) are here too: their
 // key moved from .env (migrateCredentials), and what reads Linear today
 // reads it from there (applyLinearKeys).
@@ -68,61 +70,88 @@ export const scopeOf = (scope: Record<string, unknown> | null | undefined): Line
   return linear?.connectionId && linear.teamId ? linear : null;
 };
 
-// What the workspace's Linear page shows: the connections with whether each
-// answers, the workspace's team, and which connection its repos already
-// use in repos.json, to start from.
+// The workspace's connection, with its team chosen or not yet.
+const connectionOfScope = (scope: Record<string, unknown> | null | undefined): string | null =>
+  ((scope?.linear as { connectionId?: string } | undefined)?.connectionId ?? null) || null;
+
+// The workspace's Linear connection: the one in its scope, or, before it chose
+// one, the one its repos name in repos.json (`linear.apiKeyEnv`).
+async function workspaceConnection(db: Querier, workspace: { id: string; issues_scope: unknown } | undefined) {
+  const rows = await linearRows(db);
+  const own = connectionOfScope(workspace?.issues_scope as Record<string, unknown> | null);
+  if (own) return rows.find((r) => r.id === own) ?? null;
+  if (!workspace) return null;
+  const envs = (
+    await db
+      .selectFrom('projects')
+      .select(sql<string | null>`config->'linear'->>'apiKeyEnv'`.as('env'))
+      .where('workspace_id', '=', workspace.id)
+      .where('archived_at', 'is', null)
+      .execute()
+  ).flatMap((p) => (p.env ? [p.env] : []));
+  return rows.find((r) => typeof r.config.apiKeyEnv === 'string' && envs.includes(r.config.apiKeyEnv)) ?? null;
+}
+
+// What the workspace's Linear page shows: its connection, if it has one,
+// with whether it answers, and its team.
 export async function linearView(db: Querier, slug?: string | null) {
   const workspace = await db
     .selectFrom('workspaces')
     .select(['id', 'issues_scope'])
     .where('slug', '=', slug || 'default')
     .executeTakeFirst();
-  const rows = await linearRows(db);
+  const row = await workspaceConnection(db, workspace);
   const key = config.connectionsKey;
-  const connections: LinearConnectionView[] = await Promise.all(
-    rows.map(async (row) => {
-      const value = openCredential(row.credential_sealed, key);
-      return {
-        id: row.id,
-        name: row.name,
-        credential: Boolean(value),
-        check: value ? await checked(row.id, value) : null,
-        apiKeyEnv: typeof row.config.apiKeyEnv === 'string' ? row.config.apiKeyEnv : null,
-      };
-    }),
-  );
-  const envs = workspace
-    ? (
-        await db
-          .selectFrom('projects')
-          .select(sql<string | null>`config->'linear'->>'apiKeyEnv'`.as('env'))
-          .where('workspace_id', '=', workspace.id)
-          .execute()
-      ).flatMap((p) => (p.env ? [p.env] : []))
+  const connections: LinearConnectionView[] = row
+    ? [
+        await (async () => {
+          const value = openCredential(row.credential_sealed, key);
+          return {
+            id: row.id,
+            name: row.name,
+            credential: Boolean(value),
+            check: value ? await checked(row.id, value) : null,
+            apiKeyEnv: typeof row.config.apiKeyEnv === 'string' ? row.config.apiKeyEnv : null,
+          };
+        })(),
+      ]
     : [];
-  const suggested = connections.find((c) => c.apiKeyEnv && envs.includes(c.apiKeyEnv))?.id ?? null;
-  return { connections, scope: scopeOf(workspace?.issues_scope), suggested };
+  return { connections, scope: scopeOf(workspace?.issues_scope), suggested: row?.id ?? null };
 }
 
-// A key for Linear: it has to answer before it's kept. Into the connection
-// asked for, or the one of its organization, or a new one. The workspace
-// starts from it, if it had none.
+// A key for Linear: it has to answer before it's kept. A workspace that
+// already has its connection refuses another: it's taken out first. One of
+// an organization another workspace already connected uses that connection;
+// any other, a new one. With one team, it's chosen.
 export async function setLinearKey(login: string, body: Record<string, unknown>, slug?: string | null): Promise<void> {
   const db = needDb();
   if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
   const value = typeof body.key === 'string' ? body.key.trim() : '';
   if (!value || value.length > 512 || /\s/.test(value)) throw new SettingsError('pega la key, sin espacios');
+
+  const scope = (await db.selectFrom('workspaces').select('issues_scope').where('id', '=', workspace.id).executeTakeFirstOrThrow()).issues_scope;
+  const current = await workspaceConnection(db, { id: workspace.id, issues_scope: scope });
+  const currentKey = current ? openCredential(current.credential_sealed, config.connectionsKey) : null;
+  if (current && currentKey) {
+    const org = (await checked(current.id, currentKey)).org;
+    throw new SettingsError(`este workspace ya tiene Linear conectado${org ? ` (${org.name})` : ''}: quítalo antes de conectar otra key`, { status: 409 });
+  }
+
   const check = await checkLinearKey(value);
   if (!check.ok || !check.org) throw new SettingsError(check.error ?? 'Linear no responde con esa key', { status: 422 });
 
-  const rows = await linearRows(db);
-  const asked = typeof body.connection === 'string' ? rows.find((r) => r.id === body.connection) : undefined;
-  if (body.connection && !asked) throw new SettingsError('esa conexión de Linear no existe', { status: 404 });
-  let target = asked;
+  // The connection it had without its key, or the one of the same organization.
+  let target = current ?? undefined;
+  let shared = false;
   if (!target)
-    for (const row of rows) {
+    for (const row of await linearRows(db)) {
       const open = openCredential(row.credential_sealed, config.connectionsKey);
-      if (open && (await checked(row.id, open)).org?.urlKey === check.org.urlKey) target = row;
+      if (open && (await checked(row.id, open)).org?.urlKey === check.org.urlKey) {
+        target = row;
+        shared = true;
+      }
     }
 
   const id =
@@ -148,15 +177,74 @@ export async function setLinearKey(login: string, body: Record<string, unknown>,
       );
       return id;
     }));
-  const before = target ? openCredential(target.credential_sealed, config.connectionsKey) : null;
-  await setConnectionCredential(db, id, value, config.connectionsKey, login);
-  checks.set(id, { at: Date.now(), value: check });
-  await applyLinearKeys(db);
-  await record({ login, what: `${WHAT} · key`, from: before ? 'guardada' : 'sin key', to: `de ${check.org.name}` });
+  // Another workspace's working key stays: this one only joins its connection.
+  if (!shared) {
+    await setConnectionCredential(db, id, value, config.connectionsKey, login);
+    checks.set(id, { at: Date.now(), value: check });
+    await applyLinearKeys(db);
+  }
+  const where = workspace.slug === 'default' ? WHAT : `Integraciones · ${workspace.name} · Linear`;
+  await record({ login, what: `${where} · conexión`, from: 'sin conectar', to: `${check.org.name}${shared ? ' (la que ya estaba)' : ''}` });
 
+  const team = check.teams?.length === 1 ? check.teams[0] : null;
+  if (team) await saveTeam(db, login, workspace, id, team);
+  else
+    await db
+      .updateTable('workspaces')
+      .set({ issues_scope: JSON.stringify({ ...scope, linear: { connectionId: id } }) })
+      .where('id', '=', workspace.id)
+      .execute();
+}
+
+// The workspace's Linear out (#713): its connection and its team. If its
+// issues were Linear's, ronin takes no work until others are chosen. Its
+// repos stop naming a key of repos.json. The connection's key goes only
+// when no other workspace uses it.
+export async function removeLinear(login: string, slug?: string | null): Promise<void> {
+  const db = needDb();
   const workspace = await workspaceBySlug(db, slug);
-  const scope = workspace ? (await db.selectFrom('workspaces').select('issues_scope').where('id', '=', workspace.id).executeTakeFirst())?.issues_scope : null;
-  if (workspace && !scopeOf(scope) && check.teams?.length === 1) await saveTeam(db, login, workspace, id, check.teams[0]);
+  if (!workspace) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
+  const row = await db.selectFrom('workspaces').select(['issues_scope', 'issues_connection_id']).where('id', '=', workspace.id).executeTakeFirstOrThrow();
+  const current = await workspaceConnection(db, { id: workspace.id, issues_scope: row.issues_scope });
+  if (!current) throw new SettingsError('este workspace no tiene Linear conectado', { status: 404 });
+  const scope = { ...(row.issues_scope ?? {}) };
+  delete scope.linear;
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .updateTable('workspaces')
+      .set({ issues_scope: JSON.stringify(scope), ...(row.issues_connection_id === current.id ? { issues_connection_id: null } : {}) })
+      .where('id', '=', workspace.id)
+      .execute();
+    const projects = await trx.selectFrom('projects').select(['id', 'config']).where('workspace_id', '=', workspace.id).execute();
+    for (const p of projects) {
+      const linear = p.config.linear as Record<string, unknown> | undefined;
+      if (!linear?.apiKeyEnv) continue;
+      const { apiKeyEnv: _gone, ...rest } = linear;
+      const config = { ...p.config };
+      if (Object.keys(rest).length) config.linear = rest;
+      else delete config.linear;
+      await trx
+        .updateTable('projects')
+        .set({ config: JSON.stringify(config) })
+        .where('id', '=', p.id)
+        .execute();
+    }
+    const others = await trx
+      .selectFrom('workspaces')
+      .select('id')
+      .where('id', '!=', workspace.id)
+      .where(sql<boolean>`issues_scope->'linear'->>'connectionId' = ${current.id}`)
+      .execute();
+    if (!others.length) await trx.updateTable('connections').set({ disabled_at: new Date(), credential_sealed: null }).where('id', '=', current.id).execute();
+    await recordEvent(
+      trx,
+      { source: 'integrations', connectionId: current.id },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.linear_removed', payload: { by: login } },
+    );
+  });
+  checks.delete(current.id);
+  const where = workspace.slug === 'default' ? WHAT : `Integraciones · ${workspace.name} · Linear`;
+  await record({ login, what: `${where} · conexión`, from: current.name, to: 'sin conectar' });
 }
 
 // The workspace's team: one of those the connection's key sees.
