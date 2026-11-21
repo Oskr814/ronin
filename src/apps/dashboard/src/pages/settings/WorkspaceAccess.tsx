@@ -91,62 +91,64 @@ export function WorkspaceAccess({ data, slug }: { data: Data; slug: string }) {
   const cols = d.deploys ? 4 : 3;
   const defaultName = roleName(d.default);
 
-  const repoRows = (p: AccessPerson) => (
-    <tr className="aj-acc-repos">
-      <td colSpan={cols}>
-        <div className="aj-acc-grid" data-deploys={d.deploys}>
-          <span className="h">Repositorio</span>
-          <span className="h">GitHub</span>
-          <span className="h">Rol</span>
-          {d.deploys ? <span className="h">Desplegar</span> : null}
-          {p.repos.map((r) => {
-            const lets = githubLets(r.github);
-            const fromWorkspace = p.role ?? d.default;
-            return [
-              <span key={`${r.repo}:n`} className="aj-name">
-                {repoShort(r.repo)}
-              </span>,
-              <span key={`${r.repo}:g`} className={lets ? 'm' : 'warn-t'}>
-                {r.github ? (GITHUB_PERMISSION[r.github] ?? r.github) : 'sin acceso'}
-                {lets ? '' : ': no lo ve'}
-              </span>,
+  // Under an opened person, a row per repo in the table's own columns: its
+  // name and what GitHub gives (Persona), its role (Rol), its deploy
+  // (Desplegar) and whether they see it (Repositorios).
+  const repoRows = (p: AccessPerson) =>
+    p.repos.map((r) => {
+      const lets = githubLets(r.github);
+      const fromWorkspace = p.role ?? d.default;
+      return (
+        <tr key={`${p.login}:${r.repo}`} className="aj-acc-repo" data-ajaccrepos={`${p.login}|${r.repo}`}>
+          <td>
+            <span className="aj-name">{repoShort(r.repo)}</span>
+            <small className={lets ? '' : 'warn-t'}>GitHub: {r.github ? (GITHUB_PERMISSION[r.github] ?? r.github) : 'sin acceso'}</small>
+          </td>
+          <td>
+            <select
+              className={`aj-in${r.own.role ? ' own' : ''}`}
+              aria-label={`Rol de ${p.name || p.login} en ${r.repo}`}
+              data-ajaccrepo={`${p.login}|${r.repo}`}
+              disabled={!lets}
+              value={r.own.role ?? ''}
+              onChange={(event) => void setRepo(p.login, r.repo, { role: (event.target.value || null) as Role | null })}
+            >
+              <option value="">Igual ({roleName(fromWorkspace)})</option>
+              {ROLE_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {roleName(id)}
+                </option>
+              ))}
+            </select>
+          </td>
+          {d.deploys ? (
+            <td>
               <select
-                key={`${r.repo}:r`}
-                className={`aj-in${r.own.role ? ' own' : ''}`}
-                aria-label={`Rol de ${p.name || p.login} en ${r.repo}`}
-                data-ajaccrepo={`${p.login}|${r.repo}`}
-                disabled={!lets}
-                value={r.own.role ?? ''}
-                onChange={(event) => void setRepo(p.login, r.repo, { role: (event.target.value || null) as Role | null })}
+                className={`aj-in${r.own.desplegar === undefined ? '' : ' own'}`}
+                aria-label={`Desplegar ${r.repo}: ${p.name || p.login}`}
+                data-ajaccdeploy={`${p.login}|${r.repo}`}
+                disabled={!lets || r.role === 'ninguno'}
+                value={r.own.desplegar === undefined ? '' : r.own.desplegar ? 'si' : 'no'}
+                onChange={(event) => void setRepo(p.login, r.repo, { desplegar: event.target.value === '' ? null : event.target.value === 'si' })}
               >
-                <option value="">Igual ({roleName(fromWorkspace)})</option>
-                {ROLE_IDS.map((id) => (
-                  <option key={id} value={id}>
-                    {roleName(id)}
-                  </option>
-                ))}
-              </select>,
-              d.deploys ? (
-                <select
-                  key={`${r.repo}:d`}
-                  className={`aj-in${r.own.desplegar === undefined ? '' : ' own'}`}
-                  aria-label={`Desplegar ${r.repo}: ${p.name || p.login}`}
-                  data-ajaccdeploy={`${p.login}|${r.repo}`}
-                  disabled={!lets || r.role === 'ninguno'}
-                  value={r.own.desplegar === undefined ? '' : r.own.desplegar ? 'si' : 'no'}
-                  onChange={(event) => void setRepo(p.login, r.repo, { desplegar: event.target.value === '' ? null : event.target.value === 'si' })}
-                >
-                  <option value="">Igual ({p.desplegar ? 'sí' : 'no'})</option>
-                  <option value="si">Sí</option>
-                  <option value="no">No</option>
-                </select>
-              ) : null,
-            ];
-          })}
-        </div>
-      </td>
-    </tr>
-  );
+                <option value="">Igual ({p.desplegar ? 'sí' : 'no'})</option>
+                <option value="si">Sí</option>
+                <option value="no">No</option>
+              </select>
+            </td>
+          ) : null}
+          <td className="hide-m">
+            {!lets ? (
+              <span className="warn-t">No lo ve: GitHub no se lo da</span>
+            ) : r.role === 'ninguno' ? (
+              <span className="m">No lo ve</span>
+            ) : (
+              <span className="m">Lo ve</span>
+            )}
+          </td>
+        </tr>
+      );
+    });
 
   const rows: ReactNode[] = people.map((p) => {
     const name = p.name || p.login;

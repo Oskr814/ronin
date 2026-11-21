@@ -8525,27 +8525,19 @@ select.aj-in {
 .aj-acc-person.open .aj-acc-toggle {
   transform: rotate(90deg);
 }
-.aj-acc-repos > td {
-  padding-top: 0;
+/* A repo under an opened person, in the table's columns. */
+.aj-acc-repo td {
+  background: var(--panel);
+  padding-top: var(--s-2);
+  padding-bottom: var(--s-2);
 }
-.aj-acc-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: var(--s-2) var(--s-3);
-  align-items: center;
-  padding-left: var(--s-4);
+.aj-acc-repo td:first-child {
+  padding-left: calc(var(--s-4) + var(--s-5));
 }
-.aj-acc-grid[data-deploys='true'] {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
-}
-.aj-acc-grid .h {
-  color: var(--muted);
-  font-size: 12px;
-}
-.aj-acc-grid .aj-in {
+.aj-acc-repo .aj-in {
   width: 100%;
 }
-.aj-acc-grid .own {
+.aj-acc-repo .own {
   color: var(--run);
 }
 /* The repos a person sees: names, and +N with the rest in a popover. */

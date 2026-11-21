@@ -303,8 +303,8 @@ describe('Ajustes, in React', () => {
     it('adds a new repo, where to clone it too when the server has no folder for them, and takes one out (#662)', async () => {
       who = 'admin';
       vi.spyOn(window, 'confirm').mockReturnValue(true);
-      // In the workspace's Repositorios tab (#713).
-      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'repositorios' });
+      // On the workspace's code integration's page.
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
       fireEvent.change(await screen.findByLabelText('Repositorio nuevo'), { target: { value: 'acme/web' } });
       fireEvent.change(screen.getByLabelText('Dónde clonarlo'), { target: { value: '/srv/repos/web' } });
       fireEvent.click(document.querySelector('[data-ajwsnew]')!);
@@ -326,10 +326,10 @@ describe('Ajustes, in React', () => {
       show({ section: 'workspaces', workspace: 'contoso', integration: 'general' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
       expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
-      // Its repos are in its Repositorios tab (#713).
+      // Its repos are on its code integration's page.
       expect(screen.queryByLabelText('Repositorio nuevo')).toBeNull();
       cleanup();
-      show({ section: 'workspaces', workspace: 'contoso', integration: 'repositorios' });
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
       expect(await screen.findByLabelText('Repositorio nuevo')).toBeTruthy();
       expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
       expect(screen.queryByLabelText('Mover acme/web a')).toBeNull();
@@ -354,7 +354,6 @@ describe('Ajustes, in React', () => {
       expect(await screen.findByLabelText('Rol de Beto QA')).toBeTruthy();
       expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
         ['Integraciones', 'false'],
-        ['Repositorios', 'false'],
         ['Acceso', 'true'],
         ['General', 'false'],
       ]);
@@ -381,8 +380,8 @@ describe('Ajustes, in React', () => {
         { path: '/api/settings/workspaces/contoso/access/repo', body: { login: 'beto-qa', repo: 'acme/landing', role: null } },
         { path: '/api/settings/workspaces/contoso/access', body: { login: 'beto-qa', desplegar: true } },
       ]);
-      fireEvent.click(screen.getByRole('tab', { name: 'Repositorios' }));
-      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso/repositorios');
+      fireEvent.click(screen.getByRole('tab', { name: 'General' }));
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso/general');
     });
   });
 

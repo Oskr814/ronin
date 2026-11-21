@@ -7,7 +7,7 @@ import { IntegrationCards, IntegrationPage, Missing, PAGES } from './Integration
 import { onCommit, Row, Sec, SectionLink, useChange } from './parts.js';
 import type { Page, WorkspaceRow, Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
-import { useWorkspaces, WorkspaceRepos } from './WorkspaceRepos.js';
+import { useWorkspaces } from './WorkspaceRepos.js';
 import { WorkspaceAccess } from './WorkspaceAccess.js';
 
 // Ajustes → Workspaces (#501, the plan of 15 Nov): one installation, several
@@ -139,11 +139,10 @@ export function WorkspaceList({ data }: { data: Data }) {
   );
 }
 
-// A workspace's tabs (#713): its integrations, its repos, who works in it
-// and its name. Each at /ajustes/workspaces/<slug>[/<tab>].
+// A workspace's tabs (#713): its integrations (its repos are its code's),
+// who works in it and its name. Each at /ajustes/workspaces/<slug>[/<tab>].
 export const TABS = [
   ['', 'Integraciones'],
-  ['repositorios', 'Repositorios'],
   ['acceso', 'Acceso'],
   ['general', 'General'],
 ] as const;
@@ -242,9 +241,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       {crumbs}
       <h1>{w.name}</h1>
       {tabs}
-      {tab === 'repositorios' ? (
-        <WorkspaceRepos data={data} slug={slug} />
-      ) : tab === 'acceso' ? (
+      {tab === 'acceso' ? (
         <WorkspaceAccess data={data} slug={slug} />
       ) : tab === 'general' ? (
         <>

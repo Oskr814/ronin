@@ -9,6 +9,7 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { AccountCards, plansLead } from './Accounts.js';
 import { AgentModels } from './Values.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
+import { WorkspaceRepos } from './WorkspaceRepos.js';
 import type { Integrations as IntegrationsData, Page } from './model.js';
 import type { Data } from './Settings.js';
 
@@ -477,6 +478,8 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
           )}
         </div>
       </section>
+
+      <WorkspaceRepos data={data} slug={slug} />
 
       <section className="aj-sec int-role" data-role="Issues">
         <h2>Issues {x.issues?.integration === 'github' ? <Chip good>● En uso</Chip> : <Chip good={null}>Sin usar</Chip>}</h2>
