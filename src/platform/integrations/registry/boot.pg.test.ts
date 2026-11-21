@@ -119,6 +119,24 @@ describe.skipIf(!TEST_DATABASE_URL)('bootCredentials', () => {
     delete process.env.LINEAR_API_KEY_PRUEBA;
   });
 
+  // #713: a key given in Ajustes, with no variable named, goes to one of its own.
+  it("puts a Linear key made in Ajustes in a variable of its connection's own", async () => {
+    const linear = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await setConnectionCredential(db, linear, 'lin_de_ajustes', KEY, 'ana-dev');
+    const env = `LINEAR_API_KEY_CONNECTION_${linear}`;
+
+    await applyLinearKeys(db);
+
+    expect(process.env[env]).toBe('lin_de_ajustes');
+    delete process.env[env];
+  });
+
   it('picks up a token changed in Integraciones while it runs, and nothing when it is the same', async () => {
     await setConnectionCredential(db, github, 'ghp_uno', KEY, 'test');
     await bootCredentials(db);
