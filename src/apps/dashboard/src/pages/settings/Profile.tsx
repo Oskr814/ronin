@@ -226,21 +226,23 @@ function MyAccounts() {
         }
         ctl={
           <span className="aj-acc">
-            <input
-              className="aj-in mono"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              data-myaccount="github"
-              placeholder={github ? 'Pegar otro token' : 'github_pat_…'}
-              aria-label="Token de tu cuenta de GitHub"
-              ref={onCommit(connect)}
-            />
+            {/* Connected, it's taken out to put another (#713). */}
             {github ? (
               <button className="btn-s danger" onClick={disconnect}>
                 Quitar
               </button>
-            ) : null}
+            ) : (
+              <input
+                className="aj-in mono"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                data-myaccount="github"
+                placeholder="github_pat_…"
+                aria-label="Token de tu cuenta de GitHub"
+                ref={onCommit(connect)}
+              />
+            )}
           </span>
         }
       />

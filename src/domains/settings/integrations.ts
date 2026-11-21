@@ -18,7 +18,7 @@ import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
 import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { loadIdentities } from '@platform/integrations/registry/identities.js';
 import { forgetReadiness } from '../items/service.js';
-import { linearView, setLinearKey, setLinearTeam } from './linear.js';
+import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
 import { readTeam } from '../access/team.js';
@@ -195,6 +195,12 @@ const about = (workspace: { slug: string; name: string } | undefined, what: stri
 
 export async function linearKey(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   await setLinearKey(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function linearRemove(login: string, slug?: string | null): Promise<unknown> {
+  await removeLinear(login, slug);
+  forgetReadiness();
   return integrationsView(slug);
 }
 

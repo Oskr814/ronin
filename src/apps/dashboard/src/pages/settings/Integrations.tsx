@@ -524,25 +524,32 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
 // The workspace's Claude: which accounts run its tasks (each one's token is
 // the installation's, shared by every workspace that uses it), and the models.
 function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
+  const shell = useShell();
   const change = useChange();
   const queryClient = useQueryClient();
   const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
-  const toggle = (connection: string, on: boolean) =>
+  // Its account is its token (#713): the one that runs its tasks.
+  const mine = w?.agents.find((a) => a.default) ?? w?.agents[0];
+  const card = data.accounts?.cuentas.find((c) => c.account === mine?.account);
+  const connected = Boolean(mine && card?.tokenSet);
+  const after = async (next: unknown) => {
+    queryClient.setQueryData(['settings', 'workspaces'], next);
+    await queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
+    await queryClient.invalidateQueries({ queryKey: ['settings', 'accounts'] });
+  };
+  const connect = (el: HTMLInputElement) =>
     change(async () => {
-      queryClient.setQueryData(
-        ['settings', 'workspaces'],
-        await ok(client.api.settings.workspaces[':slug'].agents.$post({ param: { slug }, json: { connection, on } })),
-      );
-      await queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
+      const token = el.value.trim();
+      if (!token) return;
+      await after(await ok(client.api.settings.workspaces[':slug'].claude.$post({ param: { slug }, json: { token } })));
+      el.value = '';
+      shell.toast(`Guardado: ${w?.name ?? 'el workspace'} queda conectado a Claude.`);
     });
-  const agents = data.workspaces?.agents ?? [];
-  // The one that runs its tasks (#713), and the model and effort of its runs.
-  const makeDefault = (connection: string) =>
+  const remove = () =>
     change(async () => {
-      queryClient.setQueryData(
-        ['settings', 'workspaces'],
-        await ok(client.api.settings.workspaces[':slug'].agents.$post({ param: { slug }, json: { connection, default: true } })),
-      );
+      if (!confirm(`¿Quitar la cuenta de Claude de ${w?.name ?? 'este workspace'}? ronin no toma trabajo en sus repositorios hasta que conectes otra.`)) return;
+      await after(await ok(client.api.settings.workspaces[':slug'].claude.remove.$post({ param: { slug } })));
+      shell.toast('Listo: sin cuenta de Claude, ronin no toma trabajo en este workspace.');
     });
   const setAgent = (json: { model?: string | null; effort?: string | null }) =>
     change(async () => {
@@ -551,37 +558,57 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
   const general = (key: string) => d.valores.find((v) => v.key === key);
   const model = general('agent.model');
   const effort = general('agent.effort');
+  const tokenInput = (
+    <input
+      className="aj-in mono"
+      type="password"
+      autoComplete="off"
+      spellCheck={false}
+      data-intclaudetoken
+      placeholder="sk-ant-oat…"
+      aria-label="Token de Claude"
+      ref={onCommit(connect)}
+    />
+  );
   return (
     <>
       <p className="lead">
-        Quienes corren las tareas de {w?.name ?? 'este workspace'}. Cada cuenta de Claude, una por <code>claudeConfigDir</code> de <code>repos.json</code>,
-        necesita su token, que es de la instalación: lo comparten los workspaces que usan esa cuenta.{plansLead(data.accounts)}
+        La cuenta de Claude que corre las tareas de {w?.name ?? 'este workspace'}, con su token: sácalo con{' '}
+        <code>docker compose exec ronin claude setup-token</code> y pégalo aquí. Dura un año y no se vuelve a mostrar.{plansLead(data.accounts)}
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
-      {w && agents.length ? (
-        <Sec title={`En ${w.name}`} lead="Las cuentas que corren sus tareas. Al menos una, con su token.">
-          {agents.map((a) => {
-            const mine = w.agents.find((x) => x.id === a.id);
-            return (
-              <Row
-                key={a.id}
-                label={a.name}
-                desc={mine?.default ? 'Corre las tareas de sus repositorios.' : undefined}
-                ctl={
-                  <span className="aj-ctl-row">
-                    {mine && !mine.default ? (
-                      <button type="button" className="btn-s" data-ajwsagentdefault={a.id} onClick={() => void makeDefault(a.id)}>
-                        Usar para las tareas
-                      </button>
-                    ) : null}
-                    <Switch on={Boolean(mine)} label={`${a.name} en ${w.name}`} data-ajwsagent={a.id} onToggle={() => toggle(a.id, !mine)} />
-                  </span>
-                }
-              />
-            );
-          })}
-        </Sec>
-      ) : null}
+      <Sec title="Cuenta">
+        {connected ? (
+          <Row
+            label={mine!.name}
+            desc={
+              <>
+                <span className="ok-t">● Conectada</span> · corre las tareas de sus repositorios.
+              </>
+            }
+            ctl={
+              <button className="btn-s danger" data-intclauderemove onClick={() => void remove()}>
+                Quitar
+              </button>
+            }
+          />
+        ) : mine ? (
+          <Row
+            label={mine.name}
+            desc="Sin token: no corre tareas hasta que pegues el suyo."
+            ctl={
+              <span className="aj-ctl-row">
+                {tokenInput}
+                <button className="btn-s danger" data-intclauderemove onClick={() => void remove()}>
+                  Quitar
+                </button>
+              </span>
+            }
+          />
+        ) : (
+          <Row label="Conectar" desc="Con el token, la cuenta corre las tareas de sus repositorios." ctl={tokenInput} />
+        )}
+      </Sec>
       {w ? (
         <Sec title={`Modelo en ${w.name}`} lead="El de todas las corridas de sus repositorios. Vacío: el general, de abajo.">
           {(
@@ -613,7 +640,7 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
           ))}
         </Sec>
       ) : null}
-      <AccountCards d={data.accounts} />
+      {mine?.account ? <AccountCards d={data.accounts} only={[mine.account]} tokens={false} /> : null}
       <AgentModels d={d} />
     </>
   );
@@ -632,16 +659,14 @@ function Linear({ x }: { x: IntegrationsData }) {
   const workspace = view === 'default' ? null : view;
   const put = (next: IntegrationsData) => queryClient.setQueryData(keyOf(workspace), next);
   const linear = x.linear ?? { connections: [], scope: null, suggested: null };
-  const usable = linear.connections.filter((c) => c.check?.ok);
-  const current = linear.connections.find((c) => c.id === (linear.scope?.connectionId ?? linear.suggested)) ?? usable[0] ?? null;
+  // The workspace's connection (#713): one, of one Linear organization.
+  const current = linear.connections[0] ?? null;
 
-  const setKey = (el: HTMLInputElement, connection?: string) =>
+  const setKey = (el: HTMLInputElement) =>
     change(async () => {
       const key = el.value.trim();
       if (!key) return;
-      const next = (await ok(
-        client.api.settings.integrations.linear.key.$post({ ...queryOf(workspace), json: connection ? { key, connection } : { key } }),
-      )) as unknown as IntegrationsData;
+      const next = (await ok(client.api.settings.integrations.linear.key.$post({ ...queryOf(workspace), json: { key } }))) as unknown as IntegrationsData;
       el.value = '';
       put(next);
       shell.toast(
@@ -678,6 +703,19 @@ function Linear({ x }: { x: IntegrationsData }) {
       shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
     });
 
+  const removeKey = () =>
+    change(async () => {
+      if (
+        !confirm(
+          inUse
+            ? '¿Quitar Linear de este workspace? Sus issues son los de Linear: ronin no toma trabajo hasta que conectes otra key o elijas otra integración.'
+            : '¿Quitar Linear de este workspace? Sus repositorios dejan de leer ciclos, proyectos y personas de Linear.',
+        )
+      )
+        return;
+      put((await ok(client.api.settings.integrations.linear.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
+      shell.toast('Listo: el workspace queda sin Linear.');
+    });
   const status = (c: (typeof linear.connections)[number]) =>
     !c.credential ? (
       <span className="bad">○ Sin key</span>
@@ -686,17 +724,17 @@ function Linear({ x }: { x: IntegrationsData }) {
     ) : (
       <span className="bad">○ {c.check?.error ?? 'No responde'}</span>
     );
-  const keyInput = (connection?: string, label = 'API key de Linear') => (
+  const keyInput = (
     <input
       className="aj-in mono"
       type="password"
       autoComplete="off"
       spellCheck={false}
-      data-intlinearkey={connection ?? 'new'}
-      placeholder={connection ? 'Pegar otra key' : 'lin_api_…'}
-      aria-label={label}
+      data-intlinearkey
+      placeholder="lin_api_…"
+      aria-label="API key de Linear"
       disabled={!x.key}
-      ref={onCommit((el: HTMLInputElement) => setKey(el, connection))}
+      ref={onCommit((el: HTMLInputElement) => setKey(el))}
     />
   );
 
@@ -707,31 +745,32 @@ function Linear({ x }: { x: IntegrationsData }) {
         workspaces que la usan, y cada uno elige su equipo. Con el equipo elegido, todos sus repositorios usan esta conexión también para los ciclos, los
         proyectos, las reuniones y las exploraciones.
       </p>
-      <Sec title="Conexión" lead="Una API key personal de Linear (Settings → Security & access → API keys). Se prueba contra Linear antes de guardarla.">
-        {linear.connections.map((c) => (
+      <Sec
+        title="Conexión"
+        lead="Una API key personal de Linear (Settings → Security & access → API keys), de una sola organización. Se prueba contra Linear antes de guardarla. Para usar otra, quita la actual."
+      >
+        {current ? (
           <Row
-            key={c.id}
-            label={c.check?.org ? `${c.name} · ${c.check.org.urlKey}` : c.name}
+            label={current.check?.org ? current.check.org.name : current.name}
             desc={
               <>
-                {c.check?.user ? `La key de ${c.check.user}.` : null}
-                {c.apiKeyEnv ? (
-                  <>
-                    {' '}
-                    La de <code>{c.apiKeyEnv}</code> en <code>repos.json</code>.
-                  </>
-                ) : null}
+                {status(current)}
+                {current.check?.user ? ` · la key de ${current.check.user}.` : null}
               </>
             }
-            ctl={status(c)}
-            src={keyInput(c.id, `Otra key para ${c.name}`)}
+            ctl={
+              current.credential ? (
+                <button className="btn-s danger" data-intlinearremove disabled={!x.key} onClick={() => void removeKey()}>
+                  Quitar
+                </button>
+              ) : (
+                keyInput
+              )
+            }
           />
-        ))}
-        <Row
-          label={linear.connections.length ? 'Otra organización' : 'Conectar'}
-          desc={linear.connections.length ? 'Una key de otra organización de Linear suma su conexión.' : 'Con la key, ronin lee los equipos que ve.'}
-          ctl={keyInput()}
-        />
+        ) : (
+          <Row label="Conectar" desc="Con la key, ronin lee los equipos que ve." ctl={keyInput} />
+        )}
       </Sec>
       {current?.check?.teams?.length ? (
         <Sec title="Equipo" lead="De dónde salen los issues de este workspace.">

@@ -14,7 +14,9 @@ const usd = (n: number | null) => (n === null ? '—' : `$${n}`);
 
 // In Integraciones → Claude (#501; it was the section Cuentas de Claude):
 // one card per account, each an agent connection.
-export function AccountCards({ d }: { d: AccountsData | undefined }) {
+// `only`: the accounts to show (a workspace's); `tokens`: whether each card
+// takes its token (a workspace's Claude page takes it above, #713).
+export function AccountCards({ d, only, tokens = true }: { d: AccountsData | undefined; only?: string[]; tokens?: boolean }) {
   if (!d) return <div className="empty">Cargando las cuentas…</div>;
   if (!d.cuentas.length)
     return (
@@ -26,9 +28,11 @@ export function AccountCards({ d }: { d: AccountsData | undefined }) {
     );
   return (
     <>
-      {d.cuentas.map((c) => (
-        <Card key={c.account} c={c} d={d} />
-      ))}
+      {d.cuentas
+        .filter((c) => !only || only.includes(c.account))
+        .map((c) => (
+          <Card key={c.account} c={c} d={d} tokens={tokens} />
+        ))}
     </>
   );
 }
@@ -39,7 +43,7 @@ export const plansLead = (d: AccountsData | undefined) => {
   return def ? ` El plan sirve para calcular en Métricas cuánto rinde cada una; una cuenta sin elegir cuenta como ${def.name} (${usd(def.priceUsd)}).` : '';
 };
 
-function Card({ c, d }: { c: Account; d: AccountsData }) {
+function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }) {
   // One person on their machine (#503, #617): claude runs there, not in the container.
   const personal = useSnapshot().install?.people === 'one';
   const shell = useShell();
@@ -183,29 +187,33 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
           }
           src={priceSrc}
         />
-        <Row
-          label="Token"
-          desc={
-            <>
-              Con el que corren sus agentes; dura un año. Sácalo con{' '}
-              <code>{personal ? 'claude setup-token' : 'docker compose exec ronin claude setup-token'}</code>
-              {personal ? ', en tu máquina,' : ''} y pégalo aquí. No se vuelve a mostrar.
-            </>
-          }
-          ctl={
-            <input
-              className="aj-in mono"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              data-ajtoken={a}
-              placeholder={c.tokenSet ? 'Pegar otro token' : 'sk-ant-oat…'}
-              aria-label={`Token de ${a}`}
-              ref={onCommit(setToken)}
-            />
-          }
-          src={tokenSrc}
-        />
+        {tokens ? (
+          <Row
+            label="Token"
+            desc={
+              <>
+                Con el que corren sus agentes; dura un año. Sácalo con{' '}
+                <code>{personal ? 'claude setup-token' : 'docker compose exec ronin claude setup-token'}</code>
+                {personal ? ', en tu máquina,' : ''} y pégalo aquí. No se vuelve a mostrar.
+              </>
+            }
+            ctl={
+              c.tokenSet ? null : (
+                <input
+                  className="aj-in mono"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  data-ajtoken={a}
+                  placeholder="sk-ant-oat…"
+                  aria-label={`Token de ${a}`}
+                  ref={onCommit(setToken)}
+                />
+              )
+            }
+            src={tokenSrc}
+          />
+        ) : null}
         <Row
           label="Uso ahora"
           desc={
@@ -215,17 +223,20 @@ function Card({ c, d }: { c: Account; d: AccountsData }) {
           }
           ctl={<span>{now}</span>}
         />
-        <Row
-          label="Configuración"
-          ctl={<span className="aj-ro">{c.claudeConfigDir || '~/.claude (la de Claude Code por defecto)'}</span>}
-          src={
-            <>
-              <span className="aj-env">repos.json</span>
-              <code>claudeConfigDir</code>
-              <span>· se cambia en el archivo</span>
-            </>
-          }
-        />
+        {/* In a workspace, its account is only its token (#713). */}
+        {tokens ? (
+          <Row
+            label="Configuración"
+            ctl={<span className="aj-ro">{c.claudeConfigDir || '~/.claude (la de Claude Code por defecto)'}</span>}
+            src={
+              <>
+                <span className="aj-env">repos.json</span>
+                <code>claudeConfigDir</code>
+                <span>· se cambia en el archivo</span>
+              </>
+            }
+          />
+        ) : null}
       </div>
     </section>
   );
