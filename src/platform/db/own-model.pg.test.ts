@@ -272,5 +272,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await changingSchema(() => login.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
-  });
+    // Eight schema changes: with the whole suite at once, more than the default 5 s.
+  }, 30_000);
 });

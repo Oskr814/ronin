@@ -1749,7 +1749,7 @@ Una página del tablero para cambiar la configuración de ronin sin tocar `.env`
 
 El engranaje junto a *ronin*, arriba de la barra lateral, abre `/ajustes/<sección>`. La barra lateral cambia por la de Ajustes, con *Volver al tablero*:
 
-- **Tu cuenta**, para todos: *Perfil* (nombre, correo, quién eres en cada equipo de Linear, tema) y *Notificaciones* (19.5).
+- **Tu cuenta**, para todos: *Perfil* (nombre, correo, quién eres en el equipo de Linear de cada workspace, tema: `linearTeams` en `domains/settings/settings.ts`, guardado en `users.linear` por slug, o por repo donde el workspace no eligió equipo; lo elegido antes por repo vale hasta que se elige en el workspace, #713) y *Notificaciones* (19.5).
 - **Administración**, solo admins: *General*, *Workspaces* (19.14), con sus integraciones (19.13) y una entrada por workspace, *Usuarios* (19.3, 19.4), *Repos* (19.6) con una entrada por repo, *Exploración*, *Previews*, *Instalación* (19.7) y *Registro* (19.8). Las direcciones de las secciones de antes (`integraciones`, `cuentas`, `agentes`, `conexiones`) llevan a la que las tiene ahora.
 
 Cada campo se guarda al salir de él. Lo que ronin necesita del servidor (secretos, rutas, puertos, `RUNNER_ID`, `PREVIEW_PORT_RANGE`) solo se ve.

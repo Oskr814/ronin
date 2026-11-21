@@ -80,9 +80,9 @@ describe('setValue', () => {
 describe('saveProfile', () => {
   it("saves the person's name and who they are in Linear, never their email: an admin changes it (#663)", async () => {
     const teams = await linearTeams([SC, BM]);
-    expect(teams).toEqual([expect.objectContaining({ repo: SC.productRepo, team: 'ENG' })]);
+    expect(teams).toEqual([expect.objectContaining({ key: SC.productRepo, repos: [SC.productRepo], team: 'ENG' })]);
 
-    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { repo: SC.productRepo, id: 'u1' } }, teams);
+    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { key: SC.productRepo, id: 'u1' } }, teams);
     const refused = saveProfile('ana-dev', { email: 'persona@gmail.com' }, teams);
 
     await expect(refused).rejects.toThrow(/lo cambia un administrador/);

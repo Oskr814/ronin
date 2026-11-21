@@ -162,6 +162,7 @@ beforeEach(() => {
       if (init?.method === 'POST') calls.push({ path: path + url.search, body });
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/settings') return json(PAGE[who]);
+      if (path === '/api/settings/profile') return json({ perfil: {} });
       if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
       if (path === '/api/settings/users/beto-qa') return json(USER);
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
@@ -216,6 +217,38 @@ describe('Ajustes, in React', () => {
     show({ section: 'notificaciones' });
     expect(await screen.findByText('Sin correo.')).toBeTruthy();
     expect(screen.getAllByRole('switch').every((s) => (s as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  // #713: who they are in Linear, by workspace, with what they chose before in one of its repos.
+  it("shows who they are in each workspace's Linear team, and saves it by the workspace", async () => {
+    who = 'member';
+    const linear = [
+      {
+        key: 'contoso',
+        name: 'Contoso',
+        repos: ['acme/web'],
+        team: 'SAN',
+        workspace: 'contoso-org',
+        people: [
+          { id: 'u1', name: 'Ana' },
+          { id: 'u2', name: 'Beto' },
+        ],
+      },
+    ];
+    Object.assign(PAGE.member, { linear, perfil: { linear: { 'acme/web': { id: 'u2', name: 'Beto' } } } });
+    try {
+      const shell = show({ section: 'perfil' });
+
+      const select = (await screen.findByLabelText('Tu usuario en SAN')) as HTMLSelectElement;
+      expect(select.value).toBe('u2');
+      expect(screen.getByText('contoso-org · equipo SAN')).toBeTruthy();
+      fireEvent.change(select, { target: { value: 'u1' } });
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalled());
+      expect(calls).toEqual([{ path: '/api/settings/profile', body: { linear: { key: 'contoso', id: 'u1' } } }]);
+    } finally {
+      Object.assign(PAGE.member, { linear: [], perfil: {} });
+    }
   });
 
   it('saves a value when its field is left, with the same body app.js sent', async () => {

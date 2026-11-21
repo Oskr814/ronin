@@ -56,30 +56,34 @@ export function Profile({ d }: { d: Page }) {
       </Sec>
       <MyAccounts />
       {d.linear.length > 0 && (
-        <Sec title="Linear" lead="Quién eres en cada equipo, para sugerirte como líder de un proyecto o como asignado.">
-          {d.linear.map((t) => (
-            <Row
-              key={t.repo}
-              label={t.workspace ?? t.team}
-              desc={`${t.repo} · equipo ${t.team}`}
-              ctl={
-                <select
-                  className="aj-in"
-                  data-ajlinear={t.repo}
-                  aria-label={`Tu usuario en ${t.team}`}
-                  defaultValue={t.people.some((x) => x.id === p.linear?.[t.repo]?.id) ? p.linear![t.repo].id : ''}
-                  ref={onCommit((el) => save({ linear: { repo: t.repo, id: el.value || null } }))}
-                >
-                  <option value="">—</option>
-                  {t.people.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
-              }
-            />
-          ))}
+        <Sec title="Linear" lead="Quién eres en el equipo de Linear de cada workspace, para sugerirte como líder de un proyecto o como asignado.">
+          {d.linear.map((t) => {
+            // The workspace's, or what was chosen before in one of its repos.
+            const mine = p.linear?.[t.key] ?? t.repos.map((r) => p.linear?.[r]).find(Boolean);
+            return (
+              <Row
+                key={t.key}
+                label={t.name}
+                desc={`${t.workspace ? `${t.workspace} · ` : ''}equipo ${t.team}`}
+                ctl={
+                  <select
+                    className="aj-in"
+                    data-ajlinear={t.key}
+                    aria-label={`Tu usuario en ${t.team}`}
+                    defaultValue={mine && t.people.some((x) => x.id === mine.id) ? mine.id : ''}
+                    ref={onCommit((el) => save({ linear: { key: t.key, id: el.value || null } }))}
+                  >
+                    <option value="">—</option>
+                    {t.people.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                }
+              />
+            );
+          })}
         </Sec>
       )}
       <Sec title="Interfaz">
