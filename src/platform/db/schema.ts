@@ -404,6 +404,8 @@ export interface WorkspacesTable {
   issues_scope: Json<Record<string, unknown>>;
   code_connection_id: string | null;
   default_agent_connection_id: string | null;
+  // The model and effort of its runs (#713), over the general ones.
+  agent: ColumnType<{ model?: string; effort?: string }, string | undefined, string>;
   created_at: Created;
 }
 

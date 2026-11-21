@@ -86,6 +86,37 @@ if (TEST_DATABASE_URL) {
     expect(repos).toEqual([entry('acme/tienda', { concurrency: 2 })]);
     await rm(dir, { recursive: true });
   });
+
+  // #713: each repo runs on its workspace's agent, with its model and effort.
+  it("runs each repo on its workspace's default agent, with the workspace's model and effort over its own", async () => {
+    await write([entry('acme/tienda', { claudeConfigDir: '/claude/acme', agent: { model: 'haiku', effort: 'low' } }), entry('acme/web')]);
+    await importReposFile(db, file, validateRepos);
+    const { id: agent } = await db
+      .insertInto('connections')
+      .values({
+        integration: 'claude',
+        name: 'Claude · equipo',
+        roles: ['agent'],
+        credential_kind: 'subscription',
+        config: JSON.stringify({ account: 'equipo', claudeConfigDir: '/claude/equipo' }),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('workspaces')
+      .set({ default_agent_connection_id: agent, agent: JSON.stringify({ model: 'opus' }) })
+      .execute();
+
+    const repos = await loadRepos();
+
+    expect(repos.map((r) => [r.productRepo, r.claudeConfigDir, r.agent])).toEqual([
+      ['acme/tienda', '/claude/equipo', { model: 'opus', effort: 'low' }],
+      ['acme/web', '/claude/equipo', { model: 'opus' }],
+    ]);
+    await db.updateTable('workspaces').set({ default_agent_connection_id: null, agent: '{}' }).execute();
+    await db.deleteFrom('connections').where('id', '=', agent).execute();
+    await rm(dir, { recursive: true });
+  });
 } else {
   it.skip('needs TEST_DATABASE_URL', () => {});
 }

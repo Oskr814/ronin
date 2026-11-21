@@ -8,11 +8,14 @@ import {
   deleteWorkspace,
   listWorkspaces,
   removeRepo,
+  setDefaultAgent,
+  setWorkspaceAgentSettings,
   renameWorkspace,
   setWorkspaceAgent,
   WorkspaceError,
 } from '@domains/model/workspaces.js';
 import { cloneIfMissing } from '@platform/git/clone.js';
+import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { log } from '@platform/logger.js';
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
@@ -98,6 +101,15 @@ export async function workspaceAgent(login: string, slug: string, body: Record<s
   const db = needDb();
   const connection = typeof body.connection === 'string' ? body.connection : '';
   if (!/^\d+$/.test(connection)) throw new SettingsError('falta qué agente');
+  // The one that runs its tasks (#713).
+  if (body.default === true) {
+    if (await run(() => setDefaultAgent(db, slug, connection, login))) {
+      forgetReadiness();
+      const name = (await db.selectFrom('connections').select('name').where('id', '=', connection).executeTakeFirst())?.name ?? connection;
+      await record({ login, what: `${WHAT} · ${slug} · agente por defecto`, from: '', to: name });
+    }
+    return workspacesView();
+  }
   const on = body.on !== false;
   const changed = await run(() => setWorkspaceAgent(db, slug, connection, on, login));
   if (changed) {
@@ -136,5 +148,26 @@ export async function removeRepoFrom(login: string, body: Record<string, unknown
   await run(() => removeRepo(db, repo, login));
   forgetReadiness();
   await record({ login, what: `${WHAT} · ${repo}`, from: 'en ronin', to: 'quitado' });
+  return workspacesView();
+}
+
+// The model and effort of a workspace's runs (#713): { model?, effort? },
+// each one of the list or null for the general.
+export async function workspaceAgentSettings(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
+  const db = needDb();
+  const change: { model?: string | null; effort?: string | null } = {};
+  for (const [key, list] of [
+    ['model', MODELS],
+    ['effort', EFFORTS],
+  ] as const) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value !== null && (typeof value !== 'string' || !list.includes(value)))
+      throw new SettingsError(key === 'model' ? 'Ese modelo no existe.' : 'Ese esfuerzo no existe.');
+    change[key] = value as string | null;
+  }
+  const { before, after } = await run(() => setWorkspaceAgentSettings(db, slug, change, login));
+  const label = (a: { model?: string; effort?: string }) => `${a.model ?? 'modelo general'}, ${a.effort ?? 'esfuerzo general'}`;
+  if (label(before) !== label(after)) await record({ login, what: `${WHAT} · ${slug} · modelo`, from: label(before), to: label(after) });
   return workspacesView();
 }

@@ -16,10 +16,37 @@ import { log } from '../logger.js';
 const WORKSPACE_SLUG = 'default';
 
 // The entries, in the order they were added; null while the base has none.
+// Each entry runs on its workspace's agent (#713): the Claude account of
+// its default agent, and its model and effort, over what the entry says.
 export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> | null> {
-  const rows = await db.selectFrom('projects').select(['repo', 'config']).where('archived_at', 'is', null).orderBy('id').execute();
-  const entries = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => r.config as Record<string, unknown>);
+  const rows = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .leftJoin('connections', 'connections.id', 'workspaces.default_agent_connection_id')
+    .select(['projects.repo', 'projects.config', 'workspaces.agent', 'connections.config as agentConfig'])
+    .where('projects.archived_at', 'is', null)
+    .orderBy('projects.id')
+    .execute();
+  const entries = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => withWorkspaceAgent(r.config, r.agent, r.agentConfig));
   return entries.length ? entries : null;
+}
+
+export function withWorkspaceAgent(
+  entry: Record<string, unknown>,
+  agent: { model?: string; effort?: string } | null | undefined,
+  agentConfig: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const out = { ...entry };
+  // Its account's folder; the default account's is none (config.claudeConfigDir).
+  if (agentConfig) {
+    const dir = agentConfig.claudeConfigDir;
+    if (typeof dir === 'string' && dir) out.claudeConfigDir = dir;
+    else delete out.claudeConfigDir;
+  }
+  const own = (entry.agent as Record<string, unknown> | undefined) ?? {};
+  const merged = { ...own, ...(agent?.model ? { model: agent.model } : {}), ...(agent?.effort ? { effort: agent.effort } : {}) };
+  if (Object.keys(merged).length) out.agent = merged;
+  return out;
 }
 
 // One repo's entry, written whole (Ajustes, domains/settings/repos.ts).

@@ -536,6 +536,21 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
       await queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
     });
   const agents = data.workspaces?.agents ?? [];
+  // The one that runs its tasks (#713), and the model and effort of its runs.
+  const makeDefault = (connection: string) =>
+    change(async () => {
+      queryClient.setQueryData(
+        ['settings', 'workspaces'],
+        await ok(client.api.settings.workspaces[':slug'].agents.$post({ param: { slug }, json: { connection, default: true } })),
+      );
+    });
+  const setAgent = (json: { model?: string | null; effort?: string | null }) =>
+    change(async () => {
+      queryClient.setQueryData(['settings', 'workspaces'], await ok(client.api.settings.workspaces[':slug'].agent.$post({ param: { slug }, json })));
+    });
+  const general = (key: string) => d.valores.find((v) => v.key === key);
+  const model = general('agent.model');
+  const effort = general('agent.effort');
   return (
     <>
       <p className="lead">
@@ -551,11 +566,51 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
               <Row
                 key={a.id}
                 label={a.name}
-                desc={mine?.default ? 'La de por defecto del workspace.' : undefined}
-                ctl={<Switch on={Boolean(mine)} label={`${a.name} en ${w.name}`} data-ajwsagent={a.id} onToggle={() => toggle(a.id, !mine)} />}
+                desc={mine?.default ? 'Corre las tareas de sus repositorios.' : undefined}
+                ctl={
+                  <span className="aj-ctl-row">
+                    {mine && !mine.default ? (
+                      <button type="button" className="btn-s" data-ajwsagentdefault={a.id} onClick={() => void makeDefault(a.id)}>
+                        Usar para las tareas
+                      </button>
+                    ) : null}
+                    <Switch on={Boolean(mine)} label={`${a.name} en ${w.name}`} data-ajwsagent={a.id} onToggle={() => toggle(a.id, !mine)} />
+                  </span>
+                }
               />
             );
           })}
+        </Sec>
+      ) : null}
+      {w ? (
+        <Sec title={`Modelo en ${w.name}`} lead="El de todas las corridas de sus repositorios. Vacío: el general, de abajo.">
+          {(
+            [
+              ['model', 'Modelo', model],
+              ['effort', 'Esfuerzo', effort],
+            ] as const
+          ).map(([key, label, setting]) => (
+            <Row
+              key={key}
+              label={label}
+              ctl={
+                <select
+                  className="aj-in"
+                  aria-label={`${label} en ${w.name}`}
+                  data-ajwsmodel={key}
+                  value={w.agent?.[key] ?? ''}
+                  onChange={(event) => void setAgent({ [key]: event.target.value || null })}
+                >
+                  <option value="">El general ({String(setting?.value ?? '—')})</option>
+                  {(setting?.options ?? []).map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+          ))}
         </Sec>
       ) : null}
       <AccountCards d={data.accounts} />

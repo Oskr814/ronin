@@ -38,6 +38,7 @@ import * as m0036 from './0036_project_archived.js';
 import * as m0037 from './0037_team.js';
 import * as m0038 from './0038_person_login.js';
 import * as m0039 from './0039_member_workspaces.js';
+import * as m0040 from './0040_workspace_agent.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -83,4 +84,5 @@ export const migrations: Record<string, Migration> = {
   '0037_team': m0037,
   '0038_person_login': m0038,
   '0039_member_workspaces': m0039,
+  '0040_workspace_agent': m0040,
 };
