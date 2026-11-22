@@ -26,6 +26,7 @@ describe('agentModelFor / agentEffortFor', () => {
     expect(agentModelFor('preview-data-delta')).toBe('haiku');
     expect(agentModelFor('external-review')).toBe('opus');
     expect(agentEffortFor('preview-data-delta')).toBe('high');
+    expect(agentEffortFor('prepare-preview-data')).toBe('medium');
   });
 
   it('lets AGENT_MODEL_<TASK_TYPE> / AGENT_EFFORT_<TASK_TYPE> override one task type', () => {

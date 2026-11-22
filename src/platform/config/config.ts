@@ -393,6 +393,9 @@ const TASK_MODEL_DEFAULTS: Record<string, string> = {
 // The effort a task type runs with when nothing more specific says.
 const TASK_EFFORT_DEFAULTS: Record<string, string> = {
   'portal-interview': 'low',
+  // A few queries and API calls following the PR's testing steps: with high
+  // effort each of its ~16 turns took ~3.6 s, and the preview waits on them.
+  'prepare-preview-data': 'medium',
 };
 
 function taskEnv(prefix: string, taskType: string): string | undefined {
