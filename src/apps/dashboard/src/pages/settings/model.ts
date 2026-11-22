@@ -291,6 +291,8 @@ export interface PortalUser {
   id: string;
   name: string;
   email: string;
+  // The dashboard login it enters as, if it's someone of the team's (#617).
+  login?: string;
   grants: Grant[];
   dailyLimit?: number | null;
   disabled: boolean;
