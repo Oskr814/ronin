@@ -25,21 +25,13 @@ export interface Deciding {
   error: string | null;
 }
 
-// What was just decided here, for a few minutes: GitHub takes a moment to
-// show it. Kept while the person is elsewhere. `sending` (#368): shown the
-// moment it's decided, until GitHub takes it.
-const DECIDED_SHOWN_MS = 10 * 60_000;
+// What is on its way here (#368): shown the moment it's decided, until the
+// server takes it. Then the toast says what was done, and nothing stays
+// under the head.
 interface Decided {
-  at: number;
   kind: DecideKind;
-  url?: string;
-  autoMerge: boolean;
-  issue: boolean;
-  count: number;
   spec: boolean;
   sending: boolean;
-  // Asked straight to ronin (#446), not as a comment.
-  direct?: boolean;
 }
 export const deciding = (id: string) => Boolean(decided.get(id)?.sending);
 const decided = new Map<string, Decided>();
@@ -73,7 +65,7 @@ export function useDecide(v: ItemPage | null) {
     const spec = Boolean(v.detail?.data?.pr && isSpecPr(v.detail.data.pr));
     const w = words(v.item.repo);
     const prNumber = v.files.data?.pr ?? v.detail?.data?.pr?.number;
-    decided.set(id, { at: Date.now(), kind: given.kind, autoMerge: false, issue: false, count: pending, spec, sending: true });
+    decided.set(id, { kind: given.kind, spec, sending: true });
     if (given.kind === 'approve' && prNumber !== undefined) reviewed(id, prNumber, 'APPROVED');
     setP(null);
     changed();
@@ -81,17 +73,7 @@ export function useDecide(v: ItemPage | null) {
       const sent = (await ok(
         client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: given.kind, text: given.text, closeIssue: given.closeIssue } }),
       )) as { url?: string; autoMergeUrl?: string; issueUrl?: string; command?: ItemCommand; approvedHere?: boolean };
-      decided.set(id, {
-        at: Date.now(),
-        kind: given.kind,
-        url: sent.url,
-        autoMerge: Boolean(sent.autoMergeUrl) || (given.kind === 'approve' && Boolean(sent.command)),
-        issue: Boolean(sent.issueUrl),
-        count: pending,
-        spec,
-        sending: false,
-        direct: Boolean(sent.command),
-      });
+      decided.delete(id);
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (sent.command) showCommand(id, sent.command);
       changed();
@@ -105,8 +87,8 @@ export function useDecide(v: ItemPage | null) {
           : given.kind === 'adjust'
             ? sent.command
               ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.'
-              : 'Se lo mandaste a ronin.'
-            : `Cerraste ${w.change.the}.`,
+              : `Se lo mandaste a ronin${pending ? ` con ${oneOr(pending, 'un comentario', `${pending} comentarios`)} de Archivos` : ''}: lo toma en el próximo tick.`
+            : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
         sent.url,
       );
       shown(v.files.reread());
@@ -133,41 +115,17 @@ export function DecidedNote({ id, repo }: { id: string; repo: string }) {
   useShellVersion();
   const w = useWords()(repo);
   const done = decided.get(id);
-  if (!done || Date.now() - done.at > DECIDED_SHOWN_MS) return null;
-  if (done.sending) {
-    const going =
-      done.kind === 'approve'
-        ? done.spec
-          ? 'Aprobando el spec…'
-          : `Aprobando ${w.change.the}…`
-        : done.kind === 'adjust'
-          ? 'Mandándole el ajuste a ronin…'
-          : `Cerrando ${w.change.the}…`;
-    return <div className="decided pending">{going}</div>;
-  }
-  const what =
+  if (!done?.sending) return null;
+
+  const going =
     done.kind === 'approve'
       ? done.spec
-        ? 'Aprobaste el spec. ronin lo mergea y arranca las slices en este issue: en unos minutos aparecen.'
-        : `Aprobaste ${w.change.the}${done.autoMerge ? ' y le pediste el auto-merge a ronin' : ''}.`
+        ? 'Aprobando el spec…'
+        : `Aprobando ${w.change.the}…`
       : done.kind === 'adjust'
-        ? done.direct
-          ? 'Le pediste un ajuste a ronin: ya empezó, y su respuesta queda en el Historial.'
-          : `Le pediste un ajuste a ronin${done.count ? ` con ${oneOr(done.count, 'un comentario', `${done.count} comentarios`)} de Archivos` : ''}. Lo toma en el próximo tick.`
-        : `Cerraste ${w.change.the}${done.issue ? ' y su issue' : ''}.`;
-  return (
-    <div className="decided">
-      {what}
-      {done.url && (
-        <>
-          {' '}
-          <a href={done.url} target="_blank" rel="noopener">
-            Ver ↗
-          </a>
-        </>
-      )}
-    </div>
-  );
+        ? 'Mandándole el ajuste a ronin…'
+        : `Cerrando ${w.change.the}…`;
+  return <div className="decided pending">{going}</div>;
 }
 
 // What the dropdown's button says while it waits for the server.

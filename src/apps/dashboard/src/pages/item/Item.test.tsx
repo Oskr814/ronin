@@ -274,7 +274,7 @@ describe('an item’s page', () => {
   });
 
   it('asks ronin for an adjustment with P, a suggestion and Ctrl+Enter', async () => {
-    show();
+    const { shell } = show();
     fireEvent.keyDown(document, { key: 'p' });
     const text = document.getElementById('dtext') as HTMLTextAreaElement;
     fireEvent.change(text, { target: { value: 'Mové el teléfono' } });
@@ -287,7 +287,9 @@ describe('an item’s page', () => {
     ]);
     // The item and the snapshot, read again.
     await waitFor(() => expect(asked).toEqual(expect.arrayContaining(['/api/items/acme%2Ftienda%2341/detail', '/api/snapshot'])));
-    expect(screen.getByText(/Le pediste un ajuste a ronin/)).toBeTruthy();
+    // Said once, in the toast: nothing stays under the head.
+    expect(vi.mocked(shell.toast).mock.calls.at(-1)?.[0]).toBe('Se lo mandaste a ronin: lo toma en el próximo tick.');
+    expect(document.querySelector('.decided')).toBeNull();
   });
 
   it("asks ronin for an adjustment straight, without GitHub (#446): on the tabs' row, its answer in the history (#518)", async () => {
@@ -322,7 +324,7 @@ describe('an item’s page', () => {
     fireEvent.change(document.getElementById('dtext')!, { target: { value: 'Mové el teléfono' } });
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(container.querySelector('.runs-l .run-l')?.textContent).toBe('Ajuste en #42en cola'));
-    expect(screen.getByText(/ya empezó, y su respuesta queda en el Historial/)).toBeTruthy();
+    expect(container.querySelector('.decided')).toBeNull();
     expect(shell.toast).toHaveBeenCalledWith('Se lo pediste a ronin: empieza ahora y responde en el Historial.', undefined);
 
     fireEvent.click(container.querySelector('.runs-l .run-l')!);
@@ -1090,7 +1092,7 @@ describe('an item’s page', () => {
       expect(box.value).toBe('Va con el cliente nuevo');
     });
 
-    it('says an approval is on its way with the buttons held, then that it is done', async () => {
+    it('says an approval is on its way with the buttons held, and once done says it only in the toast', async () => {
       const release = hold();
       const { container } = show();
       fireEvent.keyDown(document, { key: 'a' });
@@ -1100,7 +1102,7 @@ describe('an item’s page', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect((screen.getByRole('button', { name: /^Aprobar/ }) as HTMLButtonElement).disabled).toBe(true);
       release();
-      await waitFor(() => expect(container.querySelector('.decided:not(.pending)')?.textContent).toContain('Aprobaste el pull request'));
+      await waitFor(() => expect(container.querySelector('.decided')).toBeNull());
       expect((screen.getByRole('button', { name: /^Aprobar/ }) as HTMLButtonElement).disabled).toBe(false);
     });
 
