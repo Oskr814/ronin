@@ -18,10 +18,42 @@ export interface ReflectedWork {
   externalId: string;
 }
 
-// Queues the work's reflection, unless it's the one queued last: a write
-// that didn't move its state or its block queues nothing. Returns whether
-// it queued one.
-export async function reflectWork(trx: Querier, work: ReflectedWork): Promise<boolean> {
+// Where the work's state is shown: its issue on the issues integration of
+// its workspace. A work can also have an issue on another connection (the
+// GitHub issue of a workspace that moved to Linear): that one isn't the
+// tracker's, and a write there only fails and blocks the work. Null when
+// the work has no issue on the workspace's tracker. A workspace that chose
+// none yet keeps the issue it was given.
+export async function trackerRef(trx: Querier, work: ReflectedWork): Promise<ReflectedWork | null> {
+  const row = await trx
+    .selectFrom('works')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .select('workspaces.issues_connection_id')
+    .where('works.id', '=', work.id)
+    .executeTakeFirst();
+  const tracker = row?.issues_connection_id ?? null;
+  if (tracker === null || String(tracker) === String(work.connectionId)) return work;
+
+  const ref = await trx
+    .selectFrom('external_refs')
+    .select('external_id')
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('kind', '=', 'work')
+    .where('connection_id', '=', String(tracker))
+    .executeTakeFirst();
+
+  return ref ? { id: work.id, connectionId: String(tracker), externalId: ref.external_id } : null;
+}
+
+// Queues the work's reflection, on its workspace's tracker (trackerRef),
+// unless it's the one queued last: a write that didn't move its state or
+// its block queues nothing. Returns whether it queued one.
+export async function reflectWork(trx: Querier, given: ReflectedWork): Promise<boolean> {
+  const work = await trackerRef(trx, given);
+  if (!work) return false;
+
   // Closed outside, the tracker already shows it closed: what ronin writes
   // of it meanwhile (a run still going) would open it again.
   const closedOutside = await trx
@@ -72,8 +104,13 @@ export async function reflectWork(trx: Querier, work: ReflectedWork): Promise<bo
 // Queues the tasks the tracker shows (B3: the model has them, and GitHub
 // Issues shows them as its checklist), unless they're the ones queued last.
 // Only for a work whose tracker shows tasks: the outbox fails the operation
-// on one that doesn't. Returns whether it queued them.
+// on one that doesn't. `work` is the issue the caller knows shows them: if
+// that isn't on the workspace's tracker, nothing is queued. Returns whether
+// it queued them.
 export async function reflectWorkTasks(trx: Querier, work: ReflectedWork): Promise<boolean> {
+  const tracker = await trackerRef(trx, work);
+  if (tracker?.connectionId !== work.connectionId) return false;
+
   const rows = await trx
     .selectFrom('tasks')
     .leftJoin('external_refs as ref', (join) =>
