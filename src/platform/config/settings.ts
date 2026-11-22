@@ -36,9 +36,19 @@ const validTimezone = (value: string) => {
     return 'Esa zona horaria no existe (p. ej. America/Tegucigalpa).';
   }
 };
-const validWindow = (value: string) => (/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value) ? null : 'Tiene que ser HH:MM-HH:MM (p. ej. 01:00-06:00).');
+const validWindow = (value: string) =>
+  /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value) ? null : 'Tiene que ser HH:MM-HH:MM (p. ej. 01:00-06:00).';
 
-const int = (key: string, env: string, path: string[], def: number, min: number, max: number, scale?: number): SettingDef => ({ key, env, path, type: 'int', default: def, min, max, ...(scale ? { scale } : {}) });
+const int = (key: string, env: string, path: string[], def: number, min: number, max: number, scale?: number): SettingDef => ({
+  key,
+  env,
+  path,
+  type: 'int',
+  default: def,
+  min,
+  max,
+  ...(scale ? { scale } : {}),
+});
 const MIN = 60_000;
 
 export const SETTINGS: SettingDef[] = [
@@ -53,7 +63,14 @@ export const SETTINGS: SettingDef[] = [
   // Agentes ('' = whatever the account's Claude config says, as in .env)
   { key: 'agent.model', env: 'AGENT_MODEL', path: ['agentModel'], type: 'enum', default: 'opus', options: [...MODELS, ''] },
   { key: 'agent.effort', env: 'AGENT_EFFORT', path: ['agentEffort'], type: 'enum', default: 'high', options: [...EFFORTS, ''] },
-  { key: 'agent.reviewWorkerModel', env: 'EXTERNAL_REVIEW_WORKER_MODEL', path: ['externalReviewWorkerModel'], type: 'enum', default: 'sonnet', options: MODELS },
+  {
+    key: 'agent.reviewWorkerModel',
+    env: 'EXTERNAL_REVIEW_WORKER_MODEL',
+    path: ['externalReviewWorkerModel'],
+    type: 'enum',
+    default: 'sonnet',
+    options: MODELS,
+  },
   int('agent.taskTimeoutMinutes', 'AGENT_TASK_TIMEOUT_MINUTES', ['agentTaskTimeoutMs'], 30, 5, 240, MIN),
   int('agent.handlerTimeoutMinutes', 'EVENT_HANDLER_TIMEOUT_MINUTES', ['eventHandlerTimeoutMs'], 120, 10, 720, MIN),
   int('tick.intervalMinutes', 'TICK_INTERVAL_MINUTES', ['tickIntervalMinutes'], 30, 5, 240),
@@ -84,10 +101,40 @@ export const settingDef = (key: string) => SETTINGS.find((s) => s.key === key);
 // The task types a run can be (agent-task.ts's `type`), for their own model
 // and effort: AGENT_MODEL_<TIPO> / AGENT_EFFORT_<TIPO> in .env, or here.
 export const TASK_TYPES = [
-  'plan', 'implement-slice', 'fix-issue', 'fix-review', 'fix-e2e', 'review-request', 'fix-comments', 'fix-comments-external',
-  'resolve-conflicts', 'thread-reply-external', 'external-review', 'internal-review', 'fix-internal-review', 'spike', 'write-spec', 'revise-spec',
-  'write-update', 'explore-inventory', 'explore-focus', 'explore-function', 'explore-evaluate', 'explore-redo-after', 'explore-feedback',
-  'prepare-preview-data', 'preview-seed-catalog', 'preview-data-delta', 'portal-request', 'portal-interview', 'portal-prototype', 'portal-reproduce', 'issue-prototype', 'meeting-read', 'present-pr', 'present-answer',
+  'plan',
+  'implement-slice',
+  'fix-issue',
+  'fix-review',
+  'fix-e2e',
+  'review-request',
+  'fix-comments',
+  'fix-comments-external',
+  'resolve-conflicts',
+  'thread-reply-external',
+  'external-review',
+  'internal-review',
+  'fix-internal-review',
+  'spike',
+  'write-spec',
+  'revise-spec',
+  'write-update',
+  'explore-inventory',
+  'explore-focus',
+  'explore-function',
+  'explore-evaluate',
+  'explore-redo-after',
+  'explore-feedback',
+  'prepare-preview-data',
+  'preview-seed-catalog',
+  'preview-data-delta',
+  'portal-request',
+  'portal-interview',
+  'portal-prototype',
+  'portal-reproduce',
+  'issue-prototype',
+  'meeting-read',
+  'present-pr',
+  'present-answer',
 ];
 
 export interface SettingsFile {
@@ -109,7 +156,9 @@ export function invalidValue(def: SettingDef, value: unknown): string | null {
     case 'bool':
       return typeof value === 'boolean' ? null : 'Tiene que ser sí o no.';
     case 'enum':
-      return typeof value === 'string' && def.options.includes(value) ? null : `Tiene que ser uno de: ${def.options.map((o) => o || '(el de Claude)').join(', ')}.`;
+      return typeof value === 'string' && def.options.includes(value)
+        ? null
+        : `Tiene que ser uno de: ${def.options.map((o) => o || '(el de Claude)').join(', ')}.`;
     case 'text':
       return typeof value !== 'string' || !value.trim() ? 'No puede quedar vacío.' : def.check(value.trim());
   }
@@ -170,7 +219,12 @@ function resolve(def: SettingDef, file: SettingsFile, env: NodeJS.ProcessEnv) {
   const fromEnv = envValue(def, env);
   const base = fromEnv ?? def.default;
   const mine = saved(def, file);
-  return { value: mine ?? base, source: mine !== undefined ? 'tablero' as const : fromEnv !== undefined ? 'env' as const : 'defecto' as const, base, baseSource: fromEnv !== undefined ? 'env' as const : 'defecto' as const };
+  return {
+    value: mine ?? base,
+    source: mine !== undefined ? ('tablero' as const) : fromEnv !== undefined ? ('env' as const) : ('defecto' as const),
+    base,
+    baseSource: fromEnv !== undefined ? ('env' as const) : ('defecto' as const),
+  };
 }
 
 // Puts each setting's value in place over `target` (config): the
@@ -180,9 +234,11 @@ export function applySettings(target: Record<string, unknown>, file: SettingsFil
   for (const def of SETTINGS) {
     const holder = def.path.slice(0, -1).reduce<Record<string, unknown> | undefined>((at, part) => at?.[part] as Record<string, unknown> | undefined, target);
     if (!holder) continue;
-    if (file.values[def.key] !== undefined && saved(def, file) === undefined) log.error(`ajustes: ${def.key}=${JSON.stringify(file.values[def.key])} no es válido, uso el de .env`);
+    if (file.values[def.key] !== undefined && saved(def, file) === undefined)
+      log.error(`ajustes: ${def.key}=${JSON.stringify(file.values[def.key])} no es válido, uso el de .env`);
     const { value } = resolve(def, file, env);
-    holder[def.path[def.path.length - 1]] = def.type === 'int' && def.scale ? (value as number) * def.scale : def.type === 'text' ? (value as string).trim() : value;
+    holder[def.path[def.path.length - 1]] =
+      def.type === 'int' && def.scale ? (value as number) * def.scale : def.type === 'text' ? (value as string).trim() : value;
   }
   // Per task type: read by agentModelFor / agentEffortFor (config.ts).
   const tasks: Record<string, { model?: string; effort?: string }> = {};

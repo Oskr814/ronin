@@ -4,10 +4,10 @@
 # rest of the repo gets formatted in one PR of its own later (#505).
 #   pnpm format            formats them in place
 #   pnpm format --check    only says which aren't formatted (the CI)
-# The base is origin/roadmap; BASE=origin/main for a fix against main.
+# The base is origin/main; BASE=<ref> for another one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base="${BASE:-origin/roadmap}"
+base="${BASE:-origin/main}"
 mode=--write
 [ "${1:-}" = --check ] && mode=--check
 

@@ -54,7 +54,7 @@ El test `test/tone/tone.test.ts` busca el voseo, las abreviaturas y «pull reque
 
 ## El formato lo pone Prettier
 
-Antes de subir, corre `pnpm format`: formatea con Prettier los archivos que cambia la rama, y el CI rechaza un pull request que los deja sin formatear. Contra `main`, `BASE=origin/main pnpm format`. Los archivos que el pull request no toca no se formatean: eso va en un pull request propio (#505), para que la review vea solo el cambio.
+Antes de subir, corre `pnpm format`: formatea con Prettier los archivos que cambia la rama, y el CI rechaza un pull request que los deja sin formatear. Los archivos que el pull request no toca no se formatean: eso va en un pull request propio (#505), para que la review vea solo el cambio.
 
 Prettier no separa el código en pasos, y eso lo pones tú. Va una línea en blanco entre los bloques lógicos de una función: después de las declaraciones que preparan algo, antes y después de un `if` o un `for` de varias líneas, después de un `return` o `continue` temprano, y antes del `return` final. En los tests, separa Arrange, Act y Assert con una línea en blanco cada uno.
 
