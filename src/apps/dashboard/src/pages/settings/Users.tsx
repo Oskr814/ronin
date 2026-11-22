@@ -193,7 +193,7 @@ export function Users({ data }: { data: Data }) {
         ['portal', 'Portal'],
       ].map(([k, n]) => (
         <button key={k} data-ajf={k} aria-pressed={f === k} onClick={() => data.chooseFilter(k)}>
-          {n} <span className="m">{counts[k]}</span>
+          {n} <span className="c">{counts[k]}</span>
         </button>
       ))}
     </div>
