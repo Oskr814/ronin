@@ -158,7 +158,8 @@ export async function issuesConnectionsOf(db: Querier, repo: string): Promise<st
     .select('workspaces.issues_connection_id')
     .where('projects.repo', '=', repo)
     .executeTakeFirst();
-  const open = await workRefs(db, repo).select('external_refs.connection_id').distinct().where('works.state', 'not in', ['done', 'discarded']).execute();
+  // A work with its issue on the tracker doesn't keep the one it had before (#713).
+  const open = await trackerWorkRefs(db, repo).select('external_refs.connection_id').distinct().where('works.state', 'not in', ['done', 'discarded']).execute();
 
   return [...new Set([...(workspace?.issues_connection_id ? [workspace.issues_connection_id] : []), ...open.map((r) => r.connection_id)])];
 }
@@ -258,10 +259,12 @@ export async function finishClosedOutside(db: Db, repo: string, target: WorkTarg
 // the connection, or one the model doesn't have, is left alone). Returns
 // whether the model changed.
 async function apply(trx: Querier, repo: string, connectionId: string, ext: ExternalWork): Promise<boolean> {
+  // By its id, or by its key: the import keeps a Linear issue by the key
+  // people call it by (DEV-229), and Linear answers with its own id.
   const work = await workRefs(trx, repo)
     .select('works.state')
     .where('external_refs.connection_id', '=', connectionId)
-    .where('external_refs.external_id', '=', ext.ref.id)
+    .where('external_refs.external_id', 'in', [...new Set([ext.ref.id, ext.key])])
     .executeTakeFirst();
   if (!work) return false;
 
