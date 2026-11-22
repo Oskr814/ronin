@@ -19,7 +19,7 @@ Si algo de eso hace falta para trabajar, va en el directorio de datos de ronin, 
 
 ## No se despliega
 
-La instalación en vivo de ronin está congelada mientras se trabaja en el roadmap (#506): sigue en la versión que tenía, aunque se mergeen pull requests. Ningún agente la actualiza ni la toca:
+Ningún agente actualiza ni toca la instalación en vivo de ronin, aunque se mergeen pull requests:
 
 - No corras `scripts/deploy.sh`, ni `docker compose build`, `up`, `restart` o `down` sobre la instalación en vivo.
 - No cambies su `.env`, su base ni sus volúmenes, ni corras migraciones contra ella.
@@ -29,21 +29,9 @@ Lo nuevo se prueba en el entorno de prueba (#507), con su propia base, sus volú
 
 Se despliega solo si quien mantiene el repositorio lo pide explícitamente en la conversación, y antes se respalda y se etiqueta la versión que corre, para poder volver atrás (ver [Volver a una versión](https://oskr814.github.io/ronin/operar/docker/#volver-a-una-versión)). Mergear un pull request no es pedir un despliegue.
 
-## La rama del roadmap
+## Una sola rama
 
-Mientras dura el roadmap (#506) hay dos ramas largas:
-
-- **`main`** es lo que corre en producción, más las correcciones críticas. Solo recibe esas correcciones.
-- **`roadmap`** es donde se integra el trabajo del roadmap. Todo pull request del roadmap va contra `roadmap` (`gh pr create --base roadmap`), y cada rama de trabajo sale de ella.
-
-**Una corrección crítica:**
-1. Una rama desde `main` y un pull request contra `main`.
-2. Se despliega solo si quien mantiene el repositorio lo pide (ver *No se despliega*).
-3. Después se mergea `main` en `roadmap`, con un merge commit y sin rebase, para que la corrección no se pierda.
-
-**Al lanzar,** `roadmap` se mergea en `main` con un merge commit.
-
-El sitio de documentación se publica desde `main`, así que lo que cambia en `roadmap` se documenta en su pull request y se publica al lanzar.
+Todo pull request va contra `main`, y cada rama de trabajo sale de ella. La rama `roadmap` (#506) se mergeó en `main` al lanzar y ya no se usa.
 
 ## El código en inglés
 
