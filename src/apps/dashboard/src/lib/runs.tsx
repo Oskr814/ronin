@@ -62,6 +62,7 @@ const TYPE: Record<string, string> = {
   'commit-subject': 'Mensaje de commit',
   'prepare-preview-data': 'Datos de preview',
   'preview-seed-catalog': 'Catálogo de seeds',
+  // Old runs: the step before the data, gone since previews prepare it straight.
   'preview-data-triage': 'Revisión de los seeds',
   'preview-data-delta': 'Datos de preview al actualizarse',
   'portal-request': 'Pedido del portal',
@@ -75,7 +76,7 @@ const TYPE: Record<string, string> = {
 };
 export const typeName = (type: string) => TYPE[type] ?? type;
 // Runs that are steps of one thing (platform/agents/run-group.ts): a preview's seed
-// catalog, "¿alcanzan los seeds?" and its data are one preview.
+// catalog and its data are one preview.
 const GROUP_NAME: Record<string, string> = { preview: 'Preview' };
 export const groupName = (run: { group?: string }) => (run.group ? GROUP_NAME[run.group.split(':')[0]] : undefined);
 // What a run is: its group's name, or its own task's.

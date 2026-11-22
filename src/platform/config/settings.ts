@@ -87,7 +87,7 @@ export const TASK_TYPES = [
   'plan', 'implement-slice', 'fix-issue', 'fix-review', 'fix-e2e', 'review-request', 'fix-comments', 'fix-comments-external',
   'resolve-conflicts', 'thread-reply-external', 'external-review', 'internal-review', 'fix-internal-review', 'spike', 'write-spec', 'revise-spec',
   'write-update', 'explore-inventory', 'explore-focus', 'explore-function', 'explore-evaluate', 'explore-redo-after', 'explore-feedback',
-  'prepare-preview-data', 'preview-seed-catalog', 'preview-data-triage', 'preview-data-delta', 'portal-request', 'portal-interview', 'portal-prototype', 'portal-reproduce', 'issue-prototype', 'meeting-read', 'present-pr', 'present-answer',
+  'prepare-preview-data', 'preview-seed-catalog', 'preview-data-delta', 'portal-request', 'portal-interview', 'portal-prototype', 'portal-reproduce', 'issue-prototype', 'meeting-read', 'present-pr', 'present-answer',
 ];
 
 export interface SettingsFile {
