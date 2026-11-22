@@ -10,7 +10,6 @@ import {
   chooseManifest,
   describeTtl,
   parsePreviewData,
-  parsePreviewTriage,
   previewPorts,
   previewPrFromDirName,
   renderPreviewFailed,
@@ -156,13 +155,11 @@ describe('parsePreviewData', () => {
   it('keeps only non-empty strings and tolerates missing fields', () => {
     expect(parsePreviewData('{"preparado": ["a", "", 3, " b "]}')).toEqual({ preparado: ['a', 'b'], noPreparado: [] });
   });
-});
 
-describe('parsePreviewTriage', () => {
-  it('skips preparing only on an explicit true', () => {
-    expect(parsePreviewTriage('{"alcanzan": true, "usar": ["a", ""]}')).toEqual({ alcanzan: true, usar: ['a'] });
-    expect(parsePreviewTriage('{"alcanzan": "true"}')).toEqual({ alcanzan: false, usar: [] });
-    expect(parsePreviewTriage('{}')).toEqual({ alcanzan: false, usar: [] });
+  it('keeps the seeded records to try the PR with, when the base seed was enough', () => {
+    const data = parsePreviewData('{"preparado": [], "noPreparado": [], "usar": ["Cliente Ejemplo: 14 catálogos", ""]}');
+
+    expect(data).toEqual({ preparado: [], noPreparado: [], base: ['Cliente Ejemplo: 14 catálogos'] });
   });
 });
 

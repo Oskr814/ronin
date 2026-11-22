@@ -493,7 +493,7 @@ async function takeDownPreviewApp(dir: string): Promise<void> {
 
 // What prepare-preview-data left ready, or why it couldn't run — the preview
 // is delivered either way. `base`: the seeded records to try the PR with,
-// when the triage found the base seed enough and nothing was prepared.
+// when the agent found the base seed enough and prepared nothing.
 export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[] } | { error: string };
 
 export interface PreviewResult {
@@ -515,9 +515,12 @@ export function parseDataDecision(raw: string): { completar: boolean; motivo: st
   return { completar: parsed.completar, motivo: typeof parsed.motivo === 'string' ? parsed.motivo.trim() : '' };
 }
 
-export function parsePreviewData(raw: string): { preparado: string[]; noPreparado: string[] } {
-  const parsed = JSON.parse(raw) as { preparado?: unknown; noPreparado?: unknown };
-  return { preparado: stringLines(parsed.preparado), noPreparado: stringLines(parsed.noPreparado) };
+// `usar`: when the base seed was already enough, the records to try the PR
+// with — nothing was prepared.
+export function parsePreviewData(raw: string): { preparado: string[]; noPreparado: string[]; base?: string[] } {
+  const parsed = JSON.parse(raw) as { preparado?: unknown; noPreparado?: unknown; usar?: unknown };
+  const base = stringLines(parsed.usar);
+  return { preparado: stringLines(parsed.preparado), noPreparado: stringLines(parsed.noPreparado), ...(base.length ? { base } : {}) };
 }
 
 const parseJsonObject = (raw: string): Record<string, unknown> | undefined => {
@@ -538,12 +541,6 @@ async function knowledgeForPreview(appName: string, dir?: string): Promise<{ kno
 
 const stringLines = (value: unknown) =>
   Array.isArray(value) ? value.filter((l): l is string => typeof l === 'string' && l.trim() !== '').map((l) => l.trim()) : [];
-
-// Only an explicit true skips preparing the data.
-export function parsePreviewTriage(raw: string): { alcanzan: boolean; usar: string[] } {
-  const parsed = JSON.parse(raw) as { alcanzan?: unknown; usar?: unknown };
-  return { alcanzan: parsed.alcanzan === true, usar: stringLines(parsed.usar) };
-}
 
 // A preview agent's own output directory: sealed (#257), it writes only
 // there, and ronin takes what it needs from it — the files it keeps go next
@@ -620,10 +617,9 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
 }
 
 // After the app is up with its base seeds: with the catalog of those seeds,
-// a small model decides whether they're already enough to try the PR. When
-// they aren't (or there's no catalog), an agent reads the PR (its testing
-// steps, its diff) and whatever the requester asked for, and leaves the
-// data that exercises the change — see prompts.ts. Never fails the
+// an agent reads the PR (its testing steps, its diff) and whatever the
+// requester asked for, and leaves the data that exercises the change, or
+// says the base seed is already enough — see prompts.ts. Never fails the
 // preview: an app without the extra data is still worth handing over.
 //
 // `since`: the preview already had data and moved to newer commits — the
@@ -660,11 +656,9 @@ async function prepareData(opts: {
     };
     // On an update the database is no longer the base seed's, and the delta
     // already decided the data needs completing.
+    // No triage first (it said "enough" once in 18 previews, for ~17 s each):
+    // the agent that prepares the data says so itself, and prepares nothing.
     const catalog = since ? null : await seedCatalog(prNumber, pr.headRefOid, session);
-    if (catalog) {
-      const triage = await triageData({ ...about, catalog, ...(await knowledgeForPreview(session.appName)) });
-      if (triage?.alcanzan) return { preparado: [], noPreparado: [], base: triage.usar };
-    }
     const app = await previewStack(dir);
     const raw = await withOutputDir(prNumber, 'data', async (out) => {
       const outputPath = join(out, 'preview-data.json');
@@ -703,24 +697,6 @@ async function prepareData(opts: {
     await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir), true).catch((error) =>
       log.error(`preview pull request #${prNumber}: no se pudo limpiar el checkout`, error),
     );
-  }
-}
-
-// Null when it couldn't decide: the data is prepared as if they weren't enough.
-async function triageData(
-  task: Omit<Extract<PreviewTask, { type: 'preview-data-triage' }>, 'type' | 'outputPath'>,
-): Promise<{ alcanzan: boolean; usar: string[] } | null> {
-  try {
-    const triage = await withOutputDir(task.prNumber, 'triage', async (out) => {
-      const outputPath = join(out, 'preview-triage.json');
-      await runAgentTask(previewTask({ type: 'preview-data-triage', ...task, outputPath }));
-      return parsePreviewTriage(await host().fs.readFile(outputPath, 'utf8'));
-    });
-    log.info(`preview pull request #${task.prNumber}: ${triage.alcanzan ? 'los seeds base alcanzan' : 'hay que preparar datos'}`);
-    return triage;
-  } catch (error) {
-    log.error(`preview pull request #${task.prNumber}: no se pudo decidir si alcanzan los seeds base`, error);
-    return null;
   }
 }
 

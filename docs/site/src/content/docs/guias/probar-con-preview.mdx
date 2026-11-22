@@ -43,7 +43,7 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 
 *Levantar de cero…* y *Bajarla* son las mismas acciones del menú. La pestaña sigue un día después de que la preview se baja o falla.
 
-![La pestaña Preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds, si alcanzan los seeds, los datos) es una sola corrida, **Preview**, con cada paso adentro.
+![La pestaña Preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
 
 **Los datos base.** La primera preview con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
 

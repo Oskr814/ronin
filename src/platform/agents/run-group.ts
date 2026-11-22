@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 // Agent runs that are steps of one thing, recorded as such: a preview's
-// seed catalog, "¿alcanzan los seeds?" and its data are one preview, and the
+// seed catalog and its data are one preview, and the
 // dashboard shows them as one run with its steps (run-record.ts's `group`).
 // Whatever runs inside withRunGroup, however deep, carries it.
 const store = new AsyncLocalStorage<string>();

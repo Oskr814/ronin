@@ -237,33 +237,6 @@ describe('runAgentTask — preview-seed-catalog', () => {
   });
 });
 
-describe('runAgentTask — preview-data-triage', () => {
-  const task = {
-    type: 'preview-data-triage' as const,
-    prNumber: 818,
-    checkoutDir: '/tmp/worktrees/preview-pr-818',
-    outputPath: '/tmp/triage.json',
-    title: 'fix: mostrar todos los catálogos',
-    body: '## Cómo se verificó\nTests.\n\n<details><summary>Cómo probar</summary>\n\n**Datos:**\n- un cliente con más de 12 catálogos\n\n**Pasos:**\n1. Como Admin, en /clientes, abrir el cliente: se ven todos\n</details>',
-    instruction: 'que algunos estén vencidos',
-    diff: { mergeBase: 'abc123', stat: ' 4 files changed' },
-    catalog: 'clientes:\n  total: 8',
-  };
-
-  it('gives the PR, the request and the catalog, fenced, and asks for yes or no', async () => {
-    const { prompt } = await buildTask(task);
-    expect(prompt).toContain('<<<PR_START>>>\n# fix: mostrar todos los catálogos');
-    expect(prompt).toContain('<<<REQUEST_START>>>\nque algunos estén vencidos\n<<<REQUEST_END>>>');
-    expect(prompt).toContain('<<<CATALOG_START>>>\nclientes:\n  total: 8\n<<<CATALOG_END>>>');
-    expect(prompt).toContain('git diff abc123..HEAD');
-    expect(prompt).toMatch(/^Usa la skill ronin:preview-data, para decidir si alcanza el seed base\./);
-    expect(skill).toMatch(/Si el catálogo no lo dice, o dudas, no alcanza/);
-    expect(skill).toMatch(/feature flag\*\* u otro interruptor que el catálogo no muestra encendido nunca alcanza/);
-    expect(skill).toMatch(/cada precondición de «Cómo probar»/);
-    expect(prompt).toContain(`el JSON de la skill: ${task.outputPath}`);
-  });
-});
-
 describe('runAgentTask — preview-data-delta', () => {
   it('asks for a yes/no on the new commits, with what the data already covers', async () => {
     const { prompt, checkout, sealed } = await buildTask({

@@ -381,9 +381,6 @@ const TASK_MODEL_DEFAULTS: Record<string, string> = {
   // Reading the base seed once per hash into a catalog every later preview
   // trusts: it has to get the cases right.
   'preview-seed-catalog': 'sonnet',
-  // Yes or no from the catalog and the PR; a wrong yes costs one preview
-  // without its data, a wrong no only the time it saved.
-  'preview-data-triage': 'haiku',
   // A yes/no on a preview's new commits, before paying for the run above.
   'preview-data-delta': 'haiku',
   // The portal interview's answers, read against the analysis already made
@@ -396,6 +393,9 @@ const TASK_MODEL_DEFAULTS: Record<string, string> = {
 // The effort a task type runs with when nothing more specific says.
 const TASK_EFFORT_DEFAULTS: Record<string, string> = {
   'portal-interview': 'low',
+  // A few queries and API calls following the PR's testing steps: with high
+  // effort each of its ~16 turns took ~3.6 s, and the preview waits on them.
+  'prepare-preview-data': 'medium',
 };
 
 function taskEnv(prefix: string, taskType: string): string | undefined {
