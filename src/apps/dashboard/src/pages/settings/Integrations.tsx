@@ -124,7 +124,10 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
 export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
   const shell = useShell();
   const words = useCommonWords(x.code?.repos);
-  const agents = data.accounts?.cuentas.filter((a) => a.tokenSet).length ?? 0;
+  // The workspace's own agents with their token, not every account of the
+  // installation: another workspace's isn't connected here.
+  const mine = new Set(data.workspaces?.workspaces.find((w) => w.slug === slug)?.agents.map((a) => a.account) ?? []);
+  const agents = data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0;
   const github = x.code?.github ?? null;
 
   const role = (r: RoleKey): [Tone, string] => {

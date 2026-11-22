@@ -461,6 +461,26 @@ describe('Ajustes, in React', () => {
       expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/github');
     });
 
+    it("counts on the Claude card only the workspace's own agents with a token, not another workspace's", async () => {
+      who = 'admin';
+      ACCOUNTS.cuentas[0].tokenSet = true;
+      try {
+        show({ section: 'workspaces', workspace: 'default' });
+        await screen.findByText('Falta elegir la integración de issues', { exact: false });
+        const mine = document.querySelector('[data-intcard="agent:claude"]')!.textContent;
+        cleanup();
+
+        show({ section: 'workspaces', workspace: 'contoso' });
+        await waitFor(() => expect(document.querySelector('[data-intcard="agent:claude"]')).toBeTruthy());
+        const other = document.querySelector('[data-intcard="agent:claude"]')!.textContent;
+
+        expect(mine).toContain('● 1 conectada');
+        expect(other).toContain('○ Falta el token');
+      } finally {
+        ACCOUNTS.cuentas[0].tokenSet = false;
+      }
+    });
+
     it('on the GitHub page, says what ronin still needs, and chooses GitHub Issues by hand', async () => {
       who = 'admin';
       const shell = show({ section: 'workspaces', workspace: 'default', integration: 'github' });
