@@ -1,4 +1,5 @@
 import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
@@ -36,6 +37,16 @@ export interface AccountView {
 
 const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
 
+async function connectedDirs(): Promise<string[]> {
+  const db = getDb();
+  if (!db) return [];
+
+  const rows = await db.selectFrom('connections').select('config').where('integration', '=', 'claude').where('disabled_at', 'is', null).execute();
+  return rows
+    .map((r) => (r.config as { claudeConfigDir?: unknown } | null)?.claudeConfigDir)
+    .filter((dir): dir is string => typeof dir === 'string' && dir !== '');
+}
+
 export async function accountsView(entries: RepoEntry[], given?: AccountUsage[]): Promise<{ plans: typeof PLANS; cuentas: AccountView[] }> {
   const usage = given ?? (await listUsage());
   const quotas = new Map((await listQuotas()).map((q) => [q.resource, q as ClaudeQuota]));
@@ -54,6 +65,9 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
     const view = add(entry.claudeConfigDir ?? '');
     view.repos.push(entry.productRepo);
   }
+  // The workspaces' accounts too (#713): one connected to a workspace still
+  // without repos has its card, and its token.
+  for (const claudeConfigDir of await connectedDirs()) add(claudeConfigDir);
   for (const u of usage) {
     const { measuredAt, fiveHour, sevenDay, limitHitAt } = u;
     const view = add(u.claudeConfigDir);

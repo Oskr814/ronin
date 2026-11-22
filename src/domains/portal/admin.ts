@@ -126,6 +126,11 @@ export function editAccount(ctx: PortalAdminContext, id: string, body: Record<st
   return change(ctx, async () => {
     const before = await getUser(id);
     if (!before) throw new PortalAdminError('No existe esa cuenta.', { status: 404 });
+    // Your own account is how you enter the dashboard: disabled, nobody
+    // could turn it back on from here.
+    if (body.disabled === true && before.login === ctx.admin)
+      throw new PortalAdminError('Es tu cuenta: con ella entras al tablero. Otro administrador puede desactivarla.', { status: 409 });
+
     const user = await updateUser(id, fields(body, ctx.entries, before));
     for (const change of accountChanges(before, user))
       await record({ login: ctx.admin, what: `Usuarios · ${user.email} · ${change.what}`, from: change.from, to: change.to });

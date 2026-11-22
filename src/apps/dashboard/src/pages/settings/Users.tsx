@@ -85,7 +85,9 @@ export function Users({ data }: { data: Data }) {
       <span className="m">Ninguno</span>
     );
   };
-  const portal = portalAdmin ? (portalData?.users ?? []).filter((u) => !query || `${u.name} ${u.email}`.toLowerCase().includes(query)) : [];
+  // The team's accounts are in Equipo (#617): here, only who asks in the portal.
+  const askers = (portalData?.users ?? []).filter((u) => !u.login);
+  const portal = portalAdmin ? askers.filter((u) => !query || `${u.name} ${u.email}`.toLowerCase().includes(query)) : [];
   const f = portalAdmin ? data.filter : 'equipo';
   const open = (login: string) => shell.openSettings('usuarios', login);
   const openAccount = (id: string) => shell.openSettings('usuarios', null, null, id);
@@ -116,7 +118,7 @@ export function Users({ data }: { data: Data }) {
         <small className={accountState(u.account)[0]}>{accountState(u.account)[1]}</small>
       </td>
       <td className="hide-m">{workspaces(u)}</td>
-      <td className="hide-m m">
+      <td className="hide-m m aj-when">
         {since(u.lastSeenAt)}
         {u.addedBy ? <small>agregado por @{u.addedBy}</small> : null}
       </td>
@@ -170,7 +172,7 @@ export function Users({ data }: { data: Data }) {
             </small>
           ) : null}
         </td>
-        <td className="hide-m m">
+        <td className="hide-m m aj-when">
           {u.lastLoginAt ? since(u.lastLoginAt) : 'nunca'}
           <small>invitada por @{u.createdBy}</small>
         </td>
@@ -179,9 +181,9 @@ export function Users({ data }: { data: Data }) {
   });
   const rows = f === 'equipo' ? teamRows : f === 'portal' ? portalRows : [...teamRows, ...portalRows];
   const counts: Record<string, number> = {
-    todos: d.people.length + (portalData?.users.length ?? 0),
+    todos: d.people.length + askers.length,
     equipo: d.people.length,
-    portal: portalData?.users.length ?? 0,
+    portal: askers.length,
   };
   const filter = portalAdmin ? (
     <div className="aj-seg">
@@ -224,7 +226,7 @@ export function Users({ data }: { data: Data }) {
         </button>
       </div>
       <div className="aj-card">
-        <table className="aj-tbl">
+        <table className="aj-tbl aj-users">
           <thead>
             <tr>
               <th>Persona</th>
