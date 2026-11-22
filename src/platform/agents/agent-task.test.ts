@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { AgentIntegration, AgentResult } from '../integrations/contract/agent.js';
 import type { AgentTask, PreparedTask } from './agent-task.js';
 
 vi.mock('../config/config.js', () => ({
@@ -25,18 +26,11 @@ vi.mock('../git/worktree.js', () => ({
   removeTrustedFixWorktree: (...args: unknown[]) => removeTrustedFixWorktree(...args),
 }));
 
-const runClaudeHeadless = vi.fn();
-vi.mock('../claude/claude-runner.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../claude/claude-runner.js')>()),
-  runClaudeHeadless: (...args: unknown[]) => runClaudeHeadless(...args),
-}));
-
-const apiFallbackFor = vi.fn();
-const addApiSpend = vi.fn();
-vi.mock('../claude/api-fallback.js', () => ({
-  apiFallbackFor: (...args: unknown[]) => apiFallbackFor(...args),
-  addApiSpend: (...args: unknown[]) => addApiSpend(...args),
-}));
+const runAgent = vi.fn();
+vi.mock('./repo-agent.js', async (importOriginal) => {
+  const { agentOf } = await import('./testing.js');
+  return { ...(await importOriginal<typeof import('./repo-agent.js')>()), repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)) };
+});
 
 const rm = vi.fn();
 const writeFile = vi.fn();
@@ -45,7 +39,10 @@ vi.mock('node:fs/promises', () => ({
   writeFile: (...args: unknown[]) => writeFile(...args),
 }));
 
-const { runAgentTask, needsInfoWithoutQuestions } = await import('./agent-task.js');
+const { runAgentTask, runOn, needsInfoWithoutQuestions } = await import('./agent-task.js');
+const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
+const { IntegrationError } = await import('../integrations/contract/errors.js');
+const { actorOf } = await import('../integrations/contract/common.js');
 const { resetTickMetrics, getTickAgentMetrics } = await import('./metrics.js');
 
 // A task as a feature's prompts.ts hands it over, with what it prepares
@@ -62,9 +59,7 @@ beforeEach(() => {
   removeExternalReviewWorktree.mockResolvedValue(undefined);
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
-  runClaudeHeadless.mockResolvedValue(undefined);
-  apiFallbackFor.mockResolvedValue(null);
-  addApiSpend.mockResolvedValue(undefined);
+  runAgent.mockResolvedValue(undefined);
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
 });
@@ -74,21 +69,21 @@ describe('runAgentTask — checkout', () => {
     await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }, { checkout: { kind: 'branch', baseBranch: 'origin/develop' } }));
 
     expect(ensureWorktree).toHaveBeenCalledWith('ronin/228/slice-1', 'origin/develop');
-    expect(runClaudeHeadless.mock.calls[0][0]).toBe('/tmp/worktree');
-    expect(runClaudeHeadless.mock.calls[0][1]).toBe('the prompt');
+    expect(runAgent.mock.calls[0][1].path).toBe('/tmp/worktree');
+    expect(runAgent.mock.calls[0][0].prompt).toBe('the prompt');
   });
 
   it('runs in a checkout the caller already set up, or one a function brings up to date', async () => {
     await runAgentTask(task({ type: 'prototype', issueNumber: 1 }, { checkout: { kind: 'dir', dir: '/tmp/prototype' } }));
-    expect(runClaudeHeadless.mock.calls[0][0]).toBe('/tmp/prototype');
+    expect(runAgent.mock.calls[0][1].path).toBe('/tmp/prototype');
 
     await runAgentTask(task({ type: 'write-update' }, { checkout: { kind: 'dir', dir: async () => '/tmp/novedades' } }));
-    expect(runClaudeHeadless.mock.calls[1][0]).toBe('/tmp/novedades');
+    expect(runAgent.mock.calls[1][1].path).toBe('/tmp/novedades');
     expect(ensureWorktree).not.toHaveBeenCalled();
   });
 
-  it('returns runClaudeHeadless\'s result so the caller can read the RONIN_STATUS marker', async () => {
-    runClaudeHeadless.mockResolvedValueOnce('Opened PR #42.\nRONIN_STATUS: done');
+  it("returns runAgent's result so the caller can read the RONIN_STATUS marker", async () => {
+    runAgent.mockResolvedValueOnce('Opened PR #42.\nRONIN_STATUS: done');
 
     expect(await runAgentTask(task({ type: 'fix-issue', issueNumber: 228 }))).toBe('Opened PR #42.\nRONIN_STATUS: done');
   });
@@ -96,17 +91,24 @@ describe('runAgentTask — checkout', () => {
   it('hands claude -p the MCP config it gives', async () => {
     await runAgentTask(task({ type: 'prototype', issueNumber: 1 }, { checkout: { kind: 'dir', dir: '/tmp/w' }, mcpConfigFile: '/tmp/mcp.json' }));
 
-    expect(runClaudeHeadless.mock.calls[0][3]).toMatchObject({ mcpConfigFile: '/tmp/mcp.json' });
+    expect(runAgent.mock.calls[0][0]).toMatchObject({ mcpConfigFile: '/tmp/mcp.json' });
   });
 });
 
 describe('runAgentTask — an untrusted PR head', () => {
-  const review = (prepared: Partial<PreparedTask> = {}) => task({ type: 'external-review', prNumber: 305 }, {
-    branch: 'detached@abc123',
-    checkout: { kind: 'untrusted-pr-head', prNumber: 305, sha: 'abc123' },
-    agents: { path: '/tmp/worktrees/external-review-out/305-abc123.agents.json', definitions: { 'review-security': { description: 'Seguridad', prompt: 'p', tools: ['Read'] } } },
-    ...prepared,
-  });
+  const review = (prepared: Partial<PreparedTask> = {}) =>
+    task(
+      { type: 'external-review', prNumber: 305 },
+      {
+        branch: 'detached@abc123',
+        checkout: { kind: 'untrusted-pr-head', prNumber: 305, sha: 'abc123' },
+        agents: {
+          path: '/tmp/worktrees/external-review-out/305-abc123.agents.json',
+          definitions: { 'review-security': { description: 'Seguridad', prompt: 'p', tools: ['Read'] } },
+        },
+        ...prepared,
+      },
+    );
 
   it('checks the PR head out by SHA, never by branch name', async () => {
     await runAgentTask(review());
@@ -122,7 +124,7 @@ describe('runAgentTask — an untrusted PR head', () => {
     expect(rm).toHaveBeenCalledWith('/tmp/worktree/CLAUDE.md', { recursive: true, force: true });
     const worktreeRms = rm.mock.invocationCallOrder.filter((_, i) => String(rm.mock.calls[i][0]).startsWith('/tmp/worktree/'));
     const lastRmOrder = Math.max(...worktreeRms);
-    expect(lastRmOrder).toBeLessThan(runClaudeHeadless.mock.invocationCallOrder[0]);
+    expect(lastRmOrder).toBeLessThan(runAgent.mock.invocationCallOrder[0]);
   });
 
   it('writes the workers to the --agents file, and removes it after the run', async () => {
@@ -131,7 +133,7 @@ describe('runAgentTask — an untrusted PR head', () => {
     const [path, json] = writeFile.mock.calls[0] as [string, string];
     expect(path).toBe('/tmp/worktrees/external-review-out/305-abc123.agents.json');
     expect(Object.keys(JSON.parse(json))).toEqual(['review-security']);
-    expect(runClaudeHeadless.mock.calls[0][3]).toMatchObject({ agentsFile: path });
+    expect(runAgent.mock.calls[0][0]).toMatchObject({ subagentsFile: path });
     expect(rm).toHaveBeenCalledWith(path, { force: true });
   });
 
@@ -142,7 +144,7 @@ describe('runAgentTask — an untrusted PR head', () => {
   });
 
   it('removes the worktree after a failed run, without masking the error', async () => {
-    runClaudeHeadless.mockRejectedValueOnce(new Error('boom'));
+    runAgent.mockRejectedValueOnce(new Error('boom'));
 
     await expect(runAgentTask(review())).rejects.toThrow('boom');
 
@@ -152,7 +154,7 @@ describe('runAgentTask — an untrusted PR head', () => {
   it('does not fail the task when cleanup itself fails', async () => {
     removeExternalReviewWorktree.mockRejectedValueOnce(new Error('cleanup exploded'));
 
-    await expect(runAgentTask(review())).resolves.toBeUndefined();
+    await expect(runAgentTask(review())).resolves.toBe('');
   });
 
   it('removes nothing for any other checkout', async () => {
@@ -164,7 +166,7 @@ describe('runAgentTask — an untrusted PR head', () => {
   });
 });
 
-describe('runAgentTask — a human\'s branch', () => {
+describe("runAgentTask — a human's branch", () => {
   // Not a plain ensureWorktree checkout: this branch is a trusted human's
   // own, routinely checked out in the primary worktree at the same time
   // (reproduced live on PR #336) — a plain branch checkout would collide
@@ -193,7 +195,7 @@ describe('runAgentTask — a human\'s branch', () => {
   });
 
   it('removes the trusted-fix worktree after a failed run, without masking the error', async () => {
-    runClaudeHeadless.mockRejectedValueOnce(new Error('boom'));
+    runAgent.mockRejectedValueOnce(new Error('boom'));
 
     await expect(runAgentTask(fix())).rejects.toThrow('boom');
 
@@ -203,7 +205,7 @@ describe('runAgentTask — a human\'s branch', () => {
   it('does not fail the task when trusted-fix cleanup itself fails', async () => {
     removeTrustedFixWorktree.mockRejectedValueOnce(new Error('cleanup exploded'));
 
-    await expect(runAgentTask(fix())).resolves.toBeUndefined();
+    await expect(runAgentTask(fix())).resolves.toBe('');
   });
 });
 
@@ -219,7 +221,7 @@ describe('runAgentTask — agent-run metrics', () => {
   });
 
   it('still records a run when the headless call fails', async () => {
-    runClaudeHeadless.mockRejectedValueOnce(new Error('boom'));
+    runAgent.mockRejectedValueOnce(new Error('boom'));
 
     await expect(runAgentTask(task({ type: 'fix-review', issueNumber: 228, prNumber: 229 }))).rejects.toThrow('boom');
 
@@ -236,14 +238,18 @@ describe('runAgentTask — agent-run metrics', () => {
 describe('runAgentTask — model and effort per task type', () => {
   it("runs each task on its own type's model and effort", async () => {
     await runAgentTask(task({ type: 'fix-review', issueNumber: 1, prNumber: 2 }));
-    expect(runClaudeHeadless.mock.calls[0][3]).toEqual({ model: 'model-for-fix-review', effort: 'effort-for-fix-review', pluginDir: expect.stringMatching(/\/plugin$/) });
+    expect(runAgent.mock.calls[0][0]).toMatchObject({
+      model: 'model-for-fix-review',
+      effort: 'effort-for-fix-review',
+      pluginDir: expect.stringMatching(/\/plugin$/),
+    });
   });
 
   // Every task's behavior is its skill (#257): a run with neither actions
   // nor a seal loads the plugin too.
-  it('loads ronin\'s skills in every run', async () => {
+  it("loads ronin's skills in every run", async () => {
     await runAgentTask(task({ type: 'fix-review', issueNumber: 1, prNumber: 2 }));
-    expect(runClaudeHeadless.mock.calls[0][3].pluginDir).toMatch(/\/plugin$/);
+    expect(runAgent.mock.calls[0][0].pluginDir).toMatch(/\/plugin$/);
   });
 });
 
@@ -253,29 +259,42 @@ describe('runAgentTask — names', () => {
     await runAgentTask(task({ type: 'external-review', prNumber: 305 }));
     await runAgentTask(task({ type: 'portal-request', requestNumber: 31 }, { label: 'pedido P-31', tag: 'P-31' }));
 
-    expect(runClaudeHeadless.mock.calls.map((call) => call[2])).toEqual(['review-request #228', 'external-review #305', 'portal-request #P-31']);
+    expect(runAgent.mock.calls.map(([run]) => run.label)).toEqual(['review-request #228', 'external-review #305', 'portal-request #P-31']);
   });
 });
 
 describe('runAgentTask — run record', () => {
-  // The record runAgentTask handed to its last runClaudeHeadless call.
+  // The record of the last run, by the id runAgentTask gave it.
   async function lastRecord(): Promise<any[]> {
-    const { readFileSync } = await import('node:fs');
-    const record = runClaudeHeadless.mock.calls.at(-1)![4] as { path: string };
-    return readFileSync(record.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { logsDir } = await import('./run-files.js');
+    const runs = join(logsDir(), 'runs');
+    const file = readdirSync(runs, { recursive: true, encoding: 'utf8' }).find((f) => f.endsWith(`${runAgent.mock.calls.at(-1)![0].runId}.jsonl`))!;
+    return readFileSync(join(runs, file), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
   }
   const slice = () => task({ type: 'implement-slice', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Add foo' });
 
-  it('records the run, hands it to runClaudeHeadless, and closes it as ok', async () => {
+  it('records the run, hands it to runAgent, and closes it as ok', async () => {
     await runAgentTask(slice());
 
     const lines = await lastRecord();
     expect(lines[0]).toMatchObject({
-      type: 'run_start', repo: 'contoso/contoso', taskType: 'implement-slice', label: 'issue #228', issueNumber: 228,
-      sliceIndex: 0, sliceTitle: 'Add foo', model: 'model-for-implement-slice', worktree: '/tmp/worktree',
+      type: 'run_start',
+      repo: 'contoso/contoso',
+      taskType: 'implement-slice',
+      label: 'issue #228',
+      issueNumber: 228,
+      sliceIndex: 0,
+      sliceTitle: 'Add foo',
+      model: 'model-for-implement-slice',
+      worktree: '/tmp/worktree',
     });
     expect(lines.at(-1)).toMatchObject({ type: 'run_end', outcome: 'ok' });
-    expect(runClaudeHeadless.mock.calls[0][4]).toHaveProperty('runId', lines[0].runId);
+    expect(runAgent.mock.calls[0][0]).toHaveProperty('runId', lines[0].runId);
   });
 
   it('names the portal request it belongs to', async () => {
@@ -293,99 +312,16 @@ describe('runAgentTask — run record', () => {
   });
 
   it('closes it with the kind of failure', async () => {
-    const { ClaudeTimeoutError, ClaudeUsageLimitError } = await import('../claude/claude-runner.js');
-    for (const [error, outcome] of [[new ClaudeTimeoutError('t'), 'timeout'], [new ClaudeUsageLimitError('u'), 'usage_limit'], [new Error('boom'), 'error']] as const) {
-      runClaudeHeadless.mockRejectedValueOnce(error);
+    const { AgentTimeoutError, AgentQuotaError } = await import('./errors.js');
+    for (const [error, outcome] of [
+      [new AgentTimeoutError('t'), 'timeout'],
+      [new AgentQuotaError('u'), 'usage_limit'],
+      [new Error('boom'), 'error'],
+    ] as const) {
+      runAgent.mockRejectedValueOnce(error);
       await expect(runAgentTask(slice())).rejects.toBe(error);
       expect((await lastRecord()).at(-1)).toMatchObject({ type: 'run_end', outcome });
     }
-  });
-});
-
-const { ClaudeNoSessionError, ClaudeUsageLimitError } = await import('../claude/claude-runner.js');
-
-describe('runAgentTask — the API fallback (#421)', () => {
-  const slice = () => task({ type: 'fix-review', prNumber: 50 });
-  const readRecord = async (call: number): Promise<any[]> => {
-    const { readFileSync } = await import('node:fs');
-    const record = runClaudeHeadless.mock.calls[call][4] as { path: string };
-    return readFileSync(record.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-  };
-  // A run that worked a while in session s1 and then hit the quota.
-  const cutAfterWorking = async (_cwd: string, _prompt: string, _label: string, _opts: unknown, sink: { step: Function; result: Function }) => {
-    sink.result({ sessionId: 's1' });
-    sink.step({ kind: 'tool', name: 'Bash', summary: '$ pnpm test' });
-    throw new ClaudeUsageLimitError('u');
-  };
-
-  it('goes on in the same session, on the key, the model and what the repo has left', async () => {
-    apiFallbackFor.mockResolvedValue({ apiKey: 'sk-repo', model: 'sonnet', leftUsd: 12 });
-    runClaudeHeadless.mockImplementationOnce(cutAfterWorking).mockImplementationOnce(async (_c, _p, _l, _o, sink) => {
-      sink.result({ costUsd: 1.75 });
-      return 'listo';
-    });
-
-    expect(await runAgentTask(slice())).toBe('listo');
-
-    const [, prompt, , opts] = runClaudeHeadless.mock.calls[1];
-    expect(prompt).toMatch(/Sigue exactamente donde quedaste/);
-    expect(opts).toMatchObject({ resume: 's1', apiKey: 'sk-repo', model: 'sonnet', maxBudgetUsd: 12, pluginDir: expect.any(String) });
-    expect(runClaudeHeadless.mock.calls[0][3]).not.toHaveProperty('apiKey');
-    expect((await readRecord(0)).at(-1)).toMatchObject({ type: 'run_end', outcome: 'usage_limit' });
-    const api = await readRecord(1);
-    expect(api[0]).toMatchObject({ type: 'run_start', billing: 'api', model: 'sonnet', prNumber: 50 });
-    expect(api.at(-1)).toMatchObject({ type: 'run_end', outcome: 'ok' });
-    expect(addApiSpend).toHaveBeenCalledWith('contoso/contoso', 1.75);
-  });
-
-  it('starts over on the key when the session is gone', async () => {
-    apiFallbackFor.mockResolvedValue({ apiKey: 'k', model: 'sonnet', leftUsd: 5 });
-    runClaudeHeadless.mockImplementationOnce(cutAfterWorking)
-      .mockRejectedValueOnce(new ClaudeNoSessionError('gone'))
-      .mockResolvedValueOnce('listo');
-
-    expect(await runAgentTask(slice())).toBe('listo');
-    expect(runClaudeHeadless.mock.calls[2][1]).toBe('the prompt');
-    expect(runClaudeHeadless.mock.calls[2][3]).not.toHaveProperty('resume');
-    expect(runClaudeHeadless.mock.calls[2][3]).toMatchObject({ apiKey: 'k' });
-  });
-
-  it('counts what it spent even when it fails, and fails as the API run did', async () => {
-    apiFallbackFor.mockResolvedValue({ apiKey: 'k', model: 'sonnet', leftUsd: 1 });
-    const spent = new ClaudeUsageLimitError('budget');
-    runClaudeHeadless.mockImplementationOnce(cutAfterWorking).mockImplementationOnce(async (_c, _p, _l, _o, sink) => {
-      sink.result({ costUsd: 1.1 });
-      throw spent;
-    });
-
-    await expect(runAgentTask(slice())).rejects.toBe(spent);
-    expect(addApiSpend).toHaveBeenCalledWith('contoso/contoso', 1.1);
-    expect((await readRecord(1)).at(-1)).toMatchObject({ type: 'run_end', outcome: 'usage_limit' });
-  });
-
-  it('leaves new work to the quota: a run cut before doing anything waits', async () => {
-    apiFallbackFor.mockResolvedValue({ apiKey: 'k', model: 'sonnet', leftUsd: 5 });
-    const cut = new ClaudeUsageLimitError('u');
-    runClaudeHeadless.mockImplementationOnce(async (_c, _p, _l, _o, sink) => {
-      sink.result({ sessionId: 's1' });
-      sink.step({ kind: 'text', text: "You've hit your session limit" });
-      throw cut;
-    });
-
-    await expect(runAgentTask(slice())).rejects.toBe(cut);
-    expect(runClaudeHeadless).toHaveBeenCalledTimes(1);
-  });
-
-  it('waits for the quota without a fallback, and never falls back on any other failure', async () => {
-    runClaudeHeadless.mockImplementationOnce(cutAfterWorking);
-    await expect(runAgentTask(slice())).rejects.toBeInstanceOf(ClaudeUsageLimitError);
-
-    apiFallbackFor.mockResolvedValue({ apiKey: 'k', model: 'sonnet', leftUsd: 5 });
-    const boom = new Error('boom');
-    runClaudeHeadless.mockRejectedValueOnce(boom);
-    await expect(runAgentTask(slice())).rejects.toBe(boom);
-    expect(runClaudeHeadless).toHaveBeenCalledTimes(2);
-    expect(addApiSpend).not.toHaveBeenCalled();
   });
 });
 
@@ -404,5 +340,86 @@ describe('needsInfoWithoutQuestions', () => {
     expect(needsInfoWithoutQuestions([call('issue.comment')], { status: 'needs-info', summary: 'Pregunté.' })).toBeNull();
     expect(needsInfoWithoutQuestions([], { status: 'done', summary: 'Abrí el PR.' })).toBeNull();
     expect(needsInfoWithoutQuestions([], null)).toBeNull();
+  });
+});
+
+// #508: nothing starts while the repo's account is out of quota.
+describe('runAgentTask without quota', () => {
+  it('prepares nothing and runs nothing, and throws the gated error with its reset', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { recordUsageLimitHit } = await import('../claude/claude-usage.js');
+    const { AgentQuotaError } = await import('./errors.js');
+    const logs = process.env.RONIN_LOGS_DIR;
+    process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-gated-'));
+    const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+    await recordUsageLimitHit('', { resetAt });
+    const prepare = vi.fn();
+
+    try {
+      const error = await runAgentTask({ type: 'implement-slice', issueNumber: 228, prepare }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(AgentQuotaError);
+      expect(error).toMatchObject({ gated: true, resetAt });
+      expect(prepare).not.toHaveBeenCalled();
+      expect(runAgent).not.toHaveBeenCalled();
+    } finally {
+      process.env.RONIN_LOGS_DIR = logs;
+    }
+  });
+});
+
+describe('runOn', () => {
+  function agentEnding(run: () => Promise<AgentResult>): AgentIntegration {
+    return { connectionId: 'c', actor: actorOf('service_account'), capabilities: { sealed: true, actions: true, plugins: true }, run, quota: async () => null };
+  }
+  const ended = (status: AgentResult['status'], error?: string): AgentResult => ({
+    status,
+    output: 'salida',
+    ...(error ? { error } : {}),
+    transcriptRef: null,
+    costUsd: null,
+    durationMs: 1,
+  });
+  const go = (agent: AgentIntegration) => runOn(agent, { runId: 'r1', prompt: 'p', label: 'fix-review #2' }, { path: '/tmp/wt' });
+
+  it("answers with the run's output when it went well", async () => {
+    const output = await go(agentEnding(async () => ended('succeeded')));
+
+    expect(output).toBe('salida');
+  });
+
+  it('turns a run past its time into a timeout, and a failed one into an error with why', async () => {
+    const late = go(agentEnding(async () => ended('timed_out', 'se pasó de 30 minutos')));
+    const failed = go(agentEnding(async () => ended('failed', 'claude exited with code 1')));
+
+    await expect(late).rejects.toBeInstanceOf(AgentTimeoutError);
+    await expect(failed).rejects.toThrow('claude exited with code 1');
+  });
+
+  it('turns an agent out of quota into the quota wait its callers know, with the reset', async () => {
+    const resetAt = new Date('2099-01-01T05:00:00Z');
+
+    const run = go(
+      agentEnding(async () => {
+        throw new IntegrationError('quota_exhausted', 'la cuenta de Claude northwind se quedó sin cuota', { resetAt });
+      }),
+    );
+
+    await expect(run).rejects.toBeInstanceOf(AgentQuotaError);
+    await expect(run).rejects.toMatchObject({ resetAt: resetAt.toISOString() });
+  });
+
+  it('lets any other error of the agent through as it is', async () => {
+    const unauthorized = new IntegrationError('unauthorized', 'la cuenta no tiene token');
+
+    const run = go(
+      agentEnding(async () => {
+        throw unauthorized;
+      }),
+    );
+
+    await expect(run).rejects.toBe(unauthorized);
   });
 });

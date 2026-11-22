@@ -44,19 +44,22 @@ async function main() {
       // queda ahí, inofensivo, y se mueve con el branch.
       console.log(`4. Verificando permiso de commit statuses en ${repo.productRepo} (opcional)...`);
       try {
-        const { stdout: shaStdout } = await execFileAsync(
-          'gh',
-          ['api', `repos/${repo.productRepo}/commits/HEAD`, '--jq', '.sha'],
-          { env: { ...process.env, GH_TOKEN: config.githubToken } },
-        );
+        const { stdout: shaStdout } = await execFileAsync('gh', ['api', `repos/${repo.productRepo}/commits/HEAD`, '--jq', '.sha'], {
+          env: { ...process.env, GH_TOKEN: config.githubToken },
+        });
         await execFileAsync(
           'gh',
           [
-            'api', '--method', 'POST',
+            'api',
+            '--method',
+            'POST',
             `repos/${repo.productRepo}/statuses/${shaStdout.trim()}`,
-            '-f', 'state=success',
-            '-f', 'context=ronin/smoke-test',
-            '-f', 'description=smoke test de commit status — ignorar',
+            '-f',
+            'state=success',
+            '-f',
+            'context=ronin/smoke-test',
+            '-f',
+            'description=smoke test de commit status — ignorar',
           ],
           { env: { ...process.env, GH_TOKEN: config.githubToken } },
         );
@@ -64,14 +67,14 @@ async function main() {
       } catch {
         console.warn(
           '   AVISO — el PAT no puede escribir commit statuses. ronin va a funcionar igual, ' +
-            'pero no vas a ver el check "ronin/review" en el PR mientras corre una review. ' +
-            'Agregá el permiso "Commit statuses: read and write" al token si lo querés.',
+            'pero el check "ronin/review" no aparece en el pull request mientras corre una review. ' +
+            'Para verlo, agrega al token el permiso "Commit statuses: read and write".',
         );
       }
     });
   }
 
-  console.log('\nSmoke test completo: el PAT autentica y tiene acceso de lectura a todos los repos de repos.json.');
+  console.log('\nSmoke test completo: el PAT autentica y tiene acceso de lectura a todos los repositorios de repos.json.');
 }
 
 main().catch((error) => {

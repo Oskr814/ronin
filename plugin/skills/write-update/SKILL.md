@@ -19,7 +19,7 @@ Lees, no escribes: no tienes checkout del código ni acciones. Lee cada PR con `
 
 ## Cómo escribirlo
 
-- **En infinitivo o impersonal, en tercera persona.** Nunca voseo («cargá», «gestioná») ni «tú» directo («puedes», «vas a ver»). Bien: «Mostrar precios sin ISV en los pedidos», «Los precios se muestran sin el 15 % de ISV».
+- **En infinitivo o impersonal, en tercera persona.** Nunca voseo («cargá», «gestioná») ni «tú» directo («puedes», «vas a ver»). Bien: «Mostrar precios sin ISV en los pedidos», «Los precios se muestran sin el 15 % de ISV». Con las palabras completas: «aplicación», no «app».
 - **El título del release:** lo más importante que trae, en una línea, en infinitivo. Si trae varias cosas, las dos más importantes («… y la columna Inventario junto a Cantidad»), o la principal y «varias correcciones».
 - **La descripción del release:** un párrafo breve, en el mismo tono, con lo que cambia y dónde.
 - **El título de cada ítem:** corto, en infinitivo: lo que cambió.

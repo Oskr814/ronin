@@ -37,9 +37,22 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
   });
 
   it('never gives one held by another live process, and takes over one whose lease ran out', async () => {
-    await db.insertInto('locks').values({ scope: 'acme/app', name: 'issue-7', holder: 'otra-maquina:1', host: 'otra-maquina', pid: 1, lease_until: sql<string>`now() + interval '1 minute'` }).execute();
+    await db
+      .insertInto('locks')
+      .values({
+        scope: 'acme/app',
+        name: 'issue-7',
+        holder: 'otra-maquina:1',
+        host: 'otra-maquina',
+        pid: 1,
+        lease_until: sql<string>`now() + interval '1 minute'`,
+      })
+      .execute();
     expect(await tryTake(db, 'acme/app', 'issue-7')).toBe(false);
-    await db.updateTable('locks').set({ lease_until: sql<string>`now() - interval '1 second'` }).execute();
+    await db
+      .updateTable('locks')
+      .set({ lease_until: sql<string>`now() - interval '1 second'` })
+      .execute();
     expect(await tryTake(db, 'acme/app', 'issue-7')).toBe(true);
     expect((await db.selectFrom('locks').select('holder').executeTakeFirstOrThrow()).holder).toBe(holderId());
     await release(db, 'acme/app', 'issue-7');
@@ -47,7 +60,17 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
 
   it('takes over at once one held by a process of this host that is gone', async () => {
     const { hostname } = await import('node:os');
-    await db.insertInto('locks').values({ scope: 'acme/app', name: 'pr-9', holder: `${hostname()}:999999999`, host: hostname(), pid: 999_999_999, lease_until: sql<string>`now() + interval '1 minute'` }).execute();
+    await db
+      .insertInto('locks')
+      .values({
+        scope: 'acme/app',
+        name: 'pr-9',
+        holder: `${hostname()}:999999999`,
+        host: hostname(),
+        pid: 999_999_999,
+        lease_until: sql<string>`now() + interval '1 minute'`,
+      })
+      .execute();
     expect(await tryTake(db, 'acme/app', 'pr-9')).toBe(true);
     await release(db, 'acme/app', 'pr-9');
   });
@@ -66,17 +89,24 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
     let most = 0;
     let seenWaiting = 0;
     let seenSlots = 0;
-    const job = (n: number) => withSlots('issue', 2, {}, async () => {
-      running++;
-      most = Math.max(most, running);
-      seenSlots = Math.max(seenSlots, (await slotsInUseDb(db))['acme/app'] ?? 0);
-      await new Promise((r) => setTimeout(r, 150));
-      // After the work, not at its start: by then the ones left out have
-      // surely said they wait.
-      seenWaiting = Math.max(seenWaiting, (await waitingDb(db)).length);
-      running--;
-      return n;
-    }, `issue #${n}`);
+    const job = (n: number) =>
+      withSlots(
+        'issue',
+        2,
+        {},
+        async () => {
+          running++;
+          most = Math.max(most, running);
+          seenSlots = Math.max(seenSlots, (await slotsInUseDb(db))['acme/app'] ?? 0);
+          await new Promise((r) => setTimeout(r, 150));
+          // After the work, not at its start: by then the ones left out have
+          // surely said they wait.
+          seenWaiting = Math.max(seenWaiting, (await waitingDb(db)).length);
+          running--;
+          return n;
+        },
+        `issue #${n}`,
+      );
     expect(await Promise.all([1, 2, 3, 4].map(job))).toEqual([1, 2, 3, 4]);
     expect(most).toBe(2);
     expect(seenSlots).toBe(2);
@@ -90,9 +120,28 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
   it('hands a free slot to the most urgent in line, then by arrival; the one waiting too long goes first', async () => {
     const order: string[] = [];
     let open!: () => void;
-    const holding = withSlots('issue', 1, {}, () => new Promise<void>((r) => { open = r; }), 'issue #1');
+    const holding = withSlots(
+      'issue',
+      1,
+      {},
+      () =>
+        new Promise<void>((r) => {
+          open = r;
+        }),
+      'issue #1',
+    );
     await vi.waitFor(() => expect(open).toBeDefined());
-    const job = (label: string, priority: number) => withSlots(label.split(' ')[0], 1, {}, async () => { order.push(label); }, label, priority);
+    const job = (label: string, priority: number) =>
+      withSlots(
+        label.split(' ')[0],
+        1,
+        {},
+        async () => {
+          order.push(label);
+        },
+        label,
+        priority,
+      );
     const waiting = [job('ci a', -1)];
     await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(1));
     waiting.push(job('issue b', 0));
@@ -105,7 +154,16 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
 
     // In line for 21 hours, the CI job goes before a newer, more urgent one.
     order.length = 0;
-    const again = withSlots('issue', 1, {}, () => new Promise<void>((r) => { open = r; }), 'issue #1');
+    const again = withSlots(
+      'issue',
+      1,
+      {},
+      () =>
+        new Promise<void>((r) => {
+          open = r;
+        }),
+      'issue #1',
+    );
     await vi.waitFor(async () => expect((await slotsInUseDb(db))['acme/app']).toBe(1));
     const late = [job('ci viejo', -1)];
     await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(1));
@@ -115,6 +173,46 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
     open();
     await Promise.all([again, ...late]);
     expect(order).toEqual(['ci viejo', 'issue nuevo']);
+  }, 60_000);
+
+  // #508: with each kind's priority from the table, when the slot comes
+  // back what a person waits on goes first, then reviews, new work, the
+  // background, CI; and one in line too long still goes ahead of all.
+  it("takes each kind's priority by default: a person first, CI last, and the long-waiting ahead of all", async () => {
+    const order: string[] = [];
+    let open!: () => void;
+    const holding = withSlots(
+      'issue',
+      1,
+      {},
+      () =>
+        new Promise<void>((r) => {
+          open = r;
+        }),
+      'issue #1',
+    );
+    await vi.waitFor(() => expect(open).toBeDefined());
+    const job = (kind: string) =>
+      withSlots(
+        kind,
+        1,
+        {},
+        async () => {
+          order.push(kind);
+        },
+        kind,
+      );
+    const waiting: Array<Promise<void>> = [];
+    for (const kind of ['ci', 'update', 'spike', 'external-review', 'fix-comments-external']) {
+      waiting.push(job(kind));
+      await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(waiting.length));
+    }
+    await sql`update lock_waits set turn = now() - interval '21 hours' where kind = 'update'`.execute(db);
+
+    open();
+    await Promise.all([holding, ...waiting]);
+
+    expect(order).toEqual(['update', 'fix-comments-external', 'external-review', 'spike', 'ci']);
   }, 60_000);
 
   it('lets a newcomer by when a slot is free and nobody waits for it', async () => {

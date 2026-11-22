@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
 import type { StackedPr } from '@domains/slices/stack.js';
 import { HELP_FOOTER_MARKER } from '@domains/commands/help.js';
@@ -22,6 +22,8 @@ vi.mock('@platform/config/config.js', () => ({
     retargetRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
     githubLogin: 'ronin',
+    runnerId: 'runner-1',
+    issueErrorRetryLimit: 3,
     // Needed by runJobs — with an undefined limit the pool starts nothing
     // and silently no-ops.
     tickConcurrency: 3,
@@ -36,17 +38,35 @@ vi.mock('@platform/config/config.js', () => ({
 
 // What a scoped run did, in order (runScoped).
 const order = vi.hoisted(() => [] as string[]);
-vi.mock('@domains/ci/quota.js', () => ({ followCiQuota: async () => { order.push('ci-quota'); } }));
+// The repo is there: each pass doesn't clone it (#688, git/clone.ts).
+vi.mock('@platform/git/clone.js', () => ({ ensureCloned: async () => true }));
+vi.mock('@domains/ci/quota.js', () => ({
+  followCiQuota: async () => {
+    order.push('ci-quota');
+  },
+}));
 
+// The kind and priority each job took its slot with, in order (#508).
+const slotTurns = vi.hoisted(() => [] as Array<[string, number | undefined]>);
 vi.mock('@platform/locks/locks.js', () => ({
   issueResource: (n: number) => `issue-${n}`,
   prResource: (n: number) => `pr-${n}`,
   tryLockResource: async () => true,
   unlockResource: async () => {},
-  withResourceLock: async (_r: string, _m: string, fn: () => Promise<void>) => { await fn(); return true; },
-  withSlots: (_k: string, _l: number, _c: unknown, fn: () => Promise<unknown>) => fn(),
-  pinResources: async (resources: string[]) => { order.push(`pin ${resources.join(',')}`); },
-  unpinResources: async () => { order.push('unpin'); },
+  withResourceLock: async (_r: string, _m: string, fn: () => Promise<void>) => {
+    await fn();
+    return true;
+  },
+  withSlots: (kind: string, _l: number, _c: unknown, fn: () => Promise<unknown>, _label?: string, priority?: number) => {
+    slotTurns.push([kind, priority]);
+    return fn();
+  },
+  pinResources: async (resources: string[]) => {
+    order.push(`pin ${resources.join(',')}`);
+  },
+  unpinResources: async () => {
+    order.push('unpin');
+  },
 }));
 
 const activeRepo = vi.fn();
@@ -61,26 +81,11 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: (...args: unknown[]) => activeRepo(...args),
 }));
 
-const recordSlicePr = vi.fn();
-const markSliceMerged = vi.fn();
-const hasRemainingSlices = vi.fn();
-const seedSingleSlice = vi.fn();
-const nextUnstartedSlice = vi.fn();
+// The work's tasks as the model has them (B3): modelWrites().slices.
 const getSlices = vi.fn();
-vi.mock('@domains/slices/checklist.js', () => ({
-  recordSlicePr: (...args: unknown[]) => recordSlicePr(...args),
-  markSliceMerged: (...args: unknown[]) => markSliceMerged(...args),
-  hasRemainingSlices: (...args: unknown[]) => hasRemainingSlices(...args),
-  seedSingleSlice: (...args: unknown[]) => seedSingleSlice(...args),
-  nextUnstartedSlice: (...args: unknown[]) => nextUnstartedSlice(...args),
-  getSlices: (...args: unknown[]) => getSlices(...args),
-}));
 
 const addReaction = vi.fn();
 const retargetDependents = vi.fn();
-const incrementAttemptCount = vi.fn();
-const setIssueState = vi.fn();
-const closeIssueCompleted = vi.fn(async (..._args: unknown[]) => {});
 const getIssueBody = vi.fn(async (..._args: unknown[]) => '');
 const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
 const getPullRequestStatus = vi.fn();
@@ -90,22 +95,22 @@ const listExternalOpenReviewThreads = vi.fn();
 const setReviewStatus = vi.fn();
 const setPullRequestBody = vi.fn();
 const listIssueComments = vi.fn();
-const resetAttemptCount = vi.fn();
 const isTransientGhError = vi.fn();
 const getFailedChecks = vi.fn();
-const decrementAttemptCount = vi.fn();
 const listTrackingIssues = vi.fn();
+const listAssignedSpecPrs = vi.fn(async (): Promise<unknown[]> => []);
+const listAllOpenRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
+const setPrState = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
+  listAssignedSpecPrs: (...args: unknown[]) => listAssignedSpecPrs(...(args as [])),
+  listAllOpenRoninPrs: (...args: unknown[]) => listAllOpenRoninPrs(...(args as [])),
+  setPrState: (...args: unknown[]) => setPrState(...args),
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
   attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
-  resetAttemptCount: (...args: unknown[]) => resetAttemptCount(...args),
   isTransientGhError: (...args: unknown[]) => isTransientGhError(...args),
   getIssueLabels: async () => ['ronin', 'ronin:in-progress'],
   addReaction: (...args: unknown[]) => addReaction(...args),
   retargetDependents: (...args: unknown[]) => retargetDependents(...args),
-  incrementAttemptCount: (...args: unknown[]) => incrementAttemptCount(...args),
-  setIssueState: (...args: unknown[]) => setIssueState(...args),
-  closeIssueCompleted: (...args: unknown[]) => closeIssueCompleted(...args),
   getIssueBody: (...args: unknown[]) => getIssueBody(...args),
   setIssueBody: (...args: unknown[]) => setIssueBody(...args),
   getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
@@ -117,7 +122,6 @@ vi.mock('@platform/github/github.js', () => ({
   listIssueComments: (...args: unknown[]) => listIssueComments(...args),
   changesRequestedOnHead: (...args: unknown[]) => changesRequestedOnHead(...args),
   getFailedChecks: (...args: unknown[]) => getFailedChecks(...args),
-  decrementAttemptCount: (...args: unknown[]) => decrementAttemptCount(...args),
 }));
 
 // Done-ness lives in the local state now (processed-comments.ts, tested on
@@ -139,6 +143,7 @@ vi.mock('@platform/state/local-state.js', () => ({
   forgetFailureSignature: (...args: unknown[]) => forgetFailureSignature(...args),
   pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
+  getOwnApprovals: async () => ({}),
 }));
 
 const worktreeDirFor = vi.fn();
@@ -150,9 +155,13 @@ vi.mock('@platform/git/worktree.js', () => ({
 
 const findUnprocessedMentions = vi.fn();
 const isFixCommentsCommand = vi.fn();
+const answerPrMentions = vi.fn(async (..._args: unknown[]) => {});
+const orders = vi.hoisted(() => ({ on: true }));
 vi.mock('@domains/commands/mentions.js', () => ({
   findUnprocessedMentions: (...args: unknown[]) => findUnprocessedMentions(...args),
   isFixCommentsCommand: (...args: unknown[]) => isFixCommentsCommand(...args),
+  answerPrMentions: (...args: unknown[]) => answerPrMentions(...args),
+  commentOrders: () => orders.on,
 }));
 
 const runExternalReview = vi.fn();
@@ -173,12 +182,33 @@ vi.mock('@platform/agents/agent-task.js', () => ({
   runAgentTask: (...args: unknown[]) => runAgentTask(...args),
 }));
 
+// The quota gate (#508): open unless a test closes it.
+const gate = vi.hoisted(() => ({ wait: null as unknown, github: null as unknown, posted: [] as unknown[][] }));
+vi.mock('@platform/quotas/gate.js', async () => {
+  const { AgentQuotaError } = await import('@platform/agents/errors.js');
+  return {
+    quotaWait: async () => gate.wait,
+    githubWait: async () => gate.github,
+    isQuotaWait: (error: unknown) => error instanceof AgentQuotaError,
+    logQuotaWait: () => {},
+    postQuotaWait: async (...args: unknown[]) => {
+      gate.posted.push(args);
+    },
+  };
+});
+
 const notifyBlocker = vi.fn();
 vi.mock('@platform/notify/notifier.js', () => ({
   notifyBlocker: (...args: unknown[]) => notifyBlocker(...args),
 }));
 
 const findPrsNeedingReview = vi.fn();
+// What's waiting from the dashboard, by PR (personal mode's adjustments).
+const waiting = vi.hoisted(() => ({ numbers: [] as number[] }));
+vi.mock('@platform/commands/store.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  waitingNumbers: async () => waiting.numbers,
+}));
 vi.mock('@domains/review/external.js', () => ({
   findPrsNeedingReview: (...args: unknown[]) => findPrsNeedingReview(...args),
 }));
@@ -188,9 +218,141 @@ vi.mock('@domains/commands/spike.js', () => ({
   findIssuesNeedingSpike: (...args: unknown[]) => findIssuesNeedingSpike(...args),
 }));
 
+// The planner deciding (#501, decide: true): what it decides comes from the test.
+const planWork = vi.fn();
+// The model's writes (#501, plan B, B2c): each one, as `name args…`, and
+// what the counters answer; the waits for the quota apart.
+const quotaWaits = vi.hoisted(() => [] as unknown[][]);
+const model = vi.hoisted(() => ({ writes: [] as string[], attempts: 1, claimed: true, fail: null as Error | null }));
+vi.mock('@domains/model/writes.js', () => ({
+  modelWrites: () =>
+    new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          name === 'then'
+            ? undefined
+            : async (...args: unknown[]) => {
+                if (name === 'slices') return getSlices(...args);
+                // The work whose change a spec PR is (B7c), when a test says.
+                if (name === 'workOfChange') return (model as { workOfChange?: unknown }).workOfChange ?? null;
+                // An open block that stops the planner (B6d), when a test says.
+                if (name === 'stopped') return (model as { stopped?: string }).stopped ?? null;
+                if (model.fail) throw model.fail;
+                if (name === 'quotaWait') quotaWaits.push(args);
+                model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
+                if (name === 'claim') return model.claimed;
+                if (name === 'countAttempt') return model.attempts;
+                if (name === 'countChangeAttempt') return Math.max(0, args[2] as number);
+                return undefined;
+              },
+      },
+    ),
+}));
+vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
+// The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
+const ingest = vi.hoisted(() => ({
+  db: null as object | null,
+  closedOutside: [] as number[],
+  finished: [] as number[],
+  // The works in progress in the model, and what the tracker says of each (#501, B2b).
+  working: [] as Array<{
+    workId: string;
+    number: number;
+    ref: { connectionId: string; kind: 'work'; id: string };
+    key: string;
+    url: string | null;
+    connectionId: string;
+    title: string;
+    body: string | null;
+    origin: string;
+    options: Record<string, unknown>;
+    attempts: number;
+  }>,
+  closedInTracker: [] as number[],
+  tracked: [] as string[],
+}));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
+// The workspace's integrations (#501): ready, unless a test says what's missing.
+const integrations = vi.hoisted(() => ({ missing: [] as string[] }));
+vi.mock('@platform/integrations/registry/credentials.js', () => ({
+  readiness: async () => ({ ready: integrations.missing.length === 0, missing: integrations.missing }),
+}));
+vi.mock('@domains/model/ingest.js', () => ({
+  closedOutsideIssues: async () =>
+    ingest.closedOutside.map((n) => ({
+      workId: `w${n}`,
+      number: n,
+      ref: { connectionId: 'c1', kind: 'work', id: `x/y#${n}` },
+      key: `x/y#${n}`,
+      title: '',
+      url: null,
+    })),
+  finishClosedOutside: async (_db: unknown, _repo: string, number: number) => (ingest.finished.push(number), true),
+  ingestTracker: async () => ({ read: 0, applied: 0 }),
+  // What the tick found closed in the tracker, by its issue there.
+  applyTracked: async (_db: unknown, _repo: string, ext: { ref: { id: string } }) => (ingest.tracked.push(ext.ref.id), true),
+  issuesConnectionsOf: async () => [],
+  workingIssues: async () => new Set(ingest.working.map((w) => w.number)),
+  workingWorks: async () => ingest.working,
+}));
+vi.mock('@platform/integrations/registry/registry.js', () => ({
+  connectionRegistry: () => ({
+    resolve: async () => ({
+      get: async (ref: { id: string }) => {
+        const work = ingest.working.find((w) => w.ref.id === ref.id)!;
+        return { ref, title: work.title, body: work.body ?? '', url: work.url, status: ingest.closedInTracker.includes(work.number) ? 'closed' : 'open' };
+      },
+    }),
+  }),
+}));
+vi.mock('./planner-deps.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  plannerDeps: (_hasSpec: unknown, opts: unknown) => ({ opts }),
+}));
 
-const { runScoped, runIssueStep, idleCommandJobs, specRevisionJobs, processSlicePr, processIssue, finishClosedIssues, adoptSpecOrigin, agentTaskFor, needsMoreInfo, discoverAssignedIssues, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews, processSpikeCandidate, renderTrackingIssueBody, cycleFirst } = await import('./tick.js');
-const { ClaudeUsageLimitError } = await import('@platform/claude/claude-runner.js');
+const {
+  planIssue,
+  trackingIssueOf,
+  discoverAssignedSpecs,
+  trackSpec,
+  specPathsOf,
+  runScoped,
+  runIssueStep,
+  idleCommandJobs,
+  specRevisionJobs,
+  finishClosedIssues,
+  adoptSpecOrigin,
+  agentTaskFor,
+  needsMoreInfo,
+  discoverAssignedIssues,
+  processExternalReviewCandidate,
+  processTrustedFixCandidate,
+  askedExternalJobs,
+  runExternalReviews,
+  processSpikeCandidate,
+  renderTrackingIssueBody,
+  cycleFirst,
+} = await import('./tick.js');
+const { AgentQuotaError } = await import('@platform/agents/errors.js');
+
+// A work in progress in the model, as workingWorks gives it (#501, B2b).
+function workOf(number: number, overrides: Partial<(typeof ingest.working)[number]> = {}) {
+  return {
+    workId: `w${number}`,
+    number,
+    ref: { connectionId: 'c1', kind: 'work' as const, id: `x/y#${number}` },
+    key: `x/y#${number}`,
+    url: `https://github.com/x/y/issues/${number}`,
+    connectionId: 'c1',
+    title: 'Test issue',
+    body: '',
+    origin: 'assigned',
+    options: {},
+    attempts: 0,
+    ...overrides,
+  };
+}
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
   return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', labels: [], ...overrides };
@@ -218,20 +380,23 @@ function pr(overrides: Partial<StackedPr> = {}): StackedPr {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  recordSlicePr.mockResolvedValue(undefined);
+  gate.wait = null;
+  gate.github = null;
+  gate.posted = [];
+  quotaWaits.length = 0;
+  Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
+  Object.assign(model, { reflect: false, written: true, writes: [] });
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
   findUnprocessedMentions.mockResolvedValue([]);
   isFixCommentsCommand.mockReturnValue(false);
   listExternalOpenReviewThreads.mockResolvedValue([]);
   worktreeDirFor.mockReturnValue('/tmp/worktree');
-  incrementAttemptCount.mockResolvedValue(1);
   getFailedChecks.mockResolvedValue([{ name: 'CI', log: '##[error]boom' }]);
   recordFailureSignature.mockResolvedValue(1);
   changesRequestedOnHead.mockResolvedValue(true);
   existsSync.mockReturnValue(true);
   getSlices.mockResolvedValue([]);
-  hasRemainingSlices.mockResolvedValue(true); // preserves pre-existing merge test behavior by default
   listAssignedIssues.mockResolvedValue([]);
   setLastReviewedSha.mockResolvedValue(undefined);
   removeWorktree.mockResolvedValue(undefined);
@@ -259,634 +424,67 @@ describe('cycleFirst', () => {
   });
 });
 
-describe('processSlicePr — Linear link', () => {
-  const linkback = {
-    authorLogin: 'linear-code[bot]',
-    body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/northwind/issue/ENG-214/extraer-un-componente">ENG-214</a></p>',
-  };
-  const twoSlices = [
-    { index: 0, title: 'Slice 1', checked: true, prNumber: 229 },
-    { index: 1, title: 'Slice 2', checked: false, prNumber: 230 },
-  ];
-
-  it('links an intermediate slice with "Part of", above the cheat sheet', async () => {
-    listIssueComments.mockResolvedValue([linkback]);
-    getSlices.mockResolvedValue([...twoSlices, { index: 2, title: 'Slice 3', checked: false, prNumber: null }]);
-
-    await processSlicePr(issue(), pr({ checksPending: true }), false);
-
-    expect(listIssueComments).toHaveBeenCalledWith(228);
-    expect(setPullRequestBody).toHaveBeenCalledWith(230, `Slice description\n\n<!-- ronin:linear -->\nPart of ENG-214\n\n${HELP_FOOTER_MARKER}`);
-  });
-
-  it('links the last slice with "Fixes"', async () => {
-    listIssueComments.mockResolvedValue([linkback]);
-    getSlices.mockResolvedValue(twoSlices);
-
-    await processSlicePr(issue(), pr({ checksPending: true }), false);
-
-    expect(setPullRequestBody.mock.calls[0][1]).toContain('<!-- ronin:linear -->\nFixes ENG-214');
-  });
-
-  it('reads the identifier from a PR already linked, without reading the issue', async () => {
-    getSlices.mockResolvedValue(twoSlices);
-
-    await processSlicePr(issue(), pr({ checksPending: true, body: `Slice\n\n<!-- ronin:linear -->\nFixes ENG-214\n\n${HELP_FOOTER_MARKER}` }), false);
-
-    expect(listIssueComments).not.toHaveBeenCalled();
-    expect(setPullRequestBody).not.toHaveBeenCalled();
-  });
-
-  it('leaves the body alone when the issue has no Linear issue', async () => {
-    listIssueComments.mockResolvedValue([{ authorLogin: 'oskr814', body: '<!-- linear-linkback -->\n<a href="https://linear.app/x/issue/ENG-1">ENG-1</a>' }]);
-
-    await processSlicePr(issue(), pr({ checksPending: true }), false);
-
-    expect(setPullRequestBody).not.toHaveBeenCalled();
-  });
-
-  it('still adds the cheat sheet when reading the issue fails', async () => {
-    listIssueComments.mockRejectedValue(new Error('gh exploded'));
-
-    await processSlicePr(issue(), pr({ body: 'Slice description', checksPending: true }), false);
-
-    expect(setPullRequestBody.mock.calls[0][1]).not.toContain('ronin:linear');
-    expect(setPullRequestBody.mock.calls[0][1]).toContain(HELP_FOOTER_MARKER);
-  });
-});
-
-describe('processSlicePr — command cheat sheet', () => {
-  it('appends the cheat sheet to a PR body that does not have it yet', async () => {
-    await processSlicePr(issue(), pr({ body: 'Slice description', checksPending: true }), false);
-
-    expect(setPullRequestBody).toHaveBeenCalledTimes(1);
-    const [prNumber, body] = setPullRequestBody.mock.calls[0];
-    expect(prNumber).toBe(230);
-    expect(body).toMatch(/^Slice description\n\n/);
-    expect(body).toContain(HELP_FOOTER_MARKER);
-  });
-
-  it('leaves a PR body that already has the cheat sheet untouched', async () => {
-    await processSlicePr(issue(), pr({ checksPending: true }), false);
-
-    expect(setPullRequestBody).not.toHaveBeenCalled();
-  });
-
-  it('keeps processing the slice when the body edit fails', async () => {
-    setPullRequestBody.mockRejectedValue(new Error('gh exploded'));
-
-    const stillInProgress = await processSlicePr(
-      issue(),
-      pr({ body: 'Slice description', checksPending: true, reviewDecision: 'CHANGES_REQUESTED' }),
-      false,
-    );
-
-    expect(stillInProgress).toBe(true);
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-review', issueNumber: 228, prNumber: 230 }));
-  });
-});
-
-describe('processSlicePr — non-bottom stacked PR', () => {
-  it('waits quietly when checks are pending, never escalates or runs fix-e2e', async () => {
-    const stillInProgress = await processSlicePr(issue(), pr({ checksPending: true, reviewDecision: '' }), false);
-
-    expect(stillInProgress).toBe(true);
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-    expect(notifyBlocker).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalled();
-  });
-});
-
-describe('processSlicePr — non-bottom stacked PR (regression)', () => {
-  it('still runs fix-review when changes are requested, regardless of checks', async () => {
-    const stillInProgress = await processSlicePr(
-      issue(),
-      pr({ checksPending: true, reviewDecision: 'CHANGES_REQUESTED' }),
-      false,
-    );
-
-    expect(stillInProgress).toBe(true);
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-review', issueNumber: 228, prNumber: 230 }));
-  });
-});
-
-describe('processSlicePr — changes requested on an older commit', () => {
-  it('waits for a re-review instead of running fix-review or counting an attempt', async () => {
-    changesRequestedOnHead.mockResolvedValue(false);
-
-    const stillInProgress = await processSlicePr(issue(), pr({ reviewDecision: 'CHANGES_REQUESTED' }), false);
-
-    expect(stillInProgress).toBe(true);
-    expect(changesRequestedOnHead).toHaveBeenCalledWith(230);
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalled();
-    expect(notifyBlocker).not.toHaveBeenCalled();
-  });
-});
-
-describe('processSlicePr — bottom-of-stack PR (unchanged behavior)', () => {
-  beforeEach(() => {
-    worktreeDirFor.mockReturnValue('/tmp/worktree-bottom');
-  });
-
-  // #194: ronin reviews its own code once CI is green on the bottom PR's
-  // head, before a person's approval or auto-merge count.
-  it('runs the internal review on a green bottom PR whose head is not reviewed yet, approved or not', async () => {
-    internalReviewDue.mockResolvedValue(true);
-    for (const reviewDecision of ['', 'APPROVED'] as const) {
-      runInternalReview.mockClear();
-      const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: true, checksPending: false, reviewDecision });
-
-      expect(await processSlicePr(issue(), bottomPr, true)).toBe(true);
-      expect(runInternalReview).toHaveBeenCalledWith(228, bottomPr);
-    }
-    internalReviewDue.mockResolvedValue(false);
-  });
-
-  // A commit status wakes no webhook: the PR that only waited for the
-  // review merges right after it, not on the next tick.
-  it('sweeps auto-merge once the internal review ends, and not when it fails', async () => {
-    internalReviewDue.mockResolvedValue(true);
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: true, checksPending: false, reviewDecision: 'APPROVED' });
-    sweepAutoMerge.mockClear();
-    await processSlicePr(issue(), bottomPr, true);
-    expect(sweepAutoMerge).toHaveBeenCalledTimes(1);
-    sweepAutoMerge.mockClear();
-    runInternalReview.mockRejectedValueOnce(new Error('se cortó'));
-    await processSlicePr(issue(), bottomPr, true);
-    expect(sweepAutoMerge).not.toHaveBeenCalled();
-    internalReviewDue.mockResolvedValue(false);
-  });
-
-  it('does not run the internal review while CI is running or failing', async () => {
-    internalReviewDue.mockResolvedValue(true);
-    await processSlicePr(issue(), pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: true }), true);
-    expect(runInternalReview).not.toHaveBeenCalled();
-    internalReviewDue.mockResolvedValue(false);
-  });
-
-  it('goes on when the internal review fails, without blocking the issue', async () => {
-    internalReviewDue.mockResolvedValue(true);
-    runInternalReview.mockRejectedValueOnce(new Error('timeout'));
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: true, checksPending: false });
-
-    expect(await processSlicePr(issue(), bottomPr, true)).toBe(true);
-    expect(setIssueState).not.toHaveBeenCalled();
-    internalReviewDue.mockResolvedValue(false);
-  });
-
-  it('never merges an approved, green PR: waits for a human to merge it', async () => {
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: true,
-      checksPending: false,
-      reviewDecision: 'APPROVED',
-    });
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(stillInProgress).toBe(true);
-    expect(markSliceMerged).not.toHaveBeenCalled();
-    expect(removeWorktree).not.toHaveBeenCalled();
-    expect(setIssueState).not.toHaveBeenCalled();
-  });
-
-  it('waits without rebasing when the bottom PR is approved and green, even if main moved', async () => {
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: true,
-      reviewDecision: 'APPROVED',
-    });
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(stillInProgress).toBe(true);
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalled();
-  });
-
-  it("waits for the retarget when the bottom PR's base is not the root branch", async () => {
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'ronin/228/slice-0', headRefName: 'ronin/228/slice-1' });
-    incrementAttemptCount.mockResolvedValue(1);
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(stillInProgress).toBe(true);
-    expect(incrementAttemptCount).toHaveBeenCalledWith(229);
-    expect(setIssueState).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalled();
-  });
-
-  it('blocks the issue once the bottom PR has sat on the wrong base past retargetRetryLimit', async () => {
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'ronin/228/slice-0', headRefName: 'ronin/228/slice-1' });
-    incrementAttemptCount.mockResolvedValue(4);
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(stillInProgress).toBe(false);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
-  });
-
-  it("uses the active repo's own worktreeBaseRef override, not config's, as the bottom PR's expected base", async () => {
-    activeRepo.mockReturnValue({
-      productRepo: 'contoso/contoso',
-      productRepoPath: '/tmp/repo',
-      worktreeBasePath: '/tmp/worktrees',
-      worktreeBaseRef: 'origin/develop',
-    });
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'develop',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: true,
-      checksPending: false,
-      reviewDecision: 'APPROVED',
-    });
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-  });
-
-  it('escalates once checksPendingRetryLimit is exceeded when checks never report', async () => {
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPending: true,
-    });
-    incrementChecksPendingCount.mockResolvedValue(61); // > checksPendingRetryLimit (60)
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(stillInProgress).toBe(false);
-    expect(notifyBlocker).toHaveBeenCalled();
-    expect(incrementChecksPendingCount).toHaveBeenCalledWith(229);
-    expect(incrementAttemptCount).not.toHaveBeenCalled(); // not a GitHub label swap
-  });
-
-  // Regression: previously this shared the same counter/limit as
-  // e2eRetryLimit (2), so a still-running CI got escalated after just 2
-  // ticks — see PR #239, whose Integration Tests run alone took longer than
-  // that. checksPendingRetryLimit (60) gives CI a real chance to report.
-  it('does not escalate a still-running CI well within checksPendingRetryLimit', async () => {
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPending: true,
-    });
-    incrementChecksPendingCount.mockResolvedValue(3); // well under checksPendingRetryLimit (60)
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(stillInProgress).toBe(true);
-    expect(notifyBlocker).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e' }));
-  });
-
-  it('resets the checks-pending counter once checks conclude, pass or fail', async () => {
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: false,
-      checksPending: false,
-    });
-    incrementAttemptCount.mockResolvedValue(1);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(resetChecksPendingCount).toHaveBeenCalledWith(229);
-  });
-});
-
-describe('processSlicePr — failing checks, by failure signature', () => {
-  const failingBottom = () => pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1' });
-
-  it('runs fix-e2e while a failure has not repeated past the limit', async () => {
-    recordFailureSignature.mockResolvedValue(2);
-
-    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
-
-    expect(stillInProgress).toBe(true);
-    expect(getFailedChecks).toHaveBeenCalledWith(229);
-    expect(recordFailureSignature).toHaveBeenCalledWith(229, expect.stringMatching(/^[0-9a-f]{16}$/));
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', issueNumber: 228, prNumber: 229 }));
-    expect(notifyBlocker).not.toHaveBeenCalled();
-  });
-
-  it('blocks when the same failure comes back past the limit, naming what keeps failing', async () => {
-    getFailedChecks.mockResolvedValue([{ name: 'CI', log: ' FAIL  src/a.spec.ts > guarda el pedido' }]);
-    recordFailureSignature.mockResolvedValue(3);
-
-    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
-
-    expect(stillInProgress).toBe(false);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
-    expect(runAgentTask).not.toHaveBeenCalled();
-    const blocker = notifyBlocker.mock.calls[0][0];
-    expect(blocker.reason).toMatch(/misma falla/);
-    expect(blocker.excerpt).toContain('fail src/a.spec.ts > guarda el pedido');
-  });
-
-  it('keeps going past E2E_RETRY_LIMIT attempts while each one fails differently', async () => {
-    incrementAttemptCount.mockResolvedValue(4);
-    recordFailureSignature.mockResolvedValue(1);
-
-    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
-
-    expect(stillInProgress).toBe(true);
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', issueNumber: 228, prNumber: 229 }));
-  });
-
-  it('blocks at the hard limit even when every failure is new', async () => {
-    incrementAttemptCount.mockResolvedValue(6);
-    recordFailureSignature.mockResolvedValue(1);
-
-    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
-
-    expect(stillInProgress).toBe(false);
-    expect(notifyBlocker.mock.calls[0][0].reason).toMatch(/sin converger/);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
-  });
-
-  it('neither counts nor runs fix-e2e when the checks failed only for the Actions minutes (#491)', async () => {
-    getFailedChecks.mockResolvedValue([{ name: 'CI', log: '', outOfMinutes: true }]);
-
-    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
-
-    expect(stillInProgress).toBe(true);
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-    expect(recordFailureSignature).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalled();
-  });
-
-  it('takes the attempt back when fix-e2e runs out of Claude quota before trying (#491)', async () => {
-    recordFailureSignature.mockResolvedValue(1);
-    runAgentTask.mockRejectedValueOnce(new ClaudeUsageLimitError('limit'));
-    decrementAttemptCount.mockResolvedValue(undefined);
-
-    await expect(processSlicePr(issue(), failingBottom(), true)).rejects.toBeInstanceOf(ClaudeUsageLimitError);
-
-    expect(decrementAttemptCount).toHaveBeenCalledWith(229);
-    expect(forgetFailureSignature).toHaveBeenCalledWith(229, recordFailureSignature.mock.calls[0][1]);
-  });
-
-  it('falls back to counting attempts against E2E_RETRY_LIMIT when the checks cannot be read', async () => {
-    getFailedChecks.mockRejectedValue(new Error('HTTP 502'));
-    incrementAttemptCount.mockResolvedValue(3);
-
-    const stillInProgress = await processSlicePr(issue(), failingBottom(), true);
-
-    expect(stillInProgress).toBe(false);
-    expect(recordFailureSignature).not.toHaveBeenCalled();
-    expect(notifyBlocker.mock.calls[0][0].reason).toBe('E2E fallando persistentemente tras el límite de reintentos');
-  });
-});
-
-describe('processSlicePr — mentions found on an already-mergeable bottom PR (regression)', () => {
-  beforeEach(() => {
-    worktreeDirFor.mockReturnValue('/tmp/worktree-bottom');
-  });
-
-  it('re-reads fresh PR state after review-request, instead of acting on the stale snapshot', async () => {
-    const bottomPr = pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: false, // stale snapshot taken before the mention landed
-      reviewDecision: '',
-    });
-    findUnprocessedMentions.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0 }]);
-    getPullRequestStatus.mockResolvedValue({ ...bottomPr, checksPassing: true, reviewDecision: 'APPROVED' });
-
-    const stillInProgress = await processSlicePr(issue(), bottomPr, true);
-
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'review-request', issueNumber: 228, prNumber: 229,
-      mentions: [{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0 }],
-    }));
-    expect(stillInProgress).toBe(true);
-    expect(getPullRequestStatus).toHaveBeenCalledWith(229);
-  });
-
-  it('posts a ronin/review commit status: pending before the agent run, success after', async () => {
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', reviewDecision: '' });
-    findUnprocessedMentions.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0 }]);
-    getPullRequestStatus.mockResolvedValue({ ...bottomPr, checksPassing: true, reviewDecision: 'APPROVED' });
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(setReviewStatus).toHaveBeenCalledWith(229, 'pending', expect.any(String));
-    expect(setReviewStatus).toHaveBeenCalledWith(229, 'success', expect.any(String));
-  });
-
-  it('posts a ronin/review error status when the review agent throws', async () => {
-    const bottomPr = pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', reviewDecision: '' });
-    findUnprocessedMentions.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0 }]);
-    runAgentTask.mockRejectedValueOnce(new Error('claude -p timeout'));
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(setReviewStatus).toHaveBeenCalledWith(229, 'error', expect.any(String));
-  });
-
-});
-
-describe('processSlicePr — /fix-comments command', () => {
-  beforeEach(() => {
-    worktreeDirFor.mockReturnValue('/tmp/worktree-bottom');
-  });
-
-  function bottomPrReadyToMerge(overrides: Partial<StackedPr> = {}): StackedPr {
-    return pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: true,
-      reviewDecision: 'APPROVED',
-      ...overrides,
-    });
-  }
-
-  it('runs fix-comments with the fetched external threads, and reacts to the command comment', async () => {
-    const commandComment = { id: 1, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0 };
-    findUnprocessedMentions.mockResolvedValue([commandComment]);
-    isFixCommentsCommand.mockImplementation((body: string) => body.includes('/fix-comments'));
-    listExternalOpenReviewThreads.mockResolvedValue([{ id: 'T1', body: 'finding from Copilot' }]);
-    const bottomPr = bottomPrReadyToMerge();
-    getPullRequestStatus.mockResolvedValue(bottomPr);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(listExternalOpenReviewThreads).toHaveBeenCalledWith(229, 'ronin');
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments', issueNumber: 228, prNumber: 229,
-      trigger: [commandComment], openThreads: [{ id: 'T1', body: 'finding from Copilot' }],
-    }));
-    expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
-  });
-
-  it('does not route a command comment through review-request', async () => {
-    const commandComment = { id: 1, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0 };
-    findUnprocessedMentions.mockResolvedValue([commandComment]);
-    isFixCommentsCommand.mockImplementation((body: string) => body.includes('/fix-comments'));
-    const bottomPr = bottomPrReadyToMerge();
-    getPullRequestStatus.mockResolvedValue(bottomPr);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request' }));
-  });
-
-  it('routes an inline review-comment /fix-comments command through fix-comments, not review-request', async () => {
-    const commandComment = { id: 5, kind: 'review' as const, body: '@ronin /fix-comments', reactionsEyes: 0 };
-    findUnprocessedMentions.mockResolvedValue([commandComment]);
-    isFixCommentsCommand.mockImplementation((body: string) => body.includes('/fix-comments'));
-    listExternalOpenReviewThreads.mockResolvedValue([]);
-    const bottomPr = bottomPrReadyToMerge();
-    getPullRequestStatus.mockResolvedValue(bottomPr);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments', issueNumber: 228, prNumber: 229,
-      trigger: [commandComment], openThreads: [],
-    }));
-    expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request' }));
-    expect(addReaction).toHaveBeenCalledWith(5, 'review', 'eyes');
-  });
-
-  it('splits a plain mention and a command mention into review-request and fix-comments respectively', async () => {
-    const plainMention = { id: 1, kind: 'issue' as const, body: '@ronin fijate esto', reactionsEyes: 0 };
-    const commandComment = { id: 2, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0 };
-    findUnprocessedMentions.mockResolvedValue([plainMention, commandComment]);
-    isFixCommentsCommand.mockImplementation((body: string) => body.includes('/fix-comments'));
-    const bottomPr = bottomPrReadyToMerge();
-    getPullRequestStatus.mockResolvedValue(bottomPr);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'review-request', issueNumber: 228, prNumber: 229, mentions: [plainMention],
-    }));
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments', issueNumber: 228, prNumber: 229, trigger: [commandComment], openThreads: [],
-    }));
-    expect(addReaction).toHaveBeenCalledWith(1, 'issue', 'eyes');
-    expect(addReaction).toHaveBeenCalledWith(2, 'issue', 'eyes');
-  });
-
-  it('does not react to the command comment when the fix-comments task throws, so the next tick retries it', async () => {
-    const commandComment = { id: 1, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0 };
-    findUnprocessedMentions.mockResolvedValue([commandComment]);
-    isFixCommentsCommand.mockImplementation((body: string) => body.includes('/fix-comments'));
-    runAgentTask.mockImplementation(async (task) => {
-      if (task.type === 'fix-comments') throw new Error('boom');
-    });
-    const bottomPr = bottomPrReadyToMerge();
-    getPullRequestStatus.mockResolvedValue(bottomPr);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(addReaction).not.toHaveBeenCalledWith(1, 'issue', 'eyes');
-  });
-
-  it('does not fetch external threads or run fix-comments when there is no command mention', async () => {
-    findUnprocessedMentions.mockResolvedValue([]);
-    const bottomPr = bottomPrReadyToMerge();
-    getPullRequestStatus.mockResolvedValue(bottomPr);
-
-    await processSlicePr(issue(), bottomPr, true);
-
-    expect(listExternalOpenReviewThreads).not.toHaveBeenCalled();
-    expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-comments' }));
-  });
-});
-
-describe('processIssue — starting a next slice while the stack is still open', () => {
-  function openBottomPr(): StackedPr {
-    return pr({
-      number: 229,
-      sliceIndex: 0,
-      baseRefName: 'main',
-      headRefName: 'ronin/228/slice-1',
-      checksPassing: true,
-      checksPending: false,
-      reviewDecision: '', // not yet approved, so it stays open — stack.length stays 1
-    });
-  }
-
-  beforeEach(() => {
-    nextUnstartedSlice.mockResolvedValue({ index: 1, title: 'Slice 2', checked: false, prNumber: null });
-  });
-
-  it('does not start the next slice when the issue lacks ronin:stack-prs', async () => {
-    const result = await processIssue(issue({ labels: [] }), [openBottomPr()]);
-
-    expect(result).toBeNull();
-    expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'implement-slice' }));
-  });
-
-  it('starts the next slice, stacked, when the issue carries ronin:stack-prs', async () => {
-    const result = await processIssue(issue({ labels: ['ronin:stack-prs'] }), [openBottomPr()]);
-
-    expect(result).toEqual({ issue: issue({ labels: ['ronin:stack-prs'] }), index: 1, title: 'Slice 2', stackSize: 1 });
-  });
-});
-
-describe('finishClosedIssues — closed issues still labeled in-progress', () => {
+describe('finishClosedIssues — the works whose issue was closed outside', () => {
   const slice = (index: number, checked: boolean, prNumber: number | null) => ({ index, title: `Slice ${index + 1}`, checked, prNumber });
 
   beforeEach(() => {
-    listTrackingIssues.mockResolvedValue([issue()]);
+    Object.assign(ingest, { db: {}, closedOutside: [228, 240], finished: [] });
   });
 
-  it('marks done one whose slices all merged', async () => {
-    getSlices.mockResolvedValue([slice(0, true, 229)]);
-    await finishClosedIssues([]);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
+  afterEach(() => {
+    ingest.db = null;
   });
 
-  it('marks done one closed by hand with a slice never merged and no PR open', async () => {
+  it('finishes them once no PR of theirs is open, from the model and without reading the labels', async () => {
+    getSlices.mockImplementation(async (n: number) => (n === 228 ? [slice(0, true, 229)] : [slice(0, false, 241)]));
+
+    await finishClosedIssues([pr({ number: 241 })]);
+
+    expect(ingest.finished).toEqual([228]);
+    expect(listTrackingIssues).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
+  });
+
+  it('finishes one closed by hand with a slice never merged and no PR open', async () => {
+    ingest.closedOutside = [228];
     getSlices.mockResolvedValue([slice(0, true, 229), slice(1, false, 230), slice(2, false, null)]);
     getPullRequestStatus.mockResolvedValue(pr({ number: 230, state: 'CLOSED' }));
+
     await finishClosedIssues([]);
-    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
+
+    expect(ingest.finished).toEqual([228]);
   });
 
-  it('waits while a pending slice still has its PR open', async () => {
-    getSlices.mockResolvedValue([slice(0, false, 229)]);
-    await finishClosedIssues([pr({ number: 229 })]);
-    expect(setIssueState).not.toHaveBeenCalled();
-    expect(getPullRequestStatus).not.toHaveBeenCalled();
+  it('does nothing without a database', async () => {
+    ingest.db = null;
+
+    await finishClosedIssues([]);
+
+    expect(ingest.finished).toEqual([]);
   });
 });
 
 describe('agentTaskFor', () => {
   it('routes to implement-slice for a spec tracking issue without the direct-issue label', () => {
-    expect(agentTaskFor(issue({ labels: [] }), 2, 'Tabla de citas')).toEqual(expect.objectContaining({
-      type: 'implement-slice', issueNumber: 228, sliceIndex: 2, sliceTitle: 'Tabla de citas',
-    }));
+    expect(agentTaskFor(issue({ labels: [] }), 2, 'Tabla de citas')).toEqual(
+      expect.objectContaining({
+        type: 'implement-slice',
+        issueNumber: 228,
+        sliceIndex: 2,
+        sliceTitle: 'Tabla de citas',
+      }),
+    );
   });
 
   it('routes to fix-issue for an issue labeled ronin:issue-fix', () => {
-    expect(agentTaskFor(issue({ labels: ['ronin:issue-fix'] }), 0, 'Fix — Login redirects to 404')).toEqual(expect.objectContaining({
-      type: 'fix-issue', issueNumber: 228, sliceIndex: 0, sliceTitle: 'Fix — Login redirects to 404',
-    }));
+    expect(agentTaskFor(issue({ labels: ['ronin:issue-fix'] }), 0, 'Fix — Login redirects to 404')).toEqual(
+      expect.objectContaining({
+        type: 'fix-issue',
+        issueNumber: 228,
+        sliceIndex: 0,
+        sliceTitle: 'Fix — Login redirects to 404',
+      }),
+    );
   });
 });
 
@@ -904,55 +502,6 @@ describe('needsMoreInfo', () => {
   });
 });
 
-describe('processIssue — slices merged by a human', () => {
-  const merged = { number: 229, state: 'MERGED', headRefName: 'ronin/228/slice-1', baseRefName: 'main' };
-
-  it('checks off the merged slice, retargets what was stacked on it, and marks the issue done when it was the last', async () => {
-    getSlices.mockResolvedValue([{ index: 0, title: 'Slice 1', checked: false, prNumber: 229 }]);
-    getPullRequestStatus.mockResolvedValue(merged);
-    nextUnstartedSlice.mockResolvedValue(null);
-    hasRemainingSlices.mockResolvedValue(false);
-
-    await processIssue(issue(), []);
-
-    expect(markSliceMerged).toHaveBeenCalledWith(228, 0);
-    expect(retargetDependents).toHaveBeenCalledWith('ronin/228/slice-1', 'main');
-    expect(setIssueState).toHaveBeenCalledWith(228, 'done');
-    // And closes it, after: closed while in-progress, finishClosedIssues would take it.
-    expect(closeIssueCompleted).toHaveBeenCalledWith(228);
-    expect(setIssueState.mock.invocationCallOrder[0]).toBeLessThan(closeIssueCompleted.mock.invocationCallOrder[0]);
-  });
-
-  it('hands the next slice its new base in the same tick', async () => {
-    getSlices.mockResolvedValue([
-      { index: 0, title: 'Slice 1', checked: false, prNumber: 229 },
-      { index: 1, title: 'Slice 2', checked: false, prNumber: 230 },
-    ]);
-    getPullRequestStatus.mockResolvedValue(merged);
-    worktreeDirFor.mockReturnValue('/tmp/worktree');
-
-    await processIssue(issue(), [pr({ number: 230, sliceIndex: 1, baseRefName: 'ronin/228/slice-1', headRefName: 'ronin/228/slice-2', checksPending: true })]);
-
-    expect(markSliceMerged).toHaveBeenCalledWith(228, 0);
-    expect(markSliceMerged).not.toHaveBeenCalledWith(228, 1);
-    // The retargeted base already counts as the root branch: no attempt spent waiting on it.
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-  });
-
-  it('leaves a slice whose PR was closed without merging for the empty-stack check to escalate', async () => {
-    getSlices.mockResolvedValue([{ index: 0, title: 'Slice 1', checked: false, prNumber: 229 }]);
-    getPullRequestStatus.mockResolvedValue({ ...merged, state: 'CLOSED' });
-    nextUnstartedSlice.mockResolvedValue(null);
-    hasRemainingSlices.mockResolvedValue(true);
-
-    await processIssue(issue(), []);
-
-    expect(markSliceMerged).not.toHaveBeenCalled();
-    expect(notifyBlocker).toHaveBeenCalled();
-    expect(setIssueState).toHaveBeenCalledWith(228, 'blocked');
-  });
-});
-
 describe('discoverAssignedIssues', () => {
   it('labels, seeds, and starts an assigned issue not yet ronin-managed', async () => {
     listAssignedIssues.mockResolvedValue([{ number: 500, title: 'Login redirects to 404' }]);
@@ -961,8 +510,7 @@ describe('discoverAssignedIssues', () => {
 
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin');
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin:issue-fix');
-    expect(seedSingleSlice).toHaveBeenCalledWith(500, 'Fix — Login redirects to 404');
-    expect(setIssueState).toHaveBeenCalledWith(500, 'in-progress');
+    expect(model.writes).toEqual(['seedTask 500 Fix — Login redirects to 404', 'state 500 in-progress']);
     // Returned so tickOneRepo can start this issue's first slice the same
     // tick, instead of waiting for a listTrackingIssues re-read that can lag
     // behind the label just applied above — see the function's doc comment.
@@ -977,8 +525,7 @@ describe('discoverAssignedIssues', () => {
     await discoverAssignedIssues();
 
     expect(addIssueLabel).not.toHaveBeenCalled();
-    expect(seedSingleSlice).not.toHaveBeenCalled();
-    expect(setIssueState).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
   });
 
   // Regression: this function runs directly in tick(), outside runIssueStep's
@@ -987,17 +534,25 @@ describe('discoverAssignedIssues', () => {
   it('escalates instead of throwing when processing an assigned issue fails', async () => {
     listAssignedIssues.mockResolvedValue([{ number: 501, title: 'Crashes on load' }]);
     addIssueLabel.mockRejectedValueOnce(new Error('gh: HTTP 500'));
-    setIssueState.mockResolvedValue(undefined);
 
     await expect(discoverAssignedIssues()).resolves.toEqual([]);
 
     expect(notifyBlocker).toHaveBeenCalled();
-    expect(setIssueState).toHaveBeenCalledWith(501, 'blocked');
+    expect(model.writes).toEqual(['state 501 blocked']);
   });
 });
 
 describe('processExternalReviewCandidate', () => {
-  const candidate = { prNumber: 305, headRefName: 'someone-else/feature-x', headSha: 'abc123', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true };
+  const candidate = {
+    prNumber: 305,
+    headRefName: 'someone-else/feature-x',
+    headSha: 'abc123',
+    baseRefName: 'main',
+    threadHistory: [],
+    openThreads: [],
+    mentions: [],
+    canExecute: true,
+  };
 
   it('runs the external review and records the reviewed SHA on success', async () => {
     runExternalReview.mockResolvedValue(undefined);
@@ -1068,13 +623,15 @@ describe('processSpikeCandidate', () => {
 
     await processSpikeCandidate(candidate);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'spike',
-      issueNumber: 571,
-      appName: 'backoffice',
-      instruction: 'revisá el flujo de login',
-      trigger: candidate.trigger,
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'spike',
+        issueNumber: 571,
+        appName: 'backoffice',
+        instruction: 'revisá el flujo de login',
+        trigger: candidate.trigger,
+      }),
+    );
     expect(addReaction).toHaveBeenCalledWith(7, 'issue', 'eyes');
   });
 
@@ -1109,6 +666,33 @@ describe('processSpikeCandidate', () => {
   });
 });
 
+// #503: in personal mode, what the dev asked from the dashboard on a PR this
+// ronin didn't open runs, and only that.
+describe('askedExternalJobs', () => {
+  it("takes only the dashboard's adjustments, on the PRs that have one waiting", async () => {
+    ingest.db = {};
+    waiting.numbers = [499, 500];
+    const asked = { id: 14, kind: 'command', body: 'Que valide el campo', reactionsEyes: 0, authorLogin: 'dev' };
+    const comment = { id: 9, kind: 'issue', body: '@ronin-agent /fix-comments', reactionsEyes: 0, authorLogin: 'alguien' };
+    findPrsNeedingReview.mockReset().mockResolvedValue({
+      reviewCandidates: [{ prNumber: 501 }],
+      threadMentionCandidates: [{ prNumber: 502 }],
+      trustedFixCandidates: [
+        { prNumber: 499, headRefName: 'ronin/489/slice-1', trigger: [asked, comment], openThreads: [] },
+        { prNumber: 500, headRefName: 'x', trigger: [comment], openThreads: [] },
+      ],
+    });
+
+    const jobs = await askedExternalJobs();
+    const none = ((waiting.numbers = []), await askedExternalJobs());
+
+    expect(findPrsNeedingReview).toHaveBeenCalledWith([499, 500]);
+    expect(jobs.map((j) => j.lock)).toEqual(['pr-499']);
+    expect(none).toEqual([]);
+    ingest.db = null;
+  });
+});
+
 describe('processTrustedFixCandidate', () => {
   const candidate = {
     prNumber: 599,
@@ -1122,13 +706,15 @@ describe('processTrustedFixCandidate', () => {
 
     await processTrustedFixCandidate(candidate);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'fix-comments-external',
-      prNumber: 599,
-      headRefName: 'feat/cambio-cliente',
-      trigger: candidate.trigger,
-      openThreads: candidate.openThreads,
-    }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-comments-external',
+        prNumber: 599,
+        headRefName: 'feat/cambio-cliente',
+        trigger: candidate.trigger,
+        openThreads: candidate.openThreads,
+      }),
+    );
   });
 
   it('reacts with eyes on the trigger comment(s), after a successful run', async () => {
@@ -1186,13 +772,39 @@ describe('renderTrackingIssueBody', () => {
 // unrelated listAllOpenRoninPrs failure — untestable on its own, and
 // silently skipped for a whole tick whenever that unrelated call flaked.
 describe('runScoped', () => {
-  const candidate = (prNumber: number) => ({ prNumber, headRefName: 'feature', headSha: `sha${prNumber}`, baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true });
+  const candidate = (prNumber: number) => ({
+    prNumber,
+    headRefName: 'feature',
+    headSha: `sha${prNumber}`,
+    baseRefName: 'main',
+    threadHistory: [],
+    openThreads: [],
+    mentions: [],
+    canExecute: true,
+  });
 
   beforeEach(() => {
     activeRepo.mockReturnValue({ productRepo: 'acme/product' });
     runExternalReview.mockReset().mockResolvedValue(undefined);
     listTrackingIssues.mockReset();
     findPrsNeedingReview.mockReset();
+  });
+
+  // #501: until the workspace has issues, code and an agent, nothing of its repos runs.
+  it('runs nothing of a repo whose workspace still needs its integrations', async () => {
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [candidate(41)], trustedFixCandidates: [], threadMentionCandidates: [] });
+    ingest.db = {};
+    integrations.missing = ['issues', 'agent'];
+
+    try {
+      await runScoped({ flows: ['review'], resources: ['pr-41'] });
+    } finally {
+      ingest.db = null;
+      integrations.missing = [];
+    }
+
+    expect(findPrsNeedingReview).not.toHaveBeenCalled();
+    expect(runExternalReview).not.toHaveBeenCalled();
   });
 
   it("runs only the event's flows, narrowed to its resources", async () => {
@@ -1237,8 +849,26 @@ describe('runExternalReviews', () => {
   it('runs one external review per read-only candidate findPrsNeedingReview returns', async () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [
-        { prNumber: 305, headRefName: 'someone-else/feature-x', headSha: 'abc123', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true },
-        { prNumber: 306, headRefName: 'other/feature-y', headSha: 'def456', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true },
+        {
+          prNumber: 305,
+          headRefName: 'someone-else/feature-x',
+          headSha: 'abc123',
+          baseRefName: 'main',
+          threadHistory: [],
+          openThreads: [],
+          mentions: [],
+          canExecute: true,
+        },
+        {
+          prNumber: 306,
+          headRefName: 'other/feature-y',
+          headSha: 'def456',
+          baseRefName: 'main',
+          threadHistory: [],
+          openThreads: [],
+          mentions: [],
+          canExecute: true,
+        },
       ],
       trustedFixCandidates: [],
       threadMentionCandidates: [],
@@ -1258,7 +888,12 @@ describe('runExternalReviews', () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [],
       trustedFixCandidates: [
-        { prNumber: 599, headRefName: 'feat/cambio-cliente', trigger: [{ id: 9, kind: 'issue' as const, body: '/fix-comments', reactionsEyes: 0, authorLogin: 'someone' }], openThreads: [] },
+        {
+          prNumber: 599,
+          headRefName: 'feat/cambio-cliente',
+          trigger: [{ id: 9, kind: 'issue' as const, body: '/fix-comments', reactionsEyes: 0, authorLogin: 'someone' }],
+          openThreads: [],
+        },
       ],
       threadMentionCandidates: [],
     });
@@ -1269,10 +904,26 @@ describe('runExternalReviews', () => {
   });
 
   it('runs at most config.externalReviewConcurrency reviews at once, leaving the other slots to other work', async () => {
-    const review = (prNumber: number) => ({ prNumber, headRefName: 'x', headSha: `sha${prNumber}`, baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true });
+    const review = (prNumber: number) => ({
+      prNumber,
+      headRefName: 'x',
+      headSha: `sha${prNumber}`,
+      baseRefName: 'main',
+      threadHistory: [],
+      openThreads: [],
+      mentions: [],
+      canExecute: true,
+    });
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [review(305), review(306)],
-      trustedFixCandidates: [{ prNumber: 599, headRefName: 'feat/y', trigger: [{ id: 9, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }], openThreads: [] }],
+      trustedFixCandidates: [
+        {
+          prNumber: 599,
+          headRefName: 'feat/y',
+          trigger: [{ id: 9, kind: 'issue' as const, body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }],
+          openThreads: [],
+        },
+      ],
       threadMentionCandidates: [],
     });
     let reviewsInFlight = 0;
@@ -1301,7 +952,9 @@ describe('runExternalReviews', () => {
 
     await runExternalReviews();
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [mention] }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [mention] }),
+    );
     expect(addReaction).toHaveBeenCalledWith(7, 'review', 'eyes');
   });
 
@@ -1310,7 +963,9 @@ describe('runExternalReviews', () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [],
       trustedFixCandidates: [],
-      threadMentionCandidates: [{ prNumber: 600, headRefName: 'feat/z', mentions: [{ id: 7, kind: 'review' as const, body: '@ronin x', reactionsEyes: 0, authorLogin: 'someone' }] }],
+      threadMentionCandidates: [
+        { prNumber: 600, headRefName: 'feat/z', mentions: [{ id: 7, kind: 'review' as const, body: '@ronin x', reactionsEyes: 0, authorLogin: 'someone' }] },
+      ],
     });
 
     await expect(runExternalReviews()).resolves.toBeUndefined();
@@ -1352,10 +1007,39 @@ describe('idleCommandJobs', () => {
     expect(jobs[0]).toMatchObject({ lock: 'pr-367', resources: ['pr-367', 'issue-350'] });
   });
 
+  it('knows the slice PRs of a work of another tracker by its key (#501, B6a)', async () => {
+    findUnprocessedMentions.mockReset().mockResolvedValue([]);
+    const linear = trackingIssueOf({
+      number: null,
+      ref: { connectionId: 'l', kind: 'work', id: 'u' },
+      key: 'ENG-12',
+      title: 'El total',
+      url: null,
+      origin: 'issue',
+      options: {},
+      attempts: 0,
+    });
+    const prs = [
+      { number: 40, headRefName: 'ronin/eng-12/slice-1' },
+      { number: 41, headRefName: 'ronin/eng-13/slice-1' },
+    ] as any[];
+
+    const jobs = idleCommandJobs(prs, [linear]);
+
+    expect(jobs.map((j) => j.resources)).toEqual([['pr-41', 'issue-eng-13']]);
+    expect(agentTaskFor(linear, 0, 'Fix — El total')).toMatchObject({ type: 'fix-issue', issue: { number: null, branch: 'eng-12', key: 'ENG-12' } });
+  });
+
   it('keeps going when one PR fails', async () => {
     findUnprocessedMentions.mockReset().mockRejectedValueOnce(new Error('gh down')).mockResolvedValue([]);
 
-    const jobs = idleCommandJobs([{ number: 1, headRefName: 'ronin/10/slice-1' }, { number: 2, headRefName: 'ronin/11/slice-2' }] as any[], []);
+    const jobs = idleCommandJobs(
+      [
+        { number: 1, headRefName: 'ronin/10/slice-1' },
+        { number: 2, headRefName: 'ronin/11/slice-2' },
+      ] as any[],
+      [],
+    );
     for (const job of jobs) await job.run();
 
     expect(findUnprocessedMentions.mock.calls).toEqual([[1], [2]]);
@@ -1381,36 +1065,46 @@ describe('specRevisionJobs (#241)', () => {
 });
 
 describe('runIssueStep', () => {
+  // Its attempts, from the work (trackingIssueOf).
   const issue = { number: 350, title: 't', url: 'u', labels: ['ronin', 'ronin:attempts-3'] };
 
   beforeEach(() => {
-    resetAttemptCount.mockReset().mockResolvedValue(undefined);
     isTransientGhError.mockReset().mockReturnValue(false);
-    incrementAttemptCount.mockReset().mockResolvedValue(1);
-    setIssueState.mockReset().mockResolvedValue(undefined);
   });
 
-  it('resets the error counter when the step goes through', async () => {
+  it('resets the error counter in the model when the step goes through, and lets the work go if it is no longer worked', async () => {
     await runIssueStep(issue, async () => {});
-    expect(resetAttemptCount).toHaveBeenCalledWith(350, 3);
+
+    expect(model.writes).toEqual(['resetAttempts 350', 'release 350 runner-1']);
   });
 
   it('leaves an issue without a counter alone', async () => {
     await runIssueStep({ ...issue, labels: ['ronin'] }, async () => {});
-    expect(resetAttemptCount).not.toHaveBeenCalled();
+
+    expect(model.writes).toEqual(['release 350 runner-1']);
   });
 
   it('does not count a transient GitHub error, nor block on it', async () => {
     isTransientGhError.mockReturnValue(true);
-    await runIssueStep(issue, async () => { throw new Error('Command failed: gh issue view 350\nHTTP 500: 500 Internal Server Error'); });
-    expect(incrementAttemptCount).not.toHaveBeenCalled();
-    expect(setIssueState).not.toHaveBeenCalled();
-    expect(resetAttemptCount).not.toHaveBeenCalled();
+
+    await runIssueStep(issue, async () => {
+      throw new Error('Command failed: gh issue view 350\nHTTP 500: 500 Internal Server Error');
+    });
+
+    expect(model.writes).toEqual(['release 350 runner-1']);
   });
 
-  it('still counts any other error', async () => {
-    await runIssueStep(issue, async () => { throw new Error('claude exited with code 1'); });
-    expect(incrementAttemptCount).toHaveBeenCalledWith(350);
+  it('counts any other error in the model, and blocks once over the limit', async () => {
+    const fail = async () => {
+      throw new Error('claude exited with code 1');
+    };
+
+    await runIssueStep(issue, fail);
+    model.attempts = 99;
+    await runIssueStep(issue, fail);
+
+    expect(model.writes.filter((w) => !w.startsWith('release'))).toEqual(['countAttempt 350', 'countAttempt 350', 'state 350 blocked']);
+    expect(notifyBlocker).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1419,7 +1113,359 @@ describe('adoptSpecOrigin — the issue a /spec came from', () => {
     getIssueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
     const issue = await adoptSpecOrigin(300, ['docs/ronin/specs/2026-10-23-direcciones-design.md']);
     expect(issue).toEqual({ number: 300, url: 'https://github.com/contoso/contoso/issues/300' });
-    expect(setIssueBody).toHaveBeenCalledWith(300, 'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n');
+    expect(setIssueBody).toHaveBeenCalledWith(
+      300,
+      'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n',
+    );
     expect(addIssueLabel).toHaveBeenCalledWith(300, 'ronin');
+  });
+});
+
+// #508: without quota nothing starts and nothing counts; a run the limit
+// cuts waits the same way.
+describe('without Claude quota', () => {
+  const out = () => new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+  const cut = () => new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
+  const failingBottom = () =>
+    pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: false });
+
+  it('an issue step counts no attempt and does not block: the work waits, blocked only in the model', async () => {
+    const error = cut();
+
+    await runIssueStep(issue(), async () => {
+      throw error;
+    });
+
+    expect(model.writes.filter((w) => w.startsWith('countAttempt'))).toEqual([]);
+    expect(notifyBlocker).not.toHaveBeenCalled();
+    expect(quotaWaits).toEqual([[228, error]]);
+  });
+
+  it("an external review stays pending, never red, and doesn't record the SHA", async () => {
+    const candidate = {
+      prNumber: 305,
+      headRefName: 'someone-else/feature-x',
+      headSha: 'abc123',
+      baseRefName: 'main',
+      threadHistory: [],
+      openThreads: [],
+      mentions: [],
+      canExecute: true,
+    };
+    gate.wait = out();
+
+    await processExternalReviewCandidate(candidate);
+    gate.wait = null;
+    runExternalReview.mockRejectedValueOnce(cut());
+    await processExternalReviewCandidate(candidate);
+
+    expect(runExternalReview).toHaveBeenCalledTimes(1);
+    expect(setReviewStatus).not.toHaveBeenCalledWith(305, 'error', expect.anything(), expect.anything());
+    expect(gate.posted.map((args) => args[0])).toEqual([305, 305]);
+    expect(setLastReviewedSha).not.toHaveBeenCalled();
+  });
+
+  it('a /spike is left for a later pass, not answered as failed', async () => {
+    runAgentTask.mockRejectedValueOnce(out());
+    const candidate = {
+      issueNumber: 571,
+      appName: 'backoffice',
+      instruction: 'mirá el login',
+      trigger: [{ id: 7, kind: 'issue' as const, body: '@ronin /spike backoffice mirá el login', reactionsEyes: 0, authorLogin: 'someone' }],
+    };
+
+    await processSpikeCandidate(candidate);
+
+    expect(addReaction).not.toHaveBeenCalled();
+  });
+
+  it("a spec isn't merged while the quota is out: it waits ready", async () => {
+    listAssignedSpecPrs.mockResolvedValueOnce([{ number: 40, isDraft: false, headRefName: 'spec/x' }]);
+    gate.wait = out();
+
+    const started = await discoverAssignedSpecs();
+
+    expect(started).toEqual([]);
+    expect(setPrState).not.toHaveBeenCalled();
+  });
+});
+
+// #501, B7c: the issue a merged spec's work goes on.
+describe('trackSpec', () => {
+  beforeEach(() => {
+    model.writes.length = 0;
+    activeRepo.mockReturnValue({ productRepo: 'acme/product', worktreeBaseRef: 'origin/main' });
+  });
+  afterEach(() => {
+    delete (model as { workOfChange?: unknown }).workOfChange;
+  });
+
+  it("takes a Linear work's spec to its work, with the spec's links on its issue there", async () => {
+    const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
+    (model as { workOfChange?: unknown }).workOfChange = { workId: '7', ref, key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' };
+
+    const tracked = await trackSpec({ number: 41, headRefName: 'ronin/eng-12/spec' }, ['docs/ronin/specs/a.md'], 'El total');
+
+    expect(tracked).toEqual({ task: { number: null, target: ref, branch: 'eng-12', key: 'ENG-12', workId: '7' }, url: 'https://linear.app/x/issue/ENG-12' });
+    expect(model.writes).toEqual([
+      expect.stringMatching(
+        /^addSpecLinks \[object Object\] - \[docs\/ronin\/specs\/a\.md\]\(https:\/\/github\.com\/acme\/product\/blob\/main\/docs\/ronin\/specs\/a\.md\)/,
+      ),
+    ]);
+  });
+});
+
+describe('specPathsOf', () => {
+  it('reads the spec files its issue links to, on any base branch', () => {
+    const body =
+      '- [docs/specs/a.md](https://github.com/contoso/contoso/blob/develop/docs/specs/a.md)\n- [b](https://github.com/otra/cosa/blob/main/b.md)\n- [plans/a.md](https://github.com/contoso/contoso/blob/develop/plans/a.md)';
+
+    expect(specPathsOf(body)).toEqual(['docs/specs/a.md', 'plans/a.md']);
+    expect(specPathsOf('Sin spec.')).toEqual([]);
+  });
+});
+
+// #508: what a person waits on goes first, in the pool and for the slots.
+// #501, plan B, B2b: the issues in progress come from the model, read by the issues contract.
+describe('the issues in progress, from the model', () => {
+  beforeEach(() => {
+    ingest.db = { updateTable: () => ({ set: () => ({ where: () => ({ execute: async () => [] }) }) }) };
+    activeRepo.mockReturnValue({ productRepo: 'acme/product' });
+    slotTurns.length = 0;
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [], threadMentionCandidates: [] });
+    listAllOpenRoninPrs.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    ingest.db = null;
+    ingest.working = [];
+    ingest.closedInTracker = [];
+  });
+
+  it("takes the model's works, without the labels, and leaves out one closed in the tracker", async () => {
+    ingest.working = [workOf(228), workOf(229)];
+    ingest.closedInTracker = [229];
+
+    ingest.tracked = [];
+    await runScoped({ flows: ['issues'], resources: ['issue-228', 'issue-229'] });
+
+    expect(slotTurns.map(([kind]) => kind)).toEqual(['issue']);
+    // Its closed_outside block, although the read of what changed missed the close.
+    expect(ingest.tracked).toEqual(['x/y#229']);
+    expect(listTrackingIssues).not.toHaveBeenCalledWith('in-progress');
+  });
+
+  it("says what the tick used to read in an issue's labels from its work", () => {
+    const direct = trackingIssueOf(workOf(228, { attempts: 2 }));
+    const spec = trackingIssueOf(workOf(230, { origin: 'spec', options: { stackPrs: true }, url: null }));
+
+    expect(direct.labels).toEqual(['ronin', 'ronin:in-progress', 'ronin:issue-fix', 'ronin:attempts-2']);
+    expect(spec).toMatchObject({ url: expect.stringContaining('/issues/230'), labels: ['ronin', 'ronin:in-progress', 'ronin:stack-prs'] });
+  });
+});
+
+describe('the order of the pool', () => {
+  afterEach(() => {
+    ingest.db = null;
+    ingest.working = [];
+  });
+
+  const review = {
+    prNumber: 41,
+    headRefName: 'feature',
+    headSha: 'sha41',
+    baseRefName: 'main',
+    threadHistory: [],
+    openThreads: [],
+    mentions: [],
+    canExecute: true,
+  };
+
+  beforeEach(() => {
+    // The planner works issues only with a database (#501, B2a), and takes them from the model (B2b).
+    ingest.db = { updateTable: () => ({ set: () => ({ where: () => ({ execute: async () => [] }) }) }) };
+    ingest.working = [workOf(228)];
+    activeRepo.mockReturnValue({ productRepo: 'acme/product' });
+    slotTurns.length = 0;
+    runExternalReview.mockResolvedValue(undefined);
+    listTrackingIssues.mockResolvedValue([issue()]);
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [review], trustedFixCandidates: [], threadMentionCandidates: [] });
+  });
+
+  it("puts someone else's PR review ahead of an issue's new work", async () => {
+    listAllOpenRoninPrs.mockResolvedValue([]);
+
+    await runScoped({ flows: ['issues', 'review'], resources: ['issue-228', 'pr-41'] });
+
+    expect(slotTurns).toEqual([
+      ['external-review', 30],
+      ['issue', 20],
+    ]);
+  });
+
+  it('puts an issue whose PR has changes requested first', async () => {
+    listAllOpenRoninPrs.mockResolvedValue([
+      pr({ number: 229, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main', reviewDecision: 'CHANGES_REQUESTED' }),
+    ]);
+
+    await runScoped({ flows: ['issues', 'review'], resources: ['issue-228', 'pr-41'] });
+
+    expect(slotTurns).toEqual([
+      ['issue', 40],
+      ['external-review', 30],
+    ]);
+  });
+});
+
+describe('planIssue — the planner deciding and acting (#501, decide: true)', () => {
+  const KEY = 'contoso/contoso#230';
+  const planned = (actions: unknown[], changes: unknown[] = []) => ({
+    workId: 'w1',
+    numbers: new Map([[KEY, 230]]),
+    snapshot: { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes, rootBranch: 'main', quota: true },
+    actions,
+  });
+
+  it('records the stack and answers its mentions before deciding, then starts the slice the planner names', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 2 }]));
+    getSlices.mockResolvedValue([
+      { index: 0, title: 'Slice 1', checked: true, prNumber: 229 },
+      { index: 1, title: 'Fix — el total', checked: false, prNumber: null },
+    ]);
+    runAgentTask.mockResolvedValue('Abrí el PR');
+
+    await planIssue(issue({ labels: ['ronin:issue-fix'] }), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(model.writes[0]).toBe('slicePr 228 0 [object Object]');
+    expect(findUnprocessedMentions).toHaveBeenCalledWith(230);
+    expect(findUnprocessedMentions.mock.invocationCallOrder[0]).toBeLessThan(planWork.mock.invocationCallOrder[0]);
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
+  });
+
+  describe('without orders in comments (§8 step 4)', () => {
+    beforeEach(() => {
+      orders.on = false;
+    });
+
+    afterEach(() => {
+      orders.on = true;
+    });
+
+    it('only answers the mentions on GitHub before deciding, and reads what was asked from the tablero', async () => {
+      planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'review', change: KEY }]));
+
+      await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+      expect(answerPrMentions).toHaveBeenCalledWith(230);
+      expect(findUnprocessedMentions).not.toHaveBeenCalled();
+      expect(planWork).toHaveBeenCalledWith({ opts: { requests: true } }, 228);
+    });
+
+    it('answers what the planner says, then decides again without the requests and does what it says', async () => {
+      planWork.mockResolvedValueOnce(planned([{ kind: 'answer', change: KEY }])).mockResolvedValueOnce(planned([{ kind: 'internal_review', change: KEY }]));
+      // A comment, as the tablero's need the database to be taken.
+      const asked = { id: 9, kind: 'issue', body: 'Que redondee', reactionsEyes: 0, authorLogin: 'ana' };
+      findUnprocessedMentions.mockResolvedValue([asked]);
+      runAgentTask.mockResolvedValue('Listo');
+
+      await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+      expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request', prNumber: 230, mentions: [asked] }));
+      expect(planWork).toHaveBeenLastCalledWith({ opts: { requests: false } }, 228);
+      expect(planWork).toHaveBeenCalledTimes(2);
+      expect(runInternalReview).toHaveBeenCalled();
+    });
+  });
+
+  it('sweeps the auto-merge after the internal review, but not in personal mode, where the dev merges (#592)', async () => {
+    const { config } = (await import('@platform/config/config.js')) as unknown as { config: { mode?: string } };
+    planWork.mockResolvedValue(planned([{ kind: 'internal_review', change: KEY }]));
+    const prs = [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })];
+
+    await planIssue(issue(), prs);
+    const team = sweepAutoMerge.mock.calls.length;
+    config.mode = 'personal';
+    try {
+      await planIssue(issue(), prs);
+    } finally {
+      delete config.mode;
+    }
+
+    expect(team).toBe(1);
+    expect(sweepAutoMerge).toHaveBeenCalledTimes(1);
+    expect(runInternalReview).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks a fix-issue that asks for more, the notice first so the block has its reason', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
+    getSlices.mockResolvedValue([{ index: 0, title: 'Fix — el total', checked: false, prNumber: null }]);
+    runAgentTask.mockResolvedValue('Pregunté en el issue.\nRONIN_STATUS: needs-info');
+
+    await planIssue(issue({ labels: ['ronin:issue-fix'] }), []);
+
+    expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ronin necesita información para seguir con este issue' }));
+    expect(model.writes).toContain('state 228 blocked');
+  });
+
+  it("blocks in the tick's words, after counting the attempt that went over", async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'block', reason: 'review_not_converging', change: KEY, count: 'attempts' }]));
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(notifyBlocker).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'Feedback de review sin converger tras el límite de intentos', excerpt: 'Pull request #230' }),
+    );
+    expect(model.writes.filter((w) => !w.startsWith('slicePr'))).toEqual(['countChangeAttempt 228 230 1', 'state 228 blocked']);
+  });
+
+  it('runs fix-e2e counting the attempt and the failure, and takes both back when the quota cut it', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'fix_checks', change: KEY, signature: 'abc' }]));
+    runAgentTask.mockRejectedValue(new AgentQuotaError('sin cuota'));
+
+    const run = planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    await expect(run).rejects.toBeInstanceOf(AgentQuotaError);
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', prNumber: 230 }));
+    expect(recordFailureSignature).toHaveBeenCalledWith(230, 'abc');
+    expect(model.writes.filter((w) => w.startsWith('countChangeAttempt'))).toEqual(['countChangeAttempt 228 230 1', 'countChangeAttempt 228 230 -1']);
+    expect(forgetFailureSignature).toHaveBeenCalledWith(230, 'abc');
+    expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
+  });
+
+  it("writes in the model the planner's wait for the quota, on the PR it names", async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'quota', change: KEY }]));
+    gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(quotaWaits).toEqual([[228, gate.wait, 230]]);
+  });
+
+  it('finishes the work in the model, whose reflection closes the issue', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'finish' }]));
+
+    await planIssue(issue(), []);
+
+    expect(model.writes).toEqual(['state 228 done']);
+  });
+
+  // B6d: one the tick started in the same pass and that was closed outside meanwhile.
+  it('leaves alone a work with an open block that stops it, without asking the planner', async () => {
+    (model as { stopped?: string }).stopped = 'closed_outside';
+
+    await planIssue(issue(), []);
+    delete (model as { stopped?: string }).stopped;
+
+    expect(planWork).not.toHaveBeenCalled();
+    expect(runAgentTask).not.toHaveBeenCalled();
+  });
+
+  it('does nothing with an issue the model does not have yet', async () => {
+    planWork.mockResolvedValue(null);
+
+    await planIssue(issue(), []);
+
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(model.writes).toEqual([]);
   });
 });

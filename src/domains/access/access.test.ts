@@ -4,7 +4,10 @@ import { GithubUserError } from '@platform/github/github-as-user.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
-const ENTRIES = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/a' }, { productRepo: 'Contoso/contoso', productRepoPath: '/b' }];
+const ENTRIES = [
+  { productRepo: 'northwind/shoppingcart', productRepoPath: '/a' },
+  { productRepo: 'Contoso/contoso', productRepoPath: '/b' },
+];
 const VALERIA = { login: 'valeria', token: 'gho_v' };
 
 beforeEach(() => resetAccessCache());
@@ -21,18 +24,29 @@ describe('highest and enough', () => {
 });
 
 describe('sessionAccess', () => {
-  it('gives an admin every repo, without asking GitHub', async () => {
+  it('gives an admin every repo, without asking GitHub which nor needing an account', async () => {
     const lookup = vi.fn();
-    const access = await sessionAccess({ login: 'oskr814', token: 't' }, ENTRIES, ['oskr814'], Date.now(), lookup);
+
+    const access = await sessionAccess({ login: 'oskr814', token: '' }, ENTRIES, ['oskr814'], Date.now(), lookup);
+
     expect(access.admin).toBe(true);
     expect(access.repos.map((r) => r.repo)).toEqual(['northwind/shoppingcart', 'Contoso/contoso']);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("asks GitHub nothing for someone without their account connected: an admin's choice says (team.ts)", async () => {
+    const lookup = vi.fn();
+
+    const access = await sessionAccess({ login: 'valeria', token: '' }, ENTRIES, ['oskr814'], Date.now(), lookup);
+
+    expect(access).toEqual({ admin: false, github: false, repos: [] });
     expect(lookup).not.toHaveBeenCalled();
   });
 
   it('gives anyone else the repos they can triage, with their own token', async () => {
     const lookup = vi.fn(async (_t: string, repo: string): Promise<Permission | null> => (repo === 'northwind/shoppingcart' ? 'triage' : 'pull'));
     const access = await sessionAccess(VALERIA, ENTRIES, ['oskr814'], Date.now(), lookup);
-    expect(access).toEqual({ admin: false, repos: [{ repo: 'northwind/shoppingcart', permission: 'triage' }] });
+    expect(access).toEqual({ admin: false, github: true, repos: [{ repo: 'northwind/shoppingcart', permission: 'triage' }] });
     expect(lookup).toHaveBeenCalledWith('gho_v', 'Contoso/contoso');
     expect(sees(access, 'northwind/shoppingcart')).toBe(true);
     expect(sees(access, 'Contoso/contoso')).toBe(false);
@@ -59,10 +73,13 @@ describe('sessionAccess', () => {
     expect((await sessionAccess(VALERIA, ENTRIES, [], Date.now(), failing)).repos).toEqual([]);
   });
 
-  it('passes up a revoked token, to end the session', async () => {
+  it("takes an account GitHub no longer takes as not connected: the session stays, it is ronin's", async () => {
     const revoked = vi.fn(async () => {
       throw new GithubUserError('venció', true);
     });
-    await expect(sessionAccess(VALERIA, ENTRIES, [], Date.now(), revoked)).rejects.toThrow(GithubUserError);
+
+    const access = await sessionAccess(VALERIA, ENTRIES, [], Date.now(), revoked);
+
+    expect(access).toEqual({ admin: false, github: false, repos: [] });
   });
 });

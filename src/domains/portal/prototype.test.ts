@@ -17,7 +17,8 @@ vi.mock('./app-run.js', async (original) => ({
   makePrototype: (...args: unknown[]) => makePrototype(...args),
 }));
 
-const { APPROVED_REPLY, decideRequest, distinctPairs, FAILED_PROTOTYPE_REPLY, proposedReply, prototypeRequest, REJECTED_REPLY } = await import('./prototype.js');
+const { APPROVED_REPLY, decideRequest, distinctPairs, FAILED_PROTOTYPE_REPLY, proposedReply, prototypeRequest, REJECTED_REPLY } =
+  await import('./prototype.js');
 const { PrototypeDeclined } = await import('./app-run.js');
 
 const shots = mkdtempSync(join(tmpdir(), 'ronin-portal-shots-'));
@@ -28,7 +29,10 @@ const draft: PrototypeDraft = {
   resumen: 'Envuelve el nombre en un Link.',
   mensaje: 'Ahora el nombre del cliente es un enlace.',
   antes: [{ path: join(shots, 'antes-1.png'), viewport: 'desktop', nota: 'hoy' }],
-  despues: [{ path: join(shots, 'despues-1.png'), viewport: 'desktop', nota: 'con el enlace' }, { path: join(shots, 'despues-2.png'), viewport: 'mobile' }],
+  despues: [
+    { path: join(shots, 'despues-1.png'), viewport: 'desktop', nota: 'con el enlace' },
+    { path: join(shots, 'despues-2.png'), viewport: 'mobile' },
+  ],
   patch: 'diff --git a/x b/x\n+<Link>',
 };
 
@@ -55,7 +59,12 @@ describe('portal prototype', () => {
     const n = await minorRequest();
     makePrototype.mockImplementation(async (target: PrototypeTarget, deliver: (d: PrototypeDraft) => Promise<unknown>) => {
       expect(target).toMatchObject({ key: `portal-p-${n}`, appName: 'backoffice' });
-      expect(await target.task({} as never, { app: { exec: vi.fn() }, stage: async (p: string) => `/out/request/${p.split('/').pop()}` })).toMatchObject({ type: 'portal-prototype', requestNumber: n, instruction: 'Pedido N° 2, Admin', round: 1 });
+      expect(await target.task({} as never, { app: { exec: vi.fn() }, stage: async (p: string) => `/out/request/${p.split('/').pop()}` })).toMatchObject({
+        type: 'portal-prototype',
+        requestNumber: n,
+        instruction: 'Pedido N° 2, Admin',
+        round: 1,
+      });
       return deliver(draft);
     });
     await prototypeRequest(n);
@@ -79,7 +88,9 @@ describe('portal prototype', () => {
 
   it('keeps the script its captures came from, next to the diff (#411)', async () => {
     const n = await minorRequest();
-    makePrototype.mockImplementation(async (_t: PrototypeTarget, deliver: (d: PrototypeDraft) => Promise<unknown>) => deliver({ ...draft, script: '{"capturas": []}' }));
+    makePrototype.mockImplementation(async (_t: PrototypeTarget, deliver: (d: PrototypeDraft) => Promise<unknown>) =>
+      deliver({ ...draft, script: '{"capturas": []}' }),
+    );
     await prototypeRequest(n);
     expect((await getRequest(n))!.prototypes).toEqual([expect.objectContaining({ patch: '1.diff', script: '1.guion.json' })]);
     expect(await readFile(prototypePatchPath(n, '1.guion.json'), 'utf8')).toBe('{"capturas": []}\n');
@@ -88,7 +99,9 @@ describe('portal prototype', () => {
   it('cancelled while it was being drawn, it is left cancelled and nobody is told', async () => {
     const n = await minorRequest();
     makePrototype.mockImplementation(async (_t: PrototypeTarget, deliver: (d: PrototypeDraft) => Promise<unknown>) => {
-      await updateRequest(n, (x) => { x.status = 'cancelled'; });
+      await updateRequest(n, (x) => {
+        x.status = 'cancelled';
+      });
       return deliver(draft);
     });
     await prototypeRequest(n);
@@ -130,7 +143,12 @@ describe('portal prototype', () => {
       x.proposals = 1;
       x.verdict = { kind: 'minor', proposal: 'Sin los anulados', prototype: false, summary: '', at: '' };
     });
-    const rejected = await decideRequest(n, 'rechazar', '', vi.fn(async () => {}));
+    const rejected = await decideRequest(
+      n,
+      'rechazar',
+      '',
+      vi.fn(async () => {}),
+    );
     expect(rejected.verdict).toMatchObject({ kind: 'big', reason: 'La persona no aprobó la propuesta.' });
   });
 
@@ -145,7 +163,10 @@ describe('portal prototype', () => {
     await prototypeRequest(n);
     expect(makePrototype).toHaveBeenCalledTimes(2);
     const r = (await getRequest(n))!;
-    expect(r).toMatchObject({ status: 'big', verdict: { kind: 'big', reason: 'No se pudo armar el prototipo: docker compose up falló', summary: 'ClientInfoPanel.tsx' } });
+    expect(r).toMatchObject({
+      status: 'big',
+      verdict: { kind: 'big', reason: 'No se pudo armar el prototipo: docker compose up falló', summary: 'ClientInfoPanel.tsx' },
+    });
     expect(r.messages.at(-1)?.text).toBe(FAILED_PROTOTYPE_REPLY);
     // The person hears now; the team, once the worker opened its issue.
     expect(sendMail.mock.calls.map((c) => (c as unknown as [{ to: string }])[0].to)).toEqual(['mf@x.com']);
@@ -166,14 +187,19 @@ describe('portal prototype', () => {
     const approve = await minorRequest();
     const launch = vi.fn(async () => {});
     await expect(decideRequest(approve, 'aprobar', '', launch)).rejects.toThrow(/no espera tu decisión/);
-    await updateRequest(approve, (x) => { x.status = 'proposed'; });
+    await updateRequest(approve, (x) => {
+      x.status = 'proposed';
+    });
     const approved = await decideRequest(approve, 'aprobar', '', launch);
     expect(approved).toMatchObject({ status: 'awaiting-dev', decision: { kind: 'approved' }, events: [{ kind: 'decided', decision: 'approved' }] });
     expect(approved.messages.at(-1)?.text).toBe(APPROVED_REPLY);
     // No issue until a dev decides: the team hears it waits for them.
     expect(launch).not.toHaveBeenCalled();
     expect(sendMail).toHaveBeenCalledOnce();
-    expect((sendMail.mock.calls[0] as unknown as [{ subject: string; text: string }])[0]).toMatchObject({ subject: expect.stringMatching(/^\[ronin\] Pedido P-\d+ para decidir/), text: expect.stringContaining('Aprobar y desplegar') });
+    expect((sendMail.mock.calls[0] as unknown as [{ subject: string; text: string }])[0]).toMatchObject({
+      subject: expect.stringMatching(/^\[ronin\] Pedido P-\d+ para decidir/),
+      text: expect.stringContaining('Aprobar y desplegar'),
+    });
     expect((await getRequest(approve))?.events?.at(-1)).toMatchObject({ kind: 'mail', to: 'team' });
 
     sendMail.mockClear();
@@ -184,10 +210,42 @@ describe('portal prototype', () => {
     });
     launch.mockClear();
     const rejected = await decideRequest(reject, 'rechazar', '  No era esa pantalla  ', launch);
-    expect(rejected).toMatchObject({ status: 'big', decision: { kind: 'rejected' }, verdict: { kind: 'big', reason: 'La persona no aprobó el prototipo.', proposal: 'p' } });
-    expect(rejected.messages.slice(-2).map((m) => [m.from, m.text])).toEqual([['person', 'No era esa pantalla'], ['ronin', REJECTED_REPLY]]);
+    expect(rejected).toMatchObject({
+      status: 'big',
+      decision: { kind: 'rejected' },
+      verdict: { kind: 'big', reason: 'La persona no aprobó el prototipo.', proposal: 'p' },
+    });
+    expect(rejected.messages.slice(-2).map((m) => [m.from, m.text])).toEqual([
+      ['person', 'No era esa pantalla'],
+      ['ronin', REJECTED_REPLY],
+    ]);
     expect(sendMail).toHaveBeenCalledOnce();
     expect(launch).toHaveBeenCalledWith(reject);
     await expect(decideRequest(reject, 'aprobar', '', launch)).rejects.toThrow(/no espera tu decisión/);
+  });
+});
+
+// #508: without quota it isn't a failure, nor the team's: it waits, and the
+// person hears when, once.
+describe('portal prototype without Claude quota', () => {
+  it('stays where it was, tells the person when it resumes once, and goes to nobody', async () => {
+    const { withActiveRepo } = await import('@platform/agents/repo-context.js');
+    const { AgentQuotaError } = await import('@platform/agents/errors.js');
+    const { quotaReply } = await import('./quota.js');
+    const n = await minorRequest();
+    const error = new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
+    makePrototype.mockRejectedValue(error);
+    const inRepo = () => withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/nope' }, () => prototypeRequest(n));
+
+    await inRepo();
+    await inRepo();
+
+    const r = (await getRequest(n))!;
+    expect(makePrototype).toHaveBeenCalledTimes(2);
+    expect(r.status).toBe('minor');
+    expect(r.worker).toBeUndefined();
+    expect(r.messages.filter((m) => m.text === quotaReply(error))).toHaveLength(1);
+    expect(r.messages.at(-1)?.text).toMatch(/^Ahora mismo no tengo capacidad para seguir con tu pedido\. Lo retomo el /);
+    expect(sendMail).toHaveBeenCalledTimes(1);
   });
 });

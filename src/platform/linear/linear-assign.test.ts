@@ -4,10 +4,16 @@ import type { LinearPending } from '../state/local-state.js';
 let state: { linearPending: LinearPending[] };
 vi.mock('../state/local-state.js', () => ({
   readLocalState: async () => structuredClone(state),
-  writeLocalState: async (next: typeof state) => { state = structuredClone(next); },
+  writeLocalState: async (next: typeof state) => {
+    state = structuredClone(next);
+  },
   withLocalStateLock: <T>(fn: () => Promise<T>) => fn(),
 }));
-const entry = { productRepo: 'northwind/shoppingcart', productRepoPath: '/x', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: 'Mejoras de backoffice' } } };
+const entry = {
+  productRepo: 'northwind/shoppingcart',
+  productRepoPath: '/x',
+  linear: { apiKeyEnv: 'K', explorationProject: { backoffice: 'Mejoras de backoffice' } },
+};
 vi.mock('../agents/repo-context.js', () => ({ activeRepo: () => entry }));
 vi.mock('../logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const linearKey = vi.fn(() => 'lin_key');
@@ -23,7 +29,11 @@ vi.mock('./linear-api.js', () => ({
 
 const { processLinearAssignments, queueExplorationProject, queueLinearAssignment } = await import('./linear-assign.js');
 
-const linear = (number: number, extra: Record<string, unknown> = {}) => [number, { id: `ENG-${number}`, uuid: `u-${number}`, title: '', url: '', state: { name: 'Todo', type: 'unstarted' }, githubNumber: number, ...extra }] as const;
+const linear = (number: number, extra: Record<string, unknown> = {}) =>
+  [
+    number,
+    { id: `ENG-${number}`, uuid: `u-${number}`, title: '', url: '', state: { name: 'Todo', type: 'unstarted' }, githubNumber: number, ...extra },
+  ] as const;
 
 beforeEach(() => {
   state = { linearPending: [] };
@@ -50,7 +60,10 @@ describe('queueLinearAssignment', () => {
 describe('processLinearAssignments', () => {
   it('waits while the sync has not created the issue, and gives up after a day', async () => {
     const since = new Date().toISOString();
-    state.linearPending = [{ number: 10, projectId: 'p', since }, { number: 11, projectId: 'p', since: new Date(Date.now() - 25 * 3600_000).toISOString() }];
+    state.linearPending = [
+      { number: 10, projectId: 'p', since },
+      { number: 11, projectId: 'p', since: new Date(Date.now() - 25 * 3600_000).toISOString() },
+    ];
     await processLinearAssignments();
     expect(state.linearPending.map((p) => p.number)).toEqual([10]);
     expect(updateIssue).not.toHaveBeenCalled();
@@ -65,7 +78,10 @@ describe('processLinearAssignments', () => {
   });
 
   it("puts an exploration issue in the app's project, unless it already has one", async () => {
-    state.linearPending = [{ number: 20, projectName: 'Mejoras de backoffice', since: new Date().toISOString() }, { number: 21, projectName: 'Mejoras de backoffice', since: new Date().toISOString() }];
+    state.linearPending = [
+      { number: 20, projectName: 'Mejoras de backoffice', since: new Date().toISOString() },
+      { number: 21, projectName: 'Mejoras de backoffice', since: new Date().toISOString() },
+    ];
     linearIssuesFor.mockResolvedValue(new Map([linear(20), linear(21, { project: { id: 'ya', name: 'Ya' } })]));
     await processLinearAssignments();
     expect(resolveProject).toHaveBeenCalledWith('lin_key', 'Mejoras de backoffice');

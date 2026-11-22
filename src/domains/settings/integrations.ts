@@ -1,0 +1,327 @@
+import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
+import { githubFetch } from '@platform/github/rest.js';
+import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
+import {
+  WORKSPACE_SLUG,
+  githubConnection,
+  clearGithubCredential,
+  codeCredential,
+  connectionRow,
+  openCredential,
+  readinessBySlug,
+  setGithubToken,
+  workspaceBySlug,
+  type Querier,
+} from '@platform/integrations/registry/credentials.js';
+import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
+import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
+import { loadIdentities } from '@platform/integrations/registry/identities.js';
+import { forgetReadiness } from '../items/service.js';
+import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
+import { record, SettingsError } from './settings.js';
+import { install } from '@platform/config/reach.js';
+import { readTeam } from '../access/team.js';
+import type { Db } from '@platform/db/db.js';
+
+// Ajustes → Workspaces (#501, PR 2 of the plan of 15 Nov), admins only:
+// a workspace's integrations by role: `?workspace=<slug>`, the default one
+// without it (#501, workspaces). Issues and code, one each, and at
+// least one agent, all three required: until they're there ronin takes no
+// work (the tick) and the dashboard says what's missing.
+//   GET  /api/settings/integrations                 what each role has, and what's missing
+//   POST /api/settings/integrations/issues/github   the issues on GitHub Issues, by hand
+//   POST /api/settings/integrations/issues/remove   no issues connection: ronin stops
+//   POST /api/settings/integrations/code/token      { token }: another token for the code connection
+// The agents are the Claude accounts (claude-accounts.ts); the notices, the
+// mail of .env. Never a credential's value: whether there's one and whether
+// it answers.
+
+const WHAT = 'Integraciones';
+
+export interface GithubCheck {
+  ok: boolean;
+  login?: string;
+  expires?: string;
+  error?: string;
+  // The REST quota of the token, from the same answer.
+  rate?: { remaining: number; limit: number; resetAt: string };
+}
+
+// The token against GitHub: who it is, when it expires and how much quota it
+// has left, in one call.
+export async function checkGithub(token: string): Promise<GithubCheck> {
+  try {
+    const response = await githubFetch('/user', { token });
+    if (!response.ok) return { ok: false, error: response.status === 401 ? 'GitHub no reconoce el token' : `GitHub respondió ${response.status}` };
+    const header = (name: string) => response.headers.get(name);
+    const expires = header('github-authentication-token-expiration');
+    const [remaining, limit, reset] = [header('x-ratelimit-remaining'), header('x-ratelimit-limit'), header('x-ratelimit-reset')].map(Number);
+    return {
+      ok: true,
+      login: ((await response.json()) as { login?: string }).login,
+      ...(expires ? { expires } : {}),
+      ...(Number.isFinite(remaining) && Number.isFinite(limit) && Number.isFinite(reset) && limit > 0
+        ? { rate: { remaining, limit, resetAt: new Date(reset * 1000).toISOString() } }
+        : {}),
+    };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
+}
+
+// An installation's token (#610): it answers for the repos it covers; its
+// account is the App's bot.
+export async function checkGithubApp(token: string, login: string): Promise<GithubCheck> {
+  try {
+    const response = await githubFetch('/installation/repositories?per_page=1', { token });
+    if (!response.ok) return { ok: false, error: `GitHub respondió ${response.status}` };
+    const header = (name: string) => Number(response.headers.get(name));
+    const [remaining, limit, reset] = [header('x-ratelimit-remaining'), header('x-ratelimit-limit'), header('x-ratelimit-reset')];
+    return {
+      ok: true,
+      login,
+      ...(Number.isFinite(remaining) && Number.isFinite(limit) && Number.isFinite(reset) && limit > 0
+        ? { rate: { remaining, limit, resetAt: new Date(reset * 1000).toISOString() } }
+        : {}),
+    };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
+}
+
+const needDb = (): Querier => {
+  const db = getDb();
+  if (!db) throw new SettingsError('las integraciones viven en la base de datos: hace falta DATABASE_URL', { status: 409 });
+  return db;
+};
+
+// ronin's identity on GitHub (#617): its GitHub App, a service account
+// (an account of its own, a token of it) or a person's own account. That
+// one only with one person: with more, what ronin writes would go as them,
+// and they couldn't approve the pull requests ronin opens.
+export type Identity = { kind: 'app' | 'service' | 'person'; login: string | null; person?: string };
+
+// The person of the team whose GitHub account `githubLogin` is: their
+// dashboard login, or the one who connected it in «Mis cuentas».
+export async function personOfGithub(db: Db, githubLogin: string): Promise<string | null> {
+  const wanted = githubLogin.toLowerCase();
+  const team = await readTeam().catch(() => ({ people: {} as Record<string, unknown> }));
+  if (wanted in team.people) return wanted;
+  const connected = await db
+    .selectFrom('person_accounts')
+    .innerJoin('identity_accounts', 'identity_accounts.user_id', 'person_accounts.user_id')
+    .select('identity_accounts.external_id')
+    .where('person_accounts.integration', '=', 'github')
+    .where('identity_accounts.integration', '=', 'github')
+    .where((eb) => eb.fn('lower', ['person_accounts.account_login']), '=', wanted)
+    .executeTakeFirst();
+  return connected?.external_id ?? null;
+}
+
+export async function identityOf(db: Db, app: { slug: string } | null, login: string | null): Promise<Identity> {
+  if (app) return { kind: 'app', login: botLogin(app.slug) };
+  const person = login ? await personOfGithub(db, login) : null;
+  return person || install().ownAccount ? { kind: 'person', login, ...(person ? { person } : {}) } : { kind: 'service', login };
+}
+
+export async function integrationsView(slug?: string | null): Promise<unknown> {
+  const db = getDb();
+  const key = config.connectionsKey;
+  const mail = { user: config.gmailUser, password: Boolean(config.gmailAppPassword) };
+  if (!db) return { db: false, ready: true, missing: [], issues: null, code: null, mail };
+
+  const [workspace, state, all] = await Promise.all([
+    workspaceBySlug(db, slug),
+    readinessBySlug(db, key, slug),
+    db.selectFrom('workspaces').select(['slug', 'name']).orderBy('id').execute(),
+  ]);
+  if (slug && !workspace) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
+  const [code, issues] = await Promise.all([
+    connectionRow(db, workspace?.code_connection_id ?? null),
+    connectionRow(db, workspace?.issues_connection_id ?? null),
+  ]);
+  const repos = workspace
+    ? (await db.selectFrom('projects').select('repo').where('workspace_id', '=', workspace.id).where('archived_at', 'is', null).orderBy('repo').execute()).map(
+        (p) => p.repo,
+      )
+    : [];
+  const isApp = code?.credential_kind === 'app';
+  const app = isApp ? appConfigOf(code.config) : null;
+  const pending = code?.config.pendingApp as { slug?: string } | undefined;
+  // With ronin's GitHub App (#610), its installation's token; it has no GET /user.
+  const token = code ? (isApp ? await codeCredential(db, key).catch(() => null) : openCredential(code.credential_sealed, key)) : null;
+  const github = code?.integration === 'github' && token ? await (app ? checkGithubApp(token, botLogin(app.slug)) : checkGithub(token)) : null;
+
+  return {
+    db: true,
+    // Which workspace this is, and the others, to choose from.
+    workspace: workspace ? { slug: workspace.slug, name: workspace.name } : null,
+    workspaces: all,
+    ready: state.ready,
+    missing: state.missing,
+    key: Boolean(key),
+    personal: install().ownAccount,
+    code: code && {
+      name: code.name,
+      integration: code.integration,
+      credential: Boolean(isApp ? code.credential_sealed : token),
+      github,
+      repos,
+      identity: code.integration === 'github' && (app || github?.login) ? await identityOf(db, app, github?.login ?? null) : null,
+      // With more than one person, ronin's identity can't be a person's own account.
+      people: install().people,
+      // Another workspace that still goes with the default's GitHub (#688): configuring it gives it its own.
+      shared: Boolean(workspace && workspace.slug !== WORKSPACE_SLUG && (await githubConnection(db))?.id === code.id),
+      // ronin's GitHub App, when it works as one (#610); one made here and not installed yet.
+      app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: `https://github.com/apps/${app.slug}` } : null,
+      pendingApp: pending?.slug ? { slug: pending.slug, install: `https://github.com/apps/${pending.slug}/installations/new` } : null,
+    },
+    issues: issues && { name: issues.name, integration: issues.integration, sameAsCode: issues.id === code?.id, repos },
+    // What can be chosen for issues now: GitHub Issues, on the code
+    // connection when it's GitHub. Linear and JIRA, when they come.
+    options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
+    // Linear (#501): its connections and the workspace's team.
+    linear: await linearView(db, slug),
+    // Where a GitHub App's webhooks reach ronin, by default (#610).
+    publicUrl: config.portal.url,
+    mail,
+  };
+}
+
+// What the Registro says the change was about: the workspace too, when there are more.
+const about = (workspace: { slug: string; name: string } | undefined, what: string) =>
+  workspace && workspace.slug !== 'default' ? `${WHAT} · ${workspace.name} · ${what}` : `${WHAT} · ${what}`;
+
+export async function linearKey(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setLinearKey(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function linearRemove(login: string, slug?: string | null): Promise<unknown> {
+  await removeLinear(login, slug);
+  forgetReadiness();
+  return integrationsView(slug);
+}
+
+export async function linearTeam(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setLinearTeam(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function chooseGithubIssues(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const before = await workspaceBySlug(db, slug);
+  try {
+    await useGithubIssues(db, login, slug);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+  forgetReadiness();
+  await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
+  return integrationsView(slug);
+}
+
+// "Usar Linear" (#501, B6c): the workspace's issues on its Linear team.
+export async function chooseLinearIssues(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const before = await workspaceBySlug(db, slug);
+  try {
+    await useLinearIssues(db, login, slug);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+  forgetReadiness();
+  await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'Linear' });
+  return integrationsView(slug);
+}
+
+export async function removeIssues(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const workspace = await workspaceBySlug(db, slug);
+  const issues = await connectionRow(db, workspace?.issues_connection_id ?? null);
+  if (issues) {
+    await stopUsingIssues(db, login, slug);
+    forgetReadiness();
+    await record({ login, what: about(workspace, 'issues'), from: issues.integration === 'github' ? 'GitHub Issues' : issues.name, to: 'sin elegir' });
+  }
+  return integrationsView(slug);
+}
+
+// Another token for the code connection: it has to answer GitHub before it's
+// kept, and from then it's the one this process and the next jobs use. In
+// personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
+// again on every start: it isn't changed here.
+// The workspace's own connection (#688): one it shared is split off first.
+async function ownConnection(db: Querier, by: string, slug?: string | null): Promise<string> {
+  try {
+    return await ownCodeConnection(db, by, slug);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+}
+
+// The installation's default connection: its token and login are config's.
+const isDefaultConnection = async (db: Querier, id: string) => (await githubConnection(db))?.id === id;
+
+// POST /api/settings/integrations/code/remove (#610): the code connection
+// without its App or its token, to choose again. ronin doesn't work on
+// GitHub until it has one; with one person, their `gh` token comes back at
+// the next start (scripts/local.sh).
+export async function removeCodeCredential(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const workspace = await workspaceBySlug(db, slug);
+  const own = workspace ? await ownConnection(db, login, slug) : null;
+  // It shared the default's (#688): now it has its own, empty, to choose; the default's stays.
+  if (own && own !== workspace?.code_connection_id) {
+    await loadIdentities(db, config.connectionsKey);
+    forgetReadiness();
+    await record({ login, what: `${WHAT} · código`, from: 'el GitHub del workspace principal', to: 'el suyo, sin credencial' });
+    return integrationsView(slug);
+  }
+  const code = await connectionRow(db, own);
+  if (!code || code.integration !== 'github') throw new SettingsError('el workspace no tiene su conexión de GitHub', { status: 409 });
+  if (!code.credential_sealed && !code.config.pendingApp) throw new SettingsError('la conexión de GitHub ya no tiene ni App ni token', { status: 409 });
+  const was = code.credential_kind === 'app' ? `la GitHub App ${appConfigOf(code.config)?.slug ?? ''}`.trim() : 'un token';
+  await clearGithubCredential(db, code.id, login);
+  if (await isDefaultConnection(db, code.id)) forgetGithubCredential();
+  await loadIdentities(db, config.connectionsKey);
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · código`, from: was, to: 'sin credencial' });
+  return integrationsView(slug);
+}
+
+export async function setCodeToken(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  if (install().ownAccount)
+    throw new SettingsError('en modo personal el token es el de `gh auth token`: cámbialo con `gh auth login` y vuelve a correr scripts/local.sh', {
+      status: 409,
+    });
+  if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pega el token, sin espacios');
+
+  const check = await checkGithub(token);
+  if (!check.ok) throw new SettingsError(check.error ?? 'GitHub no responde con ese token', { status: 422 });
+  const person = install().people === 'many' && check.login ? await personOfGithub(db, check.login) : null;
+  if (person)
+    throw new SettingsError(
+      `ese token es de ${check.login}, la cuenta de una persona del equipo (${person}): lo que ronin escribiera saldría a su nombre, y no podría aprobar los pull requests que abre ronin. Usa una GitHub App o el token de una cuenta propia de ronin.`,
+      { status: 409 },
+    );
+
+  const workspace = await workspaceBySlug(db, slug);
+  const code = await connectionRow(db, workspace ? await ownConnection(db, login, slug) : null);
+  if (!code || code.integration !== 'github')
+    throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
+  const before = openCredential(code.credential_sealed, config.connectionsKey);
+  await setGithubToken(db, code.id, token, config.connectionsKey, login, check.login);
+  if (await isDefaultConnection(db, code.id)) {
+    if (code.credential_kind === 'app' && check.login) forgetGithubApp(check.login);
+    applyGithubToken(token);
+  }
+  await loadIdentities(db, config.connectionsKey);
+  forgetReadiness();
+  await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });
+  return integrationsView(slug);
+}

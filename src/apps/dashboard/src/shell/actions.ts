@@ -1,7 +1,21 @@
 import type { ShellActions } from './hooks.js';
 import {
-  movePr, openExploration, openExplorations, openExploreNow, openMeeting, openMeetings, openMetrics, openRequest, openRequests, openSettings, S, select,
-  showLogin, toast, toggleKeysHelp, Unauthorized,
+  movePr,
+  openExploration,
+  openExplorations,
+  openExploreNow,
+  openMeeting,
+  openMeetings,
+  openMetrics,
+  openRequest,
+  openRequests,
+  openSettings,
+  S,
+  select,
+  showLogin,
+  toast,
+  toggleKeysHelp,
+  Unauthorized,
 } from './state.js';
 
 // What the pages ask of the shell (hooks.ts): to go places and to say things.
@@ -13,7 +27,7 @@ export const shellActions: ShellActions = {
     S.pendingRun = runId;
     void select(key);
   },
-  openSettings: (section, login, filter, account) => openSettings(section, login ?? null, filter ?? null, account ?? null),
+  openSettings: (section, login, filter, account, workspace) => openSettings(section, login ?? null, filter ?? null, account ?? null, workspace),
   openPortalAccounts: () => openSettings('usuarios', null, 'portal'),
   openMetrics: (tab) => openMetrics(tab),
   openRequest: (n) => openRequest(n),

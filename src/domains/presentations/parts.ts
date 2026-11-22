@@ -10,7 +10,7 @@ import { isCode, isCommentLine, rowsOf, type Row } from './diff.js';
 // replaced it.
 
 export const KINDS = ['decision', 'alternative', 'risk', 'parameter', 'test', 'untested'] as const;
-export type PartKind = typeof KINDS[number];
+export type PartKind = (typeof KINDS)[number];
 
 export const LIMITS = { summary: 6, parts: 400, questions: 3 };
 const MAX = { summary: 1500, name: 100, text: 2500, question: 300, answer: 2000 };
@@ -64,7 +64,8 @@ const text = (value: unknown, max: number): string => {
   const trimmed = value.trim();
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 };
-const list = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)) : []);
+const list = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)) : [];
 
 const lineOf = (row: Row, old: boolean) => (old ? row.o : row.n);
 
@@ -79,7 +80,8 @@ function partRows(rows: Row[], from: number, to: number, old: boolean): Row[] | 
 }
 
 function parseQuestions(value: unknown): Question[] {
-  return list(value).slice(0, LIMITS.questions)
+  return list(value)
+    .slice(0, LIMITS.questions)
     .map((q) => ({ question: text(q.question, MAX.question), answer: text(q.answer, MAX.answer) }))
     .filter((q) => q.question && q.answer);
 }
@@ -87,10 +89,11 @@ function parseQuestions(value: unknown): Question[] {
 // A file's coverage: the lines with code that no part explains, as ranges.
 export function coverage(file: PrFile, parts: Part[]): Pick<PresentedFile, 'uncovered' | 'lines' | 'covered'> {
   const rows = rowsOf(file.patch);
-  const inPart = (row: Row) => parts.some((p) => {
-    const l = lineOf(row, Boolean(p.old));
-    return l !== undefined && l >= p.from && l <= p.to;
-  });
+  const inPart = (row: Row) =>
+    parts.some((p) => {
+      const l = lineOf(row, Boolean(p.old));
+      return l !== undefined && l >= p.from && l <= p.to;
+    });
   // The blocks whose added lines a part explains: their removed lines are explained with them.
   const replaced = new Set(rows.filter((r) => r.t === 'add' && inPart(r)).map((r) => r.block));
   const uncovered: Uncovered[] = [];
@@ -119,7 +122,10 @@ export function parsePresentation(raw: string, files: PrFile[]): Presentation {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('el resultado no es un objeto JSON');
   const r = parsed as Record<string, unknown>;
   const dropped: string[] = [];
-  const summary = (Array.isArray(r.summary) ? r.summary : [r.summary]).map((s) => text(s, MAX.summary)).filter(Boolean).slice(0, LIMITS.summary);
+  const summary = (Array.isArray(r.summary) ? r.summary : [r.summary])
+    .map((s) => text(s, MAX.summary))
+    .filter(Boolean)
+    .slice(0, LIMITS.summary);
   const byPath = new Map(files.map((f) => [f.path, f]));
   const out: PresentedFile[] = [];
   const seen = new Set<string>();
@@ -129,7 +135,7 @@ export function parsePresentation(raw: string, files: PrFile[]): Presentation {
     const path = typeof x.path === 'string' ? x.path : '';
     const file = byPath.get(path);
     if (!file || seen.has(path)) {
-      dropped.push(`archivo "${path || '(sin ruta)'}": ${file ? 'repetido' : 'el PR no lo cambia'}`);
+      dropped.push(`archivo "${path || '(sin ruta)'}": ${file ? 'repetido' : 'el pull request no lo cambia'}`);
       continue;
     }
     seen.add(path);
@@ -161,7 +167,16 @@ export function parsePresentation(raw: string, files: PrFile[]): Presentation {
       }
       const kind = KINDS.find((k) => k === p.kind);
       const questions = parseQuestions(p.questions);
-      candidates.push({ from, to, ...(old ? { old: true } : {}), name, text: body, ...(kind ? { kind } : {}), ...(questions.length ? { questions } : {}), at: rows.indexOf(on[0]) });
+      candidates.push({
+        from,
+        to,
+        ...(old ? { old: true } : {}),
+        name,
+        text: body,
+        ...(kind ? { kind } : {}),
+        ...(questions.length ? { questions } : {}),
+        at: rows.indexOf(on[0]),
+      });
     }
     // In the file's order; one that overlaps a part before it, out.
     const parts: Part[] = [];
@@ -187,7 +202,8 @@ export function parsePresentation(raw: string, files: PrFile[]): Presentation {
 
 // What's still missing, as the second pass is told: by file, its ranges.
 export function missingLines(p: Presentation): string {
-  return p.files.filter((f) => f.uncovered.length)
+  return p.files
+    .filter((f) => f.uncovered.length)
     .map((f) => `${f.path}: ${f.uncovered.map((u) => `${u.from === u.to ? u.from : `${u.from}–${u.to}`}${u.old ? ' (antes)' : ''}`).join(', ')}`)
     .join('\n');
 }

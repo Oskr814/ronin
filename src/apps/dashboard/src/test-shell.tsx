@@ -6,6 +6,7 @@ import type { Snapshot } from './api.js';
 import { ShellContext, type ShellActions } from './shell/hooks.js';
 import { queryClient, S, SNAPSHOT_KEY } from './shell/state.js';
 import { resetPending } from './shell/pending.js';
+import { forgetViews } from './lib/view-state.js';
 
 // The shell around a page in its tests: what the page asks of it, recorded,
 // and the cache it reads, with the snapshot the test gives it.
@@ -35,18 +36,37 @@ export function testShell(overrides: Partial<ShellActions> = {}): ShellActions {
 // An admin's snapshot of acme/tienda, with nothing going on.
 export function testSnapshot(over: Partial<Snapshot> = {}): Snapshot {
   return {
-    me: 'ana-dev', ronin: 'ronin-bot', access: { admin: true, repos: [] }, portalAdmin: false, pedidos: [], pedidosTotal: 0, repos: ['acme/tienda'],
-    items: [], previews: [], github: [], linear: [], exploraciones: [], usage: [], apps: {},
+    me: 'ana-dev',
+    ronin: 'ronin-bot',
+    access: { admin: true, repos: [] },
+    portalAdmin: false,
+    pedidos: [],
+    pedidosTotal: 0,
+    repos: ['acme/tienda'],
+    items: [],
+    previews: [],
+    github: [],
+    linear: [],
+    exploraciones: [],
+    usage: [],
+    apps: {},
     ...over,
   } as unknown as Snapshot;
 }
 
 // A page as the shell mounts it, on the shell's cache with `snap` in it, and
 // whatever else the test says was read (`data`).
-export function showPage(page: ReactNode, { shell = testShell(), snap = testSnapshot(), data = [] }: { shell?: ShellActions; snap?: Snapshot; data?: Array<[QueryKey, unknown]> } = {}) {
+export function showPage(
+  page: ReactNode,
+  { shell = testShell(), snap = testSnapshot(), data = [] }: { shell?: ShellActions; snap?: Snapshot; data?: Array<[QueryKey, unknown]> } = {},
+) {
   queryClient.setQueryData(SNAPSHOT_KEY, snap);
   for (const [key, value] of data) queryClient.setQueryData(key, value);
-  const view = render(<QueryClientProvider client={queryClient}><ShellContext.Provider value={shell}>{page}</ShellContext.Provider></QueryClientProvider>);
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <ShellContext.Provider value={shell}>{page}</ShellContext.Provider>
+    </QueryClientProvider>,
+  );
   return { ...view, shell, qc: queryClient };
 }
 
@@ -54,8 +74,22 @@ export function showPage(page: ReactNode, { shell = testShell(), snap = testSnap
 export function resetShell() {
   queryClient.clear();
   Object.assign(S, {
-    sel: null, open: [], runIdx: {}, pendingRun: null, view: {}, doc: {}, ficha: {}, fichaOpen: {}, extra: {}, revSent: {}, project: '',
-    newIssue: null, xnow: null, toast: null, xpl: { repo: null, app: null, launched: {} },
+    sel: null,
+    open: [],
+    runIdx: {},
+    pendingRun: null,
+    view: {},
+    doc: {},
+    ficha: {},
+    fichaOpen: {},
+    extra: {},
+    revSent: {},
+    project: '',
+    newIssue: null,
+    xnow: null,
+    toast: null,
+    xpl: { repo: null, app: null, launched: {} },
   });
   resetPending();
+  forgetViews();
 }

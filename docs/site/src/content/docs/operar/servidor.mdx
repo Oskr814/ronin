@@ -5,9 +5,9 @@ description: "El servidor de ronin: reaccionar a GitHub al instante en vez de es
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Por defecto, ronin descubre todo por polling, con el cron. Con el **servidor de ronin** reacciona casi al instante: a una asignación, a un PR nuevo, actualizado o cerrado, a una review, a un comentario o comando, al label `ronin:auto-merge` o a un CI que termina.
+Por defecto, ronin descubre todo por polling, con el cron. Con el **servidor de ronin** reacciona casi al instante: a una asignación, a un pull request nuevo, actualizado o cerrado, a una review, a un comentario o comando, al label `ronin:auto-merge` o a un CI que termina.
 
-El servidor (servicio `ronin-server`) recibe los webhooks de GitHub. Por cada evento lanza un handler, un proceso aparte que corre solo lo que ese evento puede mover y solo sobre ese issue o PR. Los eventos que llegan juntos sobre lo mismo se agrupan durante `WEBHOOK_DEBOUNCE_MS`. **El tick sigue corriendo** como conciliación: levanta lo que un webhook perdido no hizo.
+El servidor (servicio `ronin-server`) recibe los webhooks de GitHub. Por cada evento lanza un handler, un proceso aparte que corre solo lo que ese evento puede mover y solo sobre ese issue o pull request. Los eventos que llegan juntos sobre lo mismo se agrupan durante `WEBHOOK_DEBOUNCE_MS`. **El tick sigue corriendo** como conciliación: levanta lo que un webhook perdido no hizo.
 
 **Con [la base de datos](/ronin/operar/base-de-datos/)**, el servidor también pone en cola el tick a sus horas (cada `TICK_INTERVAL_MINUTES`, 30 por defecto y editable en Ajustes, desde la hora en punto) y arranca él mismo cada tick y cada handler como un trabajo de la cola. El cron ya no hace falta: `pnpm cron:remove`. Si el servidor no está corriendo, no hay ticks.
 
@@ -15,7 +15,7 @@ El mismo servidor sirve el [tablero](/ronin/operar/tablero/), en un listener apa
 
 ## Qué tiene que ser alcanzable
 
-GitHub tiene que llegar al **listener público** (`SERVER_PORT`). Si la máquina no tiene IP pública, exponelo con lo que ya tengas, por ejemplo un túnel y un reverse proxy hacia `127.0.0.1:<SERVER_PORT>`.
+GitHub tiene que llegar al **listener público** (`SERVER_PORT`). Si la máquina no tiene IP pública, exponlo con lo que ya tengas, por ejemplo un túnel y un reverse proxy hacia `127.0.0.1:<SERVER_PORT>`.
 
 El listener público atiende solo `POST /api/webhooks/github` y el portal. Cualquier otra ruta responde 404, aunque el proxy reenvíe todo: **el tablero nunca queda expuesto por ahí.**
 
@@ -23,7 +23,7 @@ El listener público atiende solo `POST /api/webhooks/github` y el portal. Cualq
 
 <Steps>
 
-1. Generá un secreto con `openssl rand -hex 32` y completá `WEBHOOK_SECRET` en `.env`.
+1. Genera un secreto con `openssl rand -hex 32` y completa `WEBHOOK_SECRET` en `.env`.
 
 2. `pnpm build`: el servidor corre el `dist/` compilado, igual que el cron.
 
@@ -33,22 +33,22 @@ El listener público atiende solo `POST /api/webhooks/github` y el portal. Cualq
    journalctl --user -u ronin-server -f
    ```
 
-4. Exponé el puerto con tu proxy o túnel bajo una URL HTTPS, por ejemplo `https://ronin.example.com`.
+4. Expón el puerto con tu proxy o túnel bajo una URL HTTPS, por ejemplo `https://ronin.example.com`.
 
-5. Registrá el webhook en cada repo de `repos.json`:
+5. Registra el webhook en cada repositorio de `repos.json`:
 
    ```bash
    pnpm init-webhooks https://ronin.example.com/api/webhooks/github
    ```
 
-   Suscribe `issues`, `pull_request`, `issue_comment`, `pull_request_review_comment`, `pull_request_review`, `check_suite`, `release` y `workflow_run`. Es idempotente: si el hook ya existe, le actualiza la URL y los eventos en vez de crear otro. Si una versión de ronin suma un evento, volvé a correrlo.
+   Suscribe `issues`, `pull_request`, `issue_comment`, `pull_request_review_comment`, `pull_request_review`, `check_suite`, `release` y `workflow_run`. Es idempotente: si el hook ya existe, le actualiza la URL y los eventos en vez de crear otro. Si una versión de ronin suma un evento, vuelve a correrlo.
 
 </Steps>
 
-Para confirmar que GitHub llega, mirá en cada repo *Settings → Webhooks → Recent Deliveries*: tienen que dar 202.
+Para confirmar que GitHub llega, mira en cada repositorio *Settings → Webhooks → Recent Deliveries*: tienen que dar 202.
 
 <Aside type="tip">
-Sin la base de datos, con el servidor andando, bajale la frecuencia al cron en vez de sacarlo: `pnpm cron:setup 30`, cada 30 minutos. Los webhooks pueden perderse (el túnel caído, un reinicio). Con la base, el cron se saca: el servidor corre los ticks.
+Sin la base de datos, con el servidor andando, bájale la frecuencia al cron en vez de sacarlo: `pnpm cron:setup 30`, cada 30 minutos. Los webhooks pueden perderse (el túnel caído, un reinicio). Con la base, el cron se saca: el servidor corre los ticks.
 </Aside>
 
 ## Al desplegar una versión nueva
@@ -73,3 +73,13 @@ pnpm timings 7
 ```
 
 Sirve de línea base para comparar antes y después de un cambio.
+
+- **El tick lento:** el objetivo de un tick por repositorio sin agentes es ≤ 15 s y ≤ 20 llamadas a GitHub, en la mediana de sus últimos 6 ticks sin agentes (unas 3 horas, con el tick cada 30 minutos). Un repositorio que pasa de ahí aparece como *tick lento* en la barra de estado del tablero, y en *Runner*, en la columna de contexto, con su mediana. `pnpm timings` lo marca con ⚠ debajo del repositorio. Un tick lento suelto, por GitHub o por un trabajo largo, no lo dispara. Un tick que corrió agentes no cuenta.
+
+- **El tablero en el navegador:** `pnpm perf` abre el tablero de una instalación en Chromium, sin caché, y mide desde el clic hasta ver el resultado: abrir el tablero, abrir un issue de la barra, abrir un pull request por su enlace y su pestaña Archivos, y recorrerla hasta el final. También cuenta las tareas del navegador que traban la página. `--cpu 4` la corre con la CPU cuatro veces más lenta, y `pnpm perf --bundle` dice cuánto pesa el tablero. Los objetivos y la línea base están en [`docs/PERFORMANCE.md`](https://github.com/Oskr814/ronin/blob/main/docs/PERFORMANCE.md).
+
+```bash
+pnpm perf --url http://ronin.localhost:3940 --login '<enlace>' --issue owner/repo#N --pr owner/repo#N --cpu 4
+```
+
+`pnpm perf --fixed` hace lo mismo sin una instalación: sirve el build contra una API inventada, con un pull request de 300 archivos. Con `--budget` falla si no cumple los objetivos, y así lo corre el CI.

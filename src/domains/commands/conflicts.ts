@@ -8,11 +8,10 @@ import { launchWorker } from '@platform/workers/worker-launch.js';
 import { log } from '@platform/logger.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
-import { prepareAgentUser, repoAgentUser, type AgentUser } from '@platform/agents/agent-user.js';
+import { agentUsersOn, releaseCheckout } from '@platform/agents/agent-user.js';
 import { agentCheckout, executeAction, rootCheckout, type RunCheckout } from '@platform/actions/executors.js';
 import { ActionRefused } from '@platform/actions/catalog.js';
-import { agentCloneAt } from '@platform/git/worktree.js';
-
+import { leasedCloneAt } from '@platform/git/worktree.js';
 
 // `/resolve-conflicts` on a PR: ronin merges the PR's base into its branch —
 // the same commit GitHub's "Update branch" makes, never a rebase, so nobody's
@@ -35,7 +34,7 @@ export interface ConflictsWorkerRequest {
 
 export function launchConflictsWorker(request: ConflictsWorkerRequest): void {
   const pid = launchWorker('domains/commands/conflicts-worker', request);
-  log.info(`conflictos: worker lanzado para el PR #${request.prNumber} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
+  log.info(`conflictos: worker lanzado para el pull request #${request.prNumber} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 }
 
 // Its own directory name, so sweepOrphanedWorktrees (ronin-<n>-…) never
@@ -91,7 +90,10 @@ export type ConflictsOutcome =
   | { kind: 'branch-moved'; base: string };
 
 async function gitOk(co: RunCheckout, args: string[]): Promise<boolean> {
-  return co.git(args).then(() => true, () => false);
+  return co.git(args).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function unmergedFiles(co: RunCheckout): Promise<string[]> {
@@ -105,23 +107,26 @@ export async function mergeNotReady(co: RunCheckout, files: string[]): Promise<s
   if (!(await gitOk(co, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']))) return 'el merge ya no está en curso en el checkout';
   const left = await unmergedFiles(co);
   if (left.length > 0) return `quedaron archivos sin resolver: ${left.join(', ')}`;
-  const markers = await Promise.all(files.map(async (f) => {
-    const path = join(dir, f);
-    if (!(await host().fs.exists(path))) return null;
-    return /^(<{7}|>{7})( |$)|^={7}$/m.test(await host().fs.readFile(path, 'utf8')) ? f : null;
-  }));
+  const markers = await Promise.all(
+    files.map(async (f) => {
+      const path = join(dir, f);
+      if (!(await host().fs.exists(path))) return null;
+      return /^(<{7}|>{7})( |$)|^={7}$/m.test(await host().fs.readFile(path, 'utf8')) ? f : null;
+    }),
+  );
   const withMarkers = markers.filter((f): f is string => f !== null);
   if (withMarkers.length > 0) return `quedaron marcas de conflicto en ${withMarkers.join(', ')}`;
   if ((await co.git(['diff', '--name-only'])) !== '') return 'quedaron cambios sin agregar al merge';
   return null;
 }
 
-async function prepareCheckout(dir: string, head: string, base: string, user: AgentUser | null): Promise<RunCheckout> {
+// In the image, a clone of a user of its own for as long as the checkout
+// lives: the agent that resolves the conflicts runs in it as that user.
+async function prepareCheckout(dir: string, head: string, base: string, prNumber: number): Promise<RunCheckout> {
   const repoPath = activeRepo().productRepoPath;
   await host().exec('git', ['fetch', 'origin', head, base], { cwd: repoPath });
-  if (user) {
-    await prepareAgentUser(user);
-    await agentCloneAt(dir, `origin/${head}`, user);
+  if (agentUsersOn()) {
+    const user = await leasedCloneAt(dir, `origin/${head}`, `conflictos pull request #${prNumber}`);
     return agentCheckout(dir, repoPath, user);
   }
   if (await host().fs.exists(dir)) await removeWorktreeDir(dir, 'resolveConflicts');
@@ -138,7 +143,10 @@ async function prepareCheckout(dir: string, head: string, base: string, user: Ag
 // again.
 async function push(co: RunCheckout, head: string, startSha: string): Promise<boolean> {
   try {
-    await executeAction({ headRef: head, startSha, push: { mode: 'fast-forward' }, threads: [], triggers: [], allowed: ['git.push'] }, co, { name: 'git.push', input: {} });
+    await executeAction({ headRef: head, startSha, push: { mode: 'fast-forward' }, threads: [], triggers: [], allowed: ['git.push'] }, co, {
+      name: 'git.push',
+      input: {},
+    });
     return true;
   } catch (error) {
     if (error instanceof ActionRefused && /alguien subió/.test(error.message)) return false;
@@ -150,8 +158,8 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
   const base = pr.baseRefName;
   const head = pr.headRefName;
   const dir = conflictsDirFor(prNumber);
-  const user = repoAgentUser();
-  const co = await prepareCheckout(dir, head, base, user);
+  const agents = agentUsersOn();
+  const co = await prepareCheckout(dir, head, base, prNumber);
   try {
     const startSha = await co.git(['rev-parse', 'HEAD']);
     if (await gitOk(co, ['merge-base', '--is-ancestor', `origin/${base}`, 'HEAD'])) return { kind: 'up-to-date', base };
@@ -172,7 +180,19 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
     await host().fs.mkdir(outDir, { recursive: true });
     const outputPath = join(outDir, 'result.json');
     await host().fs.rm(outputPath, { force: true });
-    await runAgentTask(commandTask({ type: 'resolve-conflicts', prNumber, checkoutDir: dir, outputPath, headRefName: head, baseRefName: base, title: pr.title, body: pr.body, conflictedFiles: files }));
+    await runAgentTask(
+      commandTask({
+        type: 'resolve-conflicts',
+        prNumber,
+        checkoutDir: dir,
+        outputPath,
+        headRefName: head,
+        baseRefName: base,
+        title: pr.title,
+        body: pr.body,
+        conflictedFiles: files,
+      }),
+    );
 
     let resolution: AgentResolution;
     try {
@@ -191,8 +211,13 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
     if (!(await push(co, head, startSha))) return { kind: 'branch-moved', base };
     return { kind: 'resolved', base, sha: await co.git(['rev-parse', 'HEAD']), files, resolution };
   } finally {
-    await (user ? host().fs.rm(dir, { recursive: true, force: true }) : removeWorktreeDir(dir, 'resolveConflicts'))
-      .catch((error) => log.error(`conflictos PR #${prNumber}: no se pudo borrar el checkout`, error));
+    await (
+      agents
+        ? host()
+            .fs.rm(dir, { recursive: true, force: true })
+            .then(() => releaseCheckout(dir))
+        : removeWorktreeDir(dir, 'resolveConflicts')
+    ).catch((error) => log.error(`conflictos pull request #${prNumber}: no se pudo borrar el checkout`, error));
   }
 }
 
@@ -201,18 +226,18 @@ function bullets(lines: string[]): string {
 }
 
 export function renderConflictsStarting(base: string): string {
-  return `🔀 Traigo \`${base}\` a este PR y resuelvo los conflictos. Te aviso acá cuando termine.`;
+  return `🔀 Traigo \`${base}\` a este pull request y resuelvo los conflictos. Te aviso aquí cuando termine.`;
 }
 
 export function renderConflictsOutcome(outcome: ConflictsOutcome, login: string): string {
   const base = `\`${outcome.base}\``;
   switch (outcome.kind) {
     case 'up-to-date':
-      return `Este PR ya tiene todo lo de ${base}: no hay conflictos que resolver.`;
+      return `Este pull request ya tiene todo lo de ${base}: no hay conflictos que resolver.`;
     case 'merged-clean':
-      return `✅ Traje ${base} al PR (${outcome.sha.slice(0, 7)}). No había conflictos que git no pudiera resolver solo.`;
+      return `✅ Traje ${base} al pull request (${outcome.sha.slice(0, 7)}). No había conflictos que git no pudiera resolver solo.`;
     case 'branch-moved':
-      return `⚠️ La rama del PR recibió commits mientras resolvía los conflictos, así que no subí nada. Volvé a pedirlo con \`@${login} /resolve-conflicts\`.`;
+      return `⚠️ La rama del pull request recibió commits mientras resolvía los conflictos, así que no subí nada. Vuelve a pedirlo con \`@${login} /resolve-conflicts\`.`;
     case 'unresolved': {
       const parts = [
         `⚠️ No pude resolver los conflictos con ${base}: ${outcome.reason}. No subí nada.`,
@@ -222,17 +247,26 @@ export function renderConflictsOutcome(outcome: ConflictsOutcome, login: string)
       return parts.join('\n\n');
     }
     case 'resolved': {
+      // The result first, then only what someone has to look at; how each
+      // file ended up, folded: the diff of the merge has it (#678).
       const r = outcome.resolution;
+      const files = r.archivos.length ? r.archivos : outcome.files.map((f) => `\`${f}\``);
       const parts = [
-        `✅ Resolví los conflictos con ${base} y subí el merge (${outcome.sha.slice(0, 7)}).`,
-        `**Cómo quedó cada archivo**\n${bullets(r.archivos.length ? r.archivos : outcome.files.map((f) => `\`${f}\``))}`,
+        `✅ Resolví los conflictos con ${base} y subí el merge (${outcome.sha.slice(0, 7)}).${r.verificacion ? ` ${sentence(r.verificacion)}` : ''}`,
       ];
       if (r.revisar.length) parts.push(`**Para revisar antes de mergear**\n${bullets(r.revisar)}`);
-      if (r.verificacion) parts.push(`**Verificación:** ${r.verificacion}`);
+      parts.push(`<details><summary>Cómo quedó cada archivo (${files.length})</summary>\n\n${bullets(files)}\n\n</details>`);
       return parts.join('\n\n');
     }
   }
 }
+
+// A line that ends as a sentence, to follow another.
+const sentence = (text: string) => {
+  const line = text.trim().replace(/\s+/g, ' ');
+  const first = line.charAt(0).toUpperCase() + line.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+};
 
 export function renderConflictsFailed(error: Error): string {
   return `❌ No pude resolver los conflictos: ${error.message.split('\n')[0].slice(0, 300)}. No subí nada.`;

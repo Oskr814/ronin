@@ -18,6 +18,27 @@ import * as m0016 from './0016_dashboard_tokens.js';
 import * as m0017 from './0017_slot_turns.js';
 import * as m0018 from './0018_pr_presentations.js';
 import * as m0019 from './0019_presentation_questions.js';
+import * as m0020 from './0020_claude_account_tokens.js';
+import * as m0021 from './0021_dashboard_sessions.js';
+import * as m0022 from './0022_own_model.js';
+import * as m0023 from './0023_outbox_entity.js';
+import * as m0024 from './0024_quotas.js';
+import * as m0025 from './0025_drop_api_budgets.js';
+import * as m0026 from './0026_external_ref_kinds.js';
+import * as m0027 from './0027_change_draft.js';
+import * as m0028 from './0028_change_attempts.js';
+import * as m0029 from './0029_issues_by_hand.js';
+import * as m0030 from './0030_one_project_per_repo.js';
+import * as m0031 from './0031_work_key_and_body.js';
+import * as m0032 from './0032_run_work.js';
+import * as m0033 from './0033_linear_personal.js';
+import * as m0034 from './0034_command_work.js';
+import * as m0035 from './0035_person_accounts.js';
+import * as m0036 from './0036_project_archived.js';
+import * as m0037 from './0037_team.js';
+import * as m0038 from './0038_person_login.js';
+import * as m0039 from './0039_member_workspaces.js';
+import * as m0040 from './0040_workspace_agent.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -43,4 +64,25 @@ export const migrations: Record<string, Migration> = {
   '0017_slot_turns': m0017,
   '0018_pr_presentations': m0018,
   '0019_presentation_questions': m0019,
+  '0020_claude_account_tokens': m0020,
+  '0021_dashboard_sessions': m0021,
+  '0022_own_model': m0022,
+  '0023_outbox_entity': m0023,
+  '0024_quotas': m0024,
+  '0025_drop_api_budgets': m0025,
+  '0026_external_ref_kinds': m0026,
+  '0027_change_draft': m0027,
+  '0028_change_attempts': m0028,
+  '0029_issues_by_hand': m0029,
+  '0030_one_project_per_repo': m0030,
+  '0031_work_key_and_body': m0031,
+  '0032_run_work': m0032,
+  '0033_linear_personal': m0033,
+  '0034_command_work': m0034,
+  '0035_person_accounts': m0035,
+  '0036_project_archived': m0036,
+  '0037_team': m0037,
+  '0038_person_login': m0038,
+  '0039_member_workspaces': m0039,
+  '0040_workspace_agent': m0040,
 };

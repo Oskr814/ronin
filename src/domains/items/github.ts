@@ -1,15 +1,24 @@
-import { config, LABEL_DIRECT_ISSUE, LABEL_STATES } from '@platform/config/config.js';
-import { listOpenIssues, listOpenManagedIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type GithubState, type RecentlyClosed, type OpenIssue, type OpenPr } from '@platform/github/github.js';
-import { getBlocks, type BlockRecord } from '@platform/state/local-state.js';
+import { config } from '@platform/config/config.js';
+import {
+  listOpenIssues,
+  listOpenPrsWithChecks,
+  listPrClosingIssues,
+  listRecentlyClosed,
+  type GithubState,
+  type RecentlyClosed,
+  type OpenIssue,
+  type OpenPr,
+} from '@platform/github/github.js';
+import { approvedHere, getBlocks, getOwnApprovals, type BlockRecord } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
+import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '../previews/index.js';
-import { parseSlices, type Slice } from '../slices/checklist.js';
+import { modelWorks, type IssueView } from './works.js';
 
-// What the dashboard reads from GitHub (#65), per repo: the open issues ronin
-// manages, with their bodies (the slice checklist); every open issue, for the
-// search (#100); every open PR with its checks and the issues it closes; and
+// What the dashboard reads from GitHub (#65), per repo: every open issue, for
+// the search and to delegate one (#100); every open PR with its checks and the issues it closes; and
 // how the latest closed ones closed (#129). Plus what this runner keeps about them: the
 // reasons it blocked them (local state) and the previews it has up.
 //
@@ -20,18 +29,12 @@ import { parseSlices, type Slice } from '../slices/checklist.js';
 // changed it (expireGithub). While a read is on its way, the previous one is
 // served — the sidebar never waits for a whole read of the repo, only its
 // very first one; if it fails, the previous one stays, with the error, so
-// the page can say its GitHub data is old. The previews are the exception:
-// they're files on this machine, read again on every call, so a preview
-// whose data just got ready says so on the next poll.
+// the page can say its GitHub data is old. The previews and ronin's works are
+// the exception, read again on every call: the previews are files on this
+// machine, so a preview whose data just got ready says so on the next poll;
+// the works are the model's (#501, B5), a query to the database.
 
-export interface IssueView {
-  number: number;
-  title: string;
-  url: string;
-  status: 'in-progress' | 'blocked' | 'other';
-  direct: boolean;
-  slices: Slice[];
-}
+export type { IssueView };
 
 export interface PreviewView {
   prNumber: number;
@@ -49,6 +52,7 @@ export interface PreviewView {
 export interface RepoGithub {
   repo: string;
   fetchedAt: string;
+  // ronin's works of the repo, from the model (works.ts).
   issues: IssueView[];
   // Every open issue, ronin's included.
   openIssues: OpenIssue[];
@@ -66,19 +70,18 @@ export interface RepoGithub {
   error?: string;
 }
 
-function issueStatus(labels: string[]): IssueView['status'] {
-  if (labels.includes(LABEL_STATES.blocked)) return 'blocked';
-  if (labels.includes(LABEL_STATES['in-progress'])) return 'in-progress';
-  return 'other';
-}
-
 const BRANCH_NUMBER = /(?:^|[/_-])(\d+)(?=$|[/_-])/;
 
 // The issue a PR belongs to (#100): the slice of a ronin issue it is, else
 // the open issue it closes, else the open issue whose number its branch
 // carries ("feat/405-algo", "valeria/228/slice-12"). A PR with none of those
 // belongs to no issue.
-export function linkPrs(prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>, closing: Record<number, number[]>, issues: Array<Pick<IssueView, 'number' | 'slices'>>, open: Set<number>): Record<number, number> {
+export function linkPrs(
+  prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>,
+  closing: Record<number, number[]>,
+  issues: Array<Pick<IssueView, 'number' | 'slices'>>,
+  open: Set<number>,
+): Record<number, number> {
   const links: Record<number, number> = {};
   for (const pr of prs) {
     const slice = issues.find((i) => i.slices.some((s) => s.prNumber === pr.number));
@@ -93,42 +96,62 @@ export function linkPrs(prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>, clos
 // How the latest closed issues and PRs closed, per repo, as last read.
 const lastClosed = new Map<string, RecentlyClosed>();
 
-async function fetchRepo(entry: RepoEntry): Promise<Omit<RepoGithub, 'previews'>> {
+// What's cached of a repo: GitHub's read, without the works and the PR links
+// that depend on them.
+export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue'> & {
+  // The open issues each open PR closes, by PR number.
+  closing: Record<number, number[]>;
+};
+
+async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
   return withActiveRepo(entry, async () => {
-    const [managed, openIssues, prs, closing, closed, blocks] = await Promise.all([
-      listOpenManagedIssues(), listOpenIssues(), listOpenPrsWithChecks(), listPrClosingIssues(),
+    const [openIssues, listed, closing, closed, blocks, own] = await Promise.all([
+      listOpenIssues(),
+      listOpenPrsWithChecks(),
+      listPrClosingIssues(),
       // Only for the icons: without it the dashboard still works, with the
       // last one read (GitHub failing for a moment shouldn't forget how they closed).
-      listRecentlyClosed().then((read) => {
-        lastClosed.set(entry.productRepo, read);
-        return read;
-      }, (error) => {
-        log.error(`tablero: no se pudieron leer los cerrados de ${entry.productRepo}`, error);
-        return lastClosed.get(entry.productRepo) ?? { states: {}, titles: {}, closedBy: {} };
-      }),
+      listRecentlyClosed().then(
+        (read) => {
+          lastClosed.set(entry.productRepo, read);
+          return read;
+        },
+        (error) => {
+          log.error(`tablero: no se pudieron leer los cerrados de ${entry.productRepo}`, error);
+          return lastClosed.get(entry.productRepo) ?? { states: {}, titles: {}, closedBy: {} };
+        },
+      ),
       getBlocks(),
+      getOwnApprovals(),
     ]);
-    const issues = managed.map((issue) => ({
-      number: issue.number,
-      title: issue.title,
-      url: issue.url,
-      status: issueStatus(issue.labels),
-      direct: issue.labels.includes(LABEL_DIRECT_ISSUE),
-      slices: parseSlices(issue.body),
-    }));
+    // Approved in ronin on its head (#658): the same as on GitHub, for the
+    // sidebar, Hoy and the decision bar.
+    const prs = listed.map((pr) => (pr.reviewDecision !== 'CHANGES_REQUESTED' && approvedHere(own, pr) ? { ...pr, reviewDecision: 'APPROVED' as const } : pr));
     return {
       repo: entry.productRepo,
       fetchedAt: new Date().toISOString(),
-      issues,
       openIssues,
       prs,
-      prIssue: linkPrs(prs, closing, issues, new Set([...openIssues, ...issues].map((i) => i.number))),
+      closing,
       closed: closed.states,
       closedTitles: closed.titles,
       closedBy: closed.closedBy,
       blocks,
     };
   });
+}
+
+// The repo's works in the model: only this installation's, so in personal
+// mode only what the dev delegated (#592). Without the database, none.
+async function readWorks(repo: string): Promise<IssueView[]> {
+  const db = getDb();
+  if (!db) return [];
+  try {
+    return await modelWorks(db, repo);
+  } catch (error) {
+    log.error(`tablero: no se pudieron leer los trabajos de ${repo}`, error);
+    return [];
+  }
 }
 
 async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
@@ -151,18 +174,29 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
   }
 }
 
-const cache = new ReadCache<Omit<RepoGithub, 'previews'>>({
-  label: (repo) => `el repo ${repo}`,
+const cache = new ReadCache<GithubRead>({
+  label: (repo) => `el repositorio ${repo}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
-  failed: (previous, error) => ({ ...(previous ?? { fetchedAt: '', issues: [], openIssues: [], prs: [], prIssue: {}, closed: {}, blocks: {} }), repo: previous?.repo ?? '', error }),
+  failed: (previous, error) => ({
+    ...(previous ?? { fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {}, blocks: {} }),
+    repo: previous?.repo ?? '',
+    error,
+  }),
 });
 
 // `changedSince`: the latest start or end of one of the repo's runs (epoch
 // ms) — a read older than that is stale whatever its age.
 export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.now()): Promise<RepoGithub | undefined> {
   const key = entry.productRepo;
-  const [github, previews] = await Promise.all([cache.get(key, () => fetchRepo(entry), { tags: [key], changedSince, now }), readPreviews(entry)]);
-  return github && { ...github, repo: key, previews };
+  const [github, previews, issues] = await Promise.all([
+    cache.get(key, () => fetchRepo(entry), { tags: [key], changedSince, now }),
+    readPreviews(entry),
+    readWorks(key),
+  ]);
+  if (!github) return undefined;
+  const { closing, ...read } = github;
+  const open = new Set([...read.openIssues.map((i) => i.number), ...issues.flatMap((i) => (i.number !== undefined ? [i.number] : []))]);
+  return { ...read, repo: key, issues, prIssue: linkPrs(read.prs, closing, issues, open), previews };
 }
 
 // After something changed the repo from the dashboard or GitHub said so (a
@@ -175,7 +209,7 @@ export function expireGithub(repo: string, { wait = false }: { wait?: boolean } 
 
 // What a write already knows about the repo, in what's kept (a new issue in
 // the list), so it shows before the read that follows lands.
-export function updateGithub(repo: string, change: (github: Omit<RepoGithub, 'previews'>) => Omit<RepoGithub, 'previews'>): void {
+export function updateGithub(repo: string, change: (github: GithubRead) => GithubRead): void {
   cache.update(repo, change);
 }
 

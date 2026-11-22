@@ -4,6 +4,8 @@ import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/b
 import { isMobile } from '../lib/format.js';
 import { docOf as docShown, docTabsOf, hasPreviewTab, sameLogin } from '../lib/item.js';
 import { md as markdown } from '../lib/md.js';
+import { commonWords, wordsOf, type Words } from '../lib/words.js';
+import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
 
 // The dashboard's shell (#65): what it has open, the routes, and what reads
 // the API for the sidebar, the context column and an item's page. What it
@@ -67,6 +69,9 @@ export const S = {
   // another tab while something written is on screen.
   login: null as { why: string | null } | null,
   relogin: null as string | null,
+  // How one gets in, as the server's 401 says: with GitHub, or in personal
+  // mode (#503) by the link scripts/local.sh prints.
+  entry: 'password' as 'password' | 'link',
   // Whether the notice's login was opened: only then does an answer that
   // went well mean the person is back (the reads go as ronin, not as them).
   reloginOpened: false,
@@ -100,12 +105,29 @@ export const S = {
   xpl: { repo: null as string | null, app: null as string | null, launched: {} as Record<string, { app: string; at: number }> },
   xnow: null as { repo: string; app: string } | null,
   mt: { tab: 'trabajo' as MetricsTab },
-  aj: { sec: 'perfil', login: null as string | null, repo: null as string | null, cuenta: null as string | null, f: null as string | null, visits: 0 },
+  aj: {
+    sec: 'perfil',
+    login: null as string | null,
+    repo: null as string | null,
+    cuenta: null as string | null,
+    f: null as string | null,
+    integration: null as string | null,
+    workspace: null as string | null,
+    visits: 0,
+  },
 };
 // The sidebar's Linear filter (#101), remembered per browser.
-try { Object.assign(S, JSON.parse(localStorage.getItem('ronin-scope') ?? '{}')); } catch { /* sin storage */ }
+try {
+  Object.assign(S, JSON.parse(localStorage.getItem('ronin-scope') ?? '{}'));
+} catch {
+  /* sin storage */
+}
 export function saveScope() {
-  try { localStorage.setItem('ronin-scope', JSON.stringify({ scope: S.scope, project: S.project })); } catch { /* sin storage */ }
+  try {
+    localStorage.setItem('ronin-scope', JSON.stringify({ scope: S.scope, project: S.project }));
+  } catch {
+    /* sin storage */
+  }
 }
 
 // ---------- who's told
@@ -127,11 +149,16 @@ export function changed() {
 export class Unauthorized extends Error {}
 
 // Why the session ended, in the server's words when it says more than that
-// there's none (a GitHub token revoked).
+// there's none (an account that changed its password).
 async function sessionEnded(response: Response) {
-  const why = ((await response.json().catch(() => null)) as { error?: string } | null)?.error;
-  return why && why !== 'sin sesión' ? why : 'Tu sesión del tablero venció. Volvé a entrar.';
+  const body = (await response.json().catch(() => null)) as { error?: string; entry?: string } | null;
+  if (body?.entry === 'link') S.entry = 'link';
+  const why = body?.error;
+  return why && why !== 'sin sesión' ? why : 'Tu sesión del tablero venció. Vuelve a entrar.';
 }
+
+// Personal mode's way in (#503): there's no button, just the command.
+export const LINK_ENTRY = 'En la carpeta de ronin, corre scripts/local.sh open y abre el enlace que imprime. Vale 10 minutos y una sola vez.';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
@@ -151,17 +178,18 @@ export async function api<T = any>(path: string, init?: RequestInit): Promise<T>
   return (response.status === 204 ? null : response.json()) as Promise<T>;
 }
 
-// The login, back to where the person is when it's done.
-export const loginHref = () => `/api/auth/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
-
 // The session ended. With something written on screen (a dialog open, a
 // comment half done) the page stays: a notice on top logs in again in
 // another tab, and what was written is still here to send again. Returns
 // whether the page went to the login (otherwise the caller shows its error).
 export function showLogin(error?: Error): boolean {
-  const writing = document.querySelector('body > div > .scrim, body > .scrim') || [...document.querySelectorAll<HTMLTextAreaElement>('#shell textarea')].some((area) => area.value.trim());
+  const writing =
+    document.querySelector('body > div > .scrim, body > .scrim') ||
+    [...document.querySelectorAll<HTMLTextAreaElement>('#shell textarea')].some((area) => area.value.trim());
   if (error && writing) {
     S.relogin = error.message;
+    // With a link there's no button to open: the next answer that goes well means the person is back.
+    S.reloginOpened = S.entry === 'link';
     changed();
     return false;
   }
@@ -184,13 +212,63 @@ export function canDo(repo: string, perm: string, snap = S.snap): boolean {
 export const repoColor = (repo: string, repos = S.snap?.repos ?? []) => `var(--repo-${Math.max(0, repos.indexOf(repo)) % 4})`;
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
 // An item of the snapshot's, or one opened by its number (S.extra).
-export const itemOf = (snap: Snapshot | null | undefined, id: string | null): Item | undefined => (id ? snap?.items.find((item) => item.id === id) ?? S.extra[id] : undefined);
+export const itemOf = (snap: Snapshot | null | undefined, id: string | null): Item | undefined =>
+  id ? (snap?.items.find((item) => item.id === id) ?? S.extra[id]) : undefined;
 export const itemById = (id: string | null): Item | undefined => itemOf(S.snap, id);
 // Not in the sidebar (a team issue nobody took, a closed one): known by its number.
 export function knowItem(id: string, kind: 'issue' | 'pr') {
   const n = /^(.+)#(\d+)$/.exec(id);
-  if (!itemById(id) && n) S.extra[id] = { id, repo: n[1], number: Number(n[2]), kind, title: `#${n[2]}`, status: 'open', runs: 0, listed: false } as unknown as Item;
+  if (!itemById(id) && n)
+    S.extra[id] = { id, repo: n[1], number: Number(n[2]), kind, title: `#${n[2]}`, status: 'open', runs: 0, listed: false } as unknown as Item;
 }
+// The open issues of a workspace's other tracker that ronin doesn't have
+// yet (#501, B6d), for the sidebar. Each is an item too (#699), known as
+// one opened by its number is: by the id it keeps once delegated
+// (`<workspace>/ENG-12`), in its workspace's first repo, so its page opens
+// like a GitHub issue nobody took.
+export interface TrackerIssue {
+  id: string;
+  key: string;
+  title: string;
+  url: string;
+  updatedAt: string;
+}
+export interface TrackerQueue {
+  workspace: string;
+  name: string;
+  label: string;
+  repos: string[];
+  issues: TrackerIssue[];
+}
+export const TRACKER_KEY = ['tracker'];
+export const trackerItemId = (queue: TrackerQueue, issue: TrackerIssue) => `${queue.workspace}/${issue.key}`;
+// The key of another tracker's item (ENG-12) from its id, null for a repo's.
+export const trackerKeyOf = (id: string): string | null => /^[a-z0-9-]+\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id)?.[1] ?? null;
+
+export async function readTracker(): Promise<{ queues: TrackerQueue[] }> {
+  const read = await api<{ queues: TrackerQueue[] }>('/api/tracker');
+  let added = false;
+  for (const queue of read.queues)
+    for (const issue of queue.issues) {
+      const id = trackerItemId(queue, issue);
+      if (S.extra[id]?.title === issue.title) continue;
+      S.extra[id] = {
+        id,
+        repo: queue.repos[0],
+        key: issue.key,
+        kind: 'issue',
+        title: issue.title,
+        url: issue.url,
+        status: 'open',
+        runs: 0,
+        listed: false,
+      } as unknown as Item;
+      added = true;
+    }
+  if (added) changed();
+  return read;
+}
+
 export const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
 export const md = (text: string, repo: string) => markdown(text, repo, S.snap?.repos ?? []);
 
@@ -223,7 +301,12 @@ export const viewOf = (item: Item) => S.view[item.id] ?? (item.kind === 'other' 
 // The tab its page shows, once its detail is read.
 export function docOf(item: Item): string | null {
   const d = detailOf(item.id);
-  return d ? docShown(docTabsOf(item, d, Boolean(xplOfItem(item.id)), hasPreviewTab(item, itemRuns(item), itemCommands(item.id))), S.doc[item.id]) : null;
+  return d
+    ? docShown(
+        docTabsOf(item, d, Boolean(xplOfItem(item.id)), hasPreviewTab(item, itemRuns(item), itemCommands(item.id)), wordsOfRepo(item.repo)),
+        S.doc[item.id],
+      )
+    : null;
 }
 
 // ---------- deciding, reviewing (#195, #111)
@@ -233,6 +316,13 @@ function awaitsDecision(item: Item) {
   const pr = item.pr;
   return Boolean(pr && S.snap?.ronin) && sameLogin(pr!.author, S.snap!.ronin) && !pr!.isDraft && pr!.reviewDecision !== 'APPROVED' && item.status !== 'running';
 }
+
+// How a repo's integrations name a change and an issue (#611), from the
+// snapshot: the words of plain functions, outside React (shell/hooks.ts has
+// the components').
+const vocabularyOf = (repo: string) => (S.snap?.vocabulary as Record<string, Vocabulary> | undefined)?.[repo];
+export const wordsOfRepo = (repo: string): Words => wordsOf(vocabularyOf(repo));
+const commonWordsOfSnap = (): Words => commonWords((S.snap?.repos ?? []).map(vocabularyOf));
 
 // In the sidebar's order: repo by repo, as listed. From where the page is,
 // so one just decided (no longer waiting) still moves on.
@@ -245,7 +335,7 @@ export function movePr(step: 1 | -1) {
     const i = listed[((at < 0 ? (step > 0 ? -1 : 0) : at) + step * k + listed.length * k) % listed.length];
     if (awaitsDecision(i) && !here(i)) return void select(i.id);
   }
-  toast('Ningún otro PR de ronin espera una decisión.');
+  toast(`Ningún otro ${commonWordsOfSnap().change.one} de ronin espera una decisión.`);
 }
 
 // An approval or a request for changes shows on the PR's chips at once,
@@ -315,7 +405,19 @@ export function toggleKeysHelp() {
 // `prefill`: what a review thread in Archivos starts it with (#458).
 export function openNewIssue(repo: string, prefill: { title?: string; body?: string } = {}) {
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
-  S.newIssue = { repo, title: prefill.title ?? '', body: prefill.body ?? '', after: 'none', app: apps[0] ?? '', instruction: '', projectId: '', cycleId: '', tab: 'write', sending: false, error: null };
+  S.newIssue = {
+    repo,
+    title: prefill.title ?? '',
+    body: prefill.body ?? '',
+    after: 'none',
+    app: apps[0] ?? '',
+    instruction: '',
+    projectId: '',
+    cycleId: '',
+    tab: 'write',
+    sending: false,
+    error: null,
+  };
   changed();
 }
 
@@ -333,10 +435,23 @@ export async function sendNewIssue() {
   changed();
   try {
     const command = n.after === 'spike' || n.after === 'spec';
-    const created = await api<{ id: string; number: number; url: string }>(`/api/repos/${n.repo}/issues`, { method: 'POST', body: JSON.stringify({ title: n.title, body: n.body, after: n.after, ...(command ? { app: n.app, instruction: n.instruction } : {}), ...(n.projectId ? { projectId: n.projectId } : {}), ...(n.cycleId ? { cycleId: n.cycleId } : {}) }) });
+    const created = await api<{ id: string; number: number; url: string }>(`/api/repos/${n.repo}/issues`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: n.title,
+        body: n.body,
+        after: n.after,
+        ...(command ? { app: n.app, instruction: n.instruction } : {}),
+        ...(n.projectId ? { projectId: n.projectId } : {}),
+        ...(n.cycleId ? { cycleId: n.cycleId } : {}),
+      }),
+    });
     S.newIssue = null;
     changed();
-    toast(`Listo: creaste #${created.number}${n.after === 'assign' ? ' y se lo asignaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allá.' : ''}`, created.url);
+    toast(
+      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.number)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
+      created.url,
+    );
     await refresh();
     void select(created.id);
   } catch (error) {
@@ -389,6 +504,14 @@ export function itemPath(id: string) {
   if (!ref) return `/i/${encodeURIComponent(id)}`;
   return `/${ref[1]}/${itemById(id)?.kind === 'pr' ? 'pull' : 'issues'}/${ref[2]}`;
 }
+// Its path, with the finding open (?f=) and the tab chosen (?tab=).
+export function itemUrl(id: string) {
+  const query = new URLSearchParams();
+  if (S.ficha[id]) query.set('f', S.ficha[id]);
+  if (S.doc[id]) query.set('tab', S.doc[id]);
+  const search = query.toString();
+  return `${itemPath(id)}${search ? `?${search}` : ''}`;
+}
 
 // The list (the shell's query, which the sidebar counts too), and read again now.
 export async function readExplorations(): Promise<ExplorationListRow[]> {
@@ -425,17 +548,37 @@ function shown() {
 function go(path: string) {
   if (location.pathname !== path) history.pushState(null, '', path);
 }
-// Leaves the item open, for one of the pages.
+// Leaves the item open, for one of the pages. A page drops the list's
+// filter: in the sidebar one thing is marked at a time (chooseFilter).
 function toPage(page: Page) {
   S.sel = null;
   S.page = page;
+  S.filter = null;
 }
 
-export function goHome() {
+// Corriendo ahora and En cola filter the list, next to the pages in the
+// sidebar and marked like them, one at a time: chosen from a page, the
+// page gives way to Hoy; chosen again, the filter goes.
+export function chooseFilter(f: 'running' | 'queue') {
+  const on = S.filter !== f;
+  if (S.page) {
+    toPage(null);
+    go('/');
+  }
+  S.filter = on ? f : null;
+  changed();
+}
+
+// To Hoy with the snapshot just read (a change of workspace): not read again.
+export function toHome() {
   toPage(null);
   go('/');
   changed();
   shown();
+}
+
+export function goHome() {
+  toHome();
   void refresh();
 }
 
@@ -526,32 +669,72 @@ export function openMeeting(n: number, run: string | null = null) {
 export const AJ_SECTIONS: Record<string, { name: string; icon: string; admin?: boolean }> = {
   perfil: { name: 'Perfil', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>' },
   notificaciones: { name: 'Notificaciones', icon: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>' },
-  general: { name: 'General', icon: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>', admin: true },
-  repos: { name: 'Repos', icon: '<path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/>', admin: true },
-  agentes: { name: 'Agentes', icon: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/>', admin: true },
-  cuentas: { name: 'Cuentas de Claude', icon: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>', admin: true },
+  general: {
+    name: 'General',
+    icon: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    admin: true,
+  },
+  workspaces: { name: 'Workspaces', icon: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>', admin: true },
+  repos: { name: 'Repositorios', icon: '<path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/>', admin: true },
   exploracion: { name: 'Exploración', icon: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M14 8l-2 4-4 2 2-4z"/>', admin: true },
   previews: { name: 'Previews', icon: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', admin: true },
-  conexiones: { name: 'Conexiones', icon: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', admin: true },
-  usuarios: { name: 'Usuarios', icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.7 5.5"/>', admin: true },
+  instalacion: {
+    name: 'Instalación',
+    icon: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+    admin: true,
+  },
+  usuarios: {
+    name: 'Usuarios',
+    icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.7 5.5"/>',
+    admin: true,
+  },
   registro: { name: 'Registro', icon: '<path d="M4 6h16M4 12h16M4 18h10"/>', admin: true },
 };
+// Sections that moved (#501): their old addresses still arrive.
+const AJ_MOVED: Record<string, string> = { conexiones: 'instalacion' };
 const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin || S.snap?.access.admin);
 
-// `login`: one of the team (for Repos, the repo: owner/name); `cuenta`: one
+// `login`: one of the team (for Repos, the repo: owner/name; for
+// Integraciones, the integration: github, claude, gmail); `cuenta`: one
 // of the portal's accounts (#174, stage 3); `f`: the list's filter (todos,
 // equipo, portal). The page is mounted again on each visit: it reads what to
 // show, and reads it again.
-export function openSettings(sec = 'perfil', login: string | null = null, f: string | null = null, cuenta: string | null = null) {
+//
+// Workspaces (#501): `login` is the workspace's slug, and after a slash the
+// page of one of its integrations (github, claude): `contoso/github`.
+// Integraciones was a section of its own; its addresses, and the ones
+// before it (cuentas, agentes), go to the workspace's page. `workspace` is
+// whose they were (the default without one).
+//
+// A repo's settings are in its workspace's page (#611): `slug/owner/name`.
+// Repos was a section of its own, and its addresses go there; without
+// workspaces (no database) it still is.
+export function openSettings(sec = 'perfil', login: string | null = null, f: string | null = null, cuenta: string | null = null, workspace?: string | null) {
+  if (sec === 'cuentas' || sec === 'agentes') [sec, login] = ['integraciones', 'claude'];
+  const workspaces = S.snap?.integrations?.workspaces;
+  if (sec === 'repos' && workspaces && login) {
+    const asked = login;
+    const home = workspaces.find((w) => w.repos.includes(asked))?.slug;
+    [sec, login] = home ? ['workspaces', `${home}/${login}`] : ['workspaces', null];
+  }
+  if (sec === 'integraciones') {
+    const ws = workspace && /^[a-z0-9-]{1,40}$/.test(workspace) ? workspace : 'default';
+    [sec, login] = ['workspaces', login && /^[a-z]+$/.test(login) ? `${ws}/${login}` : ws];
+  }
   S.aj.visits += 1;
   toPage('ajustes');
+  sec = AJ_MOVED[sec] ?? sec;
   S.aj.sec = ajAllowed(sec) ? sec : 'perfil';
   S.aj.login = S.aj.sec === 'usuarios' && !cuenta ? login : null;
-  S.aj.repo = S.aj.sec === 'repos' ? login : null;
   S.aj.cuenta = S.aj.sec === 'usuarios' ? cuenta : null;
+  const [slug, page, repoName] = S.aj.sec === 'workspaces' && login ? login.split('/') : [];
+  S.aj.workspace = slug && /^[a-z0-9-]{1,40}$/.test(slug) ? slug : null;
+  S.aj.repo = S.aj.sec === 'repos' ? login : S.aj.workspace && page && repoName ? `${page}/${repoName}` : null;
+  S.aj.integration = S.aj.workspace && !repoName && page && /^[a-z]+$/.test(page) ? page : null;
   // Asked for once (Pedidos del portal → Usuarios); the page keeps the last one chosen.
   S.aj.f = f;
-  go(`/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.repo ? `/${S.aj.repo}` : ''}`);
+  const url = `/ajustes/${S.aj.sec}${S.aj.cuenta ? `/cuenta/${encodeURIComponent(S.aj.cuenta)}` : S.aj.login ? `/${encodeURIComponent(S.aj.login)}` : S.aj.workspace ? `/${S.aj.workspace}${S.aj.repo ? `/${S.aj.repo}` : S.aj.integration ? `/${S.aj.integration}` : ''}` : S.aj.repo ? `/${S.aj.repo}` : ''}`;
+  if (location.pathname + location.search !== url) history.pushState(null, '', url);
   changed();
   if (sec) shown();
 }
@@ -583,7 +766,18 @@ export function togglePin(id: string) {
 export function openSlice(issue: Item, prNumber: number | null) {
   if (prNumber === null) return select(issue.id);
   const id = `${issue.repo}#${prNumber}`;
-  if (!itemById(id)) S.extra[id] = { id, repo: issue.repo, number: prNumber, kind: 'pr', title: `#${prNumber}`, status: 'open', runs: 0, listed: false, ...(issue.pr?.number === prNumber ? { pr: issue.pr } : {}) } as unknown as Item;
+  if (!itemById(id))
+    S.extra[id] = {
+      id,
+      repo: issue.repo,
+      number: prNumber,
+      kind: 'pr',
+      title: `#${prNumber}`,
+      status: 'open',
+      runs: 0,
+      listed: false,
+      ...(issue.pr?.number === prNumber ? { pr: issue.pr } : {}),
+    } as unknown as Item;
   return select(id);
 }
 
@@ -623,6 +817,11 @@ export async function select(id: string, kind: 'issue' | 'pr' = 'issue') {
     delete S.doc[id];
     id = host;
   }
+  // An item of another workspace (a link, a search): into that one first,
+  // since what's read is narrowed to the workspace the page is in (#708).
+  const { enterWorkspace, workspaceOfItem } = await import('./workspace.js');
+  const home = workspaceOfItem(id);
+  if (home && home.slug !== S.snap?.workspaces?.current) await enterWorkspace(home.slug, { stay: true });
   knowItem(id, host ? 'issue' : kind);
   // An exploration PR is its app's page (#155).
   const xr = xplOfItem(id);
@@ -638,7 +837,7 @@ export async function select(id: string, kind: 'issue' | 'pr' = 'issue') {
   }
   S.sel = id;
   const path = itemPath(id);
-  if (location.pathname !== path) history.pushState(null, '', S.ficha[id] ? `${path}?f=${encodeURIComponent(S.ficha[id])}` : path);
+  if (location.pathname !== path) history.pushState(null, '', itemUrl(id));
   changed();
   shown();
   void loadDetail(id);
@@ -688,7 +887,11 @@ async function readRuns(id: string): Promise<ItemRun[]> {
     throw error;
   }
   const index = S.runIdx[id] ?? 0;
-  if (before && index > 0) S.runIdx[id] = Math.max(0, runs.findIndex((run) => run.runId === before[index]?.runId));
+  if (before && index > 0)
+    S.runIdx[id] = Math.max(
+      0,
+      runs.findIndex((run) => run.runId === before[index]?.runId),
+    );
   if (S.pendingRun) {
     const at = runs.findIndex((run) => run.runId === S.pendingRun);
     // A run picked on Hoy's timeline opens as its transcript.
@@ -725,7 +928,9 @@ export function follow(id: string, runId: string, from: number) {
   };
   stream.addEventListener('end', () => {
     stream.close();
-    void refresh().then(() => loadRuns(id)).then(() => queryClient.invalidateQueries({ queryKey: runKey(runId) }));
+    void refresh()
+      .then(() => loadRuns(id))
+      .then(() => queryClient.invalidateQueries({ queryKey: runKey(runId) }));
   });
   stream.onerror = () => stream.close();
   return () => stream.close();
@@ -748,8 +953,14 @@ export function showRun(key: string, index: number, view: ItemViewMode) {
   changed();
 }
 
+// The tab chosen goes in the address (?tab=), so reloading the page or
+// sharing the link opens it again (boot, followPath).
 export function showDoc(key: string, tab: string) {
   S.doc[key] = tab;
+  if (S.sel === key) {
+    const url = itemUrl(key);
+    if (location.pathname + location.search !== url) history.replaceState(null, '', url);
+  }
   changed();
 }
 
@@ -759,7 +970,7 @@ export function showFicha(key: string, ficha: string | null, open: boolean) {
   S.fichaOpen[key] = open;
   if (ficha === null) return;
   S.ficha[key] = ficha;
-  const url = `${itemPath(key)}?f=${encodeURIComponent(ficha)}`;
+  const url = itemUrl(key);
   if (location.pathname + location.search !== url) history.replaceState(null, '', url);
 }
 
@@ -818,9 +1029,12 @@ export function openPortalPath(): boolean {
   const n = /^\/pedidos\/(\d+)$/.exec(location.pathname)?.[1];
   const r = /^\/reuniones\/(\d+)$/.exec(location.pathname)?.[1];
   const x = /^\/exploraciones\/([\w.-]+\/[\w.-]+)\/([^/]+)$/.exec(location.pathname);
-  const aj = /^\/ajustes(?:\/(\w+))?(?:\/([\w-]+))?(?:\/([\w-]+))?$/.exec(location.pathname);
+  const aj = /^\/ajustes(?:\/(\w+))?(?:\/([\w-]+))?(?:\/([\w.-]+))?(?:\/([\w.-]+))?$/.exec(location.pathname);
   if (aj && aj[1] === 'usuarios' && aj[2] === 'cuenta' && aj[3]) openSettings('usuarios', null, null, aj[3]);
   else if (aj && aj[1] === 'repos' && aj[3]) openSettings('repos', `${aj[2]}/${aj[3]}`);
+  else if (aj && aj[1] === 'integraciones') openSettings('integraciones', aj[2] ?? null, null, null, new URLSearchParams(location.search).get('w'));
+  else if (aj && aj[1] === 'workspaces' && aj[4]) openSettings('workspaces', `${aj[2]}/${aj[3]}/${aj[4]}`);
+  else if (aj && aj[1] === 'workspaces' && aj[3]) openSettings('workspaces', `${aj[2]}/${aj[3]}`);
   else if (aj) openSettings(aj[1] ?? 'perfil', aj[2] ?? null);
   else if (x) openExploration(x[1], decodeURIComponent(x[2]), new URLSearchParams(location.search).get('f'));
   else if (location.pathname === '/exploraciones') openExplorations();
@@ -844,9 +1058,18 @@ export function itemFromPath(): { id: string; kind?: 'issue' | 'pr' } | null {
   return old ? { id: decodeURIComponent(old[1]) } : null;
 }
 
+// The tab the address asks for (showDoc); one the item doesn't have falls
+// to its first (docOf).
+function tabFromPath(id: string) {
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (tab) S.doc[id] = tab;
+  else delete S.doc[id];
+}
+
 // Back and forward.
 export function followPath() {
   const from = itemFromPath();
+  if (from) tabFromPath(from.id);
   if (from) void select(from.id, from.kind);
   else if (openPortalPath()) return;
   else {
@@ -860,6 +1083,11 @@ let booting = false;
 export async function boot() {
   if (booting) return;
   booting = true;
+  // The link to set the password (#617) opens its page, signed in or not.
+  if (location.pathname === '/contrasena') {
+    showLogin();
+    return;
+  }
   try {
     await api('/api/auth/me');
   } catch {
@@ -879,6 +1107,7 @@ export async function boot() {
     const path = itemPath(fromPath);
     if (!path.startsWith('/i/')) history.replaceState(null, '', `${path}${location.search}`);
   }
+  if (fromPath) tabFromPath(fromPath);
   const ficha = new URLSearchParams(location.search).get('f');
   if (fromPath && ficha) {
     S.ficha[fromPath] = ficha;
@@ -891,10 +1120,17 @@ export async function boot() {
 
 // What changed, as it happens (#446): the API's stream names it, and what
 // the page shows of it is read again. A command on the repo of the item
-// open: its runs and commands; one that ended: the snapshot too (a
-// preview up or down). A finding decided: the exploration PR's findings. Back from a cut: everything open. Without a
+// open: its runs and commands; one that ended: the snapshot and the item
+// open too (a preview up or down, the conflicts it solved). What the probe
+// saw change (personal mode): the item open. A finding decided: the exploration PR's findings. Back from a cut: everything open. Without a
 // database the stream isn't there, and the pages go on polling.
 let live: EventSource | null = null;
+// Its page and, if Archivos is open, its PR's files (pages/item/files/model.ts's key).
+function reloadItem(id: string) {
+  void loadDetail(id);
+  void queryClient.invalidateQueries({ queryKey: ['item-files', id] });
+}
+
 function listenLive() {
   if (live || typeof EventSource === 'undefined') return;
   const stream = new EventSource('/api/events');
@@ -909,8 +1145,19 @@ function listenLive() {
     const command = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; status?: string };
     if (S.sel && command.repo && S.sel.startsWith(`${command.repo}#`)) void loadRuns(S.sel);
     // On an exploration PR: what was asked on its findings, and their state.
-    if (S.sel && S.sel === `${command.repo}#${(command as { number?: number }).number}`) void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
-    if (command.status === 'done' || command.status === 'failed') void refresh();
+    if (S.sel && S.sel === `${command.repo}#${(command as { number?: number }).number}`)
+      void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
+    // One that ended: what it left (the conflicts it solved), on the item open too (#641).
+    if (command.status === 'done' || command.status === 'failed') {
+      void refresh();
+      if (S.sel && command.repo && S.sel.startsWith(`${command.repo}#`)) reloadItem(S.sel);
+    }
+  });
+  // Something changed on GitHub that the probe saw, without webhooks (#641):
+  // the item open, if it's of that repo. The sidebar, on its next read.
+  stream.addEventListener('github', (event) => {
+    const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
+    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) reloadItem(S.sel);
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {

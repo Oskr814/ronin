@@ -16,6 +16,15 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
   if (node.tagName === 'INPUT') node.setAttribute('disabled', '');
 });
+// ALLOWED_URI_REGEXP is checked against every attribute DOMPurify doesn't
+// count as URI-safe, not only the links: the ones marked writes (a task's
+// type="checkbox", an <ol start>, a table cell's align) are named here, or
+// they'd be dropped and a task would show as a text box.
+const PURIFY = {
+  FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'iframe', 'video', 'audio'],
+  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
+  ADD_URI_SAFE_ATTR: ['type', 'start', 'align'],
+};
 const cache = new Map<string, string>();
 
 const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
@@ -33,7 +42,7 @@ export function md(text: string | null | undefined, repo: string, repos: string[
   const key = `${repo}\n${text}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
-  const clean = DOMPurify.sanitize(marked.parse(text ?? '', { gfm: true, breaks: true }), { FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'iframe', 'video', 'audio'], ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i });
+  const clean = DOMPurify.sanitize(marked.parse(text ?? '', { gfm: true, breaks: true }), PURIFY);
   const tpl = document.createElement('template');
   tpl.innerHTML = clean;
   for (const img of tpl.content.querySelectorAll('img')) {
@@ -66,7 +75,9 @@ export function md(text: string | null | undefined, repo: string, repos: string[
 
 // Each #123 in the text, a link to it on GitHub that knows which item it is.
 function linkRefs(root: DocumentFragment, repo: string) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest('a, code, pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement?.closest('a, code, pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
   const nodes: Text[] = [];
   while (walker.nextNode()) if (/(^|[^\w&/])#\d+\b/.test(walker.currentNode.nodeValue ?? '')) nodes.push(walker.currentNode as Text);
   for (const node of nodes) {

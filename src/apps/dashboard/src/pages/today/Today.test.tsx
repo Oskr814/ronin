@@ -19,11 +19,14 @@ beforeEach(() => {
   today = DATA.today;
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(DATA.now) });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), 'http://x');
-    asked.push(url.pathname);
-    return new Response(JSON.stringify(today), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://x');
+      asked.push(url.pathname);
+      return new Response(JSON.stringify(today), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -35,10 +38,11 @@ afterEach(() => {
 function show(snap: Snapshot = DATA.snapshot) {
   const view = showPage(<Today />, { snap });
   // The shell draws again: another snapshot, another project in the sidebar.
-  const redraw = (next: { snap?: Snapshot; project?: string }) => act(() => {
-    if (next.snap) queryClient.setQueryData(SNAPSHOT_KEY, next.snap);
-    if (next.project !== undefined) setProject(next.project);
-  });
+  const redraw = (next: { snap?: Snapshot; project?: string }) =>
+    act(() => {
+      if (next.snap) queryClient.setQueryData(SNAPSHOT_KEY, next.snap);
+      if (next.project !== undefined) setProject(next.project);
+    });
   return { ...view, redraw };
 }
 
@@ -48,7 +52,9 @@ describe('Hoy, in React', () => {
     expect(screen.getByText('Cargando…')).toBeTruthy();
     await waitFor(() => expect(container.querySelector('.tiles')).not.toBeNull());
     expect(asked).toEqual(['/api/today']);
-    expect(container.querySelector('.lead')?.textContent).toBe('Miércoles, 21 de octubre · 1 agente trabajando, 1 issue espera una respuesta, 5 PRs esperan tu review o tu merge.');
+    expect(container.querySelector('.lead')?.textContent).toBe(
+      'Miércoles, 21 de octubre · 1 agente trabajando, 1 issue espera una respuesta, 5 pull requests esperan tu review o tu merge.',
+    );
     expect([...container.querySelectorAll('.tile .v')].map((e) => e.textContent)).toEqual(['11', '80%', '16 min', 'US$4,25']);
     expect(container.querySelectorAll('.tile')[3].querySelector('.d')?.textContent).toBe('ayer US$3,90, 3 con error, 1 sin cuota');
     // Four of ronin's five PRs, the one that waits longest first.
@@ -93,6 +99,36 @@ describe('Hoy, in React', () => {
     expect(burn.querySelector<HTMLElement>('.btip')!.hidden).toBe(false);
     fireEvent.pointerLeave(burn.querySelector('.hit')!);
     expect(burn.querySelector<HTMLElement>('.btip')!.hidden).toBe(true);
+  });
+
+  it('names a blocked work of another tracker by its key: it has no issue number', async () => {
+    const work = {
+      id: 'tienda/TIE-31',
+      repo: 'acme/tienda',
+      key: 'TIE-31',
+      kind: 'issue',
+      title: 'El total no suma el envío',
+      status: 'blocked',
+      github: 'open',
+      runs: 1,
+      listed: true,
+      block: { reason: 'falta saber si el envío lleva impuesto', at: '2026-10-21T12:00:00.000Z' },
+      linear: { id: 'TIE-31', url: 'https://linear.app/x', state: 'In Progress' },
+    };
+    // The repo's own issue keeps its «#», though its workspace names issues by key.
+    const own = { ...work, id: 'acme/tienda#22', key: undefined, number: 22, linear: undefined, block: { ...work.block, reason: 'falta el diseño' } };
+    const linear = {
+      change: { one: 'pull request', many: 'pull requests', article: 'el', prefix: '#' },
+      issue: { one: 'issue', many: 'issues', article: 'el', prefix: '' },
+    };
+    const { container } = show({ ...DATA.snapshot, items: [work, own], vocabulary: { 'acme/tienda': linear } } as Snapshot);
+
+    await waitFor(() => expect(container.querySelector('.att .arow')).not.toBeNull());
+    const rows = [...container.querySelectorAll('.att .arow .s')].slice(0, 2).map((r) => r.textContent);
+
+    expect(rows[0]).toMatch(/TIE-31 · falta saber si el envío lleva impuesto$/);
+    expect(rows[0]).not.toContain('#');
+    expect(rows[1]).toMatch(/#22 · falta el diseño$/);
   });
 
   it('says when there is nothing', async () => {

@@ -39,10 +39,7 @@ describe('loadRepos', () => {
   });
 
   it('loads worktreeBaseRef when an entry has one, e.g. a repo whose default branch is not main', async () => {
-    await writeFile(
-      reposConfigPath,
-      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/develop' }]),
-    );
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', worktreeBaseRef: 'origin/develop' }]));
 
     const repos = await loadRepos();
     expect(repos[0].worktreeBaseRef).toBe('origin/develop');
@@ -57,7 +54,10 @@ describe('loadRepos', () => {
   });
 
   it('loads the bitácora’s switches, and rejects anything but lists of app names (#437)', async () => {
-    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { portalOff: ['tienda'], previews: ['backoffice'] } }]));
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { portalOff: ['tienda'], previews: ['backoffice'] } }]),
+    );
     expect((await loadRepos())[0].knowledge).toEqual({ portalOff: ['tienda'], previews: ['backoffice'] });
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', knowledge: { previews: ['backoffice'], code: true } }]));
     expect((await loadRepos())[0].knowledge).toEqual({ previews: ['backoffice'], code: true });
@@ -74,6 +74,56 @@ describe('loadRepos', () => {
       await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', concurrency: bad }]));
       await expect(loadRepos()).rejects.toThrow('concurrency');
     }
+  });
+
+  it("keeps the model's flags (#501), old ones too (B2a), and rejects anything but { import, write, reflect, commentOrders: boolean, decide: boolean | 'shadow' }", async () => {
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true, write: true, decide: 'shadow' } }]),
+    );
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ import: true, write: true, decide: 'shadow' });
+    const bads = [
+      true,
+      { import: 'si' },
+      { write: 1 },
+      { importar: true },
+      [],
+      { write: true, decide: 'yes' },
+      { write: true, decide: true, reflect: 'si' },
+      { commentOrders: 'no' },
+    ];
+    for (const bad of bads) {
+      await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: bad }]));
+
+      const loaded = await loadRepos().then(
+        () => null,
+        (error: Error) => error.message,
+      );
+
+      expect(loaded).toContain('model');
+    }
+  });
+
+  it('keeps reflect with the planner deciding', async () => {
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { import: true, write: true, decide: true, reflect: true } }]),
+    );
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ import: true, write: true, decide: true, reflect: true });
+  });
+
+  it('keeps commentOrders on its own, without the other steps (§8 step 4)', async () => {
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', model: { commentOrders: false } }]));
+
+    const [entry] = await loadRepos();
+
+    expect(entry.model).toEqual({ commentOrders: false });
   });
 
   it('throws when worktreeBaseRef is present but not a string', async () => {
@@ -120,7 +170,7 @@ describe('loadRepos', () => {
       ]),
     );
 
-    await expect(loadRepos()).rejects.toThrow('tiene el repo "a/b" duplicado');
+    await expect(loadRepos()).rejects.toThrow('tiene el repositorio "a/b" duplicado');
   });
 
   it('keeps a valid agent block and rejects a malformed one', async () => {
@@ -135,23 +185,24 @@ describe('loadRepos', () => {
     await expect(loadRepos()).rejects.toThrow(/agent\.models/);
   });
 
-  it('keeps an API fallback, with sonnet unless it says, and rejects a malformed one', async () => {
-    const write = (apiFallback: unknown) => writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', apiFallback }]));
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30 });
-    expect((await loadRepos())[0].apiFallback).toEqual({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', model: 'sonnet', maxUsd: 30 });
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', model: 'haiku', maxUsd: 5 });
-    expect((await loadRepos())[0].apiFallback).toMatchObject({ model: 'haiku' });
+  // #508: the API fallback is gone. A repos.json that still has it loads
+  // as if it didn't, and the log says once to take it out.
+  it('ignores an apiFallback left in the file, saying so once', async () => {
+    const { log } = await import('../logger.js');
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {});
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30 } }]),
+    );
 
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY', maxUsd: 30 });
-    await expect(loadRepos()).rejects.toThrow(/no puede ser ANTHROPIC_API_KEY/);
-    await write({ apiKeyEnv: 'sk-ant-pegada-aqui', maxUsd: 30 });
-    await expect(loadRepos()).rejects.toThrow(/apiFallback\.apiKeyEnv/);
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB' });
-    await expect(loadRepos()).rejects.toThrow(/apiFallback\.maxUsd/);
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30, model: 'gpt' });
-    await expect(loadRepos()).rejects.toThrow(/apiFallback\.model/);
-    await write({ apiKeyEnv: 'ANTHROPIC_API_KEY_AB', maxUsd: 30, maxusd: 1 });
-    await expect(loadRepos()).rejects.toThrow(/campos desconocidos: maxusd/);
+    const [entry] = await loadRepos();
+    await loadRepos();
+
+    expect(entry).not.toHaveProperty('apiFallback');
+    expect(info.mock.calls.filter(([line]) => String(line).includes('apiFallback'))).toEqual([
+      [expect.stringContaining('a/b tiene apiFallback, que ya no existe')],
+    ]);
+    info.mockRestore();
   });
 
   it('keeps a valid linear block and rejects a malformed one', async () => {
@@ -167,12 +218,19 @@ describe('loadRepos', () => {
     const linear = { apiKeyEnv: 'K', explorationProject: { backoffice: 'Mejoras de backoffice' } };
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', linear }]));
     expect((await loadRepos())[0].linear).toEqual(linear);
-    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: '' } } }]));
+    await writeFile(
+      reposConfigPath,
+      JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', linear: { apiKeyEnv: 'K', explorationProject: { backoffice: '' } } }]),
+    );
     await expect(loadRepos()).rejects.toThrow(/explorationProject/);
   });
 
   it('keeps a valid portal block (#114) and rejects a malformed one', async () => {
-    const portal = { name: 'Northwind', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos y clientes' } }, notifyTo: ['ana@x.com', 'luis@x.com'] };
+    const portal = {
+      name: 'Northwind',
+      apps: { backoffice: { name: 'Backoffice', description: 'Pedidos y clientes' } },
+      notifyTo: ['ana@x.com', 'luis@x.com'],
+    };
     await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', portal }]));
     expect((await loadRepos())[0].portal).toEqual(portal);
 

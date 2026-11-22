@@ -8,7 +8,8 @@ import { getUser } from './accounts.js';
 import type { ImageUpload } from './images.js';
 import { personRepliedMail, teamWroteMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
-import { addEvent, nextMessageId, RequestError, saveImages, TEAM_HELD, updateRequest, type PortalRequest } from './requests.js';
+import { addEvent, hasIssue, issueName, nextMessageId, RequestError, saveImages, TEAM_HELD, updateRequest, type PortalRequest } from './requests.js';
+import { commentOnRequestWork } from './tracker.js';
 
 // The team writes to the person (#353): while the team has a request
 // (TEAM_HELD) and until it closes, someone of the team writes from its page
@@ -21,19 +22,33 @@ import { addEvent, nextMessageId, RequestError, saveImages, TEAM_HELD, updateReq
 const NOT_TEAMS = 'Este pedido ya no está en manos del equipo.';
 
 // A message of the team's or the person's, copied to the issue as ronin.
-const quote = (text: string) => text.trim().replace(/@/g, '@​').split('\n').map((line) => `> ${line}`).join('\n');
+const quote = (text: string) =>
+  text
+    .trim()
+    .replace(/@/g, '@​')
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
 function issueComment(heading: string, text: string, images: number, n: number): string {
-  return [`**${heading}**`, text ? quote(text) : '_(sin texto)_', images ? `_Adjuntó ${images === 1 ? 'una imagen' : `${images} imágenes`}: está${images === 1 ? '' : 'n'} en el pedido P-${n} del tablero._` : ''].filter(Boolean).join('\n\n');
+  return [
+    `**${heading}**`,
+    text ? quote(text) : '_(sin texto)_',
+    images ? `_Adjuntó ${images === 1 ? 'una imagen' : `${images} imágenes`}: está${images === 1 ? '' : 'n'} en el pedido P-${n} del tablero._` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
+// A work of another tracker (#501, B7d): through the model, as the connection.
 async function copyToIssue(request: PortalRequest, body: string): Promise<void> {
-  if (!request.issue) return;
+  if (!hasIssue(request)) return;
   try {
     const entry = (await loadRepos()).find((e) => e.productRepo === request.repo);
     if (!entry) return;
-    await withActiveRepo(entry, () => commentOnIssue(request.issue!.number, body));
+    const work = request.work;
+    await withActiveRepo(entry, () => (work ? commentOnRequestWork(work, body) : commentOnIssue(request.issue!.number, body)));
   } catch (error) {
-    log.error(`portal: no se pudo copiar al issue #${request.issue.number} un mensaje del pedido P-${request.number}`, error);
+    log.error(`portal: no se pudo copiar al issue ${issueName(request)} un mensaje del pedido P-${request.number}`, error);
   }
 }
 
@@ -70,7 +85,9 @@ export async function replyToTeam(n: number, text: string, images: ImageUpload[]
   });
   const user = await getUser(replied.userId);
   const entry = (await loadRepos().catch(() => [])).find((e) => e.productRepo === replied.repo);
-  await sendPortalMails(replied, [personRepliedMail(replied, user, await recipientsFor(replied.repo, entry, 'pedido-equipo'), text.trim(), images.length, config.dashboard.url)]);
+  await sendPortalMails(replied, [
+    personRepliedMail(replied, user, await recipientsFor(replied.repo, entry, 'pedido-equipo'), text.trim(), images.length, config.dashboard.url),
+  ]);
   await copyToIssue(replied, issueComment(`Persona → equipo (${user?.name ?? 'la persona'}, desde el portal)`, text, images.length, n));
   return replied;
 }

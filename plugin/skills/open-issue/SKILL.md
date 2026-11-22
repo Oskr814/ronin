@@ -15,7 +15,7 @@ Una persona te pidió, en una mención o en un comentario de este PR, que abras 
 
 ## Cómo escribirlo
 
-Lo va a leer alguien que no estuvo en la conversación del PR. Escríbelo en español, en Markdown:
+Lo va a leer alguien que no estuvo en la conversación del PR. Escríbelo en español, en Markdown, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR»:
 
 - **El título:** qué hay que hacer o qué falla, en una línea, con el área o la app al principio («Backoffice: …»).
 - **Contexto:** de dónde sale, en una o dos oraciones. No hace falta enlazar el PR ni el comentario: ronin lo agrega al final.
@@ -35,3 +35,5 @@ ronin-act issue.create --title '<título>' --body-file <archivo fuera del checko
 - `--assign-ronin true`: solo si el pedido dice explícitamente que lo tome ronin («y asignáselo a ronin», «hacelo vos»). Asignado, ronin empieza a trabajarlo enseguida. Si no, queda sin asignar, para que el equipo lo decida.
 
 Devuelve el número y la URL del issue. Ponlos en tu respuesta a ese comentario: «Abrí #123: <título>».
+
+Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

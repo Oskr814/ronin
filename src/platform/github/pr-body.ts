@@ -3,6 +3,16 @@
 // description, which ronin rewrites and links to Linear above the footer.
 export const HELP_FOOTER_MARKER = '<!-- ronin:help -->';
 
+// The first line of a PR ronin opened for a work (#501, plan B's B4): the
+// reference its issues integration gives ("Closes #12", "Parte de #12",
+// "Fixes ENG-12"), with this marker, so a rewrite of the description keeps
+// it as it is (actions/executors.ts's bodyKeepsWhatItMust).
+export const WORK_REF_MARKER = '<!-- ronin:work -->';
+
+export function withWorkReference(reference: string, body: string): string {
+  return `${reference} ${WORK_REF_MARKER}\n\n${body.trimStart()}`;
+}
+
 // The issues a PR body would close on merge, by GitHub's closing keywords
 // ("Closes #9", "fixes: #9", "Resolved owner/repo#9"), in this repo or
 // another. A slice PR of an issue with several slices must have none: merged,
@@ -13,15 +23,18 @@ export function closingRefs(body: string): string[] {
   return [...new Set([...refs].map((m) => m[1]!.toLowerCase()))];
 }
 
-// The section of a ronin PR's description where its internal review (#194)
-// leaves what only a person can decide. While it has a question, auto-merge
-// waits (domains/commands/auto-merge.ts).
+// The section where ronin leaves what only a person can decide: in a PR's
+// description, its internal review (#194), and while it has a question,
+// auto-merge waits (domains/commands/auto-merge.ts); in an issue (#660),
+// a spike in its body or a run that stopped to ask in a comment.
 export const QUESTIONS_SECTION = 'Preguntas';
 
 // What the «Preguntas» section of a PR body says, up to the next section or
 // the footer, without its hidden options; empty when there is none.
 export function openQuestions(body: string): string {
-  return questionsSection(body).replace(/<!--[\s\S]*?-->/g, '').trim();
+  return questionsSection(body)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim();
 }
 
 function questionsSection(body: string): string {
@@ -45,21 +58,46 @@ export interface PrQuestion {
 }
 
 // The open questions one by one, with their options (none when they have
-// no hidden block, or it can't be read).
-export function prQuestions(body: string): PrQuestion[] {
-  return questionsSection(body).split(/^(?=\d+\.[ \t])/m).flatMap((item) => {
-    if (!/^\d+\.[ \t]/.test(item)) return [];
-    let options: string[] = [];
-    const hidden = new RegExp(`<!--[ \\t]*${OPTIONS_MARKER}([\\s\\S]*?)-->`).exec(item);
-    if (hidden) {
-      try {
-        const parsed: unknown = JSON.parse(hidden[1]);
-        if (Array.isArray(parsed)) options = parsed.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim());
-      } catch {
-        // A block that doesn't read leaves the question without options.
+// no hidden block, or it can't be read): of a PR's description, an issue's
+// body or a comment.
+export function questionsIn(body: string): PrQuestion[] {
+  return questionsSection(body)
+    .split(/^(?=\d+\.[ \t])/m)
+    .flatMap((item) => {
+      if (!/^\d+\.[ \t]/.test(item)) return [];
+      let options: string[] = [];
+      const hidden = new RegExp(`<!--[ \\t]*${OPTIONS_MARKER}([\\s\\S]*?)-->`).exec(item);
+      if (hidden) {
+        try {
+          const parsed: unknown = JSON.parse(hidden[1]);
+          if (Array.isArray(parsed)) options = parsed.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim());
+        } catch {
+          // A block that doesn't read leaves the question without options.
+        }
       }
-    }
-    const text = item.replace(/<!--[\s\S]*?-->/g, '').replace(/^\d+\.[ \t]+/, '').replace(/\n[ \t]+/g, '\n').trim();
-    return text ? [{ text, options }] : [];
-  });
+      const text = item
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/^\d+\.[ \t]+/, '')
+        .replace(/\n[ \t]+/g, '\n')
+        .trim();
+      return text ? [{ text, options }] : [];
+    });
+}
+
+// The questions ronin asked in a comment, when it stopped to ask (#660): the
+// latest comment with a «Preguntas» section whose questions carry ronin's
+// options, which a person's comment doesn't.
+export function commentQuestions(comments: Array<{ body: string }>): PrQuestion[] {
+  for (const c of [...comments].reverse()) {
+    if (!c.body.includes(OPTIONS_MARKER)) continue;
+    const questions = questionsIn(c.body);
+    if (questions.some((q) => q.options.length)) return questions;
+  }
+  return [];
+}
+
+// An issue's open questions: its body's (a spike's), then the ones of the
+// comment where ronin stopped to ask.
+export function issueQuestions(body: string, comments: Array<{ body: string }>): PrQuestion[] {
+  return [...questionsIn(body), ...commentQuestions(comments)];
 }

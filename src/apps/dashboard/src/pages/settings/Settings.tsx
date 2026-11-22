@@ -2,16 +2,29 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { type SettingsView, useSession, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { Accounts } from './Accounts.js';
-import { Connections, Log } from './Connections.js';
+import { Installation, Log } from './Connections.js';
+import { WorkspaceList, WorkspacePage } from './Workspaces.js';
 import { Notifications, Profile } from './Profile.js';
 import { Account } from './PortalAccount.js';
 import { Repo, RepoList } from './Repos.js';
 import { User, Users } from './Users.js';
-import { Agents, Exploration, General, Previews } from './Values.js';
+import { Exploration, General, Previews } from './Values.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { ChangeContext, makeChange } from './parts.js';
-import type { Accounts as AccountsData, Connections as ConnectionsData, LogEntry, Page, Portal, Repos, Team, User as UserData } from './model.js';
+import { accessKey } from './WorkspaceAccess.js';
+import type {
+  Access,
+  Accounts as AccountsData,
+  Connections as ConnectionsData,
+  Integrations as IntegrationsData,
+  LogEntry,
+  Page,
+  Portal,
+  Repos,
+  Team,
+  User as UserData,
+  Workspaces as WorkspacesData,
+} from './model.js';
 
 // Ajustes (#174): one page per section, like Linear's settings; each field
 // saves when it's left. The shell draws its sidebar (Tu cuenta, and
@@ -26,6 +39,10 @@ export interface Data {
   repos?: Repos;
   connections?: ConnectionsData;
   accounts?: AccountsData;
+  integrations?: IntegrationsData;
+  workspaces?: WorkspacesData;
+  // A workspace's Acceso (#713).
+  access?: Access;
   team?: Team;
   user?: UserData;
   portal?: Portal;
@@ -50,7 +67,7 @@ export function Settings() {
   useEffect(() => {
     if (view.filter) keep(view.filter);
   }, []);
-  const filter = chosen ? kept : view.filter ?? kept;
+  const filter = chosen ? kept : (view.filter ?? kept);
   const chooseFilter = (f: string) => {
     setChosen(true);
     keep(f);
@@ -75,29 +92,95 @@ export function Settings() {
 
   const main = useQuery({ queryKey: ['settings'], queryFn: () => ok(client.api.settings.$get()) as Promise<unknown> as Promise<Page> });
   const ready = Boolean(main.data);
-  const log = useQuery({ queryKey: ['settings', 'log'], enabled: ready && sec === 'registro', queryFn: () => ok(client.api.settings.log.$get()).then((d) => (d as { registro: LogEntry[] }).registro) });
-  const repos = useQuery({ queryKey: ['settings', 'repos'], enabled: ready && sec === 'repos', queryFn: () => ok(client.api.settings.repos.$get()) as Promise<unknown> as Promise<Repos> });
-  const connections = useQuery({ queryKey: ['settings', 'connections'], enabled: ready && sec === 'conexiones', queryFn: () => ok(client.api.settings.connections.$get()) as Promise<unknown> as Promise<ConnectionsData> });
-  const accounts = useQuery({ queryKey: ['settings', 'accounts'], enabled: ready && sec === 'cuentas', queryFn: () => ok(client.api.settings.accounts.$get()) as Promise<unknown> as Promise<AccountsData> });
-  const user = useQuery({ queryKey: ['settings', 'user', login], enabled: ready && sec === 'usuarios' && Boolean(login), queryFn: () => ok(client.api.settings.users[':login'].$get({ param: { login: login! } })) as Promise<unknown> as Promise<UserData> });
-  const team = useQuery({ queryKey: ['settings', 'users'], enabled: ready && sec === 'usuarios' && !login && !account, queryFn: () => ok(client.api.settings.users.$get()) as Promise<unknown> as Promise<Team> });
+  const log = useQuery({
+    queryKey: ['settings', 'log'],
+    enabled: ready && sec === 'registro',
+    queryFn: () => ok(client.api.settings.log.$get()).then((d) => (d as { registro: LogEntry[] }).registro),
+  });
+  const repos = useQuery({
+    queryKey: ['settings', 'repos'],
+    // A repo's settings are in its workspace's page (#611), or in Repos without workspaces.
+    enabled: ready && (sec === 'repos' || (sec === 'workspaces' && Boolean(view.repo))),
+    queryFn: () => ok(client.api.settings.repos.$get()) as Promise<unknown> as Promise<Repos>,
+  });
+  const connections = useQuery({
+    queryKey: ['settings', 'connections'],
+    enabled: ready && sec === 'instalacion',
+    queryFn: () => ok(client.api.settings.connections.$get()) as Promise<unknown> as Promise<ConnectionsData>,
+  });
+  // A workspace's page (#501): its integrations, and the Claude accounts.
+  const inWorkspace = sec === 'workspaces' && Boolean(view.workspace);
+  const accounts = useQuery({
+    queryKey: ['settings', 'accounts'],
+    enabled: ready && inWorkspace,
+    queryFn: () => ok(client.api.settings.accounts.$get()) as Promise<unknown> as Promise<AccountsData>,
+  });
+  const workspace = view.workspace && view.workspace !== 'default' ? view.workspace : null;
+  const integrations = useQuery({
+    queryKey: ['settings', 'integrations', workspace ?? 'default'],
+    enabled: ready && inWorkspace,
+    queryFn: () => ok(client.api.settings.integrations.$get({ query: workspace ? { workspace } : {} })) as Promise<unknown> as Promise<IntegrationsData>,
+  });
+  const workspaces = useQuery({
+    queryKey: ['settings', 'workspaces'],
+    enabled: ready && sec === 'workspaces',
+    queryFn: () => ok(client.api.settings.workspaces.$get()) as Promise<unknown> as Promise<WorkspacesData>,
+  });
+  // A workspace's Acceso tab (#713).
+  const access = useQuery({
+    queryKey: accessKey(view.workspace ?? ''),
+    enabled: ready && inWorkspace && view.integration === 'acceso',
+    queryFn: () => ok(client.api.settings.workspaces[':slug'].access.$get({ param: { slug: view.workspace! } })) as Promise<unknown> as Promise<Access>,
+  });
+  const user = useQuery({
+    queryKey: ['settings', 'user', login],
+    enabled: ready && sec === 'usuarios' && Boolean(login),
+    queryFn: () => ok(client.api.settings.users[':login'].$get({ param: { login: login! } })) as Promise<unknown> as Promise<UserData>,
+  });
+  const team = useQuery({
+    queryKey: ['settings', 'users'],
+    enabled: ready && sec === 'usuarios' && !login && !account,
+    queryFn: () => ok(client.api.settings.users.$get()) as Promise<unknown> as Promise<Team>,
+  });
   // The portal's accounts (role Usuario), when the portal is set up.
-  const portal = useQuery({ queryKey: ['portal-admin'], enabled: ready && sec === 'usuarios' && !login && portalAdmin, queryFn: () => ok(client.api['portal-admin'].$get()) as Promise<unknown> as Promise<Portal> });
+  const portal = useQuery({
+    queryKey: ['portal-admin'],
+    enabled: ready && sec === 'usuarios' && !login && portalAdmin,
+    queryFn: () => ok(client.api['portal-admin'].$get()) as Promise<unknown> as Promise<Portal>,
+  });
 
-  const queries = [main, log, repos, connections, accounts, user, team, portal];
+  const queries = [main, log, repos, connections, accounts, integrations, workspaces, access, user, team, portal];
   const error = queries.find((q) => q.error)?.error;
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) shell.unauthorized(error.message);
   }, [error, shell]);
 
   const d = main.data;
-  const data: Data = { view, log: log.data, repos: repos.data, connections: connections.data, accounts: accounts.data, team: team.data, user: user.data, portal: portal.data, portalError: portal.error?.message, filter, chooseFilter };
+  const data: Data = {
+    view,
+    log: log.data,
+    repos: repos.data,
+    connections: connections.data,
+    accounts: accounts.data,
+    integrations: integrations.data,
+    access: access.data,
+    workspaces: workspaces.data,
+    team: team.data,
+    user: user.data,
+    portal: portal.data,
+    portalError: portal.error?.message,
+    filter,
+    chooseFilter,
+  };
   let body: ReactNode;
-  if (!d) body = error && !(error instanceof ApiError && error.status === 401) ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>;
+  if (!d)
+    body = error && !(error instanceof ApiError && error.status === 401) ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>;
   else body = <Section key={rev} d={d} data={data} />;
   return (
     <ChangeContext.Provider value={change}>
-      <div className="today aj" ref={scroller}><div className="aj-col">{body}</div></div>
+      <div className="today aj" ref={scroller}>
+        <div className="aj-col">{body}</div>
+      </div>
     </ChangeContext.Provider>
   );
 }
@@ -105,16 +188,26 @@ export function Settings() {
 function Section({ d, data }: { d: Page; data: Data }) {
   const { section, login, repo, account } = data.view;
   switch (section) {
-    case 'notificaciones': return <Notifications d={d} />;
-    case 'general': return <General d={d} />;
-    case 'repos': return repo ? <Repo data={data} repo={repo} /> : <RepoList data={data} />;
-    case 'agentes': return <Agents d={d} />;
-    case 'cuentas': return <Accounts data={data} />;
-    case 'exploracion': return <Exploration d={d} />;
-    case 'previews': return <Previews d={d} />;
-    case 'conexiones': return <Connections data={data} />;
-    case 'usuarios': return account ? <Account data={data} id={account} /> : login ? <User data={data} login={login} /> : <Users data={data} />;
-    case 'registro': return <Log data={data} />;
-    default: return <Profile d={d} />;
+    case 'notificaciones':
+      return <Notifications d={d} />;
+    case 'general':
+      return <General d={d} />;
+    case 'repos':
+      return repo ? <Repo data={data} repo={repo} /> : <RepoList data={data} />;
+    case 'workspaces':
+      if (data.view.workspace && repo) return <Repo data={data} repo={repo} workspace={data.view.workspace} />;
+      return data.view.workspace ? <WorkspacePage d={d} data={data} slug={data.view.workspace} page={data.view.integration} /> : <WorkspaceList data={data} />;
+    case 'exploracion':
+      return <Exploration d={d} />;
+    case 'previews':
+      return <Previews d={d} />;
+    case 'instalacion':
+      return <Installation data={data} />;
+    case 'usuarios':
+      return account ? <Account data={data} id={account} /> : login ? <User data={data} login={login} /> : <Users data={data} />;
+    case 'registro':
+      return <Log data={data} />;
+    default:
+      return <Profile d={d} />;
   }
 }

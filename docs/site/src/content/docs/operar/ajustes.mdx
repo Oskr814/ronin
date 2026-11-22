@@ -1,11 +1,11 @@
 ---
 title: "Ajustes"
-description: "La configuración de ronin desde el tablero: tu cuenta y, para administradores, usuarios, repos, agentes, cuentas de Claude y conexiones."
+description: "La configuración de ronin desde el tablero: tu cuenta y, para administradores, usuarios, repositorios, agentes, cuentas de Claude y conexiones."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-El engranaje junto a *ronin*, arriba a la izquierda del tablero, abre **Ajustes** (`/ajustes`): la configuración que antes solo se cambiaba en el servidor, en `.env` o en `repos.json`. Cada campo se guarda al salir de él, vale al momento, sin reiniciar, y queda en el **Registro**.
+El menú del workspace, arriba a la izquierda del tablero, abre **Ajustes** (`/ajustes`) desde *Preferencias*, y un administrador también desde *Ajustes del workspace* e *Invitar y gestionar personas*: la configuración que antes solo se cambiaba en el servidor, en `.env` o en `repos.json`. Cada campo se guarda al salir de él, vale al momento, sin reiniciar, y queda en el **Registro**.
 
 Cada valor dice de dónde viene (`.env`, *Por defecto* o *Cambiado en el tablero*) y ofrece *Volver al de .env*. Los secretos, rutas y puertos solo se ven: se cambian en `.env`.
 
@@ -13,25 +13,100 @@ Cada valor dice de dónde viene (`.env`, *Por defecto* o *Cambiado en el tablero
 
 Para todos:
 
-- **Perfil:** tu nombre, tu correo (GitHub no se lo da al tablero: sin él no te llega ningún correo), quién sos en cada equipo de Linear y el tema.
-- **Notificaciones:** qué correos de ronin te llegan, repo por repo: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las elegís vos y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
+- **Perfil:** tu nombre (el de tu cuenta también), tu correo, quién eres en el equipo de Linear de cada workspace (o, donde el workspace no eligió equipo, en el de cada repositorio con Linear) y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
+- **Mis cuentas:** tu propia cuenta de GitHub, conectada con un token tuyo (clásico con el scope `repo`, o fine-grained con acceso a los repositorios). Tu usuario de ronin y tu login de GitHub pueden ser distintos: al conectarla, lo que ronin trae de esa cuenta de GitHub (sus issues y comentarios) queda a tu nombre. Con ella ronin aprueba, mergea, comenta y revisa a tu nombre desde el tablero, y mergea los pull requests que apruebas. Una cuenta de GitHub la conecta una sola persona. ronin prueba el token contra GitHub antes de guardarlo, lo guarda cifrado y avisa cuando le quedan menos de 7 días. Conectada, tiene *Quitar*: para cambiar el token, se quita y se pega el nuevo. Sin conectarla, no puedes aprobar, mergear ni comentar en GitHub desde el tablero, y ves solo los repositorios que te dio un administrador.
+- **Notificaciones:** qué correos de ronin te llegan, repositorio por repositorio: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las eliges tú y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
 
 ## Administración
 
 Solo para administradores:
 
-- **General:** la duración de las sesiones del tablero y del portal, cuánto se reusa lo leído de GitHub, los pedidos por día del portal, cuántos de ellos puede marcar cada persona como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) y las horas del recordatorio y del vencimiento de un pedido que espera a la persona.
-- **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*.
-  - **El equipo** entra con GitHub. Su rol es *Administrador* o *Miembro*. Los de `DASHBOARD_ADMINS` son administradores de respaldo y no se les quita el rol desde acá.
-  - **Entrada:** «quien tenga acceso en GitHub» o «solo la lista». Mientras nadie la elija, manda `DASHBOARD_ALLOWED_USERS`.
-  - **Qué puede hacer un miembro en cada repo:** un conjunto (*Todo*; *Reuniones y pedidos*; *Solo lectura*) o *Personalizado*: subir notas, aprobar reuniones y las acciones del tablero. **Desplegar** se da aparte, repo por repo. También se le puede ocultar un repo. Nunca más de lo que le da GitHub.
-  - **Los usuarios del portal** (rol *Usuario*): sus apps, sus pedidos por día, el enlace de la contraseña y desactivarlos. Ver [El portal](/ronin/operar/portal/#las-cuentas).
-- **Repos:** una página por repo con lo que se escribe en [`repos.json`](/ronin/referencia/repos-json/): el nombre en el portal, la rama base, las apps (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la key de Linear, el [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api) (la variable de `.env` con la key, el modelo y el tope), la bitácora en las corridas que cambian código, el auto-merge, los despliegues (con el patrón del tag de los pedidos que se despliegan solos) y el modelo de los agentes. Antes de escribir, ronin lo valida y guarda una copia del anterior.
-- **Agentes:** modelo y esfuerzo (también por tipo de tarea), topes de tiempo, concurrencia, cada cuánto corre el tick (con la base de datos) y reintentos antes de bloquear.
-- **Cuentas de Claude:** una por cada `claudeConfigDir` de `repos.json`, con los repos que la usan y su uso de ahora. Para cada una se elige el plan que paga (Pro, Max 5×, Max 20×, Team, Enterprise u Otro) y su precio al mes, que se completa con el de lista y se puede cambiar. Una cuenta sin elegir cuenta como Max 5× ($100). Sirve para calcular en Métricas cuánto rinde cada cuenta. Debajo, cada repo de la cuenta con [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api): cuánto gastó de su tope, si su key está en `.env`, y **Reiniciar lo gastado**, para cuando se recargan los créditos (queda en el Registro). La key, el modelo y el tope se eligen en **Repos**.
+- **General:** la duración de las sesiones del tablero y del portal, cuánto se reusa lo leído de GitHub, los pedidos por día del portal, cuántos de ellos puede marcar cada persona como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) y las horas del recordatorio y del vencimiento de un pedido que espera a la persona. También los topes de tiempo de las corridas, la concurrencia, cada cuánto corre el tick (con la base de datos) y los reintentos antes de bloquear.
+- **Workspaces:** un workspace por equipo, con sus repositorios y sus integraciones. Cada uno aparece también debajo, en la barra lateral. Ver [Workspaces](#workspaces).
+- **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*. Con base de datos, el equipo vive en ella: un `people.json` que aparezca en `settings-data` se importa al arrancar (la primera vez tal cual; después solo suma personas nuevas) y queda como `people.json.importado`.
+  - **El equipo** entra con su [cuenta de ronin](/ronin/operar/tablero/#entrar): correo y contraseña. Su rol es *Administrador* o *Miembro*. Los de `DASHBOARD_ADMINS` son administradores de respaldo y no se les quita el rol desde aquí.
+  - **Agregar persona:** su usuario y su correo. Le llega un enlace para crear la contraseña. Si el portal ya tiene una cuenta con ese correo, es esa: desde ahora es la misma.
+  - **El correo de cada persona** lo cambia un administrador en su página, nunca el suyo propio. Si tiene cuenta, cambia también con qué correo entra; uno que ya usa otra cuenta no se puede. Al arrancar, el correo y el nombre de cada persona del equipo con cuenta quedan iguales a los de su cuenta.
+  - **La cuenta de cada persona,** en su página: el correo con el que entra, un enlace nuevo (para crear la contraseña o cambiarla) y *Quitar*. Si el correo no sale, el enlace aparece ahí para pasárselo por otro medio. A quien entraba con GitHub y no tiene cuenta, se la da un administrador desde ahí: si su correo coincide con una cuenta del portal, se une sola al arrancar.
+  - **La lista** muestra el rol de cada miembro en cada workspace donde ve algo, por ejemplo *Contoso · Todo*, o *(por defecto)* si nadie se lo eligió.
+  - **Su página** tiene su rol en cada workspace, que se cambia ahí mismo, y *Por repositorio*, que abre el [Acceso](#acceso) del workspace para cambiarlo en un repositorio.
+  - **Quitar de la lista:** deja de entrar al tablero en el momento. Su cuenta sigue, para el portal si la usa.
+  - **Los usuarios del portal** (rol *Usuario*): sus aplicaciones, sus pedidos por día, el enlace de la contraseña y desactivarlos. La cuenta de alguien del equipo no sale ahí, sale en *Equipo*. Nadie puede desactivar su propia cuenta, porque con ella entra al tablero. Ver [El portal](/ronin/operar/portal/#las-cuentas).
+- **Cada repositorio,** desde la página de GitHub de su workspace (su nombre, en *Repositorios*): lo que se guarda de cada uno ([`repos.json`](/ronin/referencia/repos-json/), o la base de datos si la hay; con base, también su checkout): el nombre en el portal, la rama base, las aplicaciones (nombre, descripción, la bitácora en el portal y en las previews, exploración, exploración de noche y proyecto de Linear), la bitácora en las corridas que cambian código, el auto-merge, mergear como administrador lo aprobado en ronin, y los despliegues (con el patrón del tag de los pedidos que se despliegan solos). Su cuenta de Claude y el modelo de sus corridas son los de su workspace, en su página de Claude, y su Linear el de la página de Linear del workspace; sin base de datos, donde no hay workspaces, siguen en el repositorio. Antes de escribir, ronin lo valida y guarda una copia del anterior. Un enlace viejo a *Ajustes → Repositorios* lleva al repositorio dentro de su workspace. Sin base de datos, donde no hay workspaces, sigue la sección *Repositorios*.
 - **Exploración** y **Previews:** la ventana nocturna y sus topes; cuánto vive una preview y cuántas a la vez.
-- **Conexiones:** si cada credencial de `.env` está y si GitHub responde (y cuándo vence el token), nunca su valor; y un correo de prueba.
+- **Instalación:** lo que ronin necesita de `.env`: la clave de las integraciones (`RONIN_CONNECTIONS_KEY`), el secreto de los webhooks y las firmas de las sesiones. Solo dice si cada una está, nunca su valor. También los **avisos**: la cuenta de Gmail con la que ronin manda todos los correos, de todos los workspaces, y *Mandar prueba*.
+
+## Workspaces
+
+Una instalación puede atender a varios equipos, cada uno con su fuente de issues: por ejemplo, uno con JIRA y otro con Linear. Cada workspace tiene sus repositorios y elige sus [integraciones](#integraciones), también su GitHub ([#688](https://github.com/Oskr814/ronin/issues/688)): su propia GitHub App o su token, así un workspace puede atender los repositorios de una organización y otro los de otra. También en [modo personal](/ronin/operar/modo-personal/).
+
+- **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
+- **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
+- **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
+- **Su página** (`/ajustes/workspaces/<slug>`) tiene dos pestañas:
+  - **General:** sus [integraciones](#integraciones), con lo que le falta; debajo, el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
+  - **Acceso** (`…/acceso`): quién trabaja en él y qué puede hacer. Ver [Acceso](#acceso).
+- **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
+- **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página. Hace falta la base de datos.
+- **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve con ellos. El último no se puede quitar.
+- **Un repositorio está en un solo workspace.** Para pasarlo a otro, se quita en el suyo y se agrega en el otro: llega con sus trabajos y pedidos, y los abiertos siguen ahí con su issue. Si todavía está en otro workspace, agregarlo dice en cuál y no lo agrega. Sus agentes son los del workspace nuevo.
+- **El primero** (`default`) es donde entran los repositorios nuevos de un `repos.json` que se importa. Se puede renombrar, pero no borrar.
+
+Cada cambio queda en el Registro.
+
+### Acceso
+
+Quién trabaja en el workspace y qué puede hacer, en la pestaña *Acceso*. Cada persona del equipo tiene un rol que vale para todos los repositorios del workspace:
+
+- **Todo:** subir notas, aprobar lo que propone una reunión y las acciones del tablero (asignar a ronin, `/spike`, `/spec`, revisar, auto-merge).
+- **Reuniones:** subir notas y aprobar lo que propone una reunión.
+- **Lectura:** ver el tablero, sin cambiar nada.
+- **Sin acceso:** no ve los repositorios del workspace, aunque GitHub se los dé.
+
+**Desplegar** se da aparte, con su interruptor, y aparece solo si algún repositorio del workspace tiene despliegues.
+
+- **Rol por defecto:** el de quien entra sin que se lo hayan elegido. En la lista aparece *Lectura · por defecto*, por ejemplo. Para que solo entren las personas elegidas, el rol por defecto es *Sin acceso*.
+- **Por repositorio:** al abrir a una persona se ve cada repositorio con lo que le da GitHub, y ahí se le puede dar otro rol u otro desplegar. *Igual* toma el del workspace. Lo distinto se marca en color.
+- **La columna Repositorios** lista los que ve, con los dos primeros por nombre y *+N* con el resto al pasar el mouse. Debajo dice cuántas excepciones tiene y cuántos no le da GitHub.
+- **GitHub pone el tope:** con su cuenta de GitHub conectada en *Mis cuentas*, nadie ve un repositorio que GitHub no le deja al menos *triage*. Sin conectarla, ve solo los repositorios donde un administrador le eligió un rol, en el workspace o en el repositorio; el rol por defecto no alcanza.
+- **Los administradores** tienen todo en todos los workspaces.
+- **Una persona nueva** se agrega en *Usuarios*.
+
+Lo que se guardaba antes repositorio por repositorio sigue valiendo: un conjunto es el rol de ese repositorio y uno oculto es *Sin acceso*. Donde alguien tenía lo mismo en todos los repositorios de un workspace, pasó a ser su rol ahí. *Personalizado* ya no existe: vale como el rol más cercano.
+
+## Integraciones
+
+En la página de cada workspace, lo que ronin usa para trabajar en sus repositorios, en una sección por rol. **Issues, código y al menos un agente son obligatorios:** mientras falte alguno, ronin no toma trabajo en los repositorios de ese workspace. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta y, si hay más de un workspace, en cuál. Un administrador tiene el botón *Configurar*, que lleva a la página de ese workspace, directo a la integración si falta una sola, y el resto sabe a quién pedírselo.
+
+Cada sección dice si su rol está *Configurado* o *Pendiente*, y muestra las integraciones que puede tener como tarjetas, con su logo y su estado: *En uso*, *Conectado*, *Disponible*, *Falta el token*. Una tarjeta abre la página de esa integración, donde se configura. Las que llegan más adelante dicen *Próximamente* y no abren nada.
+
+| Rol | Cuántas | Integraciones |
+|---|---|---|
+| **Issues** | Una, obligatoria | GitHub Issues. Linear, por ahora para conectarlo (ver abajo). JIRA, próximamente. |
+| **Código** | Una, obligatoria | GitHub. GitLab, próximamente. |
+| **Agentes** | Al menos uno | Claude. Codex, próximamente. |
+
+Las credenciales son de la instalación: el token de GitHub o el de una cuenta de Claude es el mismo en todos los workspaces que lo usan, y cambiarlo en uno lo cambia en todos.
+
+**La página de GitHub** (`/ajustes/workspaces/<slug>/github`) tiene sus dos roles en ese workspace:
+
+- **Código:** la identidad de ronin en GitHub (su GitHub App, una cuenta de servicio o, con una sola persona, su propia cuenta), si responde y cuándo vence el token, la cuota que le queda de la API y los repositorios, que son los proyectos del workspace. *Probar ahora* lo vuelve a consultar. **Sin nada configurado,** ofrece las dos formas: *Crear una GitHub App* o *Conectar con un token*, que se prueba contra GitHub antes de guardarlo y vale desde ese momento, sin reiniciar. **Con una configurada,** solo muestra la que hay y el botón para quitarla: *Quitar la App* (al lado de *Cambiar los repositorios*), *Quitar el token*, o *Descartar* una App creada y sin instalar. Para cambiar de token o de forma, se quita y se elige de nuevo; mientras tanto ronin no trabaja en GitHub, y al reiniciar no vuelve el token de `.env`. La App sigue existiendo en GitHub: ahí se desinstala (*Settings → Applications*) y se borra (*Developer settings → GitHub Apps*). Con más de una persona, no acepta el token de alguien del equipo (su usuario, o la cuenta que conectó en *Mis cuentas*): lo que ronin escribe saldría a su nombre, y esa persona no podría aprobar los pull requests que abre ronin. Si la identidad ya es la cuenta de una persona, la página lo avisa. En [modo personal](/ronin/operar/modo-personal/), el token es el de `gh auth token`, que `local.sh` vuelve a guardar en cada arranque, y no se cambia aquí. Con la App, ronin trabaja como ella en vez de una cuenta (ver [ronin como una GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app)).
+- **Issues:** *Sin usar* hasta que alguien elige **Usar GitHub Issues**: los issues de los repositorios del código, con la misma conexión y sin otra credencial. Después dice su alcance (los repositorios) y si responde. *Dejar de usar* la saca, y ronin deja de tomar trabajo.
+
+**La página de Linear** conecta Linear al workspace:
+
+- **La conexión:** una sola, de una organización de Linear, con una API key personal (*Linear → Settings → Security & access → API keys*) que se prueba contra Linear antes de guardarse. Conectada, dice de qué organización es, de quién es la key y si responde, y tiene *Quitar*: no se pega otra key encima, ni una de otra organización. Para cambiarla, se quita y se conecta la nueva. *Quitar* saca también el equipo, y si los issues eran los de Linear, ronin deja de tomar trabajo. Dos workspaces de la misma organización comparten la conexión: la key del segundo no reemplaza la del primero, y quitarla de uno no la borra del otro. La que nombraba `repos.json` (`linear.apiKeyEnv`) aparece aquí como la conexión del workspace.
+- **El equipo** del workspace: de dónde van a salir sus issues. Si la key ve un solo equipo, queda elegido. Con el equipo elegido, todos los repositorios del workspace usan esta conexión también para los ciclos, los proyectos, las reuniones y las exploraciones, en vez de la key que nombraba cada uno.
+- **Usar Linear para los issues:** con la key y el equipo, los issues del workspace pasan a ser los de ese equipo. ronin no la elige solo, y si los issues ya son de otra integración, primero hay que dejar de usarla. Desde ahí, ronin refleja en Linear el estado de cada trabajo, sus bloqueos (la etiqueta `ronin:blocked`) y su pull request, y un issue que se cierra en Linear termina su trabajo. *Dejar de usar* la saca, y ronin deja de tomar trabajo. Los issues del equipo se listan en la barra lateral y se delegan desde su ficha ([Los issues de un equipo de Linear](/ronin/operar/linear/#los-issues-de-un-equipo-de-linear)).
+
+**La página de Claude** tiene la **cuenta** que corre las tareas de todos sus repositorios, y se configura solo con su token: el que da `docker compose exec ronin claude setup-token`. Sin cuenta, se pega el token y se crea la del workspace. Con una cuenta sin token (al actualizar una instalación), se pega el suyo. Conectada, tiene *Quitar*, que la saca del workspace y borra su token si ningún otro workspace la usa: para cambiar el token, se quita y se pega el nuevo. Debajo, **Modelo en** el workspace: el modelo y el esfuerzo de las corridas de sus repositorios, o *El general*. Después, su plan y su uso (ver abajo) y los modelos generales de la instalación, también por tipo de tarea.
+
+GitHub Issues se elige a mano también en una instalación que ya existía: al actualizar, ronin deja de tomar trabajo hasta que un administrador lo elige. Cada elección queda en el Registro y en los eventos del modelo, con quién y cuándo.
+
+**Las cuentas de Claude** son una por cada `claudeConfigDir` de `repos.json`, con los repositorios que la usan y su uso de ahora. Una cuenta sin cuota dice hasta cuándo y qué ventana se agotó (la de 5 horas o la semanal). Para cada una se elige el plan que paga (Pro, Max 5×, Max 20×, Team, Enterprise u Otro) y su precio al mes, que se completa con el de lista y se puede cambiar. Una cuenta sin elegir cuenta como Max 5× ($100). Sirve para calcular en Métricas cuánto rinde cada cuenta. Su **token**, con el que corren sus agentes, se pega arriba, en la cuenta del workspace (ver [Docker](/ronin/operar/docker/#instalar), paso 4).
+
+Ninguna credencial se vuelve a mostrar: el tablero dice si está y si responde. Para cambiar una, se quita y se pone la nueva, y queda en el Registro sin su valor. Se guardan cifradas en la base, con `RONIN_CONNECTIONS_KEY` ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). Las direcciones viejas (`/ajustes/integraciones`, `/ajustes/cuentas`, `/ajustes/agentes`, `/ajustes/conexiones`) llevan a la página del workspace o a Instalación.
 
 <Aside type="caution">
-Agregar o quitar un repo, y sus rutas, se sigue haciendo en el archivo. Lo cambiado en Ajustes queda en `SETTINGS_DATA_DIR` o, con [la base de datos](/ronin/operar/base-de-datos/), en Postgres: es la única copia, respaldalo.
+Agregar o quitar un repositorio, y sus rutas, se sigue haciendo en el archivo. Lo cambiado en Ajustes queda en `SETTINGS_DATA_DIR` o, con [la base de datos](/ronin/operar/base-de-datos/), en Postgres: es la única copia, respáldalo.
 </Aside>

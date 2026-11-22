@@ -2,7 +2,7 @@ import type { SettingsFile } from '../config/settings.js';
 
 // The plan each Claude account pays (#234), for Métricas → Suscripción: what
 // ronin's runs would have cost on the API against what the plan costs. Set
-// from Ajustes → Cuentas de Claude, saved in settings.json under `accounts`,
+// from Ajustes → Workspaces, saved in settings.json under `accounts`,
 // keyed by account name (claude-usage.ts's accountName). An account nobody
 // set counts as Max 5×.
 //

@@ -7,8 +7,9 @@
 // queue keeps what arrives meanwhile for the runner that comes next.
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
+import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { log } from '@platform/logger.js';
-import { drain } from './drain.js';
+import { drainOnSignals } from './stop.js';
 import { startRunner } from './runner.js';
 import { startScheduler } from './scheduler.js';
 import { watchCiTurns } from '@domains/ci/turns.js';
@@ -24,26 +25,21 @@ try {
 } catch (error) {
   log.error('base de datos: no se pudo migrar', error);
 }
+// The integrations' credentials (#501): what every job it starts inherits.
+await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
 
 const stopScheduler = startScheduler(db);
+const stopToken = watchGithubToken(db);
 const stopRunner = startRunner(db);
 // The turns of the CI jobs ronin runs (#474).
 const stopCiTurns = watchCiTurns();
 // Keeps the process up: the timers above don't.
 const alive = setInterval(() => {}, 1 << 30);
 
-let stopping = false;
-async function stop(signal: NodeJS.Signals) {
-  if (stopping) return;
-  stopping = true;
-  log.info(`runner: ${signal}, no toma más trabajos y espera a los que están corriendo`);
+drainOnSignals('runner', async () => {
   stopScheduler();
+  stopToken();
   stopCiTurns();
   await stopRunner();
-  await drain((busy) => log.info(`runner: esperando a ${busy} proceso(s) antes de salir`));
-  log.info('runner: no queda nada corriendo, sale');
   clearInterval(alive);
-  process.exit(0);
-}
-process.on('SIGTERM', (signal) => void stop(signal));
-process.on('SIGINT', (signal) => void stop(signal));
+});

@@ -1,78 +1,97 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { log } from '@platform/logger.js';
-import { timedGithub } from '@platform/timing.js';
 import { parseCookies } from '@platform/http/cookies.js';
-import type { Session } from '@domains/access/http.js';
-import { githubFetch } from '@platform/github/rest.js';
+import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink, type PortalUser } from '@domains/portal/accounts.js';
+import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/portal/password.js';
+import { RateLimit } from '@domains/portal/rate-limit.js';
+import { clientIp } from '@domains/portal/http.js';
+import { sendDashboardLink, type Send } from '@domains/access/dashboard-accounts.js';
+import { accountOf, forgetAccount } from '@domains/access/account-cache.js';
 import { authLog } from './auth-log.js';
+import { newSessionId, sessionStore, type SessionStore } from './sessions.js';
 
-// Login with GitHub for the dashboard (#65). The OAuth App asks for the
-// `repo` scope (#93): what the dashboard does on GitHub — a comment, a
-// review — goes out as whoever logged in, not as ronin. The dashboard is
-// only reachable on the tailnet, which is why a token that can write is
-// acceptable. Who gets in (#106): the DASHBOARD_ADMINS, and anyone who can
-// triage a repo of repos.json on GitHub (access/access.ts decides, through
-// `canEnter`); DASHBOARD_ALLOWED_USERS, when set, narrows that to a list.
+// The dashboard's login (#617): ronin's own accounts, with an email and a
+// password (domains/portal/accounts.ts, the same the portal uses), each
+// entering as its login (domains/access/dashboard-accounts.ts). Nobody signs
+// up: an admin gives the account and the person sets their password from a
+// link by email, which is also how a forgotten one is changed. GitHub is no
+// longer the way in: what the dashboard does on GitHub as the person goes
+// with the account they connect in «Mis cuentas» (access/my-accounts.ts).
+// Who gets in: an account with a login, enabled, with its password set,
+// and allowed by the lists (DASHBOARD_ADMINS, DASHBOARD_ALLOWED_USERS, the
+// team in Ajustes).
 //
-// The session is a cookie with the login, the expiry and the GitHub token,
-// encrypted with AES-256-GCM under a key derived from the session secret:
-// GCM both hides the token and rejects a cookie changed by hand, and
-// there's still no session state on the server. Logging out revokes the
-// token on GitHub. The lists are checked on every request, not only at
-// login: taking someone off them locks them out right away.
+// The session is a cookie with the login, the account and the version of
+// its password, a random id and the expiry, encrypted with AES-256-GCM
+// under a key derived from the session secret: GCM rejects a cookie changed
+// by hand. The id names the session on the server (sessions.ts), checked on
+// every request: logging out ends it there. Changing the password, taking
+// the account's login away or disabling it ends every session it had (its
+// version goes up). The lists are checked on every request too: taking
+// someone off them locks them out right away.
+//
+// The cookie's name starts with __Host-: the browser only takes it Secure,
+// with Path=/ and without Domain, so no other site on the same host (a
+// preview on another port, say) can set one in its place.
 
 export interface AuthConfig {
   url: string;
-  githubClientId: string;
-  githubClientSecret: string;
   sessionSecret: string;
   admins: string[];
   allowedUsers: string[];
   sessionDays: number;
 }
 
-export const SESSION_COOKIE = 'ronin_session';
-const STATE_COOKIE = 'ronin_oauth_state';
-const STATE_MAX_AGE_S = 600;
-// Where the person was when the login started, to go back there after it.
-const NEXT_COOKIE = 'ronin_oauth_next';
+export const SESSION_COOKIE = '__Host-ronin_session';
 
 // A path of the dashboard's own to go back to, or '/': never another site
-// (`//host`, `/\\host`) nor the login itself.
+// (`//host`, `/\\host`) nor the API.
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\') || next.startsWith('/api/') || next.length > 512) return '/';
   return next;
 }
-export const OAUTH_SCOPE = 'repo';
-// Cookies of an older format (the HMAC-signed one, without a token) don't
-// start with this, so they read as no session and the page asks to log in.
-const SESSION_VERSION = 'v2';
+
+// Cookies of an older format (v3 carried a GitHub token, from the login
+// with GitHub) don't start with this, so they read as no session and the
+// page asks to log in.
+const SESSION_VERSION = 'v4';
+
+// A session as the server sees it: the login, the id that names it on the
+// server and, entered with a password, the account and its version (the
+// one-use link of personal mode has none).
+export interface AuthSession {
+  login: string;
+  sid: string;
+  account?: { id: string; version: number };
+}
 
 // What's missing for the dashboard to run; empty means it can.
-export function missingAuthConfig(config: AuthConfig): string[] {
+export function missingAuthConfig(config: AuthConfig, opts: { personal?: boolean } = {}): string[] {
   const missing: string[] = [];
-  if (!config.url) missing.push('DASHBOARD_URL');
-  if (!config.githubClientId) missing.push('DASHBOARD_GITHUB_CLIENT_ID');
-  if (!config.githubClientSecret) missing.push('DASHBOARD_GITHUB_CLIENT_SECRET');
+  if (!opts.personal && !config.url) missing.push('DASHBOARD_URL');
   if (config.sessionSecret.length < 32) missing.push('DASHBOARD_SESSION_SECRET (32+ caracteres)');
   return missing;
 }
-
 
 function sessionKey(secret: string): Buffer {
   return Buffer.from(hkdfSync('sha256', secret, '', 'ronin-dashboard-session', 32));
 }
 
-export function sealSession(session: Session, secret: string, days: number, now = Date.now()): string {
+export function sealSession(session: AuthSession, secret: string, days: number, now = Date.now()): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', sessionKey(secret), iv);
-  const plain = JSON.stringify({ login: session.login.toLowerCase(), token: session.token, exp: now + days * 24 * 60 * 60 * 1000 });
+  const plain = JSON.stringify({
+    login: session.login.toLowerCase(),
+    sid: session.sid,
+    ...(session.account ? { uid: session.account.id, ver: session.account.version } : {}),
+    exp: now + days * 24 * 60 * 60 * 1000,
+  });
   const sealed = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return [SESSION_VERSION, iv, sealed, cipher.getAuthTag()].map((part) => (typeof part === 'string' ? part : part.toString('base64url'))).join('.');
 }
 
-function openSession(value: string, secret: string): { login?: unknown; token?: unknown; exp?: unknown } | null {
+function openSession(value: string, secret: string): { login?: unknown; sid?: unknown; uid?: unknown; ver?: unknown; exp?: unknown } | null {
   const [version, iv, sealed, tag, ...rest] = value.split('.');
   if (version !== SESSION_VERSION || !iv || !sealed || !tag || rest.length > 0) return null;
   try {
@@ -85,195 +104,240 @@ function openSession(value: string, secret: string): { login?: unknown; token?: 
   }
 }
 
+// Whether an account enters the dashboard as its login, now.
+const accountEnters = (user: PortalUser | undefined, login: string, version?: number): boolean =>
+  Boolean(user && !user.disabled && user.passwordHash && user.login === login && (version === undefined || user.sessionVersion === version));
+
 // A request's session, or null: no cookie, an older format, one that
-// doesn't decrypt (another secret, changed by hand), expired, or of someone
-// DASHBOARD_ALLOWED_USERS no longer lets in.
-export function readSession(req: IncomingMessage, config: AuthConfig, now = Date.now()): Session | null {
+// doesn't decrypt (another secret, changed by hand), expired, of someone
+// the lists no longer let in, one the server no longer has (logged out), or
+// of an account that changed its password or no longer enters.
+export async function readSession(req: IncomingMessage, config: AuthConfig, sessions: SessionStore, now = Date.now()): Promise<AuthSession | null> {
   const value = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   const opened = value ? openSession(value, config.sessionSecret) : null;
   if (!opened) return null;
-  const { login, token, exp } = opened;
-  if (typeof login !== 'string' || typeof token !== 'string' || !token || typeof exp !== 'number' || exp <= now) return null;
-  return mayEnter(config, login) ? { login, token } : null;
+  const { login, sid, uid, ver, exp } = opened;
+  if (typeof login !== 'string' || typeof sid !== 'string' || !sid || typeof exp !== 'number' || exp <= now) return null;
+  if (!mayEnter(config, login)) return null;
+  const stored = await sessions.find(sid);
+  if (!stored || stored.login !== login || stored.expiresAt <= now) return null;
+  if (uid === undefined) return { login, sid };
+  if (typeof uid !== 'string' || typeof ver !== 'number') return null;
+  if (!accountEnters(await accountOf(uid, now), login, ver)) return null;
+  return { login, sid, account: { id: uid, version: ver } };
 }
 
-// What the lists say about a login; GitHub has the last word on everyone
-// but the admins (`canEnter`, at login, and access/access.ts on every request).
+// What the lists say about a login.
 function mayEnter(config: AuthConfig, login: string): boolean {
   return config.admins.includes(login) || config.allowedUsers.length === 0 || config.allowedUsers.includes(login);
 }
 
-export function sessionLogin(req: IncomingMessage, config: AuthConfig, now = Date.now()): string | null {
-  return readSession(req, config, now)?.login ?? null;
+export async function sessionLogin(req: IncomingMessage, config: AuthConfig, sessions: SessionStore, now = Date.now()): Promise<string | null> {
+  return (await readSession(req, config, sessions, now))?.login ?? null;
 }
 
-function cookie(name: string, value: string, maxAgeS: number, path = '/'): string {
+// Secure, and without Domain: what the __Host- prefix asks for.
+export function cookie(name: string, value: string, maxAgeS: number, path = '/'): string {
   return `${name}=${encodeURIComponent(value)}; Path=${path}; Max-Age=${maxAgeS}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-function redirect(res: ServerResponse, location: string, cookies: string[] = []): void {
-  res.writeHead(302, { Location: location, ...(cookies.length ? { 'Set-Cookie': cookies } : {}) }).end();
+function json(res: ServerResponse, status: number, body: unknown, cookies: string[] = []): void {
+  res
+    .writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(cookies.length ? { 'Set-Cookie': cookies } : {}) })
+    .end(JSON.stringify(body));
 }
 
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+const BODY_MAX = 16 * 1024;
+
+// The request's JSON object, or null when it isn't one (or too big).
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return null;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > BODY_MAX) return null;
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
-function text(res: ServerResponse, status: number, body: string): void {
-  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(body);
+const str = (value: unknown) => (typeof value === 'string' ? value : '');
+
+// Failed logins: per email, what stops guessing one account's password; per
+// IP, what stops trying many. The links to change a password, fewer.
+const WINDOW_MS = 15 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const loginByEmail = new RateLimit(5, WINDOW_MS);
+const loginByIp = new RateLimit(30, WINDOW_MS);
+const forgotByEmail = new RateLimit(3, HOUR_MS);
+const forgotByIp = new RateLimit(10, HOUR_MS);
+const linkByIp = new RateLimit(20, WINDOW_MS);
+export function resetAuthLimits(): void {
+  for (const limit of [loginByEmail, loginByIp, forgotByEmail, forgotByIp, linkByIp]) limit.reset();
 }
 
-const callbackUrl = (config: AuthConfig) => `${config.url}/api/auth/callback`;
+const BAD_LOGIN = 'El correo o la contraseña no son correctos.';
+const BAD_LINK = 'El enlace venció o ya se usó. Pide uno nuevo desde «¿Olvidaste tu contraseña?».';
+const TOO_MANY = 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+const NOT_HERE = 'Tu cuenta no entra a este tablero: pídele acceso a un administrador.';
 
-// GitHub's side of the flow, apart so tests can stand in for it.
-export interface GithubOAuth {
-  // The token and the scopes the person actually granted.
-  exchangeCode(code: string, config: AuthConfig): Promise<{ token: string; scopes: string[] }>;
-  userLogin(token: string): Promise<string>;
-  revokeToken(token: string, config: AuthConfig): Promise<void>;
+export interface AuthDeps {
+  // How the email with a link goes out (domains/access/dashboard-accounts.ts).
+  send?: Send;
 }
 
-export const githubOAuth: GithubOAuth = {
-  async exchangeCode(code, config) {
-    const response = await timedGithub(() => fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: config.githubClientId, client_secret: config.githubClientSecret, code, redirect_uri: callbackUrl(config) }),
-    }));
-    const body = (await response.json()) as { access_token?: string; scope?: string; error?: string };
-    if (!body.access_token) throw new Error(`GitHub no devolvió un token: ${body.error ?? response.status}`);
-    return { token: body.access_token, scopes: (body.scope ?? '').split(',').map((s) => s.trim()).filter(Boolean) };
-  },
-  async userLogin(token) {
-    const response = await githubFetch('/user', { token });
-    if (!response.ok) throw new Error(`GitHub /user respondió ${response.status}`);
-    const body = (await response.json()) as { login?: string };
-    if (!body.login) throw new Error('GitHub /user no trajo el login');
-    return body.login;
-  },
-  async revokeToken(token, config) {
-    const basic = Buffer.from(`${config.githubClientId}:${config.githubClientSecret}`).toString('base64');
-    const response = await githubFetch(`/applications/${config.githubClientId}/token`, { method: 'DELETE', authorization: `Basic ${basic}`, body: { access_token: token } });
-    // 404: GitHub no longer knows it (revoked from the account settings).
-    if (!response.ok && response.status !== 404) throw new Error(`GitHub respondió ${response.status} al revocar el token`);
-  },
-};
-
-// Where the tokens handed out are kept (tokens.ts), apart so tests can do
-// without the database. The default keeps none.
-export interface TokenLedger {
-  // A login got in with it: kept, and the ones no session can use anymore revoked.
-  issued(login: string, token: string): Promise<void>;
-  // ronin revoked it on GitHub: no longer kept.
-  revoked(token: string): Promise<void>;
-  // A deploy decision still needs it to approve its PR as them.
-  needed(login: string, token: string): Promise<boolean>;
+// A new session for the account, on the server and in the cookie.
+async function openFor(user: PortalUser, config: AuthConfig, sessions: SessionStore): Promise<string> {
+  const login = user.login!;
+  const sid = newSessionId();
+  await sessions.add(sid, { login, expiresAt: Date.now() + config.sessionDays * 24 * 60 * 60 * 1000 });
+  await recordLogin(user.id).catch((error) => log.error(`tablero: no se pudo anotar la entrada de ${login}`, error));
+  return cookie(
+    SESSION_COOKIE,
+    sealSession({ login, sid, account: { id: user.id, version: user.sessionVersion } }, config.sessionSecret, config.sessionDays),
+    config.sessionDays * 24 * 60 * 60,
+  );
 }
-
-const NO_LEDGER: TokenLedger = { issued: async () => {}, revoked: async () => {}, needed: async () => false };
 
 // /api/auth/*. Returns false for a path it doesn't own.
-// Whether a login with this token gets in, past the lists: an admin always,
-// anyone else only with some repo to see (access/access.ts). The default is the
-// lists alone.
-export type CanEnter = (login: string, token: string) => Promise<boolean>;
+//   POST /api/auth/login     { email, password }: the session
+//   POST /api/auth/forgot    { email }: a link to change the password, if the account enters here
+//   POST /api/auth/link      { token }: whose password the link sets
+//   POST /api/auth/password  { token, password }: sets it, and the session
+//   POST /api/auth/logout
+//   GET  /api/auth/me
+// The answers to /login and /forgot are the same whether the email has an
+// account or not, and take as long.
+export async function handleAuth(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  config: AuthConfig,
+  sessions: SessionStore = sessionStore,
+  deps: AuthDeps = {},
+): Promise<boolean> {
+  const method = req.method ?? 'GET';
+  const ip = () => clientIp(req);
 
-export async function handleAuth(req: IncomingMessage, res: ServerResponse, path: string, config: AuthConfig, github: GithubOAuth = githubOAuth, canEnter: CanEnter = async (login) => config.admins.includes(login), ledger: TokenLedger = NO_LEDGER): Promise<boolean> {
-  if (path === '/api/auth/login' && req.method === 'GET') {
-    const state = randomBytes(16).toString('base64url');
-    const params = new URLSearchParams({ client_id: config.githubClientId, redirect_uri: callbackUrl(config), scope: OAUTH_SCOPE, state, allow_signup: 'false' });
-    const next = safeNext(new URL(req.url ?? '/', 'http://localhost').searchParams.get('next'));
-    redirect(res, `https://github.com/login/oauth/authorize?${params}`, [cookie(STATE_COOKIE, state, STATE_MAX_AGE_S, '/api/auth'), cookie(NEXT_COOKIE, next, STATE_MAX_AGE_S, '/api/auth')]);
+  if (path === '/api/auth/login' && method === 'POST') {
+    const body = (await readBody(req)) ?? {};
+    const email = normalizeEmail(str(body.email));
+    const password = str(body.password);
+    if (loginByEmail.blocked(email) || loginByIp.blocked(ip())) {
+      json(res, 429, { error: TOO_MANY });
+      return true;
+    }
+    const user = email ? await findUserByEmail(email) : undefined;
+    const right = user?.passwordHash && !user.disabled ? await verifyPassword(password, user.passwordHash) : (await burnPasswordCheck(password), false);
+    if (!right || !user) {
+      loginByEmail.hit(email);
+      loginByIp.hit(ip());
+      authLog(`login fallido para ${email || '(sin correo)'} desde ${ip()}`);
+      json(res, 401, { error: BAD_LOGIN, entry: 'password' });
+      return true;
+    }
+    loginByEmail.clear(email);
+    if (!user.login || !mayEnter(config, user.login)) {
+      authLog(`login rechazado para ${user.email}: su cuenta no entra al tablero`);
+      json(res, 403, { error: NOT_HERE, entry: 'password' });
+      return true;
+    }
+    let session: string;
+    try {
+      session = await openFor(user, config, sessions);
+    } catch (error) {
+      log.error(`tablero: no se pudo guardar la sesión de ${user.login}`, error);
+      json(res, 500, { error: 'No se pudo abrir la sesión. Vuelve a intentarlo.' });
+      return true;
+    }
+    authLog(`${user.login} entró`);
+    json(res, 200, { login: user.login }, [session]);
     return true;
   }
 
-  if (path === '/api/auth/callback' && req.method === 'GET') {
-    const query = new URL(req.url ?? '/', 'http://localhost').searchParams;
-    const cookies = parseCookies(req.headers.cookie);
-    const expected = cookies[STATE_COOKIE];
-    const clearState = cookie(STATE_COOKIE, '', 0, '/api/auth');
-    const clearNext = cookie(NEXT_COOKIE, '', 0, '/api/auth');
-    const state = query.get('state') ?? '';
-    if (!expected || expected.length !== state.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(state))) {
-      text(res, 400, 'El login venció o no empezó acá. Volvé a entrar desde el tablero.');
+  if (path === '/api/auth/forgot' && method === 'POST') {
+    const body = (await readBody(req)) ?? {};
+    const email = normalizeEmail(str(body.email));
+    if (forgotByIp.blocked(ip()) || forgotByEmail.blocked(email)) {
+      json(res, 429, { error: TOO_MANY });
       return true;
     }
-    const code = query.get('code');
-    if (!code) {
-      text(res, 400, 'GitHub no devolvió el código de autorización.');
-      return true;
-    }
-    let login: string;
-    let granted: { token: string; scopes: string[] };
-    try {
-      granted = await github.exchangeCode(code, config);
-      login = (await github.userLogin(granted.token)).toLowerCase();
-    } catch (error) {
-      log.error('tablero: falló el login con GitHub', error);
-      text(res, 502, 'No se pudo completar el login con GitHub. Probá de nuevo.');
-      return true;
-    }
-    const drop = () => github.revokeToken(granted.token, config).catch((error) => log.error(`tablero: no se pudo revocar el token de ${login}`, error));
-    let enters = false;
-    try {
-      enters = mayEnter(config, login) && (await canEnter(login, granted.token));
-    } catch (error) {
-      log.error(`tablero: no se pudo ver a qué repos tiene acceso ${login}`, error);
-    }
-    if (!enters) {
-      authLog(`login rechazado para ${login}: no es admin ni puede ver ningún repo`);
-      await drop();
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`${login} no tiene acceso a este tablero: hace falta poder gestionar issues (triage) en alguno de sus repos de GitHub.`);
-      return true;
-    }
-    // The person can uncheck the scope on GitHub's page; without it the
-    // dashboard couldn't act as them.
-    if (!granted.scopes.includes(OAUTH_SCOPE)) {
-      log.info(`tablero: ${login} no dio el permiso ${OAUTH_SCOPE}`);
-      await drop();
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': [clearState] }).end(`El tablero necesita el permiso "${OAUTH_SCOPE}" de GitHub para comentar y aprobar a tu nombre. Volvé a entrar y aceptalo.`);
-      return true;
-    }
-    authLog(`${login} entró${cookies[SESSION_COOKIE] ? '' : ' (sin la sesión anterior de este navegador)'}`);
-    // The session this browser had (expired or not, its token still lives
-    // on GitHub) goes: GitHub keeps ten per person and revokes the oldest,
-    // which could be one another device is still using (#445). After the
-    // ledger moved the deploy decisions waiting on it to the new token.
-    const before = cookies[SESSION_COOKIE] ? openSession(cookies[SESSION_COOKIE], config.sessionSecret) : null;
-    const old = typeof before?.token === 'string' && before.token && before.token !== granted.token ? before.token : null;
-    void (async () => {
-      await ledger.issued(login, granted.token).catch((error) => log.error(`tablero: no se pudo guardar el token de ${login}`, error));
-      if (!old) return;
-      await github.revokeToken(old, config).then(() => ledger.revoked(old)).catch((error) => log.error(`tablero: no se pudo revocar el token anterior de ${login}`, error));
-    })();
-    redirect(res, safeNext(cookies[NEXT_COOKIE]), [clearState, clearNext, cookie(SESSION_COOKIE, sealSession({ login, token: granted.token }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60)]);
+    forgotByIp.hit(ip());
+    forgotByEmail.hit(email);
+    const user = email ? await findUserByEmail(email) : undefined;
+    // An account still waiting on its invitation gets a new invitation.
+    if (user && !user.disabled && user.login && mayEnter(config, user.login))
+      await sendDashboardLink(user, user.passwordHash ? 'reset' : 'invite', { dashboardUrl: config.url, send: deps.send });
+    res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
     return true;
   }
 
-  if (path === '/api/auth/logout' && req.method === 'POST') {
-    // The cookie goes either way; a token GitHub couldn't revoke still dies
-    // with the cookie on this browser, and is logged.
-    // Unless a deploy decision of theirs still has to approve its PR with
-    // it: then it stays on GitHub until used, and the next login moves the
-    // decision to its token and revokes this one once it's old.
-    const session = readSession(req, config);
-    if (session && (await ledger.needed(session.login, session.token).catch(() => false))) authLog(`${session.login} salió; su token queda para una decisión de despliegue pendiente`);
-    else if (session) {
-      await github.revokeToken(session.token, config)
-        .then(async () => {
-          await ledger.revoked(session.token);
-          authLog(`${session.login} salió`);
-        })
-        .catch((error) => log.error(`tablero: no se pudo revocar el token de ${session.login} al salir`, error));
+  if (path === '/api/auth/link' && method === 'POST') {
+    const token = str((await readBody(req))?.token);
+    if (linkByIp.blocked(ip())) {
+      json(res, 429, { error: TOO_MANY });
+      return true;
+    }
+    const user = token ? await userForLink(token) : undefined;
+    if (!user?.link || !user.login) {
+      linkByIp.hit(ip());
+      json(res, 404, { error: BAD_LINK });
+      return true;
+    }
+    json(res, 200, { name: user.name, email: user.email, login: user.login, kind: user.link.kind });
+    return true;
+  }
+
+  if (path === '/api/auth/password' && method === 'POST') {
+    const body = (await readBody(req)) ?? {};
+    const token = str(body.token);
+    if (linkByIp.blocked(ip())) {
+      json(res, 429, { error: TOO_MANY });
+      return true;
+    }
+    const problem = passwordProblem(body.password);
+    if (problem) {
+      json(res, 400, { error: problem });
+      return true;
+    }
+    const pending = token ? await userForLink(token) : undefined;
+    const user = pending?.login ? await redeemLink(token, await hashPassword(body.password as string)) : undefined;
+    if (!user?.login) {
+      linkByIp.hit(ip());
+      json(res, 404, { error: BAD_LINK });
+      return true;
+    }
+    forgetAccount(user.id);
+    loginByEmail.clear(user.email);
+    authLog(`${user.login} puso su contraseña`);
+    if (!mayEnter(config, user.login)) {
+      json(res, 403, { error: NOT_HERE });
+      return true;
+    }
+    json(res, 200, { login: user.login }, [await openFor(user, config, sessions)]);
+    return true;
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    const session = await readSession(req, config, sessions);
+    if (session) {
+      await sessions.remove(session.sid).catch((error) => log.error('tablero: no se pudo borrar la sesión al salir', error));
+      authLog(`${session.login} salió`);
     }
     res.writeHead(204, { 'Set-Cookie': [cookie(SESSION_COOKIE, '', 0)] }).end();
     return true;
   }
 
-  if (path === '/api/auth/me' && req.method === 'GET') {
-    const login = sessionLogin(req, config);
-    if (login) json(res, 200, { login });
-    else json(res, 401, { error: 'sin sesión' });
+  if (path === '/api/auth/me' && method === 'GET') {
+    const session = await readSession(req, config, sessions);
+    if (session) json(res, 200, { login: session.login });
+    else json(res, 401, { error: 'sin sesión', entry: 'password' });
     return true;
   }
 

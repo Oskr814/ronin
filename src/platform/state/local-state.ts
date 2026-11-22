@@ -8,9 +8,10 @@ import { release, tryTake } from '../locks/locks-db.js';
 import { readStateDb, writeStateDb } from './local-state-db.js';
 import { writeFileAtomic } from '../fs/atomic-json.js';
 
-// Per-machine cache, never the source of truth for anything GitHub already
-// tracks — see claim.ts's tryClaim for why a missing/corrupt file is always
-// safe to treat as empty. Never committed (see .gitignore). With
+// Per-machine cache, never the source of truth for anything GitHub or the
+// model already track, so a missing/corrupt file is always safe to treat as
+// empty. claimedIssues is left from the claim by label, which the model
+// keeps since #501's B2c (works.runner_id). Never committed (see .gitignore). With
 // DATABASE_URL (#235, stage 3.3), it's rows of repo_state instead
 // (local-state-db.ts), one per entry.
 export interface CiHostingState {
@@ -82,6 +83,21 @@ export interface LocalState {
   // seeded": the PRs open then are recorded without the label, so turning
   // this on doesn't merge what was already waiting for review.
   autoMergeDefaulted?: number[];
+  // PR number -> the approval given in ronin to a PR GitHub doesn't let its
+  // approver approve (#658: one's own, in personal mode): the head it was
+  // given on, who and when. Auto-merge, the merge and a spec's start count
+  // it while the PR is still on that head, like an approval on GitHub.
+  ownApprovals: Record<string, OwnApproval>;
+  // Whether the repo runs CI (it has a GitHub Actions workflow), and when
+  // that was read: each tick is a process of its own, and asks again only
+  // once it's old (rememberedRepoCi).
+  repoCi?: { at: string; value: boolean };
+}
+
+export interface OwnApproval {
+  sha: string;
+  by: string;
+  at: string;
 }
 
 export interface AutoDeployState {
@@ -116,8 +132,7 @@ export interface BlockRecord {
 // Serializes the read-modify-write span around this file: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event
 // handlers (apps/api/webhooks/handler.ts) are other processes writing it alongside the
-// tick. This file's own read-then-write functions below, plus claim.ts's
-// tryClaim/releaseIfNoLongerInProgress, would otherwise race — two callers
+// tick. This file's own read-then-write functions below would otherwise race — two callers
 // can both read before either writes, and the second write silently clobbers
 // the first's update. Inside the process a promise queue; across processes a
 // lock file next to the state, held only for that quick span (label
@@ -184,12 +199,26 @@ export async function readStateFile(path: string): Promise<LocalState> {
       processedComments: raw.processedComments ?? {},
       blocks: raw.blocks ?? {},
       linearPending: raw.linearPending ?? [],
+      ownApprovals: raw.ownApprovals ?? {},
       ...(raw.autoMergeDefaulted ? { autoMergeDefaulted: raw.autoMergeDefaulted } : {}),
       ...(raw.autoDeploy ? { autoDeploy: raw.autoDeploy } : {}),
       ...(raw.ciHosting ? { ciHosting: raw.ciHosting } : {}),
+      ...(raw.repoCi ? { repoCi: raw.repoCi } : {}),
     };
   } catch {
-    return { claimedIssues: [], checksPendingCounts: {}, lastReviewedSha: {}, internalReviewedSha: {}, internalReviewFailed: {}, failureSignatures: {}, nightlyExploration: {}, processedComments: {}, blocks: {}, linearPending: [] };
+    return {
+      claimedIssues: [],
+      checksPendingCounts: {},
+      lastReviewedSha: {},
+      internalReviewedSha: {},
+      internalReviewFailed: {},
+      failureSignatures: {},
+      nightlyExploration: {},
+      processedComments: {},
+      blocks: {},
+      linearPending: [],
+      ownApprovals: {},
+    };
   }
 }
 
@@ -286,6 +315,35 @@ export async function setLastReviewedSha(prNumber: number, sha: string): Promise
   });
 }
 
+// The approvals given in ronin (#658), by PR number.
+export async function getOwnApprovals(): Promise<Record<string, OwnApproval>> {
+  return (await readLocalState()).ownApprovals;
+}
+
+// One's own PR approved from the tablero, on the head it was looked at on.
+export async function recordOwnApproval(prNumber: number, approval: OwnApproval): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.ownApprovals[prNumber] = approval;
+    await writeLocalState(state);
+  });
+}
+
+// Merged or closed: its approval goes too.
+export async function forgetOwnApproval(prNumber: number): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    if (!state.ownApprovals[prNumber]) return;
+    delete state.ownApprovals[prNumber];
+    await writeLocalState(state);
+  });
+}
+
+// Whether the PR is approved in ronin on its head now: a new push leaves the
+// approval behind, as GitHub's own does.
+export const approvedHere = (approvals: Record<string, OwnApproval>, pr: { number: number; headRefOid?: string }) =>
+  Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid;
+
 // Per PR, the head SHA the internal review is done with, and the one it
 // failed on.
 export async function getInternalReviews(): Promise<{ reviewed: Record<string, string>; failed: Record<string, string>; seeded: boolean }> {
@@ -380,6 +438,27 @@ export async function setCiHosting(next: CiHostingState): Promise<void> {
   });
 }
 
+// Whether `repo` runs CI, from what a tick before read if it's younger than
+// `ttlMs`; otherwise `read` asks GitHub, and its answer is kept for the
+// next ticks. null from `read`: it couldn't tell, and nothing is kept (a
+// repo that can't be read runs CI, as before). Outside that repo's run
+// (another repo, the dashboard), it's asked every time.
+export const REPO_CI_TTL_MS = 10 * 60_000;
+
+export async function rememberedRepoCi(repo: string, read: () => Promise<boolean | null>, ttlMs = REPO_CI_TTL_MS, now = Date.now()): Promise<boolean> {
+  if (currentRepo()?.productRepo !== repo) return (await read()) ?? true;
+  const known = (await readLocalState()).repoCi;
+  if (known && now - Date.parse(known.at) < ttlMs) return known.value;
+  const value = await read();
+  if (value === null) return true;
+  await withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.repoCi = { at: new Date(now).toISOString(), value };
+    await writeLocalState(state);
+  });
+  return value;
+}
+
 export async function getAutoMergeDefaulted(): Promise<number[] | undefined> {
   return (await readLocalState()).autoMergeDefaulted;
 }
@@ -418,10 +497,11 @@ export async function getBlocks(): Promise<LocalState['blocks']> {
 // The latest block of an item replaces the one before. Entries older than
 // `maxAgeMs` go, like processedComments: an item blocked that long ago has
 // long been unblocked or closed.
-export async function recordBlock(itemNumber: number, block: BlockRecord, maxAgeMs: number): Promise<void> {
+// `item`: the issue's or PR's number, or another tracker's key (ENG-12).
+export async function recordBlock(item: number | string, block: BlockRecord, maxAgeMs: number): Promise<void> {
   return withLocalStateLock(async () => {
     const state = await readLocalState();
-    state.blocks[itemNumber] = block;
+    state.blocks[item] = block;
     const now = Date.parse(block.at);
     for (const [k, b] of Object.entries(state.blocks)) {
       if (now - Date.parse(b.at) > maxAgeMs) delete state.blocks[k];

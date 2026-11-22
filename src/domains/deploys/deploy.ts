@@ -19,14 +19,16 @@ import { host } from '@platform/host/host.js';
 // and whoever calls them (the dashboard today, the portal's own deploys
 // later) only says what goes in.
 
-
 async function git(args: string[], cwd = activeRepo().productRepoPath): Promise<string> {
   const { stdout } = await host().exec('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
   return stdout;
 }
 
 export class DeployError extends Error {
-  constructor(message: string, readonly plan?: Plan) {
+  constructor(
+    message: string,
+    readonly plan?: Plan,
+  ) {
     super(message);
   }
 }
@@ -130,7 +132,9 @@ export async function readRepo(): Promise<RepoRead> {
 async function appPaths(ref: string): Promise<Record<string, string>> {
   try {
     const manifest = JSON.parse(await git(['show', `${ref}:${APP_MANIFEST_FILE}`])) as { apps?: Record<string, { path?: unknown }> };
-    return Object.fromEntries(Object.entries(manifest.apps ?? {}).flatMap(([name, app]) => (typeof app?.path === 'string' ? [[name, app.path.replace(/^\.\/|\/$/g, '')]] : [])));
+    return Object.fromEntries(
+      Object.entries(manifest.apps ?? {}).flatMap(([name, app]) => (typeof app?.path === 'string' ? [[name, app.path.replace(/^\.\/|\/$/g, '')]] : [])),
+    );
   } catch {
     return {};
   }
@@ -164,10 +168,9 @@ export async function pendingChanges(opts: { prerelease?: boolean } = {}, read?:
   const { releases, merged: mergedPrs, requests: allRequests } = read ?? (await readRepo());
   const branch = deployBranch();
   const release = lastRelease(releases, Boolean(opts.prerelease));
-  const [head, baseSha] = (await Promise.all([
-    git(['rev-parse', `origin/${branch}`]),
-    release ? git(['rev-parse', `refs/tags/${release.tagName}^{commit}`]) : '',
-  ])).map((out) => out.trim());
+  const [head, baseSha] = (
+    await Promise.all([git(['rev-parse', `origin/${branch}`]), release ? git(['rev-parse', `refs/tags/${release.tagName}^{commit}`]) : ''])
+  ).map((out) => out.trim());
   if (!release) return { branch, head, base: null, changes: [] };
   const base = { tag: release.tagName, sha: baseSha };
   return { branch, head, base, changes: await changesBetween(base, head, { merged: mergedPrs, requests: allRequests }) };
@@ -193,7 +196,12 @@ export async function changesBetween(base: { tag: string; sha: string }, head: s
     const [subject, ...files] = parts[i + 1].split('\n');
     commits.push({ sha: parts[i], subject: subject.trim(), files: files.filter(Boolean) });
   }
-  const same = new Set(cherry.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2)));
+  const same = new Set(
+    cherry
+      .split('\n')
+      .filter((line) => line.startsWith('- '))
+      .map((line) => line.slice(2)),
+  );
   const merged = new Map(mergedPrs.map((p) => [p.mergeCommit, p]));
   const repo = activeRepo().productRepo;
   const requests = allRequests.filter((r) => r.repo === repo && r.pr);
@@ -203,7 +211,14 @@ export async function changesBetween(base: { tag: string; sha: string }, head: s
     const known = merged.get(sha);
     const pr = known?.number ?? prOf(subject);
     if (pr && carried.has(pr)) continue;
-    changes.push({ sha, subject: known && !subject.includes(`#${pr}`) ? `${known.title} (#${pr})` : subject, pr, files, apps: appsOf(files, paths), pedidos: pr ? requests.filter((r) => r.pr === pr).map((r) => r.number) : [] });
+    changes.push({
+      sha,
+      subject: known && !subject.includes(`#${pr}`) ? `${known.title} (#${pr})` : subject,
+      pr,
+      files,
+      apps: appsOf(files, paths),
+      pedidos: pr ? requests.filter((r) => r.pr === pr).map((r) => r.number) : [],
+    });
   }
   return changes;
 }
@@ -215,7 +230,11 @@ const COMMITTER = () => ['-c', `user.name=${config.githubLogin}`, '-c', `user.em
 // throwaway worktree (its name isn't a ronin-<n>-… one, so the tick's sweep
 // leaves it alone). The commit stays in the repo's objects once the
 // worktree goes, for publishRelease to push.
-async function cherryPick(pending: Pending, picked: PendingChange[], tag: string): Promise<{ sha: string } | { conflict: Extract<Problem, { kind: 'conflict' }> }> {
+async function cherryPick(
+  pending: Pending,
+  picked: PendingChange[],
+  tag: string,
+): Promise<{ sha: string } | { conflict: Extract<Problem, { kind: 'conflict' }> }> {
   const dir = join(activeRepo().worktreeBasePath, `.deploy-${tag}-${process.pid}-${Date.now()}`);
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
   await git(['worktree', 'add', '--quiet', '--detach', dir, pending.base!.sha]);
@@ -248,18 +267,27 @@ async function cherryPick(pending: Pending, picked: PendingChange[], tag: string
 
 export function releaseNotes(changes: PendingChange[]): string {
   if (!changes.length) return '';
-  return ['## Qué entra', '', ...changes.map((c) => `- ${c.subject}${c.pedidos.length ? ` · ${c.pedidos.map((n) => `pedido P-${n}`).join(', ')}` : ''}`)].join('\n');
+  return ['## Qué entra', '', ...changes.map((c) => `- ${c.subject}${c.pedidos.length ? ` · ${c.pedidos.map((n) => `pedido P-${n}`).join(', ')}` : ''}`)].join(
+    '\n',
+  );
 }
 
 export function problemText(problem: Problem): string {
   switch (problem.kind) {
-    case 'tag-invalid': return 'El tag solo puede tener letras, números, puntos, guiones y guiones bajos.';
-    case 'tag-exists': return 'Ese tag ya existe: escribe uno nuevo.';
-    case 'nothing': return 'No hay nada para desplegar.';
-    case 'not-selective': return 'Este repo no tiene habilitado desplegar solo algunos PRs (deploy.selective en repos.json).';
-    case 'no-base': return 'El repo no tiene un release anterior sobre el cual aplicar solo algunos PRs.';
-    case 'unknown-pr': return `El PR #${problem.pr} no está entre lo mergeado sin desplegar.`;
-    case 'conflict': return `${problem.pr ? `El PR #${problem.pr}` : `El commit ${problem.sha.slice(0, 7)}`} no se aplica sobre el último release${problem.files.length ? ` (${problem.files.join(', ')})` : ''}${problem.needs.length ? `: elige también ${problem.needs.map((n) => `#${n}`).join(', ')}` : ''}.`;
+    case 'tag-invalid':
+      return 'El tag solo puede tener letras, números, puntos, guiones y guiones bajos.';
+    case 'tag-exists':
+      return 'Ese tag ya existe: escribe uno nuevo.';
+    case 'nothing':
+      return 'No hay nada para desplegar.';
+    case 'not-selective':
+      return 'Este repositorio no tiene habilitado desplegar solo algunos pull requests (deploy.selective en repos.json).';
+    case 'no-base':
+      return 'El repositorio no tiene un release anterior sobre el cual aplicar solo algunos pull requests.';
+    case 'unknown-pr':
+      return `El pull request #${problem.pr} no está entre lo mergeado sin desplegar.`;
+    case 'conflict':
+      return `${problem.pr ? `El pull request #${problem.pr}` : `El commit ${problem.sha.slice(0, 7)}`} no se aplica sobre el último release${problem.files.length ? ` (${problem.files.join(', ')})` : ''}${problem.needs.length ? `: elige también ${problem.needs.map((n) => `#${n}`).join(', ')}` : ''}.`;
   }
 }
 
@@ -331,7 +359,7 @@ const PUBLISH_RESOURCE = 'deploy-publish';
 // release; the repo's workflow starts from there, and followDeploys
 // follows it.
 export async function publishRelease(req: PublishRequest): Promise<DeployRecord> {
-  if (!(await tryLockResource(PUBLISH_RESOURCE))) throw new DeployError('Ya se está publicando otro despliegue de este repo: espera a que termine.');
+  if (!(await tryLockResource(PUBLISH_RESOURCE))) throw new DeployError('Ya se está publicando otro despliegue de este repositorio: espera a que termine.');
   try {
     const plan = await planRelease(req);
     if (plan.problems.length) throw new DeployError(problemText(plan.problems[0]), plan);
@@ -356,14 +384,23 @@ export async function publishRelease(req: PublishRequest): Promise<DeployRecord>
     // The tag is up: a workflow on tags may be deploying already, so the
     // record is kept even if the release fails.
     try {
-      record.url = await createRelease({ tag: plan.tag, title: req.title?.trim() || plan.tag, notes: req.notes?.trim() || plan.notes || plan.tag, prerelease: plan.prerelease });
+      record.url = await createRelease({
+        tag: plan.tag,
+        title: req.title?.trim() || plan.tag,
+        notes: req.notes?.trim() || plan.notes || plan.tag,
+        prerelease: plan.prerelease,
+      });
     } catch (error) {
       record.releaseError = errorLine(error);
     }
     await addDeploy(record);
-    log.info(`deploy: ${req.by} publicó ${plan.tag} en ${plan.repo} (${plan.mode === 'all' ? 'todo' : 'PRs elegidos'}, ${plan.changes.length} cambios)`);
+    log.info(
+      `deploy: ${req.by} publicó ${plan.tag} en ${plan.repo} (${plan.mode === 'all' ? 'todo' : 'pull requests elegidos'}, ${plan.changes.length} cambios)`,
+    );
     for (const n of record.pedidos) {
-      await noteEvent(n, { kind: 'deploy', tag: plan.tag, state: 'published', prerelease: plan.prerelease }).catch((error) => log.error(`deploy: no se pudo anotar ${plan.tag} en el pedido P-${n}`, error));
+      await noteEvent(n, { kind: 'deploy', tag: plan.tag, state: 'published', prerelease: plan.prerelease }).catch((error) =>
+        log.error(`deploy: no se pudo anotar ${plan.tag} en el pedido P-${n}`, error),
+      );
     }
     if (record.releaseError) throw new DeployError(`Se subió el tag ${plan.tag}, pero no se pudo crear el release: ${record.releaseError}`, plan);
     return record;
@@ -398,7 +435,10 @@ export async function recordFoundReleases(now = Date.now()): Promise<number> {
     const read = await readRepo();
     for (const release of found) {
       const sha = (await git(['rev-parse', `refs/tags/${release.tagName}^{commit}`])).trim();
-      const before = lastRelease(read.releases.filter((r) => r.publishedAt < release.publishedAt), release.isPrerelease);
+      const before = lastRelease(
+        read.releases.filter((r) => r.publishedAt < release.publishedAt),
+        release.isPrerelease,
+      );
       const base = before ? { tag: before.tagName, sha: (await git(['rev-parse', `refs/tags/${before.tagName}^{commit}`])).trim() } : null;
       const changes = base ? await changesBetween(base, sha, read) : [];
       const record: DeployRecord = {
@@ -418,7 +458,9 @@ export async function recordFoundReleases(now = Date.now()): Promise<number> {
       await addDeploy(record);
       log.info(`deploy: ${release.tagName} de ${repo} se publicó fuera de ronin; lo sigo (${changes.length} cambios, ${record.pedidos.length} pedidos)`);
       for (const n of record.pedidos) {
-        await noteEvent(n, { kind: 'deploy', tag: record.tag, state: 'published', prerelease: record.prerelease }).catch((error) => log.error(`deploy: no se pudo anotar ${record.tag} en el pedido P-${n}`, error));
+        await noteEvent(n, { kind: 'deploy', tag: record.tag, state: 'published', prerelease: record.prerelease }).catch((error) =>
+          log.error(`deploy: no se pudo anotar ${record.tag} en el pedido P-${n}`, error),
+        );
       }
     }
     return found.length;

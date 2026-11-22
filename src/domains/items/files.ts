@@ -64,7 +64,7 @@ const mine = new ReadCache<PersonFiles>({
   label: (key) => `lo de ${key}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   forgetMs: 30 * 60_000,
-  // The error as it came: a token GitHub no longer takes asks to log in again.
+  // The error as it came: a token GitHub no longer takes asks to connect the account again.
   failed: (previous, _message, error) => {
     if (previous) return previous;
     throw error;
@@ -74,6 +74,8 @@ const mine = new ReadCache<PersonFiles>({
 const personTag = (login: string, repo: string, prNumber: number) => `${login}:${repo}#${prNumber}`;
 
 export function personFiles(token: string, login: string, repo: string, prNumber: number): Promise<PersonFiles> {
+  // Without their GitHub account connected (#617) there's nothing of theirs on GitHub to read.
+  if (!token) return Promise.resolve({ viewed: [], review: null });
   const read = async () => {
     const [viewed, review] = await Promise.all([viewedFiles(token, repo, prNumber), pendingReview(token, repo, prNumber)]);
     return { viewed, review };
@@ -81,9 +83,36 @@ export function personFiles(token: string, login: string, repo: string, prNumber
   return mine.get(personTag(login, repo, prNumber), read, { tags: [personTag(login, repo, prNumber), `${repo}#${prNumber}`] });
 }
 
-// After the person wrote on the PR: their next request waits for a fresh read.
-export function expirePersonFiles(login: string, repo: string, prNumber: number): void {
-  mine.expire(personTag(login, repo, prNumber), { wait: true });
+// Opening a PR's page reads ahead what Archivos and the decision bar will
+// ask for (#504, service.ts warmFiles): its files, and the person's own.
+// Only what isn't kept yet: the page asks for its detail every 30 s, and
+// this mustn't keep re-reading a PR nobody opens Archivos on. Once kept,
+// it's read again as always, when someone asks for it.
+export async function warmPrFiles(entry: RepoEntry, prNumber: number, session: { token: string; login: string }): Promise<void> {
+  const key = `${entry.productRepo}#${prNumber}`;
+  await Promise.all([
+    cache.has(key) ? null : prFiles(entry, prNumber),
+    mine.has(personTag(session.login, entry.productRepo, prNumber)) ? null : personFiles(session.token, session.login, entry.productRepo, prNumber),
+  ]);
+}
+
+// Their pending review as it's kept, for a write that goes with it (#504,
+// items/pending.ts): what Archivos read, without asking GitHub again.
+// Undefined when it can't be had: the write reads it itself.
+export async function knownPending(session: { token: string; login: string }, repo: string, prNumber: number): Promise<PendingReview | null | undefined> {
+  try {
+    return (await personFiles(session.token, session.login, repo, prNumber)).review;
+  } catch {
+    return undefined;
+  }
+}
+
+// After the person wrote on the PR: their next request waits for a fresh
+// read. `wait: false` when the write didn't touch what's kept (a decision
+// without a pending review, #504): it's read again meanwhile, and what's
+// there is served.
+export function expirePersonFiles(login: string, repo: string, prNumber: number, { wait = true }: { wait?: boolean } = {}): void {
+  mine.expire(personTag(login, repo, prNumber), { wait });
 }
 
 // A review of the PR came in: everyone's, read again for whoever has it open.

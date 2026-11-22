@@ -13,7 +13,11 @@ const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (task: unknown) => runAgentTask(task) }));
 const getPrFiles = vi.fn();
 vi.mock('@platform/github/github.js', () => ({ getPrFiles: () => getPrFiles(), getPrHead: async () => ({ title: 'Paginar pedidos', body: 'Closes #3' }) }));
-const store = { startPresentation: vi.fn(async (..._a: unknown[]) => {}), addPresentationRun: vi.fn(async (..._a: unknown[]) => {}), finishPresentation: vi.fn(async (..._a: unknown[]) => {}) };
+const store = {
+  startPresentation: vi.fn(async (..._a: unknown[]) => {}),
+  addPresentationRun: vi.fn(async (..._a: unknown[]) => {}),
+  finishPresentation: vi.fn(async (..._a: unknown[]) => {}),
+};
 vi.mock('./store.js', () => ({
   startPresentation: (...a: unknown[]) => store.startPresentation(...a),
   addPresentationRun: (...a: unknown[]) => store.addPresentationRun(...a),
@@ -35,13 +39,15 @@ let given: string[] = [];
 let outDirs: string[] = [];
 const answer = (...bodies: unknown[]) => {
   for (const body of bodies) {
-    runAgentTask.mockImplementationOnce(async (task: { outputPath: string; diffPath: string; transcriptPath?: string; source: string; onRun(id: string): Promise<void> }) => {
-      await task.onRun(`run-${runAgentTask.mock.calls.length}`);
-      outDirs.push(dirname(dirname(task.outputPath)));
-      given.push(`${task.source}|${await readFile(task.diffPath, 'utf8')}|${task.transcriptPath ? await readFile(task.transcriptPath, 'utf8') : ''}`);
-      if (body !== null) writeFileSync(task.outputPath, JSON.stringify(body));
-      return '';
-    });
+    runAgentTask.mockImplementationOnce(
+      async (task: { outputPath: string; diffPath: string; transcriptPath?: string; source: string; onRun(id: string): Promise<void> }) => {
+        await task.onRun(`run-${runAgentTask.mock.calls.length}`);
+        outDirs.push(dirname(dirname(task.outputPath)));
+        given.push(`${task.source}|${await readFile(task.diffPath, 'utf8')}|${task.transcriptPath ? await readFile(task.transcriptPath, 'utf8') : ''}`);
+        if (body !== null) writeFileSync(task.outputPath, JSON.stringify(body));
+        return '';
+      },
+    );
   }
 };
 const present = (runIds: string[] = []) => withActiveRepo(ENTRY, () => presentPr(DB, { ...KEY, runIds }));
@@ -101,11 +107,17 @@ describe('presenting a PR', () => {
     await present();
 
     expect(runAgentTask).not.toHaveBeenCalled();
-    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { error: 'llegó un commit nuevo mientras se armaba: presentalo otra vez' });
+    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { error: 'llegó un commit nuevo mientras se armaba: vuelve a presentarlo' });
   });
 
   it('asks a second pass only when more than a few loose lines are missing', () => {
-    const cases = [{ lines: 68, covered: 67 }, { lines: 100, covered: 97 }, { lines: 100, covered: 96 }, { lines: 20, covered: 18 }, { lines: 0, covered: 0 }];
+    const cases = [
+      { lines: 68, covered: 67 },
+      { lines: 100, covered: 97 },
+      { lines: 100, covered: 96 },
+      { lines: 20, covered: 18 },
+      { lines: 0, covered: 0 },
+    ];
 
     const asked = cases.map(secondPass);
 

@@ -25,4 +25,11 @@ Alguien pidió resolver los conflictos de merge de un PR. Este checkout es la ca
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"resuelto": true | false, "archivos": ["<una línea por archivo en conflicto, en español, con la ruta entre comillas invertidas: qué cambió cada lado y qué conservaste>"], "revisar": ["<en español: lo que quien revisa debería mirar antes de mergear; vacío si no hay nada>"], "verificacion": "<en español: lo que corriste y cómo salió>", "error": "<solo cuando resuelto es false, en español: por qué>"}`. Ese archivo es la única salida.
+Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"resuelto": true | false, "archivos": ["<una línea por archivo en conflicto>"], "revisar": ["<lo que quien revisa debería mirar antes de mergear; vacío si no hay nada>"], "verificacion": "<una línea>", "error": "<solo cuando resuelto es false: por qué>"}`. Ese archivo es la única salida.
+
+ronin lo publica en el PR tal cual, y quien lo lee quiere saber si quedó bien y si tiene que mirar algo; el detalle está en el diff del merge. Todo en español, corto:
+
+- **`archivos`:** una línea por archivo, de unos 150 caracteres como mucho: el nombre del archivo entre comillas invertidas (sin la ruta entera si es larga) y qué conservaste de cada lado, en una frase. Sin nombres de funciones ni pasos, salvo que hagan falta para entenderlo.
+- **`revisar`:** solo lo que cambia un comportamiento o pide una decisión, una línea cada uno.
+- **`verificacion`:** una línea con lo que pasó («tests, tipos y lint pasan»); lo que no corriste, solo si importa para mergear. Sin cómo preparaste el entorno.
+- Nunca digas qué no hiciste porque lo hace ronin (el commit, el push).

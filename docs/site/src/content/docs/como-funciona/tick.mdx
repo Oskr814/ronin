@@ -15,13 +15,13 @@ ronin no es un proceso que queda corriendo con un agente adentro. Hay dos formas
 
 1. Busca specs e issues asignados a la cuenta de ronin y los toma: mergea el spec y arma su plan, o pone el issue en curso.
 
-2. Barre lo que vive fuera de un issue: issues con todas sus slices mergeadas, previews vencidas o de PRs cerrados, y PRs con `ronin:auto-merge` listos para mergear.
+2. Barre lo que vive fuera de un issue: issues con todas sus slices mergeadas, previews vencidas o de pull requests cerrados, y pull requests con `ronin:auto-merge` listos para mergear.
 
-3. Recorre los issues en curso y decide la próxima acción según el estado real del PR, el CI y las reviews: implementar la siguiente slice, atender comentarios, arreglar el CI o registrar lo que una persona mergeó.
+3. Recorre los issues en curso y decide la próxima acción según el estado real del pull request, el CI y las reviews. Los issues en curso son los trabajos que el modelo de ronin tiene en curso o en revisión, sin un bloqueo que los frene, no los que tienen una etiqueta: cada uno se lee de su tracker para saber que sigue abierto, y uno cerrado ahí no se trabaja. Las acciones son implementar la siguiente slice, atender comentarios, arreglar el CI o registrar lo que una persona mergeó.
 
-4. Sigue los pedidos del portal y los despliegues, y, donde está prendido, publica un release con los PRs de pedidos mergeados que no salieron todavía ([Desplegar](/ronin/guias/desplegar/#los-pedidos-solos)). Solo en el tick del cron, no con cada evento: así lo que se mergea entre ticks sale junto.
+4. Sigue los pedidos del portal y los despliegues, y, donde está prendido, publica un release con los pull requests de pedidos mergeados que no salieron todavía ([Desplegar](/ronin/guias/desplegar/#los-pedidos-solos)). Solo en el tick del cron, no con cada evento: así lo que se mergea entre ticks sale junto.
 
-5. Junta el resto: reviews de PRs de personas, `/spike`, `/spec` y `/prototype` en issues, las entradas de [Novedades](/ronin/guias/pedidos-del-portal/#novedades), el PR de exploración y la exploración nocturna.
+5. Junta el resto: reviews de pull requests de personas, `/spike`, `/spec` y `/prototype` en issues, las entradas de [Novedades](/ronin/guias/pedidos-del-portal/#novedades), el pull request de exploración y la exploración nocturna.
 
 </Steps>
 
@@ -29,7 +29,7 @@ Cada acción es una corrida de Claude aislada en su worktree, que termina al com
 
 ## Los eventos
 
-Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handler: un proceso que corre solo los flujos que ese evento puede mover, solo sobre ese issue o PR. Un comentario en un PR mueve sus comandos, su review y su issue; un CI que termina, el auto-merge y el issue de esa suite.
+Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handler: un proceso que corre solo los flujos que ese evento puede mover, solo sobre ese issue o pull request. Un comentario en un pull request mueve sus comandos, su review y su issue; un CI que termina, el auto-merge y el issue de esa suite.
 
 - **El 👀 llega al instante:** el servidor lo pone apenas recibe un comentario que menciona a ronin, antes de procesarlo.
 - **Lo propio no cuenta:** los comentarios y reviews de la cuenta de ronin no lanzan nada.
@@ -37,15 +37,30 @@ Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handl
 
 ## Quién trabaja en qué
 
-- **Un lock por recurso:** cada trabajo toma lo que toca (`issue-N` para todo el stack de un issue, `pr-N` para un PR ajeno) antes de leer GitHub. El tick saltea lo que está tomado; un handler espera a que se libere, así lo que lee es el estado posterior.
-- **Un cupo por repo:** a lo sumo `concurrency` (o `TICK_CONCURRENCY`) agentes a la vez en cada repo, y cada repo tiene su cola: uno con mucho asignado nunca deja esperando a otro. Los comandos que no corren un agente, como `/help`, no esperan cupo.
-- **Entre runners:** el primero que procesa un issue le pone `ronin:runner-<id>`. Si dos lo hacen a la vez, gana el id menor y el otro se retira.
+- **Un lock por recurso:** cada trabajo toma lo que toca (`issue-N` para todo el stack de un issue, `pr-N` para un pull request ajeno) antes de leer GitHub. El tick saltea lo que está tomado; un handler espera a que se libere, así lo que lee es el estado posterior.
+- **Un cupo por repositorio:** a lo sumo `concurrency` (o `TICK_CONCURRENCY`) agentes a la vez en cada repositorio, y cada repositorio tiene su cola: uno con mucho asignado nunca deja esperando a otro. Los comandos que no corren un agente, como `/help`, no esperan cupo.
+- **Qué va primero:** cuando hay más trabajo que cupos (por ejemplo, cuando vuelve la cuota de Claude), primero lo que espera una persona: atender una review o comentarios, la review interna de un pull request, la conversación de un spec, un pedido del portal. Después la review de los pull requests de otros, después el trabajo nuevo (slices, planes, `/spike`, `/spec`) y al final lo de fondo (exploración, Novedades). Lo que lleva más de 20 horas esperando pasa delante de todo.
+- **Entre runners:** el primero que toma un trabajo lo tiene, anotado en el modelo, hasta que se bloquea o termina; los otros runners lo saltean. Dos que lo intentan a la vez no lo pueden tomar los dos.
 
 ## Cuota de Claude
 
-Si una corrida se corta por el límite de uso de la cuenta, no es un bloqueo: la tarea queda como estaba y la retoma un tick posterior, cuando vuelve la cuota. El tablero muestra el uso de cada cuenta abajo.
+Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la cuenta de Claude del repositorio tiene cuota. Si no la tiene:
 
-Un repo con [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api) no espera: ronin termina en el momento la corrida cortada con la API key del repo, en un modelo más barato y hasta su tope de gasto. En el historial, esa corrida aparece aparte, marcada «por API».
+- **No arranca** y **no gasta un intento**: la tarea espera hasta que se reinicie la ventana que se agotó.
+- **Se ve hasta cuándo:** en la barra de estado, en la columna de contexto de cada ítem del repositorio («Espera cuota de Claude») y en los checks de ronin del pull request, que quedan pendientes con «Espera cuota de Claude: se retoma …», nunca en rojo.
+- **La review interna** queda pendiente y corre cuando vuelve la cuota; el auto-merge la espera.
+- **Un pedido del portal** queda donde estaba, y la persona lee cuándo se retoma, sin tener que escribir de nuevo.
+- **La exploración nocturna** no arranca y no gasta la noche.
+
+Si la cuota se acaba a mitad de una corrida, pasa lo mismo. Si un spec quedó sin slices porque la cuota cortó su plan, ronin vuelve a correr el plan.
+
+ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agotada o sin datos) y cuándo vuelve:
+
+- **Cada cuenta de Claude**, con lo que dice cada corrida. Si se agota, vuelve cuando se reinicia la ventana que se llenó: la de 5 horas o la semanal. Solo cuenta lo que dice Claude Code: si el agente escribe sobre un «usage limit» y la corrida falla por otra cosa, no es falta de cuota. Si nada dice cuándo vuelve, ronin prueba de nuevo en una hora.
+- **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento. Sin llamadas, el tick no recorre el repositorio hasta que se reinicia.
+- **Los minutos de Actions** de cada repositorio: cuando GitHub no corre un job por falta de minutos, el repositorio queda sin minutos hasta el 1 del mes siguiente. No frenan a los agentes: el CI sigue en el [runner de ronin](/ronin/operar/runner-ci/).
+
+No hay respaldo automático: ronin no termina una corrida cortada con una API key ni con otro agente. Cambiar de agente lo decide el responsable del trabajo.
 
 <Aside type="note">
 El detalle está en [`docs/DESIGN.md` §3, §9 y §14](https://github.com/Oskr814/ronin/blob/main/docs/DESIGN.md).

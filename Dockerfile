@@ -93,9 +93,9 @@ COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
 # the workers' logs and the slot files of an installation without Postgres.
 RUN ln -s /data/logs /app/logs && ln -s /data/.ronin-slots /app/.ronin-slots
 
-# The users agents with actions run as (#257, src/platform/agents/agent-user.ts):
-# not root, so ronin's environment, its data and Docker stay out of reach.
-# One per Claude account, made as needed with a uid above this one.
+# The users agents run as (#257, src/platform/agents/agent-user.ts): not
+# root, so ronin's environment, its data and Docker stay out of reach. One
+# per run, leased with a uid above this one and wiped when it ends.
 ENV RONIN_AGENT_UID_BASE=1500
 
 # RONIN_DOCKER: `ronin init` also asks for the Tailscale sidecar's values.

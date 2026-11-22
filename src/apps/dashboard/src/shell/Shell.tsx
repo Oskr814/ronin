@@ -3,20 +3,36 @@ import { useEffect, useState } from 'react';
 import { onAnnounce } from '../lib/motion.js';
 import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
+import { preloadPages } from './lazy.js';
 import { Context } from './Context.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
+import { Login } from './Login.js';
 import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './Sidebar.js';
 import { StatusBar } from './StatusBar.js';
 import {
-  boot, changed, closeNewIssue, EXPLORATIONS_KEY, followPath, loginHref, movePr, queryClient, readExplorations, readSnapshot, S, SNAPSHOT_EVERY_MS, SNAPSHOT_KEY,
-  toggleKeysHelp, XPL_EVERY_MS, XPL_PAGE_EVERY_MS, xplRows,
+  boot,
+  changed,
+  closeNewIssue,
+  EXPLORATIONS_KEY,
+  followPath,
+  movePr,
+  queryClient,
+  readExplorations,
+  readSnapshot,
+  S,
+  SNAPSHOT_EVERY_MS,
+  SNAPSHOT_KEY,
+  toggleKeysHelp,
+  XPL_EVERY_MS,
+  XPL_PAGE_EVERY_MS,
+  xplRows,
 } from './state.js';
 
 // The dashboard (#65): the login, or the shell (the sidebar, the page, the
 // context column and the status bar) with what opens on top of it. All of
-// it from the API, behind the GitHub login.
+// it from the API, behind ronin's own login (Login.tsx).
 
 // ]p and [p, the next or the previous PR that waits on a decision, from
 // anywhere: the second key of a sequence is waited for a moment. True when
@@ -36,7 +52,9 @@ function nextPrKey(event: KeyboardEvent) {
   }
   if (event.key === ']' || event.key === '[') {
     seq.key = event.key;
-    seq.timer = window.setTimeout(() => { seq.key = null; }, KEY_SEQ_MS);
+    seq.timer = window.setTimeout(() => {
+      seq.key = null;
+    }, KEY_SEQ_MS);
     return true;
   }
   return false;
@@ -61,21 +79,8 @@ function onKey(event: KeyboardEvent) {
 function onError(event: Event) {
   const img = event.target;
   if (img instanceof HTMLImageElement && img.classList.contains('ev')) img.replaceWith(img.dataset.label ?? '[imagen]');
-  if (img instanceof HTMLImageElement && img.classList.contains('mt-av')) img.replaceWith(Object.assign(document.createElement('span'), { className: 'mt-av' }));
-}
-
-function Login() {
-  return (
-    <div id="login" className="login" hidden={!S.login}>
-      <div className="login-card">
-        <span className="seal seal-lg" aria-hidden="true">浪人</span>
-        <h1>ronin</h1>
-        <p>Entrá con tu cuenta de GitHub para ver lo que está haciendo ronin. Lo que pidas desde acá, GitHub lo muestra a tu nombre.</p>
-        <p className="bad" id="login-why" hidden={!S.login?.why}>{S.login?.why ?? ''}</p>
-        <a className="btn" href={loginHref()}>Entrar con GitHub</a>
-      </div>
-    </div>
-  );
+  if (img instanceof HTMLImageElement && img.classList.contains('mt-av'))
+    img.replaceWith(Object.assign(document.createElement('span'), { className: 'mt-av' }));
 }
 
 // What changed on screen by itself, said to a screen reader (lib/motion.ts):
@@ -94,7 +99,11 @@ function Announcer() {
       clearTimeout(timer);
     };
   }, []);
-  return <div className="sr" aria-live="polite">{text}</div>;
+  return (
+    <div className="sr" aria-live="polite">
+      {text}
+    </div>
+  );
 }
 
 // The queries whose answers the shell shows.
@@ -107,7 +116,19 @@ export function Shell() {
   useQuery({ queryKey: SNAPSHOT_KEY, queryFn: readSnapshot, refetchInterval: SNAPSHOT_EVERY_MS, refetchOnMount: false, enabled: live });
   // The apps' findings, more often while their pages are open: the sidebar counts them too.
   const xplPage = S.page === 'exploraciones' || S.page === 'exploracion';
-  useQuery({ queryKey: EXPLORATIONS_KEY, queryFn: readExplorations, refetchInterval: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS, staleTime: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS, enabled: live && xplRows().length > 0 });
+  useQuery({
+    queryKey: EXPLORATIONS_KEY,
+    queryFn: readExplorations,
+    refetchInterval: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS,
+    staleTime: xplPage ? XPL_PAGE_EVERY_MS : XPL_EVERY_MS,
+    enabled: live && xplRows().length > 0,
+  });
+  // The pages that don't come with it (#504), once it shows what it read:
+  // before, they'd compete with the snapshot.
+  const shown = Boolean(S.snap);
+  useEffect(() => {
+    if (shown) preloadPages();
+  }, [shown]);
   useEffect(() => {
     void boot();
     document.addEventListener('error', onError, true);
@@ -134,9 +155,22 @@ export function Shell() {
     <ShellContext.Provider value={shellActions}>
       <Login />
       <div className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}`} id="shell" data-m={S.m} hidden={!at || Boolean(S.login)}>
-        {at ? <><Sidebar /><Center at={at} /><Context /><StatusBar /></> : null}
+        {at ? (
+          <>
+            <Sidebar />
+            <Center at={at} />
+            <Context />
+            <StatusBar />
+          </>
+        ) : null}
       </div>
-      {at ? <><NewIssue /><KeysHelp /><ExploreNowLayer /></> : null}
+      {at ? (
+        <>
+          <NewIssue />
+          <KeysHelp />
+          <ExploreNowLayer />
+        </>
+      ) : null}
       <Toast />
       <Relogin />
       <Announcer />

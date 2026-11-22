@@ -12,11 +12,15 @@ import { host } from '@platform/host/host.js';
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
 // whoever is logged in (#93), never through Linear — with the two-way sync
 // it shows up there too, and the button keeps working if Linear goes. Then,
-// if asked: assigned to ronin, which takes it like any issue assigned to it
-// (discoverAssignedIssues), or a /spike or /spec commented on it as the
-// person, which reaches ronin through its webhook like one written on GitHub.
+// if asked: delegated to ronin (the route's `delegate`, items/actions.ts's
+// delegateIssue, in every mode since B5c), or a /spike or /spec commented on
+// it as the person, which reaches ronin through its webhook like one written
+// on GitHub.
 // With Linear (#101), a project and a cycle can be chosen: applied once the
 // sync creates the issue there (platform/linear/linear-assign.ts).
+//
+// In personal mode (#503) ronin reads no comments, so a /spike or a /spec
+// isn't offered — a spike is asked from the issue's Acciones.
 
 export type AfterCreate = 'none' | 'assign' | 'spike' | 'spec';
 
@@ -36,14 +40,17 @@ export class NewIssueError extends DomainError {}
 const TITLE_MAX = 256;
 const BODY_MAX = 60_000;
 
-
 // The apps of the repo's ronin.app.json, each with its folder: the one on
 // the base branch ronin works from (the checkout can be on any branch), or
 // the checkout's if git can't say. None if there's no manifest.
 export async function repoAppPaths(entry: RepoEntry): Promise<Record<string, string>> {
   const base = entry.worktreeBaseRef ?? config.worktreeBaseRef;
-  const raw = await host().exec('git', ['show', `${base}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: 10 * 1024 * 1024 })
-    .then(({ stdout }) => stdout, () => host().fs.readFile(join(entry.productRepoPath, APP_MANIFEST_FILE), 'utf8'))
+  const raw = await host()
+    .exec('git', ['show', `${base}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: 10 * 1024 * 1024 })
+    .then(
+      ({ stdout }) => stdout,
+      () => host().fs.readFile(join(entry.productRepoPath, APP_MANIFEST_FILE), 'utf8'),
+    )
     .catch(() => null);
   if (raw === null) return {};
   try {
@@ -58,7 +65,9 @@ export async function repoApps(entry: RepoEntry): Promise<string[]> {
   return Object.keys(await repoAppPaths(entry));
 }
 
-export function parseNewIssue(raw: Record<string, unknown>, apps: string[], planning?: LinearPlanning): NewIssue {
+export function parseNewIssue(raw: Record<string, unknown>, apps: string[], planning?: LinearPlanning, personal = false): NewIssue {
+  if (personal && (raw.after === 'spike' || raw.after === 'spec'))
+    throw new NewIssueError(`En modo personal, /${raw.after} no se pide al crear el issue: créalo y pide el spike desde Acciones del issue.`);
   const linear: Pick<NewIssue, 'projectId' | 'cycleId'> = {};
   if (typeof raw.projectId === 'string' && raw.projectId) {
     if (!planning?.projects.some((p) => p.id === raw.projectId)) throw new NewIssueError('Ese proyecto de Linear ya no está activo.');
@@ -81,7 +90,12 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
   if (!['none', 'assign', 'spike', 'spec'].includes(after)) throw new NewIssueError('No sé qué hacer después de crearlo.');
   if (after !== 'spike' && after !== 'spec') return { title, body, after };
   const app = typeof raw.app === 'string' ? raw.app : '';
-  if (!apps.includes(app)) throw new NewIssueError(apps.length ? `/${after} necesita una de las apps del repo: ${apps.join(', ')}.` : `El repo no tiene ${APP_MANIFEST_FILE}: no hay apps para /${after}.`);
+  if (!apps.includes(app))
+    throw new NewIssueError(
+      apps.length
+        ? `/${after} necesita una de las aplicaciones del repositorio: ${apps.join(', ')}.`
+        : `El repositorio no tiene ${APP_MANIFEST_FILE}: no hay aplicaciones para /${after}.`,
+    );
   const instruction = typeof raw.instruction === 'string' ? raw.instruction.trim().replace(/\s+/g, ' ') : '';
   return { title, body, after, app, ...(instruction ? { instruction } : {}) };
 }
@@ -91,15 +105,31 @@ export function commandComment(roninLogin: string, issue: NewIssue): string {
   return `@${roninLogin} /${issue.after} ${issue.app}${issue.instruction ? ` ${issue.instruction}` : ''}`;
 }
 
-export async function createFromDashboard(entry: RepoEntry, session: Session, issue: NewIssue, roninLogin: string): Promise<{ id: string; number: number; url: string }> {
+// `delegate`: what hands the new issue to ronin. Without it (no database),
+// it's assigned to ronin's account on GitHub, as before B5c.
+export async function createFromDashboard(
+  entry: RepoEntry,
+  session: Session,
+  issue: NewIssue,
+  roninLogin: string,
+  delegate?: (number: number) => Promise<void>,
+): Promise<{ id: string; number: number; url: string }> {
   const created = await createIssue(session.token, entry.productRepo, {
     title: issue.title,
     body: issue.body,
-    ...(issue.after === 'assign' ? { assignees: [roninLogin] } : {}),
+    ...(issue.after === 'assign' && !delegate ? { assignees: [roninLogin] } : {}),
   });
-  if (issue.after === 'spike' || issue.after === 'spec') await commentOnIssue(session.token, entry.productRepo, created.number, commandComment(roninLogin, issue));
+  if (issue.after === 'assign' && delegate) await delegate(created.number);
+  if (issue.after === 'spike' || issue.after === 'spec')
+    await commentOnIssue(session.token, entry.productRepo, created.number, commandComment(roninLogin, issue));
   if (issue.projectId || issue.cycleId) {
-    await withActiveRepo(entry, () => queueLinearAssignment({ number: created.number, ...(issue.projectId ? { projectId: issue.projectId } : {}), ...(issue.cycleId ? { cycleId: issue.cycleId } : {}) }));
+    await withActiveRepo(entry, () =>
+      queueLinearAssignment({
+        number: created.number,
+        ...(issue.projectId ? { projectId: issue.projectId } : {}),
+        ...(issue.cycleId ? { cycleId: issue.cycleId } : {}),
+      }),
+    );
     applyLinearSoon(entry);
   }
   return { id: `${entry.productRepo}#${created.number}`, ...created };

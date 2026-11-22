@@ -21,15 +21,18 @@ const asked: string[] = [];
 beforeEach(() => {
   asked.length = 0;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), 'http://x');
-    asked.push(url.pathname + url.search);
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (url.pathname === '/api/metrics/subscription') return json(DATA.subscription);
-    if (url.pathname === '/api/metrics/requests') return json(REQUESTS[url.searchParams.get('days') === '7' ? '7' : '30']);
-    if (url.pathname === '/api/metrics') return json(DATA[url.searchParams.get('days') ?? '30']);
-    return json({});
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://x');
+      asked.push(url.pathname + url.search);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (url.pathname === '/api/metrics/subscription') return json(DATA.subscription);
+      if (url.pathname === '/api/metrics/requests') return json(REQUESTS[url.searchParams.get('days') === '7' ? '7' : '30']);
+      if (url.pathname === '/api/metrics') return json(DATA[url.searchParams.get('days') ?? '30']);
+      return json({});
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -76,7 +79,7 @@ describe('Métricas → Suscripción, in React', () => {
     // The tasks in words: fix-issue is "Resolver issue".
     expect(screen.getAllByText('Resolver issue').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText('Cambiar el plan'));
-    expect(shell.openSettings).toHaveBeenCalledWith('cuentas');
+    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/claude');
     fireEvent.click(screen.getByRole('tab', { name: 'Trabajo' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('trabajo');
   });

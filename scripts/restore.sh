@@ -2,26 +2,49 @@
 # Restores a backup of scripts/backup.sh into this Docker Compose
 # installation (#235, stage 5): the database, the data volume and, if this
 # checkout doesn't have one, the .env. Replaces what's there.
-#   scripts/restore.sh <backups/YYYY-MM-DD> [--yes] [--env]
-#     --yes   doesn't ask for confirmation
-#     --env   takes the backup's .env even if there's one already
+#   scripts/restore.sh <backups/YYYY-MM-DD> --identity <key> [--yes] [--env]
+#     --identity  the age private key the backup was encrypted for (or
+#                 BACKUP_AGE_IDENTITY); not needed for an old unencrypted one
+#     --yes       doesn't ask for confirmation
+#     --env       takes the backup's .env even if there's one already
 # Then `docker compose up -d` and a `claude login` per account.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-src="" yes=false take_env=false
-for arg in "$@"; do
-  case "$arg" in
+src="" yes=false take_env=false identity="${BACKUP_AGE_IDENTITY:-}"
+while [ $# -gt 0 ]; do
+  case "$1" in
     --yes) yes=true ;;
     --env) take_env=true ;;
-    *) src="$arg" ;;
+    --identity) identity="${2:?--identity lleva la ruta de la clave}"; shift ;;
+    *) src="$1" ;;
   esac
+  shift
 done
-if [ -z "$src" ] || [ ! -f "$src/ronin.dump" ] || [ ! -f "$src/files.tar.gz" ]; then
-  echo "Uso: $0 <carpeta del respaldo, con ronin.dump y files.tar.gz> [--yes] [--env]" >&2
+# An encrypted backup (*.age) is read through age with the private key; an
+# old one, from before they were encrypted, as it is.
+if [ -n "$src" ] && [ -f "$src/ronin.dump.age" ] && [ -f "$src/files.tar.gz.age" ]; then
+  if [ -z "$identity" ] || [ ! -f "$identity" ]; then
+    echo "restaurar: el respaldo está cifrado; --identity <clave privada de age>" >&2
+    exit 1
+  fi
+  command -v age >/dev/null || { echo "restaurar: falta age en esta máquina (apt install age)" >&2; exit 1; }
+  ext=.age
+  open_file() { age -d -i "$identity" "$1"; }
+elif [ -n "$src" ] && [ -f "$src/ronin.dump" ] && [ -f "$src/files.tar.gz" ]; then
+  ext=""
+  open_file() { cat "$1"; }
+else
+  echo "Uso: $0 <carpeta del respaldo> --identity <clave privada de age> [--yes] [--env]" >&2
   exit 1
 fi
 src="$(cd "$src" && pwd)"
+
+# Before anything is replaced: every file opens with this key, whole.
+for f in "$src/ronin.dump$ext" "$src/files.tar.gz$ext" ${ext:+"$src/env$ext"}; do
+  [ -f "$f" ] || continue
+  open_file "$f" > /dev/null || { echo "restaurar: $f no se puede abrir con esa clave" >&2; exit 1; }
+done
 
 if [ "$yes" != true ]; then
   read -r -p "Esto reemplaza la base y los archivos de esta instalación con $src. ¿Seguir? [s/N] " answer
@@ -29,11 +52,11 @@ if [ "$yes" != true ]; then
 fi
 
 # The .env first: Postgres starts with its password.
-if [ -f "$src/env" ] && { [ ! -s .env ] || [ "$take_env" = true ]; }; then
-  cp "$src/env" .env
-  chmod 600 .env
+if [ -f "$src/env$ext" ] && { [ ! -s .env ] || [ "$take_env" = true ]; }; then
+  (umask 077 && open_file "$src/env$ext" > .env.restoring)
+  mv .env.restoring .env
   echo "restaurar: .env del respaldo"
-elif [ -f "$src/env" ] && ! cmp -s "$src/env" .env; then
+elif [ -f "$src/env$ext" ] && ! open_file "$src/env$ext" | cmp -s - .env; then
   echo "restaurar: .env es distinto del respaldo y se queda como está (--env para tomar el del respaldo)"
 fi
 
@@ -49,15 +72,15 @@ docker compose stop ronin 2>/dev/null || true
 docker compose up -d --wait postgres
 
 echo "restaurar: la base"
-docker compose exec -T postgres pg_restore -U ronin -d ronin --clean --if-exists --no-owner --single-transaction < "$src/ronin.dump"
+open_file "$src/ronin.dump$ext" | docker compose exec -T postgres pg_restore -U ronin -d ronin --clean --if-exists --no-owner --single-transaction
 
 echo "restaurar: los archivos"
-docker compose run --rm --no-deps -T -v "$src:/backup:ro" --entrypoint sh init -c 'find /data -mindepth 1 -delete && tar -xzf /backup/files.tar.gz -C /data'
+open_file "$src/files.tar.gz$ext" | docker compose run --rm --no-deps -T --entrypoint sh init -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data'
 
 cat <<'EOF'
 Listo. Para levantar ronin:
   docker compose up -d
-Al arrancar clona los repos de repos.json y pone la base al día. Después, un
+Al arrancar clona los repositorios de repos.json y pone la base al día. Después, un
 login de Claude por cuenta:
   docker compose exec ronin claude
 EOF

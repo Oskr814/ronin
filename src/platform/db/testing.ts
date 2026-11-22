@@ -28,6 +28,14 @@ export async function testDb(): Promise<{ db: Db; drop: () => Promise<void> }> {
   };
 }
 
+// A test that changes its schema itself (a migration's down and up): under
+// the same lock. Migrating reads the tables of every schema of the database
+// (Kysely's introspector), so a table dropped meanwhile in another file's
+// schema failed it with "relation … does not exist".
+export async function changingSchema<T>(fn: () => Promise<T>): Promise<T> {
+  return withDdlLock(() => fn());
+}
+
 // One test file's schema created, migrated or dropped at a time: with the
 // files running in parallel, that DDL at once sometimes failed with "schema
 // … does not exist" in the middle of a migration.

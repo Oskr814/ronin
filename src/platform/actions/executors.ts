@@ -1,8 +1,21 @@
 import { randomBytes } from 'node:crypto';
 import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
-import { addIssueAssignees, createIssue, createPullRequest, getIssueBody, getPullRequestStatus, postIssueComment, replyToComment, resolveReviewThread, setIssueBody, setPullRequestBody, type CommentKind } from '../github/github.js';
-import { closingRefs, HELP_FOOTER_MARKER } from '../github/pr-body.js';
+import {
+  addIssueAssignees,
+  createIssue,
+  createPullRequest,
+  getIssueBody,
+  getPullRequestStatus,
+  postIssueComment,
+  replyToComment,
+  resolveReviewThread,
+  setIssueBody,
+  setPullRequestBody,
+  type CommentKind,
+} from '../github/github.js';
+import { roninAssignable, roninAssignees } from '../github/assignable.js';
+import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
@@ -39,7 +52,11 @@ async function rootGit(cwd: string, args: string[]): Promise<string> {
 export async function checkoutState(checkout: RunCheckout, scope: RunScope): Promise<CheckoutState> {
   const startSha = scope.startSha ?? 'HEAD';
   const parent = (ref: string) => checkout.git(['rev-parse', `${ref}^`]).catch(() => null);
-  const contains = (ancestor: string) => checkout.git(['merge-base', '--is-ancestor', ancestor, 'HEAD']).then(() => true, () => false);
+  const contains = (ancestor: string) =>
+    checkout.git(['merge-base', '--is-ancestor', ancestor, 'HEAD']).then(
+      () => true,
+      () => false,
+    );
   const push = scope.push;
   return {
     head: await checkout.git(['rev-parse', 'HEAD']),
@@ -95,11 +112,31 @@ export interface RunKnowledge {
   learn(startSha: string, bitacora: string, learned: Record<string, unknown>): Promise<ActionResult>;
 }
 
+// Where a plan's tasks go (tasks.set): the work's, in the model (B3, #501).
+export type RunTasks = (titles: string[]) => Promise<void>;
+
+// How the PR of a work's task opens (pr.create, #501 B4): through the code
+// integration, with the line that ties it to the work on top, and written
+// in the model.
+export type RunOpenChange = (input: { title: string; body: string }) => Promise<{ number: number; url: string }>;
+
+// How a comment on the run's work goes out when it isn't a GitHub issue
+// of the repo (#501, B6a): through its issues integration.
+export type RunComment = (body: string) => Promise<{ url?: string }>;
+
+// An issue of the repo handed to ronin when ronin can't be assigned it (a
+// GitHub App, #610): delegated in the model.
+export type RunHandOver = (number: number) => Promise<void>;
+
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
   services?: RunServices;
   app?: RunApp;
   knowledge?: RunKnowledge;
+  tasks?: RunTasks;
+  openChange?: RunOpenChange;
+  comment?: RunComment;
+  handOver?: RunHandOver;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -110,9 +147,7 @@ async function takeHead(scope: RunScope, checkout: RunCheckout): Promise<string>
   const mode = scope.push ?? { mode: 'amend' as const };
   const start = scope.startSha!;
   // What the bundle leaves out, because root's repo already has it.
-  const anchor = mode.mode === 'amend'
-    ? await rootGit(checkout.repo, ['rev-parse', `${start}^`])
-    : mode.mode === 'branch' ? mode.baseSha : start;
+  const anchor = mode.mode === 'amend' ? await rootGit(checkout.repo, ['rev-parse', `${start}^`]) : mode.mode === 'branch' ? mode.baseSha : start;
   // In the checkout's git directory: .git in a clone, but in a worktree
   // (a runner without agent users) .git is a file pointing elsewhere.
   const bundle = join(await checkout.git(['rev-parse', '--absolute-git-dir']), 'ronin-push.bundle');
@@ -121,17 +156,48 @@ async function takeHead(scope: RunScope, checkout: RunCheckout): Promise<string>
   try {
     await rootGit(checkout.repo, ['fetch', '--quiet', '--no-tags', bundle, `+HEAD:${ref}`]);
     const sha = await rootGit(checkout.repo, ['rev-parse', ref]);
-    const descends = (ancestor: string) => rootGit(checkout.repo, ['merge-base', '--is-ancestor', ancestor, sha]).then(() => true, () => false);
+    const descends = (ancestor: string) =>
+      rootGit(checkout.repo, ['merge-base', '--is-ancestor', ancestor, sha]).then(
+        () => true,
+        () => false,
+      );
     if (sha === start) throw new ActionRefused('no hay nada que subir: el commit es el mismo con el que empezaste');
     if (mode.mode === 'amend' && (await rootGit(checkout.repo, ['rev-parse', `${sha}^`])) !== anchor) {
       throw new ActionRefused('el commit tiene que ser un amend del commit con el que empezaste (git commit --amend), no uno nuevo');
     }
     if (mode.mode === 'branch' && !(await descends(anchor))) throw new ActionRefused('la rama tiene que salir de su base: no la rebases sobre otra cosa');
-    if (mode.mode === 'fast-forward' && !(await descends(start))) throw new ActionRefused('solo commits nuevos encima del que empezaste: nunca amend, rebase ni force-push');
+    if (mode.mode === 'fast-forward' && !(await descends(start)))
+      throw new ActionRefused('solo commits nuevos encima del que empezaste: nunca amend, rebase ni force-push');
+    if (scope.trailer) {
+      // An amend's only new commit is the amended one: on a merge (resolve-conflicts'),
+      // what it brings from the base isn't ronin's and carries no trailer.
+      const unsigned = await commitsWithout(checkout.repo, mode.mode === 'amend' ? `${start}^@` : anchor, sha, scope.trailer);
+      if (unsigned.length) {
+        throw new ActionRefused(
+          `cada commit lleva al final de su mensaje la línea "${scope.trailer}", y ${unsigned.map((c) => c.slice(0, 7)).join(', ')} no la tiene: agrégala (git commit --amend, o git rebase -i para los anteriores) y vuelve a subir`,
+        );
+      }
+    }
     return sha;
   } finally {
     await rootGit(checkout.repo, ['update-ref', '-d', ref]).catch(() => {});
   }
+}
+
+// The commits of `to` that `from` doesn't have, without a line of the
+// trailer's kind (`Ronin-Run:`): this run's, or an earlier run's on the same
+// branch. `from` can name several commits (`<sha>^@`, every parent).
+async function commitsWithout(repo: string, from: string, to: string, trailer: string): Promise<string[]> {
+  const key = `${trailer.slice(0, trailer.indexOf(':'))}:`;
+  const log = await rootGit(repo, ['log', '--format=%H%x00%B%x1e', to, '--not', from]);
+
+  return log
+    .split('\x1e')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => entry.split('\x00'))
+    .filter(([, message]) => !(message ?? '').split('\n').some((line) => line.trim().startsWith(key)))
+    .map(([sha]) => sha!);
 }
 
 // What the branch on origin must still be for the push to go: the commit
@@ -148,13 +214,17 @@ function leaseOf(scope: RunScope): string {
 // its marker on. It closes no issue the current one doesn't. Null when it
 // keeps them; the reason otherwise.
 export function bodyKeepsWhatItMust(current: string, next: string): string | null {
-  const closes = /^Closes #\d+/i.exec(current.trimStart())?.[0];
-  if (closes && !next.trimStart().startsWith(closes)) return `la descripción tiene que seguir empezando con "${closes}"`;
+  // The line ronin put on top: the work's reference (B4), or the
+  // "Closes #N" of the PRs opened before it.
+  const first = current.trimStart().split('\n')[0]!;
+  const keep = first.includes(WORK_REF_MARKER) ? first : /^Closes #\d+/i.exec(first)?.[0];
+  if (keep && !next.trimStart().startsWith(keep)) return `la descripción tiene que seguir empezando con "${keep}"`;
   const had = new Set(closingRefs(current));
   const added = closingRefs(next).filter((ref) => !had.has(ref));
   if (added.length > 0) return `la descripción no puede cerrar issues que antes no cerraba: saca "${added.join('", "')}"`;
   const at = current.indexOf(HELP_FOOTER_MARKER);
-  if (at >= 0 && !next.trimEnd().endsWith(current.slice(at).trimEnd())) return `todo desde la línea "${HELP_FOOTER_MARKER}" tiene que quedar exactamente como está`;
+  if (at >= 0 && !next.trimEnd().endsWith(current.slice(at).trimEnd()))
+    return `todo desde la línea "${HELP_FOOTER_MARKER}" tiene que quedar exactamente como está`;
   return null;
 }
 
@@ -163,17 +233,26 @@ export function bodyKeepsWhatItMust(current: string, next: string): string | nul
 function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }): string | null {
   const pr = `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
   switch (comment.kind) {
-    case 'issue': return `${pr}#issuecomment-${comment.id}`;
-    case 'review': return `${pr}#discussion_r${comment.id}`;
-    case 'review-body': return `${pr}#pullrequestreview-${comment.id}`;
-    case 'command': return null;
+    case 'issue':
+      return `${pr}#issuecomment-${comment.id}`;
+    case 'review':
+      return `${pr}#discussion_r${comment.id}`;
+    case 'review-body':
+      return `${pr}#pullrequestreview-${comment.id}`;
+    case 'command':
+      return null;
   }
 }
 
 // The issues each run opened (issue.create), against its limit.
 const opened = new WeakMap<RunScope, number>();
 
-export async function executeAction(scope: RunScope, checkout: RunCheckout, action: ValidAction, { services, app, knowledge }: RunTools = {}): Promise<ActionResult> {
+export async function executeAction(
+  scope: RunScope,
+  checkout: RunCheckout,
+  action: ValidAction,
+  { services, app, knowledge, tasks, openChange, comment, handOver }: RunTools = {},
+): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
       // A request from the tablero (#446) is answered there, not on GitHub.
@@ -205,7 +284,9 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
       // Only once its branch is on origin: GitHub won't open it otherwise,
       // and the agent should hear why.
       const pushed = await rootGit(checkout.repo, ['ls-remote', 'origin', `refs/heads/${scope.headRef}`]);
+      // tone: keep, an answer to the agent.
       if (!pushed) throw new ActionRefused('la rama no está en GitHub todavía: súbela con git.push antes de abrir el PR');
+      if (openChange) return await openChange({ title: action.input.title, body: action.input.body });
       const number = await createPullRequest({ head: scope.headRef!, base: pr.base, title: action.input.title, body: action.input.body, draft: pr.draft });
       if (pr.assignee) await addIssueAssignees(number, [pr.assignee]);
       return { number };
@@ -217,10 +298,18 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
         await answerTableroMention(asked.id, action.input.body);
         return {};
       }
-      return { url: (await postIssueComment(scope.issue!.number, action.input.body)).url };
+      const number = scope.issue!.number;
+      if (number === null) {
+        // tone: keep, an answer to the agent.
+        if (!comment) throw new ActionRefused('esta corrida no puede comentar en el issue de su trabajo');
+        return await comment(action.input.body);
+      }
+      return { url: (await postIssueComment(number, action.input.body)).url };
     }
     case 'issue.update-body': {
       const issue = scope.issue!;
+      // tone: keep, an answer to the agent.
+      if (issue.number === null) throw new ActionRefused('la descripción de este issue no se cambia desde una corrida');
       const next = issue.body === 'append' ? `${(await getIssueBody(issue.number)).trimEnd()}\n\n${action.input.body}` : action.input.body;
       await setIssueBody(issue.number, next);
       return {};
@@ -234,11 +323,14 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
       const url = asked ? commentUrl(pr, asked) : null;
       // Where it came from, written by ronin: the agent can't leave it out.
       const footer = `---\nSurgió en #${pr}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
-      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, [], action.input.assignRonin ? [config.githubLogin] : []);
+      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, [], action.input.assignRonin ? roninAssignees() : []);
       opened.set(scope, count + 1);
+      // A GitHub App can't be assigned (#610): handed to it in the model.
+      if (action.input.assignRonin && !roninAssignable() && handOver) await handOver(issue.number);
       if (limit.fromIssue !== undefined) {
-        await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue })
-          .catch((error) => log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error));
+        await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue }).catch((error) =>
+          log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error),
+        );
       }
       return { number: issue.number, url: issue.url };
     }
@@ -262,6 +354,7 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
       if (!services) throw new ActionRefused('esta corrida no tiene servicios');
       return await services.run(action.input.service, action.input.command);
     case 'app.exec':
+      // tone: keep, an answer to the agent.
       if (!app) throw new ActionRefused('esta corrida no tiene una app levantada');
       return await app.exec(action.input.service, action.input.command, action.input.oneOff);
     case 'knowledge.show':
@@ -272,6 +365,10 @@ export async function executeAction(scope: RunScope, checkout: RunCheckout, acti
       const { bitacora, ...learned } = action.input;
       return await knowledge.learn(scope.startSha, bitacora, learned);
     }
+    case 'tasks.set':
+      if (!tasks) throw new ActionRefused('esta corrida no planea slices');
+      await tasks(action.input.slices);
+      return {};
     case 'result.report':
       return {};
   }

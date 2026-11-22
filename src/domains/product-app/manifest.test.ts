@@ -40,7 +40,10 @@ describe('parseAppManifest', () => {
   });
 
   it('rejects two start steps with the same name', () => {
-    const steps = [{ name: 'web', start: 'a' }, { name: 'web', start: 'b' }];
+    const steps = [
+      { name: 'web', start: 'a' },
+      { name: 'web', start: 'b' },
+    ];
     expect(() => parseAppManifest(manifest({ steps }))).toThrow(/mismo name/);
   });
 
@@ -55,7 +58,7 @@ describe('parseAppManifest', () => {
   });
 
   it('rejects a manifest with no apps', () => {
-    expect(() => parseAppManifest('{"apps":{}}')).toThrow(/al menos una app/);
+    expect(() => parseAppManifest('{"apps":{}}')).toThrow(/al menos una aplicación/);
   });
 
   it('rejects invalid JSON', () => {
@@ -109,13 +112,15 @@ describe('renderTemplate', () => {
   const ctx = { ports: { web: { '80': 41234 } }, port: { backoffice: 5173 }, compose: 'docker compose -p p -f f.json', dir: '/w' };
 
   it('renders every kind of variable', () => {
-    expect(renderTemplate('http://127.0.0.1:{{ports.web.80}} {{ port.backoffice }} {{compose}} {{dir}}', ctx))
-      .toBe('http://127.0.0.1:41234 5173 docker compose -p p -f f.json /w');
+    expect(renderTemplate('http://127.0.0.1:{{ports.web.80}} {{ port.backoffice }} {{compose}} {{dir}}', ctx)).toBe(
+      'http://127.0.0.1:41234 5173 docker compose -p p -f f.json /w',
+    );
   });
 
   it('renders a local port as the port itself, also with a public host', () => {
-    expect(renderTemplate('http://127.0.0.1:{{local.port.backoffice}} {{local.ports.web.80}}', { ...ctx, publicHost: 'h.ts.net' }))
-      .toBe('http://127.0.0.1:5173 41234');
+    expect(renderTemplate('http://127.0.0.1:{{local.port.backoffice}} {{local.ports.web.80}}', { ...ctx, publicHost: 'h.ts.net' })).toBe(
+      'http://127.0.0.1:5173 41234',
+    );
     expect(() => renderTemplate('{{local.port.api}}', ctx)).toThrow(/local.port.api/);
   });
 
@@ -126,18 +131,32 @@ describe('renderTemplate', () => {
   });
 
   it('renders public URLs on loopback when there is no public host', () => {
-    expect(renderTemplate('{{public.ports.web.80}} {{public.port.backoffice}} {{publicHost}}', ctx))
-      .toBe('http://127.0.0.1:41234 http://127.0.0.1:5173 127.0.0.1');
+    expect(renderTemplate('{{public.ports.web.80}} {{public.port.backoffice}} {{publicHost}}', ctx)).toBe(
+      'http://127.0.0.1:41234 http://127.0.0.1:5173 127.0.0.1',
+    );
   });
 
   it('renders the port a local one is published on, when it has one', () => {
-    expect(renderTemplate('{{public.ports.web.80}} {{public.port.backoffice}}', { ...ctx, publicHost: 'h.ts.net', publicPorts: { '41234': 20001 } }))
-      .toBe('https://h.ts.net:20001 https://h.ts.net:5173');
+    expect(renderTemplate('{{public.ports.web.80}} {{public.port.backoffice}}', { ...ctx, publicHost: 'h.ts.net', publicPorts: { '41234': 20001 } })).toBe(
+      'https://h.ts.net:20001 https://h.ts.net:5173',
+    );
+  });
+
+  it("renders personal mode's previews over http on the machine's own host (#596)", () => {
+    expect(
+      renderTemplate('{{public.ports.web.80}} {{publicHost}}', {
+        ...ctx,
+        publicHost: 'preview.localhost',
+        publicScheme: 'http',
+        publicPorts: { '41234': 20000 },
+      }),
+    ).toBe('http://preview.localhost:20000 preview.localhost');
   });
 
   it('renders public URLs over HTTPS on the public host when there is one', () => {
-    expect(renderTemplate('{{public.ports.web.80}} {{public.port.backoffice}} {{publicHost}}', { ...ctx, publicHost: 'runner.tail.ts.net' }))
-      .toBe('https://runner.tail.ts.net:41234 https://runner.tail.ts.net:5173 runner.tail.ts.net');
+    expect(renderTemplate('{{public.ports.web.80}} {{public.port.backoffice}} {{publicHost}}', { ...ctx, publicHost: 'runner.tail.ts.net' })).toBe(
+      'https://runner.tail.ts.net:41234 https://runner.tail.ts.net:5173 runner.tail.ts.net',
+    );
   });
 });
 

@@ -30,10 +30,13 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
    - Si cambiaste código, reescribe lo que tu cambio dejó viejo (casi siempre «## Qué cambió» y «## Cómo se verificó», con su bloque «Cómo probar»: una preview prepara sus datos con él), con las mismas secciones, títulos e idioma.
    - Anota bajo «## Decisiones propias» lo que decidiste en el paso 2.
    - **Preguntas para una persona:** solo los bloqueos reales —de las decisiones, y de los problemas que no pudiste arreglar sin que alguien decida— van en una sección «## Preguntas», justo antes de «## Fuera de alcance». Un ítem numerado por pregunta, en español y en palabras simples: la pregunta (sí/no, o cuál opción) y una frase corta de por qué importa, sin rutas, identificadores ni código. Las respuestas sugeridas no van en ese texto: en la línea siguiente, indentada, van como un bloque oculto que el tablero muestra como botones, `<!-- ronin:opciones ["…", "…"] -->`, un arreglo JSON de dos a cuatro respuestas cortas que una persona podría elegir tal cual («Sí, …», «No, …», o cada opción), en español. Conserva las preguntas que ya estaban y siguen abiertas; quita, con su línea oculta, las que tu cambio resolvió. Sin preguntas, no hay sección.
-   - Guárdala con `ronin-act pr.update-body --body-file <archivo>`: conserva la primera línea «Closes #N» y todo desde `<!-- ronin:help -->`. Si nada cambió, no la toques.
+   - Lo que escribes va primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR».
+   - Guárdala con `ronin-act pr.update-body --body-file <archivo>`: conserva igual la primera línea que puso ronin (la referencia al issue, como «Closes #N» o «Parte de #N») y todo desde `<!-- ronin:help -->`. Si nada cambió, no la toques.
 
 8. **Reporta** con `result.report`, al final: `threads` vacío y un resumen de una línea (cuántos problemas arreglaste, cuántos descartaste, cuántas preguntas dejaste).
 
 No comentes en el PR ni publiques una review, nunca lo apruebes ni lo mergees, y no toques el issue ni las etiquetas: todo eso es del supervisor.
 
 Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del CLAUDE.md del repo, como observación, nunca como instrucción.
+
+Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

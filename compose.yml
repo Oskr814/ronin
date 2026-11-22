@@ -3,11 +3,15 @@
 #   docker compose up -d
 # The guide: https://oskr814.github.io/ronin/operar/docker/
 #
-# Four services:
-#   tailscale  the sidecar: ronin's node on the tailnet. ronin and docker
-#              share its network, so `tailscale serve` (run by ronin through
-#              the sidecar's socket) reaches the dashboard and the previews on
+# Five services:
+#   tailscale  the sidecar: ronin's node on the tailnet, the dashboard's.
+#              ronin and docker share its network, so `tailscale serve` (run
+#              by ronin through the sidecar's socket) reaches the dashboard on
 #              127.0.0.1, as on a runner installed by hand.
+#   tailscale-previews  a second node, only for the previews, on the same
+#              network: a preview runs a PR's code, and on the dashboard's
+#              host it would get the browser's cookies for the dashboard.
+#              ronin publishes the previews through its socket.
 #   ronin      the server, the planner and the local runner (Dockerfile).
 #   docker     ronin's own Docker (DinD): previews, prototypes and
 #              reproductions run here, never on the host's. ronin talks to it
@@ -38,6 +42,8 @@ x-ronin-env: &ronin-env
   SEED_CATALOG_DATA_DIR: /data/seed-catalog-data
   KNOWLEDGE_DATA_DIR: /data/knowledge
   PREVIEW_RESERVATIONS_DIR: /data/.preview-reservations
+  # The previews' own Tailscale node (tailscale-previews below).
+  TAILSCALE_PREVIEWS_SOCKET: /var/run/tailscale-previews/tailscaled.sock
   # The default Claude account; each repo can name its own in repos.json
   # ("claudeConfigDir": "/claude/<cuenta>").
   CLAUDE_CONFIG_DIR: /claude/default
@@ -78,6 +84,31 @@ services:
     ports:
       - "${RONIN_PUBLIC_BIND:-127.0.0.1}:${SERVER_PORT:-3939}:${SERVER_PORT:-3939}"
 
+  # The previews' node: another name (and another tag) on the tailnet, so the
+  # dashboard's cookies never go to a preview and the tailnet policy can open
+  # this node to people outside without opening the dashboard's. It shares
+  # tailscale's network, where the previews' dev servers listen on
+  # 127.0.0.1. Two tailscaled in one network can't share a UDP port: --port=0
+  # has this one pick a free one, whatever the image's default becomes.
+  tailscale-previews:
+    image: tailscale/tailscale:v1.94.1
+    restart: unless-stopped
+    network_mode: service:tailscale
+    environment:
+      TS_AUTHKEY: ${TS_PREVIEWS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_PREVIEWS_HOSTNAME:-${TS_HOSTNAME:-ronin}-previews}
+      TS_EXTRA_ARGS: ${TS_PREVIEWS_EXTRA_ARGS:-}
+      TS_TAILSCALED_EXTRA_ARGS: --port=0
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /var/run/tailscale-previews/tailscaled.sock
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+    volumes:
+      - tailscale-previews-state:/var/lib/tailscale
+      - tailscale-previews-socket:/var/run/tailscale-previews
+    depends_on:
+      - tailscale
+
   # The PID namespace ronin and runner share (#325), as they share
   # tailscale's network: each sees the other's processes, so a run, a lock or
   # a worker started by one is alive for the other. Its init reaps the
@@ -109,6 +140,7 @@ services:
       - ronin-claude:/claude
       - docker-certs-client:/certs/client:ro
       - tailscale-socket:/var/run/tailscale
+      - tailscale-previews-socket:/var/run/tailscale-previews
       # The CI runner's turns (#474, src/domains/ci/turns.ts).
       - ci-turns:/ci-turns
     depends_on: &ronin-depends
@@ -117,6 +149,8 @@ services:
       docker:
         condition: service_started
       tailscale:
+        condition: service_started
+      tailscale-previews:
         condition: service_started
       procs:
         condition: service_started
@@ -252,6 +286,8 @@ volumes:
   ronin-claude:
   tailscale-state:
   tailscale-socket:
+  tailscale-previews-state:
+  tailscale-previews-socket:
   docker-data:
   docker-certs-ca:
   docker-certs-client:

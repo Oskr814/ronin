@@ -5,50 +5,52 @@ description: "Qué muestra el tablero de ronin, quién lo ve y qué se puede hac
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-Una página con lo que está haciendo ronin. Desde ahí también se le piden los comandos más usados, se deciden sus PRs, se revisa cualquier PR archivo por archivo, se siguen las exploraciones y, quien tenga permiso, se despliega. Se ve solo por la tailnet y pide entrar con GitHub: **lo que le pidas a ronin desde ahí queda en ronin, a la vista de todos, y lo que es de GitHub (aprobar, cerrar, asignar, comentar) queda en GitHub a tu nombre.** Se actualiza sola, sin recargar la página.
+Una página con lo que está haciendo ronin. Desde ahí también se le piden los comandos más usados, se deciden sus pull requests, se revisa cualquier pull request archivo por archivo, se siguen las exploraciones y, quien tenga permiso, se despliega. Se ve solo por la tailnet y pide entrar con GitHub: **lo que le pidas a ronin desde ahí queda en ronin, a la vista de todos, y lo que es de GitHub (aprobar, cerrar, asignar, comentar) queda en GitHub a tu nombre.** Se actualiza sola, sin recargar la página.
 
 ![Hoy en el tablero: los números del día, lo que necesita tu atención y las corridas de las últimas 12 horas](../../../assets/capturas/hoy.png)
 
 ## Hoy, la pantalla de inicio
 
 - **Los números del día:** corridas, cuántas terminaron bien, duración mediana y costo, cada uno con una mini línea de la semana.
-- **Necesitan tu atención:** los issues bloqueados con su motivo, los PRs de ronin que esperan tu review o tu merge (el que más espera primero), el PR de exploración y las previews. Cada fila abre su ficha.
-- **El ciclo actual**, si el repo usa [Linear](/ronin/operar/linear/): cuántos issues están hechos, en review, bloqueados o sin empezar, el avance día por día, el desglose por proyecto y quién tiene lo que falta.
+- **Necesitan tu atención:** los issues bloqueados con su motivo, los pull requests de ronin que esperan tu review o tu merge (el que más espera primero), el pull request de exploración y las previews. Cada fila abre su ficha.
+- **El ciclo actual**, si el repositorio usa [Linear](/ronin/operar/linear/): cuántos issues están hechos, en review, bloqueados o sin empezar, el avance día por día, el desglose por proyecto y quién tiene lo que falta.
 - **Las últimas 12 horas**, con cada corrida de agente. Un clic abre esa corrida.
 
 ## A la izquierda, los issues
 
-- **Exploraciones:** cada app que ronin explora y su estado.
-- **Cada repo**, con los issues de ronin y sus slices, y los issues sobre los que ronin trabajó en los últimos días, el más nuevo primero. El orden no cambia cuando ronin trabaja en uno: lo dice su punto. Cada fila dice lo que espera («esperando review en #881», «conflictos en #904», «aprobado, falta el merge de #401») y si tiene una preview: **preview** en verde cuando está lista para abrir, **preview…** mientras prepara los datos o se actualiza. Un issue bloqueado queda en su lugar, con el punto rojo. Cuando uno pasa a corriendo, bloqueado o esperando, su fila se ilumina un segundo para que se note. Uno que viene de un [pedido del portal](/ronin/guias/pedidos-del-portal/) en curso lleva su número, **P-n**; los pedidos que todavía no tienen issue están en *Pedidos del portal*.
-- **Los PRs viven dentro de su issue:** el de una slice, el que lo cierra (`Closes #N`) o el que lleva su número en la rama (`feat/405-…`). El PR de una persona aparece en la fila del issue. Un clic en una slice abre la ficha de su PR, abierto o ya mergeado, con su título y «slice n de m de #N» para volver al issue.
-- **El buscador** encuentra cualquier issue abierto del repo, de ronin o no, por título, número, `ENG-n` o el número de uno de sus PRs. Con un número que no está en la lista ofrece **Abrir #N**, aunque esté cerrado o sea un PR sin issue.
-- El botón **+** de cada repo crea un issue nuevo a tu nombre. Ver [Darle trabajo](/ronin/guias/darle-trabajo/).
+- **Arriba, las páginas y los filtros:** *Hoy*, *Corriendo ahora*, *En cola*, *Reuniones* y las demás páginas. Se marca una sola cosa a la vez. *Corriendo ahora* y *En cola* filtran la lista de abajo: si se eligen desde otra página, el centro vuelve a *Hoy*, y otro clic quita el filtro. Elegir una página también lo quita.
+- **Exploraciones:** cada aplicación que ronin explora y su estado.
+- **Cada repositorio**, con los issues de ronin y sus slices, y los issues sobre los que ronin trabajó en los últimos días, el más nuevo primero. El orden no cambia cuando ronin trabaja en uno: lo dice su punto. Cada fila dice lo que espera («esperando review en #881», «conflictos en #904», «aprobado, falta el merge de #401») y si tiene una preview: **preview** en verde cuando está lista para abrir, **preview…** mientras prepara los datos o se actualiza. Un issue bloqueado queda en su lugar, con el punto rojo. Cuando uno pasa a corriendo, bloqueado o esperando, su fila se ilumina un segundo para que se note. Uno que viene de un [pedido del portal](/ronin/guias/pedidos-del-portal/) en curso lleva su número, **P-n**; los pedidos que todavía no tienen issue están en *Pedidos del portal*.
+- **Los pull requests viven dentro de su issue:** el de una slice, el que lo cierra (`Closes #N`) o el que lleva su número en la rama (`feat/405-…`). El pull request de una persona aparece en la fila del issue. Un clic en una slice abre la ficha de su pull request, abierto o ya mergeado, con su título y «slice n de m de #N» para volver al issue.
+- **El buscador** encuentra cualquier issue abierto del repositorio, de ronin o no, por título, número, `ENG-n` o el número de uno de sus pull requests. Con un número que no está en la lista ofrece **Abrir #N**, aunque esté cerrado o sea un pull request sin issue.
+- El botón **+** de cada repositorio crea un issue nuevo a tu nombre. Ver [Darle trabajo](/ronin/guias/darle-trabajo/).
 
 ## En el centro, la ficha
 
-Arriba, una pestaña por ficha abierta. Lo que abrís (desde la barra lateral, *Hoy* o un pedido) reemplaza a la pestaña que estás viendo; desde *Hoy* u otra página abre una nueva. Para que una pestaña no se reemplace, fijala con su chinche o con doble clic. El PR de un issue se abre en la ficha de ese issue, en la pestaña del PR.
+Arriba, una pestaña por ficha abierta. Lo que se abre (desde la barra lateral, *Hoy* o un pedido) reemplaza a la pestaña actual; desde *Hoy* u otra página abre una nueva. Para que una pestaña no se reemplace, se fija con su chinche o con doble clic. El pull request de un issue se abre en la ficha de ese issue, en la pestaña del pull request.
 
-- **Su estado:** conflictos, checks y review del PR.
-- **Lo que hicieron los agentes:** a la derecha de las pestañas. Mientras un agente trabaja, un chip con su nombre y su reloj abre su transcript en vivo; si la última corrida falló, un chip rojo dice cuál y por qué. **Historial (N) →** lista todas las corridas por día, con su hora, duración, costo y modelo, y arriba lo que suman: cuántas corridas, cuántas fallaron, el tiempo y el costo. Una preview aparece como una sola corrida con sus pasos plegados. Lo que le pediste a ronin desde el tablero (un ajuste, una preview, resolver conflictos) va en el historial junto a su corrida, con lo que ronin respondió; desde ahí se abre el transcript de cualquiera.
+- **Su estado:** conflictos, checks y review del pull request.
+- **Lo que hicieron los agentes:** a la derecha, en la fila del estado, debajo del título. Mientras un agente trabaja, un chip con su nombre y su reloj abre su transcript en vivo; si la última corrida falló, un chip rojo dice cuál y por qué. **Historial (N) →** lista todas las corridas por día, con su hora, duración, costo y modelo, y arriba lo que suman: cuántas corridas, cuántas fallaron, el tiempo y el costo. Una preview aparece como una sola corrida con sus pasos plegados. Lo que le pediste a ronin desde el tablero (un ajuste, una preview, resolver conflictos) va en el historial junto a su corrida, con lo que ronin respondió, y también entre los comentarios de su pestaña (ver abajo); desde ahí se abre el transcript de cualquiera. Cuando termina, la ficha muestra lo que dejó, sin recargar: por ejemplo, ya sin los conflictos que resolvió.
 
 ![El historial de corridas de un ítem: las de hoy y las de ayer, con lo que suman arriba](../../../assets/capturas/historial.png)
-- **Pestañas** con la descripción del issue y la de su PR, cada una con sus comentarios debajo: los del issue en la del issue, y los comentarios y las reviews del PR en la del PR. Un issue que ya tiene un PR abre en la pestaña del PR, que cuenta qué se hizo y, en *Qué se pidió*, qué se pidió. Cuando el PR se mergea y cierra el issue, la página sigue igual: el mismo título, la pestaña del PR y la de Archivos; cambian el estado y las acciones. La del PR dice dónde está (abierto, draft, mergeado o cerrado), si está aprobado y por quién, si tiene auto-merge, sus checks y si tiene conflictos.
-- **Archivos**, con el diff del PR, para [revisarlo](/ronin/guias/revisar-un-pr/).
-- **Preview**, la última pestaña, mientras el PR tiene una preview o la tuvo en el último día: la URL, cuánto le queda, los usuarios de prueba, los datos que se prepararon y lo que pasó con ella. Ver [Probar un PR con una preview](/ronin/guias/probar-con-preview/).
-- **En un PR abierto**, lo haya abierto ronin o una persona, las [tres decisiones](/ronin/guias/decidir-un-pr/) en el encabezado. En uno de ronin, además, la descripción por secciones.
+- **Las preguntas de ronin**, bajo la cabecera, en cualquier pestaña: las de su pull request (las de la review interna, que frenan el merge) o, si no tiene, las de su issue (las de un spike, o las de una corrida que se detuvo a preguntar). Cada una con sus respuestas sugeridas y un cuadro para otra. Las respuestas quedan en ronin, no en GitHub: las de un issue bloqueado lo destraban, y las de uno que no lo está las lee la próxima corrida. Lo ya respondido no se vuelve a preguntar.
+- **Pestañas** con la descripción del issue y la de su pull request, cada una con sus comentarios debajo, lo más reciente arriba y el cuadro para comentar encima: los del issue en la del issue, y los comentarios y las reviews del pull request en la del pull request. La conversación es una línea de tiempo: cada cosa con su ícono o su avatar, una línea con quién hizo qué, cuándo y cómo va, y debajo lo que hay que leer, en una caja igual para todos. Entre los comentarios, las reviews y los hilos va lo que se le pidió a ronin desde el tablero sobre ese issue o pull request: quién lo pidió, el estado en palabras (*en cola*, *trabajando* con su reloj, *listo*, *no se pudo*), lo que escribió y la última respuesta de ronin, con su transcript o **Ver en vivo** mientras corre. De lo que se pidió varias veces queda lo último (la última preview, pedida o bajada; el último ajuste), con cuántas veces se pidió y un enlace al Historial, que guarda todo. Todo va en un mismo tono; solo lo que falló o pidió cambios va en rojo. Eso lo guarda ronin, no se escribe en GitHub. La pestaña elegida queda en la dirección (`?tab=`): al recargar la página o abrir el enlace, la ficha vuelve a esa pestaña. Si no se eligió ninguna, un issue que ya tiene un pull request abre en la pestaña del pull request, que cuenta qué se hizo y, en *Qué se pidió*, qué se pidió. Cuando el pull request se mergea y cierra el issue, la página sigue igual: el mismo título, la pestaña del pull request y la de Archivos; cambian el estado y las acciones. La del pull request dice dónde está (abierto, draft, mergeado o cerrado), si está aprobado y por quién, si tiene auto-merge, sus checks y si tiene conflictos.
+- **Archivos**, con el diff del pull request, para [revisarlo](/ronin/guias/revisar-un-pr/). Su número dice cuántos archivos cambia el pull request, aunque todavía no se haya abierto.
+- **Preview**, la última pestaña, mientras el pull request tiene una preview o la tuvo en el último día. Su punto dice cómo está: verde si está arriba, azul mientras se levanta, prepara los datos o se actualiza, y gris si está abajo. Adentro: la URL, cuánto le queda, los usuarios de prueba, los datos que se prepararon y lo que pasó con ella. Ver [Probar un pull request con una preview](/ronin/guias/probar-con-preview/).
+- **En un pull request abierto**, lo haya abierto ronin o una persona, las [tres decisiones](/ronin/guias/decidir-un-pr/) en el encabezado. En uno de ronin, además, la descripción por secciones.
 - **Acciones** (`M`), con lo que se le puede pedir en ese momento. Ver [Acciones del tablero](/ronin/referencia/acciones/).
 
 ## A la derecha y abajo
 
-- **A la derecha:** los links al issue o PR en GitHub y a su issue de Linear; el motivo de un bloqueo y cómo destrabarlo; las slices con sus PRs y checks (el nombre de la slice abre la ficha de su PR, el número abre GitHub); la preview con su URL y su commit, y un enlace a su pestaña; los datos de la corrida (modelo, cuenta, duración, costo).
-- **Abajo:** el uso de cada cuenta de Claude (ventana de 5 horas y semanal), los agentes corriendo, la cola, las previews y el último tick.
+- **A la derecha:** los links al issue o pull request en GitHub y a su issue de Linear; el motivo de un bloqueo y cómo destrabarlo; las slices con sus pull requests y checks (el nombre de la slice abre la ficha de su pull request, el número abre GitHub); la preview con su URL y su commit, y un enlace a su pestaña; los datos de la corrida (modelo, cuenta, duración, costo).
+- **Abajo:** el uso de cada cuenta de Claude (ventana de 5 horas y semanal), los agentes corriendo, la cola, las previews y el último tick. Una cuenta sin cuota dice hasta cuándo («sin cuota hasta 14:30», o el día si es la semanal), y al pasar el mouse, qué ventana se agotó. Si se agota el límite de la API de GitHub de ronin o los minutos de Actions de un repositorio, aparece un aviso con su hora de vuelta.
 
 ## Quién ve qué
 
-- **Administradores** ven todos los repos, despliegan y manejan [Ajustes](/ronin/operar/ajustes/).
-- **Cualquier otra persona** ve los repos de `repos.json` en los que puede gestionar issues (*triage* o más) en GitHub. El tablero lo vuelve a consultar cada 10 minutos: si le dan o le sacan acceso a un repo, lo sigue. Solo lectura no alcanza, porque el tablero muestra transcripts, costos y previews.
-- **De un repo que no ves**, nada aparece: ni en la lista, ni en *Hoy*, ni en la búsqueda, la cola o el uso de las cuentas. Si lo pedís por número, responde que no existe.
-- **Qué puede hacer cada uno en cada repo** lo dice [Ajustes → Usuarios](/ronin/operar/ajustes/#administración); sin configurar, todo menos desplegar.
+- **Administradores** ven todos los repositorios, despliegan y manejan [Ajustes](/ronin/operar/ajustes/).
+- **Cualquier otra persona** ve los repositorios de `repos.json` en los que puede gestionar issues (*triage* o más) en GitHub. El tablero lo vuelve a consultar cada 10 minutos: si le dan o le sacan acceso a un repositorio, lo sigue. Solo lectura no alcanza, porque el tablero muestra transcripts, costos y previews.
+- **De un repositorio que no ves**, nada aparece: ni en la lista, ni en *Hoy*, ni en la búsqueda, la cola o el uso de las cuentas. Si se pide por número, responde que no existe.
+- **Qué puede hacer cada uno en cada repositorio** lo dice [Ajustes → Usuarios](/ronin/operar/ajustes/#administración); sin configurar, todo menos desplegar.
 
 <Aside type="note">
 Para instalarlo y dar acceso, ver [Operar → El tablero](/ronin/operar/tablero/).
@@ -57,9 +59,9 @@ Para instalarlo y dar acceso, ver [Operar → El tablero](/ronin/operar/tablero/
 ## Las otras páginas
 
 <CardGrid>
-  <LinkCard title="Pedidos del portal" description="Lo que la gente pide sin GitHub, con su actividad, su issue y su PR." href="/ronin/guias/pedidos-del-portal/" />
-  <LinkCard title="Exploraciones" description="Las apps que ronin usa de noche y las fichas que propone." href="/ronin/guias/explorar-una-app/" />
+  <LinkCard title="Pedidos del portal" description="Lo que la gente pide sin GitHub, con su actividad, su issue y su pull request." href="/ronin/guias/pedidos-del-portal/" />
+  <LinkCard title="Exploraciones" description="Las aplicaciones que ronin usa de noche y las fichas que propone." href="/ronin/guias/explorar-una-app/" />
   <LinkCard title="Reuniones" description="De las notas de una reunión a issues y proyectos." href="/ronin/guias/reuniones/" />
-  <LinkCard title="Despliegues" description="Publicar un release de cada repo." href="/ronin/guias/desplegar/" />
-  <LinkCard title="Métricas" description="Cómo se mueve el trabajo: tiempos, carga por persona y dónde se traba. Solo admins." href="/ronin/guias/metricas/" />
+  <LinkCard title="Despliegues" description="Publicar un release de cada repositorio." href="/ronin/guias/desplegar/" />
+  <LinkCard title="Métricas" description="Cómo se mueve el trabajo: tiempos, carga por persona y dónde se traba. Solo administradores." href="/ronin/guias/metricas/" />
 </CardGrid>

@@ -93,7 +93,9 @@ describe('renderFindingComment', () => {
   it('keeps where the problem came from inside the detail', () => {
     const body = renderFindingComment(finding({ origin: { kind: 'worsened', note: 'la carrera ya existía, pero ahora es la única validación' } }), ctx);
     expect(body.split('<details>')[0]).not.toContain('Lo empeora');
-    expect(body.split('<summary>Detalle</summary>')[1]).toContain('**Lo empeora este PR:** la carrera ya existía, pero ahora es la única validación.');
+    expect(body.split('<summary>Detalle</summary>')[1]).toContain(
+      '**Lo empeora este pull request:** la carrera ya existía, pero ahora es la única validación.',
+    );
   });
 
   it('keeps a reasoned verification inside the detail, without a doubled period', () => {
@@ -102,7 +104,7 @@ describe('renderFindingComment', () => {
   });
 
   it('tells the reader how to dismiss a decision', () => {
-    expect(renderFindingComment(finding({ type: 'decision' }), ctx)).toContain('**Si es intencional:** resolvé el hilo.');
+    expect(renderFindingComment(finding({ type: 'decision' }), ctx)).toContain('**Si es intencional:** resuelve el hilo.');
     expect(renderFindingComment(finding({ type: 'bug' }), ctx)).not.toContain('Si es intencional');
   });
 
@@ -135,7 +137,7 @@ describe('renderFindingComment', () => {
     expect(body.split('OrderService.cs:1299`]').length - 1).toBe(1);
   });
 
-  it('collapses the model\'s own detail too', () => {
+  it("collapses the model's own detail too", () => {
     const body = renderFindingComment(finding({ detail: 'Más contexto.' }), ctx);
     expect(body.split('<details>')[0]).not.toContain('Más contexto.');
     expect(body).toContain('Más contexto.');
@@ -158,10 +160,7 @@ describe('renderFindingComment', () => {
   });
 
   it('neutralizes mentions in every model-written field', () => {
-    const body = renderFindingComment(
-      finding({ title: 'ver @a', scenario: { steps: ['según @b'], result: '@c' }, detail: '@d', fix: '@e' }),
-      ctx,
-    );
+    const body = renderFindingComment(finding({ title: 'ver @a', scenario: { steps: ['según @b'], result: '@c' }, detail: '@d', fix: '@e' }), ctx);
     expect(body).not.toMatch(/@[a-e]\b/);
   });
 });
@@ -172,15 +171,15 @@ describe('renderAgentPrompt', () => {
     expect(prompt.startsWith('````markdown\n')).toBe(true);
     expect(prompt.endsWith('\n````')).toBe(true);
     expect(prompt).toContain('`apps/api/Services/OrderService.cs` (línea 1299)');
-    expect(prompt).toContain('Origen: Lo introduce este PR.');
+    expect(prompt).toContain('Origen: Lo introduce este pull request.');
     expect(prompt).toContain('Escenario:\n1. A confirma el pedido.\n2. B agrega 50×100\nResultado: B inserta 5000 sin validar. Se esperaba: que B falle.');
     expect(prompt).toContain('```csharp\nif (state == DRAFT) Validate();\n```');
     expect(prompt).toContain('Corrección propuesta: Reintentar.\n\nCódigo:\n```csharp\nthrow new Retry();\n```');
-    expect(prompt).toContain('Antes de cambiar: confirmá que el escenario es posible');
+    expect(prompt).toContain('Antes de cambiar: confirma que el escenario es posible');
   });
 
   it('asks before changing anything on a decision', () => {
-    expect(renderAgentPrompt(finding({ type: 'decision' }))).toContain('preguntá antes de cambiar');
+    expect(renderAgentPrompt(finding({ type: 'decision' }))).toContain('pregunta antes de cambiar');
   });
 });
 
@@ -195,7 +194,17 @@ describe('renderReviewSummary', () => {
   });
 
   it('lists the minor findings collapsed, one line each with its location', () => {
-    const body = renderReviewSummary({ inline: [], outOfDiff: [], minor: [finding({ title: 'Nombre poco claro', type: 'improvement', severity: 'minor' }), finding({ title: '¿Es a propósito?', type: 'decision', severity: 'minor', line: 7 })] }, ctx);
+    const body = renderReviewSummary(
+      {
+        inline: [],
+        outOfDiff: [],
+        minor: [
+          finding({ title: 'Nombre poco claro', type: 'improvement', severity: 'minor' }),
+          finding({ title: '¿Es a propósito?', type: 'decision', severity: 'minor', line: 7 }),
+        ],
+      },
+      ctx,
+    );
     expect(body).toContain('<summary>2 observaciones menores</summary>');
     expect(body).toContain('- 💡 Nombre poco claro ([`apps/api/Services/OrderService.cs:1299`](');
     expect(body).toContain('- ¿Es a propósito? ([`apps/api/Services/OrderService.cs:7`](');
@@ -203,7 +212,10 @@ describe('renderReviewSummary', () => {
   });
 
   it('renders out-of-diff findings in full inside the summary, the most severe first', () => {
-    const body = renderReviewSummary({ inline: [inlineFinding], outOfDiff: [outFinding, finding({ title: 'Grave', severity: 'critical', path: 'docs/y.md', line: 2 })], minor: [] }, ctx);
+    const body = renderReviewSummary(
+      { inline: [inlineFinding], outOfDiff: [outFinding, finding({ title: 'Grave', severity: 'critical', path: 'docs/y.md', line: 2 })], minor: [] },
+      ctx,
+    );
     expect(body).toContain('así que van aquí y no en la línea');
     expect(body).toContain('### 💡🟡 Afuera');
     expect(body.indexOf('Grave')).toBeLessThan(body.indexOf('Afuera'));
@@ -243,8 +255,13 @@ describe('renderClosing', () => {
   });
 
   it('lists what is still open instead of claiming LGTM', () => {
-    expect(renderClosing({ open: [{ url: 'https://x/1', title: 'Carrera' }, { url: 'https://x/2', title: 'Otro' }] })).toBe(
-      'Sin observaciones nuevas; quedan 2 abiertas:\n\n- [Carrera](https://x/1)\n- [Otro](https://x/2)',
-    );
+    expect(
+      renderClosing({
+        open: [
+          { url: 'https://x/1', title: 'Carrera' },
+          { url: 'https://x/2', title: 'Otro' },
+        ],
+      }),
+    ).toBe('Sin observaciones nuevas; quedan 2 abiertas:\n\n- [Carrera](https://x/1)\n- [Otro](https://x/2)');
   });
 });

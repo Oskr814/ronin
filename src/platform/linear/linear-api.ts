@@ -27,6 +27,31 @@ async function query<T>(key: string, text: string, variables: Record<string, unk
   return body.data;
 }
 
+// A key against Linear (#501, Ajustes → Workspaces → Linear): whose it
+// is, its organization and its teams, in one call. What doesn't answer says
+// why, in words.
+export interface LinearCheck {
+  ok: boolean;
+  error?: string;
+  user?: string;
+  org?: { name: string; urlKey: string };
+  teams?: Array<{ id: string; key: string; name: string }>;
+}
+
+export async function checkLinearKey(key: string): Promise<LinearCheck> {
+  try {
+    const data = await query<{
+      viewer: { name: string };
+      organization: { name: string; urlKey: string };
+      teams: { nodes: Array<{ id: string; key: string; name: string }> };
+    }>(key, 'query { viewer { name } organization { name urlKey } teams(first: 100) { nodes { id key name } } }', {});
+    return { ok: true, user: data.viewer.name, org: data.organization, teams: data.teams.nodes };
+  } catch (error) {
+    const message = (error as Error).message;
+    return { ok: false, error: /401|authenticat/i.test(message) ? 'Linear no reconoce la key' : message };
+  }
+}
+
 export type LinearStateType = 'triage' | 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
 
 export interface LinearIssue {
@@ -148,7 +173,10 @@ export async function currentCycle(entry: RepoEntry, key: string): Promise<Linea
     endsAt: cycle.endsAt,
     scopeHistory: cycle.issueCountHistory,
     doneHistory: cycle.completedIssueCountHistory,
-    issues: cycle.issues.nodes.map((raw) => ({ ...toIssue(raw, prefix), cycle: { number: cycle.number, ...(cycle.name ? { name: cycle.name } : {}), current: true } })),
+    issues: cycle.issues.nodes.map((raw) => ({
+      ...toIssue(raw, prefix),
+      cycle: { number: cycle.number, ...(cycle.name ? { name: cycle.name } : {}), current: true },
+    })),
   };
 }
 
@@ -172,7 +200,17 @@ const PLANNING_QUERY = `query($prefix: String!) {
 }`;
 
 export async function teamPlanning(entry: RepoEntry, key: string): Promise<LinearPlanning | null> {
-  type Raw = { issues: { nodes: Array<{ team: { projects: { nodes: Array<{ id: string; name: string }> }; cycles: { nodes: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }> }; members: { nodes: Array<{ id: string; name: string; active: boolean }> } } }> } };
+  type Raw = {
+    issues: {
+      nodes: Array<{
+        team: {
+          projects: { nodes: Array<{ id: string; name: string }> };
+          cycles: { nodes: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }> };
+          members: { nodes: Array<{ id: string; name: string; active: boolean }> };
+        };
+      }>;
+    };
+  };
   const data = await query<Raw>(key, PLANNING_QUERY, { prefix: issuesPrefix(entry) });
   const team = data.issues.nodes[0]?.team;
   if (!team) return null;
@@ -181,7 +219,10 @@ export async function teamPlanning(entry: RepoEntry, key: string): Promise<Linea
     cycles: team.cycles.nodes
       .map((c) => ({ id: c.id, number: c.number, ...(c.name ? { name: c.name } : {}), startsAt: c.startsAt, endsAt: c.endsAt, current: c.isActive }))
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    people: team.members.nodes.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    people: team.members.nodes
+      .filter((m) => m.active)
+      .map((m) => ({ id: m.id, name: m.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es')),
   };
 }
 
@@ -203,7 +244,6 @@ export async function updateIssue(key: string, uuid: string, input: { projectId?
   const data = await query<{ issueUpdate: { success: boolean } }>(key, UPDATE_MUTATION, { id: uuid, input });
   if (!data.issueUpdate.success) throw new Error('Linear no aplicó el cambio');
 }
-
 
 // What ronin reads a meeting's notes against (#62): every project of the
 // team, done or not (so a meeting that brings back a finished one says so),
@@ -231,7 +271,19 @@ const DESCRIPTION_MAX = 300;
 
 export async function teamContext(entry: RepoEntry, key: string): Promise<LinearContext | null> {
   type RawProject = { id: string; name: string; description: string | null; status: { name: string; type: string } | null; lead: { name: string } | null };
-  type Raw = { issues: { nodes: Array<{ team: { id: string; key: string; projects: { nodes: RawProject[] }; cycles: { nodes: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }> }; members: { nodes: Array<{ id: string; name: string; active: boolean }> } } }> } };
+  type Raw = {
+    issues: {
+      nodes: Array<{
+        team: {
+          id: string;
+          key: string;
+          projects: { nodes: RawProject[] };
+          cycles: { nodes: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }> };
+          members: { nodes: Array<{ id: string; name: string; active: boolean }> };
+        };
+      }>;
+    };
+  };
   const data = await query<Raw>(key, CONTEXT_QUERY, { prefix: issuesPrefix(entry) });
   const team = data.issues.nodes[0]?.team;
   if (!team) return null;
@@ -265,7 +317,10 @@ const STATUSES_QUERY = `query { projectStatuses { nodes { id type position } } }
 const PROJECT_CREATE = `mutation($input: ProjectCreateInput!) { projectCreate(input: $input) { success project { id name url } } }`;
 export const PROJECT_SUMMARY_MAX = 255;
 
-export async function createProject(key: string, project: { name: string; description: string; content: string; teamId: string; leadId?: string }): Promise<{ id: string; url: string }> {
+export async function createProject(
+  key: string,
+  project: { name: string; description: string; content: string; teamId: string; leadId?: string },
+): Promise<{ id: string; url: string }> {
   const { projectStatuses } = await query<{ projectStatuses: { nodes: Array<{ id: string; type: string; position: number }> } }>(key, STATUSES_QUERY, {});
   const backlog = projectStatuses.nodes.filter((s) => s.type === 'backlog').sort((a, b) => a.position - b.position)[0];
   const summary = project.description.replace(/\s+/g, ' ').trim();
@@ -282,6 +337,26 @@ export async function createProject(key: string, project: { name: string; descri
   return { id: data.projectCreate.project.id, url: data.projectCreate.project.url };
 }
 
+// A team's active people by its id (#713): the team a workspace chose, for
+// someone to say which one they are in Ajustes → Perfil. Its organization
+// too, to name it.
+const TEAM_PEOPLE_QUERY = `query($id: String!) {
+  team(id: $id) { key organization { urlKey } members(first: 100) { nodes { id name active } } }
+}`;
+
+export async function teamPeopleById(key: string, teamId: string): Promise<{ team: string; workspace?: string; people: Array<{ id: string; name: string }> }> {
+  type Raw = { team: { key: string; organization: { urlKey: string } | null; members: { nodes: Array<{ id: string; name: string; active: boolean }> } } };
+  const { team } = await query<Raw>(key, TEAM_PEOPLE_QUERY, { id: teamId });
+  return {
+    team: team.key,
+    ...(team.organization?.urlKey ? { workspace: team.organization.urlKey } : {}),
+    people: team.members.nodes
+      .filter((m) => m.active)
+      .map((m) => ({ id: m.id, name: m.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+  };
+}
+
 // The team's active people, for someone to say which one they are in
 // Ajustes → Perfil (#174). Its workspace too, to name it.
 const PEOPLE_QUERY = `query($prefix: String!) {
@@ -290,7 +365,10 @@ const PEOPLE_QUERY = `query($prefix: String!) {
   }
 }`;
 
-export async function teamPeople(entry: RepoEntry, key: string): Promise<{ team: string; workspace?: string; people: Array<{ id: string; name: string }> } | null> {
+export async function teamPeople(
+  entry: RepoEntry,
+  key: string,
+): Promise<{ team: string; workspace?: string; people: Array<{ id: string; name: string }> } | null> {
   type Raw = { issues: { nodes: Array<{ url: string; team: { key: string; members: { nodes: Array<{ id: string; name: string; active: boolean }> } } }> } };
   const data = await query<Raw>(key, PEOPLE_QUERY, { prefix: issuesPrefix(entry) });
   const node = data.issues.nodes[0];
@@ -299,6 +377,9 @@ export async function teamPeople(entry: RepoEntry, key: string): Promise<{ team:
   return {
     team: node.team.key,
     ...(workspace ? { workspace } : {}),
-    people: node.team.members.nodes.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    people: node.team.members.nodes
+      .filter((m) => m.active)
+      .map((m) => ({ id: m.id, name: m.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es')),
   };
 }

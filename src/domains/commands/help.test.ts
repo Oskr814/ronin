@@ -6,6 +6,7 @@ import {
   renderMetaReply,
   renderCommandTable,
   withHelpFooter,
+  renderMovedReply,
   HELP_FOOTER_MARKER,
 } from './help.js';
 
@@ -34,7 +35,11 @@ describe('classifyMetaCommand', () => {
     expect(classifyMetaCommand('@ronin /resolve-conflicts', 'ronin', 'pr')).toBeNull();
     expect(classifyMetaCommand('@ronin /fix-conflicts', 'ronin', 'pr')).toBeNull();
     expect(classifyMetaCommand('@ronin /resolve-conflicts', 'ronin', 'issue')).toEqual({ kind: 'wrong-context', command: 'resolve-conflicts' });
-    expect(classifyMetaCommand('@ronin /resolve-conflcts', 'ronin', 'pr')).toEqual({ kind: 'unknown', token: 'resolve-conflcts', suggestion: 'resolve-conflicts' });
+    expect(classifyMetaCommand('@ronin /resolve-conflcts', 'ronin', 'pr')).toEqual({
+      kind: 'unknown',
+      token: 'resolve-conflcts',
+      suggestion: 'resolve-conflicts',
+    });
   });
 
   it('accepts a command alias as the command itself', () => {
@@ -56,7 +61,7 @@ describe('classifyMetaCommand', () => {
     expect(onIssue).toBeNull();
     expect(withoutApp).toMatchObject({ kind: 'bad-usage', command: 'prototype' });
     expect(onPr).toMatchObject({ kind: 'wrong-context', command: 'prototype' });
-    expect(renderCommandTable('ronin', 'issue')).toContain('`@ronin /prototype <app> [qué mostrar]`');
+    expect(renderCommandTable('ronin', 'issue')).toContain('`@ronin /prototype <aplicación> [qué mostrar]`');
   });
 
   it('lists the plain-words request on a PR only', () => {
@@ -120,19 +125,25 @@ describe('renderMetaReply', () => {
     expect(onPr).not.toContain('/spike');
 
     const onIssue = renderMetaReply({ kind: 'help' }, 'ronin', 'issue');
-    expect(onIssue).toContain('`@ronin /spike <app> [instrucción]`');
+    expect(onIssue).toContain('`@ronin /spike <aplicación> [instrucción]`');
     expect(onIssue).not.toContain('/fix-comments');
   });
 
-  it('includes the suggestion for a typo and links the docs', () => {
+  // #678: one line, and the table only for /help.
+  it('answers a typo in one line, with the suggestion and where the list is', () => {
     const reply = renderMetaReply({ kind: 'unknown', token: 'fix-coments', suggestion: 'fix-comments' }, 'ronin', 'pr');
-    expect(reply).toContain('No conozco `/fix-coments`. ¿Quisiste decir `/fix-comments`?');
+    expect(reply).toBe('No conozco `/fix-coments`. ¿Quisiste decir `/fix-comments`? `@ronin /help` lista los comandos.');
+  });
+
+  it('lists the commands, with the docs, only for /help', () => {
+    const reply = renderMetaReply({ kind: 'help' }, 'ronin', 'pr');
+    expect(reply).toContain('| Comando | Qué hace |');
     expect(reply).toContain('https://oskr814.github.io/ronin/referencia/comandos/');
   });
 
   it('shows the exact usage for a command missing a required argument', () => {
     const reply = renderMetaReply({ kind: 'bad-usage', command: 'spike' }, 'ronin', 'issue');
-    expect(reply).toContain('Uso: `@ronin /spike <app> [instrucción]`.');
+    expect(reply).toContain('Uso: `@ronin /spike <aplicación> [instrucción]`.');
   });
 });
 
@@ -152,5 +163,29 @@ describe('withHelpFooter', () => {
     const body = withHelpFooter('Descripción', 'ronin', 'https://tablero.example/acme/web/pull/42');
     expect(body).toContain(`${HELP_FOOTER_MARKER}\n🥷 [Abrir en el tablero de ronin](https://tablero.example/acme/web/pull/42)`);
     expect(withHelpFooter('Descripción', 'ronin')).not.toContain('tablero de ronin');
+  });
+
+  it('has no table of commands when orders in comments are not read (§8 step 4)', () => {
+    const body = withHelpFooter('Descripción', 'ronin', 'https://tablero.example/acme/web/pull/42', false);
+
+    expect(body).toBe(
+      `Descripción\n\n${HELP_FOOTER_MARKER}\n🥷 [Abrir en el tablero de ronin](https://tablero.example/acme/web/pull/42): lo que necesites de ronin en este pull request se pide desde ahí, y ahí están sus respuestas.`,
+    );
+  });
+});
+
+describe('renderMovedReply', () => {
+  it('says where to ask on a PR, and that the reviews are still attended', () => {
+    const reply = renderMovedReply('pr', 'https://tablero.example/acme/web/pull/42');
+
+    expect(reply).toBe(
+      'Ya no leo pedidos en los comentarios: lo que necesites de mí, pídelo desde el tablero de ronin, en [la ficha de este pull request](https://tablero.example/acme/web/pull/42).\n\nEn mis pull requests, las reviews que piden cambios las sigo atendiendo.',
+    );
+  });
+
+  it('names the issue without a link when the tablero has no address', () => {
+    const reply = renderMovedReply('issue');
+
+    expect(reply).toBe('Ya no leo pedidos en los comentarios: lo que necesites de mí, pídelo desde el tablero de ronin, en la ficha de este issue.');
   });
 });

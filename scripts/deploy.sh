@@ -21,7 +21,7 @@ esac
 tag="${RONIN_IMAGE_TAG:-$(grep -s '^RONIN_IMAGE_TAG=' .env | cut -d= -f2- || true)}"
 if [[ "$tag" == live-* ]]; then
   echo "deploy: la imagen está fijada en ronin:$tag, la de volver atrás; no se construye encima." >&2
-  echo "deploy: para desplegar otra versión, poné en .env un RONIN_IMAGE_TAG nuevo (por ejemplo, el commit) y volvé a correrlo." >&2
+  echo "deploy: para desplegar otra versión, pon en .env un RONIN_IMAGE_TAG nuevo (por ejemplo, el commit) y vuelve a correrlo." >&2
   exit 1
 fi
 

@@ -8,7 +8,6 @@ import { EXPLORATION_BRANCH_PREFIX, findingsAddedOverBase } from './pr.js';
 import { host } from '@platform/host/host.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 
-
 // The review of an exploration PR on the dashboard (#93): the findings the
 // PR brings, each read into its parts (what happens, before and after, the
 // proposal), with its own review thread — so the PR can be reviewed without
@@ -44,7 +43,8 @@ export interface FindingCard extends FindingBodyParts {
   // Who decided it in the review (GitHub login), and when.
   revisor?: string;
   revisado?: string;
-  issue?: number;
+  // A GitHub issue's number, or a work's key in another tracker (ENG-12).
+  issue?: number | string;
   entorno?: boolean;
   // The file in the PR's branch: its path, where a comment on it goes, and on GitHub.
   path: string;
@@ -83,7 +83,11 @@ async function git(dir: string, args: string[]): Promise<string> {
   const { stdout } = await host().exec('git', args, { cwd: dir, maxBuffer: 16 * 1024 * 1024 });
   return stdout;
 }
-const lines = (out: string) => out.split('\n').map((l) => l.trim()).filter(Boolean);
+const lines = (out: string) =>
+  out
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 const remoteRef = (branch: string) => `refs/remotes/origin/${branch}`;
 
 async function fetchBranches(dir: string, branches: string[]): Promise<void> {
@@ -131,7 +135,10 @@ async function readFindingCards(entry: RepoEntry, pr: ExplorationPr): Promise<Om
   for (const app of apps) {
     const findingsDir = `${EXPLORATION_DIR}/${app}/findings`;
     const baseFiles = lines(await git(dir, ['ls-tree', '-r', '--name-only', base, '--', findingsDir]).catch(() => ''));
-    const added = findingsAddedOverBase(changed.filter((f) => f.startsWith(`${EXPLORATION_DIR}/${app}/`)), baseFiles);
+    const added = findingsAddedOverBase(
+      changed.filter((f) => f.startsWith(`${EXPLORATION_DIR}/${app}/`)),
+      baseFiles,
+    );
     if (added.size === 0) continue;
     for (const path of lines(await git(dir, ['ls-tree', '-r', '--name-only', head, '--', findingsDir]))) {
       const match = FINDING_PATH_RE.exec(path);
@@ -146,10 +153,12 @@ async function readFindingCards(entry: RepoEntry, pr: ExplorationPr): Promise<Om
       }
     }
   }
-  const runs = changed.flatMap((f) => {
-    const m = RUN_PATH_RE.exec(f);
-    return m ? [{ app: m[1], id: m[2], url: blob(f) }] : [];
-  }).sort((a, b) => a.id.localeCompare(b.id));
+  const runs = changed
+    .flatMap((f) => {
+      const m = RUN_PATH_RE.exec(f);
+      return m ? [{ app: m[1], id: m[2], url: blob(f) }] : [];
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
 
   // The threads, by app and id rather than path: an edited title renames the file.
   const byFindingCard = new Map<string, FindingCardComment[]>();
@@ -161,7 +170,14 @@ async function readFindingCards(entry: RepoEntry, pr: ExplorationPr): Promise<Om
       if (!m) continue;
       const key = `${m[1]}/${m[2]}`;
       const list = byFindingCard.get(key) ?? [];
-      list.push({ id: c.id, ...(c.inReplyToId ? { replyTo: c.inReplyToId } : {}), author: c.authorLogin, body: c.body, ...(c.createdAt ? { createdAt: c.createdAt } : {}), ...(c.url ? { url: c.url } : {}) });
+      list.push({
+        id: c.id,
+        ...(c.inReplyToId ? { replyTo: c.inReplyToId } : {}),
+        author: c.authorLogin,
+        body: c.body,
+        ...(c.createdAt ? { createdAt: c.createdAt } : {}),
+        ...(c.url ? { url: c.url } : {}),
+      });
       byFindingCard.set(key, list);
     }
   } catch (e) {
@@ -189,7 +205,10 @@ const cache = new ReadCache<ExplorationReview>({
 export function explorationReview(entry: RepoEntry, pr: ExplorationPr, changedSince = 0, now = Date.now()): Promise<ExplorationReview> {
   const key = `${entry.productRepo}#${pr.number}:${pr.headRefName}`;
   const read = async () => ({ fetchedAt: new Date().toISOString(), ...(await readFindingCards(entry, pr)) });
-  const failed = (previous: ExplorationReview | undefined, error: string) => ({ ...(previous ?? { fetchedAt: '', branch: pr.headRefName, base: pr.baseRefName, fichas: [], runs: [] }), error });
+  const failed = (previous: ExplorationReview | undefined, error: string) => ({
+    ...(previous ?? { fetchedAt: '', branch: pr.headRefName, base: pr.baseRefName, fichas: [], runs: [] }),
+    error,
+  });
   return cache.get(key, read, { tags: [entry.productRepo, `${entry.productRepo}#${pr.number}`], changedSince, now, failed });
 }
 

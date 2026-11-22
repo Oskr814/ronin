@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { useCommonWords } from '@apps/dashboard/src/shell/hooks.js';
 
 // An agent's run as the pages that list them show it (a portal request's,
 // a meeting's): its card, its transcript and how it ended, written as app.js
@@ -18,16 +19,59 @@ export const RUN_STATE: Record<string, [string, string, string]> = {
   waiting: ['warn', 'warn', 'esperando a alguien'],
   open: ['pending', 'idle', 'abierto'],
 };
-const VERB: Record<string, string> = { Bash: 'Corrió', Read: 'Leyó', Edit: 'Editó', MultiEdit: 'Editó', Write: 'Escribió', NotebookEdit: 'Editó', Grep: 'Buscó', Glob: 'Buscó', WebFetch: 'Abrió', WebSearch: 'Buscó en la web', Task: 'Lanzó un agente', Agent: 'Lanzó un agente', TodoWrite: 'Anotó tareas' };
+const VERB: Record<string, string> = {
+  Bash: 'Corrió',
+  Read: 'Leyó',
+  Edit: 'Editó',
+  MultiEdit: 'Editó',
+  Write: 'Escribió',
+  NotebookEdit: 'Editó',
+  Grep: 'Buscó',
+  Glob: 'Buscó',
+  WebFetch: 'Abrió',
+  WebSearch: 'Buscó en la web',
+  Task: 'Lanzó un agente',
+  Agent: 'Lanzó un agente',
+  TodoWrite: 'Anotó tareas',
+};
 // A task type in words (fix-issue → "Resolver issue").
 const TYPE: Record<string, string> = {
-  'plan': 'Planificar', 'implement-slice': 'Implementar slice', 'fix-issue': 'Resolver issue', 'fix-review': 'Responder review',
-  'fix-e2e': 'Arreglar e2e', 'review-request': 'Pedido en review', 'fix-comments': 'Aplicar comentarios',
-  'fix-comments-external': 'Aplicar comentarios', 'resolve-conflicts': 'Resolver conflictos', 'thread-reply-external': 'Responder hilo',
-  'external-review': 'Review externa', 'internal-review': 'Review interna', 'fix-internal-review': 'Atender review interna', 'spike': 'Spike', 'write-spec': 'Escribir spec', 'revise-spec': 'Conversar el spec',
-  'write-update': 'Novedades', 'explore-inventory': 'Inventario de exploración', 'explore-focus': 'Foco de exploración',
-  'explore-function': 'Explorar', 'explore-evaluate': 'Evaluar exploración', 'explore-redo-after': 'Rehacer captura',
-  'explore-feedback': 'Comentarios de exploración', 'commit-subject': 'Mensaje de commit', 'prepare-preview-data': 'Datos de preview', 'preview-seed-catalog': 'Catálogo de seeds', 'preview-data-triage': 'Revisión de los seeds', 'preview-data-delta': 'Datos de preview al actualizarse', 'portal-request': 'Pedido del portal', 'portal-interview': 'Respuestas de la entrevista', 'portal-prototype': 'Prototipo del portal', 'issue-prototype': 'Prototipo', 'portal-reproduce': 'Reproducción del portal', 'meeting-read': 'Lectura de reunión', 'present-pr': 'Presentar PR', 'present-answer': 'Pregunta de la presentación',
+  plan: 'Planificar',
+  'implement-slice': 'Implementar slice',
+  'fix-issue': 'Resolver issue',
+  'fix-review': 'Responder review',
+  'fix-e2e': 'Arreglar e2e',
+  'review-request': 'Pedido en review',
+  'fix-comments': 'Aplicar comentarios',
+  'fix-comments-external': 'Aplicar comentarios',
+  'resolve-conflicts': 'Resolver conflictos',
+  'thread-reply-external': 'Responder hilo',
+  'external-review': 'Review externa',
+  'internal-review': 'Review interna',
+  'fix-internal-review': 'Atender review interna',
+  spike: 'Spike',
+  'write-spec': 'Escribir spec',
+  'revise-spec': 'Conversar el spec',
+  'write-update': 'Novedades',
+  'explore-inventory': 'Inventario de exploración',
+  'explore-focus': 'Foco de exploración',
+  'explore-function': 'Explorar',
+  'explore-evaluate': 'Evaluar exploración',
+  'explore-redo-after': 'Rehacer captura',
+  'explore-feedback': 'Comentarios de exploración',
+  'commit-subject': 'Mensaje de commit',
+  'prepare-preview-data': 'Datos de preview',
+  'preview-seed-catalog': 'Catálogo de seeds',
+  'preview-data-triage': 'Revisión de los seeds',
+  'preview-data-delta': 'Datos de preview al actualizarse',
+  'portal-request': 'Pedido del portal',
+  'portal-interview': 'Respuestas de la entrevista',
+  'portal-prototype': 'Prototipo del portal',
+  'issue-prototype': 'Prototipo',
+  'portal-reproduce': 'Reproducción del portal',
+  'meeting-read': 'Lectura de reunión',
+  'present-pr': 'Presentar el cambio',
+  'present-answer': 'Pregunta de la presentación',
 };
 export const typeName = (type: string) => TYPE[type] ?? type;
 // Runs that are steps of one thing (platform/agents/run-group.ts): a preview's seed
@@ -37,7 +81,8 @@ export const groupName = (run: { group?: string }) => (run.group ? GROUP_NAME[ru
 // What a run is: its group's name, or its own task's.
 export const runKind = (run: { group?: string; taskType: string }) => groupName(run) ?? typeName(run.taskType);
 // A step of a group says which one: "Preview: Revisión de los seeds".
-export const runTitle = (run: { group?: string; taskType: string }) => (groupName(run) ? `${groupName(run)}: ${typeName(run.taskType)}` : typeName(run.taskType));
+export const runTitle = (run: { group?: string; taskType: string }) =>
+  groupName(run) ? `${groupName(run)}: ${typeName(run.taskType)}` : typeName(run.taskType);
 
 export function duration(ms: number): string {
   const m = Math.round(ms / MIN);
@@ -53,7 +98,9 @@ export function clock(ms: number): string {
 export const Dot = ({ cls }: { cls: string }) => <span className={`dot ${cls}`} aria-hidden="true" />;
 // `still`: going on, but told as such somewhere else on the screen, which
 // is the one that spins (#519). One loader per thing going on.
-export const RunDot = ({ state, still = false }: { state: string; still?: boolean }) => <Dot cls={still && state === 'running' ? 'run' : (RUN_STATE[state] ?? RUN_STATE.error)[0]} />;
+export const RunDot = ({ state, still = false }: { state: string; still?: boolean }) => (
+  <Dot cls={still && state === 'running' ? 'run' : (RUN_STATE[state] ?? RUN_STATE.error)[0]} />
+);
 
 // How long it's been going: the shell's clock (tickClocks) moves every
 // [data-since] each second; this only writes the first.
@@ -75,19 +122,37 @@ export interface RunLike {
   startedAt: string;
   durationMs?: number;
   costUsd?: number;
-  billing?: 'api';
   lastStep?: string;
 }
 
 // Still while it runs: the page's «Ahora» card is the one that spins (#519).
 export function RunCard({ run, onOpen }: { run: RunLike; onOpen: (runId: string) => void }) {
+  const common = useCommonWords();
   const live = run.state === 'running';
-  const facts = [run.billing === 'api' ? 'por API' : null, run.durationMs !== undefined ? duration(run.durationMs) : null, run.costUsd !== undefined ? money(run.costUsd) : null, RUN_STATE[run.state]?.[2]].filter(Boolean).join(' · ');
+  const facts = [
+    run.durationMs !== undefined ? duration(run.durationMs) : null,
+    run.costUsd !== undefined ? money(run.costUsd) : null,
+    RUN_STATE[run.state]?.[2],
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <div className="pd-run"><RunDot state={run.state} still /><span className="nm">{typeName(run.taskType)}{run.issueNumber ? ` · #${run.issueNumber}` : run.prNumber ? ` · PR #${run.prNumber}` : ''}</span>
+    <div className="pd-run">
+      <RunDot state={run.state} still />
+      <span className="nm">
+        {typeName(run.taskType)}
+        {run.issueNumber ? ` · #${run.issueNumber}` : run.prNumber ? ` · ${common.change.one} ${common.change.ref(run.prNumber)}` : ''}
+      </span>
       <span className="st">{live ? <Since at={run.startedAt} /> : facts}</span>
-      <button className="go" onClick={() => onOpen(run.runId)}>{live ? 'Ver en vivo' : 'Ver corrida'} →</button>
-      {run.lastStep && <span className="last">{live ? '▸' : 'último:'} {run.lastStep}</span>}</div>
+      <button className="go" onClick={() => onOpen(run.runId)}>
+        {live ? 'Ver en vivo' : 'Ver corrida'} →
+      </button>
+      {run.lastStep && (
+        <span className="last">
+          {live ? '▸' : 'último:'} {run.lastStep}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -103,7 +168,11 @@ function Step({ line }: { line: RunLine }) {
   if (line.type === 'tool_error') return <div className="out">{line.text}</div>;
   if (line.type === 'tool') {
     const summary = String(line.summary ?? '').replace(/^\$ /, '');
-    return <div className="step"><b>{VERB[line.name ?? ''] ?? line.name}</b> <span className="arg">{summary}</span></div>;
+    return (
+      <div className="step">
+        <b>{VERB[line.name ?? ''] ?? line.name}</b> <span className="arg">{summary}</span>
+      </div>
+    );
   }
   return null;
 }
@@ -111,24 +180,65 @@ function Step({ line }: { line: RunLine }) {
 // A run's transcript: its steps, or that there are none yet.
 export function Steps({ lines }: { lines: RunLine[] }) {
   const shown = lines.filter((line) => ['text', 'tool_error', 'tool'].includes(line.type));
-  return shown.length ? <>{shown.map((line, i) => <Step key={i} line={line} />)}</> : <div className="empty">El agente todavía no hizo nada.</div>;
+  return shown.length ? (
+    <>
+      {shown.map((line, i) => (
+        <Step key={i} line={line} />
+      ))}
+    </>
+  ) : (
+    <div className="empty">El agente todavía no hizo nada.</div>
+  );
 }
 
 export function Ending({ summary }: { summary: { state: string; durationMs?: number; costUsd?: number; error?: string } }) {
-  const extra = [summary.durationMs !== undefined ? duration(summary.durationMs) : null, summary.costUsd !== undefined ? money(summary.costUsd) : null].filter(Boolean).join(', ');
+  const extra = [summary.durationMs !== undefined ? duration(summary.durationMs) : null, summary.costUsd !== undefined ? money(summary.costUsd) : null]
+    .filter(Boolean)
+    .join(', ');
   switch (summary.state) {
-    case 'ok': return <div className="end ok"><b>Terminó bien.</b> {extra}</div>;
-    case 'timeout': return <div className="end crit"><b>Se pasó del tiempo límite</b> y se cortó. {extra}</div>;
-    case 'usage_limit': return <div className="end warn"><b>Se quedó sin cuota de Claude.</b> Se reintenta cuando la cuenta se reinicie.</div>;
-    case 'cut': return <div className="end crit"><b>Se cortó:</b> el proceso de ronin terminó sin cerrar la corrida.</div>;
-    case 'error': return <div className="end crit"><b>Falló.</b> {summary.error ?? ''}</div>;
-    default: return null;
+    case 'ok':
+      return (
+        <div className="end ok">
+          <b>Terminó bien.</b> {extra}
+        </div>
+      );
+    case 'timeout':
+      return (
+        <div className="end crit">
+          <b>Se pasó del tiempo límite</b> y se cortó. {extra}
+        </div>
+      );
+    case 'usage_limit':
+      return (
+        <div className="end warn">
+          <b>Se quedó sin cuota de Claude.</b> Se retoma cuando vuelva la cuota, sin gastar un intento.
+        </div>
+      );
+    case 'cut':
+      return (
+        <div className="end crit">
+          <b>Se cortó:</b> el proceso de ronin terminó sin cerrar la corrida.
+        </div>
+      );
+    case 'error':
+      return (
+        <div className="end crit">
+          <b>Falló.</b> {summary.error ?? ''}
+        </div>
+      );
+    default:
+      return null;
   }
 }
 
 // What the agent did, step by step, and how it ended.
 export function Transcript({ run }: { run: { lines: RunLine[]; summary: { state: string; durationMs?: number; costUsd?: number; error?: string } } }) {
-  return <div className="tx pd-tx"><Steps lines={run.lines} /><Ending summary={run.summary} /></div>;
+  return (
+    <div className="tx pd-tx">
+      <Steps lines={run.lines} />
+      <Ending summary={run.summary} />
+    </div>
+  );
 }
 
 // What's on its way, in the shape it'll have (#372): the page doesn't jump
@@ -141,5 +251,12 @@ const SKELETONS: Record<'ficha' | 'tx' | 'list' | 'hist', string[]> = {
   hist: ['s', 'row', 'row', 'row'],
 };
 export function Skeleton({ kind, label = 'Cargando…' }: { kind: keyof typeof SKELETONS; label?: string }) {
-  return <div className={`skel skel-${kind}`} role="status" aria-busy="true"><span className="sr">{label}</span>{SKELETONS[kind].map((cls, i) => <i key={i} className={cls} aria-hidden="true" />)}</div>;
+  return (
+    <div className={`skel skel-${kind}`} role="status" aria-busy="true">
+      <span className="sr">{label}</span>
+      {SKELETONS[kind].map((cls, i) => (
+        <i key={i} className={cls} aria-hidden="true" />
+      ))}
+    </div>
+  );
 }

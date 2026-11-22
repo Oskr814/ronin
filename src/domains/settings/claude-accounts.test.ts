@@ -4,16 +4,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'ronin-cuentas-'));
-const config = vi.hoisted(() => ({ settings: { dataDir: '' } }));
+const config = vi.hoisted(() => ({ settings: { dataDir: '' }, dashboard: { sessionSecret: 'secreto-de-prueba' } }));
 config.settings.dataDir = dir;
-vi.mock('@platform/config/config.js', () => ({ config, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: () => undefined, taskDefaultEffort: () => undefined }));
+vi.mock('@platform/config/config.js', () => ({
+  config,
+  taskEnvModel: () => undefined,
+  taskEnvEffort: () => undefined,
+  taskDefaultModel: () => undefined,
+  taskDefaultEffort: () => undefined,
+}));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const usage = vi.hoisted(() => ({ list: [] as unknown[] }));
-vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()), listUsage: async () => usage.list }));
+vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()),
+  listUsage: async () => usage.list,
+}));
 
 const { readSettingsLog } = await import('./settings.js');
-const { accountsView, resetApiBudget, setAccountPlan } = await import('./claude-accounts.js');
-const { addApiSpend } = await import('@platform/claude/api-fallback.js');
+const { accountsView, removeAccountToken, setAccountPlan, setAccountToken } = await import('./claude-accounts.js');
+const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
+const { recordClaudeQuota } = await import('@platform/integrations/claude/quota.js');
 
 const ENTRIES = [
   { productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' },
@@ -32,18 +42,54 @@ beforeEach(() => {
 describe('accountsView', () => {
   it('lists each account of repos.json with its repos, plus the ones with usage only, and counts an unset one as Max 5×', async () => {
     usage.list = [
-      { account: 'northwind', claudeConfigDir: '/home/x/.claude-northwind', measuredAt: '2026-10-20T10:00:00Z', sevenDay: { utilization: 0.4, resetsAt: '2026-10-23T00:00:00Z' } },
+      {
+        account: 'northwind',
+        claudeConfigDir: '/home/x/.claude-northwind',
+        measuredAt: '2026-10-20T10:00:00Z',
+        sevenDay: { utilization: 0.4, resetsAt: '2026-10-23T00:00:00Z' },
+      },
       { account: 'vieja', claudeConfigDir: '/home/x/.claude-vieja', measuredAt: '2026-10-01T10:00:00Z' },
     ];
     const { cuentas, plans } = await accountsView(ENTRIES);
-    expect(cuentas.map((c) => [c.account, c.repos])).toEqual([['contoso', ['Contoso/contoso']], ['northwind', ['northwind/shoppingcart', 'northwind/backoffice']], ['vieja', []]]);
-    expect(cuentas[1]).toMatchObject({ claudeConfigDir: '/home/x/.claude-northwind', plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' }, usage: { sevenDay: { utilization: 0.4 } } });
+    expect(cuentas.map((c) => [c.account, c.repos])).toEqual([
+      ['contoso', ['Contoso/contoso']],
+      ['northwind', ['northwind/shoppingcart', 'northwind/backoffice']],
+      ['vieja', []],
+    ]);
+    expect(cuentas[1]).toMatchObject({
+      claudeConfigDir: '/home/x/.claude-northwind',
+      plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' },
+      usage: { sevenDay: { utilization: 0.4 } },
+    });
     expect(cuentas[0].usage).toBeNull();
     expect(plans.map((p) => p.name)).toEqual(['Pro', 'Max 5×', 'Max 20×', 'Team', 'Enterprise', 'Otro']);
   });
 
-  it('names a repo without claudeConfigDir after Claude Code\'s default account', async () => {
-    expect((await accountsView([{ productRepo: 'a/b', productRepoPath: '/b' }])).cuentas).toEqual([expect.objectContaining({ account: 'default', claudeConfigDir: '', repos: ['a/b'] })]);
+  // #508: with its state in the quota registry.
+  it("gives each account's quota: out until the window that ran out resets", async () => {
+    process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-cuentas-logs-'));
+    const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
+    const northwind = {
+      account: 'northwind',
+      claudeConfigDir: '/home/x/.claude-northwind',
+      measuredAt: new Date().toISOString(),
+      limitHitAt: new Date().toISOString(),
+      limitResetAt: resetsAt,
+      limitWindow: 'seven_day' as const,
+    };
+    usage.list = [northwind];
+    await recordClaudeQuota(northwind);
+
+    const { cuentas } = await accountsView(ENTRIES);
+
+    expect(cuentas.find((c) => c.account === 'northwind')?.quota).toEqual({ state: 'exhausted', resetAt: resetsAt, window: 'seven_day' });
+    expect(cuentas.find((c) => c.account === 'contoso')?.quota).toBeNull();
+  });
+
+  it("names a repo without claudeConfigDir after Claude Code's default account", async () => {
+    expect((await accountsView([{ productRepo: 'a/b', productRepoPath: '/b' }])).cuentas).toEqual([
+      expect.objectContaining({ account: 'default', claudeConfigDir: '', repos: ['a/b'] }),
+    ]);
   });
 });
 
@@ -75,7 +121,7 @@ describe('setAccountPlan', () => {
     expect(saved().accounts).toEqual({});
   });
 
-  it('doesn\'t touch the other settings in the file', async () => {
+  it("doesn't touch the other settings in the file", async () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } } }));
     await set('contoso', { plan: 'pro' });
@@ -98,23 +144,56 @@ describe('setAccountPlan', () => {
   });
 });
 
-describe('the API fallback of a repo (#421)', () => {
-  const entries = [
-    { productRepo: 'acme/app', productRepoPath: '/a', claudeConfigDir: '/home/x/.claude-acme', apiFallback: { apiKeyEnv: 'ANTHROPIC_API_KEY_ACME_TEST', model: 'sonnet', maxUsd: 20 } },
-    { productRepo: 'acme/web', productRepoPath: '/w', claudeConfigDir: '/home/x/.claude-acme' },
-  ];
+describe("an account's token", () => {
+  const TOKEN = 'sk-ant-oat01-inventado_123-abc';
+  const view = async (account: string) => (await accountsView(ENTRIES)).cuentas.find((c) => c.account === account)!;
 
-  it('shows under its account what it spent, and whether its key is set', async () => {
-    await addApiSpend('acme/app', 3.5);
-    const [acme] = (await accountsView(entries)).cuentas;
-    expect(acme.apiFallbacks).toEqual([{ repo: 'acme/app', model: 'sonnet', maxUsd: 20, spentUsd: 3.5, apiKeyEnv: 'ANTHROPIC_API_KEY_ACME_TEST', keySet: false }]);
+  it('keeps it sealed, and shows only that there is one', async () => {
+    const { cuenta } = await setAccountToken('jefa', 'contoso', { token: `  ${TOKEN}\n` }, ENTRIES);
+
+    expect(cuenta.tokenSet).toBe(true);
+    expect(JSON.stringify(await accountsView(ENTRIES))).not.toContain(TOKEN);
+    expect(readFileSync(join(dir, 'claude-tokens.json'), 'utf8')).not.toContain(TOKEN);
+    expect(await claudeAccountToken('contoso')).toBe(TOKEN);
+    expect((await view('northwind')).tokenSet).toBe(false);
+    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Cuentas de Claude · contoso · token: sin token → conectada']);
   });
 
-  it('resets it to zero, and records who did', async () => {
-    await addApiSpend('acme/app', 18);
-    const { fallback } = await resetApiBudget('jefa', 'acme/app', entries);
-    expect(fallback).toMatchObject({ spentUsd: 0, resetBy: 'jefa' });
-    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Cuentas de Claude · acme/app · gastado por API: $18.00 → $0.00']);
-    await expect(resetApiBudget('jefa', 'acme/web', entries)).rejects.toThrow(/no tiene respaldo por API/);
+  it('takes it out, and records it', async () => {
+    await setAccountToken('jefa', 'contoso', { token: TOKEN }, ENTRIES);
+
+    const { cuenta } = await removeAccountToken('jefa', 'contoso', ENTRIES);
+
+    expect(cuenta.tokenSet).toBe(false);
+    expect(await claudeAccountToken('contoso')).toBeNull();
+    expect((await readSettingsLog())[0]).toMatchObject({ what: 'Cuentas de Claude · contoso · token', from: 'conectada', to: 'sin token' });
+  });
+
+  it("doesn't open one sealed with another secret", async () => {
+    await setAccountToken('jefa', 'contoso', { token: TOKEN }, ENTRIES);
+    config.dashboard.sessionSecret = 'otro-secreto';
+
+    try {
+      expect((await view('contoso')).tokenSet).toBe(false);
+      expect(await claudeAccountToken('contoso')).toBeNull();
+    } finally {
+      config.dashboard.sessionSecret = 'secreto-de-prueba';
+    }
+  });
+
+  it('takes it as the terminal wraps it, with a line break in the middle', async () => {
+    await setAccountToken('jefa', 'contoso', { token: `${TOKEN.slice(0, 20)}\n${TOKEN.slice(20)}\n` }, ENTRIES);
+
+    expect(await claudeAccountToken('contoso')).toBe(TOKEN);
+  });
+
+  it("refuses what isn't a token of claude setup-token, or an unknown account, and saves nothing", async () => {
+    for (const token of ['sk-ant-api03-una-api-key', '', '  \n', 42, undefined]) {
+      await expect(setAccountToken('jefa', 'contoso', { token }, ENTRIES)).rejects.toThrow(/claude setup-token/);
+    }
+    await expect(setAccountToken('jefa', 'otra', { token: TOKEN }, ENTRIES)).rejects.toMatchObject({ status: 404 });
+
+    expect((await view('contoso')).tokenSet).toBe(false);
+    expect(await readSettingsLog()).toEqual([]);
   });
 });

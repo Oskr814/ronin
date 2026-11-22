@@ -6,10 +6,35 @@ import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
 import { decidable, docOf, docTabsOf, hasPreviewTab, reviewable } from '../lib/item.js';
 import { md } from '../lib/md.js';
 import {
-  canDo, changed, commandsKey, detailQuery, DETAIL_EVERY_MS, EXPLORATIONS_KEY, follow, getVersion, itemOf, projectColor, repoColor, knowItem, readExplorations, runQuery, runsQuery, S,
-  itemCommands, saveScope, SNAPSHOT_KEY, readSnapshot, subscribe, viewOf, xplOfItem, xplRows,
+  canDo,
+  changed,
+  commandsKey,
+  detailQuery,
+  DETAIL_EVERY_MS,
+  EXPLORATIONS_KEY,
+  follow,
+  getVersion,
+  itemOf,
+  projectColor,
+  repoColor,
+  knowItem,
+  readExplorations,
+  runQuery,
+  runsQuery,
+  S,
+  itemCommands,
+  saveScope,
+  SNAPSHOT_KEY,
+  readSnapshot,
+  subscribe,
+  viewOf,
+  xplOfItem,
+  xplRows,
+  wordsOfRepo,
 } from './state.js';
 import type { ItemViewMode } from './state.js';
+import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
+import { commonWords, wordsOf, type Words } from '@apps/dashboard/src/lib/words.js';
 
 // What the pages (pages/) read of the shell around them, and what they ask of
 // it. They read with hooks: the snapshot and what was read of an item from
@@ -35,7 +60,7 @@ export interface ShellActions {
   // Opens a section of Ajustes (#174): in Usuarios, one of the team (in
   // Repos, a repo: owner/name), the list's filter, or one of the portal's
   // accounts. Or the portal's accounts.
-  openSettings(section: string, login?: string | null, filter?: string | null, account?: string | null): void;
+  openSettings(section: string, login?: string | null, filter?: string | null, account?: string | null, workspace?: string | null): void;
   openPortalAccounts(): void;
   // A tab of Métricas.
   openMetrics(tab: 'trabajo' | 'pedidos' | 'suscripcion'): void;
@@ -73,7 +98,7 @@ export { changed, explored, refresh, reread, reviewed, showDoc, showRun, unrevie
 // ---------- what the pages read
 // The shell's state, again each time it changes.
 export const useShellVersion = () => useSyncExternalStore(subscribe, getVersion);
-const useShellValue = <T,>(read: () => T) => useSyncExternalStore(subscribe, read);
+const useShellValue = <T>(read: () => T) => useSyncExternalStore(subscribe, read);
 
 // The snapshot as the shell last read it (the sidebar's items, the
 // previews, the repos): the shell's query reads it, the pages only look.
@@ -95,6 +120,20 @@ export function useSession() {
     // What a repo's Linear team offers to plan with, if it has one.
     planning: (repo: string): LinearPlanning | null => snap.linear?.find((l) => l.repo === repo)?.planning ?? null,
   };
+}
+
+// How a repo's integrations name a change and an issue (#611): «el pull
+// request #12» in a repo on GitHub.
+export function useWords() {
+  const vocabulary = useSnapshot().vocabulary as Record<string, Vocabulary> | undefined;
+  return (repo: string): Words => wordsOf(vocabulary?.[repo]);
+}
+
+// The words of a page about several repos: the visible ones, unless it says which.
+export function useCommonWords(repos?: string[]): Words {
+  const snap = useSnapshot();
+  const vocabulary = snap.vocabulary as Record<string, Vocabulary> | undefined;
+  return commonWords((repos ?? snap.repos).map((repo) => vocabulary?.[repo]));
 }
 
 // A repo's color in the sidebar.
@@ -128,7 +167,11 @@ export function useProjectColor() {
 // The theme, only in this browser.
 export function setTheme(theme: 'dark' | 'light') {
   document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem('ronin-theme', theme); } catch { /* sin storage */ }
+  try {
+    localStorage.setItem('ronin-theme', theme);
+  } catch {
+    /* sin storage */
+  }
   changed();
 }
 
@@ -138,13 +181,17 @@ export interface SettingsView {
   login: string | null;
   repo: string | null;
   account: string | null;
+  // Integraciones, one integration's page (#501): github, claude, gmail.
+  integration: string | null;
+  // Workspaces, the one open; Integraciones, whose they are (null: the default).
+  workspace: string | null;
   // Usuarios' filter, when one was asked for (todos, equipo, portal).
   filter: string | null;
 }
 export function useSettingsView(): SettingsView {
   useShellVersion();
   const aj = S.aj;
-  return { section: aj.sec, login: aj.login, repo: aj.repo, account: aj.cuenta, filter: aj.f };
+  return { section: aj.sec, login: aj.login, repo: aj.repo, account: aj.cuenta, integration: aj.integration, workspace: aj.workspace, filter: aj.f };
 }
 
 // What the shell has open on top of the page (a dialog), when a key comes:
@@ -196,7 +243,7 @@ export function useItem(key: string): ItemView | null {
     if (!item) return null;
     const d = detail.data;
     const exploration = xplOfItem(key, xplRows(snap));
-    const tabs = d ? docTabsOf(item, d, Boolean(exploration), hasPreviewTab(item, listed, commands.data ?? [])) : [];
+    const tabs = d ? docTabsOf(item, d, Boolean(exploration), hasPreviewTab(item, listed, commands.data ?? []), wordsOfRepo(item.repo)) : [];
     return {
       item,
       detail: detailOf(detail),
@@ -258,5 +305,8 @@ export function useExplorations(): ExplorationsView {
   const snap = useSnapshot();
   const list = useQuery({ queryKey: EXPLORATIONS_KEY, queryFn: readExplorations, enabled: false });
   const launched = useShellValue(() => S.xpl.launched);
-  return useMemo(() => ({ rows: xplRows(snap), list: list.data ?? null, error: list.error?.message ?? null, launched }), [snap, list.data, list.error, launched]);
+  return useMemo(
+    () => ({ rows: xplRows(snap), list: list.data ?? null, error: list.error?.message ?? null, launched }),
+    [snap, list.data, list.error, launched],
+  );
 }

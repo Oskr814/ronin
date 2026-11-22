@@ -52,6 +52,7 @@ export default defineConfig({
           collapsed: true,
           items: [
             'operar/docker',
+            'operar/modo-personal',
             'operar/instalacion',
             'operar/respaldos',
             'operar/servidor',

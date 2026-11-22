@@ -1,0 +1,333 @@
+import { sql } from 'kysely';
+import { recordEvent, type Querier } from '@domains/work/events.js';
+import { workspaceBySlug, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+
+// The workspaces of an installation (#501, the plan of 15 Nov): each one
+// with its repos and its integrations by role, so one installation serves
+// teams with different issue sources. The connections (the credentials)
+// are the installation's: two workspaces can share one. `default` is the
+// one the import makes and puts new repos in; it can't be deleted.
+
+const SOURCE = 'workspaces';
+
+export class WorkspaceError extends Error {
+  constructor(
+    message: string,
+    readonly status: 404 | 409 | 422 = 422,
+  ) {
+    super(message);
+  }
+}
+
+export interface WorkspaceView {
+  slug: string;
+  name: string;
+  repos: string[];
+  // `account`: the Claude account it is, for the dashboard to match its card.
+  agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
+  // The model and effort of its runs (#713); none: the general ones.
+  agent: { model?: string; effort?: string };
+  issues: string | null;
+  code: string | null;
+}
+
+export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
+  const [workspaces, projects, agents, connections] = await Promise.all([
+    db
+      .selectFrom('workspaces')
+      .selectAll()
+      .orderBy(sql`slug <> ${WORKSPACE_SLUG}`)
+      .orderBy('name')
+      .execute(),
+    db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).orderBy('repo').execute(),
+    db
+      .selectFrom('workspace_agents')
+      .innerJoin('connections', 'connections.id', 'workspace_agents.connection_id')
+      .select(['workspace_agents.workspace_id', 'connections.id', 'connections.name', sql<string | null>`connections.config->>'account'`.as('account')])
+      .orderBy('connections.name')
+      .execute(),
+    db.selectFrom('connections').select(['id', 'name']).execute(),
+  ]);
+  const nameOf = (id: string | null) => (id ? (connections.find((c) => c.id === id)?.name ?? null) : null);
+
+  return workspaces.map((w) => ({
+    slug: w.slug,
+    name: w.name,
+    repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
+    agents: agents
+      .filter((a) => a.workspace_id === w.id)
+      .map((a) => ({ id: a.id, name: a.name, account: a.account, default: a.id === w.default_agent_connection_id })),
+    agent: w.agent ?? {},
+    issues: nameOf(w.issues_connection_id),
+    code: nameOf(w.code_connection_id),
+  }));
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]{1,39}$/;
+
+const cleanName = (name: unknown): string => {
+  const value = typeof name === 'string' ? name.trim() : '';
+  if (!value || value.length > 80) throw new WorkspaceError('el nombre va de 1 a 80 caracteres');
+  return value;
+};
+
+const need = async (db: Querier, slug: string) => {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new WorkspaceError(`no hay un workspace ${slug}`, 404);
+  return workspace;
+};
+
+// A new workspace, empty: its own GitHub connection without a credential
+// (#688), to give it its App or its token; its issues are chosen by hand,
+// as always. Its agents are chosen in its page.
+export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string): Promise<void> {
+  const name = cleanName(input.name);
+  const slug = typeof input.slug === 'string' ? input.slug.trim() : '';
+  if (!SLUG.test(slug)) throw new WorkspaceError('el slug va en minúsculas, números y guiones, de 2 a 40 caracteres');
+  if (await workspaceBySlug(db, slug)) throw new WorkspaceError(`ya hay un workspace ${slug}`, 409);
+
+  await db.transaction().execute(async (trx) => {
+    // Its own GitHub, empty (#688): its App or its token are chosen in its page.
+    const code = await trx
+      .insertInto('connections')
+      .values({
+        integration: 'github',
+        name: `GitHub · ${name}`,
+        roles: ['issues', 'code'],
+        actor_profile: 'service_account',
+        credential_kind: 'token',
+        config: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { id } = await trx
+      .insertInto('workspaces')
+      .values({ slug, name, code_connection_id: code.id, issues_scope: '{}' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id }, kind: 'workspace.created', payload: { by, slug, name } });
+  });
+}
+
+export async function renameWorkspace(db: Querier, slug: string, name: unknown, by: string): Promise<void> {
+  const workspace = await need(db, slug);
+  const next = cleanName(name);
+  if (next === workspace.name) return;
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ name: next }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.renamed', payload: { by, from: workspace.name, to: next } },
+    );
+  });
+}
+
+// Only an empty one, and never `default`: its repos go elsewhere first.
+export async function deleteWorkspace(db: Querier, slug: string, by: string): Promise<void> {
+  if (slug === WORKSPACE_SLUG) throw new WorkspaceError('el workspace default no se borra: es donde entran los repositorios nuevos', 409);
+  const workspace = await need(db, slug);
+  const [projects, works, requests, items] = await Promise.all(
+    (['projects', 'works', 'requests', 'tracker_items'] as const).map(async (table) =>
+      Number(
+        (
+          await db
+            .selectFrom(table)
+            .select((eb) => eb.fn.countAll().as('n'))
+            .where('workspace_id', '=', workspace.id)
+            // A repo taken out of ronin isn't one of its repos; its works, if it had any, still count below.
+            .$if(table === 'projects', (q) => q.where(sql.ref('archived_at'), 'is', null))
+            .executeTakeFirstOrThrow()
+        ).n,
+      ),
+    ),
+  );
+  if (projects) throw new WorkspaceError('tiene repositorios: quítalos antes de borrarlo', 409);
+  if (works || requests || items) throw new WorkspaceError('tiene trabajos o pedidos de antes: no se borra, para no perderlos', 409);
+
+  await db.transaction().execute(async (trx) => {
+    // The repos taken out of ronin from here, without works: to default, where
+    // they wait to be added again in some workspace.
+    const fallback = await need(trx, WORKSPACE_SLUG);
+    await trx.updateTable('projects').set({ workspace_id: fallback.id }).where('workspace_id', '=', workspace.id).execute();
+    for (const table of ['workspace_agents', 'workspace_members', 'agent_grants'] as const)
+      await trx.deleteFrom(table).where('workspace_id', '=', workspace.id).execute();
+    await trx.deleteFrom('workspaces').where('id', '=', workspace.id).execute();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.deleted', payload: { by, slug } });
+  });
+}
+
+async function addAgent(trx: Querier, workspaceId: string, connectionId: string, by: string): Promise<boolean> {
+  const added = await trx
+    .insertInto('workspace_agents')
+    .values({ workspace_id: workspaceId, connection_id: connectionId })
+    .onConflict((oc) => oc.columns(['workspace_id', 'connection_id']).doNothing())
+    .returning('connection_id')
+    .executeTakeFirst();
+  if (!added) return false;
+
+  await trx
+    .updateTable('workspaces')
+    .set({ default_agent_connection_id: connectionId })
+    .where('id', '=', workspaceId)
+    .where('default_agent_connection_id', 'is', null)
+    .execute();
+  await recordEvent(trx, { source: SOURCE, connectionId }, { entity: { type: 'workspace', id: workspaceId }, kind: 'workspace.agent_added', payload: { by } });
+  return true;
+}
+
+// Which of its agents runs a workspace's tasks (#713): one it has.
+export async function setDefaultAgent(db: Querier, slug: string, connectionId: string, by: string): Promise<boolean> {
+  const workspace = await need(db, slug);
+  const has = await db
+    .selectFrom('workspace_agents')
+    .select('connection_id')
+    .where('workspace_id', '=', workspace.id)
+    .where('connection_id', '=', connectionId)
+    .executeTakeFirst();
+  if (!has) throw new WorkspaceError('ese agente no está en el workspace', 404);
+  const current = (await db.selectFrom('workspaces').select('default_agent_connection_id').where('id', '=', workspace.id).executeTakeFirstOrThrow())
+    .default_agent_connection_id;
+  if (current === connectionId) return false;
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ default_agent_connection_id: connectionId }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_default', payload: { by } },
+    );
+  });
+  return true;
+}
+
+// The model and effort of a workspace's runs (#713); null takes one back to the general.
+export async function setWorkspaceAgentSettings(
+  db: Querier,
+  slug: string,
+  change: { model?: string | null; effort?: string | null },
+  by: string,
+): Promise<{ before: { model?: string; effort?: string }; after: { model?: string; effort?: string } }> {
+  const workspace = await need(db, slug);
+  const before = (await db.selectFrom('workspaces').select('agent').where('id', '=', workspace.id).executeTakeFirstOrThrow()).agent ?? {};
+  const after = { ...before };
+  for (const key of ['model', 'effort'] as const) {
+    if (change[key] === undefined) continue;
+    if (change[key] === null) delete after[key];
+    else after[key] = change[key];
+  }
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .updateTable('workspaces')
+      .set({ agent: JSON.stringify(after) })
+      .where('id', '=', workspace.id)
+      .execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_settings', payload: { by, ...after } },
+    );
+  });
+  return { before, after };
+}
+
+// An agent of the installation in or out of a workspace. Out, it stops being
+// its default; another of its agents takes that place, if there is one.
+export async function setWorkspaceAgent(db: Querier, slug: string, connectionId: string, on: boolean, by: string): Promise<boolean> {
+  const workspace = await need(db, slug);
+  const connection = await db.selectFrom('connections').select(['id', 'roles']).where('id', '=', connectionId).executeTakeFirst();
+  if (!connection?.roles.includes('agent')) throw new WorkspaceError('esa conexión no es un agente', 404);
+
+  return db.transaction().execute(async (trx) => {
+    if (on) return addAgent(trx, workspace.id, connection.id, by);
+
+    const removed = await trx
+      .deleteFrom('workspace_agents')
+      .where('workspace_id', '=', workspace.id)
+      .where('connection_id', '=', connection.id)
+      .returning('connection_id')
+      .executeTakeFirst();
+    if (!removed) return false;
+
+    const next = await trx
+      .selectFrom('workspace_agents')
+      .select('connection_id')
+      .where('workspace_id', '=', workspace.id)
+      .orderBy('connection_id')
+      .executeTakeFirst();
+    await trx
+      .updateTable('workspaces')
+      .set({ default_agent_connection_id: next?.connection_id ?? null })
+      .where('id', '=', workspace.id)
+      .where('default_agent_connection_id', '=', connection.id)
+      .execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId: connection.id },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_removed', payload: { by } },
+    );
+    return true;
+  });
+}
+
+// A repo added from Ajustes (#662): its project in the workspace, with the
+// least an entry has (the repo and where its clone goes; the rest is set
+// in its page). A repo is in one workspace only (#713): one still in
+// another has to be taken out there first. One taken out before comes back
+// as it was, in this workspace, with its works and requests.
+export async function addRepo(db: Querier, repo: string, slug: string, path: string, by: string): Promise<{ back: boolean; path: string }> {
+  const target = await need(db, slug);
+  const project = await db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .select(['projects.id', 'projects.archived_at', 'projects.config', 'projects.workspace_id', 'workspaces.name', 'workspaces.slug'])
+    .where('projects.repo', '=', repo)
+    .executeTakeFirst();
+  if (project && !project.archived_at)
+    throw new WorkspaceError(
+      project.workspace_id === target.id ? `${repo} ya está en este workspace` : `${repo} ya está en ${project.name}: quítalo de allá primero`,
+      409,
+    );
+  return db.transaction().execute(async (trx) => {
+    if (project) {
+      await trx.updateTable('projects').set({ archived_at: null, workspace_id: target.id }).where('id', '=', project.id).execute();
+      if (project.workspace_id !== target.id)
+        for (const table of ['works', 'requests'] as const)
+          await trx.updateTable(table).set({ workspace_id: target.id }).where('project_id', '=', project.id).execute();
+      await recordEvent(
+        trx,
+        { source: SOURCE },
+        { entity: { type: 'project', id: project.id }, kind: 'project.restored', payload: { by, repo, from: project.slug, to: slug } },
+      );
+      return { back: true, path: String(project.config.productRepoPath ?? path) };
+    }
+    const { id } = await trx
+      .insertInto('projects')
+      .values({ workspace_id: target.id, repo, config: JSON.stringify({ productRepo: repo, productRepoPath: path }) })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'project', id }, kind: 'project.added', payload: { by, repo, workspace: slug } });
+    return { back: false, path };
+  });
+}
+
+// Taken out of ronin (#662): its project stays, with its works and their
+// history, and ronin no longer works on it. Never the last one.
+export async function removeRepo(db: Querier, repo: string, by: string): Promise<void> {
+  const project = await db.selectFrom('projects').select(['id']).where('repo', '=', repo).where('archived_at', 'is', null).executeTakeFirst();
+  if (!project) throw new WorkspaceError(`${repo} no está en ronin`, 404);
+  const left = Number(
+    (
+      await db
+        .selectFrom('projects')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .where('archived_at', 'is', null)
+        .executeTakeFirstOrThrow()
+    ).n,
+  );
+  if (left <= 1) throw new WorkspaceError('es el único repositorio de ronin: agrega otro antes de quitarlo', 409);
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('projects').set({ archived_at: new Date().toISOString() }).where('id', '=', project.id).execute();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'project', id: project.id }, kind: 'project.removed', payload: { by, repo } });
+  });
+}

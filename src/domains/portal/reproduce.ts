@@ -1,4 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { isQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import { waitForQuota } from './quota.js';
 import { dirname, extname } from 'node:path';
 import { runOnApp, stagedConversation, type AppRun } from './app-run.js';
 import { config } from '@platform/config/config.js';
@@ -45,10 +47,13 @@ import { parseTeamNotes, type TeamNotes } from './team-notes.js';
 // waiting on a reproduction that won't come.
 const ATTEMPTS = 2;
 
-export const FIXING_REPLY = 'Es un error pequeño y ya sé cómo corregirlo. Ahora el equipo de desarrollo revisa el arreglo antes de que lo haga; te aviso por correo cuando esté listo.';
+export const FIXING_REPLY =
+  'Es un error pequeño y ya sé cómo corregirlo. Ahora el equipo de desarrollo revisa el arreglo antes de que lo haga; te aviso por correo cuando esté listo.';
 export const REPRODUCED_REPLY = 'Se lo envié al equipo de desarrollo con lo que encontré. Te aviso por correo cuando esté resuelto.';
-export const NOT_REPRODUCED_REPLY = 'Puede depender de datos que solo están en la aplicación real, así que se lo envié al equipo de desarrollo con tu descripción y lo que intenté. Te aviso por correo cuando esté resuelto.';
-export const FAILED_REPRODUCE_REPLY = 'No pude abrir la copia de la aplicación para reproducir el error, así que se lo envié al equipo de desarrollo con tu descripción. Te aviso por correo cuando esté resuelto.';
+export const NOT_REPRODUCED_REPLY =
+  'Puede depender de datos que solo están en la aplicación real, así que se lo envié al equipo de desarrollo con tu descripción y lo que intenté. Te aviso por correo cuando esté resuelto.';
+export const FAILED_REPRODUCE_REPLY =
+  'No pude abrir la copia de la aplicación para reproducir el error, así que se lo envié al equipo de desarrollo con tu descripción. Te aviso por correo cuando esté resuelto.';
 
 // The app didn't let the agent even try (its "error"), as opposed to the run
 // failing: trying again won't change that.
@@ -121,7 +126,12 @@ export function parseReproduction(raw: string, outDir: string): ReproductionOutp
   if (typeof r.reproducido !== 'boolean') throw new Error('el resultado no dice si se reprodujo ("reproducido")');
   const mensaje = text(r.mensaje, 2000);
   if (!mensaje) throw new Error('el resultado no trae "mensaje"');
-  const steps = Array.isArray(r.pasos) ? r.pasos.map((s) => text(s, 400)).filter((s): s is string => Boolean(s)).slice(0, MAX_STEPS) : [];
+  const steps = Array.isArray(r.pasos)
+    ? r.pasos
+        .map((s) => text(s, 400))
+        .filter((s): s is string => Boolean(s))
+        .slice(0, MAX_STEPS)
+    : [];
   const shots: ReproductionShot[] = [];
   const count = { error: 0, fix: 0 };
   for (const item of Array.isArray(r.capturas) ? r.capturas : []) {
@@ -238,17 +248,18 @@ function reproduce(request: PortalRequest, round: number): Promise<PortalRequest
     {
       key: `portal-r-${n}`,
       appName: request.app,
-      task: async (base, { app, stage }) => portalTask({
-        type: 'portal-reproduce',
-        requestNumber: n,
-        ...base,
-        app,
-        conversation: await stagedConversation(request, stage),
-        steps: request.bug?.steps ?? '',
-        round,
-        canAsk: request.questions < MAX_QUESTIONS && round < MAX_REPRODUCTIONS,
-        knowledge: await knowledgeForRun(request.app, base.outDir),
-      }),
+      task: async (base, { app, stage }) =>
+        portalTask({
+          type: 'portal-reproduce',
+          requestNumber: n,
+          ...base,
+          app,
+          conversation: await stagedConversation(request, stage),
+          steps: request.bug?.steps ?? '',
+          round,
+          canAsk: request.questions < MAX_QUESTIONS && round < MAX_REPRODUCTIONS,
+          knowledge: await knowledgeForRun(request.app, base.outDir),
+        }),
     },
     async (run) => {
       const output = parseReproduction(await host().fs.readFile(run.outputPath, 'utf8'), run.outDir);
@@ -266,6 +277,13 @@ export async function reproduceRequest(n: number): Promise<void> {
   if (!request || request.status !== 'reproducing') return;
   const round = (request.bug?.reproductions.length ?? 0) + 1;
   let failure: Error | undefined;
+  // Without quota, not even the app comes up: it waits (#508).
+  const waiting = await quotaWait();
+  if (waiting) {
+    await waitForQuota(n, waiting);
+    return;
+  }
+
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
       const done = await reproduce(request, round);
@@ -280,6 +298,11 @@ export async function reproduceRequest(n: number): Promise<void> {
       if (done.status === 'awaiting-dev') await awaitingDevMail(done, user);
       return;
     } catch (error) {
+      // Without quota it isn't a failure, nor the team's: it waits (#508).
+      if (isQuotaWait(error)) {
+        await waitForQuota(n, error).catch((e) => log.error(`portal: no se pudo dejar el pedido P-${n} esperando la cuota`, e));
+        return;
+      }
       failure = error as Error;
       log.error(`portal: falló la reproducción ${round} del pedido P-${n} (intento ${attempt} de ${ATTEMPTS})`, error);
       await noteEvent(n, { kind: 'failed', step: 'reproduce', error: errorLine(error) });
@@ -288,7 +311,12 @@ export async function reproduceRequest(n: number): Promise<void> {
   }
   try {
     const handed = await updateUnlessClosed(n, (r) => {
-      r.verdict = { ...(r.verdict ?? { summary: '' }), kind: 'big', reason: `No se pudo reproducir: ${failure ? errorLine(failure) : 'sin detalle'}`, at: new Date().toISOString() };
+      r.verdict = {
+        ...(r.verdict ?? { summary: '' }),
+        kind: 'big',
+        reason: `No se pudo reproducir: ${failure ? errorLine(failure) : 'sin detalle'}`,
+        at: new Date().toISOString(),
+      };
       addRoninMessage(r, FAILED_REPRODUCE_REPLY);
       addEvent(r, { kind: 'classified', verdict: 'big' });
       r.status = 'big';

@@ -2,6 +2,9 @@
   "extends": "./tsconfig.json",
   "exclude": [
     "src/**/*.test.ts",
+    "src/platform/integrations/contract-tests",
+    "src/platform/integrations/github/simulator",
+    "src/platform/integrations/claude/simulator",
     "src/apps/dashboard",
     "src/apps/portal",
     "src/ui"

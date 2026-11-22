@@ -10,11 +10,20 @@ import {
   type Comment,
 } from '@platform/github/github.js';
 import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
-import { getAutoMergeDefaulted, getInternalReviews, seedInternalReviews, setAutoMergeDefaulted } from '@platform/state/local-state.js';
+import {
+  approvedHere,
+  forgetOwnApproval,
+  getAutoMergeDefaulted,
+  getInternalReviews,
+  getOwnApprovals,
+  seedInternalReviews,
+  setAutoMergeDefaulted,
+  type OwnApproval,
+} from '@platform/state/local-state.js';
 import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { issueFromSliceBranch } from '../slices/stack.js';
+import { workBranchOf } from '../slices/stack.js';
 
 // `@ronin-agent /auto-merge` on a PR, ronin's take on GitHub's auto-merge
 // (an Enterprise/paid-plan feature): the PR is merged as soon as it's
@@ -48,12 +57,14 @@ export interface AutoMergeBlockers {
 // done with — a slice PR waits for the one of its head, and for the
 // questions it left in the description to be answered. `internalFailed`:
 // the head it failed on, which it doesn't wait for (#491): the tablero says
-// it didn't run, and someone can ask for it again.
+// it didn't run, and someone can ask for it again. `ownApprovals`: the ones
+// given in ronin (#658), an approval while the PR is on their head.
 export function autoMergeBlockers(
   candidate: Pick<AutoMergeCandidate, 'status' | 'conflicting'>,
   openPrsByHead: Map<string, number>,
   internalReviewed: Record<string, string> = {},
   internalFailed: Record<string, string> = {},
+  ownApprovals: Record<string, OwnApproval> = {},
 ): AutoMergeBlockers {
   const pr = candidate.status;
   if (candidate.conflicting) return { disable: `tiene conflictos con \`${pr.baseRefName}\``, waits: [] };
@@ -62,11 +73,11 @@ export function autoMergeBlockers(
   const below = openPrsByHead.get(pr.baseRefName);
   if (below !== undefined && below !== pr.number) waits.push(`que se mergee #${below}, que está abajo en el stack`);
   if (pr.reviewDecision === 'CHANGES_REQUESTED') waits.push('que se resuelvan los cambios pedidos y lo aprueben');
-  else if (pr.reviewDecision !== 'APPROVED') waits.push('una aprobación');
+  else if (pr.reviewDecision !== 'APPROVED' && !approvedHere(ownApprovals, pr)) waits.push('una aprobación');
   if (pr.checksPending) waits.push('que terminen los checks');
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
-  if (issueFromSliceBranch(pr.headRefName) !== null) {
+  if (workBranchOf(pr.headRefName) !== null) {
     if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna de ronin');
     if (openQuestions(pr.body)) waits.push('que se respondan las preguntas de la descripción');
   }
@@ -91,31 +102,68 @@ export async function sweepAutoMerge(): Promise<void> {
   // for it (seedInternalReviews): only new work goes through it.
   let internal = await getInternalReviews();
   if (!internal.seeded) {
-    await seedInternalReviews(candidates.filter((c) => issueFromSliceBranch(c.status.headRefName) !== null).map((c) => c.status));
+    await seedInternalReviews(candidates.filter((c) => workBranchOf(c.status.headRefName) !== null).map((c) => c.status));
     internal = await getInternalReviews();
   }
   const { reviewed, failed } = internal;
+  const own = await getOwnApprovals();
   for (const candidate of labeled) {
     const prNumber = candidate.status.number;
-    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed);
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
     if (blockers.disable) {
       await turnOff(prNumber, blockers.disable);
       continue;
     }
     if (blockers.waits.length > 0) {
-      log.info(`auto-merge PR #${prNumber}: esperando ${blockers.waits.join(', ')}`);
+      log.info(`auto-merge pull request #${prNumber}: esperando ${blockers.waits.join(', ')}`);
       continue;
     }
     try {
-      await mergePullRequest(prNumber);
-      log.info(`auto-merge PR #${prNumber}: mergeado`);
+      // Approved in ronin (#658): the merge counts it on its head, as admin if the repo says so.
+      if (own[prNumber]) await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
+      else await mergePullRequest(prNumber);
+      log.info(`auto-merge pull request #${prNumber}: mergeado`);
+      if (own[prNumber])
+        await forgetOwnApproval(prNumber).catch((error) => log.error(`auto-merge pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
     } catch (error) {
-      log.error(`auto-merge PR #${prNumber}: el merge falló`, error);
+      log.error(`auto-merge pull request #${prNumber}: el merge falló`, error);
       await turnOff(prNumber, `el merge falló (${(error as Error).message.split('\n')[0].slice(0, 300)})`);
       continue;
     }
-    await commentOnSpecPr(prNumber, renderAutoMerged())
-      .catch((error) => log.error(`auto-merge PR #${prNumber}: mergeado, pero no se pudo avisar en el PR`, error));
+    await commentOnSpecPr(prNumber, renderAutoMerged()).catch((error) =>
+      log.error(`auto-merge pull request #${prNumber}: mergeado, pero no se pudo avisar en el pull request`, error),
+    );
+  }
+}
+
+// Personal mode (#658): no label sweep, as the repo's PRs may be a team
+// ronin's too (#592); only the PRs the dev approved in ronin, which is how
+// they asked for the merge. Merged once ready, on the head approved; the
+// approval of one closed or merged by hand is forgotten. Without anything
+// approved there, not a single call to GitHub.
+export async function sweepOwnApproved(): Promise<void> {
+  const own = await getOwnApprovals();
+  if (Object.keys(own).length === 0) return;
+  const candidates = await listOpenPrsForAutoMerge();
+  const open = new Set(candidates.map((c) => c.status.number));
+  for (const n of Object.keys(own).map(Number)) if (!open.has(n)) await forgetOwnApproval(n);
+  const heads = headIndex(candidates);
+  const { reviewed, failed } = await getInternalReviews();
+  for (const candidate of candidates.filter((c) => approvedHere(own, c.status))) {
+    const prNumber = candidate.status.number;
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
+    if (blockers.disable || blockers.waits.length > 0) {
+      log.info(`aprobado en ronin, pull request #${prNumber}: esperando ${blockers.disable ?? blockers.waits.join(', ')}`);
+      continue;
+    }
+    try {
+      await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
+    } catch (error) {
+      log.error(`aprobado en ronin, pull request #${prNumber}: el merge falló`, error);
+      continue;
+    }
+    log.info(`aprobado en ronin, pull request #${prNumber}: mergeado`);
+    await forgetOwnApproval(prNumber).catch((error) => log.error(`aprobado en ronin, pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
   }
 }
 
@@ -125,7 +173,7 @@ export async function sweepAutoMerge(): Promise<void> {
 // first run only records the open ones, so turning this on doesn't merge
 // what was already waiting for review. `candidates` is updated in place.
 export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promise<void> {
-  const slices = candidates.filter((c) => issueFromSliceBranch(c.status.headRefName) !== null);
+  const slices = candidates.filter((c) => workBranchOf(c.status.headRefName) !== null);
   const seen = await getAutoMergeDefaulted();
   const open = slices.map((c) => c.status.number);
   if (seen === undefined) {
@@ -142,10 +190,10 @@ export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promis
     try {
       await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
       candidate.labels.push(LABEL_AUTO_MERGE);
-      log.info(`auto-merge PR #${prNumber}: activado por defecto`);
+      log.info(`auto-merge pull request #${prNumber}: activado por defecto`);
     } catch (error) {
       failed.add(prNumber);
-      log.error(`auto-merge PR #${prNumber}: no se pudo poner el label por defecto`, error);
+      log.error(`auto-merge pull request #${prNumber}: no se pudo poner el label por defecto`, error);
     }
   }
   await setAutoMergeDefaulted(open.filter((n) => !failed.has(n)));
@@ -155,9 +203,9 @@ async function turnOff(prNumber: number, reason: string): Promise<void> {
   try {
     await removeIssueLabel(prNumber, LABEL_AUTO_MERGE);
     await commentOnSpecPr(prNumber, renderAutoMergeDisabled(reason, config.githubLogin));
-    log.info(`auto-merge PR #${prNumber}: desactivado, ${reason}`);
+    log.info(`auto-merge pull request #${prNumber}: desactivado, ${reason}`);
   } catch (error) {
-    log.error(`auto-merge PR #${prNumber}: no se pudo desactivar (${reason})`, error);
+    log.error(`auto-merge pull request #${prNumber}: no se pudo desactivar (${reason})`, error);
   }
 }
 
@@ -178,15 +226,13 @@ export async function setAutoMerge(prNumber: number, action: AutoMergeAction): P
   if (action === 'off') {
     await removeIssueLabel(prNumber, LABEL_AUTO_MERGE).catch((error) => {
       // gh fails when the label isn't on the PR: that's already "off".
-      log.info(`auto-merge PR #${prNumber}: sacar el label falló, lo doy por apagado (${(error as Error).message.split('\n')[0]})`);
+      log.info(`auto-merge pull request #${prNumber}: sacar el label falló, lo doy por apagado (${(error as Error).message.split('\n')[0]})`);
     });
     return { reply: renderAutoMergeOff(login), refused: false };
   }
   const candidates = await listOpenPrsForAutoMerge();
   const candidate = candidates.find((c) => c.status.number === prNumber);
-  const blockers = candidate
-    ? autoMergeBlockers(candidate, headIndex(candidates))
-    : { disable: 'ya no está abierto', waits: [] };
+  const blockers = candidate ? autoMergeBlockers(candidate, headIndex(candidates)) : { disable: 'ya no está abierto', waits: [] };
   if (!blockers.disable) await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
   return { reply: renderAutoMergeOn(blockers, login), refused: Boolean(blockers.disable) };
 }
@@ -194,18 +240,16 @@ export async function setAutoMerge(prNumber: number, action: AutoMergeAction): P
 // --- replies ---
 
 export function renderAutoMergeOn(blockers: AutoMergeBlockers, login: string): string {
-  const cancel = `Para cancelarlo: \`@${login} /auto-merge off\`, o sacá el label \`${LABEL_AUTO_MERGE}\`.`;
+  const cancel = `Para cancelarlo: \`@${login} /auto-merge off\`, o saca el label \`${LABEL_AUTO_MERGE}\`.`;
   if (blockers.disable) {
-    return `⚠️ No activé el auto-merge: este PR ${blockers.disable}. Cuando esté resuelto, volvé a pedir \`@${login} /auto-merge\`.`;
+    return `⚠️ No activé el auto-merge: este pull request ${blockers.disable}. Cuando esté resuelto, vuelve a pedir \`@${login} /auto-merge\`.`;
   }
-  const status = blockers.waits.length === 0
-    ? 'Ya está aprobado y en verde: lo mergeo en el próximo tick.'
-    : `Falta: ${blockers.waits.join(', ')}.`;
-  return `🔀 Auto-merge activado: mergeo este PR apenas esté aprobado y con los checks en verde. ${status} ${cancel}`;
+  const status = blockers.waits.length === 0 ? 'Ya está aprobado y en verde: lo mergeo en el próximo tick.' : `Falta: ${blockers.waits.join(', ')}.`;
+  return `🔀 Auto-merge activado: mergeo este pull request apenas esté aprobado y con los checks en verde. ${status} ${cancel}`;
 }
 
 export function renderAutoMergeOff(login: string): string {
-  return `Auto-merge desactivado: este PR no se va a mergear solo. Para volver a activarlo: \`@${login} /auto-merge\`.`;
+  return `Auto-merge desactivado: este pull request no se va a mergear solo. Para volver a activarlo: \`@${login} /auto-merge\`.`;
 }
 
 export function renderAutoMerged(): string {
@@ -213,5 +257,5 @@ export function renderAutoMerged(): string {
 }
 
 export function renderAutoMergeDisabled(reason: string, login: string): string {
-  return `⚠️ Desactivé el auto-merge de este PR: ${reason}. Cuando esté resuelto, volvé a pedir \`@${login} /auto-merge\`.`;
+  return `⚠️ Desactivé el auto-merge de este pull request: ${reason}. Cuando esté resuelto, vuelve a pedir \`@${login} /auto-merge\`.`;
 }

@@ -84,6 +84,7 @@ Desde la ficha se le pide a ronin lo mismo que comentando en GitHub: resolver co
 ```bash
 pnpm install
 pnpm test
+pnpm format  # Prettier sobre los archivos que cambia la rama; el CI lo revisa en cada PR
 pnpm build   # el cron corre dist/, así que hay que reconstruir después de cada cambio
 pnpm server  # el servidor de ronin sin compilar: webhooks y, con su .env, el tablero
 pnpm browsers:install          # una vez por runner: navegadores para la exploración
@@ -92,3 +93,7 @@ pnpm explore run --repo <owner/name> --app <app> # una corrida de exploración l
 ```
 
 La arquitectura y las decisiones de diseño están en [`docs/DESIGN.md`](docs/DESIGN.md), y el criterio de bloqueo en [`docs/BLOCKING.md`](docs/BLOCKING.md). Los features más viejos tienen además su documento de diseño en [`docs/superpowers/specs/`](docs/superpowers/specs/); los nuevos se documentan directo en `DESIGN.md`.
+
+## Licencia
+
+[GPL-3.0](LICENSE): se puede usar, cambiar y redistribuir, y quien redistribuya ronin o una versión cambiada tiene que hacerlo con la misma licencia y su código.

@@ -11,7 +11,8 @@ import { launchWorker } from '@platform/workers/worker-launch.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from '../jobs/store.js';
 import { EventDebouncer } from './debounce.js';
-import { verifySignature, scopeForEvent, ackTarget, comesInBursts, type EventPayload } from './events.js';
+import { appWebhookSecrets } from '@platform/integrations/registry/identities.js';
+import { verifyAnySignature, scopeForEvent, ackTarget, comesInBursts, type EventPayload } from './events.js';
 import { addAckReaction } from '@platform/github/github.js';
 import { applyGithubChange, githubChangeOf } from '@domains/items/freshness.js';
 import { log } from '@platform/logger.js';
@@ -60,8 +61,11 @@ export async function handleGithubWebhook(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  // The repos' webhooks are signed with WEBHOOK_SECRET; the GitHub App's
+  // (#610), with the App's own secret.
   const signature = req.headers['x-hub-signature-256'];
-  if (!verifySignature(rawBody, typeof signature === 'string' ? signature : undefined, config.webhookSecret)) {
+  const signed = typeof signature === 'string' ? signature : undefined;
+  if (!verifyAnySignature(rawBody, signed, [config.webhookSecret, config.githubApp.webhookSecret, ...appWebhookSecrets()])) {
     log.info('webhook: firma inválida, rechazado');
     res.writeHead(401).end();
     return;
@@ -93,8 +97,9 @@ export async function handleGithubWebhook(req: IncomingMessage, res: ServerRespo
         // delivery doesn't wait on it, and a failure costs only the 👀.
         const ack = ackTarget(eventName as string, payload, config.githubLogin);
         if (ack) {
-          addAckReaction(target.repo, ack.commentId, ack.kind)
-            .catch((error) => log.info(`webhook: no se pudo poner el 👀 en el comentario ${ack.commentId}: ${(error as Error).message}`));
+          addAckReaction(target.repo, ack.commentId, ack.kind).catch((error) =>
+            log.info(`webhook: no se pudo poner el 👀 en el comentario ${ack.commentId}: ${(error as Error).message}`),
+          );
         }
       }
     } catch (error) {

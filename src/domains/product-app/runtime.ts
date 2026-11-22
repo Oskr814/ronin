@@ -1,15 +1,24 @@
 import { basename, dirname, join } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { agentCloneAt, getFreePort, removeWorktreeDir } from '@platform/git/worktree.js';
+import { getFreePort, leasedCloneAt, removeWorktreeDir } from '@platform/git/worktree.js';
 import { log } from '@platform/logger.js';
-import { loadAppDefinition, namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose, type AppDefinition, type AppStep, type TemplateContext } from './manifest.js';
-import { AGENT_ENV_KEYS } from '@platform/claude/claude-runner.js';
+import {
+  loadAppDefinition,
+  namedPortsIn,
+  publicizeTemplate,
+  publicPortsIn,
+  renderTemplate,
+  usesCompose,
+  type AppDefinition,
+  type AppStep,
+  type TemplateContext,
+} from './manifest.js';
+import { AGENT_ENV_KEYS } from '@platform/integrations/claude/process.js';
 import { confineCompose, stackCommand } from './confine.js';
-import { asAgent, prepareAgentUser, repoAgentUser, type AgentUser } from '@platform/agents/agent-user.js';
+import { agentUsersOn, asAgent, checkoutLease, releaseCheckout, type AgentUser } from '@platform/agents/agent-user.js';
 import { host } from '@platform/host/host.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-
 
 // Brings an app of the product repo up in a checkout, from its
 // ronin.app.json — see docs/DESIGN.md §11.2. Everything it starts is
@@ -44,11 +53,13 @@ export interface AppSession {
   stateDir: string;
 }
 
-// The env the app's own commands run with: ronin's, minus its secrets — a dev
-// server has no business seeing the GitHub token or the mail password.
-// NODE_ENV goes too: it's ronin's own (the image sets it to production), and
-// under it `pnpm install` skips the devDependencies a dev server needs.
-const RONIN_ONLY_ENV = ['RONIN_GITHUB_TOKEN', 'GH_TOKEN', 'GMAIL_APP_PASSWORD', 'WEBHOOK_SECRET', 'NODE_ENV'];
+// The env the app's own commands run with, docker's CLI included — which
+// fills a compose file's ${…} from it: built from scratch, not ronin's minus
+// a list, so neither a dev server nor a compose file of a PR's head can name
+// one of ronin's settings and get it. NODE_ENV stays out too: it's ronin's
+// own (the image sets it to production), and under it `pnpm install` skips
+// the devDependencies a dev server needs.
+const APP_ENV_KEYS = [...AGENT_ENV_KEYS, 'DOCKER_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'DOCKER_CONFIG', 'DOCKER_BUILDKIT', 'BUILDKIT_PROGRESS'];
 
 // CI=true, as nobody is there to answer: when a worktree's node_modules was
 // installed another way (without its devDependencies, before NODE_ENV went),
@@ -57,9 +68,9 @@ const RONIN_ONLY_ENV = ['RONIN_GITHUB_TOKEN', 'GH_TOKEN', 'GMAIL_APP_PASSWORD', 
 // found. Under CI it reinstalls without asking. APP_PROCESS_ENV marks them as
 // the app's, so the runner's drain doesn't wait on a dev server.
 export function appEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, CI: 'true', [APP_PROCESS_ENV]: '1' };
-  for (const key of RONIN_ONLY_ENV) delete env[key];
-  Object.assign(env, extra);
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of APP_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key];
+  Object.assign(env, { CI: 'true', [APP_PROCESS_ENV]: '1' }, extra);
   return env;
 }
 
@@ -68,7 +79,11 @@ export function appEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 // keeps them cached between runs. One instance of each app at a time, unless
 // the caller names its own (a /preview runs one per PR, next to exploration).
 export function appProjectName(appName: string, instance?: string): string {
-  const slug = [activeRepo().productRepo, appName, instance].filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const slug = [activeRepo().productRepo, appName, instance]
+    .filter(Boolean)
+    .join('-')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
   return `ronin-app-${slug}`;
 }
 
@@ -78,6 +93,8 @@ export interface AppUpOptions {
   instance?: string;
   // Host the `{{public.…}}` templates render with — see domains/product-app/manifest.ts.
   publicHost?: string;
+  // And its scheme, https unless said otherwise.
+  publicScheme?: 'http' | 'https';
   // Gives the port a local one will be published on, when the caller
   // publishes in a range of its own; without it the public port is the
   // local one.
@@ -164,13 +181,15 @@ export function isAgentCheckout(dir: string): Promise<boolean> {
   return host().fs.exists(join(dir, '.git', 'HEAD'));
 }
 
-// The agent's user of `dir`, when it is its clone; null for ronin's
-// worktree.
+// The user `dir` belongs to, when it is an agent's clone (its lease,
+// agent-user.ts); null for ronin's worktree. A clone no lease has is
+// nobody's to trust — one from before leases, or one whose user went — and
+// nothing runs in it: whoever needs it makes it again.
 export async function checkoutAgent(dir: string): Promise<AgentUser | null> {
   if (!(await isAgentCheckout(dir))) return null;
-  const user = repoAgentUser();
-  if (user) await prepareAgentUser(user);
-  return user;
+  const lease = await checkoutLease(dir);
+  if (!lease) throw new Error(`${dir} es un clone de agente sin usuario: no corro nada en él`);
+  return lease;
 }
 
 // git in `dir`, as whoever it belongs to: the agent's user for its clone —
@@ -182,7 +201,8 @@ export async function checkoutGit(dir: string, args: string[], opts: { maxBuffer
 }
 
 // A checkout an app ran from, gone: the agent's, and then the state kept
-// next to it (removeAppState), or ronin's worktree.
+// next to it (removeAppState) and its user (releaseCheckout), or ronin's
+// worktree.
 export async function removeAppCheckout(dir: string, label: string): Promise<void> {
   if (await isAgentCheckout(dir)) {
     await host().fs.rm(dir, { recursive: true, force: true });
@@ -190,6 +210,7 @@ export async function removeAppCheckout(dir: string, label: string): Promise<voi
   } else {
     await removeWorktreeDir(dir, label);
   }
+  await releaseCheckout(dir);
 }
 
 // How a step runs: as ronin, with appEnv; or, for an agent's checkout, as
@@ -296,7 +317,11 @@ async function runStep(step: AppStep, run: StepRun): Promise<void> {
     } else {
       log.info(`app ${appName}: arrancando ${step.name}`);
     }
-    const pid = host().startLogged(renderTemplate(step.start, ctx), { cwd: join(dir, step.cwd ?? '.'), ...stepProcess(state, env), logFile: join(await stateDirOf(dir), `${step.name}.log`) });
+    const pid = host().startLogged(renderTemplate(step.start, ctx), {
+      cwd: join(dir, step.cwd ?? '.'),
+      ...stepProcess(state, env),
+      logFile: join(await stateDirOf(dir), `${step.name}.log`),
+    });
     state.processes.push({ name: step.name, pid });
     await writeState(dir, state);
   } else {
@@ -322,14 +347,23 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
   if (await readState(dir)) await appDown(dir);
 
   const state: AppState = { appName, project: appProjectName(appName, options.instance), processes: [], ...(options.as ? { as: options.as } : {}) };
-  const ctx: TemplateContext = { ports: {}, port: {}, compose: '', dir, ...(options.publicHost ? { publicHost: options.publicHost } : {}) };
+  const ctx: TemplateContext = {
+    ports: {},
+    port: {},
+    compose: '',
+    dir,
+    ...(options.publicHost ? { publicHost: options.publicHost } : {}),
+    ...(options.publicScheme ? { publicScheme: options.publicScheme } : {}),
+  };
   const logFile = join(stateDir, 'up.log');
   await host().fs.writeFile(logFile, '');
   await writeState(dir, state);
 
   try {
     if (app.compose) {
-      const args = ['compose', ...app.compose.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'];
+      // Env files stay as paths (--no-env-resolution), for confineCompose to
+      // see where they point; `up` reads them.
+      const args = ['compose', ...app.compose.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution'];
       const { stdout } = await host().exec('docker', args, { cwd: dir, env: appEnv(), maxBuffer: 16 * 1024 * 1024 });
       const resolved = JSON.parse(stdout);
       if (options.as) confineCompose(resolved, dir);
@@ -347,10 +381,10 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
     const baseUrl = renderTemplate(app.baseUrl, ctx).replace(/\/$/, '');
     await waitForUrl(baseUrl, 120_000);
     await writeState(dir, { ...state, baseUrl, ctx });
-    log.info(`app ${appName}: arriba en ${baseUrl}`);
+    log.info(`aplicación ${appName}: arriba en ${baseUrl}`);
     return { appName, app, dir, baseUrl, ctx, stateDir };
   } catch (error) {
-    log.error(`app ${appName}: no levantó, bajando lo que alcanzó a arrancar`, error);
+    log.error(`aplicación ${appName}: no levantó, bajando lo que alcanzó a arrancar`, error);
     await appDown(dir);
     throw error;
   }
@@ -364,7 +398,7 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
 // The log of this run is <stateDir>/rerun.log.
 export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]): Promise<AppSession> {
   const state = await readState(dir);
-  if (!state?.baseUrl || !state.ctx) throw new Error(`no hay una app arriba en ${dir}`);
+  if (!state?.baseUrl || !state.ctx) throw new Error(`no hay una aplicación arriba en ${dir}`);
   const { ctx, baseUrl } = state;
   const logFile = join(await stateDirOf(dir), 'rerun.log');
   await host().fs.writeFile(logFile, '');
@@ -377,7 +411,7 @@ export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]
   }
   await waitForUrl(baseUrl, 120_000);
   await writeState(dir, state);
-  log.info(`app ${state.appName}: actualizada en ${baseUrl} (${steps.length === 0 ? 'sin pasos' : steps.map(stepLabel).join(', ')})`);
+  log.info(`aplicación ${state.appName}: actualizada en ${baseUrl} (${steps.length === 0 ? 'sin pasos' : steps.map(stepLabel).join(', ')})`);
   return { appName: state.appName, app, dir, baseUrl, ctx, stateDir: await stateDirOf(dir) };
 }
 
@@ -408,7 +442,8 @@ export async function appDown(dir: string): Promise<void> {
   if (!state) return;
   for (const p of state.processes) await host().stopGroup(p.pid);
   if (state.composeFile && (await host().fs.exists(state.composeFile))) {
-    await host().exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans'], { cwd: dir, env: appEnv() })
+    await host()
+      .exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans'], { cwd: dir, env: appEnv() })
       .catch((error) => log.error(`appDown: 'docker compose down' falló para ${state.project}`, error));
   }
   await host().fs.rm(join(await stateDirOf(dir), 'state.json'), { force: true });
@@ -419,7 +454,9 @@ async function excludeFromGit(dir: string): Promise<void> {
     const { stdout } = await host().exec('git', ['rev-parse', '--git-common-dir'], { cwd: dir });
     const commonDir = stdout.trim();
     const excludeFile = join(commonDir.startsWith('/') ? commonDir : join(dir, commonDir), 'info', 'exclude');
-    const current = await host().fs.readFile(excludeFile, 'utf8').catch(() => '');
+    const current = await host()
+      .fs.readFile(excludeFile, 'utf8')
+      .catch(() => '');
     if (!current.split('\n').includes(`${APP_STATE_DIR}/`)) {
       await host().fs.mkdir(join(excludeFile, '..'), { recursive: true });
       await host().fs.appendFile(excludeFile, `${current.endsWith('\n') || current === '' ? '' : '\n'}${APP_STATE_DIR}/\n`);
@@ -432,10 +469,10 @@ async function excludeFromGit(dir: string): Promise<void> {
 // The checkout an app runs from when nothing else provides one (the CLI,
 // exploration): detached at the base branch, refreshed each time. Its
 // directory name doesn't match sweepOrphanedWorktrees's ronin-<n>-…
-// pattern, so the sweep never touches it. In the image, a clone of the
-// agent's user (#257), moved by that user's git and kept between runs, like
+// pattern, so the sweep never touches it. In the image, a clone of a user
+// of its own (#257), moved by that user's git and kept between runs, like
 // the worktree, for its node_modules: an exploration edits the code with
-// the app running. ronin's worktree, from before, goes the first time.
+// the app running. ronin's worktree, or a clone no lease has, goes.
 export function appWorktreeDirFor(appName: string): string {
   return join(activeRepo().worktreeBasePath, `app-${appName}`);
 }
@@ -444,11 +481,10 @@ export async function ensureAppWorktree(appName: string, ref = activeRepo().work
   const dir = appWorktreeDirFor(appName);
   const repo = activeRepo().productRepoPath;
   await host().exec('git', ['fetch', 'origin'], { cwd: repo });
-  const user = repoAgentUser();
-  if (user) {
-    await prepareAgentUser(user);
+  if (agentUsersOn()) {
     const sha = (await host().exec('git', ['rev-parse', `${ref}^{commit}`], { cwd: repo })).stdout.trim();
-    if (await isAgentCheckout(dir)) {
+    const user = (await isAgentCheckout(dir)) ? await checkoutLease(dir) : null;
+    if (user) {
       await appDown(dir);
       // What the app's containers wrote in it is root's: back to the agent,
       // or its git can't clean it.
@@ -463,10 +499,17 @@ export async function ensureAppWorktree(appName: string, ref = activeRepo().work
       await removeAppCheckout(dir, 'ensureAppWorktree');
     }
     await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
-    return agentCloneAt(dir, sha, user);
+    await leasedCloneAt(dir, sha, `app ${appName}`);
+    return dir;
   }
-  const isLive = (await host().fs.exists(dir)) &&
-    (await host().exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir }).then(({ stdout }) => stdout.trim() === 'true', () => false));
+  const isLive =
+    (await host().fs.exists(dir)) &&
+    (await host()
+      .exec('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir })
+      .then(
+        ({ stdout }) => stdout.trim() === 'true',
+        () => false,
+      ));
   if (isLive) {
     await appDown(dir);
     await host().exec('git', ['checkout', '--detach', '--force', ref], { cwd: dir });

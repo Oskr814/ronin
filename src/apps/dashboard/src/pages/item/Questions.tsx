@@ -1,22 +1,50 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
+import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { showCommand } from './Commands.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { type ItemDetail, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam, oneOr, type ItemPage } from './model.js';
 
-// The questions ronin's internal review (#194) left in the description of
-// its PR, under the head of the page, so on every tab: auto-merge waits
-// while there's one. Each with its suggested answers (the hidden block
-// under it) and room for another; they go to ronin in one comment that
-// mentions it, which applies them and takes the questions out.
+// The questions ronin left for a person, under the head of the page, so on
+// every tab, each with its suggested answers (the hidden block under it)
+// and room for another:
+// - its PR's, from its internal review (#194): auto-merge waits while
+//   there's one. They go to ronin in one request, which applies them and
+//   takes the questions out.
+// - else its issue's (#661), a spike's in its body or the ones of the run
+//   that stopped to ask: answering a blocked issue unblocks it with the
+//   answers (Destrabar); one that isn't keeps them in ronin for its next
+//   run. Never on GitHub. Once answered they aren't asked again.
 
 type PrQuestion = NonNullable<ItemDetail['questions']>[number];
+export interface Asking {
+  on: 'pr' | 'issue';
+  questions: PrQuestion[];
+  // An issue's: ronin waits for them (it's blocked), and answering unblocks it.
+  blocked: boolean;
+}
 
-// The questions of the item's PR, when the page decides it (ronin's, open).
-export function questionsOf(v: ItemPage): PrQuestion[] {
-  return v.decidable ? v.detail?.data?.questions ?? [] : [];
+// What was asked already answers a question when it quotes it (answersText).
+const answered = (q: PrQuestion, said: string[]) => {
+  const first = q.text.split('\n')[0]!.trim();
+  return said.some((text) => text.includes(first) && text.includes('Respuesta:'));
+};
+
+// The questions the page asks: its PR's, when the page decides it (ronin's,
+// open); else its issue's not answered yet, in a request or a comment.
+export function questionsOf(v: ItemPage, commands: ItemCommand[] = []): Asking | null {
+  const d = v.detail?.data;
+  if (v.decidable && d?.questions?.length) return { on: 'pr', questions: d.questions, blocked: false };
+  if (!d?.issue || !d.issueQuestions?.length) return null;
+  const said = [
+    ...commands.filter((c) => c.kind === 'unblock' || c.kind === 'issue-answers').map((c) => (typeof c.args.text === 'string' ? c.args.text : '')),
+    ...d.issue.comments.map((c) => c.body),
+  ];
+  const open = d.issueQuestions.filter((q) => !answered(q, said));
+  return open.length ? { on: 'issue', questions: open, blocked: Boolean(d.actions?.some((a) => a.id === 'unblock')) } : null;
 }
 
 // Answers just sent, per item, so the card says so until ronin takes the
@@ -25,25 +53,28 @@ const SENT_SHOWN_MS = 30 * 60_000;
 const sent = new Map<string, { at: number; url?: string }>();
 
 // The comment: each answered question (its first line) with its answer.
-export function answersText(questions: PrQuestion[], answers: Record<number, string>): string {
+export function answersText(questions: PrQuestion[], answers: Record<number, string>, on: 'pr' | 'issue' = 'pr'): string {
   const lines = questions.flatMap((q, i) => {
     const answer = answers[i]?.trim();
     return answer ? [`${i + 1}. ${q.text.split('\n')[0]}\n   Respuesta: ${answer}`] : [];
   });
-  return lines.length ? `Respuestas a las preguntas de la descripción:\n\n${lines.join('\n')}` : '';
+  return lines.length ? `Respuestas a las preguntas ${on === 'pr' ? 'de la descripción' : 'del issue'}:\n\n${lines.join('\n')}` : '';
 }
 
 export function Questions({ v }: { v: ItemPage }) {
   const shell = useShell();
-  const questions = questionsOf(v);
+  const w = useWords()(v.item.repo);
+  const { data: commands } = useQuery({ queryKey: commandsKey(v.item.id), queryFn: async () => itemCommands(v.item.id), enabled: false });
+  const asking = questionsOf(v, commands ?? []);
+  const questions = asking?.questions ?? [];
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [other, setOther] = useState<Record<number, boolean>>({});
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!questions.length) return null;
+  if (!asking) return null;
   const id = v.item.id;
   const done = sent.get(id);
-  const text = answersText(questions, answers);
+  const text = answersText(questions, answers, asking.on);
   const answered = questions.filter((_, i) => answers[i]?.trim()).length;
   const pick = (i: number, answer: string, custom: boolean) => {
     setAnswers({ ...answers, [i]: answer });
@@ -54,13 +85,28 @@ export function Questions({ v }: { v: ItemPage }) {
     setSending(true);
     setError(null);
     try {
-      const r = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: 'answer', text } }))) as { url?: string; command?: ItemCommand };
+      const answer =
+        asking.on === 'pr'
+          ? client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: 'answer', text } })
+          : asking.blocked
+            ? client.api.items[':id'].actions.$post({ param: itemParam(id), json: { action: 'unblock', text } })
+            : client.api.items[':id'].answers.$post({ param: itemParam(id), json: { text } });
+      const r = (await ok(answer)) as { url?: string; command?: ItemCommand };
       sent.set(id, { at: Date.now(), url: r.url });
       setAnswers({});
       setOther({});
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (r.command) showCommand(id, r.command);
-      shell.toast(r.command ? 'Le mandaste las respuestas a ronin. Su respuesta queda en el Historial.' : 'Le mandaste las respuestas a ronin.', r.url);
+      shell.toast(
+        asking.on === 'issue'
+          ? asking.blocked
+            ? 'Destrabaste el issue con tus respuestas: ronin lo retoma.'
+            : 'Guardaste tus respuestas: las lee la próxima corrida de este issue.'
+          : r.command
+            ? 'Le mandaste las respuestas a ronin. Su respuesta queda en el Historial.'
+            : 'Le mandaste las respuestas a ronin.',
+        r.url,
+      );
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
       setError(`No se pudo: ${(e as Error).message}`);
@@ -70,17 +116,55 @@ export function Questions({ v }: { v: ItemPage }) {
   };
   return (
     <section className="pqs" aria-label="Preguntas">
-      <h3>{oneOr(questions.length, 'Una pregunta para vos', `${questions.length} preguntas para vos`)} <span className="m">ronin no lo mergea hasta que estén respondidas</span></h3>
-      {done && Date.now() - done.at < SENT_SHOWN_MS && <p className="pqs-sent">Ya le mandaste respuestas: ronin las aplica y saca las preguntas. {done.url && <a href={done.url} target="_blank" rel="noopener">Ver ↗</a>}</p>}
-      <ol>{questions.map((q, i) => (
-        <li key={i}><Md text={q.text} repo={v.item.repo} />
-          <div className="pqs-opts">{q.options.map((o) => <button key={o} aria-pressed={!other[i] && answers[i] === o} onClick={() => pick(i, answers[i] === o && !other[i] ? '' : o, false)}>{o}</button>)}
-            <button aria-pressed={Boolean(other[i])} onClick={() => pick(i, '', !other[i])}>{q.options.length ? 'Otra respuesta' : 'Responder'}</button></div>
-          {other[i] && <textarea rows={2} autoFocus placeholder="Tu respuesta" value={answers[i] ?? ''} onChange={(e) => pick(i, e.target.value, true)} />}
-        </li>
-      ))}</ol>
+      <h3>
+        {oneOr(questions.length, 'Una pregunta para ti', `${questions.length} preguntas para ti`)}{' '}
+        <span className="m">
+          {asking.on === 'pr'
+            ? 'ronin no lo mergea hasta que estén respondidas'
+            : asking.blocked
+              ? 'ronin sigue cuando las respondas'
+              : `las lee ronin cuando trabaje en ${w.issue.the}`}
+        </span>
+      </h3>
+      {done && Date.now() - done.at < SENT_SHOWN_MS && (
+        <p className="pqs-sent">
+          {asking.on === 'pr' ? 'Ya le mandaste respuestas: ronin las aplica y saca las preguntas.' : 'Ya respondiste: ronin las tiene.'}{' '}
+          {done.url && (
+            <a href={done.url} target="_blank" rel="noopener">
+              Ver ↗
+            </a>
+          )}
+        </p>
+      )}
+      <ol>
+        {questions.map((q, i) => (
+          <li key={i}>
+            <Md text={q.text} repo={v.item.repo} />
+            <div className="pqs-opts">
+              {q.options.map((o) => (
+                <button key={o} aria-pressed={!other[i] && answers[i] === o} onClick={() => pick(i, answers[i] === o && !other[i] ? '' : o, false)}>
+                  {o}
+                </button>
+              ))}
+              <button aria-pressed={Boolean(other[i])} onClick={() => pick(i, '', !other[i])}>
+                {q.options.length ? 'Otra respuesta' : 'Responder'}
+              </button>
+            </div>
+            {other[i] && <textarea rows={2} autoFocus placeholder="Tu respuesta" value={answers[i] ?? ''} onChange={(e) => pick(i, e.target.value, true)} />}
+          </li>
+        ))}
+      </ol>
       {error && <p className="bad">{error}</p>}
-      <footer><span className="m">Se comenta en el PR a tu nombre, mencionando a ronin.</span><button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>{sending ? 'Enviando…' : answered ? `Mandar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Mandar a ronin'}</button></footer>
+      <footer>
+        <span className="m">
+          {asking.on === 'pr'
+            ? `Se comenta en ${w.change.the} a tu nombre, mencionando a ronin.`
+            : `Quedan en ronin, no en GitHub${asking.blocked ? `, y destraban ${w.issue.the}` : ''}.`}
+        </span>
+        <button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>
+          {sending ? 'Enviando…' : answered ? `Mandar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Mandar a ronin'}
+        </button>
+      </footer>
     </section>
   );
 }

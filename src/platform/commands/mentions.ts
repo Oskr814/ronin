@@ -10,7 +10,14 @@ import { claimCommand, finishCommand, getCommand, listCommands, noteCommand, req
 
 export const TABLERO_MENTION_KINDS = ['adjust', 'answer'];
 
-const asMention = (c: Command): Comment => ({ id: Number(c.id), kind: 'command', body: String(c.args.text ?? ''), reactionsEyes: 0, authorLogin: c.requestedBy, createdAt: c.createdAt });
+const asMention = (c: Command): Comment => ({
+  id: Number(c.id),
+  kind: 'command',
+  body: String(c.args.text ?? ''),
+  reactionsEyes: 0,
+  authorLogin: c.requestedBy,
+  createdAt: c.createdAt,
+});
 
 // The ones waiting on the PR, as mentions. None without a database.
 export async function tableroMentions(repo: string, prNumber: number): Promise<Comment[]> {
@@ -72,15 +79,23 @@ export async function answerTableroMention(id: number, body: string): Promise<vo
 export async function tableroConversation(repo: string, numbers: number[], except: number[] = [], limit = 10): Promise<string> {
   const db = getDb();
   if (!db) return '';
-  const done = (await listCommands(db, repo, numbers, 50)).filter((c) => !except.includes(Number(c.id)) && c.messages.length > 0).slice(0, limit).reverse();
-  return done.map((c) => `- ${c.createdAt.slice(0, 16).replace('T', ' ')}, ${c.requestedBy} pidió (${c.kind}${typeof c.args.app === 'string' ? ` ${c.args.app}` : ''})${typeof c.args.text === 'string' && c.args.text ? `: ${c.args.text}` : ''}\n${c.messages.map((m) => `  ronin respondió: ${m.text.replace(/\n/g, '\n  ')}`).join('\n')}`).join('\n');
+  const done = (await listCommands(db, repo, numbers, 50))
+    .filter((c) => !except.includes(Number(c.id)) && c.messages.length > 0)
+    .slice(0, limit)
+    .reverse();
+  return done
+    .map(
+      (c) =>
+        `- ${c.createdAt.slice(0, 16).replace('T', ' ')}, ${c.requestedBy} pidió (${c.kind}${typeof c.args.app === 'string' ? ` ${c.args.app}` : ''})${typeof c.args.text === 'string' && c.args.text ? `: ${c.args.text}` : ''}\n${c.messages.map((m) => `  ronin respondió: ${m.text.replace(/\n/g, '\n  ')}`).join('\n')}`,
+    )
+    .join('\n');
 }
 
 // The issue commands that can be asked from the tablero (#446), each as the
 // command it would be on GitHub, so the flows that read those parse it.
 export const TABLERO_ISSUE_KINDS = ['spike', 'spec', 'explore', 'prototype'];
 
-const asIssueCommand = (c: Command, login: string): Comment => ({
+export const asIssueCommand = (c: Command, login: string): Comment => ({
   ...asMention(c),
   body: `@${login} /${c.kind}${typeof c.args.app === 'string' ? ` ${c.args.app}` : ''}${typeof c.args.text === 'string' && c.args.text ? ` ${c.args.text}` : ''}`,
 });
@@ -97,9 +112,16 @@ export async function tableroIssueCommands(repo: string, issueNumber: number, lo
 export async function issuesWithTableroCommands(repo: () => string): Promise<number[]> {
   const db = getDb();
   if (!db) return [];
-  const rows = await db.selectFrom('commands').select('number').distinct()
-    .where('repo', '=', repo()).where('kind', 'in', TABLERO_ISSUE_KINDS).where('status', '=', 'queued').execute();
-  return rows.map((r) => r.number);
+  const rows = await db
+    .selectFrom('commands')
+    .select('number')
+    .distinct()
+    .where('repo', '=', repo())
+    .where('kind', 'in', TABLERO_ISSUE_KINDS)
+    .where('status', '=', 'queued')
+    .where('number', 'is not', null)
+    .execute();
+  return rows.flatMap((r) => (r.number === null ? [] : [r.number]));
 }
 
 // Answers whoever asked: in the command, or on GitHub as before.
@@ -129,7 +151,13 @@ export async function tableroFichaComments(repo: string, prNumber: number): Prom
   const db = getDb();
   if (!db) return [];
   return (await waitingCommands(db, repo, prNumber, [TABLERO_FICHA_KIND])).map((c) => ({
-    id: Number(c.id), kind: 'command', path: String(c.args.path ?? ''), body: String(c.args.body ?? ''), authorLogin: c.requestedBy, reactionsEyes: 0, createdAt: c.createdAt,
+    id: Number(c.id),
+    kind: 'command',
+    path: String(c.args.path ?? ''),
+    body: String(c.args.body ?? ''),
+    authorLogin: c.requestedBy,
+    reactionsEyes: 0,
+    createdAt: c.createdAt,
   }));
 }
 

@@ -20,14 +20,19 @@ export function deployRoutes() {
     .onError(onError)
     .get('/', async (c) => {
       const mine = (await visibleRepos(c.env.access)).filter((entry) => can(c.env.access, entry.productRepo, 'desplegar'));
-      if (!mine.length) return c.json({ error: 'no tienes permiso para desplegar ningún repo' }, 403);
+      if (!mine.length) return c.json({ error: 'no tienes permiso para desplegar ningún repositorio' }, 403);
       return c.json({ repos: await deploysView(mine) }, 200);
     })
-    .use('/:owner/:name/*', async (c, next) => refusal(c, c.env.access, repoParam(c), 'desplegar') ?? next(), onlyJson, async (c, next) => {
-      const entry = (await visibleRepos(c.env.access)).find((e) => e.productRepo === repoParam(c) && e.deploy);
-      if (!entry) return c.json({ error: 'ese repo no se despliega desde ronin (deploy en repos.json)' }, 404);
-      await next();
-    })
+    .use(
+      '/:owner/:name/*',
+      async (c, next) => refusal(c, c.env.access, repoParam(c), 'desplegar') ?? next(),
+      onlyJson,
+      async (c, next) => {
+        const entry = (await visibleRepos(c.env.access)).find((e) => e.productRepo === repoParam(c) && e.deploy);
+        if (!entry) return c.json({ error: 'ese repositorio no se despliega desde ronin (deploy en repos.json)' }, 404);
+        await next();
+      },
+    )
     .post('/:owner/:name/plan', json(), release, async (c) => {
       const repo = repoParam(c);
       const entry = (await visibleRepos(c.env.access)).find((e) => e.productRepo === repo)!;

@@ -1,19 +1,13 @@
 import { join, relative } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { config } from '@platform/config/config.js';
+import { config, defaultAgentEffort } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConvention } from '@platform/git/commit-style.js';
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import { runClaudeHeadless } from '@platform/claude/claude-runner.js';
-import {
-  createIssue,
-  createPullRequest,
-  findOpenPrByHead,
-  listIssuesWithLabel,
-  listOpenPrsByHeadPrefix,
-  setPullRequestBody,
-} from '@platform/github/github.js';
+import { runOn } from '@platform/agents/agent-task.js';
+import { repoAgent } from '@platform/agents/repo-agent.js';
+import { createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
 import {
   EXPLORATION_DIR,
   findingFileName,
@@ -23,9 +17,11 @@ import {
   type ExplorationMemory,
   type Finding,
   type FindingMeta,
+  type IssueId,
 } from './memory.js';
 import { host } from '@platform/host/host.js';
-
+import { otherTracker } from '@domains/model/tracker-work.js';
+import { issueRef, openExplorationIssue } from './tracker.js';
 
 // The rolling exploration PR of docs/DESIGN.md §11.7: one open at a time per
 // repo, ready for review as soon as a run lands. Each run commits its memory
@@ -64,7 +60,10 @@ async function git(dir: string, args: string[]): Promise<string> {
 }
 
 async function remoteBranchExists(branch: string): Promise<boolean> {
-  return git(activeRepo().productRepoPath, ['ls-remote', '--exit-code', '--heads', 'origin', branch]).then(() => true, () => false);
+  return git(activeRepo().productRepoPath, ['ls-remote', '--exit-code', '--heads', 'origin', branch]).then(
+    () => true,
+    () => false,
+  );
 }
 
 // The batch the next run goes to: the open exploration PR's (the oldest, if
@@ -90,7 +89,12 @@ export async function ensureBatchWorktree(batch: string): Promise<string> {
   await git(repo, ['fetch', 'origin']);
   const remote = await remoteBranchExists(branch);
   const start = remote ? `origin/${branch}` : baseRef();
-  const live = (await host().fs.exists(dir)) && (await git(dir, ['rev-parse', '--is-inside-work-tree']).then((o) => o === 'true', () => false));
+  const live =
+    (await host().fs.exists(dir)) &&
+    (await git(dir, ['rev-parse', '--is-inside-work-tree']).then(
+      (o) => o === 'true',
+      () => false,
+    ));
   if (live) {
     await git(dir, ['checkout', '-B', branch, start]);
   } else {
@@ -123,7 +127,12 @@ export async function explorationCommitSubject(dir: string, change: CommitChange
   const convention = await repoCommitConvention(dir, baseRef());
   const prefix = subjectPrefix(convention);
   try {
-    const raw = await runClaudeHeadless(dir, commitSubjectPrompt(prefix, convention, change.description), 'commit', { model: 'haiku', noTools: true });
+    const prompt = commitSubjectPrompt(prefix, convention, change.description);
+    const raw = await runOn(
+      repoAgent(),
+      { runId: 'commit', label: 'commit', prompt, model: 'haiku', effort: defaultAgentEffort(), tools: 'none' },
+      { path: dir },
+    );
     const subject = acceptSubject(raw, prefix);
     if (subject) return subject;
     log.info(`exploración: el asunto propuesto no sirve (${raw.trim().slice(0, 120)}), uso el de respaldo`);
@@ -156,7 +165,7 @@ export function renderFindingIssue(appName: string, finding: Finding, fileUrl: s
     finding.body.replace(/^## .*\n+/, ''),
     '',
     `Encontrado por la exploración de ronin en \`${appName}\` (charter \`${finding.charter}\`, ${finding.viewport}, rol ${finding.rol}, semilla ${finding.semilla}). Ficha: [${finding.id}](${fileUrl}).`,
-    ...(finding.origen ? ['', `Viene de lo que se pidió en #${finding.origen}.`] : []),
+    ...(finding.origen ? ['', `Viene de lo que se pidió en ${issueRef(finding.origen)}.`] : []),
     ...(note ? ['', note] : []),
     '',
     `Ya está asignado a ronin, que lo empieza solo. \`${findingIssueKey(appName, finding.id)}\``,
@@ -179,41 +188,56 @@ export async function openFindingIssues(
   checkoutDir: string,
   branchForLinks: string,
   select: (f: FindingMeta) => boolean,
-): Promise<Array<{ id: string; issue: number }>> {
+): Promise<Array<{ id: string; issue: IssueId }>> {
   const memory = await loadMemory(memoryDir);
   const candidates = memory.findings.filter((f) => !f.issue && f.estado !== 'rechazado' && select(f));
   if (candidates.length === 0) return [];
-  const existing = await listIssuesWithLabel(LABEL_PROPOSAL);
-  const opened: Array<{ id: string; issue: number }> = [];
+  const existing = await findingIssuesOnGithub();
+  const opened: Array<{ id: string; issue: IssueId }> = [];
   for (const meta of candidates) {
     const path = findingPath(memoryDir, meta);
     const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
     const fileUrl = `https://github.com/${activeRepo().productRepo}/blob/${branchForLinks}/${relative(checkoutDir, path)}`;
-    const { number } = await ensureFindingIssue(appName, finding, fileUrl, { existing });
-    await host().fs.writeFile(path, serializeFinding({ ...finding, issue: number }));
-    opened.push({ id: meta.id, issue: number });
+    const { issue } = await ensureFindingIssue(appName, finding, fileUrl, { existing });
+    await host().fs.writeFile(path, serializeFinding({ ...finding, issue }));
+    opened.push({ id: meta.id, issue });
   }
   return opened;
+}
+
+// The proposals open on GitHub, to look for a finding's issue by its key;
+// null when the repo's issues are in another tracker, which finds it by
+// the key itself (#501, B7e).
+export async function findingIssuesOnGithub(): Promise<Array<{ number: number; body: string }> | null> {
+  return (await otherTracker(activeRepo().productRepo)) ? null : listIssuesWithLabel(LABEL_PROPOSAL);
 }
 
 // The issue of a finding: the one already open with its key, found among
 // `existing` (or the open proposals) — so a retry, or approving a finding
 // already sent to development (#379), never opens a second — or a new one
-// assigned to ronin.
+// handed to ronin. In another tracker, a work of the model created once per
+// key, and its key is what the finding keeps.
 export async function ensureFindingIssue(
   appName: string,
   finding: Finding,
   fileUrl: string,
-  opts: { existing?: Array<{ number: number; body: string }>; note?: string } = {},
-): Promise<{ number: number; created: boolean }> {
+  opts: { existing?: Array<{ number: number; body: string }> | null; note?: string } = {},
+): Promise<{ issue: IssueId; created: boolean }> {
   const key = findingIssueKey(appName, finding.id);
-  const found = (opts.existing ?? (await listIssuesWithLabel(LABEL_PROPOSAL))).find((i) => i.body.includes(key))?.number;
-  if (found) return { number: found, created: false };
+  const existing = opts.existing === undefined ? await findingIssuesOnGithub() : opts.existing;
+  const found = existing?.find((i) => i.body.includes(key))?.number;
+  if (found) return { issue: found, created: false };
   const { title, body } = renderFindingIssue(appName, finding, fileUrl, opts.note);
-  const { number } = await createIssue(title, body, finding.tipo === 'idea' ? [LABEL_PROPOSAL, LABEL_IDEA] : [LABEL_PROPOSAL], [config.githubLogin]);
-  log.info(`exploración ${appName}: issue #${number} para ${finding.id}`);
-  await queueExplorationProject(appName, number);
-  return { number, created: true };
+  const { id } = await openExplorationIssue({
+    title,
+    body,
+    labels: finding.tipo === 'idea' ? [LABEL_PROPOSAL, LABEL_IDEA] : [LABEL_PROPOSAL],
+    key,
+    options: { finding: `${appName}/${finding.id}` },
+  });
+  log.info(`exploración ${appName}: issue ${issueRef(id)} para ${finding.id}`);
+  if (typeof id === 'number') await queueExplorationProject(appName, id);
+  return { issue: id, created: true };
 }
 
 // Marks as approved every proposed finding `select` picks. Returns their ids.
@@ -224,7 +248,14 @@ export async function approveFindings(memoryDir: string, select: (f: FindingMeta
   for (const meta of memory.findings.filter((f) => f.estado === 'propuesto')) {
     if (!(await select(meta))) continue;
     const path = findingPath(memoryDir, meta);
-    await host().fs.writeFile(path, serializeFinding({ ...parseFinding(await host().fs.readFile(path, 'utf8')), estado: 'aprobado', ...(revisor ? { revisor, revisado: new Date().toISOString() } : {}) }));
+    await host().fs.writeFile(
+      path,
+      serializeFinding({
+        ...parseFinding(await host().fs.readFile(path, 'utf8')),
+        estado: 'aprobado',
+        ...(revisor ? { revisor, revisado: new Date().toISOString() } : {}),
+      }),
+    );
     changed.push(meta.id);
   }
   return changed;
@@ -236,9 +267,13 @@ export async function approveFindings(memoryDir: string, select: (f: FindingMeta
 // base branch. ronin's own merge already marked them before merging (see
 // domains/explorations/flow.ts's approveAndMerge); this covers a PR a human merged.
 export async function reconcileApproved(appName: string, memoryDir: string, checkoutDir: string): Promise<string[]> {
-  const onBase = (meta: FindingMeta) => git(checkoutDir, ['cat-file', '-e', `${baseRef()}:${relative(checkoutDir, findingPath(memoryDir, meta))}`]).then(() => true, () => false);
+  const onBase = (meta: FindingMeta) =>
+    git(checkoutDir, ['cat-file', '-e', `${baseRef()}:${relative(checkoutDir, findingPath(memoryDir, meta))}`]).then(
+      () => true,
+      () => false,
+    );
   const changed = await approveFindings(memoryDir, onBase);
-  if (changed.length > 0) log.info(`exploración ${appName}: aprobadas por el merge del PR de exploración: ${changed.join(', ')}`);
+  if (changed.length > 0) log.info(`exploración ${appName}: aprobadas por el merge del pull request de exploración: ${changed.join(', ')}`);
   await openFindingIssues(appName, memoryDir, checkoutDir, baseBranchName(), (f) => changed.includes(f.id));
   return changed;
 }
@@ -258,33 +293,38 @@ export function renderDigest(opts: { since: string; branch: string; repo: string
     DIGEST_MARKER,
     `# Exploración de ronin — desde ${opts.since}`,
     '',
-    'ronin levantó la app, la usó como cada rol en desktop y mobile y propone lo de abajo. Cada propuesta tiene su ficha en el repo (memoria de la exploración), con las capturas del antes y, si ayuda a decidir, del después: abrí la ficha desde la tabla para verlas. Mientras este PR siga abierto, las corridas de cada noche se suman acá.',
+    'ronin levantó la aplicación, la usó como cada rol en desktop y mobile y propone lo de abajo. Cada propuesta tiene su ficha en el repositorio (memoria de la exploración), con las capturas del antes y, si ayuda a decidir, del después: abre la ficha desde la tabla para verlas. Mientras este pull request siga abierto, las corridas de cada noche se suman aquí.',
     '',
     '**Cómo revisar:**',
-    '- **Para rechazar una propuesta**, comentá en su ficha (en "Files changed") con el motivo, por ejemplo: "ya está cubierto". La marco como rechazada y la sumo a `knowledge.md` para no volver a proponerla.',
-    '- **Para corregir una propuesta**, comentá qué cambiar: ajusto la ficha y, si hace falta, rehago la captura del después. **Para pedir un issue aparte** a partir de una ficha, pedímelo en el comentario.',
-    '- **Para que una propuesta se desarrolle ya**, sin esperar a aprobar el PR, comentá en su ficha `Desarrollar ya.` (o `Desarrollar ya: <contexto>`): abro su issue en ese momento y me lo asigno.',
-    `- **Para decidir sobre varias propuestas a la vez** (por ejemplo, "los de mobile se resuelven con F-0003") o sobre lo que no querés que vuelva a proponer, dejá un comentario general en el PR mencionándome. Rechazo o corrijo las fichas que cubre y lo sumo a \`knowledge.md\`.`,
-    '- **Para aceptar el resto**, aprobá el PR cuando quieras. Marco como aprobadas las propuestas que sigan en pie, abro un issue por cada una y mergeo el PR; asignándome ese issue, la implemento.',
-    '- Los bugs de la app de gravedad alta ya tienen su issue abierto desde que se encontraron.',
+    '- **Para rechazar una propuesta**, comenta en su ficha (en "Files changed") con el motivo, por ejemplo: "ya está cubierto". La marco como rechazada y la sumo a `knowledge.md` para no volver a proponerla.',
+    '- **Para corregir una propuesta**, comenta qué cambiar: ajusto la ficha y, si hace falta, rehago la captura del después. **Para pedir un issue aparte** a partir de una ficha, pídemelo en el comentario.',
+    '- **Para que una propuesta se desarrolle ya**, sin esperar a aprobar el pull request, comenta en su ficha `Desarrollar ya.` (o `Desarrollar ya: <contexto>`): abro su issue en ese momento y me lo asigno.',
+    `- **Para decidir sobre varias propuestas a la vez** (por ejemplo, "los de mobile se resuelven con F-0003") o sobre lo que no quieres que vuelva a proponer, deja un comentario general en el pull request mencionándome. Rechazo o corrijo las fichas que cubre y lo sumo a \`knowledge.md\`.`,
+    '- **Para aceptar el resto**, aprueba el pull request cuando quieras. Marco como aprobadas las propuestas que sigan en pie, abro un issue por cada una y mergeo el pull request; asignándome ese issue, la implemento.',
+    '- Los bugs de la aplicación de gravedad alta ya tienen su issue abierto desde que se encontraron.',
     '',
   ];
   for (const { appName, memory, findingIds, runs } of opts.apps) {
     const mine = memory.findings.filter((f) => findingIds.has(f.id));
     lines.push(`## ${appName}`, '');
     if (mine.length === 0) {
-      lines.push('Sin propuestas en este PR.', '');
+      lines.push('Sin propuestas en este pull request.', '');
     } else {
       lines.push('| Ficha | Tipo | Gravedad | Propuesta | Función | Estado |', '|---|---|---|---|---|---|');
       for (const f of mine) {
         const file = `https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/findings/${findingFileName(f)}`;
-        const state = f.estado === 'rechazado' ? `rechazada${f.motivo ? `: ${f.motivo}` : ''}` : f.issue ? `issue #${f.issue}` : f.estado;
-        lines.push(`| [${f.id}](${file}) | ${f.tipo} | \`${f.gravedad}\` | ${f.titulo.replace(/\|/g, '/')}${f.entorno ? ' _(entorno de dev)_' : ''} | \`${f.funcion}\` | ${state.replace(/\|/g, '/')} |`);
+        const state = f.estado === 'rechazado' ? `rechazada${f.motivo ? `: ${f.motivo}` : ''}` : f.issue ? `issue ${issueRef(f.issue)}` : f.estado;
+        lines.push(
+          `| [${f.id}](${file}) | ${f.tipo} | \`${f.gravedad}\` | ${f.titulo.replace(/\|/g, '/')}${f.entorno ? ' _(entorno de dev)_' : ''} | \`${f.funcion}\` | ${state.replace(/\|/g, '/')} |`,
+        );
       }
       lines.push('');
     }
     if (runs.length > 0) {
-      lines.push(`Corridas: ${runs.map((r) => `[${r}](https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/runs/${r}.md)`).join(', ')}`, '');
+      lines.push(
+        `Corridas: ${runs.map((r) => `[${r}](https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/runs/${r}.md)`).join(', ')}`,
+        '',
+      );
     }
   }
   return lines.join('\n');
@@ -316,8 +356,13 @@ async function addedByBranch(dir: string, appName: string): Promise<{ findingIds
 }
 
 export async function appsWithMemory(checkoutDir: string): Promise<string[]> {
-  const entries = await host().fs.readdir(join(checkoutDir, EXPLORATION_DIR), { withFileTypes: true }).catch(() => []);
-  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  const entries = await host()
+    .fs.readdir(join(checkoutDir, EXPLORATION_DIR), { withFileTypes: true })
+    .catch(() => []);
+  return entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
 }
 
 export async function renderDigestFor(batch: string, batchDir: string): Promise<string> {

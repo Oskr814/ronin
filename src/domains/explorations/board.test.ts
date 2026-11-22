@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent', exploreNightWindow: '01:00-06:00', exploreTimezone: 'America/Tegucigalpa', worktreeBaseRef: 'origin/main', exploreFunctionsPerNight: 3 } }));
+vi.mock('@platform/config/config.js', () => ({
+  config: {
+    githubLogin: 'ronin-agent',
+    exploreNightWindow: '01:00-06:00',
+    exploreTimezone: 'America/Tegucigalpa',
+    worktreeBaseRef: 'origin/main',
+    exploreFunctionsPerNight: 3,
+  },
+}));
 const review = vi.fn();
 const branchFile = vi.fn();
 vi.mock('./review.js', () => ({
@@ -12,16 +20,36 @@ vi.mock('./review.js', () => ({
 const nights = vi.fn();
 vi.mock('@platform/state/local-state.js', () => ({ getNightlyExploration: () => nights(), setNightlyExploration: vi.fn() }));
 
-const { buildExplorationRuns, countFindingCards, explorationList, explorationRows, exploreNow, inventoryViewOf, nextNightly, parseExploreNow, resetExploreNow, runApp, ExploreNowError } = await import('./board.js');
+const {
+  buildExplorationRuns,
+  countFindingCards,
+  explorationList,
+  explorationRows,
+  exploreNow,
+  inventoryViewOf,
+  nextNightly,
+  parseExploreNow,
+  resetExploreNow,
+  runApp,
+  ExploreNowError,
+} = await import('./board.js');
 const { parseNightWindow } = await import('./schedule.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x', explore: ['backoffice'] } as any;
 const OTHER = { productRepo: 'acme/clinic', productRepoPath: '/tmp/y', explore: ['webapp'] } as any;
 const QUIET = { productRepo: 'acme/site', productRepoPath: '/tmp/z' } as any;
-const PR = { number: 840, headRefName: 'ronin/exploration/2026-10-14', baseRefName: 'main', title: 'Exploración: backoffice', url: 'https://github.com/acme/product/pull/840' };
+const PR = {
+  number: 840,
+  headRefName: 'ronin/exploration/2026-10-14',
+  baseRefName: 'main',
+  title: 'Exploración: backoffice',
+  url: 'https://github.com/acme/product/pull/840',
+};
 const FIX = { number: 841, headRefName: 'feat/12-x', baseRefName: 'main', title: 'Otra cosa' };
-const run = (fields: Record<string, unknown>) => ({ runId: 'r', repo: 'acme/product', account: 'a', worktree: '', steps: 0, state: 'ok', startedAt: '2026-10-18T07:00:00Z', ...fields }) as any;
-const ficha = (estado: string, comments: Array<{ author: string; body?: string; replyTo?: number }> = []) => ({ app: 'backoffice', estado, comments: comments.map((c, i) => ({ id: i + 1, body: '', ...c })) }) as any;
+const run = (fields: Record<string, unknown>) =>
+  ({ runId: 'r', repo: 'acme/product', account: 'a', worktree: '', steps: 0, state: 'ok', startedAt: '2026-10-18T07:00:00Z', ...fields }) as any;
+const ficha = (estado: string, comments: Array<{ author: string; body?: string; replyTo?: number }> = []) =>
+  ({ app: 'backoffice', estado, comments: comments.map((c, i) => ({ id: i + 1, body: '', ...c })) }) as any;
 
 beforeEach(() => {
   review.mockReset();
@@ -47,14 +75,22 @@ describe('explorationRows', () => {
   });
 
   it('gives each app its repo’s exploration PR, and the run going on now', () => {
-    const prs = new Map([['acme/product', [FIX, PR]], ['acme/clinic', []]]);
+    const prs = new Map([
+      ['acme/product', [FIX, PR]],
+      ['acme/clinic', []],
+    ]);
     const runs = [
       run({ taskType: 'explore-function', label: 'app backoffice → surtir', state: 'running', startedAt: '2026-10-18T22:31:00Z', lastStep: 'Abrió /surtir' }),
       run({ taskType: 'explore-function', label: 'app backoffice → pedidos', startedAt: '2026-10-18T07:00:00Z' }),
       run({ taskType: 'fix-issue', label: 'issue 12', state: 'running' }),
     ];
     expect(explorationRows([ENTRY, OTHER, QUIET], prs, runs)).toEqual([
-      { repo: 'acme/product', app: 'backoffice', pr: { number: 840, id: 'acme/product#840', title: 'Exploración: backoffice', url: 'https://github.com/acme/product/pull/840' }, running: { since: '2026-10-18T22:31:00Z', step: 'Abrió /surtir', fn: 'surtir' } },
+      {
+        repo: 'acme/product',
+        app: 'backoffice',
+        pr: { number: 840, id: 'acme/product#840', title: 'Exploración: backoffice', url: 'https://github.com/acme/product/pull/840' },
+        running: { since: '2026-10-18T22:31:00Z', step: 'Abrió /surtir', fn: 'surtir' },
+      },
       { repo: 'acme/clinic', app: 'webapp', pr: null, running: null },
     ]);
   });
@@ -99,11 +135,19 @@ describe('explorationList', () => {
     review.mockResolvedValue({ fichas: [ficha('propuesto'), { ...ficha('propuesto'), app: 'otra' }, ficha('rechazado')] });
     nights.mockResolvedValue({ backoffice: '2026-10-18' });
     const prs = new Map([['acme/product', [PR]]]);
-    const runs = [run({ taskType: 'explore-evaluate', label: 'app backoffice', startedAt: '2026-10-18T07:40:00Z', state: 'error' }), run({ taskType: 'explore-function', label: 'app backoffice → pedidos' })];
+    const runs = [
+      run({ taskType: 'explore-evaluate', label: 'app backoffice', startedAt: '2026-10-18T07:40:00Z', state: 'error' }),
+      run({ taskType: 'explore-function', label: 'app backoffice → pedidos' }),
+    ];
     const rows = explorationRows([ENTRY], prs, runs);
     const [row] = await explorationList([ENTRY], rows, runs, prs, new Date('2026-10-18T22:50:00Z'));
     expect(review).toHaveBeenCalledWith(ENTRY, PR);
-    expect(row).toMatchObject({ app: 'backoffice', lastRun: { at: '2026-10-18T07:40:00Z', state: 'error' }, next: '2026-10-19T07:00:00.000Z', fichas: { total: 2, decidir: 1, rechazadas: 1 } });
+    expect(row).toMatchObject({
+      app: 'backoffice',
+      lastRun: { at: '2026-10-18T07:40:00Z', state: 'error' },
+      next: '2026-10-19T07:00:00.000Z',
+      fichas: { total: 2, decidir: 1, rechazadas: 1 },
+    });
   });
 
   it('has no next night for an app with the nightly exploration off', async () => {
@@ -120,14 +164,40 @@ describe('explorationList', () => {
 });
 
 describe('buildExplorationRuns', () => {
-  const agent = (runId: string, label: string, startedAt: string, fields: Record<string, unknown> = {}) => run({ runId, taskType: label.includes('→') ? 'explore-function' : 'explore-inventory', label, startedAt, endedAt: startedAt, costUsd: 0.5, ...fields });
-  const record = (fields: Record<string, unknown>) => ({ id: '20261019T070000-backoffice', repo: 'acme/product', app: 'backoffice', trigger: { kind: 'noche' }, startedAt: '2026-10-19T07:00:00Z', endedAt: '2026-10-19T07:50:00Z', state: 'ok', ...fields }) as any;
+  const agent = (runId: string, label: string, startedAt: string, fields: Record<string, unknown> = {}) =>
+    run({ runId, taskType: label.includes('→') ? 'explore-function' : 'explore-inventory', label, startedAt, endedAt: startedAt, costUsd: 0.5, ...fields });
+  const record = (fields: Record<string, unknown>) =>
+    ({
+      id: '20261019T070000-backoffice',
+      repo: 'acme/product',
+      app: 'backoffice',
+      trigger: { kind: 'noche' },
+      startedAt: '2026-10-19T07:00:00Z',
+      endedAt: '2026-10-19T07:50:00Z',
+      state: 'ok',
+      ...fields,
+    }) as any;
 
   it('gives each recorded run the agents that ran during it, with their cost', () => {
     const agents = [agent('a1', 'app backoffice', '2026-10-19T07:01:00Z'), agent('a2', 'app backoffice → surtir', '2026-10-19T07:10:00Z', { costUsd: 1.25 })];
-    const [corrida] = buildExplorationRuns([record({ seed: 7, runId: 'r1', prNumber: 919, functions: [{ id: 'surtir', charter: 'interrupciones', role: 'Sales', reason: 'nueva', status: 'explorada', viewports: ['mobile'] }], findings: [] })], agents, false);
+    const [corrida] = buildExplorationRuns(
+      [
+        record({
+          seed: 7,
+          runId: 'r1',
+          prNumber: 919,
+          functions: [{ id: 'surtir', charter: 'interrupciones', role: 'Sales', reason: 'nueva', status: 'explorada', viewports: ['mobile'] }],
+          findings: [],
+        }),
+      ],
+      agents,
+      false,
+    );
     expect(corrida).toMatchObject({ id: '20261019T070000-backoffice', trigger: { kind: 'noche' }, state: 'ok', seed: 7, prNumber: 919, costUsd: 1.75 });
-    expect(corrida.agents.map((a) => [a.runId, a.fn])).toEqual([['a1', undefined], ['a2', 'surtir']]);
+    expect(corrida.agents.map((a) => [a.runId, a.fn])).toEqual([
+      ['a1', undefined],
+      ['a2', 'surtir'],
+    ]);
     expect(corrida.legacy).toBeUndefined();
   });
 
@@ -137,14 +207,29 @@ describe('buildExplorationRuns', () => {
   });
 
   it('puts the runs from before the records together from their agents, newest first', () => {
-    const corridas = buildExplorationRuns([], [
-      agent('b1', 'app backoffice', '2026-10-17T07:00:00Z'),
-      agent('b2', 'app backoffice → pedidos', '2026-10-17T07:10:00Z'),
-      agent('b3', 'app backoffice → clientes', '2026-10-17T07:20:00Z', { state: 'error', error: 'se cayó\nstack' }),
-      agent('c1', 'app backoffice → pedidos', '2026-10-18T07:05:00Z', { state: 'running', endedAt: undefined }),
-    ], false);
-    expect(corridas.map((c) => [c.id, c.state, c.legacy])).toEqual([['legacy-c1', 'running', true], ['legacy-b1', 'error', true]]);
-    expect(corridas[1]).toMatchObject({ trigger: { kind: 'desconocido' }, error: 'se cayó', costUsd: 1.5, functions: [{ id: 'pedidos', status: 'explorada' }, { id: 'clientes', status: 'fallo' }] });
+    const corridas = buildExplorationRuns(
+      [],
+      [
+        agent('b1', 'app backoffice', '2026-10-17T07:00:00Z'),
+        agent('b2', 'app backoffice → pedidos', '2026-10-17T07:10:00Z'),
+        agent('b3', 'app backoffice → clientes', '2026-10-17T07:20:00Z', { state: 'error', error: 'se cayó\nstack' }),
+        agent('c1', 'app backoffice → pedidos', '2026-10-18T07:05:00Z', { state: 'running', endedAt: undefined }),
+      ],
+      false,
+    );
+    expect(corridas.map((c) => [c.id, c.state, c.legacy])).toEqual([
+      ['legacy-c1', 'running', true],
+      ['legacy-b1', 'error', true],
+    ]);
+    expect(corridas[1]).toMatchObject({
+      trigger: { kind: 'desconocido' },
+      error: 'se cayó',
+      costUsd: 1.5,
+      functions: [
+        { id: 'pedidos', status: 'explorada' },
+        { id: 'clientes', status: 'fallo' },
+      ],
+    });
   });
 });
 
@@ -170,7 +255,16 @@ funciones:
     expect(inv.from).toEqual({ branch: 'ronin/exploration/2026-10-14', pr: 840 });
     expect(inv.actualizado).toEqual({ fecha: '2026-10-18', sha: 'abc123' });
     expect(inv.funciones).toEqual([
-      { id: 'surtir', nombre: 'Surtir', rutas: ['/surtir/:id'], prioridad: 'alta', charters: { 'camino-feliz': '2026-10-16', interrupciones: '2026-10-18' }, viewports: ['desktop', 'mobile'], ultima: '2026-10-18', hallazgos: 1 },
+      {
+        id: 'surtir',
+        nombre: 'Surtir',
+        rutas: ['/surtir/:id'],
+        prioridad: 'alta',
+        charters: { 'camino-feliz': '2026-10-16', interrupciones: '2026-10-18' },
+        viewports: ['desktop', 'mobile'],
+        ultima: '2026-10-18',
+        hallazgos: 1,
+      },
       { id: 'cotizaciones', nombre: 'Cotizaciones', rutas: [], prioridad: 'normal', charters: {}, viewports: [], hallazgos: 0 },
     ]);
   });
@@ -216,37 +310,68 @@ describe('exploreNow', () => {
 
   it('starts the worker as the person, and takes the place of the next night', async () => {
     const now = new Date('2026-10-18T22:50:00Z'); // 16:50 local: the next night is tonight's, the 19th
-    const done = await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 2, hours: 1, tonight: true }, now, { busy: async () => false, launch, markNight });
+    const done = await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 2, hours: 1, tonight: true }, now, {
+      busy: async () => false,
+      launch,
+      markNight,
+    });
     expect(markNight).toHaveBeenCalledWith('2026-10-19');
     expect(launch).toHaveBeenCalledWith({ repo: 'acme/product', appName: 'backoffice', maxFunctions: 2, by: 'persona', until: '2026-10-18T23:50:00.000Z' });
     expect(done).toEqual({ until: '2026-10-18T23:50:00.000Z', night: '2026-10-19' });
   });
 
   it('leaves the night alone and has no cap when asked so', async () => {
-    const done = await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: false }, new Date('2026-10-18T22:50:00Z'), { busy: async () => false, launch, markNight });
+    const done = await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: false }, new Date('2026-10-18T22:50:00Z'), {
+      busy: async () => false,
+      launch,
+      markNight,
+    });
     expect(markNight).not.toHaveBeenCalled();
     expect(launch).toHaveBeenCalledWith({ repo: 'acme/product', appName: 'backoffice', maxFunctions: 3, by: 'persona' });
     expect(done).toEqual({});
   });
 
   it('hands the focus to the worker', async () => {
-    await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 2, hours: null, tonight: false, focus: { functions: ['a', 'b'], text: 'en mobile' } }, new Date('2026-10-18T22:50:00Z'), { busy: async () => false, launch, markNight });
+    await exploreNow(
+      ENTRY,
+      'backoffice',
+      'persona',
+      { maxFunctions: 2, hours: null, tonight: false, focus: { functions: ['a', 'b'], text: 'en mobile' } },
+      new Date('2026-10-18T22:50:00Z'),
+      { busy: async () => false, launch, markNight },
+    );
     expect(launch).toHaveBeenCalledWith(expect.objectContaining({ maxFunctions: 2, focus: { functions: ['a', 'b'], text: 'en mobile' } }));
   });
 
   it('inside the window, stands for the night going on', async () => {
-    await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: true }, new Date('2026-10-19T08:00:00Z'), { busy: async () => false, launch, markNight });
+    await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: true }, new Date('2026-10-19T08:00:00Z'), {
+      busy: async () => false,
+      launch,
+      markNight,
+    });
     expect(markNight).toHaveBeenCalledWith('2026-10-19');
   });
 
   it('refuses while the repo explores, and right after a launch whose worker hasn’t taken the lock yet', async () => {
-    await expect(exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: true }, new Date(), { busy: async () => true, launch, markNight })).rejects.toMatchObject({ status: 409 });
+    await expect(
+      exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: true }, new Date(), { busy: async () => true, launch, markNight }),
+    ).rejects.toMatchObject({ status: 409 });
     expect(launch).not.toHaveBeenCalled();
     expect(markNight).not.toHaveBeenCalled();
     const now = new Date('2026-10-18T22:50:00Z');
     await exploreNow(ENTRY, 'backoffice', 'persona', { maxFunctions: 3, hours: null, tonight: false }, now, { busy: async () => false, launch, markNight });
-    await expect(exploreNow(ENTRY, 'backoffice', 'otra', { maxFunctions: 3, hours: null, tonight: false }, new Date(now.getTime() + 30_000), { busy: async () => false, launch, markNight })).rejects.toThrow('una por repo a la vez');
-    await exploreNow(ENTRY, 'backoffice', 'otra', { maxFunctions: 3, hours: null, tonight: false }, new Date(now.getTime() + 61_000), { busy: async () => false, launch, markNight });
+    await expect(
+      exploreNow(ENTRY, 'backoffice', 'otra', { maxFunctions: 3, hours: null, tonight: false }, new Date(now.getTime() + 30_000), {
+        busy: async () => false,
+        launch,
+        markNight,
+      }),
+    ).rejects.toThrow('una por repositorio a la vez');
+    await exploreNow(ENTRY, 'backoffice', 'otra', { maxFunctions: 3, hours: null, tonight: false }, new Date(now.getTime() + 61_000), {
+      busy: async () => false,
+      launch,
+      markNight,
+    });
     expect(launch).toHaveBeenCalledTimes(2);
   });
 });

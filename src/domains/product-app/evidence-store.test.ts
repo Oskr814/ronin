@@ -56,7 +56,10 @@ describe('publishEvidence', () => {
     await writeFile(join(base, 'b.png'), 'B');
     const second = await publishEvidence(clone, [{ src: join(base, 'b.png'), path: 'backoffice/run-2/F-0002/despues.png' }], 'run 2');
     expect(git(remote, 'rev-parse', `${second}^`)).toBe(first);
-    expect(git(remote, 'ls-tree', '-r', '--name-only', second).split('\n')).toEqual(['backoffice/run-1/F-0001/antes-1.png', 'backoffice/run-2/F-0002/despues.png']);
+    expect(git(remote, 'ls-tree', '-r', '--name-only', second).split('\n')).toEqual([
+      'backoffice/run-1/F-0001/antes-1.png',
+      'backoffice/run-2/F-0002/despues.png',
+    ]);
     // Unrelated to main, and the checkout is as it was.
     expect(() => git(remote, 'merge-base', 'main', second)).toThrow();
     expect(git(clone, 'status', '--porcelain')).toBe('');
@@ -73,7 +76,9 @@ describe('publishEvidence', () => {
     }
     lock.taken.length = 0;
 
-    const shas = await Promise.all(clones.map((dir, i) => publishEvidence(dir, [{ src: join(base, `${i}.png`), path: `pedido-${i}/antes.png` }], `pedido ${i}`)));
+    const shas = await Promise.all(
+      clones.map((dir, i) => publishEvidence(dir, [{ src: join(base, `${i}.png`), path: `pedido-${i}/antes.png` }], `pedido ${i}`)),
+    );
 
     expect(lock.taken).toEqual(workers.map(() => 'evidence-branch'));
     expect(new Set(shas).size).toBe(workers.length);

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { showRun, useMarkdown, useSession, type ItemView } from '@apps/dashboard/src/shell/hooks.js';
+import { showRun, useMarkdown, useSession, useWords, type ItemView } from '@apps/dashboard/src/shell/hooks.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
 import { Live } from '@apps/dashboard/src/shell/Live.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { clock, Dot } from '@apps/dashboard/src/lib/runs.js';
@@ -32,6 +33,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const session = useSession();
   const markdown = useMarkdown();
   const { item } = v;
+  const w = useWords()(item.repo);
   const d = v.detail.data;
   const up = item.preview;
   const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
@@ -42,39 +44,100 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const action = (id: string) => (can ? d?.actions?.find((a) => a.id === id) : undefined);
   const again = action('preview');
   const stop = up ? action('preview-stop') : undefined;
-  const prNumber = up?.prNumber ?? d?.preview?.prNumber ?? last?.number;
+  const prNumber = up?.prNumber ?? d?.preview?.prNumber ?? last?.number ?? undefined;
   const left = up?.expiresAt ? Date.parse(up.expiresAt) - Date.now() : null;
   const safe = up && /^https?:\/\//.test(up.url);
   const host = up?.url.replace(/^https?:\/\//, '');
   // What ronin last said, when it failed: the error, and the log's tail.
-  const failed = !up && last?.status === 'failed' ? last.messages.at(-1)?.text ?? last.error : null;
+  const failed = !up && last?.status === 'failed' ? (last.messages.at(-1)?.text ?? last.error) : null;
 
   const head = (
-    <div className="pvt-l1"><span className={`chip ${state.cls}`}>{state.live && <Dot cls="live" />}{state.text}</span>
-      {up ? <span className="what">{up.appName} con #{up.prNumber} en <span className="mono">{up.sha.slice(0, 7)}</span></span> : prNumber !== undefined ? <span className="what">Preview de #{prNumber}</span> : null}
-      {up?.startedAt && <span className="when">levantada hace {short(Date.now() - Date.parse(up.startedAt))}</span>}</div>
+    <div className="pvt-l1">
+      <span className={`chip ${state.cls}`}>
+        {state.live && <Dot cls="live" />}
+        {state.text}
+      </span>
+      {up ? (
+        <span className="what">
+          {up.appName} con {w.change.ref(up.prNumber)} en <span className="mono">{up.sha.slice(0, 7)}</span>
+        </span>
+      ) : prNumber !== undefined ? (
+        <span className="what">Preview de {w.change.ref(prNumber)}</span>
+      ) : null}
+      {up?.startedAt && <span className="when">levantada hace {short(Date.now() - Date.parse(up.startedAt))}</span>}
+    </div>
   );
   return (
     <div className="pvt">
       <div className="pvt-card">
-        {failed ? <div className="pvt-top">{head}<div className="md pvt-err">{(() => {
-          const lead = leadIcon(failed);
-          return <div dangerouslySetInnerHTML={{ __html: markdown.html(lead.text, item.repo) }} />;
-        })()}</div></div> : <div className="pvt-top">{head}
-          {up && safe && <div className="pvt-url">{up.preparing
-            ? <><span className="url off">{host}</span><span className="m">la URL queda lista cuando estén los datos</span></>
-            : <><a className="url" href={up.url} target="_blank" rel="noopener">{host}</a><Copy text={up.url} label="Copiar la URL" /><a className="btn-s primary pvt-open" href={up.url} target="_blank" rel="noopener">Abrir ↗</a></>}</div>}
-          {up?.updating && <p className="pvt-note">Pasando al commit nuevo del PR. Mientras tanto responde con el anterior, en la misma URL.</p>}
-          {left !== null && <div className="pvt-ttl"><span>Se baja en</span><div className="ttl"><span style={{ width: `${Math.max(0, Math.min(100, (left / (60 * 60 * 1000)) * 100))}%` }} /></div><Live className="mono" until={up!.expiresAt!} text={clock(left)} /></div>}
-          {!up && !GOING.includes(last?.status ?? '') && <p className="pvt-note">El PR no tiene una preview arriba.{last?.kind === 'preview-stop' ? ` La bajó ${last.requestedBy} hace ${short(Date.now() - Date.parse(last.finishedAt ?? last.createdAt))}.` : ''}</p>}
-        </div>}
-        {(again || stop) && <div className="pvt-acts">
-          {again && <button className={`btn-s${up ? '' : ' primary'}`} onClick={() => pick(again)}>{up ? 'Levantar de cero…' : 'Levantar la preview…'}</button>}
-          {stop && <button className="btn-s danger" onClick={() => pick(stop)}>Bajarla</button>}
-        </div>}
+        {failed ? (
+          <div className="pvt-top">
+            {head}
+            <div className="md pvt-err">
+              {(() => {
+                const lead = leadIcon(failed);
+                return <div dangerouslySetInnerHTML={{ __html: markdown.html(lead.text, item.repo) }} />;
+              })()}
+            </div>
+          </div>
+        ) : (
+          <div className="pvt-top">
+            {head}
+            {up && safe && (
+              <div className="pvt-url">
+                {up.preparing ? (
+                  <>
+                    <span className="url off">{host}</span>
+                    <span className="m">la URL queda lista cuando estén los datos</span>
+                  </>
+                ) : (
+                  <>
+                    <a className="url" href={up.url} target="_blank" rel="noopener">
+                      {host}
+                    </a>
+                    <Copy text={up.url} label="Copiar la URL" />
+                    <a className="btn-s primary pvt-open" href={up.url} target="_blank" rel="noopener">
+                      Abrir ↗
+                    </a>
+                  </>
+                )}
+              </div>
+            )}
+            {up?.updating && <p className="pvt-note">Pasando al commit nuevo {w.change.of}. Mientras tanto responde con el anterior, en la misma URL.</p>}
+            {left !== null && (
+              <div className="pvt-ttl">
+                <span>Se baja en</span>
+                <div className="ttl">
+                  <span style={{ width: `${Math.max(0, Math.min(100, (left / (60 * 60 * 1000)) * 100))}%` }} />
+                </div>
+                <Live className="mono" until={up!.expiresAt!} text={clock(left)} />
+              </div>
+            )}
+            {!up && !GOING.includes(last?.status ?? '') && (
+              <p className="pvt-note">
+                {capital(w.change.the)} no tiene una preview arriba.
+                {last?.kind === 'preview-stop' ? ` La bajó ${last.requestedBy} hace ${short(Date.now() - Date.parse(last.finishedAt ?? last.createdAt))}.` : ''}
+              </p>
+            )}
+          </div>
+        )}
+        {(again || stop) && (
+          <div className="pvt-acts">
+            {again && (
+              <button className={`btn-s${up ? '' : ' primary'}`} onClick={() => pick(again)}>
+                {up ? 'Levantar de cero…' : 'Levantar la preview…'}
+              </button>
+            )}
+            {stop && (
+              <button className="btn-s danger" onClick={() => pick(stop)}>
+                Bajarla
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {up && !up.preparing && <Users users={d?.preview?.users} />}
-      {up && <Data preview={d?.preview} preparing={Boolean(up.preparing)} />}
+      {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       <Story v={v} asked={asked} />
     </div>
   );
@@ -82,12 +145,28 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
 
 function Copy({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
-  return <button className={`icon-b${done ? ' done' : ''}`} title={label} aria-label={label} onClick={() => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      setDone(true);
-      setTimeout(() => setDone(false), 1200);
-    });
-  }}>{done ? '✓' : <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>}</button>;
+  return (
+    <button
+      className={`icon-b${done ? ' done' : ''}`}
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1200);
+        });
+      }}
+    >
+      {done ? (
+        '✓'
+      ) : (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="9" width="12" height="12" rx="2" />
+          <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+        </svg>
+      )}
+    </button>
+  );
 }
 
 type PreviewDetail = NonNullable<NonNullable<ItemView['detail']['data']>['preview']>;
@@ -97,31 +176,116 @@ function Users({ users }: { users: PreviewDetail['users'] | undefined }) {
   const [shown, setShown] = useState(false);
   if (!users?.length) return null;
   return (
-    <section><h2>Usuarios de prueba</h2>
-      <div className="pvt-card"><table className="pvt-users"><thead><tr><th>Rol</th><th>Usuario</th><th>Contraseña <button className="link" onClick={() => setShown(!shown)}>{shown ? 'ocultar' : 'mostrar'}</button></th></tr></thead>
-        <tbody>{users.map((u) => <tr key={u.username}><td>{u.role}</td>
-          <td><span className="cell"><span className="mono">{u.username}</span><Copy text={u.username} label={`Copiar el usuario de ${u.role}`} /></span></td>
-          <td><span className="cell"><span className={`mono${shown ? '' : ' masked'}`}>{shown ? u.password : '••••••••'}</span><Copy text={u.password} label={`Copiar la contraseña de ${u.role}`} /></span></td></tr>)}</tbody></table></div></section>
+    <section>
+      <h2>Usuarios de prueba</h2>
+      <div className="pvt-card">
+        <table className="pvt-users">
+          <thead>
+            <tr>
+              <th>Rol</th>
+              <th>Usuario</th>
+              <th>
+                Contraseña{' '}
+                <button className="link" onClick={() => setShown(!shown)}>
+                  {shown ? 'ocultar' : 'mostrar'}
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.username}>
+                <td>{u.role}</td>
+                <td>
+                  <span className="cell">
+                    <span className="mono">{u.username}</span>
+                    <Copy text={u.username} label={`Copiar el usuario de ${u.role}`} />
+                  </span>
+                </td>
+                <td>
+                  <span className="cell">
+                    <span className={`mono${shown ? '' : ' masked'}`}>{shown ? u.password : '••••••••'}</span>
+                    <Copy text={u.password} label={`Copiar la contraseña de ${u.role}`} />
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
 // What was prepared to try the PR with, and what couldn't be.
-function Data({ preview, preparing }: { preview: PreviewDetail | undefined; preparing: boolean }) {
+function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDetail | undefined; preparing: boolean }) {
+  const w = useWords()(repo);
   const data = preview?.data;
-  const ask = preview?.args ? <p className="ask">Pedido al levantarla: «{preview.args}», además de lo que piden los pasos de prueba del PR.</p> : null;
+  const ask = preview?.args ? (
+    <p className="ask">
+      Pedido al levantarla: «{preview.args}», además de lo que piden los pasos de prueba {w.change.of}.
+    </p>
+  ) : null;
   let body;
-  if (preparing) body = <p className="m">ronin está preparando los datos que piden los pasos de prueba del PR.</p>;
+  if (preparing) body = <p className="m">ronin está preparando los datos que piden los pasos de prueba {w.change.of}.</p>;
   else if (!data) return null;
-  else if ('error' in data) body = <p className="warnl">No se pudieron preparar los datos ({data.error}): la app tiene solo los seeds base.</p>;
+  else if ('error' in data) body = <p className="warnl">No se pudieron preparar los datos ({data.error}): la aplicación tiene solo los seeds base.</p>;
   else if (!data.preparado.length && !data.noPreparado.length) {
-    body = <><p className="m">No hizo falta preparar datos: el PR se prueba con los seeds base.</p>{data.base?.length ? <ul>{data.base.map((l) => <li key={l}>{l}</li>)}</ul> : null}</>;
+    body = (
+      <>
+        <p className="m">No hizo falta preparar datos: {w.change.the} se prueba con los seeds base.</p>
+        {data.base?.length ? (
+          <ul>
+            {data.base.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        ) : null}
+      </>
+    );
   } else {
-    body = <>
-      {data.preparado.length > 0 && <div><h4><Dot cls="ok" />Listos</h4><ul>{data.preparado.map((l) => <li key={l}>{l}</li>)}</ul></div>}
-      {data.noPreparado.length > 0 && <div className="warnl"><h4><Dot cls="warn" />Lo que no se pudo preparar</h4><ul>{data.noPreparado.map((l) => <li key={l}>{l}</li>)}</ul></div>}
-    </>;
+    body = (
+      <>
+        {data.preparado.length > 0 && (
+          <div>
+            <h4>
+              <Dot cls="ok" />
+              Listos
+            </h4>
+            <ul>
+              {data.preparado.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {data.noPreparado.length > 0 && (
+          <div className="warnl">
+            <h4>
+              <Dot cls="warn" />
+              Lo que no se pudo preparar
+            </h4>
+            <ul>
+              {data.noPreparado.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </>
+    );
   }
-  return <section><h2>Datos para probar el PR</h2><div className="pvt-card"><div className="pvt-data">{ask}{body}</div></div></section>;
+  return (
+    <section>
+      <h2>Datos para probar {w.change.the}</h2>
+      <div className="pvt-card">
+        <div className="pvt-data">
+          {ask}
+          {body}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 // What happened to the PR's preview, newest first: what was asked of it and
@@ -140,22 +304,51 @@ function Story({ v, asked }: { v: ItemView; asked: ItemCommand[] }) {
       const index = c.runId ? runs.findIndex((run) => run.runId === c.runId) : -1;
       const state = c.status === 'done' ? 'ok' : c.status === 'failed' ? 'error' : c.status === 'running' ? 'running' : 'open';
       const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'ronin, por un push' : c.requestedBy;
-      return { key: c.id, when: c.createdAt, state, title: commandName(c), sub: [`pedido por ${by}`, typeof c.args.text === 'string' && c.args.text ? `«${c.args.text}»` : null].filter(Boolean).join(' · '), index };
+      return {
+        key: c.id,
+        when: c.createdAt,
+        state,
+        title: commandName(c),
+        sub: [`pedido por ${by}`, typeof c.args.text === 'string' && c.args.text ? `«${c.args.text}»` : null].filter(Boolean).join(' · '),
+        index,
+      };
     }),
-    ...entries.filter((entry) => !entry.idx.some((i) => linked.has(runs[i].runId))).map((entry) => {
-      const run = entryRun(runs, entry);
-      return { key: run.runId, when: run.startedAt, state: run.state, title: runNames.entryName(item, runs, entry), sub: FAILED.includes(run.state) && run.error ? run.error : '', index: entry.idx[0] };
-    }),
+    ...entries
+      .filter((entry) => !entry.idx.some((i) => linked.has(runs[i].runId)))
+      .map((entry) => {
+        const run = entryRun(runs, entry);
+        return {
+          key: run.runId,
+          when: run.startedAt,
+          state: run.state,
+          title: runNames.entryName(item, runs, entry),
+          sub: FAILED.includes(run.state) && run.error ? run.error : '',
+          index: entry.idx[0],
+        };
+      }),
   ].sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
   if (!rows.length) return null;
   return (
-    <section><h2>Historia de esta preview</h2>
-      <div className="pvt-card"><ol className="pvt-tl">{rows.map((r) => <li key={r.key}>
-        {/* What's going on spins on the card above, not here too (#519). */}
-        <Dot cls={r.state === 'running' ? 'run' : r.state === 'open' ? 'pending' : (FAILED.includes(r.state) ? 'crit' : 'ok')} />
-        <span className="t">{r.title}</span><span className="w">{r.state === 'running' ? 'en curso' : at(r.when)}</span>
-        {r.sub && <span className="d">{r.sub}</span>}
-        {r.index >= 0 && <button className="link" onClick={() => showRun(item.id, r.index, 'tx')}>{r.state === 'running' ? 'Ver en vivo →' : 'Ver transcripción →'}</button>}
-      </li>)}</ol></div></section>
+    <section>
+      <h2>Historia de esta preview</h2>
+      <div className="pvt-card">
+        <ol className="pvt-tl">
+          {rows.map((r) => (
+            <li key={r.key}>
+              {/* What's going on spins on the card above, not here too (#519). */}
+              <Dot cls={r.state === 'running' ? 'run' : r.state === 'open' ? 'pending' : FAILED.includes(r.state) ? 'crit' : 'ok'} />
+              <span className="t">{r.title}</span>
+              <span className="w">{r.state === 'running' ? 'en curso' : at(r.when)}</span>
+              {r.sub && <span className="d">{r.sub}</span>}
+              {r.index >= 0 && (
+                <button className="link" onClick={() => showRun(item.id, r.index, 'tx')}>
+                  {r.state === 'running' ? 'Ver en vivo →' : 'Ver transcripción →'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   );
 }

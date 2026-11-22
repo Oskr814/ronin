@@ -1,0 +1,160 @@
+import { listUsage } from '@platform/claude/claude-usage.js';
+import { quotaFor } from '@platform/quotas/quotas.js';
+import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
+import type { AgentCapabilities, AgentIntegration, AgentResult, AgentStats, AgentTask, AgentWorkspace } from '../contract/agent.js';
+import { IntegrationError } from '../contract/errors.js';
+import type { ActorProfile } from '@platform/db/schema.js';
+import { claudeArgs, claudeEnv, ClaudeTokenMissingError, spawnClaude, withClaudeConfig, type ClaudeOutcome } from './process.js';
+import { claudeQuotaKey } from './quota.js';
+
+// The Claude agent behind the agent role's contract (#501, §4): a Claude
+// account, a subscription, running `claude -p` (process.ts). Everything
+// comes from its connection (connections.config: account, claudeConfigDir),
+// nothing from the active repo or ronin's config, so the registry of
+// connections can build one per agent connection.
+//
+// Its quota is the account's in the registry (quota.ts): while it's out,
+// run() doesn't start (quota_exhausted with the reset), and a run the limit
+// cuts halfway says the same.
+
+export interface ClaudeAgentOptions {
+  connectionId: string;
+  // The account (claude:<account> in the registry), and its config
+  // directory: its `claude login` when it runs as root, the place its usage
+  // is kept under. '' is Claude Code's default.
+  account: string;
+  claudeConfigDir?: string;
+  // A workspace's agent goes as a service account; a dev's own, as the dev.
+  profile?: ActorProfile;
+  capabilities?: Partial<AgentCapabilities>;
+  command?: string;
+  // How long a run may take, unless the task says.
+  timeoutMs?: number;
+  // The environment a run starts from: with `sealed`, only what its tools need of it.
+  baseEnv?: NodeJS.ProcessEnv;
+  now?: () => Date;
+}
+
+const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true };
+const DEFAULT_TIMEOUT_MS = 30 * 60_000;
+
+export class ClaudeAgent implements AgentIntegration {
+  readonly connectionId: string;
+  readonly actor: Actor;
+  readonly capabilities: Readonly<AgentCapabilities>;
+  private readonly account: string;
+  private readonly claudeConfigDir: string;
+  private readonly command: string;
+  private readonly timeoutMs: number;
+  private readonly baseEnv: NodeJS.ProcessEnv;
+  private readonly now: () => Date;
+
+  constructor(opts: ClaudeAgentOptions) {
+    this.connectionId = opts.connectionId;
+    this.account = opts.account;
+    this.claudeConfigDir = opts.claudeConfigDir ?? '';
+    this.actor = actorOf(opts.profile ?? 'service_account', { id: opts.account, login: opts.account });
+    this.capabilities = { ...DEFAULT_CAPS, ...opts.capabilities };
+    this.command = opts.command ?? 'claude';
+    this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.baseEnv = opts.baseEnv ?? process.env;
+    this.now = opts.now ?? (() => new Date());
+  }
+
+  async run(task: AgentTask, workspace: AgentWorkspace): Promise<AgentResult> {
+    const missing = Object.entries(task.needs ?? {}).filter(([cap, needed]) => needed && !this.capabilities[cap as keyof AgentCapabilities]);
+    if (missing.length > 0) throw new IntegrationError('unsupported', `Claude · ${this.account} no tiene ${missing.map(([cap]) => cap).join(', ')}`);
+
+    await this.requireQuota();
+
+    const label = task.label ?? `run ${task.runId}`;
+    const stats: AgentStats = {};
+    const env = claudeEnv(this.baseEnv, workspace.env ?? {}, this.capabilities.sealed);
+    const args = claudeArgs(task.prompt, {
+      ...(task.model ? { model: task.model } : {}),
+      ...(task.effort ? { effort: task.effort } : {}),
+      ...(task.subagentsFile ? { agentsFile: task.subagentsFile } : {}),
+      ...(task.mcpConfigFile ? { mcpConfigFile: task.mcpConfigFile } : {}),
+      ...(task.pluginDir ? { pluginDir: task.pluginDir } : {}),
+      noTools: task.tools === 'none',
+    });
+    const started = this.now().getTime();
+
+    const outcome = await this.spawn(label, workspace, env, args, task, stats);
+    const durationMs = Math.max(0, this.now().getTime() - started);
+
+    if (outcome.kind === 'limit') {
+      throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} se quedó sin cuota`, { resetAt: new Date(outcome.reset.resetAt) });
+    }
+
+    return {
+      status: outcome.kind,
+      output: outcome.output,
+      ...(outcome.kind === 'succeeded' ? {} : { error: outcome.message }),
+      // The session: its transcript, under the account's config, by its id.
+      transcriptRef: stats.sessionId ?? null,
+      costUsd: stats.costUsd ?? null,
+      durationMs,
+    };
+  }
+
+  // The account's quota: out until its reset, and how full its fullest
+  // window was at the last measurement.
+  async quota(): Promise<QuotaView | null> {
+    const quota = await quotaFor(claudeQuotaKey(this.account), this.now());
+    if (quota.state === 'exhausted') return { exhausted: true, used: 1, resetAt: quota.resetAt ? new Date(quota.resetAt) : null };
+
+    const usage = (await listUsage()).find((u) => u.account === this.account);
+    const windows = [usage?.fiveHour, usage?.sevenDay].filter((w) => w !== undefined && Date.parse(w.resetsAt) > this.now().getTime());
+    const used = windows.length > 0 ? Math.max(...windows.map((w) => w!.utilization)) : null;
+
+    return { exhausted: false, used, resetAt: null };
+  }
+
+  private async requireQuota(): Promise<void> {
+    const quota = await quotaFor(claudeQuotaKey(this.account), this.now());
+    if (quota.state !== 'exhausted') return;
+
+    throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} no tiene cuota`, {
+      resetAt: quota.resetAt ? new Date(quota.resetAt) : null,
+    });
+  }
+
+  private async spawn(
+    label: string,
+    workspace: AgentWorkspace,
+    env: NodeJS.ProcessEnv,
+    args: string[],
+    task: AgentTask,
+    stats: AgentStats,
+  ): Promise<ClaudeOutcome> {
+    const sink = {
+      step: (step: Parameters<NonNullable<AgentTask['onStep']>>[0]) => task.onStep?.(step),
+      result: (result: AgentStats) => {
+        Object.assign(stats, result);
+        task.onStats?.(result);
+      },
+    };
+
+    try {
+      return await withClaudeConfig(this.account, this.claudeConfigDir || undefined, workspace.runAs, env, label, (runEnv) =>
+        spawnClaude({
+          command: this.command,
+          cwd: workspace.path,
+          args,
+          env: runEnv,
+          claudeConfigDir: this.claudeConfigDir,
+          label,
+          timeoutMs: task.maxDurationMs ?? this.timeoutMs,
+          ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
+          ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
+          sink,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof ClaudeTokenMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });
+      // claude itself can't start here (not installed, not executable).
+      throw new IntegrationError('unsupported', `no se pudo arrancar ${this.command}: ${(error as Error).message}`, { cause: error });
+    }
+  }
+}

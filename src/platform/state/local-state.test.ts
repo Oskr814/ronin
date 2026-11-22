@@ -8,7 +8,20 @@ vi.mock('../config/config.js', () => ({
   config: new Proxy({}, { get: (_t, prop) => (prop === 'localStatePath' ? localStatePath : undefined) }),
 }));
 
-const { incrementChecksPendingCount, resetChecksPendingCount, withLocalStateLock, readLocalState, getLastReviewedSha, setLastReviewedSha, pruneLastReviewedSha, getProcessedComments, recordProcessedComment, getBlocks, recordBlock } = await import('./local-state.js');
+const {
+  incrementChecksPendingCount,
+  resetChecksPendingCount,
+  withLocalStateLock,
+  readLocalState,
+  getLastReviewedSha,
+  setLastReviewedSha,
+  pruneLastReviewedSha,
+  getProcessedComments,
+  recordProcessedComment,
+  getBlocks,
+  recordBlock,
+  rememberedRepoCi,
+} = await import('./local-state.js');
 const { withActiveRepo } = await import('../agents/repo-context.js');
 
 // local-state.pg.test.ts runs these again with the state in Postgres.
@@ -47,7 +60,11 @@ describe('withLocalStateLock', () => {
   });
 
   it('does not stay locked forever after a critical section throws', async () => {
-    await expect(withLocalStateLock(async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+    await expect(
+      withLocalStateLock(async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
 
     await expect(withLocalStateLock(async () => 'ok')).resolves.toBe('ok');
   });
@@ -64,12 +81,7 @@ describe('incrementChecksPendingCount — concurrent calls', () => {
 
   it('a concurrent reset does not clobber an in-flight increment', async () => {
     await withRepo('owner/repo-a', async () => {
-      await Promise.all([
-        incrementChecksPendingCount(229),
-        incrementChecksPendingCount(229),
-        resetChecksPendingCount(229),
-        incrementChecksPendingCount(229),
-      ]);
+      await Promise.all([incrementChecksPendingCount(229), incrementChecksPendingCount(229), resetChecksPendingCount(229), incrementChecksPendingCount(229)]);
 
       if (onFiles) {
         const raw = await readFile(join(dir, 'state.json.owner-repo-a.json'), 'utf8');
@@ -203,3 +215,35 @@ describe('blocks', () => {
   });
 });
 
+describe('rememberedRepoCi', () => {
+  const T0 = Date.parse('2026-11-20T21:00:00Z');
+
+  it('keeps what a tick read for the next ones, and asks again once it is 10 minutes old', async () => {
+    const asked: boolean[] = [];
+    const read = async () => {
+      asked.push(true);
+      return false;
+    };
+
+    const first = await withRepo('acme/docs', () => rememberedRepoCi('acme/docs', read, undefined, T0));
+    const next = await withRepo('acme/docs', () => rememberedRepoCi('acme/docs', read, undefined, T0 + 9 * 60_000));
+    const old = await withRepo('acme/docs', () => rememberedRepoCi('acme/docs', read, undefined, T0 + 11 * 60_000));
+
+    expect([first, next, old]).toEqual([false, false, false]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("runs CI when GitHub can't tell, and keeps nothing; outside the repo's run, asks every time", async () => {
+    let answer: boolean | null = null;
+    const read = async () => answer;
+
+    const unknown = await withRepo('acme/docs', () => rememberedRepoCi('acme/docs', read, undefined, T0));
+    answer = false;
+    const outside = await withRepo('acme/tienda', () => rememberedRepoCi('acme/docs', read, undefined, T0));
+    const kept = await withRepo('acme/tienda', () => readLocalState());
+
+    expect(unknown).toBe(true);
+    expect(outside).toBe(false);
+    expect(kept.repoCi).toBeUndefined();
+  });
+});

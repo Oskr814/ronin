@@ -1,16 +1,25 @@
+import { sameLogin } from './login.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { roninAssignable } from './assignable.js';
+export { roninAssignable, roninAssignees } from './assignable.js';
 import { config, LABEL_MANAGED, LABEL_STATES, type SpecStatus } from '../config/config.js';
+import { signature, withSignature } from '../integrations/contract/signature.js';
+import type { ExternalRef } from '../integrations/contract/common.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
 import type { FailedCheck } from '../agents/failure-signature.js';
+import { rememberedRepoCi, type OwnApproval } from '../state/local-state.js';
 import { githubCaller, timedGithub } from '../timing.js';
 import { forgetGithubMemo, ghWrites, inGithubMemo, memoized, remember } from './run-memo.js';
 import { parseRepo } from './rest.js';
 import { apiRequestOf, callGithubApi, GithubApiError } from './gh-api.js';
+import { noteGhRateLimit, PRIMARY_RATE_LIMIT_RE } from './rate-limit.js';
+import { recordActionsExhausted } from '../integrations/github/quota.js';
+import { install } from '@platform/config/reach.js';
 
 const execFileAsync = promisify(execFile);
 const GH_MAX_BUFFER = 64 * 1024 * 1024;
@@ -23,13 +32,19 @@ const GH_MAX_BUFFER = 64 * 1024 * 1024;
 // else is logged into `gh` there.
 async function gh(args: string[]): Promise<string> {
   try {
-    const { stdout } = await timedGithub(() => execFileAsync('gh', [...args, '--repo', activeRepo().productRepo], {
-      env: { ...process.env, GH_TOKEN: config.githubToken },
-      // Lists with bodies grow past the 1 MB default: every ronin:portal issue
-      // of a busy repo (listIssuesWithLabel) already does.
-      maxBuffer: GH_MAX_BUFFER,
-    }));
+    const { stdout } = await timedGithub(() =>
+      execFileAsync('gh', [...args, '--repo', activeRepo().productRepo], {
+        env: { ...process.env, GH_TOKEN: config.githubToken },
+        // Lists with bodies grow past the 1 MB default: every ronin:portal issue
+        // of a busy repo (listIssuesWithLabel) already does.
+        maxBuffer: GH_MAX_BUFFER,
+      }),
+    );
     return stdout;
+  } catch (error) {
+    // The rate limit, without headers to read: into the quota registry (#508).
+    await noteGhRateLimit(config.githubToken, error);
+    throw error;
   } finally {
     // What the run read before a write may no longer hold (run-memo.ts).
     if (ghWrites(args)) forgetGithubMemo();
@@ -50,11 +65,18 @@ async function ghApi(args: string[]): Promise<string> {
   try {
     const request = apiRequestOf(args);
     if (request) return (await callGithubApi(request, config.githubToken, operation)).text;
-    const { stdout } = await timedGithub(() => execFileAsync('gh', args, {
-      env: { ...process.env, GH_TOKEN: config.githubToken },
-      // A big PR's files with their patches (getPrFiles) are well over the 1 MB default.
-      maxBuffer: GH_MAX_BUFFER,
-    }), operation);
+    const { stdout } = await timedGithub(
+      () =>
+        execFileAsync('gh', args, {
+          env: { ...process.env, GH_TOKEN: config.githubToken },
+          // A big PR's files with their patches (getPrFiles) are well over the 1 MB default.
+          maxBuffer: GH_MAX_BUFFER,
+        }),
+      operation,
+    ).catch(async (error: unknown) => {
+      await noteGhRateLimit(config.githubToken, error);
+      throw error;
+    });
     return stdout;
   } finally {
     if (ghWrites(args)) forgetGithubMemo();
@@ -78,6 +100,18 @@ async function ghApiPages<T>(path: string): Promise<T[]> {
 // A GraphQL query with its variables, for callers that name the repo
 // themselves (metrics/, #222). Strings go with -f and numbers with -F, so
 // `first: Int` stays a number.
+
+// What ronin writes here as an account that is also a person's (personal
+// mode, #503) carries the visible signature, as what the outbox sends
+// (docs/INTEGRATIONS.md §5): comments, replies, reviews, the body of a PR
+// it opens or edits, an issue it opens. There every write is the dev's
+// asking. A person's own words from the dashboard (github-as-user.ts) don't.
+export function signed(body: string): string {
+  if (!install().ownAccount) return body;
+
+  return withSignature(body, signature({ login: config.githubLogin, name: config.githubLogin }));
+}
+
 export async function ghGraphql<T>(query: string, variables: Record<string, string | number | undefined>): Promise<T> {
   const args = ['api', 'graphql', '-f', `query=${query}`];
   for (const [name, value] of Object.entries(variables)) {
@@ -110,8 +144,21 @@ export async function getIssueLabels(issueNumber: number): Promise<string[]> {
 }
 
 export async function addIssueLabel(issueNumber: number, label: string): Promise<void> {
-  await ensureLabel(label);
-  await gh(['issue', 'edit', String(issueNumber), '--add-label', label]);
+  await addIssueLabels(issueNumber, [label]);
+}
+
+// Several at once, in one call (#504): GitHub's REST API creates a label
+// the repo doesn't have yet (gray, as ensureLabel's), so none is made sure
+// of first. Delegating used to spend 1.7 s on that before the edit.
+export async function addIssueLabels(issueNumber: number, labels: string[]): Promise<void> {
+  await ghApi([
+    'api',
+    '-X',
+    'POST',
+    `repos/${activeRepo().productRepo}/issues/${issueNumber}/labels`,
+    ...labels.flatMap((label) => ['-f', `labels[]=${label}`]),
+  ]);
+  for (const label of labels) ensuredLabels.add(`${activeRepo().productRepo}:${label}`);
 }
 
 export async function removeIssueLabel(issueNumber: number, label: string): Promise<void> {
@@ -174,101 +221,63 @@ export function attemptCountFromLabels(labels: string[]): number {
   return match ? Number(match[1]) : 0;
 }
 
-// Back to 0: the issue-level error counter counts errors in a row, not ever.
-export async function resetAttemptCount(number: number, current: number): Promise<void> {
-  await gh(['issue', 'edit', String(number), '--remove-label', `ronin:attempts-${current}`]);
-}
-
 // A failure of `gh` that a later retry fixes on its own: GitHub answering
-// 5xx, 429 or 499, or the network between here and GitHub. Never a reason
-// to block on a human — Contoso/contoso#350 was blocked by one
-// `HTTP 500: 500 Internal Server Error (https://api.github.com/graphql)`.
-const TRANSIENT_GH_RE = /HTTP (5\d\d|429|499)\b|secondary rate limit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|i\/o timeout|TLS handshake timeout|connection reset|unexpected EOF|could not resolve host|Bad Gateway|Service Unavailable|Gateway Timeout/i;
+// 5xx, 429 or 499, its rate limits (the secondary one, and the primary one
+// once the hour resets, #508), or the network between here and GitHub.
+// Never a reason to block on a human — Contoso/contoso#350 was blocked by
+// one `HTTP 500: 500 Internal Server Error (https://api.github.com/graphql)`.
+const TRANSIENT_GH_RE =
+  /HTTP (5\d\d|429|499)\b|secondary rate limit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|i\/o timeout|TLS handshake timeout|connection reset|unexpected EOF|could not resolve host|Bad Gateway|Service Unavailable|Gateway Timeout/i;
 
 export function isTransientGhError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return (error instanceof GithubApiError || /Command failed: gh\b/.test(message)) && TRANSIENT_GH_RE.test(message);
-}
-
-export async function getAttemptCount(prNumber: number): Promise<number> {
-  const stdout = await gh(['issue', 'view', String(prNumber), '--json', 'labels']);
-  const labels = (JSON.parse(stdout) as { labels: Array<{ name: string }> }).labels.map((l) => l.name);
-  const match = labels.map((l) => l.match(ATTEMPT_LABEL_RE)).find((m) => m !== null);
-  return match ? Number(match[1]) : 0;
-}
-
-export async function incrementAttemptCount(prNumber: number): Promise<number> {
-  const current = await getAttemptCount(prNumber);
-  const next = current + 1;
-  await ensureLabel(`ronin:attempts-${next}`);
-  // `gh issue edit`, not `gh pr edit` — see the note on setPrState below.
-  const args = ['issue', 'edit', String(prNumber), '--add-label', `ronin:attempts-${next}`];
-  if (current > 0) args.push('--remove-label', `ronin:attempts-${current}`);
-  await gh(args);
-  return next;
-}
-
-// One back: an attempt that didn't get to run (claude out of quota) doesn't count.
-export async function decrementAttemptCount(prNumber: number): Promise<void> {
-  const current = await getAttemptCount(prNumber);
-  if (current === 0) return;
-  const args = ['issue', 'edit', String(prNumber), '--remove-label', `ronin:attempts-${current}`];
-  if (current > 1) {
-    await ensureLabel(`ronin:attempts-${current - 1}`);
-    args.push('--add-label', `ronin:attempts-${current - 1}`);
-  }
-  await gh(args);
+  return (error instanceof GithubApiError || /Command failed: gh\b/.test(message)) && (TRANSIENT_GH_RE.test(message) || PRIMARY_RATE_LIMIT_RE.test(message));
 }
 
 export interface TrackingIssue {
-  number: number;
+  // The number of the active repo's issue on GitHub; null for a work of
+  // another tracker (#501, B6a), which `work` names.
+  number: number | null;
   title: string;
   url: string;
   labels: string[];
+  // The work it is in the model, on any tracker: its issue's ref and the
+  // key people call it by (ENG-12). Without it, the issue `number`.
+  work?: { ref: ExternalRef; key: string };
+  // Its work's id in the model, when the tick took it from there: what
+  // its runs record (#501, B6b).
+  workId?: string;
 }
 
 // GraphQL, not `gh issue list --label` (issuesByLabel): its two labels
 // are both required here, while GraphQL's `labels` takes any of them.
 export async function listTrackingIssues(state: SpecStatus, issueState: 'open' | 'closed' = 'open'): Promise<TrackingIssue[]> {
   const issues = await issuesByLabel(LABEL_STATES[state], issueState);
-  return issues
-    .filter((issue) => issue.labels.includes(LABEL_MANAGED))
-    .map(({ number, title, url, labels }) => ({ number, title, url, labels }));
+  return issues.filter((issue) => issue.labels.includes(LABEL_MANAGED)).map(({ number, title, url, labels }) => ({ number, title, url, labels }));
+}
+
+// Every open issue ronin manages, whatever its state label: the planner
+// takes the ones in progress from the model (#501, §8 step 3), and their
+// labels (issue-fix, stack-prs) from here.
+export async function listManagedIssues(): Promise<TrackingIssue[]> {
+  const issues = await issuesByLabel(LABEL_MANAGED, 'open');
+  return issues.map(({ number, title, url, labels }) => ({ number, title, url, labels }));
 }
 
 export async function createTrackingIssue(title: string, body: string): Promise<{ number: number; url: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
   const bodyFile = join(dir, 'body.md');
   try {
-    await writeFile(bodyFile, body, 'utf8');
+    await writeFile(bodyFile, signed(body), 'utf8');
     await ensureLabel(LABEL_MANAGED);
     await ensureLabel(LABEL_STATES.ready);
-    const stdout = await gh([
-      'issue', 'create',
-      '--title', title,
-      '--body-file', bodyFile,
-      '--label', LABEL_MANAGED,
-      '--label', LABEL_STATES.ready,
-    ]);
+    const stdout = await gh(['issue', 'create', '--title', title, '--body-file', bodyFile, '--label', LABEL_MANAGED, '--label', LABEL_STATES.ready]);
     const url = stdout.trim();
     const number = Number(url.split('/').pop());
     return { number, url };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}
-
-// Swaps the current ronin:* state label for `next`. Only one state label is
-// ever present at a time — see docs/DESIGN.md §2.1.
-export async function setIssueState(issueNumber: number, next: SpecStatus): Promise<void> {
-  const current = await gh(['issue', 'view', String(issueNumber), '--json', 'labels']);
-  const labels = (JSON.parse(current) as { labels: Array<{ name: string }> }).labels.map((l) => l.name);
-  const staleStateLabels = Object.values(LABEL_STATES).filter((l) => labels.includes(l) && l !== LABEL_STATES[next]);
-
-  await ensureLabel(LABEL_STATES[next]);
-  const args = ['issue', 'edit', String(issueNumber), '--add-label', LABEL_STATES[next]];
-  for (const stale of staleStateLabels) args.push('--remove-label', stale);
-  await gh(args);
 }
 
 export interface PullRequestStatus {
@@ -357,22 +366,52 @@ function checkOutcome(c: RollupEntry): CheckOutcome {
 // once ronin had reviewed a slice PR (Contoso/contoso#401,
 // northwind/shoppingcart#849), and a ronin/* "error" would have sent
 // fix-e2e after a CI failure that doesn't exist.
-export function checksStatus(rollup: RollupEntry[]): { checksPassing: boolean; checksPending: boolean } {
-  const outcomes = rollup
-    .filter((c) => !(c.__typename === 'StatusContext' && c.context?.startsWith('ronin/')))
-    .map(checkOutcome);
+//
+// `ci`: whether the repo runs CI at all (repoRunsCi). Without, no check
+// will ever come, and none is passing: the PR doesn't wait for one.
+const ciOf = (rollup: RollupEntry[]) => rollup.filter((c) => !(c.__typename === 'StatusContext' && c.context?.startsWith('ronin/')));
+
+export function checksStatus(rollup: RollupEntry[], ci = true): { checksPassing: boolean; checksPending: boolean } {
+  const outcomes = ciOf(rollup).map(checkOutcome);
+  if (outcomes.length === 0 && !ci) return { checksPassing: true, checksPending: false };
   return {
     checksPassing: outcomes.length > 0 && outcomes.every((o) => o === 'passed'),
     checksPending: outcomes.length === 0 || outcomes.includes('pending'),
   };
 }
 
-function toPullRequestStatus(raw: RawPr): PullRequestStatus {
+// Whether the repo runs CI: it has a GitHub Actions workflow. A repo with
+// none never gets checks, and its PRs would wait for them until the planner
+// blocks them ("CI nunca reportó resultados"). Kept in the local state for
+// 10 minutes, since each tick is a process of its own; when it can't be
+// read, it does, as before: better to wait than to merge without the CI a
+// repo has.
+export async function readRepoCi(read: () => Promise<string>): Promise<boolean | null> {
+  try {
+    const count = (JSON.parse(await read()) as { total_count?: unknown }).total_count;
+    return typeof count === 'number' ? count > 0 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function repoRunsCi(repo: string): Promise<boolean> {
+  return rememberedRepoCi(repo, () => readRepoCi(() => ghApi(['api', `repos/${repo}/actions/workflows?per_page=1`])));
+}
+
+// Only asked when a PR has no checks of its own: a repo whose PRs report
+// checks runs CI, and costs nothing more.
+async function toPullRequestStatuses(raw: RawPr[]): Promise<PullRequestStatus[]> {
+  const ci = raw.some((pr) => ciOf(pr.statusCheckRollup).length === 0) ? await repoRunsCi(activeRepo().productRepo) : true;
+  return raw.map((pr) => toPullRequestStatus(pr, ci));
+}
+
+function toPullRequestStatus(raw: RawPr, ci = true): PullRequestStatus {
   return {
     number: raw.number,
     state: raw.state,
     reviewDecision: raw.reviewDecision ?? '',
-    ...checksStatus(raw.statusCheckRollup),
+    ...checksStatus(raw.statusCheckRollup, ci),
     mergeable: raw.mergeable === 'MERGEABLE',
     headRefName: raw.headRefName,
     headRefOid: raw.headRefOid,
@@ -405,35 +444,45 @@ export async function getFailedChecks(prNumber: number): Promise<FailedCheck[]> 
   // own statuses (ronin/review, ronin/fix-comments) report its work on the
   // PR, not the code, so they're no part of why CI fails.
   const failed = rollup
-    .filter((c) => (c.__typename === 'StatusContext'
-      ? (c.state === 'FAILURE' || c.state === 'ERROR') && !c.context?.startsWith('ronin/')
-      : !!c.conclusion && !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion)))
+    .filter((c) =>
+      c.__typename === 'StatusContext'
+        ? (c.state === 'FAILURE' || c.state === 'ERROR') && !c.context?.startsWith('ronin/')
+        : !!c.conclusion && !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion),
+    )
     .slice(0, FAILED_CHECKS_MAX);
-  return Promise.all(failed.map(async (c) => {
-    const name = c.name ?? c.context ?? '?';
-    const jobId = c.detailsUrl?.match(ACTIONS_JOB_URL)?.[1];
-    if (!jobId) return { name, log: '' };
-    try {
-      const { stdout: jobLog } = await timedGithub(() => execFileAsync('gh', ['api', `repos/${activeRepo().productRepo}/actions/jobs/${jobId}/logs`], {
-        env: { ...process.env, GH_TOKEN: config.githubToken },
-        maxBuffer: JOB_LOG_MAX_BUFFER,
-      }));
-      return { name, log: jobLog };
-    } catch (error) {
-      log.info(`getFailedChecks: no se pudo leer el log del job ${jobId} (PR #${prNumber}): ${(error as Error).message}`);
-      return { name, log: '', ...((await ranOutOfMinutes(jobId)) ? { outOfMinutes: true } : {}) };
-    }
-  }));
+  return Promise.all(
+    failed.map(async (c) => {
+      const name = c.name ?? c.context ?? '?';
+      const jobId = c.detailsUrl?.match(ACTIONS_JOB_URL)?.[1];
+      if (!jobId) return { name, log: '' };
+      try {
+        const { stdout: jobLog } = await timedGithub(() =>
+          execFileAsync('gh', ['api', `repos/${activeRepo().productRepo}/actions/jobs/${jobId}/logs`], {
+            env: { ...process.env, GH_TOKEN: config.githubToken },
+            maxBuffer: JOB_LOG_MAX_BUFFER,
+          }),
+        );
+        return { name, log: jobLog };
+      } catch (error) {
+        log.info(`getFailedChecks: no se pudo leer el log del job ${jobId} (pull request #${prNumber}): ${(error as Error).message}`);
+        return { name, log: '', ...((await ranOutOfMinutes(jobId)) ? { outOfMinutes: true } : {}) };
+      }
+    }),
+  );
 }
 
 // GitHub's note on a job it didn't start because the repo's Actions
 // minutes ran out (#474); such a job has no log.
 export const OUT_OF_MINUTES = /spending limit|account payments|billing/i;
 
+// Seen, it goes to the quota registry: the repo's minutes are out until
+// the month ends (#508).
 async function ranOutOfMinutes(jobId: string): Promise<boolean> {
   try {
     const notes = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/check-runs/${jobId}/annotations`])) as Array<{ message?: string }>;
-    return notes.some((n) => OUT_OF_MINUTES.test(n.message ?? ''));
+    const out = notes.some((n) => OUT_OF_MINUTES.test(n.message ?? ''));
+    if (out) await recordActionsExhausted(activeRepo().productRepo);
+    return out;
   } catch {
     return false;
   }
@@ -441,7 +490,7 @@ async function ranOutOfMinutes(jobId: string): Promise<boolean> {
 
 export async function getPullRequestStatus(prNumber: number): Promise<PullRequestStatus> {
   const stdout = await gh(['pr', 'view', String(prNumber), '--json', PR_JSON_FIELDS]);
-  return toPullRequestStatus(JSON.parse(stdout) as RawPr);
+  return (await toPullRequestStatuses([JSON.parse(stdout) as RawPr]))[0];
 }
 
 // Every open PR must fit in one page — gh pr list defaults to 30 results, far
@@ -478,9 +527,9 @@ const ISSUE_LIST_LIMIT = 1000;
 export async function listAllOpenRoninPrs(): Promise<PullRequestStatus[]> {
   const raw = (await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith('ronin/'));
   if (raw.length === PR_LIST_LIMIT) {
-    log.error(`listAllOpenRoninPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber PRs no traídos, subir PR_LIST_LIMIT`);
+    log.error(`listAllOpenRoninPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber pull requests no traídos, subir PR_LIST_LIMIT`);
   }
-  return raw.map(toPullRequestStatus);
+  return toPullRequestStatuses(raw);
 }
 
 // --- for the dashboard (#65): the whole repo in two reads ---
@@ -503,16 +552,50 @@ const ISSUES_WITH_LABEL_LIMIT = 200;
 // issue just labeled or take one just closed.
 async function issuesByLabel(label: string, state: 'open' | 'closed'): Promise<Array<TrackingIssue & { body: string }>> {
   const { owner, name: repo } = parseRepo(activeRepo().productRepo);
-  type Raw = { data: { repository: { issues: { nodes: Array<{ number: number; title: string; url: string; body: string | null; labels: { nodes: Array<{ name: string }> } }>; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } } };
+  type Raw = {
+    data: {
+      repository: {
+        issues: {
+          nodes: Array<{ number: number; title: string; url: string; body: string | null; labels: { nodes: Array<{ name: string }> } }>;
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+        };
+      };
+    };
+  };
   const issues: Array<TrackingIssue & { body: string }> = [];
   let after: string | null = null;
   do {
-    const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${ISSUES_WITH_LABEL_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-f', `label=${label}`, '-f', `states[]=${state.toUpperCase()}`, ...(after ? ['-f', `after=${after}`] : [])])) as Raw;
+    const raw = JSON.parse(
+      await ghApi([
+        'api',
+        'graphql',
+        '-f',
+        `query=${ISSUES_WITH_LABEL_QUERY}`,
+        '-f',
+        `owner=${owner}`,
+        '-f',
+        `repo=${repo}`,
+        '-f',
+        `label=${label}`,
+        '-f',
+        `states[]=${state.toUpperCase()}`,
+        ...(after ? ['-f', `after=${after}`] : []),
+      ]),
+    ) as Raw;
     const page = raw.data.repository.issues;
-    issues.push(...page.nodes.map((issue) => ({ number: issue.number, title: issue.title, url: issue.url, labels: issue.labels.nodes.map((l) => l.name), body: issue.body ?? '' })));
+    issues.push(
+      ...page.nodes.map((issue) => ({
+        number: issue.number,
+        title: issue.title,
+        url: issue.url,
+        labels: issue.labels.nodes.map((l) => l.name),
+        body: issue.body ?? '',
+      })),
+    );
     after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
   } while (after && issues.length < ISSUES_WITH_LABEL_LIMIT);
-  if (issues.length >= ISSUES_WITH_LABEL_LIMIT) log.error(`issuesByLabel: alcanzó el límite de ${ISSUES_WITH_LABEL_LIMIT} issues con ${label} — puede haber issues no traídos`);
+  if (issues.length >= ISSUES_WITH_LABEL_LIMIT)
+    log.error(`issuesByLabel: alcanzó el límite de ${ISSUES_WITH_LABEL_LIMIT} issues con ${label} — puede haber issues no traídos`);
   // In a tick's run, what came here is what getIssueBody and getIssueLabels
   // would read next (#370). Labels only when they all came (labels(first: 50)).
   for (const issue of issues) {
@@ -520,11 +603,6 @@ async function issuesByLabel(label: string, state: 'open' | 'closed'): Promise<A
     if (issue.labels.length < 50) remember(`issue-labels-${issue.number}`, issue.labels);
   }
   return issues.slice(0, ISSUES_WITH_LABEL_LIMIT);
-}
-
-// Every open issue ronin manages, with its body (the slice checklist).
-export async function listOpenManagedIssues(): Promise<Array<TrackingIssue & { body: string }>> {
-  return issuesByLabel(LABEL_MANAGED, 'open');
 }
 
 export interface OpenPr {
@@ -544,8 +622,29 @@ export interface OpenPr {
 
 // Every open PR — ronin's and everyone else's — with its checks one by one.
 export async function listOpenPrsWithChecks(): Promise<OpenPr[]> {
-  const stdout = await gh(['pr', 'list', '--state', 'open', '--limit', String(PR_LIST_LIMIT), '--json', 'number,title,url,author,isDraft,headRefName,headRefOid,baseRefName,reviewDecision,statusCheckRollup,mergeable']);
-  type Raw = { number: number; title: string; url: string; author: { login: string } | null; isDraft: boolean; headRefName: string; headRefOid?: string; baseRefName: string; reviewDecision: PullRequestStatus['reviewDecision'] | null; statusCheckRollup: Array<RollupEntry & { name?: string }>; mergeable?: OpenPr['mergeable'] };
+  const stdout = await gh([
+    'pr',
+    'list',
+    '--state',
+    'open',
+    '--limit',
+    String(PR_LIST_LIMIT),
+    '--json',
+    'number,title,url,author,isDraft,headRefName,headRefOid,baseRefName,reviewDecision,statusCheckRollup,mergeable',
+  ]);
+  type Raw = {
+    number: number;
+    title: string;
+    url: string;
+    author: { login: string } | null;
+    isDraft: boolean;
+    headRefName: string;
+    headRefOid?: string;
+    baseRefName: string;
+    reviewDecision: PullRequestStatus['reviewDecision'] | null;
+    statusCheckRollup: Array<RollupEntry & { name?: string }>;
+    mergeable?: OpenPr['mergeable'];
+  };
   return (JSON.parse(stdout) as Raw[]).map((pr) => ({
     number: pr.number,
     title: pr.title,
@@ -572,8 +671,12 @@ export interface OpenIssue {
 // looks through (#100).
 export async function listOpenIssues(): Promise<OpenIssue[]> {
   const stdout = await gh(['issue', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels']);
-  return (JSON.parse(stdout) as Array<{ number: number; title: string; url: string; labels: Array<{ name: string }> }>)
-    .map((issue) => ({ number: issue.number, title: issue.title, url: issue.url, labels: issue.labels.map((l) => l.name) }));
+  return (JSON.parse(stdout) as Array<{ number: number; title: string; url: string; labels: Array<{ name: string }> }>).map((issue) => ({
+    number: issue.number,
+    title: issue.title,
+    url: issue.url,
+    labels: issue.labels.map((l) => l.name),
+  }));
 }
 
 const CLOSING_ISSUES_QUERY = `
@@ -642,18 +745,20 @@ export async function listRecentlyClosed(): Promise<RecentlyClosed> {
   type Raw = { data: { repository: { issues: { nodes: RawIssue[] }; pullRequests: { nodes: Array<{ number: number; title: string; state: string }> } } } };
   const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${RECENTLY_CLOSED_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`])) as Raw;
   const { issues, pullRequests } = raw.data.repository;
-  const closer = (i: RawIssue) => i.timelineItems?.nodes.at(-1)?.closer?.number
-    ?? i.closedByPullRequestsReferences?.nodes.filter((pr) => pr.state === 'MERGED').at(-1)?.number;
+  const closer = (i: RawIssue) =>
+    i.timelineItems?.nodes.at(-1)?.closer?.number ?? i.closedByPullRequestsReferences?.nodes.filter((pr) => pr.state === 'MERGED').at(-1)?.number;
   return {
     states: Object.fromEntries([
       ...issues.nodes.map((i) => [i.number, closedState('issue', 'CLOSED', i.stateReason)] as const),
       ...pullRequests.nodes.map((p) => [p.number, closedState('pr', p.state)] as const),
     ]),
     titles: Object.fromEntries([...issues.nodes, ...pullRequests.nodes].map((x) => [x.number, x.title])),
-    closedBy: Object.fromEntries(issues.nodes.flatMap((i) => {
-      const pr = closer(i);
-      return pr !== undefined ? [[i.number, pr]] : [];
-    })),
+    closedBy: Object.fromEntries(
+      issues.nodes.flatMap((i) => {
+        const pr = closer(i);
+        return pr !== undefined ? [[i.number, pr]] : [];
+      }),
+    ),
   };
 }
 
@@ -701,6 +806,9 @@ export interface Discussion {
   // A PR's: the paths it changes (GitHub gives the first 100), to tell which
   // app of ronin.app.json it's about.
   files?: string[];
+  // A PR's: how many files it changes, all of them (the page's Archivos tab
+  // says it before reading them, #656).
+  changedFiles?: number;
 }
 
 // Each reviewer's latest decision, in the order they took it: a later
@@ -745,8 +853,27 @@ query($owner: String!, $repo: String!, $number: Int!) {
 
 async function getDiscussionThreads(prNumber: number): Promise<DiscussionThread[]> {
   const { owner, name: repo } = parseRepo(activeRepo().productRepo);
-  type Raw = { data: { repository: { pullRequest: { reviewThreads: { nodes: Array<{ isResolved: boolean; isOutdated: boolean; path: string | null; line: number | null; originalLine: number | null; comments: { nodes: Array<{ author: { login: string } | null; body: string; createdAt: string; url: string }> } }> } } } } };
-  const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${DISCUSSION_THREADS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`])) as Raw;
+  type Raw = {
+    data: {
+      repository: {
+        pullRequest: {
+          reviewThreads: {
+            nodes: Array<{
+              isResolved: boolean;
+              isOutdated: boolean;
+              path: string | null;
+              line: number | null;
+              originalLine: number | null;
+              comments: { nodes: Array<{ author: { login: string } | null; body: string; createdAt: string; url: string }> };
+            }>;
+          };
+        };
+      };
+    };
+  };
+  const raw = JSON.parse(
+    await ghApi(['api', 'graphql', '-f', `query=${DISCUSSION_THREADS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`]),
+  ) as Raw;
   return raw.data.repository.pullRequest.reviewThreads.nodes
     .filter((t) => t.comments.nodes.length > 0)
     .map((t) => ({
@@ -760,7 +887,9 @@ async function getDiscussionThreads(prNumber: number): Promise<DiscussionThread[
 }
 
 export async function getDiscussion(kind: 'issue' | 'pr', number: number): Promise<Discussion> {
-  const fields = 'number,title,body,author,createdAt,url,state,labels,comments' + (kind === 'pr' ? ',mergeable,baseRefName,headRefName,reviews,isDraft,reviewDecision,files' : '');
+  const fields =
+    'number,title,body,author,createdAt,url,state,labels,comments' +
+    (kind === 'pr' ? ',mergeable,baseRefName,headRefName,reviews,isDraft,reviewDecision,files,changedFiles' : '');
   type Raw = Omit<Discussion, 'author' | 'comments' | 'body' | 'labels' | 'reviews' | 'threads' | 'reviewDecision' | 'decisions' | 'files'> & {
     files?: Array<{ path: string }>;
     reviewDecision?: Discussion['reviewDecision'] | null;
@@ -781,7 +910,9 @@ export async function getDiscussion(kind: 'issue' | 'pr', number: number): Promi
   return {
     ...rest,
     ...(stateReason ? { stateReason } : {}),
-    ...(all ? { reviews: all.filter((r) => r.body.trim() || ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)), decisions: reviewerDecisions(all) } : {}),
+    ...(all
+      ? { reviews: all.filter((r) => r.body.trim() || ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)), decisions: reviewerDecisions(all) }
+      : {}),
     ...(kind === 'pr' ? { reviewDecision: reviewDecision ?? '' } : {}),
     ...(threads ? { threads } : {}),
     ...(files ? { files: files.map((f) => f.path) } : {}),
@@ -806,7 +937,7 @@ query($owner: String!, $repo: String!, $issue: Int!, $pr: Int!, $withIssue: Bool
     issue(number: $issue) @include(if: $withIssue) { ${DISCUSSION_FIELDS} stateReason }
     pullRequest(number: $pr) @include(if: $withPr) {
       ${DISCUSSION_FIELDS}
-      mergeable baseRefName headRefName isDraft reviewDecision
+      mergeable baseRefName headRefName isDraft reviewDecision changedFiles
       reviews(last: 100) { nodes { author { login } body state submittedAt } }
       files(first: 100) { nodes { path } }
       reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine comments(first: 50) { nodes { author { login } body createdAt url } } } }
@@ -832,9 +963,19 @@ interface RawItemDiscussion {
   headRefName?: string;
   isDraft?: boolean;
   reviewDecision?: Discussion['reviewDecision'] | null;
+  changedFiles?: number;
   reviews?: { nodes: Array<{ author: RawLogin; body: string; state: string; submittedAt: string | null }> };
   files?: { nodes: Array<{ path: string }> };
-  reviewThreads?: { nodes: Array<{ isResolved: boolean; isOutdated: boolean; path: string | null; line: number | null; originalLine: number | null; comments: { nodes: RawDiscussionComment[] } }> };
+  reviewThreads?: {
+    nodes: Array<{
+      isResolved: boolean;
+      isOutdated: boolean;
+      path: string | null;
+      line: number | null;
+      originalLine: number | null;
+      comments: { nodes: RawDiscussionComment[] };
+    }>;
+  };
 }
 
 const commentOf = (c: RawDiscussionComment) => ({ author: c.author?.login ?? '', body: c.body, createdAt: c.createdAt, url: c.url });
@@ -844,7 +985,14 @@ export function discussionOf(kind: 'issue' | 'pr', raw: RawItemDiscussion): Disc
   const all = raw.reviews?.nodes.map((r) => ({ author: r.author?.login ?? '', body: r.body, state: r.state, submittedAt: r.submittedAt ?? '' }));
   const threads = raw.reviewThreads?.nodes
     .filter((t) => t.comments.nodes.length > 0)
-    .map((t) => ({ path: t.path, line: t.line ?? t.originalLine, isResolved: t.isResolved, isOutdated: t.isOutdated, url: t.comments.nodes[0]!.url, comments: t.comments.nodes.map(commentOf) }));
+    .map((t) => ({
+      path: t.path,
+      line: t.line ?? t.originalLine,
+      isResolved: t.isResolved,
+      isOutdated: t.isOutdated,
+      url: t.comments.nodes[0]!.url,
+      comments: t.comments.nodes.map(commentOf),
+    }));
   return {
     number: raw.number,
     title: raw.title,
@@ -852,11 +1000,16 @@ export function discussionOf(kind: 'issue' | 'pr', raw: RawItemDiscussion): Disc
     url: raw.url,
     state: raw.state,
     ...(kind === 'issue' && raw.state === 'CLOSED' && raw.stateReason ? { stateReason: raw.stateReason } : {}),
-    ...(kind === 'pr' ? { isDraft: raw.isDraft ?? false, mergeable: raw.mergeable ?? 'UNKNOWN', baseRefName: raw.baseRefName ?? '', headRefName: raw.headRefName ?? '' } : {}),
-    ...(all ? { reviews: all.filter((r) => r.body.trim() || ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)), decisions: reviewerDecisions(all) } : {}),
+    ...(kind === 'pr'
+      ? { isDraft: raw.isDraft ?? false, mergeable: raw.mergeable ?? 'UNKNOWN', baseRefName: raw.baseRefName ?? '', headRefName: raw.headRefName ?? '' }
+      : {}),
+    ...(all
+      ? { reviews: all.filter((r) => r.body.trim() || ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)), decisions: reviewerDecisions(all) }
+      : {}),
     ...(kind === 'pr' ? { reviewDecision: raw.reviewDecision ?? '' } : {}),
     ...(threads ? { threads } : {}),
     ...(raw.files ? { files: raw.files.nodes.map((f) => f.path) } : {}),
+    ...(kind === 'pr' && raw.changedFiles !== undefined ? { changedFiles: raw.changedFiles } : {}),
     body: raw.body ?? '',
     author: raw.author?.login ?? '',
     labels: raw.labels.nodes.map((l) => l.name),
@@ -868,8 +1021,26 @@ export async function getItemDiscussions(issueNumber: number | undefined, prNumb
   if (issueNumber === undefined && prNumber === undefined) return {};
   const { owner, name: repo } = parseRepo(activeRepo().productRepo);
   type Raw = { data: { repository: { issue?: RawItemDiscussion | null; pullRequest?: RawItemDiscussion | null } } };
-  const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${ITEM_DISCUSSIONS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`,
-    '-F', `issue=${issueNumber ?? 0}`, '-F', `pr=${prNumber ?? 0}`, '-F', `withIssue=${issueNumber !== undefined}`, '-F', `withPr=${prNumber !== undefined}`])) as Raw;
+  const raw = JSON.parse(
+    await ghApi([
+      'api',
+      'graphql',
+      '-f',
+      `query=${ITEM_DISCUSSIONS_QUERY}`,
+      '-f',
+      `owner=${owner}`,
+      '-f',
+      `repo=${repo}`,
+      '-F',
+      `issue=${issueNumber ?? 0}`,
+      '-F',
+      `pr=${prNumber ?? 0}`,
+      '-F',
+      `withIssue=${issueNumber !== undefined}`,
+      '-F',
+      `withPr=${prNumber !== undefined}`,
+    ]),
+  ) as Raw;
   const { issue, pullRequest } = raw.data.repository;
   return { ...(issue ? { issue: discussionOf('issue', issue) } : {}), ...(pullRequest ? { pr: discussionOf('pr', pullRequest) } : {}) };
 }
@@ -900,9 +1071,14 @@ export async function getPrFiles(prNumber: number): Promise<{ prId: string; auth
     ghApi(['api', path]).then((out) => JSON.parse(out) as { node_id: string; user: { login: string } | null; head: { sha: string }; base: { sha: string } }),
     ghApiPages<RawFile>(`${path}/files?per_page=100`),
   ]);
-  const files = rawFiles.map(({ filename, previous_filename: previousPath, patch, status, additions, deletions }) => (
-    { path: filename, status, additions, deletions, ...(previousPath ? { previousPath } : {}), ...(patch ? { patch } : {}) }
-  ));
+  const files = rawFiles.map(({ filename, previous_filename: previousPath, patch, status, additions, deletions }) => ({
+    path: filename,
+    status,
+    additions,
+    deletions,
+    ...(previousPath ? { previousPath } : {}),
+    ...(patch ? { patch } : {}),
+  }));
   return { prId: pr.node_id, author: pr.user?.login ?? '', headSha: pr.head.sha, baseSha: pr.base.sha, files };
 }
 
@@ -940,12 +1116,37 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
 
 export async function getDiffThreads(prNumber: number): Promise<DiffThread[]> {
   const { owner, name: repo } = parseRepo(activeRepo().productRepo);
-  type Node = { id: string; isResolved: boolean; isOutdated: boolean; path: string; subjectType: 'LINE' | 'FILE'; diffSide: 'LEFT' | 'RIGHT'; line: number | null; startLine: number | null; originalLine: number | null; comments: { nodes: Array<{ databaseId: number; author: { login: string } | null; body: string; createdAt: string; url: string }> } };
+  type Node = {
+    id: string;
+    isResolved: boolean;
+    isOutdated: boolean;
+    path: string;
+    subjectType: 'LINE' | 'FILE';
+    diffSide: 'LEFT' | 'RIGHT';
+    line: number | null;
+    startLine: number | null;
+    originalLine: number | null;
+    comments: { nodes: Array<{ databaseId: number; author: { login: string } | null; body: string; createdAt: string; url: string }> };
+  };
   type Raw = { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] } } } } };
   const threads: DiffThread[] = [];
   let after: string | null = null;
   do {
-    const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${DIFF_THREADS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`, ...(after ? ['-f', `after=${after}`] : [])])) as Raw;
+    const raw = JSON.parse(
+      await ghApi([
+        'api',
+        'graphql',
+        '-f',
+        `query=${DIFF_THREADS_QUERY}`,
+        '-f',
+        `owner=${owner}`,
+        '-f',
+        `repo=${repo}`,
+        '-F',
+        `number=${prNumber}`,
+        ...(after ? ['-f', `after=${after}`] : []),
+      ]),
+    ) as Raw;
     const page = raw.data.repository.pullRequest.reviewThreads;
     for (const t of page.nodes) {
       if (t.comments.nodes.length === 0) continue;
@@ -1002,7 +1203,7 @@ export interface RawExternalPrForFilter {
 // directly testable — pure logic, no `gh` shelling. A null author (deleted
 // account / ghost) is never the bot, so it stays in.
 export function isExternalReviewable(pr: RawExternalPrForFilter, botLogin: string): boolean {
-  return !pr.isDraft && pr.author?.login !== botLogin;
+  return !pr.isDraft && !sameLogin(pr.author?.login, botLogin);
 }
 
 // Counterpart to listAllOpenRoninPrs above, for the opposite set: every open
@@ -1012,11 +1213,17 @@ export function isExternalReviewable(pr: RawExternalPrForFilter, botLogin: strin
 export async function listAllOpenExternalPrs(): Promise<ExternalPr[]> {
   const raw = await listOpenPrs<RawExternalPr>('number,isDraft,headRefName,headRefOid,baseRefName,author,isCrossRepository');
   if (raw.length === PR_LIST_LIMIT) {
-    log.error(`listAllOpenExternalPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber PRs no traídos, subir PR_LIST_LIMIT`);
+    log.error(`listAllOpenExternalPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber pull requests no traídos, subir PR_LIST_LIMIT`);
   }
   return raw
     .filter((pr) => isExternalReviewable(pr, config.githubLogin))
-    .map((pr) => ({ number: pr.number, headRefName: pr.headRefName, headRefOid: pr.headRefOid, baseRefName: pr.baseRefName, isCrossRepository: pr.isCrossRepository }));
+    .map((pr) => ({
+      number: pr.number,
+      headRefName: pr.headRefName,
+      headRefOid: pr.headRefOid,
+      baseRefName: pr.baseRefName,
+      isCrossRepository: pr.isCrossRepository,
+    }));
 }
 
 // Every open PR, drafts and forks included — what decides which /preview
@@ -1050,8 +1257,9 @@ export interface AutoMergeCandidate {
 
 export async function listOpenPrsForAutoMerge(): Promise<AutoMergeCandidate[]> {
   const raw = await listOpenPrs<RawPr & { labels: Array<{ name: string }> }>(`${PR_JSON_FIELDS},labels`);
-  return raw.map((pr) => ({
-    status: toPullRequestStatus(pr),
+  const statuses = await toPullRequestStatuses(raw);
+  return raw.map((pr, i) => ({
+    status: statuses[i],
     conflicting: pr.mergeable === 'CONFLICTING',
     labels: pr.labels.map((l) => l.name),
   }));
@@ -1100,10 +1308,15 @@ export async function retargetDependents(mergedBranch: string, newBase: string):
 }
 
 // Hard gate lives here, not just in docs: refuses to merge anything without
-// an explicit human approval, regardless of what a caller passes in.
-export async function mergePullRequest(prNumber: number): Promise<void> {
+// an explicit human approval, regardless of what a caller passes in. On
+// GitHub, or given in ronin (#658: one's own PR in personal mode, which
+// GitHub doesn't let its author approve) on the head the PR is on now; that
+// one goes with --admin when the repo asks for it (mergeAsAdmin), for a
+// branch protection that wants an approval on GitHub.
+export async function mergePullRequest(prNumber: number, approved: { here?: OwnApproval; admin?: boolean } = {}): Promise<void> {
   const status = await getPullRequestStatus(prNumber);
-  if (status.reviewDecision !== 'APPROVED') {
+  const here = status.reviewDecision !== 'CHANGES_REQUESTED' && approved.here?.sha === status.headRefOid;
+  if (status.reviewDecision !== 'APPROVED' && !here) {
     throw new Error(`Refusing to merge PR #${prNumber}: reviewDecision is "${status.reviewDecision}", not APPROVED`);
   }
   // --squash fails outright on contoso — squash merges are disabled at the
@@ -1111,7 +1324,7 @@ export async function mergePullRequest(prNumber: number): Promise<void> {
   // "Squash merges are not allowed on this repository"). --merge is what's
   // actually enabled there (along with --rebase); hardcoded rather than
   // detected at runtime since PRODUCT_REPO is a single fixed target today.
-  await gh(['pr', 'merge', String(prNumber), '--merge']);
+  await gh(['pr', 'merge', String(prNumber), '--merge', ...(here && status.reviewDecision !== 'APPROVED' && approved.admin ? ['--admin'] : [])]);
 
   await retargetDependents(status.headRefName, status.baseRefName);
   // No manual branch delete here: PRODUCT_REPO has "Automatically delete
@@ -1123,7 +1336,6 @@ export async function mergePullRequest(prNumber: number): Promise<void> {
   // raced GitHub's own automatic deletion and lost, throwing an unhandled
   // "422 Reference does not exist" that crashed the run. Discovered live.
 }
-
 
 export interface SpecPr {
   number: number;
@@ -1137,32 +1349,51 @@ export interface SpecPr {
 // Still-draft PRs are excluded on purpose — the human can keep iterating on
 // the spec without the agent touching it. Already in-progress/done ones are
 // excluded so a spec PR is only ever picked up once. See docs/DESIGN.md §1.
-export async function listAssignedSpecPrs(): Promise<SpecPr[]> {
+// `approvals`: the ones given in ronin (#658), which start a spec like an
+// approval on GitHub.
+export async function listAssignedSpecPrs(approvals: Record<string, OwnApproval> = {}): Promise<SpecPr[]> {
+  // As a GitHub App, only the spec PRs ronin opened: by their author.
+  const app = (config.githubApp?.login ?? '').replace(/\[bot\]$/, '');
   const stdout = await gh([
-    'pr', 'list',
-    '--assignee', config.githubLogin,
-    '--state', 'open',
-    '--limit', String(PR_LIST_LIMIT),
-    '--json', 'number,isDraft,headRefName,labels,latestReviews',
+    'pr',
+    'list',
+    ...(app ? ['--author', `app/${app}`] : ['--assignee', config.githubLogin]),
+    '--state',
+    'open',
+    '--limit',
+    String(PR_LIST_LIMIT),
+    '--json',
+    'number,isDraft,headRefName,headRefOid,labels,latestReviews',
   ]);
-  return specPrsToStart(JSON.parse(stdout) as RawSpecPr[]);
+  const prs = JSON.parse(stdout) as RawSpecPr[];
+  return specPrsToStart(app ? prs.filter((pr) => SPEC_PR_BRANCH_RE.test(pr.headRefName)) : prs, approvals);
 }
 
-type RawSpecPr = { number: number; isDraft: boolean; headRefName: string; labels: Array<{ name: string }>; latestReviews?: Array<{ state: string }> };
+type RawSpecPr = {
+  number: number;
+  isDraft: boolean;
+  headRefName: string;
+  headRefOid?: string;
+  labels: Array<{ name: string }>;
+  latestReviews?: Array<{ state: string }>;
+};
 
 // The go signal: a spec ronin wrote (/spec, its branch ronin/<issue>/spec)
 // starts when a person approves it, draft or not (an older one may still be
 // a draft); one a person wrote, when it's marked ready for review. Never one
 // already taken. Exported for direct unit testing.
-export function specPrsToStart(raw: RawSpecPr[]): SpecPr[] {
+export function specPrsToStart(raw: RawSpecPr[], approvals: Record<string, OwnApproval> = {}): SpecPr[] {
+  const approved = (pr: RawSpecPr) =>
+    (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') || (Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid);
   return raw
-    .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') : !pr.isDraft))
+    .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? approved(pr) : !pr.isDraft))
     .filter((pr) => !pr.labels.some((l) => l.name === LABEL_STATES['in-progress'] || l.name === LABEL_STATES.done || l.name === LABEL_STATES.blocked))
     .map((pr) => ({ number: pr.number, headRefName: pr.headRefName, isDraft: pr.isDraft }));
 }
 
 // stack.ts's specBranch, repeated here: platform doesn't import domains.
-const SPEC_PR_BRANCH_RE = /^ronin\/\d+\/spec$/;
+// A GitHub issue's number, or a work's key of another tracker (eng-12, #501).
+const SPEC_PR_BRANCH_RE = /^ronin\/[a-z0-9-]+\/spec$/;
 
 // A draft out of draft: GitHub doesn't merge a draft.
 export async function markPrReady(prNumber: number): Promise<void> {
@@ -1186,12 +1417,19 @@ export interface BugIssue {
 // issue — clarity is now judged per-issue by the agent itself, see
 // domains/slices/prompts.ts's 'fix-issue' prompt).
 export async function listAssignedIssues(): Promise<BugIssue[]> {
+  // A GitHub App can't be assigned: what's handed to it is delegated (#610).
+  if (!roninAssignable()) return [];
   const stdout = await gh([
-    'issue', 'list',
-    '--assignee', config.githubLogin,
-    '--state', 'open',
-    '--limit', String(ISSUE_LIST_LIMIT),
-    '--json', 'number,title,labels',
+    'issue',
+    'list',
+    '--assignee',
+    config.githubLogin,
+    '--state',
+    'open',
+    '--limit',
+    String(ISSUE_LIST_LIMIT),
+    '--json',
+    'number,title,labels',
   ]);
   const raw = JSON.parse(stdout) as Array<{ number: number; title: string; labels: Array<{ name: string }> }>;
   return raw
@@ -1210,25 +1448,19 @@ export async function listAssignedIssues(): Promise<BugIssue[]> {
 // were never looked at. When each was last updated, so the caller reads the
 // comments of only the ones that moved (see spike.ts's findIssueCommands).
 export async function listOpenUnmanagedIssues(): Promise<Array<BugIssue & { updatedAt: string }>> {
-  const stdout = await gh([
-    'issue', 'list',
-    '--state', 'open',
-    '--limit', String(ISSUE_LIST_LIMIT),
-    '--json', 'number,title,labels,updatedAt',
-  ]);
+  const stdout = await gh(['issue', 'list', '--state', 'open', '--limit', String(ISSUE_LIST_LIMIT), '--json', 'number,title,labels,updatedAt']);
   const raw = JSON.parse(stdout) as Array<{ number: number; title: string; labels: Array<{ name: string }>; updatedAt: string }>;
   return raw
     .filter((issue) => !issue.labels.some((l) => l.name === LABEL_MANAGED))
     .map((issue) => ({ number: issue.number, title: issue.title, updatedAt: issue.updatedAt }));
 }
 
-// Swaps state labels on a spec PR the same way setIssueState does on a
-// tracking issue — same LABEL_STATES vocabulary applied to a different
-// resource type. PRs and issues share the same underlying label set (a PR
-// number is an issue number), so this reads/writes the identical data
-// setIssueState would for that number — no collision risk in practice
-// since a spec PR's number and its resulting tracking issue's number are
-// always different numbers.
+// Swaps state labels on a spec PR, with the LABEL_STATES vocabulary a
+// tracking issue's reflection uses (#501: the issue's labels come from the
+// model by the outbox; a spec PR's are still written here). PRs and issues
+// share the same underlying label set (a PR number is an issue number) — no
+// collision risk in practice since a spec PR's number and its resulting
+// tracking issue's number are always different numbers.
 //
 // Uses `gh issue edit`, not `gh pr edit`: `gh pr edit --add-label` on this
 // org currently fails with a GraphQL error from a deprecated Projects
@@ -1275,7 +1507,7 @@ export async function commentOnSpecPr(prNumber: number, body: string): Promise<v
   const dir = await mkdtemp(join(tmpdir(), 'ronin-spec-pr-comment-'));
   const bodyFile = join(dir, 'body.md');
   try {
-    await writeFile(bodyFile, body, 'utf8');
+    await writeFile(bodyFile, signed(body), 'utf8');
     await gh(['pr', 'comment', String(prNumber), '--body-file', bodyFile]);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -1371,7 +1603,9 @@ export function changesRequestedOn(reviews: RawReviewWithCommit[], headSha: stri
 export async function changesRequestedOnHead(prNumber: number): Promise<boolean> {
   const [pr, rawReviews] = await Promise.all([
     ghApi(['api', `repos/${activeRepo().productRepo}/pulls/${prNumber}`]).then((out) => JSON.parse(out) as { head: { sha: string } }),
-    ghApiPages<{ user: { login: string } | null; state: string; commit_id: string }>(`repos/${activeRepo().productRepo}/pulls/${prNumber}/reviews?per_page=100`),
+    ghApiPages<{ user: { login: string } | null; state: string; commit_id: string }>(
+      `repos/${activeRepo().productRepo}/pulls/${prNumber}/reviews?per_page=100`,
+    ),
   ]);
   const reviews: RawReviewWithCommit[] = rawReviews.map((r) => ({ login: r.user?.login ?? '', state: r.state, commitId: r.commit_id }));
   return changesRequestedOn(reviews, pr.head.sha);
@@ -1422,7 +1656,6 @@ interface RepoComment extends RawApiComment {
   pull_request_url?: string;
 }
 
-
 // The repo's conversation comments (of issues and PRs) or inline review
 // comments updated in the last days, all of them in a few pages: what used
 // to be two calls per PR and one per issue. Read once in a tick's run and
@@ -1434,7 +1667,14 @@ function readRecentComments(kind: 'issues' | 'pulls'): Promise<RepoComment[]> {
   });
 }
 
-const issueCommentOf = (c: RawApiComment): Comment => ({ id: c.id, kind: 'issue', body: c.body, reactionsEyes: c.reactions.eyes, authorLogin: c.user?.login ?? '', createdAt: c.created_at });
+const issueCommentOf = (c: RawApiComment): Comment => ({
+  id: c.id,
+  kind: 'issue',
+  body: c.body,
+  reactionsEyes: c.reactions.eyes,
+  authorLogin: c.user?.login ?? '',
+  createdAt: c.created_at,
+});
 
 // The conversation comments of an issue or a PR updated in the last days.
 export async function listRecentIssueComments(number: number): Promise<Comment[]> {
@@ -1464,7 +1704,13 @@ export interface GraphqlReview {
 // pull_request_review_id and processed-comments.ts know it by.
 export function rawReviewOf(review: GraphqlReview): RawReview | null {
   if (review.databaseId === null) return null;
-  return { id: review.databaseId, state: review.state, body: review.body, user: review.author, ...(review.submittedAt ? { submitted_at: review.submittedAt } : {}) };
+  return {
+    id: review.databaseId,
+    state: review.state,
+    body: review.body,
+    user: review.author,
+    ...(review.submittedAt ? { submitted_at: review.submittedAt } : {}),
+  };
 }
 
 // The reviews of every open PR, in one query for the whole repo: what used
@@ -1473,13 +1719,35 @@ export function rawReviewOf(review: GraphqlReview): RawReview | null {
 function readOpenPrReviews(): Promise<Map<number, RawReview[]>> {
   return memoized('open-pr-reviews', async () => {
     const { owner, name: repo } = parseRepo(activeRepo().productRepo);
-    type Raw = { data: { repository: { pullRequests: { nodes: Array<{ number: number; reviews: { nodes: GraphqlReview[] } }>; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } } };
+    type Raw = {
+      data: {
+        repository: {
+          pullRequests: { nodes: Array<{ number: number; reviews: { nodes: GraphqlReview[] } }>; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+        };
+      };
+    };
     const reviews = new Map<number, RawReview[]>();
     let after: string | null = null;
     do {
-      const raw = JSON.parse(await ghApi(['api', 'graphql', '-f', `query=${OPEN_PR_REVIEWS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, ...(after ? ['-f', `after=${after}`] : [])])) as Raw;
+      const raw = JSON.parse(
+        await ghApi([
+          'api',
+          'graphql',
+          '-f',
+          `query=${OPEN_PR_REVIEWS_QUERY}`,
+          '-f',
+          `owner=${owner}`,
+          '-f',
+          `repo=${repo}`,
+          ...(after ? ['-f', `after=${after}`] : []),
+        ]),
+      ) as Raw;
       const page = raw.data.repository.pullRequests;
-      for (const pr of page.nodes) reviews.set(pr.number, pr.reviews.nodes.flatMap((r) => rawReviewOf(r) ?? []));
+      for (const pr of page.nodes)
+        reviews.set(
+          pr.number,
+          pr.reviews.nodes.flatMap((r) => rawReviewOf(r) ?? []),
+        );
       after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
     } while (after);
     return reviews;
@@ -1500,11 +1768,7 @@ async function reviewsOfPr(prNumber: number): Promise<RawReview[]> {
 // thread is built from what came, so it may lack its start: whoever answers
 // it reads the PR's own (findUnprocessedMentions).
 export async function listRecentPrComments(prNumber: number): Promise<Comment[]> {
-  const [issues, pulls, reviews] = await Promise.all([
-    listRecentIssueComments(prNumber),
-    readRecentComments('pulls'),
-    reviewsOfPr(prNumber),
-  ]);
+  const [issues, pulls, reviews] = await Promise.all([listRecentIssueComments(prNumber), readRecentComments('pulls'), reviewsOfPr(prNumber)]);
   const inline = pulls.filter((c) => c.pull_request_url?.endsWith(`/pulls/${prNumber}`));
   return [...issues, ...reviewCommentsFrom(inline, reviews)];
 }
@@ -1548,12 +1812,9 @@ export function threadOf(comment: RawApiComment, all: RawApiComment[]): CommentT
 export async function botReactedBefore(commentId: number, kind: CommentKind, botLogin: string, before: string): Promise<boolean> {
   const path = reactionsPath(kind);
   if (!path) return false;
-  const stdout = await ghApi([
-    'api',
-    `repos/${activeRepo().productRepo}/${path}/${commentId}/reactions?content=eyes&per_page=100`,
-  ]);
+  const stdout = await ghApi(['api', `repos/${activeRepo().productRepo}/${path}/${commentId}/reactions?content=eyes&per_page=100`]);
   const raw = JSON.parse(stdout) as Array<{ user: { login: string }; created_at: string }>;
-  return raw.some((r) => r.user.login === botLogin && r.created_at < before);
+  return raw.some((r) => sameLogin(r.user.login, botLogin) && r.created_at < before);
 }
 
 // The "got it" 👀 the webhook server puts on a mention the moment it
@@ -1569,12 +1830,7 @@ export async function addAckReaction(repo: string, commentId: number, kind: Comm
 export async function addReaction(commentId: number, kind: CommentKind, content: 'eyes'): Promise<void> {
   const path = reactionsPath(kind);
   if (!path) return;
-  await ghApi([
-    'api',
-    `repos/${activeRepo().productRepo}/${path}/${commentId}/reactions`,
-    '-f',
-    `content=${content}`,
-  ]);
+  await ghApi(['api', `repos/${activeRepo().productRepo}/${path}/${commentId}/reactions`, '-f', `content=${content}`]);
 }
 
 // Replies where the comment was left: inside its own thread for an inline
@@ -1583,17 +1839,21 @@ export async function addReaction(commentId: number, kind: CommentKind, content:
 // or issue the comment belongs to — issues/{n}/comments works for both,
 // since a PR is an issue under the hood.
 export async function replyToComment(number: number, comment: Pick<Comment, 'id' | 'kind'>, body: string): Promise<void> {
-  const path = comment.kind === 'review'
-    ? `repos/${activeRepo().productRepo}/pulls/${number}/comments/${comment.id}/replies`
-    : `repos/${activeRepo().productRepo}/issues/${number}/comments`;
-  await ghApi(['api', path, '-f', `body=${body}`]);
+  const path =
+    comment.kind === 'review'
+      ? `repos/${activeRepo().productRepo}/pulls/${number}/comments/${comment.id}/replies`
+      : `repos/${activeRepo().productRepo}/issues/${number}/comments`;
+  await ghApi(['api', path, '-f', `body=${signed(body)}`]);
 }
 
 // A general comment on an issue or PR, as ronin, returning it: what a
 // dashboard action (#85) leaves as the record of who asked for what, and the
 // comment its worker then answers.
 export async function postIssueComment(number: number, body: string): Promise<{ id: number; url: string }> {
-  const created = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${number}/comments`, '-f', `body=${body}`])) as { id: number; html_url: string };
+  const created = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${number}/comments`, '-f', `body=${signed(body)}`])) as {
+    id: number;
+    html_url: string;
+  };
   return { id: created.id, url: created.html_url };
 }
 
@@ -1601,7 +1861,7 @@ export async function postIssueComment(number: number, body: string): Promise<{ 
 // GraphQL error from a deprecated Projects (classic) field it queries
 // internally — see the note on setPrState.
 export async function setPullRequestBody(prNumber: number, body: string): Promise<void> {
-  await ghApi(['api', '-X', 'PATCH', `repos/${activeRepo().productRepo}/pulls/${prNumber}`, '-f', `body=${body}`]);
+  await ghApi(['api', '-X', 'PATCH', `repos/${activeRepo().productRepo}/pulls/${prNumber}`, '-f', `body=${signed(body)}`]);
 }
 
 const REVIEW_THREADS_PAGE_SIZE = 100;
@@ -1705,11 +1965,16 @@ function reactionCount(comment: RawThreadComment, content: string): number {
 async function fetchReviewThreads(prNumber: number): Promise<FetchedThread[]> {
   const { owner, name: repo } = parseRepo(activeRepo().productRepo);
   const stdout = await ghApi([
-    'api', 'graphql',
-    '-f', `query=${REVIEW_THREADS_QUERY}`,
-    '-f', `owner=${owner}`,
-    '-f', `repo=${repo}`,
-    '-F', `number=${prNumber}`,
+    'api',
+    'graphql',
+    '-f',
+    `query=${REVIEW_THREADS_QUERY}`,
+    '-f',
+    `owner=${owner}`,
+    '-f',
+    `repo=${repo}`,
+    '-F',
+    `number=${prNumber}`,
   ]);
   const parsed = JSON.parse(stdout) as RawReviewThreadsResponse;
   const nodes = parsed.data.repository.pullRequest.reviewThreads.nodes;
@@ -1719,7 +1984,7 @@ async function fetchReviewThreads(prNumber: number): Promise<FetchedThread[]> {
   // threads is pathological), but at least visible in the log instead of
   // silent — same treatment as PR_LIST_LIMIT above.
   if (nodes.length === REVIEW_THREADS_PAGE_SIZE) {
-    log.error(`fetchReviewThreads: PR #${prNumber} alcanzó el límite de ${REVIEW_THREADS_PAGE_SIZE} threads — puede haber threads no traídos`);
+    log.error(`fetchReviewThreads: pull request #${prNumber} alcanzó el límite de ${REVIEW_THREADS_PAGE_SIZE} threads — puede haber threads no traídos`);
   }
   return nodes
     .filter((t) => t.comments.nodes[0] != null)
@@ -1751,7 +2016,7 @@ async function fetchOpenReviewThreads(prNumber: number): Promise<FetchedThread[]
 // history of its own findings on this PR.
 export async function listBotReviewThreads(prNumber: number, botLogin: string): Promise<BotThread[]> {
   const threads = await fetchReviewThreads(prNumber);
-  return threads.filter((t) => t.authorLogin === botLogin).map(({ authorLogin: _author, ...thread }) => thread);
+  return threads.filter((t) => sameLogin(t.authorLogin, botLogin)).map(({ authorLogin: _author, ...thread }) => thread);
 }
 
 // Only threads ronin itself opened (first comment's author == botLogin) and
@@ -1759,7 +2024,7 @@ export async function listBotReviewThreads(prNumber: number, botLogin: string): 
 // something this bot should touch.
 export async function listBotOpenReviewThreads(prNumber: number, botLogin: string): Promise<ReviewThread[]> {
   const threads = await fetchOpenReviewThreads(prNumber);
-  return threads.filter((t) => t.authorLogin === botLogin).map((t) => ({ id: t.id, body: t.body, url: t.url }));
+  return threads.filter((t) => sameLogin(t.authorLogin, botLogin)).map((t) => ({ id: t.id, body: t.body, url: t.url }));
 }
 
 // Inverse of listBotOpenReviewThreads: every unresolved thread ronin did NOT
@@ -1769,7 +2034,9 @@ export async function listBotOpenReviewThreads(prNumber: number, botLogin: strin
 // looks at resolved threads at all.
 export async function listExternalOpenReviewThreads(prNumber: number, botLogin: string): Promise<ReviewThread[]> {
   const threads = await fetchOpenReviewThreads(prNumber);
-  return threads.filter((t) => t.authorLogin !== botLogin).map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }));
+  return threads
+    .filter((t) => !sameLogin(t.authorLogin, botLogin))
+    .map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }));
 }
 
 // Every unresolved thread regardless of who opened it — used by
@@ -1797,7 +2064,7 @@ export interface RawReviewForMarker {
 export function lastMarkedReviewSha(reviews: RawReviewForMarker[], botLogin: string): string | undefined {
   let latest: { sha: string; at: string } | undefined;
   for (const review of reviews) {
-    if (review.login !== botLogin || !review.body || !review.submittedAt) continue;
+    if (!sameLogin(review.login, botLogin) || !review.body || !review.submittedAt) continue;
     const sha = REVIEW_MARKER_SHA_RE.exec(review.body)?.[1];
     if (sha && (!latest || review.submittedAt > latest.at)) latest = { sha, at: review.submittedAt };
   }
@@ -1805,7 +2072,9 @@ export function lastMarkedReviewSha(reviews: RawReviewForMarker[], botLogin: str
 }
 
 export async function getLastReviewedShaFromGitHub(prNumber: number, botLogin: string): Promise<string | undefined> {
-  const raw = await ghApiPages<{ user: { login: string } | null; body: string | null; submitted_at?: string | null }>(`repos/${activeRepo().productRepo}/pulls/${prNumber}/reviews?per_page=100`);
+  const raw = await ghApiPages<{ user: { login: string } | null; body: string | null; submitted_at?: string | null }>(
+    `repos/${activeRepo().productRepo}/pulls/${prNumber}/reviews?per_page=100`,
+  );
   const reviews: RawReviewForMarker[] = raw.map((r) => ({ login: r.user?.login ?? null, body: r.body, submittedAt: r.submitted_at ?? null }));
   return lastMarkedReviewSha(reviews, botLogin);
 }
@@ -1824,20 +2093,17 @@ export interface ReviewCommentInput {
 // "Nunca APPROVE ni REQUEST_CHANGES"). `commit_id` pins the review to the
 // exact commit that was reviewed; the "last reviewed SHA" is read back from
 // the review marker in the body instead (getLastReviewedShaFromGitHub).
-export async function postReview(
-  prNumber: number,
-  review: { commitId: string; body: string; comments: ReviewCommentInput[] },
-): Promise<void> {
+export async function postReview(prNumber: number, review: { commitId: string; body: string; comments: ReviewCommentInput[] }): Promise<void> {
   const payload = {
     commit_id: review.commitId,
     event: 'COMMENT',
-    body: review.body,
+    body: signed(review.body),
     comments: review.comments.map((c) => ({
       path: c.path,
       line: c.line,
       side: 'RIGHT',
       ...(c.startLine != null && c.startLine < c.line ? { start_line: c.startLine, start_side: 'RIGHT' } : {}),
-      body: c.body,
+      body: signed(c.body),
     })),
   };
   const dir = await mkdtemp(join(tmpdir(), 'ronin-review-'));
@@ -1851,11 +2117,7 @@ export async function postReview(
 }
 
 export async function resolveReviewThread(threadId: string): Promise<void> {
-  await ghApi([
-    'api', 'graphql',
-    '-f', 'query=mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }',
-    '-f', `id=${threadId}`,
-  ]);
+  await ghApi(['api', 'graphql', '-f', 'query=mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }', '-f', `id=${threadId}`]);
 }
 
 export type ReviewStatusState = 'pending' | 'success' | 'error';
@@ -1891,11 +2153,16 @@ export async function setReviewStatus(
       headSha = (JSON.parse(stdout) as { headRefOid: string }).headRefOid;
     }
     await ghApi([
-      'api', '--method', 'POST',
+      'api',
+      '--method',
+      'POST',
       `repos/${activeRepo().productRepo}/statuses/${headSha}`,
-      '-f', `state=${state}`,
-      '-f', `context=${context}`,
-      '-f', `description=${description.slice(0, STATUS_DESCRIPTION_MAX)}`,
+      '-f',
+      `state=${state}`,
+      '-f',
+      `context=${context}`,
+      '-f',
+      `description=${description.slice(0, STATUS_DESCRIPTION_MAX)}`,
     ]);
   } catch (error) {
     log.error(`setReviewStatus(${prNumber}, ${context}, ${state}) failed`, error);
@@ -1935,7 +2202,17 @@ export async function listReleases(): Promise<Release[]> {
 // (--verify-tag: never one gh would create from the default branch on its
 // own). The repo's workflow runs on the tag or on the release.
 export async function createRelease(opts: { tag: string; title: string; notes: string; prerelease: boolean }): Promise<string> {
-  const stdout = await gh(['release', 'create', opts.tag, '--verify-tag', '--title', opts.title, '--notes', opts.notes, ...(opts.prerelease ? ['--prerelease'] : [])]);
+  const stdout = await gh([
+    'release',
+    'create',
+    opts.tag,
+    '--verify-tag',
+    '--title',
+    opts.title,
+    '--notes',
+    opts.notes,
+    ...(opts.prerelease ? ['--prerelease'] : []),
+  ]);
   return stdout.trim().split('\n').at(-1) ?? '';
 }
 
@@ -1944,8 +2221,9 @@ export async function createRelease(opts: { tag: string; title: string; notes: s
 // (#158), in a repo whose merge commits don't name their PR.
 export async function listMergedPrs(base: string): Promise<Array<{ number: number; title: string; mergeCommit: string }>> {
   const stdout = await gh(['pr', 'list', '--state', 'merged', '--base', base, '--limit', '100', '--json', 'number,title,mergeCommit']);
-  return (JSON.parse(stdout) as Array<{ number: number; title: string; mergeCommit: { oid: string } | null }>)
-    .flatMap((p) => (p.mergeCommit ? [{ number: p.number, title: p.title, mergeCommit: p.mergeCommit.oid }] : []));
+  return (JSON.parse(stdout) as Array<{ number: number; title: string; mergeCommit: { oid: string } | null }>).flatMap((p) =>
+    p.mergeCommit ? [{ number: p.number, title: p.title, mergeCommit: p.mergeCommit.oid }] : [],
+  );
 }
 
 export interface WorkflowRun {
@@ -1970,20 +2248,31 @@ export async function listTagRuns(tag: string): Promise<WorkflowRun[]> {
 export async function findOpenPrByHead(headBranch: string): Promise<PullRequestStatus | null> {
   const stdout = await gh(['pr', 'list', '--state', 'open', '--head', headBranch, '--json', PR_JSON_FIELDS]);
   const raw = JSON.parse(stdout) as RawPr[];
-  return raw.length > 0 ? toPullRequestStatus(raw[0]) : null;
+  return raw.length > 0 ? (await toPullRequestStatuses(raw.slice(0, 1)))[0] : null;
 }
 
 export async function listOpenPrsByHeadPrefix(prefix: string): Promise<PullRequestStatus[]> {
-  return (await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith(prefix)).map(toPullRequestStatus);
+  return toPullRequestStatuses((await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith(prefix)));
 }
 
 // REST, not `gh pr create`: same deprecated-Projects GraphQL failure as `gh
 // pr edit` (see setPullRequestBody).
 export async function createPullRequest(opts: { head: string; base: string; title: string; body: string; draft: boolean }): Promise<number> {
   const stdout = await ghApi([
-    'api', '-X', 'POST', `repos/${activeRepo().productRepo}/pulls`,
-    '-f', `head=${opts.head}`, '-f', `base=${opts.base}`, '-f', `title=${opts.title}`, '-f', `body=${opts.body}`,
-    '-F', `draft=${opts.draft}`,
+    'api',
+    '-X',
+    'POST',
+    `repos/${activeRepo().productRepo}/pulls`,
+    '-f',
+    `head=${opts.head}`,
+    '-f',
+    `base=${opts.base}`,
+    '-f',
+    `title=${opts.title}`,
+    '-f',
+    `body=${signed(opts.body)}`,
+    '-F',
+    `draft=${opts.draft}`,
   ]);
   return (JSON.parse(stdout) as { number: number }).number;
 }
@@ -2033,7 +2322,7 @@ export async function closeIssueNotPlanned(issueNumber: number, comment: string)
   const path = `repos/${activeRepo().productRepo}/issues/${issueNumber}`;
   const { state } = JSON.parse(await ghApi(['api', path])) as { state: string };
   if (state !== 'open') return false;
-  await ghApi(['api', '--method', 'POST', `${path}/comments`, '-f', `body=${comment}`]);
+  await ghApi(['api', '--method', 'POST', `${path}/comments`, '-f', `body=${signed(comment)}`]);
   await ghApi(['api', '--method', 'PATCH', path, '-f', 'state=closed', '-f', 'state_reason=not_planned']);
   return true;
 }
@@ -2042,9 +2331,18 @@ export async function createIssue(title: string, body: string, labels: string[],
   const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
   const bodyFile = join(dir, 'body.md');
   try {
-    await writeFile(bodyFile, body, 'utf8');
+    await writeFile(bodyFile, signed(body), 'utf8');
     for (const label of labels) await ensureLabel(label);
-    const stdout = await gh(['issue', 'create', '--title', title, '--body-file', bodyFile, ...labels.flatMap((l) => ['--label', l]), ...assignees.flatMap((a) => ['--assignee', a])]);
+    const stdout = await gh([
+      'issue',
+      'create',
+      '--title',
+      title,
+      '--body-file',
+      bodyFile,
+      ...labels.flatMap((l) => ['--label', l]),
+      ...assignees.flatMap((a) => ['--assignee', a]),
+    ]);
     const url = stdout.trim();
     return { number: Number(url.split('/').pop()), url };
   } finally {
@@ -2059,12 +2357,6 @@ export async function listIssuesWithLabel(label: string): Promise<Array<{ number
   return JSON.parse(stdout) as Array<{ number: number; body: string; state: string }>;
 }
 
-// Closed as completed, as ronin: its last slice merged, or a spec's issue
-// whose work moved on to its tracking issue.
-export async function closeIssueCompleted(issueNumber: number): Promise<void> {
-  await ghApi(['api', '-X', 'PATCH', `repos/${activeRepo().productRepo}/issues/${issueNumber}`, '-f', 'state=closed', '-f', 'state_reason=completed']);
-}
-
 export async function commentOnIssue(issueNumber: number, body: string): Promise<void> {
-  await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${issueNumber}/comments`, '-f', `body=${body}`]);
+  await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${issueNumber}/comments`, '-f', `body=${signed(body)}`]);
 }

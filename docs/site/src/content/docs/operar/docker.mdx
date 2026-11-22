@@ -17,11 +17,12 @@ Con Docker Compose, ronin se instala y se recupera en pocos pasos: clonar, `scri
 | `runner` | El planificador y el runner de la cola: los ticks, los handlers de los webhooks, los agentes y los workers. Usa la misma imagen que `ronin`, con todo lo que usan los agentes: Node y pnpm, git, `gh`, Claude Code, el cliente de Docker y Chromium para el navegador. La imagen pesa unos 2 GB. |
 | `procs` | Un contenedor mínimo que no se redespliega. `ronin` y `runner` comparten sus procesos, para que cada uno vea vivos los agentes y los locks del otro. |
 | `postgres` | [La base](/ronin/operar/base-de-datos/). Solo se alcanza desde adentro del compose. |
-| `tailscale` | El nodo de ronin en la tailnet. Publica el tablero y las previews con `tailscale serve`. |
-| `ci-runner` y `ci-docker` | Solo con `--profile ci`: el CI de un repo mientras le faltan minutos de GitHub Actions. Ver [CI sin minutos de Actions](/ronin/operar/runner-ci/). |
+| `tailscale` | El nodo de ronin en la tailnet, el del tablero. Lo publica con `tailscale serve`. |
+| `tailscale-previews` | Un segundo nodo, solo para las previews (`<TS_HOSTNAME>-previews`). Ver [El nodo de las previews](#el-nodo-de-las-previews). |
+| `ci-runner` y `ci-docker` | Solo con `--profile ci`: el CI de un repositorio mientras le faltan minutos de GitHub Actions. Ver [CI sin minutos de Actions](/ronin/operar/runner-ci/). |
 | `docker` | Un Docker propio (Docker-in-Docker) donde corren las previews, los prototipos y las reproducciones. ronin le habla por TCP con TLS; **el socket del host nunca se monta**. |
 
-`ronin`, `runner` y `docker` comparten la red del servicio `tailscale`: para los cuatro, `127.0.0.1` es el mismo. Por eso el tablero, que escucha solo en `127.0.0.1`, y los puertos de las previews se publican igual que en una instalación a mano.
+`ronin`, `runner`, `docker` y `tailscale-previews` comparten la red del servicio `tailscale`: para todos, `127.0.0.1` es el mismo. Por eso el tablero, que escucha solo en `127.0.0.1`, y los puertos de las previews se publican igual que en una instalación a mano.
 
 Lo que guarda, en volúmenes:
 
@@ -29,9 +30,10 @@ Lo que guarda, en volúmenes:
 |---|---|---|
 | `postgres-data` | La base. | Sí, con `pg_dump`. |
 | `ronin-files` | `repos.json`, las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs y el resto de las carpetas de datos. | Sí. |
-| `ronin-repos` | Los clones de los repos y sus worktrees. ronin los clona solo al arrancar. | No. |
-| `ronin-claude` | Una carpeta por cuenta de Claude, con su sesión. Tan sensible como el `.env`. | No: cada instalación hace su `claude login`. |
+| `ronin-repos` | Los clones de los repositorios y sus worktrees. ronin los clona solo al arrancar. | No. |
+| `ronin-claude` | Una carpeta por cuenta de Claude, con la sesión de `claude login` de las pocas corridas que van como root. Solo la lee root. Tan sensible como el `.env`. | No: cada instalación hace su `claude login`. |
 | `tailscale-state` | El estado del nodo de Tailscale. | No. |
+| `tailscale-previews-state` | El estado del nodo de las previews. | No. |
 | `docker-data` | Las imágenes y volúmenes del Docker propio. | No. |
 
 Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env` para ellas no cuenta.
@@ -40,60 +42,81 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 
 - Una máquina Linux con Docker Engine y el plugin de compose.
 - La cuenta de ronin en GitHub y su fine-grained PAT, como en la [instalación a mano](/ronin/operar/instalacion/) (pasos 3 y 4).
-- La OAuth App del [tablero](/ronin/operar/tablero/).
-- Una **auth key de Tailscale** (*Settings → Keys*), con el tag al que la política de la tailnet le abre los puertos de las previews.
-- Una cuenta de Gmail con app password para los correos.
+- Dos **auth keys de Tailscale** (*Settings → Keys*): una para el nodo del tablero, con el tag del equipo, y otra para el de las previews, con el tag al que la política de la tailnet le abre los puertos de las previews.
+- Una cuenta de Gmail con contraseña de aplicación para los correos.
 
 ## Instalar
 
 <Steps>
 
-1. **Cloná ronin:**
+1. **Clona ronin:**
 
    ```bash
    git clone https://github.com/Oskr814/ronin.git && cd ronin
    ```
 
-2. **Corré `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, la auth key y el nombre del nodo en la tailnet, la URL y la OAuth App del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después te pide los repos (`owner/nombre`), arma `repos.json` y pone la base al día.
+2. **Corre `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después te pide los repositorios (`owner/nombre`), arma `repos.json` y pone la base al día.
 
    ```bash
    scripts/init.sh
    ```
 
-   Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
+   Genera los secretos que faltan, también `RONIN_CONNECTIONS_KEY`, con la que ronin cifra en la base las credenciales de las integraciones. Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
 
    ```bash
    scripts/init.sh --yes --repo owner/nombre --set RUNNER_ID=persona --set TS_AUTHKEY=tskey-auth-…
    ```
 
-3. **Levantalo:**
+3. **Levántalo:**
 
    ```bash
    docker compose up -d
    ```
 
-   Al arrancar, ronin clona los repos de `repos.json` que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
+   Al arrancar, ronin importa `repos.json` a la base (ver [repos.json](/ronin/referencia/repos-json/)), clona los repositorios que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
 
-4. **Iniciá sesión en Claude**, una vez por cuenta. La de por defecto vive en `/claude/default`:
+   Para entrar, crea la cuenta del primer administrador. Imprime el enlace para crear la contraseña, y si hay correo, también lo manda:
+
+   ```bash
+   docker compose exec ronin node dist/apps/cli/accounts.js invite <usuario> persona@gmail.com --admin
+   ```
+
+4. **Conecta cada cuenta de Claude.** Los agentes corren con un token de la cuenta, no con su carpeta: cada corrida tiene su propia configuración de Claude, efímera, y la cuenta no se le presta. Saca el token, una vez por cuenta:
+
+   ```bash
+   docker compose exec ronin claude setup-token
+   ```
+
+   Abre el enlace que muestra, entra con la cuenta de Claude que corresponde y copia el token que imprime (empieza con `sk-ant-oat`, dura un año). Pégalo en el tablero, en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace → **Claude**, en la cuenta de esos repositorios. Sin token, las corridas de la cuenta no arrancan: el issue se bloquea y dice qué falta. ronin lo guarda cifrado y el tablero no lo vuelve a mostrar.
+
+   Unas pocas corridas todavía van como root (el asunto del commit de una exploración, por ejemplo) y usan la sesión de la cuenta. Para esas, inicia sesión también, una vez por cuenta. La de por defecto vive en `/claude/default`:
 
    ```bash
    docker compose exec ronin claude
    ```
 
-   Para otra cuenta, una carpeta propia y su ruta en el `claudeConfigDir` del repo en [`repos.json`](/ronin/referencia/repos-json/):
+   Para otra cuenta, una carpeta propia y su ruta en el `claudeConfigDir` del repositorio en [`repos.json`](/ronin/referencia/repos-json/):
 
    ```bash
    docker compose exec -e CLAUDE_CONFIG_DIR=/claude/<cuenta> ronin claude
    ```
 
-5. **Labels y webhooks**, con un token tuyo que administre los repos (por ejemplo, el de `gh auth token`):
+5. **Labels y webhooks**, con un token tuyo que administre los repositorios (por ejemplo, el de `gh auth token`):
 
    ```bash
    docker compose run --rm -e GH_TOKEN="$(gh auth token)" --entrypoint bash init /install/scripts/init-labels.sh
    docker compose run --rm -e GH_TOKEN="$(gh auth token)" --entrypoint bash init /install/scripts/init-webhooks.sh https://<tu-dominio>/api/webhooks/github
    ```
 
-6. **Exponé el listener público** (`SERVER_PORT`, 3939 por defecto) con tu proxy o túnel, como en [el servidor](/ronin/operar/servidor/#qué-tiene-que-ser-alcanzable). El compose lo publica en `127.0.0.1` de la máquina; `RONIN_PUBLIC_BIND` lo cambia. Si el proxy no corre en la máquina misma, sino en otro contenedor o en otra máquina, llega por la IP de la red y no por `127.0.0.1`: poné `RONIN_PUBLIC_BIND=0.0.0.0` (o esa IP).
+6. **Elige la integración de issues.** ronin trabaja en un repositorio cuando su workspace tiene código, issues y un agente ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). El código es GitHub, y el agente, la cuenta del paso 4. Los issues se eligen a mano: en el tablero, [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace → **GitHub → Usar GitHub Issues**, o desde la terminal:
+
+   ```bash
+   docker compose exec ronin node dist/apps/cli/connections.js use-github-issues
+   ```
+
+   Hasta entonces ronin no toma trabajo: el log del tick dice qué falta, y el tablero lo avisa arriba de cada página. `connections.js` solo, sin nada más, dice qué está conectado.
+
+7. **Expón el listener público** (`SERVER_PORT`, 3939 por defecto) con tu proxy o túnel, como en [el servidor](/ronin/operar/servidor/#qué-tiene-que-ser-alcanzable). El compose lo publica en `127.0.0.1` de la máquina; `RONIN_PUBLIC_BIND` lo cambia. Si el proxy no corre en la máquina misma, sino en otro contenedor o en otra máquina, llega por la IP de la red y no por `127.0.0.1`: pon `RONIN_PUBLIC_BIND=0.0.0.0` (o esa IP).
 
 </Steps>
 
@@ -105,7 +128,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 | Ver los logs de la cola | `docker compose logs -f runner` |
 | Los logs de los workers y las corridas | `docker compose exec runner ls /data/logs` |
 | Una terminal adentro | `docker compose exec ronin bash` |
-| Sumar un repo | `scripts/init.sh --repo owner/nombre` (o Ajustes → Repos) y `docker compose restart runner`, que lo clona al arrancar (espera a que termine lo que está corriendo) |
+| Sumar un repositorio | `scripts/init.sh --repo owner/nombre` (o Ajustes → Workspaces → el repositorio) y `docker compose restart runner`, que lo clona al arrancar (espera a que termine lo que está corriendo) |
 | Cambiar `.env` | Editarlo y `scripts/deploy.sh` (recrea `ronin` y `runner` con los valores nuevos) |
 
 **Claude Code** no se actualiza solo adentro del contenedor: va con la imagen, en la versión de `CLAUDE_CODE_VERSION` del `Dockerfile`. Para otra, `docker compose build --build-arg CLAUDE_CODE_VERSION=<versión> ronin`, y después `docker compose up -d --no-deps ronin` y `docker compose up -d --no-deps runner`.
@@ -130,7 +153,7 @@ El runner espera hasta 45 minutos (`stop_grace_period` en `compose.yml`). Lo que
 
 ## Volver a una versión
 
-Antes de desplegar, dejá a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen y en su commit.
+Antes de desplegar, deja a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen y en su commit.
 
 ```bash
 scripts/backup.sh
@@ -138,7 +161,7 @@ docker tag ronin:local ronin:live-AAAA-MM-DD
 git tag -a live-AAAA-MM-DD -m "La versión en vivo" && git push origin live-AAAA-MM-DD
 ```
 
-Para que la instalación siga en esa versión, fijala en `.env` con `RONIN_IMAGE_TAG=live-AAAA-MM-DD`. Con una imagen fijada, `scripts/deploy.sh` no construye encima (sería perder la versión de volver atrás) y `scripts/restore.sh` restaura con esa imagen. Para desplegar otra versión, poné un tag nuevo en `RONIN_IMAGE_TAG`, por ejemplo el commit, y `scripts/deploy.sh`.
+Para que la instalación siga en esa versión, fíjala en `.env` con `RONIN_IMAGE_TAG=live-AAAA-MM-DD`. Con una imagen fijada, `scripts/deploy.sh` no construye encima (sería perder la versión de volver atrás) y `scripts/restore.sh` restaura con esa imagen. Para desplegar otra versión, pon un tag nuevo en `RONIN_IMAGE_TAG`, por ejemplo el commit, y `scripts/deploy.sh`.
 
 **Para volver**, sin construir nada:
 
@@ -146,13 +169,13 @@ Para que la instalación siga en esa versión, fijala en `.env` con `RONIN_IMAGE
 
 1. En `.env`, `RONIN_IMAGE_TAG=live-AAAA-MM-DD`.
 
-2. Si la versión nueva cambió la base (una migración), restaurá el respaldo del mismo día: una imagen vieja no entiende una base migrada.
+2. Si la versión nueva cambió la base (una migración), restaura el respaldo del mismo día: una imagen vieja no entiende una base migrada.
 
    ```bash
    scripts/restore.sh backups/AAAA-MM-DD
    ```
 
-3. Recreá la API y después el runner, por separado:
+3. Recrea la API y después el runner, por separado:
 
    ```bash
    docker compose up -d --no-deps ronin
@@ -167,37 +190,60 @@ El checkout puede quedar en el tag (`git checkout live-AAAA-MM-DD`), para que lo
 
 Corren en el Docker propio (`docker`), nunca en el del host. Lo que cambia y lo que no:
 
-- **Igual que antes:** ronin levanta el `docker compose` del producto con los mismos archivos; los puertos se publican en `127.0.0.1`, que es el mismo para ronin, el navegador de los agentes y Tailscale; `tailscale serve` publica cada preview en `PREVIEW_PORT_RANGE`.
+- **Igual que antes:** ronin levanta el `docker compose` del producto con los mismos archivos; los puertos se publican en `127.0.0.1`, que es el mismo para ronin, el navegador de los agentes y Tailscale; `tailscale serve` publica cada preview en `PREVIEW_PORT_RANGE`, en [su propio nodo](#el-nodo-de-las-previews).
 - **Los worktrees** viven en el volumen `ronin-repos`, montado en `/repos` en los dos servicios: los bind mounts de un compose del producto apuntan a la misma ruta en el Docker propio.
 - **Lo que no llega:** un compose del producto que monte rutas de fuera de su worktree (del home de alguien, por ejemplo) no las encuentra. Las imágenes se bajan y se construyen de nuevo la primera vez, sin la caché del host.
-- **El nodo de Tailscale es otro:** el de `TS_HOSTNAME`, no el de la máquina. La política de la tailnet que abre `PREVIEW_PORT_RANGE` a gente de afuera tiene que aplicarse a su tag, y las URLs del tablero y de las previews cambian de host.
+- **El nodo de Tailscale es otro:** el tablero queda en el de `TS_HOSTNAME` y las previews en el de `TS_PREVIEWS_HOSTNAME`, no en el de la máquina. Las URLs del tablero y de las previews cambian de host.
+
+### El nodo de las previews
+
+Una preview corre el código de un pull request. Si se publicara en el mismo host que el tablero, el navegador de quien la abre le mandaría las cookies del tablero (las cookies no se separan por puerto), y la preview podría dejarle otras. Por eso las previews van en un nodo de Tailscale aparte, el servicio `tailscale-previews`:
+
+- **Su nombre:** `TS_PREVIEWS_HOSTNAME`, por defecto `<TS_HOSTNAME>-previews`. Las previews quedan en `https://<TS_PREVIEWS_HOSTNAME>.<tailnet>.ts.net:<puerto>`.
+- **Su auth key:** `TS_PREVIEWS_AUTHKEY`, con un tag propio (por ejemplo `tag:ronin-previews`), distinto del del nodo del tablero. Como con el otro nodo, solo hace falta la primera vez.
+- **Cómo lo usa ronin:** por su socket, `TAILSCALE_PREVIEWS_SOCKET`, que `compose.yml` ya fija en `/var/run/tailscale-previews/tailscaled.sock`. El tablero sigue en el nodo principal.
+
+**La política de la tailnet.** ronin no la maneja: la escribe quien administra la tailnet. A alguien de afuera se le abre solo `PREVIEW_PORT_RANGE` en el nodo de las previews; al nodo del tablero llega solo el equipo:
+
+```json
+"acls": [
+  { "action": "accept", "src": ["persona@gmail.com"], "dst": ["tag:ronin-previews:20000-20999"] },
+  { "action": "accept", "src": ["group:equipo"], "dst": ["tag:ronin:*", "tag:ronin-previews:*"] }
+]
+```
+
+Si la política vieja le abría `PREVIEW_PORT_RANGE` a externos en el tag del nodo del tablero, sácalo: ese nodo ya no publica previews.
+
+**Al actualizar una instalación que ya corría:** baja antes las previews activas con `/preview stop` (quedaron publicadas en el nodo del tablero, y ronin ya no las despublica de ahí), suma `TS_PREVIEWS_AUTHKEY` al `.env` y cambia la política. Todos vuelven a entrar al tablero una vez.
+
+**Instalación a mano.** Con un solo `tailscaled` en la máquina y sin `TAILSCALE_PREVIEWS_SOCKET`, las previews se publican en el mismo nodo que el tablero, como antes, y el log lo avisa. Funciona, pero es la opción menos segura. Para separarlas, corre un segundo `tailscaled` con su propio estado, su socket (`--socket=…`) y su puerto UDP (`--port=0`), y pon su socket en `TAILSCALE_PREVIEWS_SOCKET`.
 
 <Aside type="note">
-Los agentes corren las pruebas y los scripts del producto adentro del contenedor `ronin`: la imagen trae Node y pnpm. Un repo que necesite otra herramienta (otro lenguaje, una base local) la tiene que levantar con su compose, en el Docker propio.
+Los agentes corren las pruebas y los scripts del producto adentro del contenedor `ronin`: la imagen trae Node y pnpm. Un repositorio que necesite otra herramienta (otro lenguaje, una base local) la tiene que levantar con su compose, en el Docker propio.
 </Aside>
 
 ## Pasar una instalación a mano a Docker
 
-Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-de-datos/). Se arma un respaldo con el formato de `scripts/backup.sh` a partir de la instalación vieja y se [restaura](/ronin/operar/respaldos/#recuperar) en el compose. Lleva una ventana corta: avisá antes.
+Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-de-datos/). Se arma un respaldo con el formato de `scripts/backup.sh` a partir de la instalación vieja y se [restaura](/ronin/operar/respaldos/#recuperar) en el compose. Lleva una ventana corta: avisa antes.
 
 <Steps>
 
-1. **Prepará el `.env`** en el checkout donde va a correr el compose: copiá el de la instalación vieja y sumale `TS_AUTHKEY` y `TS_HOSTNAME` (o corré `scripts/init.sh`, que pide solo lo que falta). `RONIN_PG_PASSWORD` puede quedar la misma. Si el proxy del listener público le llegaba a la instalación vieja por la IP de la red (corre en otro contenedor o en otra máquina), sumale también `RONIN_PUBLIC_BIND=0.0.0.0`: con el valor por defecto, los webhooks y el portal dejan de llegar.
+1. **Prepara el `.env`** en el checkout donde va a correr el compose: copia el de la instalación vieja y súmale `TS_AUTHKEY`, `TS_HOSTNAME` y `TS_PREVIEWS_AUTHKEY` (o corre `scripts/init.sh`, que pide solo lo que falta). `RONIN_PG_PASSWORD` puede quedar la misma. Si el proxy del listener público le llegaba a la instalación vieja por la IP de la red (corre en otro contenedor o en otra máquina), súmale también `RONIN_PUBLIC_BIND=0.0.0.0`: con el valor por defecto, los webhooks y el portal dejan de llegar.
 
-2. **La URL del tablero cambia de host:** pasa a ser la del nodo `TS_HOSTNAME`. Cambiá `DASHBOARD_URL` y la *Authorization callback URL* de la OAuth App, y aplicale al tag del nodo nuevo la política de la tailnet que hoy abre `PREVIEW_PORT_RANGE`.
+2. **La URL del tablero cambia de host:** pasa a ser la del nodo `TS_HOSTNAME`. Cambia `DASHBOARD_URL`. La política de la tailnet que hoy abre `PREVIEW_PORT_RANGE` pasa al tag del [nodo de las previews](#el-nodo-de-las-previews), no al del tablero.
 
-3. **Construí la imagen** antes de la ventana, para que no la alargue: `docker compose build ronin`.
+3. **Construye la imagen** antes de la ventana, para que no la alargue: `docker compose build ronin`.
 
-4. **Esperá a que la cola esté quieta** (el tablero la muestra) y bajá las previews activas con `/preview stop`: corren en el Docker del host y no pasan. Lo que no esté pusheado en un worktree se pierde.
+4. **Espera a que la cola esté quieta** (el tablero la muestra) y baja las previews activas con `/preview stop`: corren en el Docker del host y no pasan. Lo que no esté pusheado en un worktree se pierde.
 
-5. **Frená la instalación vieja:**
+5. **Frena la instalación vieja:**
 
    ```bash
    pnpm server:remove      # el servicio y su tailscale serve del tablero
    pnpm cron:remove        # si quedaba el cron
    ```
 
-6. **Armá el respaldo** con la base y las carpetas de datos, con la forma de `/data` (las carpetas con su nombre por defecto):
+6. **Arma el respaldo** con la base y las carpetas de datos, con la forma de `/data` (las carpetas con su nombre por defecto):
 
    ```bash
    mkdir -p /tmp/migracion/datos && cd /tmp/migracion
@@ -208,13 +254,13 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    cp <checkout-del-compose>/.env env
    ```
 
-7. **Corregí las rutas de `datos/repos.json`:** `productRepoPath` a `/repos/<owner>/<nombre>/repo`, y cada `claudeConfigDir` a `/claude/<cuenta>`. Los clones no se copian: ronin los hace al arrancar. Después, empaquetá los datos:
+7. **Corrige las rutas de `datos/repos.json`:** `productRepoPath` a `/repos/<owner>/<nombre>/repo`, y cada `claudeConfigDir` a `/claude/<cuenta>`. Los clones no se copian: ronin los hace al arrancar. Después, empaqueta los datos:
 
    ```bash
    tar -czf files.tar.gz -C datos .
    ```
 
-8. **Restaurá y levantá:**
+8. **Restaura y levanta:**
 
    ```bash
    scripts/restore.sh /tmp/migracion --yes
@@ -222,15 +268,16 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    docker compose logs -f ronin
    ```
 
-9. **Un `claude login` por cuenta** ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
+9. **Cada cuenta de Claude conectada:** su token en Ajustes → Workspaces → **Claude** y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
 
 </Steps>
 
-**Para volver atrás:** `docker compose down` (sin `-v`: los volúmenes quedan) y `pnpm server:setup` en la instalación vieja. Su Postgres (`compose.postgres.yml`) sigue con los datos de antes de la ventana; lo que pasó después queda solo en el compose. Cuando la instalación nueva lleve unos días andando, bajá ese Postgres viejo: `docker compose -p ronin-db -f compose.postgres.yml down`.
+**Para volver atrás:** `docker compose down` (sin `-v`: los volúmenes quedan) y `pnpm server:setup` en la instalación vieja. Su Postgres (`compose.postgres.yml`) sigue con los datos de antes de la ventana; lo que pasó después queda solo en el compose. Cuando la instalación nueva lleve unos días andando, baja ese Postgres viejo: `docker compose -p ronin-db -f compose.postgres.yml down`.
 
 ## Si algo no anda
 
-- **El tablero no abre:** `docker compose logs ronin | grep tablero` dice si se publicó. `docker compose exec ronin tailscale serve status` muestra lo publicado. La primera vez, el nodo necesita su auth key (`TS_AUTHKEY`) y HTTPS habilitado en la tailnet. Si la key no tenía tag, el nodo entra como dispositivo de quien la creó: la política de las previews no le aplica y su key vence. Ponéselo en la consola de Tailscale (el nodo → *Edit ACL tags*); después la auth key ya no hace falta y se puede revocar.
+- **El tablero no abre:** `docker compose logs ronin | grep tablero` dice si se publicó. `docker compose exec ronin tailscale serve status` muestra lo publicado. La primera vez, el nodo necesita su auth key (`TS_AUTHKEY`) y HTTPS habilitado en la tailnet. Si la key no tenía tag, el nodo entra como dispositivo de quien la creó: la política de las previews no le aplica y su key vence. Pónselo en la consola de Tailscale (el nodo → *Edit ACL tags*); después la auth key ya no hace falta y se puede revocar.
+- **Las previews no se publican:** `docker compose logs tailscale-previews` dice si el nodo entró a la tailnet; sin `TS_PREVIEWS_AUTHKEY`, se queda esperando un login. `docker compose exec runner tailscale --socket=/var/run/tailscale-previews/tailscaled.sock serve status` muestra lo publicado. Como con el del tablero, si la key no tenía tag, pónselo en la consola de Tailscale.
 - **Docker no responde adentro:** `docker compose exec ronin docker info`. Los certificados los genera el servicio `docker` al arrancar; los primeros segundos puede fallar.
-- **Claude no tiene sesión:** el paso 4, en la cuenta que use el repo.
+- **Claude no tiene sesión:** el paso 4, en la cuenta que use el repositorio.
 - **Los webhooks o el portal no llegan:** el proxy no alcanza `SERVER_PORT`. Si corre en otro contenedor o en otra máquina, necesita `RONIN_PUBLIC_BIND=0.0.0.0` (ver [Instalar](#instalar), paso 6) y `docker compose up -d`.

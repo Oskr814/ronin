@@ -1,54 +1,81 @@
 ---
 title: "El tablero"
-description: "Activar el tablero en la tailnet, el login con GitHub y quién puede entrar."
+description: "Activar el tablero en la tailnet, las cuentas para entrar y quién puede entrar."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un listener que escucha en `127.0.0.1:<SERVER_TAILNET_PORT>` y que `pnpm server:setup` publica en la tailnet con `tailscale serve`, en `DASHBOARD_TAILNET_HTTPS_PORT`. Mientras falte alguna de las variables de abajo, queda apagado y el servidor solo atiende los webhooks. Para usarlo, ver [El tablero](/ronin/empezar/el-tablero/).
-
-## Activarlo
+El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un listener que escucha en `127.0.0.1:<SERVER_TAILNET_PORT>` y que `pnpm server:setup` publica en la tailnet con `tailscale serve`, en `DASHBOARD_TAILNET_HTTPS_PORT`. Mientras falte alguna de las variables de abajo, queda apagado y el servidor solo atiende los webhooks. Para usarlo, ver [El tablero](/ronin/empezar/el-tablero/## Activarlo
 
 <Steps>
 
-1. **Creá una OAuth App** en GitHub (*Settings → Developer settings → OAuth Apps*):
-   - *Homepage URL:* `https://<host>.<tailnet>.ts.net:8443`
-   - *Authorization callback URL:* `https://<host>.<tailnet>.ts.net:8443/api/auth/callback`
-
-   El scope no se configura en la app: el tablero pide `repo` al entrar.
-
-2. **Completá `.env`:**
-   - `DASHBOARD_GITHUB_CLIENT_ID` y `DASHBOARD_GITHUB_CLIENT_SECRET`, los de la OAuth App;
+1. **Completa `.env`:**
+   - `DASHBOARD_URL`: `https://<host>.<tailnet>.ts.net:8443`, sin barra al final;
    - `DASHBOARD_SESSION_SECRET`: `openssl rand -hex 32`;
-   - `DASHBOARD_ADMINS`: los logins de GitHub que ven todo, separados por coma. Son los administradores de respaldo; los demás se agregan en [Ajustes](/ronin/operar/ajustes/);
-   - `DASHBOARD_URL`: la URL de arriba, sin barra al final;
-   - `DASHBOARD_ALLOWED_USERS`, opcional: si tiene logins, solo ellos y los administradores entran.
+   - `DASHBOARD_ADMINS`: los usuarios que ven todo, separados por coma. Son los administradores de respaldo; los demás se agregan en [Ajustes](/ronin/operar/ajustes/);
+   - `DASHBOARD_ALLOWED_USERS`, opcional: si tiene usuarios, solo ellos y los administradores entran.
 
-3. `pnpm build && pnpm server:setup`.
+2. `pnpm build && pnpm server:setup`.
+
+3. **Crea la cuenta del primer administrador:**
+
+   ```sh
+   pnpm accounts invite <usuario> persona@gmail.com --admin
+   ```
+
+   En la imagen, `node dist/apps/cli/accounts.js invite …`. Imprime el enlace para crear la contraseña, y si hay correo (`GMAIL_USER`), también lo manda. El enlace vence en 24 horas y sirve una sola vez. A los demás se les da la cuenta desde [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
 
 </Steps>
 
-Lo que se cambia en Ajustes queda en `SETTINGS_DATA_DIR`, fuera de git, o en Postgres si está [la base de datos](/ronin/operar/base-de-datos/). Es la única copia: respaldalo.
+Lo que se cambia en Ajustes queda en `SETTINGS_DATA_DIR`, fuera de git, o en Postgres si está [la base de datos](/ronin/operar/base-de-datos/). Es la única copia: respáldalo.
 
 ## Entrar
 
-Abrí `DASHBOARD_URL` desde un equipo con Tailscale y entrá con GitHub. GitHub te pide aceptar el permiso `repo`: con él, el tablero comenta y aprueba **a tu nombre**. Si lo destildás, no te deja entrar.
+Abre `DASHBOARD_URL` desde un equipo con Tailscale y entra con tu correo y tu contraseña de ronin ([#617](https://github.com/Oskr814/ronin/issues/617)). Es la misma cuenta del [portal](/ronin/operar/portal/): quien tiene las dos entra a ambos con la misma contraseña.
 
-- La sesión dura `DASHBOARD_SESSION_DAYS` (7 días) y guarda el permiso cifrado. Al entrar, vuelve a la página donde estabas.
-- GitHub guarda hasta diez permisos por persona para el tablero y, al pasar de diez, revoca el más viejo, aunque otro navegador lo siga usando. Para no llegar a diez, el tablero revoca los que ya no usa nadie:
-  - al salir, el de esa sesión;
-  - al volver a entrar, el de la sesión anterior de ese navegador;
-  - y al entrar, los tuyos de hace más de `DASHBOARD_SESSION_DAYS`, aunque entres desde un navegador sin la sesión anterior (otro navegador, el navegador de una app en el teléfono o cookies borradas). Ninguna sesión puede seguir usándolos.
-- Si elegiste *Aprobar y desplegar* en un pedido, el tablero guarda tu permiso para aprobar el PR a tu nombre cuando pase el CI. Al volver a entrar, esas decisiones pendientes pasan a tu permiso nuevo. Si sales antes de que el PR se apruebe, ese permiso no se revoca hasta usarse.
-- Las entradas, las salidas, las revocaciones y los rechazos de GitHub quedan en `logs/auth-<fecha>.log`, en el directorio de datos.
-- Los permisos de antes de esta versión no los conoce el tablero. Si GitHub te saca la sesión seguido, revócalos todos una vez desde GitHub → *Settings* → *Applications* → *Authorized OAuth Apps* → la app del tablero → *Revoke*, y vuelve a entrar.
-- Si alguien sale de la lista, deja de entrar en el momento, aunque tenga la sesión abierta. Si pierde en GitHub el acceso a todos los repos, en 10 minutos como mucho.
-- Si en la pantalla de GitHub aparece **Request access** junto a una organización, pedilo y que un admin lo apruebe: sin eso, el tablero no puede comentar en sus repos.
+- **No hay registro:** un administrador te da la cuenta y te llega un enlace para crear la contraseña. Si la olvidas, *¿Olvidaste tu contraseña?* te manda otro enlace. Ambos vencen en 24 horas.
+- **Tu usuario:** si entrabas con GitHub, tu usuario de ronin es tu usuario de GitHub, así que tu rol, tus permisos y lo que hiciste siguen igual.
+- **Para actuar en GitHub a tu nombre** (aprobar, mergear, comentar, revisar), conecta tu cuenta de GitHub en [Ajustes → Perfil → Mis cuentas](/ronin/operar/ajustes/#tu-cuenta). Sin conectarla, el tablero te lo pide cuando lo intentas, y ves solo los repositorios que te dio un administrador.
+- **La sesión** dura `DASHBOARD_SESSION_DAYS` (7 días). Vive también en el servidor: **Cerrar sesión**, en el menú de arriba a la izquierda, la cierra en el momento, y la cookie ya no sirve aunque alguien la tenga. Puedes tener sesiones abiertas en varios navegadores.
+- **Cambiar la contraseña,** o que un administrador te quite la cuenta o la desactive, cierra todas tus sesiones.
+- **Con esta versión,** todos vuelven a entrar una vez, ahora con correo y contraseña. Las cuentas de quienes ya entraban se unen solas con la cuenta del portal del mismo correo. Las demás las da un administrador a mano.
+- **Demasiados intentos fallidos,** con un correo o desde una misma dirección, frenan los siguientes unos minutos.
+- **El registro:** las entradas, las salidas y los intentos fallidos quedan en `logs/auth-<fecha>.log`, en el directorio de datos.
+- **Si alguien sale de la lista,** deja de entrar en el momento, aunque tenga la sesión abierta. Si pierde en GitHub el acceso a todos los repositorios, en 10 minutos como mucho deja de verlos.
+
+### En modo personal
+
+Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) no hay cuentas ni tailnet: el tablero es tuyo, en tu máquina, y trabaja con tu token.
+
+- Se abre en `http://ronin.localhost:3940`. Los navegadores mandan `ronin.localhost` a tu máquina y le guardan las cookies aparte de las de `localhost`, donde corren tus otros servidores. Si tu navegador no lo abre, cambia `ronin.localhost` por `localhost` en el enlace.
+- **Para entrar**, abre el enlace que ronin imprime al arrancar, o pide uno nuevo con `scripts/local.sh open` (sin Docker, `pnpm ronin:open`; en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior. Sin sesión, el tablero dice cómo pedirlo, sin correo ni contraseña.
+- Entrar con un enlace cierra la sesión que tenías abierta, también la de otro navegador.
+- La sesión dura `DASHBOARD_SESSION_DAYS`, como con servidor, y eres administrador.
+- **Cerrar sesión** cierra la sesión y nada más: el token es el de tu `gh`, y ronin no lo revoca.
+- El tablero solo atiende pedidos hechos a su propio nombre y puerto, y no acepta cambios que vengan de otra página.
+
+## El workspace
+
+El tablero está siempre en un workspace ([#708](https://github.com/Oskr814/ronin/issues/708)): la barra lateral, Hoy, Pedidos, Exploraciones, Despliegues, Métricas y la barra de estado muestran solo sus repositorios. Ajustes no cambia con el workspace: ahí se configuran todos.
+
+- **Arriba a la izquierda** están el avatar y el nombre del workspace. Al hacer clic, se abre el menú:
+  - tu usuario;
+  - **Preferencias** ([Ajustes → Perfil](/ronin/operar/ajustes/#tu-cuenta)) y el tema claro u oscuro;
+  - **Ajustes del workspace** e **Invitar y gestionar personas**, si eres administrador;
+  - **Cambiar de workspace**, si tienes repositorios en más de uno;
+  - **Cerrar sesión**.
+- **El avatar** son las iniciales de las dos primeras palabras del nombre, o las dos primeras letras si es una sola, con un color fijo para cada workspace.
+- **Cambiar de workspace** te lleva a Hoy y cierra las pestañas de los otros.
+- **Tu navegador lo recuerda,** con una cookie. La primera vez entras al primero de los tuyos.
+- **Un enlace a un ítem de otro workspace** abre ese workspace.
+- Cada lista muestra solo los workspaces donde ves algún repositorio. Un repositorio que no es de ningún workspace aparece en todos.
 
 ## Quién lo ve en la red
 
-Para llegar al tablero, una persona necesita acceso por Tailscale al puerto del tablero en la máquina. Ese puerto queda fuera de `PREVIEW_PORT_RANGE`, lo único que la política de la tailnet les abre a usuarios externos, así que solo lo ve quien tiene acceso completo. Para sumar a alguien sin acceso completo, hay que abrirle también ese puerto en la política.
+Para llegar al tablero, una persona necesita acceso por Tailscale al nodo del tablero. Las previews van en [otro nodo](/ronin/operar/docker/#el-nodo-de-las-previews), y la política de la tailnet les abre a usuarios externos solo ese, así que el tablero solo lo ve el equipo. Para sumar a alguien de afuera, hay que abrirle también el nodo del tablero en la política.
+
+En una instalación a mano sin nodo de previews, los dos comparten nodo: el puerto del tablero queda fuera de `PREVIEW_PORT_RANGE`, lo único que la política les abre a externos ahí. Es la opción menos segura.
 
 <Aside type="note">
-Quién ve qué repo y qué puede hacer en cada uno: ver [El tablero → Quién ve qué](/ronin/empezar/el-tablero/#quién-ve-qué) y [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
+Quién ve qué repositorio y qué puede hacer en cada uno: ver [El tablero → Quién ve qué](/ronin/empezar/el-tablero/#quién-ve-qué) y [Ajustes → Usuarios](/ronin/operar/ajustes/#administración).
 </Aside>

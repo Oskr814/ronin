@@ -1,5 +1,13 @@
 import { config } from '@platform/config/config.js';
-import { currentCycle, linearIssuesFor, linearKey, teamPlanning, type LinearCycle, type LinearIssue, type LinearPlanning } from '@platform/linear/linear-api.js';
+import {
+  currentCycle,
+  linearIssuesFor,
+  linearKey,
+  teamPlanning,
+  type LinearCycle,
+  type LinearIssue,
+  type LinearPlanning,
+} from '@platform/linear/linear-api.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { RepoGithub } from './github.js';
@@ -24,7 +32,7 @@ export interface RepoLinear {
 
 async function fetchLinear(entry: RepoEntry, key: string, gh: RepoGithub | undefined): Promise<RepoLinear> {
   // Every open issue: the sidebar finds any of them, and filters them by cycle or project (#100).
-  const numbers = [...new Set([...(gh?.issues ?? []), ...(gh?.openIssues ?? [])].map((i) => i.number))];
+  const numbers = [...new Set([...(gh?.issues ?? []), ...(gh?.openIssues ?? [])].flatMap((i) => (i.number !== undefined ? [i.number] : [])))];
   const [issues, cycle, planning] = await Promise.all([linearIssuesFor(entry, key, numbers), currentCycle(entry, key), teamPlanning(entry, key)]);
   const anyUrl = [...issues.values()][0]?.url ?? cycle?.issues[0]?.url;
   const workspace = anyUrl ? /^https:\/\/linear\.app\/([^/]+)\//.exec(anyUrl)?.[1] : undefined;
@@ -118,7 +126,7 @@ export function cycleView(linear: RepoLinear, gh: RepoGithub | undefined): Cycle
       url: issue.url,
       ...(issue.githubNumber !== undefined ? { number: issue.githubNumber } : {}),
       ...(issue.project ? { project: issue.project } : {}),
-      owner: managed ? 'ronin' : issue.assignee ?? '',
+      owner: managed ? 'ronin' : (issue.assignee ?? ''),
       bucket,
     };
   });

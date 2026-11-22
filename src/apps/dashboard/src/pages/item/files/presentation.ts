@@ -3,6 +3,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import type { Part, PresentedFile, Presentation } from '@domains/presentations/parts.js';
 import type { PresentationRow } from '@domains/presentations/store.js';
 import type { AskedQuestion } from '@domains/presentations/questions.js';
+import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { itemParam } from '../model.js';
 import { hunksOf, type PrFile } from './diff.js';
 
@@ -42,7 +43,9 @@ export const making = (p: PresentationRow | null | undefined) => p?.status === '
 export function useAskPresentation(key: string) {
   const qc = useQueryClient();
   return async (again = false) => {
-    const { presentation } = await ok(client.api.items[':id'].files.presentation.$post({ param: itemParam(key), json: { again } })) as { presentation: PresentationRow };
+    const { presentation } = (await ok(client.api.items[':id'].files.presentation.$post({ param: itemParam(key), json: { again } }))) as {
+      presentation: PresentationRow;
+    };
     qc.setQueryData<PresentationRead>(presentationKey(key), (old) => old && { ...old, presentation });
     return presentation;
   };
@@ -58,7 +61,9 @@ export function usePartActions(key: string, headSha: string | undefined) {
   const change = (fn: (old: PresentationRead) => PresentationRead) => qc.setQueryData<PresentationRead>(presentationKey(key), (old) => old && fn(old));
   return {
     async ask(path: string, part: number, question: string) {
-      const { question: asked } = await ok(client.api.items[':id'].files.presentation.questions.$post({ param, json: { headSha, path, part, question } })) as { question: AskedQuestion };
+      const { question: asked } = (await ok(
+        client.api.items[':id'].files.presentation.questions.$post({ param, json: { headSha, path, part, question } }),
+      )) as { question: AskedQuestion };
       change((old) => ({ ...old, questions: [...(old.questions ?? []), asked] }));
     },
     // Shown at once, and back if the server says no.
@@ -67,7 +72,9 @@ export function usePartActions(key: string, headSha: string | undefined) {
       const before = qc.getQueryData<PresentationRead>(presentationKey(key))?.reviewed ?? [];
       change((old) => ({ ...old, reviewed: on ? [...before.filter((x) => x !== id), id] : before.filter((x) => x !== id) }));
       try {
-        const { reviewed } = await ok(client.api.items[':id'].files.presentation.reviewed.$post({ param, json: { headSha, path, part, on } })) as { reviewed: string[] };
+        const { reviewed } = (await ok(client.api.items[':id'].files.presentation.reviewed.$post({ param, json: { headSha, path, part, on } }))) as {
+          reviewed: string[];
+        };
         change((old) => ({ ...old, reviewed }));
       } catch (e) {
         change((old) => ({ ...old, reviewed: before }));
@@ -79,9 +86,12 @@ export function usePartActions(key: string, headSha: string | undefined) {
 
 // A question and ronin's answer as a comment of the person's review: the
 // answer quoted, and nobody pinged again by it.
-export function questionComment(question: string, answer: string): string {
+export function questionComment(question: string, answer: string, w: Words): string {
   const quiet = (s: string) => s.replace(/(^|[^\w`])@([A-Za-z0-9][\w-]*)/g, '$1`@$2`');
-  return `${quiet(question.trim())}\n\n${quiet(answer.trim()).split('\n').map((l) => `> ${l}`).join('\n')}\n> — ronin, en la presentación del PR`;
+  return `${quiet(question.trim())}\n\n${quiet(answer.trim())
+    .split('\n')
+    .map((l) => `> ${l}`)
+    .join('\n')}\n> — ronin, en la presentación ${w.change.of}`;
 }
 
 // A stop of the walk: the PR's summary (file -1), a file's (part -1), or one of its parts.
@@ -140,5 +150,10 @@ export const pct = (covered: number, lines: number) => (lines ? Math.floor((cove
 
 // The names the tablero gives each kind of important part.
 export const KIND_NAME: Record<string, string> = {
-  decision: 'Decisión', alternative: 'Alternativa descartada', risk: 'Riesgo o caso borde', parameter: 'Parámetro', test: 'Cómo se prueba', untested: 'Falta probar',
+  decision: 'Decisión',
+  alternative: 'Alternativa descartada',
+  risk: 'Riesgo o caso borde',
+  parameter: 'Parámetro',
+  test: 'Cómo se prueba',
+  untested: 'Falta probar',
 };

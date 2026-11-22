@@ -1,6 +1,6 @@
 ---
 title: "Atender pedidos del portal"
-description: "Cómo la gente que usa las apps le pide ajustes a ronin sin GitHub, y cómo el equipo los sigue desde el tablero."
+description: "Cómo la gente que usa las aplicaciones le pide ajustes a ronin sin GitHub, y cómo el equipo los sigue desde el tablero."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
@@ -15,24 +15,24 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
 
 2. **ronin lo lee y revisa el código.** Puede preguntarle algo (hasta 3 veces), responderle si no hay nada que cambiar, o decidir si es un ajuste chico o algo para el equipo. Ante la duda, lo pasa al equipo.
 
-3. **Si es chico, se lo propone:** con un prototipo cuando una imagen ayuda a decidir (algo que cambia en una pantalla), o solo en palabras cuando la propuesta basta (una regla, un filtro, un cálculo, un texto exacto, qué opciones salen en una lista). El prototipo son capturas del antes y el después, con la app levantada y un cambio borrador: un par por cada cosa que cambia, sin pares donde nada cambia ni el mismo cambio repetido en varias pantallas. La persona aprueba la propuesta, pide un ajuste (hasta 3 propuestas en total, con o sin prototipo) o elige *No me sirve*.
+3. **Si es chico, se lo propone:** con un prototipo cuando una imagen ayuda a decidir (algo que cambia en una pantalla), o solo en palabras cuando la propuesta basta (una regla, un filtro, un cálculo, un texto exacto, qué opciones salen en una lista). El prototipo son capturas del antes y el después, con la aplicación levantada y un cambio borrador: un par por cada cosa que cambia, sin pares donde nada cambia ni el mismo cambio repetido en varias pantallas. La persona aprueba la propuesta, pide un ajuste (hasta 3 propuestas en total, con o sin prototipo) o elige *No me sirve*.
 
-4. **Aprobado por la persona, lo decide un dev.** ronin todavía no hace el cambio: en la lista, el pedido dice **Decidir si se hace** (o **Decidir el arreglo**), en índigo, y al equipo del repo le llega un correo. En la ficha, *Ahora* muestra solo lo que hace falta para decidir:
-   - **qué cambia,** en palabras simples, con las capturas del antes y el después en miniatura. Un clic las abre para [compararlas](#comparar-el-antes-y-el-después). Si la persona aprobó la propuesta sin prototipo, no hay capturas ni diff: el diff aparece en el PR;
+4. **Aprobado por la persona, lo decide un dev.** ronin todavía no hace el cambio: en la lista, el pedido dice **Decidir si se hace** (o **Decidir el arreglo**), en índigo, y al equipo del repositorio le llega un correo. En la ficha, *Ahora* muestra solo lo que hace falta para decidir:
+   - **qué cambia,** en palabras simples, con las capturas del antes y el después en miniatura. Un clic las abre para [compararlas](#comparar-el-antes-y-el-después). Si la persona aprobó la propuesta sin prototipo, no hay capturas ni diff: el diff aparece en el pull request;
    - **antes de aprobar:** lo que el dev tiene que decidir, si ronin dejó algo, con un campo para responder cada punto. Es opcional: al aprobar, las respuestas van en el issue y ronin las sigue al hacer el cambio, aunque no coincidan con el borrador. Lo que quede sin responder, lo hace como propuso;
    - **una línea de alcance y pruebas:** las áreas, cuántos archivos, las líneas agregadas y quitadas, cuántas pruebas pasaron y cuántas no se corrieron o fallaron;
    - **Detalles,** plegado: lo que pidió la persona, los cambios, cada prueba, los riesgos, los archivos y el diff. En los pedidos anteriores a esto, que solo tienen el resumen técnico, viene desplegado.
 
    Y tres acciones:
-   - **Aprobar y desplegar:** ronin abre el issue y el PR, **aprueba el PR a tu nombre** y lo mergea cuando el CI está en verde. Hace falta el permiso para desplegar el repo.
-   - **Aprobar con revisión:** ronin abre el issue y el PR, que se mergea cuando un dev lo aprueba y el CI está en verde.
+   - **Aprobar y desplegar:** ronin abre el issue y el pull request, **aprueba el pull request a tu nombre** y lo mergea cuando el CI está en verde. Hace falta el permiso para desplegar el repositorio.
+   - **Aprobar con revisión:** ronin abre el issue y el pull request, que se mergea cuando un dev lo aprueba y el CI está en verde.
    - **No hacerlo:** el pedido se cierra con el motivo que escribas, que le llega a la persona con esas palabras, en la conversación y por correo. No se abre issue.
 
    Al elegir una de las dos primeras, antes de confirmar aparece una caja para una **nota para el issue**, opcional: lo que quieras que ronin sepa al hacer el cambio. Va en el issue, junto a las respuestas a «Antes de aprobar», y ronin la sigue aunque no coincida con el borrador. También se ve en la actividad del pedido.
 
    Mientras tanto, la persona ve que el equipo está revisando su pedido.
 
-5. **Aprobado por un dev:** ronin abre un issue asignado a sí mismo, con `ronin:portal`, hace el cambio en un PR y le pone `ronin:auto-merge`. El PR se mergea con el CI en verde y la aprobación de un dev: la tuya, si elegiste *Aprobar y desplegar*. Si tu sesión de GitHub ya no sirve cuando ronin abre el PR (saliste del tablero, por ejemplo), el PR espera la aprobación de un dev y el pedido lo dice. La persona recibe «listo, sale en la próxima actualización» y, cuando el release que lo lleva termina de [desplegarse](/ronin/guias/desplegar/), «ya está en la aplicación». Donde el repo lo tiene prendido, ese release sale solo, en el próximo tick ([los pedidos, solos](/ronin/guias/desplegar/#los-pedidos-solos)).
+5. **Aprobado por un dev:** ronin abre un issue asignado a sí mismo, con `ronin:portal`, hace el cambio en un pull request y le pone `ronin:auto-merge`. El pull request se mergea con el CI en verde y la aprobación de un dev: la tuya, si elegiste *Aprobar y desplegar*. Si tu sesión de GitHub ya no sirve cuando ronin abre el pull request (saliste del tablero, por ejemplo), el pull request espera la aprobación de un dev y el pedido lo dice. La persona recibe «listo, sale en la próxima actualización» y, cuando el release que lo lleva termina de [desplegarse](/ronin/guias/desplegar/), «ya está en la aplicación». Donde el repositorio lo tiene prendido, ese release sale solo, en el próximo tick ([los pedidos, solos](/ronin/guias/desplegar/#los-pedidos-solos)).
 
 6. **Si es grande, ronin primero entrevista a la persona.** Si al equipo le faltarían decisiones que solo ella puede tomar (quién puede hacerlo, qué pasa en tal caso, qué queda fuera), le deja **un formulario** de una a cinco preguntas, la mayoría con opciones sacadas de lo que vio en el código. Siempre puede marcar **«No sé, que lo decida el equipo»**, agregar algo con capturas, o **enviarlo sin responder**. La primera lectura tarda alrededor de un minuto; lo que sigue (las respuestas, la segunda ronda, el resumen y sus correcciones) tarda **unos segundos**, porque ronin no vuelve a revisar el código. Con las respuestas, ronin puede hacer una segunda ronda (no más) o decidir que al final es un ajuste chico. Si es para el equipo, le muestra **«Así lo entendí»**: cada decisión en una línea, lo que decide el equipo y lo que queda fuera. La persona lo confirma (*Sí, enviarlo al equipo*) o lo corrige (hasta 2 veces). Si el pedido ya viene claro, lo pasa directo.
 
@@ -47,17 +47,17 @@ Al aprobar la propuesta, la persona puede marcar **Es prioritario**. Para eso ti
 - **Un tope por día.** Cada persona puede marcar como prioritario un pedido por día, o los que diga *Prioritarios por día* en [Ajustes → General](/ronin/operar/ajustes/). Cuentan aunque después el equipo les quite la prioridad, y además gastan la cuota normal de pedidos por día. Con el tope usado, la casilla aparece apagada hasta el día siguiente. Con 0, no aparece.
 - **Va primero.** En la lista de Pedidos del tablero, los prioritarios abiertos van arriba, con la etiqueta **Prioritario** y el motivo, y tienen su propio filtro, *Prioritarios*. Entre ellos, primero la fecha límite más cercana y después el más viejo. En el portal van arriba de *Mis pedidos*. Cuando el pedido se mergea o se cierra, deja de ir primero.
 - **El correo** al equipo sale como *Prioritario · Pedido P-n para decidir*, con el motivo. Les llega a quienes reciben *Pedido para revisar* y también a quienes eligieron *Pedido prioritario* en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta).
-- **Quitar la prioridad.** En la ficha, arriba de *Ahora*, está el motivo de la persona y, con el permiso para las acciones del repo, **Quitar la prioridad**. Se escribe por qué no lo es, y a la persona le llega con esas palabras, firmado por el equipo, en la conversación y por correo. El pedido sigue como uno normal y el prioritario del día no se devuelve.
+- **Quitar la prioridad.** En la ficha, arriba de *Ahora*, está el motivo de la persona y, con el permiso para las acciones del repositorio, **Quitar la prioridad**. Se escribe por qué no lo es, y a la persona le llega con esas palabras, firmado por el equipo, en la conversación y por correo. El pedido sigue como uno normal y el prioritario del día no se devuelve.
 
 ### Comparar el antes y el después
 
 Las capturas de un prototipo, o de una reproducción, van en pares: el antes y el después de la misma pantalla. En la ficha se ven chicas, en *Ahora*, en la actividad y en la conversación. Con un clic se abren a pantalla completa, lado a lado y con lo que muestra cada una. También se puede ver solo el antes o solo el después, pasar al par siguiente con ← → y cerrar con Esc. En el portal, la persona las compara igual tocando cualquiera de las dos.
 
-**Si cerrás el PR de un pedido desde el tablero** (*Cerrar*, con *Cerrar también el issue*), o su issue con **Acciones → Cerrar el issue**, el motivo que escribas le llega a la persona con esas mismas palabras, en la conversación y en el correo. Sin motivo, recibe el aviso de siempre. Lo que se comente en GitHub fuera de ese diálogo no le llega.
+**Si cierras el pull request de un pedido desde el tablero** (*Cerrar*, con *Cerrar también el issue*), o su issue con **Acciones → Descartar** o **Marcar como hecho**, el motivo que escribas le llega a la persona con esas mismas palabras, en la conversación y en el correo. Sin motivo, recibe el aviso de siempre. Lo que se comente en GitHub fuera de ese diálogo no le llega.
 
-**Si reporta un error,** ronin primero lo reproduce en una copia de la app con datos de prueba y escribe un test que falla por ese error. Si el arreglo es chico y el test pasa a verde con él, el pedido espera la decisión de un dev, como un prototipo aprobado, con el test y el arreglo como propuesta. Aprobado, ronin abre el issue asignado a sí mismo, sin prototipo. Si no, lo pasa al equipo con los pasos, la causa y el test. Un error que no pudo reproducir nunca se cierra como «no es un error»: va al equipo, porque puede depender de datos reales.
+**Si reporta un error,** ronin primero lo reproduce en una copia de la aplicación con datos de prueba y escribe un test que falla por ese error. Si el arreglo es chico y el test pasa a verde con él, el pedido espera la decisión de un dev, como un prototipo aprobado, con el test y el arreglo como propuesta. Aprobado, ronin abre el issue asignado a sí mismo, sin prototipo. Si no, lo pasa al equipo con los pasos, la causa y el test. Un error que no pudo reproducir nunca se cierra como «no es un error»: va al equipo, porque puede depender de datos reales.
 
-**Escribirle a la persona.** Mientras el pedido está en manos del equipo (esperando su decisión, aprobado, en corrección o grande) y hasta que se cierra, en la pestaña *Conversación* hay una caja **Escribirle a la persona**, con texto e imágenes. Hace falta el permiso para las acciones del repo.
+**Escribirle a la persona.** Mientras el pedido está en manos del equipo (esperando su decisión, aprobado, en corrección o grande) y hasta que se cierra, en la pestaña *Conversación* hay una caja **Escribirle a la persona**, con texto e imágenes. Hace falta el permiso para las acciones del repositorio.
 - **La persona** lo ve firmado «Equipo de desarrollo», le llega un correo y puede responder desde el mismo pedido. **ronin no lee nada de esto:** el pedido sigue donde estaba.
 - **Cuando el equipo le escribe,** el estado del pedido dice *Respondido por el equipo*, en la lista y en su página, hasta que la persona contesta. En un pedido grande es el estado. En los demás va debajo del estado en que está, por ejemplo *Decidir si se hace*. Pasando el mouse se ve quién le escribió.
 - **Cuando la persona responde,** al equipo le llega un correo y la lista dice *respondió: leerlo* hasta que alguien del equipo abre el pedido o le contesta.
@@ -72,7 +72,9 @@ Las capturas de un prototipo, o de una reproducción, van en pares: el antes y e
 
 **Cancelar:** la persona puede cancelar un pedido mientras nadie lo tomó. Si ya tenía un issue del equipo sin asignar, ese issue se cierra como no planeado.
 
-**Cerrar un pedido desde el tablero.** Un pedido sin issue que espera a la persona, que ronin respondió o que ronin está leyendo tiene **Cerrar pedido** en *Ahora*. Hace falta el permiso para las acciones del repo y un motivo, que le llega a la persona con esas palabras, en la conversación y por correo. El pedido queda como *No se hará*, y la actividad dice quién lo cerró. Si ronin lo estaba leyendo, termina sin cambiarle nada. Un pedido grande que ya está en el issue del equipo también tiene **Cerrar pedido**: su issue se cierra como *no planeado*, a tu nombre, con el motivo en un comentario. Para eso hace falta tu sesión de GitHub. Los demás pedidos con issue se cierran desde el issue.
+**Si los issues del repositorio están en Linear** ([Linear como la integración de issues](/ronin/operar/linear/#los-issues-de-un-equipo-de-linear)), el issue de cada pedido es uno del equipo de Linear (`ENG-12`), no de GitHub. Todo lo demás es igual: el aprobado queda delegado a ronin y su pull request lleva `Fixes ENG-12`, el grande espera al equipo, y la persona se entera cuando se cierra. Las capturas suben como archivos de Linear. Cerrar un pedido grande desde el tablero no necesita tu sesión de GitHub: el comentario lo escribe la key del workspace y dice «A pedido de @tu-cuenta». Desde la ficha del pedido, su issue se abre en Linear.
+
+**Cerrar un pedido desde el tablero.** Un pedido sin issue que espera a la persona, que ronin respondió o que ronin está leyendo tiene **Cerrar pedido** en *Ahora*. Hace falta el permiso para las acciones del repositorio y un motivo, que le llega a la persona con esas palabras, en la conversación y por correo. El pedido queda como *No se hará*, y la actividad dice quién lo cerró. Si ronin lo estaba leyendo, termina sin cambiarle nada. Un pedido grande que ya está en el issue del equipo también tiene **Cerrar pedido**: su issue se cierra como *no planeado*, a tu nombre, con el motivo en un comentario. Para eso hace falta tu sesión de GitHub. Los demás pedidos con issue se cierran desde el issue.
 
 **Si la persona no responde.** Un pedido que espera a la persona (una pregunta, la entrevista, su resumen o el prototipo) no espera para siempre. El reloj corre desde el último mensaje de ronin:
 - **A las 12 horas,** le llega un correo de recordatorio, uno solo por espera, con el enlace y la hora en que se cancela.
@@ -82,39 +84,39 @@ Las capturas de un prototipo, o de una reproducción, van en pares: el antes y e
 
 El tick lo revisa cada 30 minutos, así que el recordatorio y la cancelación pueden llegar hasta media hora tarde. Si el recordatorio salió tarde, la cancelación espera las 12 horas que prometió. Las horas se cambian en [Ajustes → General](/ronin/operar/ajustes/).
 
-## La bitácora de cada app
+## La bitácora de cada aplicación
 
-ronin guarda una bitácora por repo y app, con lo que aprendieron sus agentes al leer pedidos y armar prototipos. Así el pedido siguiente no explora el repo de cero. Guarda:
+ronin guarda una bitácora por repositorio y aplicación, con lo que aprendieron sus agentes al leer pedidos y armar prototipos. Así el pedido siguiente no explora el repositorio de cero. Guarda:
 
-- **Las pantallas:** su ruta, los componentes, los endpoints y las entidades, y cómo llegar a cada una en la app de prototipo, con el guion de capturas que funcionó.
+- **Las pantallas:** su ruta, los componentes, los endpoints y las entidades, y cómo llegar a cada una en la aplicación de prototipo, con el guion de capturas que funcionó.
 - **Las trampas:** lo que costó la vez anterior, como un dato que el seed no trae o un flag que hay que prender.
-- **Los pedidos resueltos:** de qué se trataba cada uno, en una línea, y qué archivos tocó su PR. Se anota solo, al mergearse.
+- **Los pedidos resueltos:** de qué se trataba cada uno, en una línea, y qué archivos tocó su pull request. Se anota solo, al mergearse.
 
-Los agentes reciben un índice corto y abren el detalle cuando lo necesitan. Se apaga por app en [Ajustes → Repos](/ronin/operar/ajustes/) (*Bitácora*, debajo de la app en el portal). Las [previews](/ronin/guias/probar-con-preview/) también la pueden usar, si se prende *Bitácora en las previews*. Cada entrada guarda el commit en el que se basa. Si sus archivos cambiaron desde entonces, el agente la ve como *a verificar* y la confirma antes de usarla. Lo que nadie usa en 30 días se borra solo.
+Los agentes reciben un índice corto y abren el detalle cuando lo necesitan. Se apaga por aplicación en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/) (*Bitácora*, debajo de la aplicación en el portal). Las [previews](/ronin/guias/probar-con-preview/) también la pueden usar, si se prende *Bitácora en las previews*. Cada entrada guarda el commit en el que se basa. Si sus archivos cambiaron desde entonces, el agente la ve como *a verificar* y la confirma antes de usarla. Lo que nadie usa en 30 días se borra solo.
 
 ### En las corridas que cambian código
 
-Con *Bitácora en las corridas que cambian código* prendido en [Ajustes → Repos](/ronin/operar/ajustes/), los agentes que cambian código también la leen y la completan: cuando atienden una mención o comentarios en un PR, cuando arreglan lo que encontró la review interna y cuando implementan un issue o una slice. Viene apagado.
+Con *Bitácora en las corridas que cambian código* prendido en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/), los agentes que cambian código también la leen y la completan: cuando atienden una mención o comentarios en un pull request, cuando arreglan lo que encontró la review interna y cuando implementan un issue o una slice. Viene apagado.
 
-- **Antes de buscar en el código,** el agente mira el índice de la bitácora del repo y el de cada app que toca el PR, y abre el detalle de lo que le sirve.
+- **Antes de buscar en el código,** el agente mira el índice de la bitácora del repositorio y el de cada aplicación que toca el pull request, y abre el detalle de lo que le sirve.
 - **Antes de terminar,** deja lo que le costó encontrar.
 - **Las zonas del código:** además de pantallas y trampas, guardan las partes del código (un módulo, un servicio, un paquete): qué hacen, sus archivos de entrada, con qué se conectan y cómo se prueban.
-- **La bitácora del repo:** lo que no es de una app (una API, un paquete compartido, los hooks o cómo correr los tests) va en una bitácora del repo, junto a las de sus apps. Las pantallas siguen siendo de cada app.
+- **La bitácora del repositorio:** lo que no es de una aplicación (una API, un paquete compartido, los hooks o cómo correr los tests) va en una bitácora del repositorio, junto a las de sus aplicaciones. Las pantallas siguen siendo de cada aplicación.
 
-Lo que aprende una corrida de código les sirve también al portal y a las previews de esa app, y al revés. Lo que escribe se basa en el commit del PR: lo que el PR cambió queda *a verificar* hasta que se mergea.
+Lo que aprende una corrida de código les sirve también al portal y a las previews de esa aplicación, y al revés. Lo que escribe se basa en el commit del pull request: lo que el pull request cambió queda *a verificar* hasta que se mergea.
 
 ### Qué guarda y dónde
 
-La bitácora describe el código y la app, no a las personas: no guarda el texto de los pedidos ni datos de clientes.
+La bitácora describe el código y la aplicación, no a las personas: no guarda el texto de los pedidos ni datos de clientes.
 
-Vive en el directorio de datos de ronin (`KNOWLEDGE_DATA_DIR`, `/data/knowledge` con Docker): un `bitacora.json` por repo y app, y el del repo en la carpeta del repo. Si quedó mal, se puede borrar entera o la de una app, y los agentes vuelven a partir del código:
+Vive en el directorio de datos de ronin (`KNOWLEDGE_DATA_DIR`, `/data/knowledge` con Docker): un `bitacora.json` por repositorio y aplicación, y el del repositorio en la carpeta del repositorio. Si quedó mal, se puede borrar entera o la de una aplicación, y los agentes vuelven a partir del código:
 
 ```sh
 docker compose exec runner rm /data/knowledge/<repo>/<app>/bitacora.json
 docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del repo
 ```
 
-`<repo>` es el nombre del repo en minúsculas, con guiones en lugar de `/` (`northwind-shoppingcart`, por ejemplo).
+`<repo>` es el nombre del repositorio en minúsculas, con guiones en lugar de `/` (`northwind-shoppingcart`, por ejemplo).
 
 ## Los correos
 
@@ -127,7 +129,7 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
   | **Cuando sale una actualización** | *Nueva actualización*, cuando termina bien el despliegue de una actualización que trae algo a una de sus aplicaciones, aunque no haya pedido nada: el resumen y el enlace a [Novedades](#novedades). | Prendido |
 
   Con el primer grupo apagado, quien no entra al portal no se entera de que ronin le preguntó algo, y el pedido se cancela solo si nadie responde. Un correo apagado no sale: en la actividad del pedido figura como *Sin correo: lo tiene apagado*.
-- **Al equipo del repo:** el pedido que espera su decisión (marcado si es [prioritario](#pedidos-prioritarios)), el issue de un pedido que es suyo, el PR que espera aprobación y las respuestas de la persona al equipo. Le llega a quien eligió esos avisos en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta).
+- **Al equipo del repositorio:** el pedido que espera su decisión (marcado si es [prioritario](#pedidos-prioritarios)), el issue de un pedido que es suyo, el pull request que espera aprobación y las respuestas de la persona al equipo. Le llega a quien eligió esos avisos en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta).
 
 ## Novedades
 
@@ -138,26 +140,26 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
 - **Lo que salió desde la última visita** queda arriba de una línea roja.
 - **Filtros:** por aplicación (si la persona ve más de una) y **Solo mis pedidos**.
 - **Quién la ve:** una actualización entera, con todas sus aplicaciones, la ve quien tiene acceso a al menos una de ellas. Lo que pidió esa persona lleva la etiqueta **Tu pedido**, sea un pedido chico o uno grande que hizo el equipo.
-- **Quién la escribe:** al publicarse un release, ronin lee sus PRs y escribe la novedad para las personas, en el tono del changelog: en infinitivo o impersonal y sin tecnicismos. Lo que no se nota al usar la app (refactors, tests, dependencias) queda afuera. Si una actualización no trae nada que se note, no aparece.
-- **Las capturas** son las que muestra cada PR, sin el «antes» de un hallazgo. ronin las baja de GitHub y el portal las muestra a quien inició sesión.
+- **Quién la escribe:** al publicarse un release, ronin lee sus pull requests y escribe la novedad para las personas, en el tono del changelog: en infinitivo o impersonal y sin tecnicismos. Lo que no se nota al usar la aplicación (refactors, tests, dependencias) queda afuera. Si una actualización no trae nada que se note, no aparece.
+- **Las capturas** son las que muestra cada pull request, sin el «antes» de un hallazgo. ronin las baja de GitHub y el portal las muestra a quien inició sesión.
 - **El correo:** cuando el despliegue termina bien, a todas las personas con acceso a una aplicación que la actualización toca, si tienen prendido *Cuando sale una actualización*. Es el mismo correo para todos: el título y la descripción de la actualización, y un enlace que abre Novedades en sus cambios, resaltados. Si la actualización ya salió de las dos semanas, la lista lo dice.
 - **Si la novedad no está escrita:** el correo la espera hasta 15 minutos. Si falló, espera el segundo intento, hasta 2 horas, y al equipo le llega un aviso. Si tampoco sale, el correo se manda igual, con los pedidos que trae la actualización, y la lista muestra esos pedidos.
 - **Releases de antes:** Novedades empieza con el primer release después de prenderse; los de antes no aparecen, aunque hayan llevado pedidos. Un pre-release (QA) no aparece.
 
 ## Los pedidos en el tablero
 
-**Pedidos del portal** (`/pedidos`) muestra los pedidos de los repos que ves. En la barra lateral, el issue de un pedido en curso lleva su número (**P-n**); un pedido sin issue solo está acá.
+**Pedidos del portal** (`/pedidos`) muestra los pedidos de los repositorios que ves. En la barra lateral, el issue de un pedido en curso lleva su número (**P-n**); un pedido sin issue solo está aquí.
 
-- **La lista** dice en qué está cada pedido y a quién espera: a **la persona** (responder, contestar la entrevista, confirmar su resumen o decidir sobre la propuesta o el prototipo), a **ronin** (leerlo, prototipar, abrir el issue o hacer el cambio) o al **equipo** (decidir si se hace, su issue, o aprobar el PR). Abre en *Pendientes*, con filtros por a quién espera, *Cerrados* y *Todos*, de 25 en 25.
+- **La lista** dice en qué está cada pedido y a quién espera: a **la persona** (responder, contestar la entrevista, confirmar su resumen o decidir sobre la propuesta o el prototipo), a **ronin** (leerlo, prototipar, abrir el issue o hacer el cambio) o al **equipo** (decidir si se hace, su issue, o aprobar el pull request). Abre en *Pendientes*, con filtros por a quién espera, *Cerrados* y *Todos*, de 25 en 25.
 - **La ficha de un pedido** (`/pedidos/<n>`):
-  - **Las etapas:** Pedido → Conversación → Prototipo → Aprobación → Issue → PR → Listo. Mientras espera al equipo, la aprobación dice *Decisión del equipo*. Un pedido grande pasa a *PR* cuando su issue tiene un PR abierto, del equipo o de una slice de ronin, y la ficha lo muestra en *Issue y PR*.
-  - **Ahora:** qué falta y quién lo tiene que hacer. Si ronin está trabajando, la corrida en vivo. Si espera al equipo, las tres acciones de arriba (hace falta el permiso para las acciones del repo). Si espera a la persona, cuándo vence y si ya le llegó el recordatorio. Sin issue, o en el issue del equipo, **Cerrar pedido**.
-  - **Actividad:** todo en orden con su hora: los mensajes, cada corrida con su duración y costo, la clasificación, cada ronda de la entrevista, la decisión de la persona y la del dev, la aprobación del PR a su nombre, cada correo (si salió, si falló o si la persona lo tiene apagado), el recordatorio, el vencimiento o quién lo cerró, el issue, el PR, el merge y el release que lo llevó.
+  - **Las etapas:** Pedido → Conversación → Prototipo → Aprobación → Issue → Pull request → Listo. Mientras espera al equipo, la aprobación dice *Decisión del equipo*. Un pedido grande pasa a *Pull request* cuando su issue tiene un pull request abierto, del equipo o de una slice de ronin, y la ficha lo muestra en *Issue y pull request*.
+  - **Ahora:** qué falta y quién lo tiene que hacer. Si ronin está trabajando, la corrida en vivo. Si espera al equipo, las tres acciones de arriba (hace falta el permiso para las acciones del repositorio). Si espera a la persona, cuándo vence y si ya le llegó el recordatorio. Sin issue, o en el issue del equipo, **Cerrar pedido**.
+  - **Actividad:** todo en orden con su hora: los mensajes, cada corrida con su duración y costo, la clasificación, cada ronda de la entrevista, la decisión de la persona y la del dev, la aprobación del pull request a su nombre, cada correo (si salió, si falló o si la persona lo tiene apagado), el recordatorio, el vencimiento o quién lo cerró, el issue, el pull request, el merge y el release que lo llevó.
   - **Conversación:** lo mismo que ve la persona, con las preguntas de la entrevista, sus respuestas y el resumen. Los mensajes del equipo dicen quién los escribió. Mientras el equipo tiene el pedido, abajo está la caja para escribirle a la persona.
   - **Para el equipo:** por qué es chico o grande, lo que definió la persona en la entrevista, el resumen técnico, lo que se le pidió al prototipo y el diff de cada uno.
-  - **Issue y PR:** como en su ficha, con **Revisar el PR** (abre *Archivos*) y **Abrir la ficha**.
+  - **Issue y pull request:** como en su ficha, con **Revisar el pull request** (abre *Archivos*) y **Abrir la ficha**.
   - **Corridas:** todas las del pedido, con su transcripción.
-- **El issue o PR que salió de un pedido** dice «del pedido P-n» en su ficha, con enlace al pedido.
+- **El issue o pull request que salió de un pedido** dice «del pedido P-n» en su ficha, con enlace al pedido.
 
 <Aside type="note">
 Los pedidos anteriores al 17 de octubre de 2026 no guardaban su historial de eventos: su actividad muestra los mensajes, la clasificación, la decisión y las corridas, pero no los correos ni las fallas.
@@ -168,4 +170,4 @@ Los pedidos anteriores al 17 de octubre de 2026 no guardaban su historial de eve
 - **Un pedido parece trabado:** en su ficha, *Ahora* dice a quién espera. Si espera a ronin y lo último fue una falla, el error está ahí, y el tick lanza otro worker en su próxima vuelta.
 - **La persona tenía el portal abierto durante un despliegue:** la página se recarga sola en cuanto le pregunta algo al servidor. Si estaba escribiendo, le muestra *Hay una versión nueva del portal* con un botón para recargar.
 - **La persona dice que no le llegó un correo:** la actividad y la columna de la derecha muestran cada correo y si salió. Los que fallan quedan también en el log del tick.
-- **No aparece *Pedidos del portal*:** solo aparece si hay pedidos en algún repo que ves, o si sos administrador.
+- **No aparece *Pedidos del portal*:** solo aparece si hay pedidos en algún repositorio que ves, o si eres administrador.

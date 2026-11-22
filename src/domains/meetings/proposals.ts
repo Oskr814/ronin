@@ -12,8 +12,9 @@ const MAX = { title: 200, body: 6000, why: 600, summary: 1200, topic: 200 };
 export interface ProposalContext {
   // How many lines the notes have (noteLines).
   lines: number;
-  // The repo's open issues, by number, with their titles.
-  openIssues: Map<number, string>;
+  // The repo's open issues, by number (GitHub) or key (ENG-12, another
+  // tracker, #501 B7f), with their titles.
+  openIssues: Map<number | string, string>;
   // Without Linear there are no projects, cycles nor leads.
   linear: { projects: string[]; people: string[] } | null;
 }
@@ -26,7 +27,8 @@ const text = (value: unknown, max: number): string => {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 };
 
-const list = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)) : []);
+const list = (value: unknown): Array<Record<string, unknown>> =>
+  Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)) : [];
 
 // Case and accents don't count when matching a name the agent wrote.
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -42,7 +44,8 @@ export function parseProposals(raw: string, ctx: ProposalContext): Parsed {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('el resultado no es un objeto JSON');
   const r = parsed as Record<string, unknown>;
   const dropped: string[] = [];
-  const cites = (value: unknown) => [...new Set((Array.isArray(value) ? value : []).filter((c): c is number => Number.isInteger(c) && c >= 1 && c <= ctx.lines))].sort((a, b) => a - b);
+  const cites = (value: unknown) =>
+    [...new Set((Array.isArray(value) ? value : []).filter((c): c is number => Number.isInteger(c) && c >= 1 && c <= ctx.lines))].sort((a, b) => a - b);
 
   // An issue, in a project or on its own: null when it can't stand.
   const issue = (x: Record<string, unknown>, id: string, inProject: boolean): ProposedIssue | null => {
@@ -62,7 +65,10 @@ export function parseProposals(raw: string, ctx: ProposalContext): Parsed {
   const projects: ProposedProject[] = [];
   const loose: ProposedIssue[] = [];
   for (const [i, x] of list(r.proyectos).entries()) {
-    const kids = list(x.issues).slice(0, LIMITS.projectIssues).map((k, j) => issue(k, `p${i + 1}-${j + 1}`, true)).filter((k): k is ProposedIssue => Boolean(k));
+    const kids = list(x.issues)
+      .slice(0, LIMITS.projectIssues)
+      .map((k, j) => issue(k, `p${i + 1}-${j + 1}`, true))
+      .filter((k): k is ProposedIssue => Boolean(k));
     // Without Linear, a project can't be made: its issues stand on their own.
     if (!ctx.linear) {
       loose.push(...kids);
@@ -79,23 +85,40 @@ export function parseProposals(raw: string, ctx: ProposalContext): Parsed {
       continue;
     }
     const lead = byName(ctx.linear.people, x.lider);
-    projects.push({ id: `p${i + 1}`, name, description: text(x.descripcion, MAX.body), why: text(x.por_que, MAX.why), cites: c, ...(lead ? { lead } : {}), issues: kids });
+    projects.push({
+      id: `p${i + 1}`,
+      name,
+      description: text(x.descripcion, MAX.body),
+      why: text(x.por_que, MAX.why),
+      cites: c,
+      ...(lead ? { lead } : {}),
+      issues: kids,
+    });
   }
 
-  const issues = [...loose, ...list(r.issues).map((x, i) => issue(x, `i${i + 1}`, false)).filter((x): x is ProposedIssue => Boolean(x))].slice(0, LIMITS.issues);
+  const issues = [
+    ...loose,
+    ...list(r.issues)
+      .map((x, i) => issue(x, `i${i + 1}`, false))
+      .filter((x): x is ProposedIssue => Boolean(x)),
+  ].slice(0, LIMITS.issues);
 
   const comments: ProposedComment[] = [];
   for (const [i, x] of list(r.comentarios).entries()) {
-    const number = Number(x.issue);
+    // A number, as a number or as "#12"; a key, as it's written.
+    const raw = typeof x.issue === 'string' ? x.issue.trim().replace(/^#(?=\d+$)/, '') : x.issue;
+    const issue = typeof raw === 'string' && !/^\d+$/.test(raw) ? raw : Number(raw);
     const body = text(x.comentario, MAX.body);
     const c = cites(x.citas);
-    const title = ctx.openIssues.get(number);
+    const title = ctx.openIssues.get(issue);
     if (!title || !body || !c.length) {
-      dropped.push(`comentario en #${String(x.issue)}: ${!title ? 'no es un issue abierto del repo' : !body ? 'vacío' : 'sin citas de las notas'}`);
+      dropped.push(
+        `comentario en ${typeof issue === 'number' ? '#' : ''}${String(x.issue)}: ${!title ? 'no es un issue abierto del repositorio' : !body ? 'vacío' : 'sin citas de las notas'}`,
+      );
       continue;
     }
     const cycle = ctx.linear ? cycleOf(x.ciclo) : undefined;
-    comments.push({ id: `c${i + 1}`, issue: number, issueTitle: title, body, why: text(x.por_que, MAX.why), cites: c, ...(cycle ? { cycle } : {}) });
+    comments.push({ id: `c${i + 1}`, issue, issueTitle: title, body, why: text(x.por_que, MAX.why), cites: c, ...(cycle ? { cycle } : {}) });
   }
 
   const discarded: Discarded[] = list(r.descartado)

@@ -21,7 +21,7 @@ import { config, agentModelFor, agentEffortFor } from '@platform/config/config.j
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { reviewTask } from '@domains/review/index.js';
-import { claudeHeadlessArgs } from '@platform/claude/claude-runner.js';
+import { claudeArgs } from '@platform/integrations/claude/process.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -69,7 +69,7 @@ await withActiveRepo(repo, async () => {
     .filter((l) => l.trim() !== '')
     .map((l) => JSON.parse(l) as RawComment);
   const trigger = all.find((c) => c.id === Number(values.trigger));
-  if (!trigger) throw new Error(`no encontré el comentario ${values.trigger} entre los comentarios inline del PR`);
+  if (!trigger) throw new Error(`no encontré el comentario ${values.trigger} entre los comentarios inline del pull request`);
   const before = all.filter((c) => c.created_at < trigger.created_at);
   const threads = values.thread!.map((id) => {
     const c = before.find((x) => x.id === Number(id));
@@ -87,7 +87,15 @@ await withActiveRepo(repo, async () => {
   await writeFile(
     commentsFile,
     JSON.stringify(
-      before.map((c) => ({ id: c.id, author: c.user?.login, created_at: c.created_at, path: c.path, line: c.line ?? c.original_line, in_reply_to_id: c.in_reply_to_id, body: c.body })),
+      before.map((c) => ({
+        id: c.id,
+        author: c.user?.login,
+        created_at: c.created_at,
+        path: c.path,
+        line: c.line ?? c.original_line,
+        in_reply_to_id: c.in_reply_to_id,
+        body: c.body,
+      })),
       null,
       2,
     ),
@@ -119,7 +127,7 @@ await withActiveRepo(repo, async () => {
   ].join('\n');
   await writeFile(join(outDir, 'prompt.md'), replayPrompt);
 
-  console.log(`Replay PR #${prNumber} @ ${startSha.slice(0, 7)} — ${threads.length} hilo(s) — salida en ${outDir}`);
+  console.log(`Replay del pull request #${prNumber} @ ${startSha.slice(0, 7)} — ${threads.length} hilo(s) — salida en ${outDir}`);
   const env: NodeJS.ProcessEnv = { ...process.env, GH_CONFIG_DIR: ghConfig };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
@@ -128,11 +136,15 @@ await withActiveRepo(repo, async () => {
   if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
 
   const result = await new Promise<string>((resolve, reject) => {
-    const child = spawn(config.claudeCommand, claudeHeadlessArgs(replayPrompt, { model: agentModelFor('fix-comments-external'), effort: agentEffortFor('fix-comments-external') }), {
-      cwd: clone,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      config.claudeCommand,
+      claudeArgs(replayPrompt, { model: agentModelFor('fix-comments-external'), effort: agentEffortFor('fix-comments-external') }),
+      {
+        cwd: clone,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     let final = '';
     let buffer = '';
     const log: string[] = [];

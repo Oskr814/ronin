@@ -18,10 +18,10 @@ export async function visibleRuns(access: Access, days: number) {
 // What a member can do in each repo (#174, access/team.ts), checked for every
 // change: the page hides what they can't, but the server is what says no.
 export const PERM_REFUSAL: Record<Perm, string> = {
-  notas: 'no tienes permiso para subir notas de reuniones en este repo',
-  aprobar: 'no tienes permiso para aprobar lo que propone una reunión en este repo',
-  acciones: 'no tienes permiso para las acciones del tablero en este repo (asignar a ronin, comandos, revisar, auto-merge)',
-  desplegar: 'no tienes permiso para desplegar este repo',
+  notas: 'no tienes permiso para subir notas de reuniones en este repositorio',
+  aprobar: 'no tienes permiso para aprobar lo que propone una reunión en este repositorio',
+  acciones: 'no tienes permiso para las acciones del tablero en este repositorio (asignar a ronin, comandos, revisar, auto-merge)',
+  desplegar: 'no tienes permiso para desplegar este repositorio',
 };
 
 // The 403 when the session can't do `perm` in `repo`, or null.

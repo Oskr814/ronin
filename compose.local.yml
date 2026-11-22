@@ -1,0 +1,126 @@
+# ronin in personal mode (#503): one dev, on their machine, with their own
+# `gh auth token` and Claude account. No server: no tailnet, no webhooks, no
+# portal. Previews go on the machine's own 127.0.0.1 (#596). Started and
+# stopped by scripts/local.sh, which writes
+# .env.personal and hands it your gh token; the guide: https://oskr814.github.io/ronin/operar/modo-personal/
+#
+#   net       holds the network the others share, and publishes the
+#             dashboard and the previews' ports on the host's 127.0.0.1
+#             only.
+#   ronin     the server, the planner and the runner, in one process
+#             (`server`): the dashboard, the probes that replace the webhooks
+#             (#503), the tick and the agents.
+#   docker    ronin's own Docker (DinD), for the services a run brings up
+#             (a product's database for its tests); never the host's.
+#   postgres  the database, only reachable inside the compose.
+name: ronin-personal
+
+x-ronin-env: &ronin-env
+  RONIN_MODE: personal
+  # Your gh token, handed by scripts/local.sh on every start, never written
+  # to .env.personal (#501): ronin seals it in its code connection.
+  RONIN_GITHUB_TOKEN: ${RONIN_GITHUB_TOKEN:-}
+  DATABASE_URL: postgres://ronin:${RONIN_PG_PASSWORD:-}@postgres:5432/ronin
+  RONIN_DATA_DIR: /data
+  RONIN_REPOS_DIR: /repos
+  REPOS_CONFIG_PATH: /data/repos.json
+  RONIN_LOGS_DIR: /data/logs
+  LOCAL_STATE_PATH: /data/.ronin-state.json
+  SETTINGS_DATA_DIR: /data/settings-data
+  METRICS_DATA_DIR: /data/metrics-data
+  KNOWLEDGE_DATA_DIR: /data/knowledge
+  CLAUDE_CONFIG_DIR: /claude/default
+  WORKTREE_BASE_PATH: ""
+  # The dashboard listens on every interface of the container, and the host
+  # publishes it on its own 127.0.0.1 (net below), never the LAN.
+  DASHBOARD_LISTEN_HOST: 0.0.0.0
+  SERVER_TAILNET_PORT: "3940"
+  DASHBOARD_URL: http://ronin.localhost:${RONIN_PORT:-3940}
+  # Previews (#596): one per repo, on the ports net publishes. ronin
+  # forwards each to its app (domains/previews/local-publisher.ts).
+  PREVIEW_PORT_RANGE: ${RONIN_PREVIEW_PORTS:-20000-20009}
+  PREVIEW_MAX_PER_REPO: "1"
+  DOCKER_HOST: tcp://localhost:2376
+  DOCKER_TLS_VERIFY: "1"
+  DOCKER_CERT_PATH: /certs/client
+
+services:
+  net:
+    image: busybox:1.37.0
+    restart: unless-stopped
+    init: true
+    command: ["tail", "-f", "/dev/null"]
+    ports:
+      - "127.0.0.1:${RONIN_PORT:-3940}:3940"
+      # The previews' range, the same numbers inside and out: a preview's
+      # URL names the port it's published on.
+      - "127.0.0.1:${RONIN_PREVIEW_PORTS:-20000-20009}:${RONIN_PREVIEW_PORTS:-20000-20009}"
+
+  ronin:
+    build: .
+    image: ronin:${RONIN_IMAGE_TAG:-personal}
+    restart: unless-stopped
+    command: ["server"]
+    # Its PID 1 (#503): forwards the stop to the server, which waits for the
+    # runs going on (apps/api/jobs/stop.ts), and reaps what they leave.
+    init: true
+    network_mode: service:net
+    # To tell which process calls a run's actions server (#257, peer.ts).
+    cap_add: [SYS_PTRACE]
+    env_file:
+      - path: .env.personal
+        required: true
+    environment: *ronin-env
+    volumes:
+      - ronin-files:/data
+      - ronin-repos:/repos
+      - ronin-claude:/claude
+      - docker-certs-client:/certs/client:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      docker:
+        condition: service_started
+      net:
+        condition: service_started
+    stop_grace_period: 30m
+
+  docker:
+    image: docker:29-dind
+    privileged: true
+    restart: unless-stopped
+    network_mode: service:net
+    environment:
+      DOCKER_TLS_CERTDIR: /certs
+    volumes:
+      - docker-data:/var/lib/docker
+      - docker-certs-ca:/certs/ca
+      - docker-certs-client:/certs/client
+      # The same path as in ronin: a service's bind mounts point into its worktree.
+      - ronin-repos:/repos
+    depends_on:
+      - net
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ronin
+      POSTGRES_PASSWORD: ${RONIN_PG_PASSWORD:-}
+      POSTGRES_DB: ronin
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ronin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres-data:
+  ronin-files:
+  ronin-repos:
+  ronin-claude:
+  docker-data:
+  docker-certs-ca:
+  docker-certs-client:

@@ -43,28 +43,33 @@ async function asker(): Promise<string | undefined> {
 }
 
 async function main(): Promise<void> {
-  await withCommands(commands, () => withProductRepo(request.repo, async () => {
-    if (!(await waitForPrototypeLock())) {
-      const body = renderPrototypeFailed(request.appName, 'llevo horas esperando que termine otro prototipo en este repo. Volvé a pedirlo más tarde.');
-      await answerIssue(body, true).catch((e) => log.error(`${tag}: no se pudo responder`, e));
-      await answerCommands(body, 'esperó demasiado su turno');
-      return;
-    }
-    let body: string;
-    let error: string | undefined;
-    try {
-      body = renderPrototypeComment(await runIssuePrototype(request), config.githubLogin, await asker());
-      log.info(`${tag}: listo`);
-    } catch (e) {
-      log.error(`${tag} falló`, e);
-      error = (e as Error).message.split('\n')[0].slice(0, 200);
-      body = renderPrototypeFailed(request.appName, (e as Error).message);
-    } finally {
-      await releasePrototypeLock();
-    }
-    await answerIssue(body, Boolean(error)).catch((e) => log.error(`${tag}: no se pudo responder en el issue`, e));
-    await answerCommands(body, error);
-  }));
+  await withCommands(commands, () =>
+    withProductRepo(request.repo, async () => {
+      if (!(await waitForPrototypeLock())) {
+        const body = renderPrototypeFailed(
+          request.appName,
+          'llevo horas esperando que termine otro prototipo en este repositorio. Vuelve a pedirlo más tarde.',
+        );
+        await answerIssue(body, true).catch((e) => log.error(`${tag}: no se pudo responder`, e));
+        await answerCommands(body, 'esperó demasiado su turno');
+        return;
+      }
+      let body: string;
+      let error: string | undefined;
+      try {
+        body = renderPrototypeComment(await runIssuePrototype(request), config.githubLogin, await asker());
+        log.info(`${tag}: listo`);
+      } catch (e) {
+        log.error(`${tag} falló`, e);
+        error = (e as Error).message.split('\n')[0].slice(0, 200);
+        body = renderPrototypeFailed(request.appName, (e as Error).message);
+      } finally {
+        await releasePrototypeLock();
+      }
+      await answerIssue(body, Boolean(error)).catch((e) => log.error(`${tag}: no se pudo responder en el issue`, e));
+      await answerCommands(body, error);
+    }),
+  );
 }
 
 runWorker('prototype-worker', main);

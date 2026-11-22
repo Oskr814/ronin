@@ -1,0 +1,32 @@
+import type { ClaudeWindow, LimitReset } from '../claude/claude-usage.js';
+
+// What a task's caller gets when its agent didn't do the work, whatever
+// agent it ran on (#501, §4): runAgentTask turns the contract's errors and
+// results into these, so the tick, the portal and the rest react the same
+// way they always did.
+
+// The agent's account ran out of quota. `resetAt`: when it comes back, from
+// the window that ran out (the 5-hour one or the week's) when that's known,
+// or an hour from now when nothing said (`estimated`). Without either (a
+// run on an API key), unknown. `gated`: the agent didn't even start,
+// because the quota registry already had the account out
+// (platform/quotas/gate.ts, #508); without it, the run started and the
+// limit cut it.
+export class AgentQuotaError extends Error {
+  readonly resetAt?: string;
+  readonly window?: ClaudeWindow;
+  readonly estimated?: true;
+  readonly gated?: true;
+
+  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean } = {}) {
+    super(message);
+    if (reset.resetAt) this.resetAt = reset.resetAt;
+    if (reset.window) this.window = reset.window;
+    if (reset.estimated) this.estimated = true;
+    if (reset.gated) this.gated = true;
+  }
+}
+
+// The run went past its time and was killed. Its own class so the run
+// record can tell a timeout from any other failure (run-record.ts).
+export class AgentTimeoutError extends Error {}

@@ -11,10 +11,31 @@ import { detail, doc, itemRead, NOW } from './test-view.js';
 // the bodies it sends.
 
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60e3).toISOString();
-const ficha = (id: string, over: Partial<FindingCard> = {}): FindingCard => ({
-  app: 'backoffice', id, tipo: 'hallazgo', titulo: `Ficha ${id}`, funcion: 'buscar', functionName: 'Buscar', senal: 'media', gravedad: 'media', charter: 'buscar', viewport: 'desktop', rol: 'admin', estado: 'propuesto',
-  path: `exploracion/backoffice/findings/${id}.md`, url: `https://github.com/acme/web/blob/x/${id}.md`, comments: [], pasos: [], observado: '', esperado: '', evidencia: [], antes: [], propuesta: 'Una propuesta.', ...over,
-} as FindingCard);
+const ficha = (id: string, over: Partial<FindingCard> = {}): FindingCard =>
+  ({
+    app: 'backoffice',
+    id,
+    tipo: 'hallazgo',
+    titulo: `Ficha ${id}`,
+    funcion: 'buscar',
+    functionName: 'Buscar',
+    senal: 'media',
+    gravedad: 'media',
+    charter: 'buscar',
+    viewport: 'desktop',
+    rol: 'admin',
+    estado: 'propuesto',
+    path: `exploracion/backoffice/findings/${id}.md`,
+    url: `https://github.com/acme/web/blob/x/${id}.md`,
+    comments: [],
+    pasos: [],
+    observado: '',
+    esperado: '',
+    evidencia: [],
+    antes: [],
+    propuesta: 'Una propuesta.',
+    ...over,
+  }) as FindingCard;
 const fichas = [
   ficha('F-0001', { titulo: 'El buscador no avisa' }),
   ficha('F-0002', { titulo: 'El menú tapa el botón', comments: [{ id: 1, author: 'ana-dev', body: 'Esto ya lo vimos.', createdAt: iso(40) }] }),
@@ -30,17 +51,20 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   Element.prototype.scrollIntoView = () => {};
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (init?.method === 'POST') {
-      posted.push([String(input), JSON.parse(String(init.body))]);
-      return json({ url: 'https://github.com/acme/web/pull/12#issuecomment-1' });
-    }
-    asked.push(String(input));
-    if (String(input).endsWith('/detail')) return json(PR.data[0][1]);
-    if (String(input) === '/api/snapshot') return json(PR.snap);
-    return json({ ronin: 'ronin-bot', fetchedAt: iso(1), branch: 'exploracion/backoffice', base: 'main', fichas, runs: [] });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (init?.method === 'POST') {
+        posted.push([String(input), JSON.parse(String(init.body))]);
+        return json({ url: 'https://github.com/acme/web/pull/12#issuecomment-1' });
+      }
+      asked.push(String(input));
+      if (String(input).endsWith('/detail')) return json(PR.data[0][1]);
+      if (String(input) === '/api/snapshot') return json(PR.snap);
+      return json({ ronin: 'ronin-bot', fetchedAt: iso(1), branch: 'exploracion/backoffice', base: 'main', fichas, runs: [] });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -49,7 +73,18 @@ afterEach(() => {
 });
 
 // The exploration PR acme/web#12 on its Fichas tab.
-const pr = doc({ number: 12, title: 'Exploración de backoffice', author: 'ronin-bot', url: 'https://github.com/acme/web/pull/12', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'exploracion/backoffice', isDraft: false, reviewDecision: '', decisions: [] });
+const pr = doc({
+  number: 12,
+  title: 'Exploración de backoffice',
+  author: 'ronin-bot',
+  url: 'https://github.com/acme/web/pull/12',
+  mergeable: 'MERGEABLE',
+  baseRefName: 'main',
+  headRefName: 'exploracion/backoffice',
+  isDraft: false,
+  reviewDecision: '',
+  decisions: [],
+});
 const PR = itemRead({
   item: { id: 'acme/web#12', repo: 'acme/web', number: 12, kind: 'pr', title: 'Exploración de backoffice', status: 'open', pr: undefined },
   detail: detail({ ref: { kind: 'pr', number: 12 }, exploration: true, issue: undefined, pr }),
@@ -94,7 +129,10 @@ describe('an exploration PR’s Fichas', () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'rechazar', ficha: 'backoffice/F-0001', text: 'Ya está cubierto' }]);
     await waitFor(() => expect(document.getElementById('flayer')).toBeNull());
-    expect(shell.toast).toHaveBeenCalledWith('Comentaste en F-0001. ronin lo va a aplicar y te responde en el hilo.', 'https://github.com/acme/web/pull/12#issuecomment-1');
+    expect(shell.toast).toHaveBeenCalledWith(
+      'Comentaste en F-0001. ronin lo va a aplicar y te responde en el hilo.',
+      'https://github.com/acme/web/pull/12#issuecomment-1',
+    );
   });
 
   it('lets the rejection go again when the GitHub session ran out on the way', async () => {
@@ -102,9 +140,14 @@ describe('an exploration PR’s Fichas', () => {
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     const fetch = vi.mocked(globalThis.fetch);
     const answer = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) => (init?.method === 'POST'
-      ? new Response(JSON.stringify({ error: 'Tu sesión de GitHub venció o se revocó. Volvé a entrar.' }), { status: 401, headers: { 'Content-Type': 'application/json' } })
-      : answer(input, init)));
+    fetch.mockImplementation(async (input, init) =>
+      init?.method === 'POST'
+        ? new Response(JSON.stringify({ error: 'Tu sesión de GitHub venció o se revocó. Volvé a entrar.' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : answer(input, init),
+    );
     fireEvent.keyDown(document, { key: 'r' });
     fireEvent.click(screen.getByRole('button', { name: 'Ya está cubierto' }));
     fireEvent.click(document.getElementById('fdlg-yes')!);
@@ -136,7 +179,7 @@ describe('an exploration PR’s Fichas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Pedir un issue aparte/ }));
     fireEvent.change(document.getElementById('fdlg-text')!, { target: { value: 'Revisar los filtros' } });
-    expect(document.getElementById('fdlg-prev')!.textContent?.trim()).toBe('Abrí un issue aparte: Revisar los filtros');
+    expect(document.getElementById('fdlg-prev')!.textContent?.trim()).toBe('Abre un issue aparte: Revisar los filtros');
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'issue', ficha: 'backoffice/F-0001', text: 'Revisar los filtros' }]);
@@ -154,7 +197,9 @@ describe('an exploration PR’s Fichas', () => {
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'desarrollar', ficha: 'backoffice/F-0001', text: 'Es urgente' }]);
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Mandaste F-0001 a desarrollar. ronin abre su issue y te responde en el hilo con el número.', expect.anything()));
+    await waitFor(() =>
+      expect(shell.toast).toHaveBeenCalledWith('Mandaste F-0001 a desarrollar. ronin abre su issue y te responde en el hilo con el número.', expect.anything()),
+    );
   });
 
   it('comments on a finding from the box under its thread', async () => {
@@ -209,7 +254,8 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
         const body = JSON.parse(String(init.body)) as { ficha: string; decision: string | null; text?: string };
         posted.push([String(input), body]);
         decisiones = decisiones.filter((d) => d.ficha !== body.ficha);
-        if (body.decision) decisiones.push({ ficha: body.ficha, decision: body.decision, reason: body.text ?? null, by: 'ana-dev', at: iso(0), applied: false });
+        if (body.decision)
+          decisiones.push({ ficha: body.ficha, decision: body.decision, reason: body.text ?? null, by: 'ana-dev', at: iso(0), applied: false });
         return json({ decisiones });
       }
       if ((!init?.method || init.method === 'GET') && !String(input).endsWith('/detail') && String(input) !== '/api/snapshot') {
@@ -242,7 +288,7 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(document.getElementById('flayer')).toBeNull());
     expect(posted).toEqual([[URL_DECISION, { ficha: 'backoffice/F-0001', decision: 'rechazar', text: 'Ya está cubierto' }]]);
-    expect(shell.toast).toHaveBeenCalledWith('Rechazaste F-0001. Se escribe en el PR al finalizar la revisión.');
+    expect(shell.toast).toHaveBeenCalledWith('Rechazaste F-0001. Se escribe en el pull request al finalizar la revisión.');
     // It went to the rejected ones: the next one to decide is shown.
     await waitFor(() => expect(current()).toBe('backoffice/F-0003'));
     fireEvent.click(screen.getByText('El buscador no avisa', { selector: '.tl' }));
@@ -264,7 +310,21 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
   });
 
   it('shows what was asked on a finding from the tablero in its conversation, waiting on ronin until it answers', async () => {
-    const pedido = (status: string, messages: Array<{ at: string; text: string }>) => ({ id: '9', repo: 'acme/web', number: 12, kind: 'ficha', args: { ficha: 'backoffice/F-0001', action: 'cambios', body: 'Que diga el límite' }, requestedBy: 'beto-dev', status, messages, runId: null, error: null, createdAt: iso(3), startedAt: null, finishedAt: null });
+    const pedido = (status: string, messages: Array<{ at: string; text: string }>) => ({
+      id: '9',
+      repo: 'acme/web',
+      number: 12,
+      kind: 'ficha',
+      args: { ficha: 'backoffice/F-0001', action: 'cambios', body: 'Que diga el límite' },
+      requestedBy: 'beto-dev',
+      status,
+      messages,
+      runId: null,
+      error: null,
+      createdAt: iso(3),
+      startedAt: null,
+      finishedAt: null,
+    });
     pedidos = [pedido('running', [])];
     const { container } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });

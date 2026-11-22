@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import type { PullRequestStatus } from '@platform/github/github.js';
-import { sliceBranch, sliceIndexFromBranch, toStackedPrs, pickBottomPr, baseBranchFor, prsForIssue } from './stack.js';
+import { branchIdOf, sliceBranch, sliceIndexFromBranch, toStackedPrs, pickBottomPr, baseBranchFor, prsForIssue, workBranchOf } from './stack.js';
+
+describe('workBranchOf', () => {
+  it('says whose a slice branch is, on any tracker, and nothing of another branch (#501, B6a)', () => {
+    expect([workBranchOf('ronin/350/slice-1'), workBranchOf('ronin/eng-12/slice-2'), workBranchOf('ronin/eng-12/plan'), workBranchOf('feature/x')]).toEqual([
+      '350',
+      'eng-12',
+      null,
+      null,
+    ]);
+  });
+});
 
 describe('sliceBranch / sliceIndexFromBranch', () => {
   it('round-trips a slice index through a branch name', () => {
@@ -30,13 +41,27 @@ function pr(headRefName: string, overrides: Partial<PullRequestStatus> = {}): Pu
   };
 }
 
+// #501, plan B, B1: a work's branches are named after its key.
+describe('branchIdOf', () => {
+  it("is a GitHub issue's number, as always, and another tracker's key in lowercase", () => {
+    const ids = [branchIdOf('northwind/tienda#552'), branchIdOf('ENG-12'), branchIdOf('APP-482')];
+
+    expect(ids).toEqual(['552', 'eng-12', 'app-482']);
+  });
+
+  it("names a tracker's work branches with it, and reads its slices back", () => {
+    const branch = sliceBranch(branchIdOf('ENG-12'), 1);
+    const pr = (headRefName: string) => ({ headRefName }) as PullRequestStatus;
+
+    expect(branch).toBe('ronin/eng-12/slice-2');
+    expect(sliceIndexFromBranch(branch)).toBe(1);
+    expect(prsForIssue([pr(branch), pr('ronin/eng-13/slice-1'), pr('ronin/12/slice-1')], 'eng-12').map((p) => p.headRefName)).toEqual([branch]);
+  });
+});
+
 describe('toStackedPrs', () => {
   it('sorts by slice index and drops non-slice branches', () => {
-    const prs = [
-      pr('ronin/228/slice-2', { number: 230 }),
-      pr('ronin/228/slice-1', { number: 229 }),
-      pr('ronin/228/plan', { number: 1 }),
-    ];
+    const prs = [pr('ronin/228/slice-2', { number: 230 }), pr('ronin/228/slice-1', { number: 229 }), pr('ronin/228/plan', { number: 1 })];
     expect(toStackedPrs(prs).map((p) => [p.sliceIndex, p.number])).toEqual([
       [0, 229],
       [1, 230],
@@ -60,10 +85,7 @@ describe('pickBottomPr', () => {
 
 describe('prsForIssue', () => {
   it('keeps only PRs whose branch belongs to the given issue', () => {
-    const prs = [
-      pr('ronin/228/slice-1', { number: 229 }),
-      pr('ronin/229/slice-1', { number: 300 }),
-    ];
+    const prs = [pr('ronin/228/slice-1', { number: 229 }), pr('ronin/229/slice-1', { number: 300 })];
     expect(prsForIssue(prs, 228).map((p) => p.number)).toEqual([229]);
   });
 

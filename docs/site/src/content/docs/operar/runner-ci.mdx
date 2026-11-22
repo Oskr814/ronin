@@ -1,15 +1,15 @@
 ---
 title: "CI sin minutos de Actions"
-description: "Cuando a un repo se le acaban los minutos de GitHub Actions, su CI corre en un runner de ronin hasta que GitHub los renueva."
+description: "Cuando a un repositorio se le acaban los minutos de GitHub Actions, su CI corre en un runner de ronin hasta que GitHub los renueva."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Cuando a una organización se le acaban los minutos de GitHub Actions, GitHub falla los jobs del CI sin empezarlos. Con el CI parado se traban el auto-merge y *Aprobar y desplegar*. Para eso, ronin puede correr el CI de un repo en un runner propio **solo mientras dure el corte** ([#474](https://github.com/Oskr814/ronin/issues/474)). El resto del mes, el CI sigue en los runners de GitHub.
+Cuando a una organización se le acaban los minutos de GitHub Actions, GitHub falla los jobs del CI sin empezarlos. Con el CI parado se traban el auto-merge y *Aprobar y desplegar*. Para eso, ronin puede correr el CI de un repositorio en un runner propio **solo mientras dure el corte** ([#474](https://github.com/Oskr814/ronin/issues/474)). El resto del mes, el CI sigue en los runners de GitHub.
 
 ## Cómo funciona
 
-1. Los workflows del repo piden el runner con una variable:
+1. Los workflows del repositorio piden el runner con una variable:
 
    ```yaml
    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -17,11 +17,11 @@ Cuando a una organización se le acaban los minutos de GitHub Actions, GitHub fa
 
    Sin la variable, corren en GitHub como siempre.
 2. Cuando ronin ve un job fallado sin empezar, con la nota de GitHub sobre el límite de gasto o los pagos, pone `CI_RUNNER` con la etiqueta de su runner y vuelve a correr esos jobs. Lo mira en cada pasada y cuando termina un CI.
-3. Vuelve a correr cada ejecución una sola vez. Una ejecución creada antes de que el workflow leyera `CI_RUNNER` (por ejemplo, con *Re-run* desde GitHub) cae otra vez en los runners de GitHub y falla igual; ronin no la repite. Para probar el runner, hace falta una ejecución nueva: un commit, o cerrar y reabrir el PR.
+3. Vuelve a correr cada ejecución una sola vez. Una ejecución creada antes de que el workflow leyera `CI_RUNNER` (por ejemplo, con *Re-run* desde GitHub) cae otra vez en los runners de GitHub y falla igual; ronin no la repite. Para probar el runner, hace falta una ejecución nueva: un commit, o cerrar y reabrir el pull request.
 4. El día 1 de cada mes borra la variable y el CI vuelve a GitHub. Si los minutos todavía no volvieron (el ciclo de facturación no siempre empieza el 1), el siguiente fallo la pone otra vez. Un job que GitHub no empieza no gasta minutos.
-5. **Cada job de CI cuenta como una tarea del repo:** antes de empezar, pide turno entre los agentes, las previews y lo demás que ronin hace en ese repo, dentro de su `concurrency`. Tiene la prioridad más baja, porque si falla solo hay que volver a lanzarlo. El que lleva más de 20 horas esperando pasa delante de todo, aunque eso no debería pasar: un job espera su turno como mucho 5 horas (las de un job de GitHub son 6) y después sigue sin turno, para no vencer. Mientras espera, su log dice `ronin: esperando turno…`.
+5. **Cada job de CI cuenta como una tarea del repositorio:** antes de empezar, pide turno entre los agentes, las previews y lo demás que ronin hace en ese repositorio, dentro de su `concurrency`. Tiene la prioridad más baja, porque si falla solo hay que volver a lanzarlo. El que lleva más de 20 horas esperando pasa delante de todo, aunque eso no debería pasar: un job espera su turno como mucho 5 horas (las de un job de GitHub son 6) y después sigue sin turno, para no vencer. Mientras espera, su log dice `ronin: esperando turno…`.
 
-Se hace por repo: si dos repos de la misma organización se quedan sin minutos, cada uno pasa a ronin con su primer job fallado.
+Se hace por repositorio: si dos repositorios de la misma organización se quedan sin minutos, cada uno pasa a ronin con su primer job fallado.
 
 ## Qué corre
 
@@ -34,13 +34,13 @@ Dos servicios de `compose.yml`, con el perfil `ci`:
 
 Los dos van fijos en 3 núcleos (`CI_RUNNER_CPUSET` en el `.env`, por defecto `0-2`) y tienen poco peso en el reparto de CPU: si ronin u otra cosa de la máquina necesita esos núcleos, el CI cede primero. Sin el límite, un CI de un monorepo puede ocupar todos. Van fijos y no con una cuota porque las herramientas reparten su trabajo según los núcleos que ven: con una cuota veían los 6, lanzaban trabajo para 6 en 3 y algún test se pasaba de su tiempo.
 
-Los jobs corren el código del repo, así que los dos servicios no ven nada de ronin: ni la base, ni los tokens, ni el `.env`. Tienen su propia red, y lo único que comparten con ronin es la carpeta de los turnos. Solo necesitan salida a internet por HTTPS: no se abre ningún puerto.
+Los jobs corren el código del repositorio, así que los dos servicios no ven nada de ronin: ni la base, ni los tokens, ni el `.env`. Tienen su propia red, y lo único que comparten con ronin es la carpeta de los turnos. Solo necesitan salida a internet por HTTPS: no se abre ningún puerto.
 
-## Activarlo para un repo
+## Activarlo para un repositorio
 
 <Steps>
 
-1. En GitHub, como admin del repo: *Settings* → *Actions* → *Runners* → *New self-hosted runner*. Copia el token de registro: dura una hora.
+1. En GitHub, como administrador del repositorio: *Settings* → *Actions* → *Runners* → *New self-hosted runner*. Copia el token de registro: dura una hora.
 
 2. En el servidor, desde el checkout de ronin:
 
@@ -49,7 +49,7 @@ Los jobs corren el código del repo, así que los dos servicios no ven nada de r
    docker compose run --rm ci-runner register <owner>/<repo> <token>
    ```
 
-   Lo registra con la etiqueta `ronin` (otra va como cuarto argumento) y sin las etiquetas por defecto, así que un workflow que pida `self-hosted` nunca cae ahí. Se hace una sola vez por repo: el runner queda conectado y GitHub no lo borra.
+   Lo registra con la etiqueta `ronin` (otra va como cuarto argumento) y sin las etiquetas por defecto, así que un workflow que pida `self-hosted` nunca cae ahí. Se hace una sola vez por repositorio: el runner queda conectado y GitHub no lo borra.
 
 3. Levántalo:
 
@@ -57,7 +57,7 @@ Los jobs corren el código del repo, así que los dos servicios no ven nada de r
    docker compose --profile ci up -d ci-docker ci-runner
    ```
 
-4. En el repo, cambia el `runs-on` de los jobs del CI por `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`. Para que un push nuevo cancele la ejecución que quedó vieja, agrega al workflow:
+4. En el repositorio, cambia el `runs-on` de los jobs del CI por `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`. Para que un push nuevo cancele la ejecución que quedó vieja, agrega al workflow:
 
    ```yaml
    concurrency:
@@ -68,7 +68,7 @@ Los jobs corren el código del repo, así que los dos servicios no ven nada de r
 </Steps>
 
 <Aside type="caution">
-ronin cambia la variable con la cuenta de GitHub de ronin, que necesita poder escribir en el repo. Si no puede, el log del runner dice `GitHub respondió 403 al cambiar CI_RUNNER`. Se puede hacer a mano: `gh variable set CI_RUNNER --body ronin -R <owner>/<repo>`, y `gh variable delete CI_RUNNER -R <owner>/<repo>` para volver.
+ronin cambia la variable con la cuenta de GitHub de ronin, que necesita poder escribir en el repositorio. Si no puede, el log del runner dice `GitHub respondió 403 al cambiar CI_RUNNER`. Se puede hacer a mano: `gh variable set CI_RUNNER --body ronin -R <owner>/<repo>`, y `gh variable delete CI_RUNNER -R <owner>/<repo>` para volver.
 </Aside>
 
 ## Verlo

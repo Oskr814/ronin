@@ -3,8 +3,14 @@ import { assertTimezone } from './timezone.js';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
 import { readSettings } from './settings-store.js';
+import { personalIdentity } from './personal.js';
+import { settingsFrom } from './install.js';
 
-const logins = (value: string | undefined) => (value ?? '').split(',').map((u) => u.trim().toLowerCase()).filter(Boolean);
+const logins = (value: string | undefined) =>
+  (value ?? '')
+    .split(',')
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean);
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -12,27 +18,67 @@ function requireEnv(name: string): string {
   return value;
 }
 
+// What the installation reaches and how it works (#617): its preset and
+// each setting (install.ts).
+const install = settingsFrom();
+const mode = install.preset;
+// With the dev's own account (#503), what the server asks for is derived:
+// the login from the dev's token, the session secret made once (personal.ts).
+const personal = install.ownAccount
+  ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.') })
+  : null;
+
+// Required on a server; with one person on their machine, empty when unset.
+const serverEnv = (name: string): string => (install.people === 'one' ? (process.env[name] ?? '') : requireEnv(name));
+
 export const config = {
+  // The preset it was installed with, personal or team: what reads it
+  // reads one of the settings below instead (#617).
+  mode,
+  // What the installation reaches and how it works (#617, install.ts).
+  install,
   // Fine-grained PAT de la cuenta de GitHub dedicada `ronin`, invitada como
   // colaboradora en cada repo de repos.json — reemplaza al GitHub App (ver
   // docs/superpowers/specs/2026-08-19-multi-repo-pat-auth-design.md). Token
   // estático: a diferencia del installation token que reemplaza, no hay
   // nada que refrescar ni cachear.
-  githubToken: requireEnv('RONIN_GITHUB_TOKEN'),
+  // With ronin's GitHub App (#610) there's none in .env: the code
+  // connection's installation token is set at startup (bootCredentials).
+  githubToken: process.env.RONIN_GITHUB_TOKEN ?? '',
+  // What opens the integrations' credentials, sealed in the database (#501,
+  // platform/integrations/registry/credentials.ts): the only one that stays
+  // in .env. Losing it is connecting everything again. At startup, the
+  // GitHub token of the code connection replaces githubToken (bootCredentials).
+  connectionsKey: process.env.RONIN_CONNECTIONS_KEY ?? '',
   // Username real de esa cuenta (sin sufijo "[bot]", no es un App). Usado
-  // para detectar @menciones dirigidas al agente (mentions.ts).
-  githubLogin: requireEnv('RONIN_GITHUB_LOGIN'),
+  // para detectar @menciones dirigidas al agente (mentions.ts). In personal
+  // mode the token is the dev's, and so is the login.
+  // With ronin's GitHub App (#610), its bot (`<slug>[bot]`), set at startup.
+  githubLogin: personal?.login ?? process.env.RONIN_GITHUB_LOGIN ?? '',
   // ronin's GitHub App, only for the agents' read-only token (#257,
   // github/read-token.ts): its id and the path of its private key. Both
   // empty means no App, and agents read with githubToken.
-  // Where the users agents with actions run as go (#257,
-  // agents/agent-user.ts): one per Claude account, made as needed with a uid
-  // above this one. Set in the image; unset, agents run as ronin's own user.
+  // Where the users agents run as go (#257, agents/agent-user.ts): one per
+  // run, or per checkout that outlives one, leased with a uid above this
+  // one. Set in the image; unset, agents run as ronin's own user.
   agentUidBase: process.env.RONIN_AGENT_UID_BASE ? Number(process.env.RONIN_AGENT_UID_BASE) : null,
   agentHomeBase: process.env.RONIN_AGENT_HOME_BASE || '/home',
+  // Their leases: in ronin's data, which the API and the runner share and
+  // agents can't read.
+  agentLeasesDir: resolve(process.env.RONIN_DATA_DIR || '.', 'agent-leases'),
+  // The Claude config of each run as an agent's user (claude/run-config.ts):
+  // made empty for the run, its user's while it lasts, gone when it ends.
+  // Next to the agents' homes, in a directory of root's that only root
+  // lists: outside every checkout, and where an agent can't make one first.
+  claudeRunsDir: process.env.RONIN_CLAUDE_RUNS_DIR || `${process.env.RONIN_AGENT_HOME_BASE || '/home'}/.ronin-claude-runs`,
   githubApp: {
     appId: process.env.RONIN_GITHUB_APP_ID ?? '',
     privateKeyPath: process.env.RONIN_GITHUB_APP_KEY_PATH ?? '',
+    // With the App as the code connection (#610): its bot's login and the
+    // secret its webhooks are signed with, set at startup from the
+    // connection (registry/boot.ts).
+    login: '',
+    webhookSecret: '',
   },
   // Dónde vive la lista de repos a supervisar — ver repos.ts.
   reposConfigPath: process.env.REPOS_CONFIG_PATH || join(process.cwd(), 'repos.json'),
@@ -74,13 +120,14 @@ export const config = {
   // Where a spec PR brings its .md files in the product repo (#219), fixed:
   // write-spec writes under specs/, and a spec PR is read from here.
   specDir: 'docs/ronin',
-  // Required, not optional: per docs/BLOCKING.md, every blocker always
-  // includes an email — a missing value here used to fail lazily, mid
+  // Required on a server, not optional: per docs/BLOCKING.md, every blocker
+  // always includes an email — a missing value here used to fail lazily, mid
   // incident, inside notifier.ts's transport()/notifyBlocker instead of at
-  // startup where a human would actually notice it.
-  gmailUser: requireEnv('GMAIL_USER'),
-  gmailAppPassword: requireEnv('GMAIL_APP_PASSWORD'),
-  notifyTo: requireEnv('NOTIFY_TO'),
+  // startup where a human would actually notice it. In personal mode the dev
+  // sees blockers in the dashboard; without these, no email goes out.
+  gmailUser: serverEnv('GMAIL_USER'),
+  gmailAppPassword: serverEnv('GMAIL_APP_PASSWORD'),
+  notifyTo: serverEnv('NOTIFY_TO'),
   e2eRetryLimit: Number(process.env.E2E_RETRY_LIMIT ?? 2),
   // fix-e2e runs on failures that keep changing (progress, per
   // failure-signature.ts) still stop here — see docs/BLOCKING.md.
@@ -127,6 +174,12 @@ export const config = {
   // ephemeral range (32768-60999 on Linux), where Docker and the slices'
   // Postgres land: one of those could otherwise fall inside it.
   previewPortRange: process.env.PREVIEW_PORT_RANGE || '20000-20999',
+  // The socket of the Tailscale node previews are published on, a node of
+  // their own apart from the dashboard's (compose.yml's tailscale-previews):
+  // a preview runs a PR's code, and on the dashboard's host it would get the
+  // browser's cookies for it. Empty, the machine's own node, the dashboard's
+  // (a runner installed by hand): it works, but it's the less safe setup.
+  previewsTailscaleSocket: process.env.TAILSCALE_PREVIEWS_SOCKET ?? '',
   previewMaxPerRepo: Number(process.env.PREVIEW_MAX_PER_REPO || 2),
   // A preview nobody took down goes on its own this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
@@ -143,7 +196,8 @@ export const config = {
   // A person's GitHub username, e.g. "oskr814" — not a machine hostname.
   // Same RUNNER_ID across every repo in repos.json (confirmed requirement:
   // one operator, not one runner per repo) — see docs/DESIGN.md §1 and §9.
-  runnerId: requireEnv('RUNNER_ID'),
+  // In personal mode, the dev's login unless set.
+  runnerId: process.env.RUNNER_ID || personal?.login || (install.people === 'one' ? 'local' : requireEnv('RUNNER_ID')),
   // Base path for the per-machine claim/checks-pending cache — namespaced
   // per active repo by local-state.ts, never read directly as a file path
   // here anymore.
@@ -173,13 +227,24 @@ export const config = {
     tailnetPort: Number(process.env.SERVER_TAILNET_PORT ?? 3940),
     // Where people open it, e.g. https://media.<tailnet>.ts.net:8443 — the
     // OAuth callback is built from it.
-    url: (process.env.DASHBOARD_URL ?? '').replace(/\/+$/, ''),
-    githubClientId: process.env.DASHBOARD_GITHUB_CLIENT_ID ?? '',
-    githubClientSecret: process.env.DASHBOARD_GITHUB_CLIENT_SECRET ?? '',
-    sessionSecret: process.env.DASHBOARD_SESSION_SECRET ?? '',
+    // In personal mode, the machine itself (#503), by a name of its own:
+    // browsers send ronin.localhost to the machine, and keep its cookies
+    // apart from the ones of localhost, where the dev's own servers run.
+    url: (process.env.DASHBOARD_URL || (install.people === 'one' ? `http://ronin.localhost:${Number(process.env.SERVER_TAILNET_PORT ?? 3940)}` : '')).replace(
+      /\/+$/,
+      '',
+    ),
+    // Where it listens: 127.0.0.1, what `tailscale serve` or, in personal
+    // mode, the machine's browser reaches. In a container whose port the
+    // host publishes on its own 127.0.0.1, 0.0.0.0.
+    listenHost: process.env.DASHBOARD_LISTEN_HOST || '127.0.0.1',
+    // Also seals the Claude tokens and the person tokens. In personal mode,
+    // the one made once in the data directory unless set.
+    sessionSecret: process.env.DASHBOARD_SESSION_SECRET || personal?.sessionSecret || '',
     // Who sees every repo (#106), comma-separated GitHub logins. Unset, no
     // one: being let in (DASHBOARD_ALLOWED_USERS) never makes an admin.
-    admins: logins(process.env.DASHBOARD_ADMINS),
+    // In personal mode, the dev is.
+    admins: [...new Set([...logins(process.env.DASHBOARD_ADMINS), ...(personal ? [personal.login.toLowerCase()] : [])])] as string[],
     // Optional: only these logins get in at all (admins always do). Empty,
     // anyone who can triage a repo of repos.json on GitHub gets in, and sees
     // just those repos (domains/access/access.ts).
@@ -253,7 +318,7 @@ export const config = {
   metrics: {
     dataDir: resolve(process.env.METRICS_DATA_DIR || 'metrics-data'),
   },
-  // Per task type, the model and effort chosen in Ajustes → Agentes (#174),
+  // Per task type, the model and effort chosen in Ajustes → Workspaces (#174),
   // put in place by applySettings below.
   taskOverrides: {} as Record<string, { model?: string; effort?: string }>,
 } as const;
@@ -264,6 +329,37 @@ export const config = {
 // (settings-store.ts), hence the await: every module that imports config
 // waits for it.
 applySettings(config as unknown as Record<string, unknown>, await readSettings(config.settings.dataDir));
+
+// ronin's token and login on GitHub depend on the repo (#688): each
+// workspace configures its own GitHub. In a repo's context, the ones of its
+// workspace's connection (platform/integrations/registry/identities.ts, set
+// at start by registry/boot.ts); otherwise, and for the repos of the
+// default connection, these. Setting them sets the defaults.
+type GithubIdentity = { token: string; login: string } | null;
+let repoGithubIdentity: () => GithubIdentity = () => null;
+export function resolveGithubIdentity(fn: () => GithubIdentity): void {
+  repoGithubIdentity = fn;
+}
+const githubDefaults = { token: config.githubToken, login: config.githubLogin };
+Object.defineProperties(config, {
+  githubToken: {
+    get: () => repoGithubIdentity()?.token || githubDefaults.token,
+    set: (value: string) => {
+      githubDefaults.token = value;
+    },
+    enumerable: true,
+  },
+  githubLogin: {
+    get: () => repoGithubIdentity()?.login || githubDefaults.login,
+    set: (value: string) => {
+      githubDefaults.login = value;
+    },
+    enumerable: true,
+  },
+});
+// The defaults themselves, whatever the active repo: what the installation's connection holds.
+export const defaultGithubToken = () => githubDefaults.token;
+export const defaultGithubLogin = () => githubDefaults.login;
 
 // Per task type, the model a run uses when its env var isn't set — anything
 // not listed falls back to config.agentModel.
@@ -304,7 +400,7 @@ function taskEnv(prefix: string, taskType: string): string | undefined {
 
 // Most specific first: the active repo's own per-task value (its `agent`
 // block in repos.json, for an account with tighter limits), then the one
-// chosen in Ajustes → Agentes (#174), then AGENT_MODEL_<TASK_TYPE> /
+// chosen in Ajustes → Workspaces (#174), then AGENT_MODEL_<TASK_TYPE> /
 // AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_WRITE_UPDATE=haiku), then
 // TASK_MODEL_DEFAULTS, then the repo's default, then the global one. Empty
 // means "whatever the Claude config says" at every level.
@@ -315,11 +411,23 @@ export function concurrencyFor(): number {
 }
 
 export function agentModelFor(taskType: string): string {
-  return currentRepo()?.agent?.models?.[taskType] ?? config.taskOverrides[taskType]?.model ?? taskEnv('AGENT_MODEL', taskType) ?? TASK_MODEL_DEFAULTS[taskType] ?? defaultAgentModel();
+  return (
+    currentRepo()?.agent?.models?.[taskType] ??
+    config.taskOverrides[taskType]?.model ??
+    taskEnv('AGENT_MODEL', taskType) ??
+    TASK_MODEL_DEFAULTS[taskType] ??
+    defaultAgentModel()
+  );
 }
 
 export function agentEffortFor(taskType: string): string {
-  return currentRepo()?.agent?.efforts?.[taskType] ?? config.taskOverrides[taskType]?.effort ?? taskEnv('AGENT_EFFORT', taskType) ?? TASK_EFFORT_DEFAULTS[taskType] ?? defaultAgentEffort();
+  return (
+    currentRepo()?.agent?.efforts?.[taskType] ??
+    config.taskOverrides[taskType]?.effort ??
+    taskEnv('AGENT_EFFORT', taskType) ??
+    TASK_EFFORT_DEFAULTS[taskType] ??
+    defaultAgentEffort()
+  );
 }
 
 // What a task type runs with when nothing more specific says, for Ajustes:
@@ -356,7 +464,7 @@ export const LABEL_STATES = {
 // (original design, since generalized from bug-only intake to any assigned issue).
 export const LABEL_DIRECT_ISSUE = 'ronin:issue-fix';
 
-// Opt-in: without it, processIssue only starts a slice's PR once the issue
+// Opt-in: without it, the planner only starts a slice's PR once the issue
 // has no open PR at all (sequential). Applied by hand by a human on the
 // tracking issue — the runner never adds it itself.
 export const LABEL_STACK_PRS = 'ronin:stack-prs';

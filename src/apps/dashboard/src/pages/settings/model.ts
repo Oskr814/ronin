@@ -1,3 +1,5 @@
+import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
+
 // Ajustes' words, and the shapes of what /api/settings answers (its
 // services say `unknown`, so the page says what it reads). The JSON keys
 // are the server's, in Spanish.
@@ -27,14 +29,20 @@ export interface Task {
   defaultEffort: string | null;
 }
 
-export interface Notifications { repo: string; events: string[]; chosen: boolean }
+export interface Notifications {
+  repo: string;
+  events: string[];
+  chosen: boolean;
+}
 
 export interface Page {
   me: { login: string; admin: boolean };
   perfil: { name?: string; email?: string; linear?: Record<string, { id: string; name?: string }> };
   notificaciones: Notifications[];
   notifyTo?: string;
-  linear: Array<{ repo: string; team: string; workspace?: string | null; people: Array<{ id: string; name: string }> }>;
+  // Who they are in Linear (#713): one per workspace with its Linear team
+  // (`key` its slug), or per repo where the workspace has none.
+  linear: Array<{ key: string; name: string; repos: string[]; team: string; workspace?: string | null; people: Array<{ id: string; name: string }> }>;
   valores: Setting[];
   tareas: Task[];
   fixed: { previewPortRange: string; runnerId: string; githubLogin: string };
@@ -42,32 +50,139 @@ export interface Page {
   dashboard: { url: string };
 }
 
-export interface LogEntry { at: string; login: string; what: string; from: string; to: string }
-
-export interface Connections {
-  github: { ok: boolean; login?: string; expires?: string; error?: string };
-  oauth: boolean;
-  webhookSecret: boolean;
-  gmail: { user: string; password: boolean };
-  sessions: { dashboard: boolean; portal: boolean };
+export interface LogEntry {
+  at: string;
+  login: string;
+  what: string;
+  from: string;
+  to: string;
 }
 
-export interface Plan { id: string; name: string; priceUsd: number | null }
-export interface UsageWindow { utilization: number; resetsAt: string }
+// Instalación (#501): what isn't an integration, only whether it's set.
+export interface Connections {
+  webhookSecret: boolean;
+  connectionsKey: boolean;
+  sessions: { dashboard: boolean; portal: boolean };
+  // The installation's mail (#501): one sender for every workspace.
+  mail?: { user: string; password: boolean };
+}
+
+// Integraciones (#501): each role, and what the workspace still needs.
+export interface GithubCheck {
+  ok: boolean;
+  login?: string;
+  expires?: string;
+  error?: string;
+  rate?: { remaining: number; limit: number; resetAt: string };
+}
+export interface Integrations {
+  db: boolean;
+  // Whose they are, and every workspace, to choose from (#501, workspaces).
+  workspace?: { slug: string; name: string } | null;
+  workspaces?: Array<{ slug: string; name: string }>;
+  ready: boolean;
+  missing: string[];
+  key?: boolean;
+  personal?: boolean;
+  code: {
+    name: string;
+    integration: string;
+    credential: boolean;
+    github: GithubCheck | null;
+    repos: string[];
+    // ronin's GitHub App, when it works as one; one made here, waiting to be installed (#610).
+    app?: { slug: string; appId: string; installationId: string; url: string } | null;
+    pendingApp?: { slug: string; install: string } | null;
+    // ronin's identity on GitHub (#617).
+    identity?: { kind: 'app' | 'service' | 'person'; login: string | null; person?: string } | null;
+    people?: 'one' | 'many';
+    // It still goes with the default workspace's GitHub (#688).
+    shared?: boolean;
+  } | null;
+  // ronin's public address (the portal's): where a GitHub App's webhooks go.
+  publicUrl?: string;
+  issues: { name: string; integration: string; sameAsCode: boolean; repos: string[] } | null;
+  // Linear (#501): its connections, whether each answers, and the workspace's team.
+  linear?: LinearIntegration;
+  options: { github: boolean };
+  mail: { user: string; password: boolean };
+}
+
+// Ajustes → Workspaces (#501): each with its repos, its agents and what it
+// still needs (`ready` null: it has no repos, nothing to work on).
+export interface WorkspaceRow {
+  slug: string;
+  name: string;
+  repos: string[];
+  agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
+  // The model and effort of its runs (#713); none: the general ones.
+  agent?: { model?: string; effort?: string };
+  issues: string | null;
+  code: string | null;
+  ready: boolean | null;
+  missing: string[];
+}
+export interface Workspaces {
+  db: boolean;
+  workspaces: WorkspaceRow[];
+  // The installation's agents, to add to a workspace.
+  agents?: Array<{ id: string; name: string; account: string | null }>;
+  // After moving a repo: how many of its works are still going.
+  // Where a repo added from here is cloned (#662), when the server says.
+  reposDir?: string | null;
+  // After adding one: whether it was there before, and where it's cloned.
+  added?: { repo: string; back: boolean; path: string };
+}
+
+export interface LinearCheck {
+  ok: boolean;
+  error?: string;
+  user?: string;
+  org?: { name: string; urlKey: string };
+  teams?: Array<{ id: string; key: string; name: string }>;
+}
+export interface LinearIntegration {
+  connections: Array<{ id: string; name: string; credential: boolean; check: LinearCheck | null; apiKeyEnv: string | null }>;
+  scope: { connectionId: string; teamId: string; teamKey: string; teamName: string } | null;
+  // The connection the workspace's repos already use in repos.json.
+  suggested: string | null;
+}
+
+export interface Plan {
+  id: string;
+  name: string;
+  priceUsd: number | null;
+}
+export interface UsageWindow {
+  utilization: number;
+  resetsAt: string;
+}
 export interface Account {
   account: string;
   claudeConfigDir: string;
   repos: string[];
   plan: { plan: string; name: string; priceUsd: number | null; source: string };
   usage: { measuredAt: string; fiveHour?: UsageWindow; sevenDay?: UsageWindow } | null;
-  apiFallbacks: ApiFallback[];
+  // Its state in the quota registry (#508).
+  quota: { state: 'available' | 'exhausted' | 'unknown'; resetAt?: string; resetEstimated?: boolean; window?: 'five_hour' | 'seven_day' } | null;
+  // Whether it has the token of `claude setup-token`; its value never comes here.
+  tokenSet: boolean;
 }
-// A repo's API fallback (#421): what it spent of its cap since the last reset.
-export interface ApiFallback { repo: string; model: string; maxUsd: number; spentUsd: number; resetAt?: string; resetBy?: string; apiKeyEnv: string; keySet: boolean }
-export interface Accounts { plans: Plan[]; cuentas: Account[] }
+export interface Accounts {
+  plans: Plan[];
+  cuentas: Account[];
+}
 
+// Their account of ronin (#617), what they enter the dashboard with.
+export interface RoninAccount {
+  email: string;
+  hasPassword: boolean;
+  disabled: boolean;
+  link?: { kind: 'invite' | 'reset'; expiresAt: string };
+}
 export interface Person {
   login: string;
+  account: RoninAccount | null;
   name?: string;
   email?: string;
   role: 'admin' | 'member';
@@ -75,22 +190,67 @@ export interface Person {
   lastSeenAt?: string;
   addedBy?: string;
 }
+// A member's role in a workspace (#713): the chosen one (null: the
+// workspace's default), and how many of its repos have their own.
+export interface WorkspaceRole {
+  slug: string;
+  name: string;
+  role: Role | null;
+  default: Role;
+  exceptions: number;
+}
 export interface Team {
   entrada: 'github' | 'lista';
   entradaSet: boolean;
-  porDefecto: SetName;
   envAllowed: string[];
-  people: Array<Person & { repos: Array<{ repo: string; github: string | null; set: string | null; hidden: boolean; desplegar: boolean }> }>;
+  people: Array<Person & { workspaces: WorkspaceRole[] }>;
 }
-export type Perms = Record<'notas' | 'aprobar' | 'acciones' | 'desplegar', boolean>;
 export interface User extends Person {
-  porDefecto: SetName;
   entrada: 'github' | 'lista';
   notificaciones: Notifications[];
-  repos: Array<{ repo: string; github: string | null; githubLets: boolean | null; set: string | null; hidden: boolean; perms: Perms }>;
+  workspaces: WorkspaceRole[];
 }
 
-export interface RepoApp { id: string; inManifest: boolean; portal: boolean; name?: string; description?: string; explore: boolean; nightly: boolean; knowledgePortal: boolean; knowledgePreviews: boolean; project?: string }
+// A workspace's Acceso (#713): each person's role there and in each repo.
+export interface AccessRepo {
+  repo: string;
+  // What GitHub gives them there (read, triage, write, maintain, admin), or null.
+  github: string | null;
+  role: Role;
+  desplegar: boolean;
+  own: { role?: Role; desplegar?: boolean };
+}
+export interface AccessPerson {
+  login: string;
+  name?: string;
+  email?: string;
+  admin: boolean;
+  envAdmin: boolean;
+  role: Role | null;
+  desplegar: boolean;
+  lastSeenAt?: string;
+  repos: AccessRepo[];
+}
+export interface Access {
+  workspace: { slug: string; name: string };
+  repos: string[];
+  deploys: boolean;
+  default: Role;
+  people: AccessPerson[];
+}
+
+export interface RepoApp {
+  id: string;
+  inManifest: boolean;
+  portal: boolean;
+  name?: string;
+  description?: string;
+  explore: boolean;
+  nightly: boolean;
+  knowledgePortal: boolean;
+  knowledgePreviews: boolean;
+  project?: string;
+}
 export interface Repo {
   repo: string;
   productRepoPath: string;
@@ -102,14 +262,14 @@ export interface Repo {
   deploy: { prerelease: boolean; selective: boolean; auto: string | null } | null;
   agent: { model: string; effort: string };
   autoMerge: boolean;
+  mergeAsAdmin: boolean;
   knowledgeCode: boolean;
   concurrency: number | null;
-  apiFallback: { apiKeyEnv: string; model: string; maxUsd: number; connected: boolean } | null;
 }
 export interface Repos {
-  path: string;
+  // repos.json, without a database; null when the repos live in it (#662).
+  path: string | null;
   linearKeys: string[];
-  anthropicKeys: string[];
   models: string[];
   efforts: string[];
   defaults: { baseRef: string; model: string; effort: string; concurrency: number };
@@ -118,12 +278,21 @@ export interface Repos {
 }
 
 // The portal's accounts (#114): role Usuario in Usuarios.
-export interface Grant { repo: string; app: string }
-export interface PortalApp extends Grant { org: string; name: string; description?: string }
+export interface Grant {
+  repo: string;
+  app: string;
+}
+export interface PortalApp extends Grant {
+  org: string;
+  name: string;
+  description?: string;
+}
 export interface PortalUser {
   id: string;
   name: string;
   email: string;
+  // The dashboard login it enters as, if it's someone of the team's (#617).
+  login?: string;
   grants: Grant[];
   dailyLimit?: number | null;
   disabled: boolean;
@@ -133,63 +302,133 @@ export interface PortalUser {
   lastLoginAt?: string;
   today?: { used: number; limit: number };
 }
-export interface Portal { dailyLimit: number; apps: PortalApp[]; users: PortalUser[] }
+export interface Portal {
+  dailyLimit: number;
+  apps: PortalApp[];
+  users: PortalUser[];
+}
 // What an account's change answers: a link that didn't go out by email, to pass on.
-export interface PortalChange { user: PortalUser; sent?: boolean; url?: string }
+export interface PortalChange {
+  user: PortalUser;
+  sent?: boolean;
+  url?: string;
+}
 
 // What each setting is, in words; the server says its value and where it comes from.
-export const SETTINGS: Record<string, [string, string, string]> = {
-  'dashboard.sessionDays': ['Duración de la sesión', 'Cuánto dura una sesión del tablero antes de volver a entrar con GitHub. Las que ya están abiertas no cambian.', 'días'],
+// The words of the repos' integration say what a change is (#611).
+export const settings = (words: Words): Record<string, [string, string, string]> => ({
+  'dashboard.sessionDays': [
+    'Duración de la sesión',
+    'Cuánto dura una sesión del tablero antes de volver a entrar. Las que ya están abiertas no cambian.',
+    'días',
+  ],
   'dashboard.githubTtlSeconds': ['Datos de GitHub', 'Cuánto se reusa lo que el tablero leyó de GitHub antes de volver a pedirlo.', 's'],
   'portal.dailyLimit': ['Pedidos por día', 'Los que puede empezar cada persona del portal por día, salvo que su cuenta tenga otro tope.', 'pedidos'],
-  'portal.priorityDailyLimit': ['Prioritarios por día', 'Los pedidos que cada persona del portal puede marcar como prioritarios al aprobarlos, por día. 0 apaga la opción.', 'pedidos'],
+  'portal.priorityDailyLimit': [
+    'Prioritarios por día',
+    'Los pedidos que cada persona del portal puede marcar como prioritarios al aprobarlos, por día. 0 apaga la opción.',
+    'pedidos',
+  ],
   'portal.sessionDays': ['Duración de la sesión del portal', 'Las sesiones que ya están abiertas no cambian.', 'días'],
-  'portal.remindHours': ['Recordatorio de un pedido en espera', 'Si la persona no responde, le llega un correo a estas horas del último mensaje de ronin. Igual o mayor que el vencimiento: no hay recordatorio.', 'horas'],
+  'portal.remindHours': [
+    'Recordatorio de un pedido en espera',
+    'Si la persona no responde, le llega un correo a estas horas del último mensaje de ronin. Igual o mayor que el vencimiento: no hay recordatorio.',
+    'horas',
+  ],
   'portal.expireHours': ['Vencimiento de un pedido en espera', 'Sin respuesta, el pedido se cancela solo a estas horas del último mensaje de ronin.', 'horas'],
-  'agent.model': ['Modelo', 'El de todas las corridas, salvo las que tienen el suyo abajo o en su repo. "(lo que diga Claude)": el de la configuración de la cuenta.', ''],
+  'agent.model': [
+    'Modelo',
+    'El de todas las corridas, salvo las que tienen el suyo abajo o en su repositorio. "(lo que diga Claude)": el de la configuración de la cuenta.',
+    '',
+  ],
   'agent.effort': ['Esfuerzo', '', ''],
-  'agent.reviewWorkerModel': ['Modelo de los revisores', 'Los agentes que juntan candidatos en la review de PRs externos; el orquestador usa el modelo de arriba.', ''],
+  'agent.reviewWorkerModel': [
+    'Modelo de los revisores',
+    `Los agentes que juntan candidatos en la review de ${words.change.many} externos; el orquestador usa el modelo de arriba.`,
+    '',
+  ],
   'agent.taskTimeoutMinutes': ['Tope de una corrida', 'Pasado este tiempo, una corrida de claude -p se considera colgada y se corta.', 'min'],
   'agent.handlerTimeoutMinutes': ['Tope de un webhook', 'Todo lo que hace un evento de GitHub: esperar su turno, un lugar y cada agente que lance.', 'min'],
-  'tick.intervalMinutes': ['Cada cuánto corre el tick', 'La conciliación de todos los repos, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.', 'min'],
-  'tick.concurrency': ['Tareas por repo', 'Las que corren juntas en cada repo, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repo tiene su propia cola, y puede tener su número en Repos.', 'a la vez'],
-  'tick.externalReviewConcurrency': ['De ellas, reviews externas', 'Cada review es un orquestador con sus revisores: tres juntas agotaron el límite de la cuenta.', 'a la vez'],
+  'tick.intervalMinutes': [
+    'Cada cuánto corre el tick',
+    'La conciliación de todos los repositorios, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.',
+    'min',
+  ],
+  'tick.concurrency': [
+    'Tareas por repositorio',
+    'Las que corren juntas en cada repositorio, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repositorio tiene su propia cola, y puede tener su número en Repositorios.',
+    'a la vez',
+  ],
+  'tick.externalReviewConcurrency': [
+    'De ellas, reviews externas',
+    'Cada review es un orquestador con sus revisores: tres juntas agotaron el límite de la cuenta.',
+    'a la vez',
+  ],
   'retry.e2e': ['La misma falla de CI', 'Veces que se intenta arreglar una misma falla antes de bloquear.', 'veces'],
   'retry.e2eHard': ['Tope de intentos con CI rojo', 'Aunque cada intento falle distinto.', 'intentos'],
   'retry.checksPending': ['CI sin terminar', 'Ticks que se espera un CI pendiente antes de bloquear (60 ≈ 5 h).', 'ticks'],
   'retry.slice': ['Una slice', '', 'intentos'],
-  'retry.retarget': ['Cambiar la base de un PR', '', 'intentos'],
+  'retry.retarget': [`Cambiar la base ${words.change.of}`, '', 'intentos'],
   'retry.issueError': ['Un issue que da error', '', 'intentos'],
-  'explore.timezone': ['Zona horaria', 'La ventana nocturna, la fecha de cada corrida y la semana de su PR.', ''],
+  'explore.timezone': ['Zona horaria', `La ventana nocturna, la fecha de cada corrida y la semana de su ${words.change.one}.`, ''],
   'explore.nightWindow': ['Ventana nocturna', 'HH:MM-HH:MM; puede cruzar la medianoche. Pasado el fin no empieza ninguna función nueva.', ''],
-  'explore.functionsPerNight': ['Funciones por noche', 'El presupuesto: usa el límite semanal de Claude de la cuenta, el mismo del trabajo de día.', 'funciones'],
+  'explore.functionsPerNight': [
+    'Funciones por noche',
+    'El presupuesto: usa el límite semanal de Claude de la cuenta, el mismo del trabajo de día.',
+    'funciones',
+  ],
   'explore.functionsPerRun': ['Funciones por corrida de /explore', '', 'funciones'],
   'explore.findingsPerRun': ['Hallazgos que se publican', 'Los más graves primero.', 'fichas'],
   'explore.ideasPerRun': ['Ideas que se publican', 'Nunca en el lugar de un hallazgo.', 'fichas'],
-  'explore.publishEvidence': ['Subir las capturas', 'A la rama ronin/evidence del repo del producto, para verlas en las fichas y el PR.', ''],
-  'preview.prepareData': ['Preparar datos para probar', 'Un agente lee el PR y deja los datos para probarlo, además de los seeds.', ''],
-  'preview.ttlMinutes': ['Cuánto vive una preview', 'Desde que se levanta. 0: hasta /preview stop o que se cierre el PR.', 'min'],
-  'preview.maxPerRepo': ['Previews a la vez', 'Por repo; la siguiente se rechaza.', 'por repo'],
-};
+  'explore.publishEvidence': [
+    'Subir las capturas',
+    `A la rama ronin/evidence del repositorio del producto, para verlas en las fichas y ${words.change.the}.`,
+    '',
+  ],
+  'preview.prepareData': ['Preparar datos para probar', `Un agente lee ${words.change.the} y deja los datos para probarlo, además de los seeds.`, ''],
+  'preview.ttlMinutes': ['Cuánto vive una preview', `Desde que se levanta. 0: hasta /preview stop o que se cierre ${words.change.the}.`, 'min'],
+  'preview.maxPerRepo': ['Previews a la vez', 'Por repositorio; la siguiente se rechaza.', 'por repositorio'],
+});
 // The emails ronin sends the team (#174, stage 4), each person choosing theirs repo by repo.
-export const EVENTS = [
-  ['pedido-equipo', 'Pedido para el equipo', 'Un pedido o un error del portal que pasa al equipo, con su issue.'],
-  ['pedido-revisar', 'Pedido para revisar', 'El PR que ronin abrió para un pedido espera la aprobación de alguien.'],
-  ['pedido-prioritario', 'Pedido prioritario', 'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.'],
-  ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
-  ['bloqueo', 'Bloqueos', 'Un issue o PR de ronin necesita a alguien (docs/BLOCKING.md).'],
-] as const;
-// Ajustes → Usuarios (#174, stage 2): what each person can do repo by repo,
-// never more than GitHub gives.
-export const SETS = { todo: ['Todo', 'como hoy'], reuniones: ['Reuniones y pedidos', 'sin tocar código'], lectura: ['Solo lectura', 've el repo, no hace nada'] } as const;
-export type SetName = keyof typeof SETS;
-export const PERMS = [['notas', 'Subir notas', 'de reuniones'], ['aprobar', 'Aprobar', 'lo que propone una reunión'], ['acciones', 'Acciones', 'asignar a ronin, /spike, /spec, revisar, auto-merge'], ['desplegar', 'Desplegar', 'publicar un release']] as const;
+export const events = (words: Words) =>
+  [
+    ['pedido-equipo', 'Pedido para el equipo', `Un pedido o un error del portal que pasa al equipo, con su ${words.issue.one}.`],
+    ['pedido-revisar', 'Pedido para revisar', `${capital(words.change.the)} que ronin abrió para un pedido espera la aprobación de alguien.`],
+    [
+      'pedido-prioritario',
+      'Pedido prioritario',
+      'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.',
+    ],
+    ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
+    ['bloqueo', 'Bloqueos', `${capital(words.issue.a)} o ${words.change.a} de ronin necesita a alguien (docs/BLOCKING.md).`],
+  ] as const;
+// What a member does in a workspace (#713), never more than GitHub gives.
+export const ROLES = {
+  todo: ['Todo', 'notas, aprobar y las acciones del tablero'],
+  reuniones: ['Reuniones', 'subir notas y aprobar lo que propone una reunión'],
+  lectura: ['Lectura', 'ver el tablero, sin cambiar nada'],
+  ninguno: ['Sin acceso', 'no ve los repositorios'],
+} as const;
+export type Role = keyof typeof ROLES;
+export const roleName = (role: Role) => ROLES[role][0];
+// GitHub's permission, in words; triage or more is enough.
+export const GITHUB_PERMISSION: Record<string, string> = {
+  admin: 'administración',
+  maintain: 'mantenimiento',
+  write: 'escritura',
+  triage: 'triage',
+  read: 'solo lectura',
+};
+export const githubLets = (permission: string | null) => permission !== null && ['triage', 'write', 'maintain', 'admin'].includes(permission);
 
-export const word = (value: Value | null | undefined) => (value === true ? 'sí' : value === false ? 'no' : value === '' ? '(lo que diga Claude)' : String(value));
+export const word = (value: Value | null | undefined) =>
+  value === true ? 'sí' : value === false ? 'no' : value === '' ? '(lo que diga Claude)' : String(value);
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
-export const setName = (set: string | null, def?: SetName) => (set === 'custom' ? 'Personalizado' : set ? SETS[set as SetName][0] : SETS[def ?? 'todo'][0]);
 // "General · portal.dailyLimit" reads as the setting's name.
-export const what = (w: string) => w.replace(/^(\S+) · ([\w.]+)$/, (m, sec: string, key: string) => (SETTINGS[key] ? `${sec} · ${SETTINGS[key][0]}` : m));
+export const what = (w: string, words: Words) => {
+  const named = settings(words);
+  return w.replace(/^(\S+) · ([\w.]+)$/, (m, sec: string, key: string) => (named[key] ? `${sec} · ${named[key][0]}` : m));
+};
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
 
 export const appKey = (a: Grant) => `${a.repo}:${a.app}`;

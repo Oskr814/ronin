@@ -1,23 +1,23 @@
 ---
 title: "Probar con una preview"
-description: "Levantar el PR en una URL de la tailnet, con datos listos para probarlo, que se actualiza con cada commit."
+description: "Levantar el pull request en una URL de la tailnet, con datos listos para probarlo, que se actualiza con cada commit."
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Una preview es la app del PR levantada en el runner, con una URL de la tailnet, usuarios de prueba y los datos que hacen falta para probarlo. Hace falta un [`ronin.app.json`](/ronin/referencia/app-json/) en el repo del producto.
+Una preview es la aplicación del pull request levantada en el runner, con una URL de la tailnet, usuarios de prueba y los datos que hacen falta para probarlo. Hace falta un [`ronin.app.json`](/ronin/referencia/app-json/) en el repositorio del producto.
 
 ## Pedirla
 
 <Tabs syncKey="donde">
   <TabItem label="Desde el tablero" icon="laptop">
-    En la ficha del PR, **Acciones** → **Levantar la preview**. Podés escribir qué datos querés. El pedido va directo a ronin, sin un comentario en GitHub: la ficha suma al momento la pestaña **Preview**, que dice cómo va y, cuando está lista, tiene la URL, los usuarios y los datos. Lo ve cualquiera que tenga el ítem abierto, y lo que ronin respondió queda en el **Historial**. Si alguien ya la pidió y todavía está en curso, el tablero te lo dice en vez de pedirla otra vez. Las actualizaciones por cada commit también quedan ahí, no en el PR.
+    En la ficha del pull request, **Acciones** → **Levantar la preview**. Puedes escribir qué datos quieres. El pedido va directo a ronin, sin un comentario en GitHub: la ficha suma al momento la pestaña **Preview**, que dice cómo va y, cuando está lista, tiene la URL, los usuarios y los datos. Lo ve cualquiera que tenga el ítem abierto, y lo que ronin respondió queda en el **Historial**. Si alguien ya la pidió y todavía está en curso, el tablero te lo dice en vez de pedirla otra vez. Las actualizaciones por cada commit también quedan ahí, no en el pull request.
   </TabItem>
   <TabItem label="Desde GitHub" icon="github">
     ```
-    @ronin-agent /preview [app] [qué datos querés]
+    @ronin-agent /preview [aplicación] [qué datos quieres]
     ```
-    Por ejemplo: `@ronin-agent /preview un cliente con 40 catálogos, algunos vencidos`. La app es opcional si el manifiesto define una sola, o si el PR cambia archivos de la carpeta (`path`) de una sola de ellas. No funciona en un PR que viene de un fork.
+    Por ejemplo: `@ronin-agent /preview un cliente con 40 catálogos, algunos vencidos`. La aplicación es opcional si el manifiesto define una sola, o si el pull request cambia archivos de la carpeta (`path`) de una sola de ellas. Cuando el manifiesto define una sola y el pull request no cambia su carpeta (un cambio solo de la API, por ejemplo), ronin la levanta igual y lo avisa en la respuesta. Si el texto nombra una carpeta que está junto a las aplicaciones del manifiesto pero que el manifiesto no declara (`/preview levanta el backoffice` con solo `apps/webapp` declarada), ronin no levanta otra en su lugar: responde que hay que agregarla al manifiesto. Si esa palabra era parte de los datos, nombra primero la aplicación: `/preview webapp un ticket creado desde el backoffice`. No funciona en un pull request que viene de un fork.
   </TabItem>
 </Tabs>
 
@@ -25,43 +25,43 @@ Una preview es la app del PR levantada en el runner, con una URL de la tailnet, 
 
 <Steps>
 
-1. Levanta la app con el código del PR, su base y sus seeds.
+1. Levanta la aplicación con el código del pull request, su base y sus seeds.
 
-2. Prepara los datos que pide **Cómo probar** en la descripción del PR (los de ronin lo traen plegado al final de *Cómo se verificó*), más lo que escribiste después del comando. Si el PR no lo trae, los deduce de su diff. Si el cambio está detrás de un feature flag (u otro interruptor por tenant, por usuario o de configuración), lo deja **encendido** para los usuarios de prueba, aunque los pasos empiecen con el flag apagado, y la respuesta dice cómo apagarlo. Si el flag es una variable de entorno, no lo toca: la respuesta dice que hay que encenderlo ahí.
+2. Prepara los datos que pide **Cómo probar** en la descripción del pull request (los de ronin lo traen plegado al final de *Cómo se verificó*), más lo que escribiste después del comando. Si el pull request no lo trae, los deduce de su diff. Si el cambio está detrás de un feature flag (u otro interruptor por tenant, por usuario o de configuración), lo deja **encendido** para los usuarios de prueba, aunque los pasos empiecen con el flag apagado, y la respuesta dice cómo apagarlo. Si el flag es una variable de entorno, no lo toca: la respuesta dice que hay que encenderlo ahí.
 
-3. Responde donde se pidió (en el PR, o en el historial del ítem si fue desde el tablero) con la URL (solo se abre desde la tailnet), los usuarios de prueba de cada rol, y qué datos quedaron listos y cuáles no pudo preparar.
+3. Responde donde se pidió (en el pull request, o en el historial del ítem si fue desde el tablero) con la URL (solo se abre desde la tailnet), los usuarios de prueba de cada rol, y qué datos quedaron listos y cuáles no pudo preparar.
 
 </Steps>
 
 En el tablero, la fila del issue lo dice: **preview…** mientras prepara los datos, **preview** en verde cuando está lista. La ficha tiene una pestaña **Preview**, la última, la pidas desde GitHub o desde el tablero:
 
 - **La URL**, con *Abrir* y un botón para copiarla, y cuánto le queda antes de bajarse. Mientras ronin prepara los datos, la URL todavía no se ofrece para abrir.
-- **Los usuarios de prueba** de cada rol, con la contraseña oculta hasta que tocás *mostrar*, y un botón para copiar cada uno.
-- **Los datos para probar el PR:** lo que pediste al levantarla, lo que quedó listo y lo que no se pudo preparar.
+- **Los usuarios de prueba** de cada rol, con la contraseña oculta hasta que tocas *mostrar*, y un botón para copiar cada uno.
+- **Los datos para probar el pull request:** lo que pediste al levantarla, lo que quedó listo y lo que no se pudo preparar.
 - **La historia de la preview:** cuándo se levantó, se actualizó, falló o se bajó; cada paso abre su transcript.
 - **Si no se pudo levantar,** el error y las últimas líneas del log, con un botón para levantarla otra vez.
 
 *Levantar de cero…* y *Bajarla* son las mismas acciones del menú. La pestaña sigue un día después de que la preview se baja o falla.
 
-![La pestaña Preview de un PR: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds, si alcanzan los seeds, los datos) es una sola corrida, **Preview**, con cada paso adentro.
+![La pestaña Preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds, si alcanzan los seeds, los datos) es una sola corrida, **Preview**, con cada paso adentro.
 
-**Los datos base.** La primera preview con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el PR, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
+**Los datos base.** La primera preview con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
 
-**La bitácora.** Si la app tiene prendida *Bitácora en las previews* en [Ajustes → Repos](/ronin/operar/ajustes/), los agentes que preparan los datos leen la [bitácora de la app](/ronin/guias/pedidos-del-portal/#la-bitácora-de-cada-app), la misma que usan los pedidos del portal, y la completan:
+**La bitácora.** Si la aplicación tiene prendida *Bitácora en las previews* en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/), los agentes que preparan los datos leen la [bitácora de la aplicación](/ronin/guias/pedidos-del-portal/#la-bitácora-de-cada-aplicación), la misma que usan los pedidos del portal, y la completan:
 - **Qué leen:** dónde está cada pantalla, cómo se llega a ella y lo que costó la vez anterior, como un dato que solo entra por SQL o un flag que hay que prender.
-- **El catálogo sigue aparte:** el catálogo dice qué datos trae el seed y la bitácora dice dónde está cada cosa en la app y en el código.
-- **Lo que escriben:** se basa en la cabeza del PR. Lo que el PR cambió queda *a verificar* para los demás mientras no se mergee. Al mergearse, la rama base tiene los mismos archivos y la entrada vale para todos.
+- **El catálogo sigue aparte:** el catálogo dice qué datos trae el seed y la bitácora dice dónde está cada cosa en la aplicación y en el código.
+- **Lo que escriben:** se basa en la cabeza del pull request. Lo que el pull request cambió queda *a verificar* para los demás mientras no se mergee. Al mergearse, la rama base tiene los mismos archivos y la entrada vale para todos.
 - **Por defecto:** viene apagada en las previews.
 
 ## Se actualiza sola
 
-Con cada commit nuevo del PR, de ronin aplicando un pedido o de cualquiera, sin que nadie lo pida:
+Con cada commit nuevo del pull request, de ronin aplicando un pedido o de cualquiera, sin que nadie lo pida:
 
 - **En el lugar**, si el `ronin.app.json` dice con [`rerunOn`](/ronin/referencia/app-json/#rerunon) qué pasos repetir según los archivos que cambian: ronin mueve la preview al commit nuevo y vuelve a correr solo esos pasos (instalar si cambió el lockfile, migrar si hay migraciones nuevas). La URL, los usuarios y los datos se conservan.
-- **De cero**, como un `/preview`, si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la app, o si algo falla al actualizar. La URL puede cambiar.
+- **De cero**, como un `/preview`, si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la aplicación, o si algo falla al actualizar. La URL puede cambiar.
 - **Los datos:** un modelo barato mira los commits nuevos y decide si cambian lo que hay que probar. Si los cambian, ronin agrega lo que falta sobre lo que ya estaba, sin borrar nada.
 
-Cada actualización deja un comentario corto en el PR: qué commits, qué pasos volvieron a correr (o por qué se levantó de cero) y qué datos se sumaron. El tablero dice «actualizándose» mientras tanto.
+Cada actualización deja un comentario corto en el pull request: qué commits, qué pasos volvieron a correr (o por qué se levantó de cero) y qué datos se sumaron. El tablero dice «actualizándose» mientras tanto.
 
 <Aside type="tip">
 Si algo quedó raro, un `/preview` a mano (o **Actualizar la preview** en el tablero) la levanta de cero.
@@ -69,11 +69,15 @@ Si algo quedó raro, un `/preview` a mano (o **Actualizar la preview** en el tab
 
 ## Cuánto dura
 
-- **Se baja sola** a la hora de levantarse (`PREVIEW_TTL_MINUTES`), o al mergear o cerrar el PR. Las actualizaciones no reinician la hora.
+- **Se baja sola** a la hora de levantarse (`PREVIEW_TTL_MINUTES`), o al mergear o cerrar el pull request. Las actualizaciones no reinician la hora.
 - `@ronin-agent /preview stop`, o **Bajar la preview** en el tablero, la baja antes.
 - **Un despliegue del runner de ronin también la baja.** Después, `/preview` la vuelve a levantar.
-- **Hay un tope** de previews activas a la vez por repo (`PREVIEW_MAX_PER_REPO`, 2 por defecto). Si no queda lugar, ronin te dice qué PRs las tienen.
+- **Hay un tope** de previews activas a la vez por repositorio (`PREVIEW_MAX_PER_REPO`, 2 por defecto). Si no queda lugar, ronin te dice qué pull requests las tienen.
+
+## En modo personal
+
+En [modo personal](/ronin/operar/modo-personal/#previews) la preview se pide desde el tablero y se abre en tu máquina, en `http://preview.localhost:<puerto>`, sin la tailnet: una por repositorio, y se baja si ronin se reinicia.
 
 ## Para alguien de afuera
 
-Los puertos públicos de las previews salen de `PREVIEW_PORT_RANGE`. Es lo único que una política de la tailnet tiene que abrirle a alguien sin acceso completo a la máquina para que pruebe una preview.
+Las previews se publican en un nodo de Tailscale propio, aparte del tablero (`<TS_HOSTNAME>-previews` en Docker), y sus puertos públicos salen de `PREVIEW_PORT_RANGE`. Para que alguien de afuera pruebe una preview, la política de la tailnet le abre ese rango en ese nodo y nada más: el tablero no lo ve. Ver [El nodo de las previews](/ronin/operar/docker/#el-nodo-de-las-previews).

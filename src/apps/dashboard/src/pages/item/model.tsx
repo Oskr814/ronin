@@ -1,7 +1,8 @@
 import { sameLogin } from '@apps/dashboard/src/lib/item.js';
 import { groupName, runKind, runTitle } from '@apps/dashboard/src/lib/runs.js';
-import { type ItemDetail, type ItemRun, type ItemView, type SnapshotItem, useItem } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, type ItemRun, type ItemView, type SnapshotItem, useItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { GhIcon } from '@apps/dashboard/src/lib/github.js';
+import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import type { FilesView } from './files/model.js';
 
 // What an item's page (#85) shares: the item as the shell has it, how its
@@ -35,7 +36,15 @@ export function checksChip(checks: Array<{ outcome: string }> | undefined): [str
   return ['ok', `checks ${checks.length}/${checks.length}`];
 }
 
-export const Chips = ({ chips }: { chips: Array<[string, string]> }) => <>{chips.map(([cls, text], i) => <span key={i} className={`chip ${cls}`}>{text}</span>)}</>;
+export const Chips = ({ chips }: { chips: Array<[string, string]> }) => (
+  <>
+    {chips.map(([cls, text], i) => (
+      <span key={i} className={`chip ${cls}`}>
+        {text}
+      </span>
+    ))}
+  </>
+);
 
 // An item's state: from the sidebar's read, else from its page (an old
 // closed one opened with "Abrir #N").
@@ -49,22 +58,37 @@ function ghStateOf(item: SnapshotItem, d: ItemDetail | null | undefined): string
   return doc.stateReason === 'NOT_PLANNED' ? 'not_planned' : 'completed';
 }
 
-const PILL: Record<string, Record<string, [string, string, string]>> = {
-  issue: { open: ['open', 'Abierto', 'Issue abierto'], completed: ['done', 'Cerrado', 'Issue cerrado como completado'], not_planned: ['neutral', 'No planeado', 'Issue cerrado como no planeado'] },
-  pr: { open: ['open', 'Abierto', 'PR abierto'], draft: ['neutral', 'Draft', 'PR en draft'], merged: ['done', 'Mergeado', 'PR mergeado'], closed: ['closed', 'Cerrado', 'PR cerrado sin mergear'] },
-};
+const pills = (w: Words): Record<string, Record<string, [string, string, string]>> => ({
+  issue: {
+    open: ['open', 'Abierto', `${capital(w.issue.one)} abierto`],
+    completed: ['done', 'Cerrado', `${capital(w.issue.one)} cerrado como completado`],
+    not_planned: ['neutral', 'No planeado', `${capital(w.issue.one)} cerrado como no planeado`],
+  },
+  pr: {
+    open: ['open', 'Abierto', `${capital(w.change.one)} abierto`],
+    draft: ['neutral', 'Draft', `${capital(w.change.one)} en draft`],
+    merged: ['done', 'Mergeado', `${capital(w.change.one)} mergeado`],
+    closed: ['closed', 'Cerrado', `${capital(w.change.one)} cerrado sin mergear`],
+  },
+});
 
 // The item's state as GitHub's pill at the head of its page: "Abierto",
 // "Cerrado", "Mergeado"…
 export function GhPill({ item, d }: { item: SnapshotItem; d: ItemDetail | null | undefined }) {
+  const w = useWords()(item.repo);
   const state = ghStateOf(item, d);
-  const info = state ? PILL[item.kind]?.[state] : undefined;
-  return info ? <span className={`ghs ${info[0]}`} title={info[2]}><GhIcon kind={item.kind} state={state} />{info[1]}</span> : null;
+  const info = state ? pills(w)[item.kind]?.[state] : undefined;
+  return info ? (
+    <span className={`ghs ${info[0]}`} title={info[2]}>
+      <GhIcon kind={item.kind} state={state} />
+      {info[1]}
+    </span>
+  ) : null;
 }
 
-export function itemRef(item: SnapshotItem, runKind: (run: ItemRun) => string): string {
-  if (item.kind === 'issue') return `#${item.number}`;
-  if (item.kind === 'pr') return `PR #${item.number}`;
+export function itemRef(item: SnapshotItem, runKind: (run: ItemRun) => string, w: Words): string {
+  if (item.kind === 'issue') return item.number !== undefined ? w.issue.ref(item.number) : (item.key ?? '');
+  if (item.kind === 'pr') return w.change.ref(item.number!);
   return item.lastRun ? runKind(item.lastRun as ItemRun) : '';
 }
 
@@ -95,13 +119,22 @@ export function entryRun(runs: ItemRun[], entry: Entry): ItemRun {
   const steps = entry.idx.map((i) => runs[i]);
   if (steps.length === 1) return steps[0];
   const failed = steps.find((run) => FAILED.includes(run.state));
-  const state = steps.some((run) => run.state === 'running') ? 'running' : failed?.state ?? steps[0].state;
-  const sum = (key: 'durationMs' | 'costUsd') => (steps.some((run) => run[key] !== undefined) ? steps.reduce((total, run) => total + (run[key] ?? 0), 0) : undefined);
-  return { ...steps[0], state, startedAt: steps.at(-1)!.startedAt, durationMs: sum('durationMs'), costUsd: sum('costUsd'), ...(failed?.error ? { error: failed.error } : {}) };
+  const state = steps.some((run) => run.state === 'running') ? 'running' : (failed?.state ?? steps[0].state);
+  const sum = (key: 'durationMs' | 'costUsd') =>
+    steps.some((run) => run[key] !== undefined) ? steps.reduce((total, run) => total + (run[key] ?? 0), 0) : undefined;
+  return {
+    ...steps[0],
+    state,
+    startedAt: steps.at(-1)!.startedAt,
+    durationMs: sum('durationMs'),
+    costUsd: sum('costUsd'),
+    ...(failed?.error ? { error: failed.error } : {}),
+  };
 }
 
 // What a run is, and the run's names in the item's lists.
-const runName = (item: SnapshotItem, run: ItemRun, of = runTitle) => of(run) + (run.issueNumber == null && run.prNumber != null && run.prNumber !== item.number ? ` en #${run.prNumber}` : '');
+const runName = (item: SnapshotItem, run: ItemRun, of = runTitle) =>
+  of(run) + (run.issueNumber == null && run.prNumber != null && run.prNumber !== item.number ? ` en #${run.prNumber}` : '');
 export const runNames = {
   kind: runKind,
   title: runTitle,
@@ -115,4 +148,5 @@ export const runNames = {
 export const runsOf = (v: ItemView): ItemRun[] => v.runs ?? (v.item.lastRun ? [v.item.lastRun as ItemRun] : []);
 
 export const avatarOk = (login: string | null | undefined) => /^[\w-]+$/.test(login ?? '');
-export const Avatar = ({ login }: { login: string | null | undefined }) => (avatarOk(login) ? <img className="av" src={`https://avatars.githubusercontent.com/${login}?s=40`} alt="" /> : <span className="av" />);
+export const Avatar = ({ login }: { login: string | null | undefined }) =>
+  avatarOk(login) ? <img className="av" src={`https://avatars.githubusercontent.com/${login}?s=40`} alt="" /> : <span className="av" />;

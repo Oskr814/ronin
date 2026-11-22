@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
+import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { getPullRequestStatus } from '@platform/github/github.js';
 import { closingRefs } from '@platform/github/pr-body.js';
@@ -22,7 +23,11 @@ import { claimWriting, getUpdate, MAX_ATTEMPTS, saveUpdate, SECTIONS, updateMedi
 // is already live. Inside withActiveRepo; never throws: a release whose entry
 // fails is still announced, without it.
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-|-$/g, '');
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 // The portal's apps of the repo, with their folder from ronin.app.json at the
 // release's commit.
@@ -36,7 +41,12 @@ async function portalApps(sha: string): Promise<UpdateApp[]> {
   } catch {
     // Without the manifest, the agent tells the apps by their names.
   }
-  return Object.entries(repo.portal?.apps ?? {}).map(([id, app]) => ({ id, name: app.name, ...(app.description ? { description: app.description } : {}), ...(paths[id] ? { path: paths[id] } : {}) }));
+  return Object.entries(repo.portal?.apps ?? {}).map(([id, app]) => ({
+    id,
+    name: app.name,
+    ...(app.description ? { description: app.description } : {}),
+    ...(paths[id] ? { path: paths[id] } : {}),
+  }));
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
@@ -90,7 +100,10 @@ async function withImages(repo: string, tag: string, items: ParsedUpdate['items'
 async function prIssuesOf(prs: number[]): Promise<Record<string, number[]>> {
   const out: Record<string, number[]> = {};
   for (const pr of prs) {
-    const body = await getPullRequestStatus(pr).then((p) => p.body ?? '', () => '');
+    const body = await getPullRequestStatus(pr).then(
+      (p) => p.body ?? '',
+      () => '',
+    );
     const issues = new Set<number>();
     for (const ref of closingRefs(body)) if (/^#\d+$/.test(ref)) issues.add(Number(ref.slice(1)));
     for (const m of body.matchAll(/\bParte de #(\d+)\b/gi)) issues.add(Number(m[1]));
@@ -114,14 +127,36 @@ export async function writeUpdate(record: DeployRecord): Promise<void> {
     const apps = await portalApps(record.sha);
     const requests = (await listRequests()).filter((r) => record.pedidos.includes(r.number)).map((r) => ({ number: r.number, title: r.title }));
     await runAgentTask(updateTask({ type: 'write-update', tag: record.tag, changes: record.changes, apps, requests, dir, outputPath }));
-    const written = parseUpdate(await readFile(outputPath, 'utf8'), apps.map((a) => a.id), prs);
+    const written = parseUpdate(
+      await readFile(outputPath, 'utf8'),
+      apps.map((a) => a.id),
+      prs,
+    );
     const items = await withImages(record.repo, record.tag, written.items);
-    await saveUpdate({ ...entry, ...(written.title ? { title: written.title } : {}), ...(written.description ? { description: written.description } : {}), items, prIssues: await prIssuesOf([...new Set(items.flatMap((i) => (i.pr ? [i.pr] : [])))]), state: 'ready', writtenAt: new Date().toISOString() });
+    await saveUpdate({
+      ...entry,
+      ...(written.title ? { title: written.title } : {}),
+      ...(written.description ? { description: written.description } : {}),
+      items,
+      prIssues: await prIssuesOf([...new Set(items.flatMap((i) => (i.pr ? [i.pr] : [])))]),
+      state: 'ready',
+      writtenAt: new Date().toISOString(),
+    });
     log.info(`novedades: ${record.tag} de ${record.repo} quedó escrita (${written.items.length} ítems)`);
   } catch (error) {
     const message = (error as Error).message?.split('\n')[0]?.slice(0, 300) ?? String(error);
+    // Cut by the quota: the try doesn't count and nobody is told, it's
+    // written once the quota is back (#508).
+    if (isQuotaWait(error)) {
+      logQuotaWait(`novedades: ${record.tag}`, error);
+      await saveUpdate({ ...entry, state: 'failed', error: message, attempts: Math.max(0, entry.attempts - 1) }).catch(() => {});
+      return;
+    }
     await saveUpdate({ ...entry, state: 'failed', error: message }).catch(() => {});
-    await notifyBlocker({ issueUrl: record.url || `https://github.com/${record.repo}/releases/tag/${record.tag}`, reason: `No se pudo escribir la novedad de ${record.tag} (intento ${entry.attempts}): ${message}` }).catch(() => {});
+    await notifyBlocker({
+      issueUrl: record.url || `https://github.com/${record.repo}/releases/tag/${record.tag}`,
+      reason: `No se pudo escribir la novedad de ${record.tag} (intento ${entry.attempts}): ${message}`,
+    }).catch(() => {});
   }
   // Its deploy may have ended while it was being written.
   const now = await getDeploy(record.repo, record.tag);
@@ -137,7 +172,12 @@ export const WRITE_WITHIN_MS = 3 * 24 * 60 * 60_000;
 export async function updatesToWrite(now = Date.now()): Promise<DeployRecord[]> {
   const repo = activeRepo();
   if (!repo.deploy || !repo.portal) return [];
-  await recordFoundReleases(now).catch((error) => log.error(`novedades: no se pudieron buscar los releases hechos fuera de ronin en ${repo.productRepo}`, error));
+  // Without quota none is claimed, so none spends a try (#508).
+  if (await quotaWait()) return [];
+
+  await recordFoundReleases(now).catch((error) =>
+    log.error(`novedades: no se pudieron buscar los releases hechos fuera de ronin en ${repo.productRepo}`, error),
+  );
   const out: DeployRecord[] = [];
   for (const record of await listDeploys(repo.productRepo)) {
     if (record.prerelease || now - Date.parse(record.at) > WRITE_WITHIN_MS) continue;

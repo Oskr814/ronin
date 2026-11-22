@@ -47,7 +47,7 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
     const source: PresentationSource = transcript ? 'run' : 'reading';
     await startPresentation(db, key, source);
     const [files, head] = await Promise.all([getPrFiles(req.pr), getPrHead(req.pr)]);
-    if (files.headSha !== req.headSha) throw new Error('llegó un commit nuevo mientras se armaba: presentalo otra vez');
+    if (files.headSha !== req.headSha) throw new Error('llegó un commit nuevo mientras se armaba: vuelve a presentarlo');
     await host().fs.rm(outDir, { recursive: true, force: true });
     // Right under the worktrees, not in a folder of its own: the agent's
     // user gets this one (agent-task.ts's handOutput), and couldn't get
@@ -60,33 +60,51 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
     if (transcript) await host().fs.writeFile(transcriptPath, transcript, { mode: 0o600 });
     const outputPath = join(outDir, 'result.json');
     const task = {
-      type: 'present-pr' as const, prNumber: req.pr, headSha: req.headSha, title: head.title, body: head.body, source,
+      type: 'present-pr' as const,
+      prNumber: req.pr,
+      headSha: req.headSha,
+      title: head.title,
+      body: head.body,
+      source,
       ...(req.issueNumber !== undefined ? { issueNumber: req.issueNumber } : {}),
       checkoutDir: join(activeRepo().worktreeBasePath, `present-pr-${req.pr}`),
-      diffPath, ...(transcript ? { transcriptPath } : {}), outputPath,
+      diffPath,
+      ...(transcript ? { transcriptPath } : {}),
+      outputPath,
       onRun: (runId: string) => addPresentationRun(db, key, runId),
     };
     const run = async (previous?: { path: string; missing: string }) => {
       await host().fs.rm(outputPath, { force: true });
       await runAgentTask(presentTask({ ...task, ...(previous ? { previous } : {}) }));
-      return parsePresentation(await host().fs.readFile(outputPath, 'utf8').catch(() => { throw new Error('el agente no dejó su resultado'); }), files.files);
+      return parsePresentation(
+        await host()
+          .fs.readFile(outputPath, 'utf8')
+          .catch(() => {
+            throw new Error('el agente no dejó su resultado');
+          }),
+        files.files,
+      );
     };
     let presentation = await run();
-    if (presentation.dropped.length) log.info(`presentación PR #${req.pr}: quedaron fuera ${presentation.dropped.join('; ')}`);
+    if (presentation.dropped.length) log.info(`presentación pull request #${req.pr}: quedaron fuera ${presentation.dropped.join('; ')}`);
     if (secondPass(presentation)) {
       const previousPath = join(outDir, 'previous.json');
       await host().fs.rename(outputPath, previousPath);
-      const second = await run({ path: previousPath, missing: missingLines(presentation) })
-        .catch((error) => (log.error(`presentación PR #${req.pr}: la segunda vuelta falló, queda la primera`, error), presentation));
+      const second = await run({ path: previousPath, missing: missingLines(presentation) }).catch(
+        (error) => (log.error(`presentación pull request #${req.pr}: la segunda vuelta falló, queda la primera`, error), presentation),
+      );
       presentation = better(presentation, second);
     }
     await finishPresentation(db, key, { data: presentation });
-    log.info(`presentación PR #${req.pr}: ${presentation.covered} de ${presentation.lines} líneas explicadas`);
+    log.info(`presentación pull request #${req.pr}: ${presentation.covered} de ${presentation.lines} líneas explicadas`);
   } catch (error) {
-    log.error(`presentación PR #${req.pr}: no se pudo armar`, error);
-    await finishPresentation(db, key, { error: (error as Error).message.split('\n')[0].slice(0, 300) })
-      .catch((e) => log.error(`presentación PR #${req.pr}: no se pudo guardar la falla`, e));
+    log.error(`presentación pull request #${req.pr}: no se pudo armar`, error);
+    await finishPresentation(db, key, { error: (error as Error).message.split('\n')[0].slice(0, 300) }).catch((e) =>
+      log.error(`presentación pull request #${req.pr}: no se pudo guardar la falla`, e),
+    );
   } finally {
-    await host().fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(outDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }

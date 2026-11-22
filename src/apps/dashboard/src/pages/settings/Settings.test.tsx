@@ -7,19 +7,145 @@ import { resetShell, showPage, testShell, testSnapshot } from '@apps/dashboard/s
 import { Settings } from './Settings.js';
 
 // Invented data: a team at "acme" with two repos.
-const setting = (key: string, value: number, extra = {}) => ({ key, env: key.toUpperCase().replace('.', '_'), type: 'int', value, source: 'defecto', base: value, baseSource: 'defecto', min: 0, max: 100, ...extra });
-const notificaciones = [{ repo: 'acme/tienda', events: ['bloqueo'], chosen: true }, { repo: 'acme/web', events: [], chosen: false }];
+const setting = (key: string, value: number, extra = {}) => ({
+  key,
+  env: key.toUpperCase().replace('.', '_'),
+  type: 'int',
+  value,
+  source: 'defecto',
+  base: value,
+  baseSource: 'defecto',
+  min: 0,
+  max: 100,
+  ...extra,
+});
+const notificaciones = [
+  { repo: 'acme/tienda', events: ['bloqueo'], chosen: true },
+  { repo: 'acme/web', events: [], chosen: false },
+];
 const PAGE = {
   admin: {
-    me: { login: 'ana-dev', admin: true }, perfil: { name: 'Ana Dev', email: 'persona@gmail.com' }, notificaciones, notifyTo: 'equipo@example.com', linear: [],
-    valores: [setting('dashboard.sessionDays', 7), setting('dashboard.githubTtlSeconds', 60), setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }), setting('portal.priorityDailyLimit', 1), setting('portal.sessionDays', 30), setting('portal.remindHours', 12), setting('portal.expireHours', 24)],
-    tareas: [], fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' }, portal: { url: 'https://portal.example.com' }, dashboard: { url: '' },
+    me: { login: 'ana-dev', admin: true },
+    perfil: { name: 'Ana Dev', email: 'persona@gmail.com' },
+    notificaciones,
+    notifyTo: 'equipo@example.com',
+    linear: [],
+    valores: [
+      setting('dashboard.sessionDays', 7),
+      setting('dashboard.githubTtlSeconds', 60),
+      setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }),
+      setting('portal.priorityDailyLimit', 1),
+      setting('portal.sessionDays', 30),
+      setting('portal.remindHours', 12),
+      setting('portal.expireHours', 24),
+      { ...setting('agent.model', 0), type: 'enum', value: 'opus', base: 'opus', options: ['opus', 'sonnet', 'haiku'] },
+    ],
+    tareas: [],
+    fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' },
+    portal: { url: 'https://portal.example.com' },
+    dashboard: { url: '' },
   },
   member: { me: { login: 'beto-qa', admin: false }, perfil: {}, notificaciones, linear: [] },
 };
 const USER = {
-  login: 'beto-qa', name: 'Beto QA', email: 'otra@gmail.com', role: 'member', envAdmin: false, lastSeenAt: '2026-10-20T10:00:00Z', porDefecto: 'todo', entrada: 'github', notificaciones,
-  repos: [{ repo: 'acme/tienda', github: 'write', githubLets: true, set: 'custom', hidden: false, perms: { notas: true, aprobar: false, acciones: true, desplegar: false } }],
+  login: 'beto-qa',
+  name: 'Beto QA',
+  email: 'otra@gmail.com',
+  role: 'member',
+  envAdmin: false,
+  lastSeenAt: '2026-10-20T10:00:00Z',
+  entrada: 'github',
+  notificaciones,
+  // #713: their role in each workspace.
+  workspaces: [
+    { slug: 'default', name: 'Northwind', role: null, default: 'todo', exceptions: 0 },
+    { slug: 'contoso', name: 'Contoso', role: 'lectura', default: 'ninguno', exceptions: 1 },
+  ],
+};
+// Contoso's Acceso (#713): an admin, and two members, one with a repo of their own.
+const repoOf = (repo: string, github: string | null, role: string, own = {}) => ({ repo, github, role, desplegar: false, own });
+const CONTOSO_REPOS = ['acme/web', 'acme/api', 'acme/docs', 'acme/landing'];
+const ACCESS = {
+  workspace: { slug: 'contoso', name: 'Contoso' },
+  repos: CONTOSO_REPOS,
+  deploys: true,
+  default: 'lectura',
+  people: [
+    { login: 'ana-dev', admin: true, envAdmin: true, role: null, desplegar: true, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'admin', 'todo')) },
+    {
+      login: 'beto-qa',
+      name: 'Beto QA',
+      admin: false,
+      envAdmin: false,
+      role: 'todo',
+      desplegar: false,
+      repos: [
+        repoOf('acme/web', 'write', 'todo'),
+        repoOf('acme/api', 'write', 'todo'),
+        repoOf('acme/docs', 'read', 'todo'),
+        repoOf('acme/landing', 'triage', 'ninguno', { role: 'ninguno' }),
+      ],
+    },
+    { login: 'carla-pm', admin: false, envAdmin: false, role: null, desplegar: false, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'triage', 'lectura')) },
+  ],
+};
+const ACCOUNTS = {
+  plans: [{ id: 'max5', name: 'Max 5×', priceUsd: 100 }],
+  cuentas: [
+    {
+      account: 'acme',
+      claudeConfigDir: '/claude/acme',
+      repos: ['acme/tienda'],
+      plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' },
+      usage: null,
+      quota: null,
+      tokenSet: false,
+    },
+  ],
+};
+
+// Integraciones (#501): GitHub for code, no issues chosen yet, one Claude account.
+const INTEGRATIONS = {
+  db: true,
+  ready: false,
+  missing: ['issues'],
+  key: true,
+  personal: false,
+  code: {
+    name: 'GitHub',
+    integration: 'github',
+    credential: true,
+    github: { ok: true, login: 'ronin-bot', rate: { remaining: 4900, limit: 5000, resetAt: '2099-11-15T19:00:00Z' } },
+    repos: ['acme/tienda', 'acme/web'],
+  },
+  issues: null,
+  options: { github: true },
+  mail: { user: 'ronin@example.com', password: true },
+};
+const CHOSEN = {
+  ...INTEGRATIONS,
+  ready: true,
+  missing: [],
+  issues: { name: 'GitHub', integration: 'github', sameAsCode: true, repos: INTEGRATIONS.code.repos },
+};
+
+// Workspaces (#501): the default with one repo, Contoso with the other and still without issues.
+const WORKSPACES = {
+  db: true,
+  workspaces: [
+    {
+      slug: 'default',
+      name: 'Northwind',
+      repos: ['acme/tienda'],
+      agents: [{ id: '7', name: 'Claude · acme', account: 'acme', default: true }],
+      issues: 'GitHub',
+      code: 'GitHub',
+      ready: true,
+      missing: [],
+    },
+    { slug: 'contoso', name: 'Contoso', repos: ['acme/web'], agents: [], issues: null, code: 'GitHub', ready: false, missing: ['issues', 'agent'] },
+  ],
+  agents: [{ id: '7', name: 'Claude · acme' }],
 };
 
 let who: 'admin' | 'member' = 'admin';
@@ -27,16 +153,35 @@ const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
   calls.length = 0;
   vi.stubGlobal('confirm', () => true);
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'http://x').pathname;
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (init?.method === 'POST') calls.push({ path, body });
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (path === '/api/settings') return json(PAGE[who]);
-    if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
-    if (path === '/api/settings/users/beto-qa') return json(USER);
-    return json({ ok: true });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://x');
+      const path = url.pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (init?.method === 'POST') calls.push({ path: path + url.search, body });
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/settings') return json(PAGE[who]);
+      if (path === '/api/settings/profile') return json({ perfil: {} });
+      if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
+      if (path === '/api/settings/users/beto-qa') return json(USER);
+      if (path === '/api/settings/accounts') return json(ACCOUNTS);
+      if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+      if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      if (path === '/api/settings/workspaces/contoso/repos/add')
+        return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
+      if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
+      if (path === '/api/settings/integrations/issues/github') return json(CHOSEN);
+      if (path === '/api/settings/integrations/issues/remove') return json(INTEGRATIONS);
+      if (path === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
+      if (path === '/api/settings/connections')
+        return json({ oauth: true, webhookSecret: true, connectionsKey: false, sessions: { dashboard: true, portal: false } });
+      if (path === '/api/settings/accounts/acme/token') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: true } });
+      if (path === '/api/settings/accounts/acme/token/remove') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: false } });
+      return json({ ok: true });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -46,12 +191,24 @@ afterEach(() => {
 
 const show = (view: Partial<SettingsView>) => {
   // Where the shell routed Ajustes.
-  Object.assign(S.aj, { sec: 'perfil', login: null, repo: null, cuenta: null, f: null }, { sec: view.section, login: view.login ?? null, repo: view.repo ?? null, cuenta: view.account ?? null, f: view.filter ?? null });
+  Object.assign(
+    S.aj,
+    { sec: 'perfil', login: null, repo: null, cuenta: null, f: null, integration: null, workspace: null },
+    {
+      sec: view.section,
+      login: view.login ?? null,
+      repo: view.repo ?? null,
+      cuenta: view.account ?? null,
+      f: view.filter ?? null,
+      integration: view.integration ?? null,
+      workspace: view.workspace ?? null,
+    },
+  );
   return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'] }) }).shell;
 };
 
 describe('Ajustes, in React', () => {
-  it("shows a member their own profile, and their notifications off without an email", async () => {
+  it('shows a member their own profile, and their notifications off without an email', async () => {
     who = 'member';
     show({ section: 'perfil' });
     expect(await screen.findByText('Miembro')).toBeTruthy();
@@ -60,6 +217,38 @@ describe('Ajustes, in React', () => {
     show({ section: 'notificaciones' });
     expect(await screen.findByText('Sin correo.')).toBeTruthy();
     expect(screen.getAllByRole('switch').every((s) => (s as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  // #713: who they are in Linear, by workspace, with what they chose before in one of its repos.
+  it("shows who they are in each workspace's Linear team, and saves it by the workspace", async () => {
+    who = 'member';
+    const linear = [
+      {
+        key: 'contoso',
+        name: 'Contoso',
+        repos: ['acme/web'],
+        team: 'SAN',
+        workspace: 'contoso-org',
+        people: [
+          { id: 'u1', name: 'Ana' },
+          { id: 'u2', name: 'Beto' },
+        ],
+      },
+    ];
+    Object.assign(PAGE.member, { linear, perfil: { linear: { 'acme/web': { id: 'u2', name: 'Beto' } } } });
+    try {
+      const shell = show({ section: 'perfil' });
+
+      const select = (await screen.findByLabelText('Tu usuario en SAN')) as HTMLSelectElement;
+      expect(select.value).toBe('u2');
+      expect(screen.getByText('contoso-org · equipo SAN')).toBeTruthy();
+      fireEvent.change(select, { target: { value: 'u1' } });
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalled());
+      expect(calls).toEqual([{ path: '/api/settings/profile', body: { linear: { key: 'contoso', id: 'u1' } } }]);
+    } finally {
+      Object.assign(PAGE.member, { linear: [], perfil: {} });
+    }
   });
 
   it('saves a value when its field is left, with the same body app.js sent', async () => {
@@ -74,16 +263,368 @@ describe('Ajustes, in React', () => {
     expect(calls[1].body).toEqual({ key: 'portal.dailyLimit', value: null });
   });
 
-  it("shows one of the team, changes a permission and takes them off the list", async () => {
+  it('shows one of the team with their role in each workspace, changes one, opens its Acceso and takes them off the list', async () => {
     who = 'admin';
     const shell = show({ section: 'usuarios', login: 'beto-qa' });
     expect(await screen.findByRole('heading', { name: 'Beto QA' })).toBeTruthy();
     expect(screen.getByText('@beto-qa')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/^Aprobar/));
+    expect(screen.getByText('1 repositorio con su propio rol')).toBeTruthy();
+    expect((screen.getByLabelText('Rol de Beto QA en Northwind') as HTMLSelectElement).value).toBe('');
+    expect(screen.getByRole('option', { name: 'Todo · por defecto' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Rol de Beto QA en Contoso'), { target: { value: 'reuniones' } });
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({ path: '/api/settings/users/beto-qa', body: { repo: { repo: 'acme/tienda', custom: { notas: true, aprobar: true, acciones: true } } } });
+    expect(calls[0]).toEqual({ path: '/api/settings/workspaces/contoso/access', body: { login: 'beto-qa', role: 'reuniones' } });
+    fireEvent.click(document.querySelector('[data-ajuwsopen="contoso"]')!);
+    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso/acceso');
     fireEvent.click(screen.getByText('Quitar de la lista'));
     await waitFor(() => expect(shell.openSettings).toHaveBeenCalledWith('usuarios'));
     expect(calls[1].path).toBe('/api/settings/users/beto-qa/remove');
+  });
+
+  // #508: the account's state in the quota registry.
+  it('says until when an account is out of quota, and which window ran out', async () => {
+    who = 'admin';
+    const out = {
+      ...ACCOUNTS.cuentas[0],
+      usage: { measuredAt: '2026-10-20T10:00:00Z' },
+      quota: { state: 'exhausted', resetAt: '2099-10-27T10:00:00Z', window: 'seven_day' },
+    };
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+      if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
+    });
+
+    show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+
+    expect(await screen.findByText(/^Sin cuota hasta/)).toBeTruthy();
+    expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
+  });
+
+  // #713: a workspace's Claude is its token: paste it, or take the account out.
+  it("connects the workspace's Claude with a token, never shows it, and has only Quitar once connected", async () => {
+    who = 'admin';
+    const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+    expect(await screen.findByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: /Claude · acme en/ })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Token de Claude'), { target: { value: ' sk-ant-oat01-inventado ' } });
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: Northwind queda conectado a Claude.'));
+    expect(calls).toEqual([{ path: '/api/settings/workspaces/default/claude', body: { token: 'sk-ant-oat01-inventado' } }]);
+    cleanup();
+
+    ACCOUNTS.cuentas[0].tokenSet = true;
+    try {
+      show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+      expect(await screen.findByText(/corre las tareas de sus repositorios/)).toBeTruthy();
+      expect(screen.queryByLabelText('Token de Claude')).toBeNull();
+      expect(screen.queryByLabelText('Token de acme')).toBeNull();
+      fireEvent.click(document.querySelector('[data-intclauderemove]')!);
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls[1].path).toBe('/api/settings/workspaces/default/claude/remove');
+    } finally {
+      ACCOUNTS.cuentas[0].tokenSet = false;
+    }
+  });
+
+  describe('Workspaces (#501)', () => {
+    it('lists each with its repos and whether it takes work, and creates one with a slug from its name', async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces' });
+      expect((await screen.findByText('Contoso')).closest('a')!.textContent).toContain('○ Falta elegir la integración de issues y conectar un agente');
+      expect(document.querySelector('[data-ajworkspace="default"]')!.textContent).toContain('● Toma trabajo');
+
+      fireEvent.change(screen.getByLabelText('Nombre del workspace'), { target: { value: 'Equipo Ñandú' } });
+      fireEvent.click(screen.getByText('Crear workspace'));
+
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/workspaces', body: { name: 'Equipo Ñandú', slug: 'equipo-nandu' } }]));
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'equipo-nandu');
+    });
+
+    it('adds a new repo, where to clone it too when the server has no folder for them, and takes one out (#662)', async () => {
+      who = 'admin';
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      // On the workspace's code integration's page.
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      fireEvent.change(await screen.findByLabelText('Repositorio nuevo'), { target: { value: 'acme/web' } });
+      fireEvent.change(screen.getByLabelText('Dónde clonarlo'), { target: { value: '/srv/repos/web' } });
+      fireEvent.click(document.querySelector('[data-ajwsnew]')!);
+      await waitFor(() =>
+        expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining('Listo: acme/web está en Contoso. Se está clonando en /repos/acme/web/repo')),
+      );
+      const repo = document.querySelector('[data-ajwsremove]')!.getAttribute('data-ajwsremove');
+      fireEvent.click(document.querySelector('[data-ajwsremove]')!);
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls).toEqual([
+        { path: '/api/settings/workspaces/contoso/repos/add', body: { repo: 'acme/web', path: '/srv/repos/web' } },
+        { path: '/api/settings/workspaces/contoso/repos/remove', body: { repo } },
+      ]);
+    });
+
+    it("offers no way to move a repo between workspaces (#713), nor agents to switch on its Claude page; the default can't be deleted", async () => {
+      who = 'admin';
+      show({ section: 'workspaces', workspace: 'contoso' });
+      expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
+      expect((document.querySelector('[data-ajwsdelete]') as HTMLButtonElement).disabled).toBe(true);
+      // Its repos are on its code integration's page.
+      expect(screen.queryByLabelText('Repositorio nuevo')).toBeNull();
+      cleanup();
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      expect(await screen.findByLabelText('Repositorio nuevo')).toBeTruthy();
+      expect(screen.queryByLabelText('Agregar un repositorio')).toBeNull();
+      expect(screen.queryByLabelText('Mover acme/web a')).toBeNull();
+      expect(screen.queryByText('Mover a…')).toBeNull();
+      cleanup();
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'claude' });
+      expect(await screen.findByLabelText('Token de Claude')).toBeTruthy();
+      expect(screen.queryByLabelText('Claude · acme en Contoso')).toBeNull();
+      cleanup();
+      show({ section: 'workspaces', workspace: 'default' });
+      expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
+      expect(screen.queryByText('Borrar el workspace')).toBeNull();
+    });
+
+    // #713: the workspace's agent runs its repos' tasks, with its model.
+    it("sets the model of a workspace's runs on its Claude page, over the general one", async () => {
+      who = 'admin';
+      show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+
+      const model = (await screen.findByLabelText('Modelo en Northwind')) as HTMLSelectElement;
+      expect(model.value).toBe('');
+      expect(screen.getByRole('option', { name: 'El general (opus)' })).toBeTruthy();
+      expect(screen.getByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
+      fireEvent.change(model, { target: { value: 'sonnet' } });
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { model: 'sonnet' } });
+    });
+
+    // #713: who works in the workspace, a role each for all its repos, and a repo's own.
+    it("shows its tabs, and in Acceso each one's role, the repos they see and, opened, a repo's own", async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'acceso' });
+
+      expect(await screen.findByLabelText('Rol de Beto QA')).toBeTruthy();
+      expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
+        ['General', 'false'],
+        ['Acceso', 'true'],
+      ]);
+      expect(screen.queryByLabelText('Rol de ana-dev')).toBeNull();
+      expect((screen.getByLabelText('Rol de carla-pm') as HTMLSelectElement).value).toBe('');
+      expect(screen.getAllByRole('option', { name: 'Lectura · por defecto' })).toHaveLength(2);
+      // Beto sees web and api; GitHub gives docs only read, and landing is his to none.
+      const beto = document.querySelector('[data-ajaccess="beto-qa"]')!;
+      expect(beto.querySelector('.aj-names')!.textContent).toBe('webapi');
+      expect(beto.textContent).toContain('1 excepción · GitHub no le da 1');
+      expect(document.querySelector('[data-ajaccess="ana-dev"] .aj-more')!.getAttribute('aria-label')).toBe('2 más: docs, landing');
+
+      fireEvent.change(screen.getByLabelText('Rol por defecto'), { target: { value: 'ninguno' } });
+      fireEvent.click(screen.getByLabelText('Ver los repositorios de Beto QA'));
+      const own = screen.getByLabelText('Rol de Beto QA en acme/landing') as HTMLSelectElement;
+      expect(own.value).toBe('ninguno');
+      expect((screen.getByLabelText('Rol de Beto QA en acme/docs') as HTMLSelectElement).disabled).toBe(true);
+      fireEvent.change(own, { target: { value: '' } });
+      fireEvent.click(screen.getByLabelText('Beto QA despliega en Contoso'));
+
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(calls).toEqual([
+        { path: '/api/settings/workspaces/contoso/access/default', body: { role: 'ninguno' } },
+        { path: '/api/settings/workspaces/contoso/access/repo', body: { login: 'beto-qa', repo: 'acme/landing', role: null } },
+        { path: '/api/settings/workspaces/contoso/access', body: { login: 'beto-qa', desplegar: true } },
+      ]);
+      fireEvent.click(screen.getByRole('tab', { name: 'General' }));
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'contoso');
+    });
+  });
+
+  describe('Integraciones (#501)', () => {
+    it("shows the workspace's roles with their integrations as cards, and a card opens its page in the workspace", async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'default' });
+      await screen.findByText('Falta elegir la integración de issues', { exact: false });
+
+      const role = (name: string) => document.querySelector(`[data-role="${name}"] h2`)!.textContent;
+      const card = (id: string) => document.querySelector(`[data-intcard="${id}"]`)!;
+      expect([role('Issues'), role('Código'), role('Agentes')]).toEqual(['Issues ○ Pendiente', 'Código ● Configurado', 'Agentes ● Configurado']);
+      expect(document.querySelector('[data-role="Avisos"]')).toBeNull();
+      expect(card('issues:github').textContent).toContain('Disponible');
+      expect(card('code:github').textContent).toContain('● Conectado');
+      expect(card('issues:jira').textContent).toContain('Próximamente');
+      expect(card('issues:jira').tagName).toBe('DIV');
+
+      fireEvent.click(card('issues:github'));
+
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/github');
+    });
+
+    it("counts on the Claude card only the workspace's own agents with a token, not another workspace's", async () => {
+      who = 'admin';
+      ACCOUNTS.cuentas[0].tokenSet = true;
+      try {
+        show({ section: 'workspaces', workspace: 'default' });
+        await screen.findByText('Falta elegir la integración de issues', { exact: false });
+        const mine = document.querySelector('[data-intcard="agent:claude"]')!.textContent;
+        cleanup();
+
+        show({ section: 'workspaces', workspace: 'contoso' });
+        await waitFor(() => expect(document.querySelector('[data-intcard="agent:claude"]')).toBeTruthy());
+        const other = document.querySelector('[data-intcard="agent:claude"]')!.textContent;
+
+        expect(mine).toContain('● 1 conectada');
+        expect(other).toContain('○ Falta el token');
+      } finally {
+        ACCOUNTS.cuentas[0].tokenSet = false;
+      }
+    });
+
+    it('on the GitHub page, says what ronin still needs, and chooses GitHub Issues by hand', async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'default', integration: 'github' });
+      expect(await screen.findByText('Sin usar')).toBeTruthy();
+      expect(screen.getByText(/Falta elegir la integración de issues\./)).toBeTruthy();
+      expect(screen.getByText('4900 de 5000'.replace('4900', (4900).toLocaleString('es')).replace('5000', (5000).toLocaleString('es')))).toBeTruthy();
+
+      fireEvent.click(screen.getByText('Usar GitHub Issues'));
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: los issues son los de GitHub Issues. ronin toma trabajo desde el próximo tick.'));
+      expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github', body: {} }]);
+      expect(await screen.findByText('● En uso')).toBeTruthy();
+      expect(screen.queryByText(/Falta elegir la integración de issues/)).toBeNull();
+    });
+
+    // #610: with a token or an App, only what there is and how to take it away; with none, both ways.
+    it('offers to take the token away, and then both ways: a GitHub App or a token, kept without showing it', async () => {
+      who = 'admin';
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const empty = { ...INTEGRATIONS, code: { ...INTEGRATIONS.code, credential: false, github: null } };
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://x');
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
+        if (url.pathname === '/api/settings/integrations/code/remove') return json(empty);
+        if (url.pathname === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
+        if (url.pathname === '/api/settings/integrations') return json(INTEGRATIONS);
+        if (url.pathname === '/api/settings/workspaces') return json(WORKSPACES);
+        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+      const shell = show({ section: 'workspaces', workspace: 'default', integration: 'github' });
+      fireEvent.click(await screen.findByText('Quitar el token'));
+      expect(screen.queryByText('Crear una GitHub App')).toBeNull();
+
+      await waitFor(() => expect(screen.getByText('Crear una GitHub App')).toBeTruthy());
+      fireEvent.change(screen.getByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: el código va con el token de ronin-bot desde ahora.'));
+      expect(calls).toEqual([
+        { path: '/api/settings/integrations/code/remove', body: {} },
+        { path: '/api/settings/integrations/code/token', body: { token: 'github_pat_inventado' } },
+      ]);
+    });
+
+    it("doesn't offer a token in personal mode: it's gh's", async () => {
+      who = 'admin';
+      vi.mocked(fetch).mockImplementation(async (input) => {
+        const path = new URL(String(input), 'http://x').pathname;
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (path === '/api/settings/workspaces') return json(WORKSPACES);
+        if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+        return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+
+      show({ section: 'workspaces', workspace: 'default', integration: 'github' });
+
+      expect(await screen.findByText('El de gh')).toBeTruthy();
+      expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
+      expect(screen.queryByText('Quitar el token')).toBeNull();
+    });
+
+    it('connects Linear with a key, chooses the workspace team, and then uses it for the issues', async () => {
+      who = 'admin';
+      const connection = {
+        id: '9',
+        name: 'Linear · Northwind',
+        credential: true,
+        apiKeyEnv: null,
+        check: { ok: true, user: 'Ana', org: { name: 'Northwind', urlKey: 'northwind' }, teams: [{ id: 't-eng', key: 'ENG', name: 'Ingeniería' }] },
+      };
+      const linear = { connections: [connection] as unknown[], scope: null, suggested: null };
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://x');
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
+        // The workspace's connection comes with its key (#713), and goes with Quitar.
+        if (url.pathname.endsWith('/linear/key')) linear.connections = [connection];
+        if (url.pathname.endsWith('/linear/remove')) linear.connections = [];
+        if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...INTEGRATIONS, linear });
+        if (url.pathname === '/api/settings/workspaces') return json(WORKSPACES);
+        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+      const shell = show({ section: 'workspaces', workspace: 'default' });
+      expect((await screen.findByText('Linear')).closest('a')!.textContent).toContain('Falta el equipo');
+      fireEvent.click(document.querySelector('[data-intcard="issues:linear"]')!);
+      expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/linear');
+      cleanup();
+
+      linear.connections = [];
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
+      expect(screen.queryByText('Otra organización')).toBeNull();
+      fireEvent.change(await screen.findByLabelText('API key de Linear'), { target: { value: ' lin_api_inventada ' } });
+      await waitFor(() => expect(calls).toHaveLength(1));
+      // Connected: its organization and Quitar, never a field to paste another key.
+      expect(await screen.findByText('Northwind')).toBeTruthy();
+      expect(screen.queryByLabelText('API key de Linear')).toBeNull();
+      fireEvent.change(screen.getByLabelText('Equipo de Linear'), { target: { value: 't-eng' } });
+      await waitFor(() => expect(calls).toHaveLength(2));
+      fireEvent.click(document.querySelector('[data-intlinearremove]')!);
+
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(calls).toEqual([
+        { path: '/api/settings/integrations/linear/key?workspace=contoso', body: { key: 'lin_api_inventada' } },
+        { path: '/api/settings/integrations/linear/team?workspace=contoso', body: { connection: '9', team: 't-eng' } },
+        { path: '/api/settings/integrations/linear/remove?workspace=contoso', body: {} },
+      ]);
+      expect(await screen.findByLabelText('API key de Linear')).toBeTruthy();
+      linear.connections = [connection];
+      const use = screen.getByText('Usar Linear para los issues').closest('.aj-row')!;
+      expect(use.textContent).toContain('Hace falta conectar Linear y elegir el equipo');
+      expect(use.querySelector<HTMLButtonElement>('[data-intlinearissues]')!.disabled).toBe(true);
+      cleanup();
+
+      // #501, B6c: with its team, the workspace's issues are Linear's by someone's choice.
+      resetShell();
+      calls.length = 0;
+      linear.scope = { connectionId: '9', teamId: 't-eng', teamKey: 'ENG', teamName: 'Ingeniería' } as never;
+      const before = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const response = await before(input, init);
+        if (!new URL(String(input), 'http://x').pathname.startsWith('/api/settings/integrations')) return response;
+        return new Response(JSON.stringify({ ...(await response.json()), issues: null }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      });
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
+      fireEvent.click(await screen.findByText('Usar Linear'));
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/linear?workspace=contoso', body: {} }]));
+    });
+
+    it("on another workspace's GitHub page, chooses that one's issues", async () => {
+      who = 'admin';
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+
+      fireEvent.click(await screen.findByText('Usar GitHub Issues'));
+
+      await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github?workspace=contoso', body: {} }]));
+      expect(screen.getByText('Contoso').closest('.aj-crumbs')!.textContent).toBe('Workspaces › Contoso › GitHub');
+    });
+
+    it("shows Instalación with what isn't an integration", async () => {
+      who = 'admin';
+      show({ section: 'instalacion' });
+      expect(await screen.findByRole('heading', { name: 'Instalación' })).toBeTruthy();
+      expect(await screen.findByText('Clave de las integraciones')).toBeTruthy();
+      expect(screen.getAllByText('○ Falta').length).toBe(1);
+    });
   });
 });

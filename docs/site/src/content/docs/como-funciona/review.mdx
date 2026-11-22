@@ -1,11 +1,11 @@
 ---
 title: "La review de ronin"
-description: "Cómo revisa ronin los PRs de las personas, qué muestra cada hallazgo, y cómo revisa sus propios PRs sin publicar nada."
+description: "Cómo revisa ronin los pull requests de las personas, qué muestra cada hallazgo, y cómo revisa sus propios pull requests sin publicar nada."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-ronin revisa los PRs que abren las personas en los repos que atiende: los que no están en draft y no abrió él. Los revisa cuando llegan y otra vez con cada commit nuevo, solo sobre lo que cambió desde la última vuelta. Mencionarlo en el PR también le pide otra mirada.
+ronin revisa los pull requests que abren las personas en los repositorios que atiende: los que no están en draft y no abrió él. Los revisa cuando llegan y otra vez con cada commit nuevo, solo sobre lo que cambió desde la última vuelta. Mencionarlo en el pull request también le pide otra mirada.
 
 ## Qué publica
 
@@ -13,48 +13,50 @@ Una sola review de tipo comentario: nunca aprueba ni pide cambios, eso queda par
 
 - **Un comentario por hallazgo** crítico o importante, en su línea.
 - **Los menores**, sin comentario propio: en el cuerpo de la review, en una lista plegada, una línea cada uno con su enlace.
-- **Lo que el PR no puede anclar en una línea** (un hallazgo en un archivo que no toca), también en el cuerpo de la review.
+- **Lo que el pull request no puede anclar en una línea** (un hallazgo en un archivo que no toca), también en el cuerpo de la review.
 - **Cuando no hay nada nuevo**, un *LGTM*, o la lista de lo que sigue abierto. Si confirma que un hallazgo anterior ya se corrigió, resuelve su hilo.
 
-Lo que ya existía antes del PR y el PR no toca no se publica: no le toca a ese PR.
+Lo que ya existía antes del pull request y el pull request no toca no se publica: no le toca a ese pull request.
 
 ## Qué muestra un hallazgo
 
 A la vista, solo lo que hay que revisar:
 
 - **El título**, con la consecuencia: 🐞 un defecto, 💡 una mejora, o una pregunta cuando es una decisión a confirmar; y la severidad: 🔴 crítico, 🟠 importante, 🟡 menor.
-- **Una o dos frases simples** sobre qué mirar y por qué importa, sin rutas ni código. Si el problema ya existía y el PR lo empeora, lo dicen.
+- **Una o dos frases simples** sobre qué mirar y por qué importa, sin rutas ni código. Si el problema ya existía y el pull request lo empeora, lo dicen.
 - **En una decisión**, cómo descartarla: si es intencional, se resuelve el hilo.
 
 Por ejemplo (datos inventados):
 
 > ### 🐞🟠 El total del pedido no descuenta el cupón
 >
-> Revisá que el total de un pedido con cupón muestre el descuento: hoy el cliente paga el precio completo.
+> Revisa que el total de un pedido con cupón muestre el descuento: hoy el cliente paga el precio completo.
 >
 > ▸ Detalle
 
-Plegado en **Detalle** está todo lo demás: el tipo, la severidad y la categoría, de dónde viene (lo introduce el PR o lo empeora), cómo pasa paso a paso, dónde (los archivos y las líneas), la corrección y su sugerencia de código, cómo se verificó (con el test que falla, si lo corrió) y un prompt para pasárselo a un agente.
+Plegado en **Detalle** está todo lo demás: el tipo, la severidad y la categoría, de dónde viene (lo introduce el pull request o lo empeora), cómo pasa paso a paso, dónde (los archivos y las líneas), la corrección y su sugerencia de código, cómo se verificó (con el test que falla, si lo corrió) y un prompt para pasárselo a un agente.
 
 ## Cómo se atiende
 
 - **Corregirlo** en un commit: en la vuelta siguiente, ronin lo confirma y resuelve el hilo.
 - **Una decisión intencional:** resolver el hilo.
-- **Que lo corrija ronin:** [`/fix-comments`](/ronin/referencia/comandos/#fix-comments) en el PR, si lo pide alguien del equipo.
+- **Que lo corrija ronin:** [`/fix-comments`](/ronin/referencia/comandos/#fix-comments) en el pull request, si lo pide alguien del equipo.
 
-## Los PRs de ronin
+## Los pull requests de ronin
 
-Todo el código de un PR de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. Corre cuando el CI está en verde sobre un commit que todavía no revisó, esté aprobado o no:
+Todo el código de un pull request de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. Corre cuando el CI está en verde sobre un commit que todavía no revisó, esté aprobado o no:
 
-1. Revisa el PR con los mismos criterios.
-2. Corrige en la rama del PR los hallazgos críticos e importantes. Los menores y lo que ya existía antes del PR los deja.
+1. Revisa el pull request con los mismos criterios.
+2. Corrige en la rama del pull request los hallazgos críticos e importantes. Los menores y lo que ya existía antes del pull request los deja.
 3. Las decisiones que dejó la review las toma ronin y las anota en **Decisiones propias**: un texto, un detalle de la pantalla, un valor por defecto, cuál de dos arreglos razonables.
 4. Solo pregunta lo que es un **bloqueo real**: lo que ni el issue, ni el código, ni sus tests resuelven, y donde equivocarse cuesta caro o le toca decidirlo a una persona (datos que se pierden, quién puede ver o hacer qué, plata, una integración con otro sistema, algo que contradice el issue). Lo escribe en la descripción, en una sección **Preguntas**, con palabras simples. Debajo de cada pregunta deja las respuestas sugeridas en un bloque oculto, que GitHub no muestra y el tablero muestra como botones.
 
-Las preguntas se contestan [desde el tablero](/ronin/guias/decidir-un-pr/#las-preguntas), o mencionando a ronin en el PR: aplica la respuesta y saca la pregunta. Mientras quede alguna, el [auto-merge](/ronin/referencia/comandos/#auto-merge) espera. También espera a que termine la review del último commit.
+Las preguntas se contestan [desde el tablero](/ronin/guias/decidir-un-pr/#las-preguntas), o mencionando a ronin en el pull request: aplica la respuesta y saca la pregunta. Mientras quede alguna, el [auto-merge](/ronin/referencia/comandos/#auto-merge) espera. También espera a que termine la review del último commit.
 
-Mientras revisa, el PR muestra el check `ronin/review-interna`. Cada commit nuevo (una respuesta, un ajuste pedido) se revisa solo en lo que cambió.
+Mientras revisa, el pull request muestra el check `ronin/review-interna`. Cada commit nuevo (una respuesta, un ajuste pedido) se revisa solo en lo que cambió.
 
 <Aside type="caution">
-Si la review interna no puede correr (por ejemplo, Claude se quedó sin cuota), el check no queda en rojo: dice que no corrió, y no se reintenta sobre ese mismo commit. El auto-merge no la espera. En el tablero, la cabecera del PR dice «la review interna no corrió», **Aprobar** avisa que se mergea sin ella, y **Acciones → Pedir la review interna** la vuelve a correr. Con el próximo commit corre de nuevo sola.
+Sin cuota de Claude, la review interna espera: el check queda pendiente con «Espera cuota de Claude: se retoma …», corre sola cuando vuelve la cuota, y el auto-merge la espera.
+
+Si la review interna falla por otra cosa, el check no queda en rojo: dice que no corrió, y no se reintenta sobre ese mismo commit. El auto-merge no la espera. En el tablero, la cabecera del pull request dice «la review interna no corrió», **Aprobar** avisa que se mergea sin ella, y **Acciones → Pedir la review interna** la vuelve a correr. Con el próximo commit corre de nuevo sola.
 </Aside>

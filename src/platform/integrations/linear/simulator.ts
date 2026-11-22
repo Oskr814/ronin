@@ -1,0 +1,332 @@
+import { randomUUID } from 'node:crypto';
+import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
+import type { LinearStateType } from './issues.js';
+
+// A Linear in memory, for the issues contract battery and the adapter's own
+// tests (#501, §10): one organization with its teams, states, labels,
+// people, issues and comments, answering the adapter's named operations
+// (linear/issues.ts) as Linear does: the issues read newest first, an
+// issue that isn't there as "Entity not found", a rate limit as a 429 with
+// its reset. A change moves the clock a second, so each one is later.
+
+interface SimIssue {
+  id: string;
+  identifier: string;
+  teamId: string;
+  title: string;
+  description: string | null;
+  stateId: string;
+  assigneeId: string | null;
+  labelIds: string[];
+  projectId?: string | null;
+  cycleId?: string | null;
+  updatedAt: string;
+}
+
+interface SimProject {
+  id: string;
+  teamId: string;
+  name: string;
+  description: string;
+  content: string;
+  statusId: string | null;
+  leadId: string | null;
+}
+
+const STATES: Array<{ name: string; type: LinearStateType }> = [
+  { name: 'Backlog', type: 'backlog' },
+  { name: 'Todo', type: 'unstarted' },
+  { name: 'In Progress', type: 'started' },
+  { name: 'In Review', type: 'started' },
+  { name: 'Done', type: 'completed' },
+  { name: 'Canceled', type: 'canceled' },
+];
+
+export class LinearSimulator {
+  private now = Date.parse('2026-11-16T10:00:00.000Z');
+  readonly teams = new Map<
+    string,
+    {
+      id: string;
+      key: string;
+      states: Array<{ id: string; name: string; type: LinearStateType; position: number }>;
+      labels: Array<{ id: string; name: string }>;
+      cycles: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }>;
+    }
+  >();
+  readonly projects = new Map<string, SimProject>();
+  // The workspace's project statuses, as Linear has them by default.
+  readonly projectStatuses = [
+    { id: 'ps-planned', name: 'Planned', type: 'planned', position: 1 },
+    { id: 'ps-backlog', name: 'Backlog', type: 'backlog', position: 0 },
+  ];
+  readonly users = new Map<string, { id: string; name: string }>();
+  readonly issues = new Map<string, SimIssue>();
+  // By issue, the oldest first. `user`: who wrote it; null for the adapter's
+  // own, as the simulator doesn't name the key's owner.
+  readonly comments = new Map<string, Array<{ id: string; body: string; url: string; createdAt: string; user: { name: string } | null }>>();
+  // By issue, its attachments' URLs and titles, one per URL as in Linear.
+  readonly attachments = new Map<string, Map<string, string>>();
+  // The files put at the URLs fileUpload signed, by their asset's URL.
+  readonly files = new Map<string, { name: string; contentType: string; size: number; headers: Record<string, string> }>();
+  private readonly signed = new Map<string, { asset: string; name: string; contentType: string; size: number }>();
+  // Every operation the adapter sent, by name.
+  readonly calls: string[] = [];
+  private limitedUntil: number | null = null;
+
+  addTeam(key: string, opts: { review?: boolean } = {}) {
+    const id = randomUUID();
+    const states = STATES.filter((s) => opts.review !== false || s.name !== 'In Review').map((s, position) => ({ id: randomUUID(), ...s, position }));
+    this.teams.set(id, { id, key, states, labels: [], cycles: [] });
+    return id;
+  }
+
+  // A cycle of the team's, the current one or a coming one.
+  addCycle(teamId: string, cycle: { number: number; startsAt: string; endsAt: string; current?: boolean }) {
+    const id = randomUUID();
+    this.teams
+      .get(teamId)!
+      .cycles.push({ id, number: cycle.number, name: null, startsAt: cycle.startsAt, endsAt: cycle.endsAt, isActive: Boolean(cycle.current) });
+    return id;
+  }
+
+  // A person comments on the issue in Linear.
+  addComment(issueId: string, userId: string, body: string) {
+    const id = randomUUID();
+    const user = this.users.get(userId)!;
+    const comment = { id, body, url: `https://linear.app/northwind/comment/${id}`, createdAt: this.tick(), user: { name: user.name } };
+    this.comments.set(issueId, [...(this.comments.get(issueId) ?? []), comment]);
+    return comment;
+  }
+
+  addUser(name: string) {
+    const id = randomUUID();
+    this.users.set(id, { id, name });
+    return { id, login: name };
+  }
+
+  private tick() {
+    this.now += 1000;
+    return new Date(this.now).toISOString();
+  }
+
+  createIssue(teamId: string, input: { title: string; description?: string }) {
+    const team = this.teams.get(teamId)!;
+    const n = [...this.issues.values()].filter((i) => i.teamId === teamId).length + 1;
+    const issue: SimIssue = {
+      id: randomUUID(),
+      identifier: `${team.key}-${n}`,
+      teamId,
+      title: input.title,
+      description: input.description ?? null,
+      stateId: team.states.find((s) => s.type === 'unstarted')!.id,
+      assigneeId: null,
+      labelIds: [],
+      updatedAt: this.tick(),
+    };
+    this.issues.set(issue.id, issue);
+    return issue;
+  }
+
+  editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds' | 'projectId' | 'cycleId'>>) {
+    Object.assign(this.issues.get(id)!, patch, { updatedAt: this.tick() });
+  }
+
+  stateOf(id: string) {
+    const issue = this.issues.get(id)!;
+    return this.teams.get(issue.teamId)!.states.find((s) => s.id === issue.stateId)!;
+  }
+
+  // The next request is answered with a rate limit; returns the reset it announces.
+  rateLimitNext(): Date {
+    this.limitedUntil = this.now + 60_000;
+    return new Date(this.limitedUntil);
+  }
+
+  private node(i: SimIssue) {
+    const team = this.teams.get(i.teamId)!;
+    const state = team.states.find((s) => s.id === i.stateId)!;
+    return {
+      id: i.id,
+      identifier: i.identifier,
+      title: i.title,
+      description: i.description,
+      url: `https://linear.app/northwind/issue/${i.identifier}`,
+      updatedAt: i.updatedAt,
+      state: { id: state.id, name: state.name, type: state.type },
+      assignee: i.assigneeId ? this.users.get(i.assigneeId)! : null,
+      labels: { nodes: team.labels.filter((l) => i.labelIds.includes(l.id)) },
+      cycle: i.cycleId ? { id: i.cycleId } : null,
+    };
+  }
+
+  // Linear's storage, where the signed URLs point: it takes the file the
+  // size it was signed for, once.
+  readonly upload: LinearUpload = async (url, headers, data) => {
+    const signed = this.signed.get(url);
+    if (!signed || signed.size !== data.byteLength || headers['Content-Type'] !== signed.contentType) return 403;
+    this.signed.delete(url);
+    this.files.set(signed.asset, { name: signed.name, contentType: signed.contentType, size: data.byteLength, headers });
+    return 200;
+  };
+
+  readonly transport: LinearTransport = async (operation, _query, vars) => {
+    this.calls.push(operation);
+    const reply = (status: number, body: unknown, headers: Record<string, string> = {}): LinearReply => ({
+      status,
+      headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+      body,
+    });
+    const notFound = (what: string) =>
+      reply(200, { data: null, errors: [{ message: `Entity not found: ${what}`, extensions: { code: 'INPUT_ERROR', type: 'invalid input' } }] });
+
+    if (this.limitedUntil !== null) {
+      const reset = this.limitedUntil;
+      this.limitedUntil = null;
+      return reply(429, { errors: [{ message: 'Rate limit exceeded', extensions: { code: 'RATELIMITED' } }] }, { 'x-ratelimit-requests-reset': String(reset) });
+    }
+
+    const id = vars.id as string;
+    switch (operation) {
+      case 'RoninIssue': {
+        const issue = this.issues.get(id);
+        return issue ? reply(200, { data: { issue: this.node(issue) } }) : notFound('Issue');
+      }
+      case 'RoninChanged': {
+        const since = vars.since as string;
+        const all = [...this.issues.values()]
+          .filter((i) => i.teamId === vars.team && i.updatedAt >= since)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+        const start = vars.after ? Number(vars.after) : 0;
+        const page = all.slice(start, start + (vars.first as number));
+        const hasNextPage = start + page.length < all.length;
+        return reply(200, {
+          data: { issues: { nodes: page.map((i) => this.node(i)), pageInfo: { hasNextPage, endCursor: hasNextPage ? String(start + page.length) : null } } },
+        });
+      }
+      case 'RoninOpen': {
+        const open = [...this.issues.values()]
+          .filter((i) => i.teamId === vars.team && !['completed', 'canceled', 'duplicate'].includes(this.stateOf(i.id).type))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+          .slice(0, vars.first as number);
+        return reply(200, { data: { issues: { nodes: open.map((i) => this.node(i)) } } });
+      }
+      case 'RoninFind': {
+        const marker = vars.marker as string;
+        const found = [...this.issues.values()].filter((i) => i.teamId === vars.team && (i.description ?? '').includes(marker)).slice(0, 1);
+        return reply(200, { data: { issues: { nodes: found.map((i) => this.node(i)) } } });
+      }
+      case 'RoninCreate': {
+        const input = vars.input as {
+          teamId: string;
+          title: string;
+          description?: string;
+          labelIds?: string[];
+          assigneeId?: string;
+          projectId?: string;
+          cycleId?: string;
+        };
+        if (!this.teams.has(input.teamId)) return notFound('Team');
+        if (input.projectId && !this.projects.has(input.projectId)) return notFound('Project');
+        if (input.cycleId && !this.teams.get(input.teamId)!.cycles.some((c) => c.id === input.cycleId)) return notFound('Cycle');
+        const issue = this.createIssue(input.teamId, { title: input.title, description: input.description });
+        Object.assign(issue, {
+          labelIds: input.labelIds ?? [],
+          assigneeId: input.assigneeId ?? null,
+          projectId: input.projectId ?? null,
+          cycleId: input.cycleId ?? null,
+        });
+        return reply(200, { data: { issueCreate: { issue: this.node(issue) } } });
+      }
+      case 'RoninUpload': {
+        const file = randomUUID();
+        const uploadUrl = `https://storage.example.com/linear/${file}?signature=sim`;
+        const asset = `https://uploads.linear.app/sim/${file}/${encodeURIComponent(vars.filename as string)}`;
+        this.signed.set(uploadUrl, { asset, name: vars.filename as string, contentType: vars.contentType as string, size: vars.size as number });
+        return reply(200, {
+          data: { fileUpload: { success: true, uploadFile: { uploadUrl, assetUrl: asset, headers: [{ key: 'x-goog-meta-sim', value: 'ok' }] } } },
+        });
+      }
+      case 'RoninPlanning': {
+        const team = this.teams.get(vars.team as string);
+        if (!team) return notFound('Team');
+        const projects = [...this.projects.values()]
+          .filter((p) => p.teamId === team.id)
+          .map((p) => {
+            const status = this.projectStatuses.find((s) => s.id === p.statusId);
+            return {
+              id: p.id,
+              name: p.name,
+              description: p.description,
+              content: p.content,
+              url: `https://linear.app/northwind/project/${p.id}`,
+              status: status ? { name: status.name, type: status.type } : null,
+              lead: p.leadId ? { name: this.users.get(p.leadId)!.name } : null,
+            };
+          });
+        const members = [...this.users.values()].map((u) => ({ ...u, active: true }));
+        return reply(200, { data: { team: { projects: { nodes: projects }, cycles: { nodes: team.cycles }, members: { nodes: members } } } });
+      }
+      case 'RoninProjectStatuses':
+        return reply(200, { data: { projectStatuses: { nodes: this.projectStatuses } } });
+      case 'RoninProjectCreate': {
+        const input = vars.input as { name: string; description: string; content: string; teamIds: string[]; statusId?: string; leadId?: string };
+        const teamId = input.teamIds[0]!;
+        if (!this.teams.has(teamId)) return notFound('Team');
+        const project: SimProject = {
+          id: randomUUID(),
+          teamId,
+          name: input.name,
+          description: input.description,
+          content: input.content,
+          statusId: input.statusId ?? null,
+          leadId: input.leadId ?? null,
+        };
+        this.projects.set(project.id, project);
+        this.tick();
+        return reply(200, {
+          data: { projectCreate: { success: true, project: { id: project.id, url: `https://linear.app/northwind/project/${project.id}` } } },
+        });
+      }
+      case 'RoninAttach': {
+        const issueId = vars.issueId as string;
+        if (!this.issues.has(issueId)) return notFound('Issue');
+        const links = this.attachments.get(issueId) ?? new Map<string, string>();
+        links.set(vars.url as string, vars.title as string);
+        this.attachments.set(issueId, links);
+        return reply(200, { data: { attachmentLinkURL: { success: true } } });
+      }
+      case 'RoninTeam': {
+        const team = this.teams.get(vars.team as string);
+        return team ? reply(200, { data: { team: { states: { nodes: team.states }, labels: { nodes: team.labels } } } }) : notFound('Team');
+      }
+      case 'RoninUpdate': {
+        const issue = this.issues.get(id);
+        if (!issue) return notFound('Issue');
+        const input = vars.input as { stateId?: string; assigneeId?: string | null; labelIds?: string[]; description?: string; cycleId?: string };
+        this.editIssue(id, input);
+        return reply(200, { data: { issueUpdate: { success: true } } });
+      }
+      case 'RoninComments': {
+        if (!this.issues.has(id)) return notFound('Issue');
+        return reply(200, { data: { issue: { comments: { nodes: this.comments.get(id) ?? [] } } } });
+      }
+      case 'RoninComment': {
+        const input = vars.input as { issueId: string; body: string };
+        if (!this.issues.has(input.issueId)) return notFound('Issue');
+        const id = randomUUID();
+        const comment = { id, body: input.body, url: `https://linear.app/northwind/comment/${id}`, createdAt: this.tick(), user: null };
+        this.comments.set(input.issueId, [...(this.comments.get(input.issueId) ?? []), comment]);
+        return reply(200, { data: { commentCreate: { comment: { id: comment.id, url: comment.url } } } });
+      }
+      case 'RoninLabel': {
+        const input = vars.input as { teamId: string; name: string };
+        const label = { id: randomUUID(), name: input.name };
+        this.teams.get(input.teamId)!.labels.push(label);
+        return reply(200, { data: { issueLabelCreate: { issueLabel: label } } });
+      }
+      default:
+        return reply(400, { errors: [{ message: `operación desconocida: ${operation}` }] });
+    }
+  };
+}

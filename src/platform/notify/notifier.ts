@@ -15,6 +15,15 @@ export function blockedItemNumber(url: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// What the block is kept under (local state): a GitHub issue's or PR's
+// number, or the key of another tracker's work, in its URL
+// (linear.app/…/issue/ENG-12/…, …/browse/ENG-12): it has no number.
+export function blockedItemKey(url: string): string | null {
+  const number = blockedItemNumber(url);
+  if (number !== null) return String(number);
+  return /\/([A-Z][A-Z0-9_]*-\d+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
+}
+
 export interface BlockerNotification {
   issueUrl: string;
   prUrl?: string;
@@ -42,6 +51,8 @@ export interface Mail {
 // account as the blockers. Unlike notifyBlocker it throws: the caller says
 // whether the email went out.
 export async function sendMail(mail: Mail, fromName = 'ronin'): Promise<void> {
+  if (!config.gmailUser) throw new Error('no hay correo configurado (GMAIL_USER)');
+
   await transport().sendMail({ from: `"${fromName}" <${config.gmailUser}>`, ...mail });
 }
 
@@ -75,29 +86,38 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
 
   // Kept in the local state for the dashboard (#65), before
   // the email: a failed send must not lose it. Never throws either.
-  const itemNumber = blockedItemNumber(notification.issueUrl);
-  if (itemNumber !== null) {
-    await recordBlock(itemNumber, {
-      reason: notification.reason,
-      url: notification.issueUrl,
-      ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
-      ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
-      at: new Date().toISOString(),
-    }, BLOCK_MAX_AGE_MS).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
+  const itemKey = blockedItemKey(notification.issueUrl);
+  if (itemKey !== null) {
+    await recordBlock(
+      itemKey,
+      {
+        reason: notification.reason,
+        url: notification.issueUrl,
+        ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
+        ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
+        at: new Date().toISOString(),
+      },
+      BLOCK_MAX_AGE_MS,
+    ).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
     // And in the record Métricas reads (#222), which doesn't forget it.
     const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(notification.issueUrl)?.[1];
-    if (repo) {
-      await recordBlockEvent({ repo, item: itemNumber, reason: notification.reason, at: new Date().toISOString() })
-        .catch((error) => log.error('notifyBlocker: no se pudo guardar el bloqueo para las métricas', error));
+    const itemNumber = blockedItemNumber(notification.issueUrl);
+    if (repo && itemNumber !== null) {
+      await recordBlockEvent({ repo, item: itemNumber, reason: notification.reason, at: new Date().toISOString() }).catch((error) =>
+        log.error('notifyBlocker: no se pudo guardar el bloqueo para las métricas', error),
+      );
     }
   }
 
   const lines = [
     `Motivo: ${notification.reason}`,
     `Issue: ${notification.issueUrl}`,
-    notification.prUrl ? `PR: ${notification.prUrl}` : null,
+    notification.prUrl ? `Pull request: ${notification.prUrl}` : null,
     notification.excerpt ? `\n${notification.excerpt}` : null,
   ].filter((line): line is string => line !== null);
+
+  // Personal mode without email (#503): the dashboard shows the block.
+  if (!config.gmailUser) return;
 
   try {
     await transport().sendMail({

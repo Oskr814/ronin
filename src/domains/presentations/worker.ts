@@ -14,19 +14,19 @@ const request = workerRequest<PresentRequest>();
 
 async function main(): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('presentar un PR necesita la base de datos');
+  if (!db) throw new Error('presentar un pull request necesita la base de datos');
   await withProductRepo(request.repo, async () => {
     const resource = `present-pr-${request.pr}`;
     if (!(await tryLockResource(resource))) {
-      log.info(`presentación PR #${request.pr}: ya hay otra en curso`);
+      log.info(`presentación pull request #${request.pr}: ya hay otra en curso`);
       return;
     }
     try {
-      await withSlots('present-pr', concurrencyFor(), {}, () => presentPr(db, request), `presentación PR #${request.pr}`);
+      await withSlots('present-pr', concurrencyFor(), {}, () => presentPr(db, request), `presentación pull request #${request.pr}`);
     } finally {
       await unlockResource(resource);
     }
   });
 }
 
-runWorker(`present-worker PR #${request.pr}`, main);
+runWorker(`present-worker pull request #${request.pr}`, main);

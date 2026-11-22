@@ -32,11 +32,14 @@ vi.mock('@platform/git/worktree.js', () => ({
   removeTrustedFixWorktree: (...args: unknown[]) => removeTrustedFixWorktree(...args),
 }));
 
-const runClaudeHeadless = vi.fn();
-vi.mock('@platform/claude/claude-runner.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/claude/claude-runner.js')>()),
-  runClaudeHeadless: (...args: unknown[]) => runClaudeHeadless(...args),
-}));
+const runAgent = vi.fn();
+vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
+  const { agentOf } = await import('@platform/agents/testing.js');
+  return {
+    ...(await importOriginal<typeof import('@platform/agents/repo-agent.js')>()),
+    repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)),
+  };
+});
 
 const getPullRequestStatus = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
@@ -65,7 +68,7 @@ beforeEach(() => {
   removeExternalReviewWorktree.mockResolvedValue(undefined);
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
-  runClaudeHeadless.mockResolvedValue(undefined);
+  runAgent.mockResolvedValue(undefined);
   getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
@@ -76,18 +79,72 @@ beforeEach(() => {
 const skill = readFileSync('plugin/skills/explore/SKILL.md', 'utf8');
 
 describe('explorationTask', () => {
-  const app = { appName: 'backoffice', appPath: 'apps/backoffice', checkoutDir: '/tmp/w', outDir: '/tmp/out', outputPath: '/tmp/out/r.json', mcpConfigPath: '/tmp/mcp.json', baseUrl: 'http://127.0.0.1:1', homePath: '/' };
+  const app = {
+    appName: 'backoffice',
+    appPath: 'apps/backoffice',
+    checkoutDir: '/tmp/w',
+    outDir: '/tmp/out',
+    outputPath: '/tmp/out/r.json',
+    mcpConfigPath: '/tmp/mcp.json',
+    baseUrl: 'http://127.0.0.1:1',
+    homePath: '/',
+  };
 
   it('names the skill and the job in every task', async () => {
     const prompts = await Promise.all([
-      buildTask({ type: 'explore-inventory', appName: 'backoffice', appPath: 'apps/backoffice', checkoutDir: '/tmp/w', outputPath: '/tmp/out/i.json', roles: ['Admin'], known: [] }),
-      buildTask({ type: 'explore-function', ...app, fn: { id: 'pedidos.surtir', nombre: 'Surtir', rutas: ['/pedidos'] }, charter: 'datos-hostiles', role: 'Admin', seed: 1, knowledge: '', existing: [], maxIdeas: 1 }),
-      buildTask({ type: 'explore-focus', appName: 'backoffice', appPath: 'apps/backoffice', checkoutDir: '/tmp/w', outputPath: '/tmp/focus/focus.json', request: 'x', functions: [], allowNew: true, roles: ['Admin'], max: 3, knowledge: '' }),
-      buildTask({ type: 'explore-evaluate', appName: 'backoffice', checkoutDir: '/tmp/w', candidatesPath: '/tmp/c.json', outputPath: '/tmp/v.json', knowledge: '', existing: [] }),
+      buildTask({
+        type: 'explore-inventory',
+        appName: 'backoffice',
+        appPath: 'apps/backoffice',
+        checkoutDir: '/tmp/w',
+        outputPath: '/tmp/out/i.json',
+        roles: ['Admin'],
+        known: [],
+      }),
+      buildTask({
+        type: 'explore-function',
+        ...app,
+        fn: { id: 'pedidos.surtir', nombre: 'Surtir', rutas: ['/pedidos'] },
+        charter: 'datos-hostiles',
+        role: 'Admin',
+        seed: 1,
+        knowledge: '',
+        existing: [],
+        maxIdeas: 1,
+      }),
+      buildTask({
+        type: 'explore-focus',
+        appName: 'backoffice',
+        appPath: 'apps/backoffice',
+        checkoutDir: '/tmp/w',
+        outputPath: '/tmp/focus/focus.json',
+        request: 'x',
+        functions: [],
+        allowNew: true,
+        roles: ['Admin'],
+        max: 3,
+        knowledge: '',
+      }),
+      buildTask({
+        type: 'explore-evaluate',
+        appName: 'backoffice',
+        checkoutDir: '/tmp/w',
+        candidatesPath: '/tmp/c.json',
+        outputPath: '/tmp/v.json',
+        knowledge: '',
+        existing: [],
+      }),
       buildTask({ type: 'explore-feedback', prNumber: 9, checkoutDir: '/tmp/w', comments: [], outputPath: '/tmp/f.json' }),
       buildTask({ type: 'explore-redo-after', ...app, role: 'Admin', viewport: 'desktop', findingId: 'F-0001', findingFile: 'f.md', instruction: 'x' }),
     ]);
-    const jobs = ['el inventario', 'explorar una función', 'elegir dónde explorar con un foco', 'evaluar los candidatos', 'los comentarios del PR', 'rehacer el después de un hallazgo'];
+    const jobs = [
+      'el inventario',
+      'explorar una función',
+      'elegir dónde explorar con un foco',
+      'evaluar los candidatos',
+      'los comentarios del PR',
+      'rehacer el después de un hallazgo',
+    ];
     prompts.forEach(({ prompt, sealed }, i) => {
       expect(prompt.startsWith(`Usa la skill ronin:explore, para ${jobs[i]}.`)).toBe(true);
       expect(sealed).toBeDefined();
@@ -95,7 +152,17 @@ describe('explorationTask', () => {
   });
 
   it('gives the function run its charter, seed and limits, and what already exists', async () => {
-    const { prompt } = await buildTask({ type: 'explore-function', ...app, fn: { id: 'pedidos.surtir', nombre: 'Surtir', rutas: ['/pedidos'] }, charter: 'datos-hostiles', role: 'Admin', seed: 7, knowledge: 'No proponer mobile', existing: [{ id: 'F-0002', funcion: 'pedidos.surtir', titulo: 't', estado: 'rechazado', huella: 'h', motivo: 'ya está' }], maxIdeas: 2 });
+    const { prompt } = await buildTask({
+      type: 'explore-function',
+      ...app,
+      fn: { id: 'pedidos.surtir', nombre: 'Surtir', rutas: ['/pedidos'] },
+      charter: 'datos-hostiles',
+      role: 'Admin',
+      seed: 7,
+      knowledge: 'No proponer mobile',
+      existing: [{ id: 'F-0002', funcion: 'pedidos.surtir', titulo: 't', estado: 'rechazado', huella: 'h', motivo: 'ya está' }],
+      maxIdeas: 2,
+    });
     expect(prompt).toContain('El charter de esta corrida: "datos-hostiles". La semilla: 7. Ideas: como mucho 2.');
     expect(prompt).toContain('<<<KNOWLEDGE_START>>>\nNo proponer mobile\n<<<KNOWLEDGE_END>>>');
     expect(prompt).toContain('- F-0002 [rechazado] pedidos.surtir: t — huella "h" — rechazado porque: ya está');
@@ -103,7 +170,18 @@ describe('explorationTask', () => {
   });
 
   it('gives a focused function run the request, fenced, and what to look at in it', async () => {
-    const { prompt } = await buildTask({ type: 'explore-function', ...app, fn: { id: 'pedidos.surtir', nombre: 'Surtir', rutas: ['/pedidos'] }, charter: 'camino-feliz', focus: { request: 'Los campos ocupan mucho', encargo: 'Medir cada campo en mobile' }, role: 'Admin', seed: 7, knowledge: '', existing: [], maxIdeas: 2 });
+    const { prompt } = await buildTask({
+      type: 'explore-function',
+      ...app,
+      fn: { id: 'pedidos.surtir', nombre: 'Surtir', rutas: ['/pedidos'] },
+      charter: 'camino-feliz',
+      focus: { request: 'Los campos ocupan mucho', encargo: 'Medir cada campo en mobile' },
+      role: 'Admin',
+      seed: 7,
+      knowledge: '',
+      existing: [],
+      maxIdeas: 2,
+    });
     expect(prompt).toContain('<<<REQUEST_START>>>\nLos campos ocupan mucho\n<<<REQUEST_END>>>');
     expect(prompt).toContain('<<<ENCARGO_START>>>Medir cada campo en mobile<<<ENCARGO_END>>>');
     expect(prompt).toContain('El charter, "camino-feliz", es el ángulo secundario.');
@@ -111,7 +189,19 @@ describe('explorationTask', () => {
   });
 
   it('gives the focus run the request, the functions to choose among and whether it may name a new one', async () => {
-    const task = { type: 'explore-focus' as const, appName: 'backoffice', appPath: 'apps/backoffice', checkoutDir: '/tmp/w', outputPath: '/tmp/focus/focus.json', request: 'Compactar', functions: [{ id: 'a.b', nombre: 'AB', rutas: ['/ab'], roles: ['Admin'] }], allowNew: false, roles: ['Admin'], max: 1, knowledge: '' };
+    const task = {
+      type: 'explore-focus' as const,
+      appName: 'backoffice',
+      appPath: 'apps/backoffice',
+      checkoutDir: '/tmp/w',
+      outputPath: '/tmp/focus/focus.json',
+      request: 'Compactar',
+      functions: [{ id: 'a.b', nombre: 'AB', rutas: ['/ab'], roles: ['Admin'] }],
+      allowNew: false,
+      roles: ['Admin'],
+      max: 1,
+      knowledge: '',
+    };
     const { prompt } = await buildTask(task);
     expect(prompt).toContain('- a.b — AB (/ab; roles Admin)');
     expect(prompt).toContain('no nombres ninguna otra');
@@ -122,7 +212,7 @@ describe('explorationTask', () => {
     expect(skill).toMatch(/\*\*Datos realistas,\*\* cuando creas datos en la app/);
   });
 
-  it('keeps the hostile-data charter to characters the app\'s users could type', () => {
+  it("keeps the hostile-data charter to characters the app's users could type", () => {
     expect(skill).toContain('caracteres raros que los usuarios de esta app podrían escribir de verdad');
   });
 

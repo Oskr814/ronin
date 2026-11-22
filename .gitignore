@@ -29,3 +29,5 @@ settings-data/
 metrics-data/
 # the docs site's generated types (docs/site, #217)
 docs/site/.astro/
+
+.env.personal

@@ -1,33 +1,33 @@
 ---
 title: "Tu primer issue"
-description: "De un issue en GitHub a un PR mergeado, paso a paso."
+description: "De un issue en GitHub a un pull request mergeado, paso a paso."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Lo más corto para ver a ronin trabajar: un issue chico y concreto en un repo que ronin ya supervisa.
+Lo más corto para ver a ronin trabajar: un issue chico y concreto en un repositorio que ronin ya supervisa.
 
 <Steps>
 
-1. **Escribí el issue** como se lo escribirías a alguien del equipo: qué pasa, qué esperabas y, si es un bug, cómo reproducirlo. Cuanto más concreto, menos preguntas.
+1. **Escribe el issue** como se lo escribirías a alguien del equipo: qué pasa, qué esperabas y, si es un bug, cómo reproducirlo. Cuanto más concreto, menos preguntas.
 
    ```md
    El botón «Guardar» del formulario de clientes queda habilitado mientras se envía,
    y un doble clic crea el cliente dos veces. Debería deshabilitarse hasta que responda.
    ```
 
-2. **Asignáselo a `ronin-agent`**, desde el picker de **Assignees** de GitHub o con **Acciones → Asignar a ronin** en el [tablero](/ronin/empezar/el-tablero/).
+2. **Asígnaselo a `ronin-agent`**, desde el picker de **Assignees** de GitHub o con **Acciones → Delegar a ronin** en el [tablero](/ronin/empezar/el-tablero/).
 
-3. **Esperá el `ronin:in-progress`.** Con webhooks llega en segundos; si no, en el próximo tick (cada 5 minutos por defecto). Mientras trabaja, el tablero muestra la corrida en vivo.
+3. **Espera el `ronin:in-progress`.** Con webhooks llega en segundos; si no, en el próximo tick (cada 5 minutos por defecto). Mientras trabaja, el tablero muestra la corrida en vivo.
 
-4. **Si pregunta, respondé en el issue.** Cuando le falta información, comenta exactamente qué necesita, le pone `ronin:blocked` y te avisa por email. Respondé y destrabalo: ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
+4. **Si pregunta, respóndele en el issue.** Cuando le falta información, comenta exactamente qué necesita, le pone `ronin:blocked` y te avisa por email. Respóndele y destrábalo: ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 
-5. **Revisá el PR.** Llega con `Closes #<n>` y una descripción por secciones: qué se pidió, qué cambió, cómo se verificó, sus decisiones propias y lo que dejó fuera. Si tiene una app con `ronin.app.json`, pedí una [preview](/ronin/guias/probar-con-preview/) para probarlo.
+5. **Revisa el pull request.** Llega con `Closes #<n>` y una descripción por secciones: qué se pidió, qué cambió, cómo se verificó, sus decisiones propias y lo que dejó fuera. Si tiene una aplicación con `ronin.app.json`, pide una [preview](/ronin/guias/probar-con-preview/) para probarlo.
 
-6. **Decidí:** aprobalo, pedile un ajuste o cerralo. Ver [Decidir un PR](/ronin/guias/decidir-un-pr/). Aprobado y en verde, se mergea solo y el issue se cierra.
+6. **Decide:** apruébalo, pídele un ajuste o ciérralo. Ver [Decidir un pull request](/ronin/guias/decidir-un-pr/). Aprobado y en verde, se mergea solo y el issue se cierra.
 
 </Steps>
 
 <Aside type="tip">
-Si no sabés bien cómo plantearlo, antes de asignarlo podés pedirle que investigue (`/spike`), que te muestre el cambio en capturas (`/prototype`) o que lo convierta en un spec (`/spec`). Ver [Darle forma antes de asignarlo](/ronin/guias/darle-trabajo/#darle-forma-antes-de-asignarlo).
+Si no sabes bien cómo plantearlo, antes de asignarlo puedes pedirle que investigue (`/spike`), que te muestre el cambio en capturas (`/prototype`) o que lo convierta en un spec (`/spec`). Ver [Darle forma antes de asignarlo](/ronin/guias/darle-trabajo/#darle-forma-antes-de-asignarlo).
 </Aside>

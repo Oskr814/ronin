@@ -1,10 +1,19 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Db } from '@platform/db/db.js';
-import { config } from '@platform/config/config.js';
+import { config, defaultGithubToken } from '@platform/config/config.js';
+import { identityOf } from '@platform/integrations/registry/identities.js';
 import { log } from '@platform/logger.js';
 import { logsDir } from '@platform/agents/run-files.js';
+import { loadRepos } from '@platform/config/repos.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { workingIssues } from '@domains/model/ingest.js';
+import { hasDueWrites } from '@domains/outbox/outbox.js';
+import { GithubClient } from '@platform/integrations/github/client.js';
+import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
+import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
+import { install } from '@platform/config/reach.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
 // — the reconciliation pass over every repo — is queued at the same times
@@ -35,10 +44,140 @@ export function tickDue(now: Date, intervalMinutes: number, last: Date | null): 
 }
 
 export async function scheduleTick(db: Db, now = new Date()): Promise<boolean> {
-  if (!tickDue(now, config.tickIntervalMinutes, await lastQueuedOrStarted(db, 'tick'))) return false;
+  if (!tickDue(now, config.tickIntervalMinutes, await lastQueuedOrStarted(db, 'tick', { whole: true }))) return false;
   const id = await enqueue(db, 'tick', { dedupeKey: 'tick' });
   if (id) log.info(`planificador: tick en cola (${id})`);
   return true;
+}
+
+// The import to ronin's own model (#501, domains/model/): every hour, at a
+// quarter past (out of the way of the tick's :00 and :30), a pass for each
+// repo of repos.json (every one, since plan B's B2c). Each is a job of its
+// own, so a repo that fails doesn't hold the others. In personal mode a pass
+// brings only the works the model has (#592). repos.json is read once per
+// hour, not every check.
+export const MODEL_IMPORT_MINUTES = 60;
+const MODEL_IMPORT_OFFSET_MINUTES = 15;
+let modelImportChecked = 0;
+
+export function modelImportBoundary(now: Date): Date {
+  const offset = MODEL_IMPORT_OFFSET_MINUTES * 60_000;
+  return new Date(lastBoundary(new Date(now.getTime() - offset), MODEL_IMPORT_MINUTES).getTime() + offset);
+}
+
+export async function scheduleModelImport(db: Db, now = new Date(), repos: () => Promise<RepoEntry[]> = loadRepos): Promise<string[]> {
+  const boundary = modelImportBoundary(now).getTime();
+  if (boundary === modelImportChecked) return [];
+
+  modelImportChecked = boundary;
+  const last = await lastQueuedOrStarted(db, 'model-import');
+  if (last && last.getTime() >= boundary) return [];
+
+  const queued: string[] = [];
+  for (const entry of await repos()) {
+    const id = await enqueue(db, 'model-import', { repo: entry.productRepo, dedupeKey: `model-import:${entry.productRepo}` });
+    if (id) queued.push(entry.productRepo);
+  }
+
+  if (queued.length) log.info(`planificador: importación al modelo en cola (${queued.join(', ')})`);
+  return queued;
+}
+
+// The outbox's dispatcher (#501, §7): a pass whenever a write is due,
+// checked on every round of the scheduler. One queued is enough (dedupe);
+// with nothing due, nothing is queued, so a server whose model nobody
+// writes yet runs no pass.
+export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean> {
+  if (!(await hasDueWrites(db, now))) return false;
+
+  const id = await enqueue(db, 'outbox', { dedupeKey: 'outbox' });
+  if (id) log.info(`planificador: despacho del outbox en cola (${id})`);
+
+  return id !== null;
+}
+
+// What tells the planner something changed outside, besides the webhooks: a
+// probe of each repo (platform/integrations/github/probe.ts), every minute
+// while a work of the repo waits for something (in progress or in review in
+// the model), every 10 when none does. When it changed, a tick of that repo
+// only, and an event (`github`, with what changed) for the dashboard, which
+// reads it again as after a webhook (#641). The tick every
+// TICK_INTERVAL_MINUTES stays, over every repo: it's the reconciliation.
+//
+// Without webhooks (personal, #503) it's the only way; with them (#617) a
+// safety net: a delivery GitHub lost waits 10 minutes at most, not until the
+// next tick. Then a change a delivery of the repo already brought since the
+// last probe asks for nothing more.
+export const PROBE_WAITING_MS = 60_000;
+export const PROBE_IDLE_MS = 10 * 60_000;
+
+export interface ProbeDeps {
+  repos: () => Promise<RepoEntry[]>;
+  // Whether a work of the repo waits for something outside.
+  waiting: (repo: string) => Promise<boolean>;
+  probe: (repo: string, last: ProbeState, opts: { prs: boolean }) => Promise<Probed>;
+  // Tells the dashboard what changed in the repo.
+  tell: (event: LiveEvent) => void;
+  // With webhooks: when the repo's last delivery came, or null.
+  delivered?: (repo: string) => Promise<Date | null>;
+}
+
+const probes = new Map<string, { state: ProbeState; nextAt: number; at: number }>();
+
+export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps = probeDeps(db)): Promise<string[]> {
+  const ticked: string[] = [];
+  for (const entry of await deps.repos()) {
+    const repo = entry.productRepo;
+    const known = probes.get(repo) ?? { state: NO_PROBE, nextAt: 0, at: 0 };
+    if (now < known.nextAt) continue;
+
+    const waiting = await deps.waiting(repo);
+    try {
+      const { changed, numbers, next } = await deps.probe(repo, known.state, { prs: waiting });
+      probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS), at: now });
+      if (!changed) continue;
+
+      // The first probe has nothing to compare with; a webhook since the last one brought it.
+      const delivered = deps.delivered ? await deps.delivered(repo) : null;
+      if (deps.delivered && (!known.at || (delivered && delivered.getTime() >= known.at))) continue;
+
+      deps.tell({ type: 'github', repo, numbers });
+
+      const id = await enqueue(db, 'tick', { repo, dedupeKey: `tick:${repo}` });
+      if (id) {
+        ticked.push(repo);
+        log.info(`planificador: algo cambió en ${repo}, tick en cola (${id})`);
+      }
+    } catch (error) {
+      probes.set(repo, { state: known.state, nextAt: now + PROBE_WAITING_MS, at: known.at });
+      log.error(`planificador: no se pudo ver si cambió algo en ${repo}`, error);
+    }
+  }
+
+  return ticked;
+}
+
+function probeDeps(db: Db): ProbeDeps {
+  // Each repo with its workspace's GitHub (#688): another workspace's App
+  // is the only one that sees its repos.
+  const clientOf = (repo: string) => new GithubClient({ token: identityOf(repo)?.token || defaultGithubToken() });
+  return {
+    repos: loadRepos,
+    waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
+    probe: (repo, last, opts) => probeRepo(clientOf(repo), repo, last, opts),
+    tell: (event) => publishQuietly(db, event),
+    ...(install().webhooks ? { delivered: (repo: string) => lastQueuedOrStarted(db, 'event', { repo }) } : {}),
+  };
+}
+
+// For tests: as if no repo had been probed yet.
+export function resetProbes(): void {
+  probes.clear();
+}
+
+// For tests: as if no hour had been checked yet.
+export function resetModelImportCheck(): void {
+  modelImportChecked = 0;
 }
 
 // tick-<day>.log files and runs/<day>/ folders older than RETENTION_DAYS.
@@ -70,6 +209,9 @@ export function startScheduler(db: Db): () => void {
     busy = true;
     try {
       await scheduleTick(db);
+      await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
+      await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
+      if (install().probe) await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
@@ -84,6 +226,8 @@ export function startScheduler(db: Db): () => void {
   const timer = setInterval(pass, CHECK_MS);
   timer.unref();
   void pass();
-  log.info(`planificador: un tick cada ${config.tickIntervalMinutes} min`);
+  log.info(
+    `planificador: un tick cada ${config.tickIntervalMinutes} min${install().probe ? `, y una sonda de cada repositorio cada 1 a 10 min${install().webhooks ? ', por si se pierde un webhook' : ', sin webhooks'}` : ''}`,
+  );
   return () => clearInterval(timer);
 }

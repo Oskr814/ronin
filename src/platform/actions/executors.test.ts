@@ -53,7 +53,11 @@ async function setup() {
   const clone = join(root, 'clone');
   await run('git', ['init', '-q', '--bare', origin]);
   await run('git', ['clone', '-q', origin, repo]);
-  for (const [k, v] of [['user.name', 'ronin'], ['user.email', 'ronin@example.com']]) await git(repo, 'config', k, v);
+  for (const [k, v] of [
+    ['user.name', 'ronin'],
+    ['user.email', 'ronin@example.com'],
+  ])
+    await git(repo, 'config', k, v);
   await writeFile(join(repo, 'a.txt'), 'base\n');
   await git(repo, 'add', '.');
   await git(repo, 'commit', '-qm', 'base');
@@ -63,7 +67,11 @@ async function setup() {
   await git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
   const startSha = await git(repo, 'rev-parse', 'HEAD');
   await run('git', ['clone', '-q', '--shared', repo, clone]);
-  for (const [k, v] of [['user.name', 'agent'], ['user.email', 'agent@example.com']]) await git(clone, 'config', k, v);
+  for (const [k, v] of [
+    ['user.name', 'agent'],
+    ['user.email', 'agent@example.com'],
+  ])
+    await git(clone, 'config', k, v);
   await git(clone, 'checkout', '-q', '--detach', startSha);
   const scope: RunScope = { prNumber: 7, headRef: 'feat/x', startSha, threads: [{ commentId: 100, threadId: 'PRRT_a' }], triggers: [], allowed: ['git.push'] };
   return { origin, repo, clone, startSha, scope, checkout: rootCheckout(clone, repo) };
@@ -80,13 +88,35 @@ describe('executeAction', () => {
     expect(resolveReviewThread).toHaveBeenCalledWith('PRRT_a');
   });
 
+  // #501, B6a: the issue of a work of another tracker is commented through its tools.
+  it("comments on the run's issue on GitHub by its number, and on another tracker through the run's tools", async () => {
+    const { scope, checkout } = await setup();
+    const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
+    postIssueComment.mockResolvedValue({ url: 'https://github.com/x/y/issues/9#c' });
+
+    await executeAction({ ...scope, issue: { number: 9 }, allowed: ['issue.comment'] }, checkout, { name: 'issue.comment', input: { body: 'En GitHub' } });
+    const other = await executeAction(
+      { ...scope, issue: { number: null }, allowed: ['issue.comment'] },
+      checkout,
+      { name: 'issue.comment', input: { body: 'En Linear' } },
+      { comment },
+    );
+
+    expect(postIssueComment).toHaveBeenCalledWith(9, 'En GitHub');
+    expect(comment).toHaveBeenCalledWith('En Linear');
+    expect(other).toEqual({ url: 'https://linear.app/x/c1' });
+  });
+
   // #446: a request from the tablero is answered there, never on GitHub.
   it('answers a request from the tablero in it, by its id or as the only thing the run answers', async () => {
     const { scope, checkout } = await setup();
     const asked = { ...scope, triggers: [{ id: 12, kind: 'command' as const }] };
     await executeAction(asked, checkout, { name: 'pr.reply', input: { commentId: 12, body: 'Agregué el test.' } });
     await executeAction(asked, checkout, { name: 'pr.comment', input: { body: 'Y nada más.' } });
-    expect(answerTableroMention.mock.calls).toEqual([[12, 'Agregué el test.'], [12, 'Y nada más.']]);
+    expect(answerTableroMention.mock.calls).toEqual([
+      [12, 'Agregué el test.'],
+      [12, 'Y nada más.'],
+    ]);
     expect(replyToComment).not.toHaveBeenCalled();
     expect(postIssueComment).not.toHaveBeenCalled();
     // With a mention from GitHub too, a general comment is GitHub's.
@@ -103,6 +133,45 @@ describe('executeAction', () => {
 
     expect(await executeAction(scope, checkout, { name: 'git.push', input: {} })).toEqual({ sha: amended });
     expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(amended);
+  });
+
+  it('in personal mode, refuses a commit without its Ronin-Run trailer and takes it with one (#503)', async () => {
+    const { origin, clone, scope, startSha, checkout } = await setup();
+    const signed = { ...scope, trailer: 'Ronin-Run: 20261114-fix-issue-10' };
+    await writeFile(join(clone, 'a.txt'), 'base\nfeat arreglado\n');
+    await git(clone, 'commit', '-q', '-a', '--amend', '-m', 'fix: el total');
+
+    const bare = executeAction(signed, checkout, { name: 'git.push', input: {} });
+    await expect(bare).rejects.toThrow('Ronin-Run: 20261114-fix-issue-10');
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(startSha);
+
+    await git(clone, 'commit', '-q', '--amend', '-m', 'fix: el total\n\nRonin-Run: 20261114-fix-issue-10');
+    const pushed = await executeAction(signed, checkout, { name: 'git.push', input: {} });
+
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(pushed.sha);
+  });
+
+  // A PR whose head is resolve-conflicts' merge: the commits it brought from
+  // the base aren't ronin's and have no trailer; only the amended one counts.
+  it('takes an amend of a merge with its trailer, without asking it of what the merge brought', async () => {
+    const { origin, repo, clone, scope, checkout } = await setup();
+    const trailer = 'Ronin-Run: 20261118-fix-comments-external-499';
+    await git(repo, 'checkout', '-q', '-b', 'base', 'HEAD~1');
+    await writeFile(join(repo, 'c.txt'), 'de la base\n');
+    await git(repo, 'add', '.');
+    await git(repo, 'commit', '-qm', 'algo de la base, sin trailer');
+    await git(repo, 'checkout', '-q', 'feat/x');
+    await git(repo, 'merge', '-q', '--no-ff', 'base', '-m', `Merge base en feat/x\n\n${trailer}`);
+    await git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
+    const merge = await git(repo, 'rev-parse', 'HEAD');
+    await git(clone, 'fetch', '-q', 'origin');
+    await git(clone, 'checkout', '-q', '--detach', merge);
+    await writeFile(join(clone, 'a.txt'), 'base\nfeat ajustado\n');
+    await git(clone, 'commit', '-q', '-a', '--amend', '-m', `Merge base en feat/x\n\n${trailer}`);
+
+    const pushed = await executeAction({ ...scope, startSha: merge, trailer }, checkout, { name: 'git.push', input: {} });
+
+    expect(await git(origin, 'rev-parse', 'refs/heads/feat/x')).toBe(pushed.sha);
   });
 
   it('refuses a new commit on top, even after the action was validated', async () => {
@@ -152,6 +221,13 @@ describe('pr.update-body', () => {
     expect(bodyKeepsWhatItMust('Sin issue ni pie', 'Otra cosa')).toBeNull();
   });
 
+  it("keeps the work's reference ronin put on top", () => {
+    const withRef = 'Fixes ENG-12 <!-- ronin:work -->\n\n## Qué cambió\nAntes.';
+
+    expect(bodyKeepsWhatItMust(withRef, 'Fixes ENG-12 <!-- ronin:work -->\n\n## Qué cambió\nDespués.')).toBeNull();
+    expect(bodyKeepsWhatItMust(withRef, '## Qué cambió\nDespués.')).toContain('Fixes ENG-12');
+  });
+
   it('closes no issue the current one does not', () => {
     expect(bodyKeepsWhatItMust('Parte de #9\n\nAntes.', 'Closes #9\n\nDespués.')).toContain('#9');
     expect(bodyKeepsWhatItMust(current, 'Closes #228\n\nY fixes #3\n\n<!-- ronin:help -->\n<sub>ayuda</sub>')).toContain('#3');
@@ -181,7 +257,14 @@ describe('git.push on its own branch', () => {
     });
     await git(t.clone, 'fetch', '-q', 'origin');
     await git(t.clone, 'checkout', '-q', '-B', 'ronin/9/slice-1', base);
-    const scope: RunScope = { ...t.scope, headRef: 'ronin/9/slice-1', startSha: base, push: { mode: 'branch', baseSha: base, remoteSha: null }, allowed: ['git.push', 'pr.create'], pr: { base: 'main', draft: false, closes: 9 } };
+    const scope: RunScope = {
+      ...t.scope,
+      headRef: 'ronin/9/slice-1',
+      startSha: base,
+      push: { mode: 'branch', baseSha: base, remoteSha: null },
+      allowed: ['git.push', 'pr.create'],
+      pr: { base: 'main', draft: false },
+    };
     return { ...t, base, scope };
   }
 
@@ -225,6 +308,22 @@ describe('git.push on its own branch', () => {
     expect(createPullRequest).toHaveBeenCalledWith({ head: 'ronin/9/slice-1', base: 'main', title: 'Slice 1', body: 'Closes #9\n\nCuerpo', draft: true });
     expect(addIssueAssignees).toHaveBeenCalledWith(51, ['ronin-agent']);
   });
+
+  it("opens the PR of a work's task through the run, which ties it to its work", async () => {
+    const { clone, scope, checkout } = await ownBranch();
+    await writeFile(join(clone, 'b.txt'), 'uno\n');
+    await git(clone, 'add', '.');
+    await git(clone, 'commit', '-qm', 'slice');
+    await executeAction(scope, checkout, { name: 'git.push', input: {} });
+    const openChange = vi.fn(async () => ({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' }));
+    createPullRequest.mockClear();
+
+    const opened = await executeAction(scope, checkout, { name: 'pr.create', input: { title: 'Slice 1', body: 'Cuerpo' } }, { openChange });
+
+    expect(opened).toEqual({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' });
+    expect(openChange).toHaveBeenCalledWith({ title: 'Slice 1', body: 'Cuerpo' });
+    expect(createPullRequest).not.toHaveBeenCalled();
+  });
 });
 
 describe('git.push fast-forward', () => {
@@ -240,17 +339,22 @@ describe('git.push fast-forward', () => {
     const { clone: clone2, scope: base2, checkout: checkout2 } = await setup();
     await writeFile(join(clone2, 'a.txt'), 'reescrito\n');
     await git(clone2, 'commit', '-q', '-a', '--amend', '--no-edit');
-    await expect(executeAction({ ...base2, push: { mode: 'fast-forward' } }, checkout2, { name: 'git.push', input: {} })).rejects.toThrow('solo commits nuevos');
+    await expect(executeAction({ ...base2, push: { mode: 'fast-forward' } }, checkout2, { name: 'git.push', input: {} })).rejects.toThrow(
+      'solo commits nuevos',
+    );
   });
 });
 
 describe('issue actions', () => {
-  it('comments on the run\'s issue, and replaces or appends to its body as the run allows', async () => {
+  it("comments on the run's issue, and replaces or appends to its body as the run allows", async () => {
     const { checkout, scope } = await setup();
     getIssueBody.mockResolvedValue('Lo de antes\n');
     await executeAction({ ...scope, issue: { number: 9, body: 'append' } }, checkout, { name: 'issue.update-body', input: { body: '## Spike\nHallazgos' } });
     expect(setIssueBody).toHaveBeenLastCalledWith(9, 'Lo de antes\n\n## Spike\nHallazgos');
-    await executeAction({ ...scope, issue: { number: 9, body: 'replace' } }, checkout, { name: 'issue.update-body', input: { body: '- [ ] Slice 1: algo — PR: _pending_' } });
+    await executeAction({ ...scope, issue: { number: 9, body: 'replace' } }, checkout, {
+      name: 'issue.update-body',
+      input: { body: '- [ ] Slice 1: algo — PR: _pending_' },
+    });
     expect(setIssueBody).toHaveBeenLastCalledWith(9, '- [ ] Slice 1: algo — PR: _pending_');
   });
 });
@@ -276,9 +380,16 @@ describe('the bitácora (#442)', () => {
 
   it('asks the run’s bitácora, on the commit the run started from', async () => {
     const knowledge = { show: vi.fn(async () => ({ bitacoras: [] })), learn: vi.fn(async () => ({ guardado: {} })) };
-    expect(await executeAction(scope, checkout, { name: 'knowledge.show', input: { bitacora: 'repo', ids: ['Z1'] } }, { knowledge })).toEqual({ bitacoras: [] });
+    expect(await executeAction(scope, checkout, { name: 'knowledge.show', input: { bitacora: 'repo', ids: ['Z1'] } }, { knowledge })).toEqual({
+      bitacoras: [],
+    });
     expect(knowledge.show).toHaveBeenCalledWith('abc123', 'repo', ['Z1']);
-    await executeAction(scope, checkout, { name: 'knowledge.learn', input: { bitacora: 'backoffice', usadas: ['S1'], zonas: [], pantallas: [], trampas: [], borrar: [] } }, { knowledge });
+    await executeAction(
+      scope,
+      checkout,
+      { name: 'knowledge.learn', input: { bitacora: 'backoffice', usadas: ['S1'], zonas: [], pantallas: [], trampas: [], borrar: [] } },
+      { knowledge },
+    );
     expect(knowledge.learn).toHaveBeenCalledWith('abc123', 'backoffice', { usadas: ['S1'], zonas: [], pantallas: [], trampas: [], borrar: [] });
   });
 
@@ -287,22 +398,73 @@ describe('the bitácora (#442)', () => {
   });
 });
 
+describe('tasks.set (#501, B3)', () => {
+  const scope: RunScope = { threads: [], triggers: [], allowed: ['tasks.set'] };
+  const checkout = rootCheckout('/tmp', '/tmp');
+
+  it("hands the plan's slices to the run, which leaves them in the model", async () => {
+    const tasks = vi.fn(async () => {});
+
+    expect(await executeAction(scope, checkout, { name: 'tasks.set', input: { slices: ['La tabla', 'La pantalla'] } }, { tasks })).toEqual({});
+    expect(tasks).toHaveBeenCalledWith(['La tabla', 'La pantalla']);
+  });
+
+  it("refuses it in a run that doesn't plan", async () => {
+    await expect(executeAction(scope, checkout, { name: 'tasks.set', input: { slices: ['La tabla'] } })).rejects.toThrow(ActionRefused);
+  });
+});
+
 describe('issue.create (#458)', () => {
   const checkout = rootCheckout('/tmp', '/tmp');
-  const scope = (over: Partial<RunScope> = {}): RunScope => ({ prNumber: 42, threads: [], triggers: [{ id: 300, kind: 'review' }], newIssues: { max: 2, fromIssue: 40 }, allowed: ['issue.create'], ...over });
+  const scope = (over: Partial<RunScope> = {}): RunScope => ({
+    prNumber: 42,
+    threads: [],
+    triggers: [{ id: 300, kind: 'review' }],
+    newIssues: { max: 2, fromIssue: 40 },
+    allowed: ['issue.create'],
+    ...over,
+  });
   const input = { title: 'Backoffice: roles', body: 'Contexto', assignRonin: false };
   const run = (s: RunScope, over: Partial<typeof input & { fromCommentId: number }> = {}) =>
-    withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () => executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }));
+    withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
+      executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }),
+    );
 
   it('opens it as ronin, saying which PR and comment it came from, into the Linear project of the PR’s issue', async () => {
     expect(await run(scope())).toEqual({ number: 77, url: 'https://github.com/o/r/issues/77' });
-    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).', [], []);
+    expect(createIssue).toHaveBeenLastCalledWith(
+      'Backoffice: roles',
+      'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
+      [],
+      [],
+    );
     expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 77, fromIssue: 40 });
   });
 
   it('assigns it to ronin only when asked; one asked for from the tablero has no comment on GitHub', async () => {
     await run(scope({ triggers: [{ id: 5, kind: 'command' }], newIssues: { max: 2 } }), { assignRonin: true });
-    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.', [], [config.githubLogin]);
+    expect(createIssue).toHaveBeenLastCalledWith(
+      'Backoffice: roles',
+      'Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.',
+      [],
+      [config.githubLogin],
+    );
+  });
+
+  it('as a GitHub App, which can’t be assigned, hands it to ronin in the model instead (#610)', async () => {
+    const handOver = vi.fn(async () => {});
+    const app = config.githubApp as { login: string };
+    app.login = 'ronin-tienda[bot]';
+    try {
+      await withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
+        executeAction(scope(), checkout, { name: 'issue.create', input: { ...input, assignRonin: true } }, { handOver }),
+      );
+    } finally {
+      app.login = '';
+    }
+
+    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', expect.any(String), [], []);
+    expect(handOver).toHaveBeenCalledWith(77);
   });
 
   it('stops at the run’s limit', async () => {
@@ -320,7 +482,8 @@ describe('pushRefusal', () => {
   });
 
   it("tells the agent a workflow change needs a permission ronin's token lacks", () => {
-    const stderr = " ! [remote rejected] abc -> ronin/12/slice-1 (refusing to allow an OAuth App to create or update workflow `.github/workflows/deploy.yml` without `workflow` scope)\nerror: failed to push some refs";
+    const stderr =
+      ' ! [remote rejected] abc -> ronin/12/slice-1 (refusing to allow an OAuth App to create or update workflow `.github/workflows/deploy.yml` without `workflow` scope)\nerror: failed to push some refs';
 
     const refusal = pushRefusal(stderr);
 

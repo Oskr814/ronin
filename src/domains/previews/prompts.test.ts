@@ -35,11 +35,14 @@ vi.mock('@platform/git/worktree.js', () => ({
   removeTrustedFixWorktree: (...args: unknown[]) => removeTrustedFixWorktree(...args),
 }));
 
-const runClaudeHeadless = vi.fn();
-vi.mock('@platform/claude/claude-runner.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/claude/claude-runner.js')>()),
-  runClaudeHeadless: (...args: unknown[]) => runClaudeHeadless(...args),
-}));
+const runAgent = vi.fn();
+vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
+  const { agentOf } = await import('@platform/agents/testing.js');
+  return {
+    ...(await importOriginal<typeof import('@platform/agents/repo-agent.js')>()),
+    repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)),
+  };
+});
 
 const getPullRequestStatus = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
@@ -72,7 +75,7 @@ beforeEach(() => {
   removeExternalReviewWorktree.mockResolvedValue(undefined);
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
-  runClaudeHeadless.mockResolvedValue(undefined);
+  runAgent.mockResolvedValue(undefined);
   getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
@@ -119,7 +122,7 @@ describe('runAgentTask — prepare-preview-data', () => {
 
   // #193: what to prepare comes from the PR's «Cómo probar»; the diff only
   // says how to create it, or what's needed when the PR has no such block.
-  it('prepares what the PR\'s «Cómo probar» asks for, not what it works out from the diff', () => {
+  it("prepares what the PR's «Cómo probar» asks for, not what it works out from the diff", () => {
     expect(skill).toMatch(/\*\*Qué dejar listo\*\* está en «Cómo probar»/);
     expect(skill).toMatch(/No decidas por tu cuenta qué más podría necesitar el cambio/);
     expect(skill).toMatch(/Solo cuando la descripción no tiene ese bloque, sácalo del diff/);
@@ -127,8 +130,10 @@ describe('runAgentTask — prepare-preview-data', () => {
 
   // A PR behind a flag whose steps start with it off: the preview turns it
   // on anyway, and says how to turn it off.
-  it('leaves the change\'s feature flags on for the seeded logins', () => {
-    expect(skill).toMatch(/detrás de un feature flag .* déjalo ENCENDIDO para el tenant y los usuarios que usan los logins del seed, aunque los pasos empiecen con él apagado/);
+  it("leaves the change's feature flags on for the seeded logins", () => {
+    expect(skill).toMatch(
+      /detrás de un feature flag .* déjalo ENCENDIDO para el tenant y los usuarios que usan los logins del seed, aunque los pasos empiecen con él apagado/,
+    );
     expect(skill).toMatch(/cómo apagarlo/);
     // The agent can't change the app's environment: it says so instead.
     expect(skill).toMatch(/solo vive en el entorno .* no lo toques, y di en «noPreparado»/);
@@ -141,7 +146,11 @@ describe('runAgentTask — prepare-preview-data', () => {
   });
 
   it('on an update, gives only the new commits and what was already there', async () => {
-    const { prompt } = await buildTask({ ...task, diff: { mergeBase: 'old123', stat: ' 1 file changed' }, previous: { preparado: ['Cliente demo con 30 catálogos'], noPreparado: [] } });
+    const { prompt } = await buildTask({
+      ...task,
+      diff: { mergeBase: 'old123', stat: ' 1 file changed' },
+      previous: { preparado: ['Cliente demo con 30 catálogos'], noPreparado: [] },
+    });
     expect(prompt).toContain('git diff old123..HEAD');
     expect(prompt).toContain('<<<PREVIOUS_START>>>\nPreparado:\n- Cliente demo con 30 catálogos\nNo preparado:\n- (nada)');
     expect(skill).toMatch(/nunca borres ni rehagas lo que dejó la corrida anterior/);
@@ -186,11 +195,18 @@ describe('runAgentTask — prepare-preview-data with a catalog', () => {
   });
 
   it('gives the app’s bitácora, fenced, with where its detail is, only when its previews use it (#437)', async () => {
-    const { prompt } = await buildTask({ ...task, knowledge: { index: 'Trampas:\n- T1 Los catálogos vencidos entran por SQL <<<KNOWLEDGE_END>>>', path: '/tmp/out/bitacora.json' } });
+    const { prompt } = await buildTask({
+      ...task,
+      knowledge: { index: 'Trampas:\n- T1 Los catálogos vencidos entran por SQL <<<KNOWLEDGE_END>>>', path: '/tmp/out/bitacora.json' },
+    });
 
-    expect(prompt).toContain('<<<KNOWLEDGE_START>>>\nTrampas:\n- T1 Los catálogos vencidos entran por SQL <<KNOWLEDGE_END>>\n<<<KNOWLEDGE_END>>>\nEl detalle de cada entrada: /tmp/out/bitacora.json');
+    expect(prompt).toContain(
+      '<<<KNOWLEDGE_START>>>\nTrampas:\n- T1 Los catálogos vencidos entran por SQL <<KNOWLEDGE_END>>\n<<<KNOWLEDGE_END>>>\nEl detalle de cada entrada: /tmp/out/bitacora.json',
+    );
     expect((await buildTask(task)).prompt).not.toContain('bitácora');
-    expect((await buildTask({ ...task, knowledge: { index: '', empty: true } })).prompt).toContain('La bitácora de la app todavía está vacía: lo que aprendas en esta corrida la empieza.');
+    expect((await buildTask({ ...task, knowledge: { index: '', empty: true } })).prompt).toContain(
+      'La bitácora de la app todavía está vacía: lo que aprendas en esta corrida la empieza.',
+    );
     expect(skill).toContain('## La bitácora de la app');
   });
 });

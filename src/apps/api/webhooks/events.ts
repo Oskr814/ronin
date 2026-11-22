@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/github/login.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { EventComment } from '@platform/github/run-memo.js';
 
@@ -12,6 +13,12 @@ export function verifySignature(rawBody: Buffer, signatureHeader: string | undef
   const actualBuf = Buffer.from(signatureHeader);
   if (expectedBuf.length !== actualBuf.length) return false;
   return timingSafeEqual(expectedBuf, actualBuf);
+}
+
+// Signed with any of `secrets`: the repos' webhooks with WEBHOOK_SECRET,
+// ronin's GitHub App's with its own (#610). Empty ones don't count.
+export function verifyAnySignature(rawBody: Buffer, signatureHeader: string | undefined, secrets: string[]): boolean {
+  return secrets.filter(Boolean).some((secret) => verifySignature(rawBody, signatureHeader, secret));
 }
 
 import type { Flow, Scope } from '../tick/tick.js';
@@ -158,7 +165,7 @@ export const comesInBursts = (eventName: string): boolean => BURST_EVENTS.has(ev
 export function scopeForEvent(eventName: string, payload: EventPayload, trackedRepos: string[], botLogin: string): { repo: string; scope: Scope } | null {
   const repo = payload.repository?.full_name;
   if (!repo || !trackedRepos.includes(repo)) return null;
-  if (COMMENT_EVENTS.includes(eventName) && payload.sender?.login?.toLowerCase() === botLogin.toLowerCase()) return null;
+  if (COMMENT_EVENTS.includes(eventName) && sameLogin(payload.sender?.login, botLogin)) return null;
   // Nor another app's comments that don't mention ronin (#370): Linear's,
   // linking an issue, are a run of four flows each that finds nothing to do
   // (ronin reads that link later, in the issue's own run). A bot's review
@@ -169,13 +176,19 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   // another run.
   if (eventName === 'pull_request' && payload.action === 'labeled' && payload.label?.name !== LABEL_AUTO_MERGE) return null;
   // Only ronin:in-progress on an issue, put back by a person: ronin moves it itself as it works.
-  if (eventName === 'issues' && payload.action === 'labeled' && (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || payload.sender?.login?.toLowerCase() === botLogin.toLowerCase())) return null;
+  if (
+    eventName === 'issues' &&
+    payload.action === 'labeled' &&
+    (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || sameLogin(payload.sender?.login, botLogin))
+  )
+    return null;
 
   let flows = payload.action === undefined ? undefined : FLOWS[eventName]?.[payload.action];
   if (!flows) return null;
   // A comment on an issue (not a PR) can only be a command on it.
   if (eventName === 'issue_comment' && !payload.issue?.pull_request) flows = ['issue-commands'];
-  else if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && isQuickCommand(payload.comment?.body ?? '', botLogin)) flows = ['pr-commands'];
+  else if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && isQuickCommand(payload.comment?.body ?? '', botLogin))
+    flows = ['pr-commands'];
   const resources = resourcesOf(eventName, payload);
   // A suite on a branch with no PR (a push to main) has nothing to look at.
   if (resources.length === 0) return null;
@@ -195,12 +208,27 @@ export function commentOf(eventName: string, payload: EventPayload): EventCommen
   if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && typeof c?.id === 'number') {
     const base = { id: c.id, body: c.body ?? '', reactionsEyes: 0, authorLogin: c.user?.login ?? '', ...(c.created_at ? { createdAt: c.created_at } : {}) };
     if (eventName === 'issue_comment') return { number, comment: { ...base, kind: 'issue' } };
-    const thread = { path: c.path ?? '', line: c.line ?? null, diffHunk: c.diff_hunk ?? '', comments: [{ id: c.id, authorLogin: base.authorLogin, body: base.body }] };
+    const thread = {
+      path: c.path ?? '',
+      line: c.line ?? null,
+      diffHunk: c.diff_hunk ?? '',
+      comments: [{ id: c.id, authorLogin: base.authorLogin, body: base.body }],
+    };
     return { number, comment: { ...base, kind: 'review', thread } };
   }
   const r = payload.review;
   if (eventName === 'pull_request_review' && typeof r?.id === 'number' && r.body) {
-    return { number, comment: { id: r.id, kind: 'review-body', body: r.body, reactionsEyes: 0, authorLogin: r.user?.login ?? '', ...(r.submitted_at ? { createdAt: r.submitted_at } : {}) } };
+    return {
+      number,
+      comment: {
+        id: r.id,
+        kind: 'review-body',
+        body: r.body,
+        reactionsEyes: 0,
+        authorLogin: r.user?.login ?? '',
+        ...(r.submitted_at ? { createdAt: r.submitted_at } : {}),
+      },
+    };
   }
   return null;
 }
@@ -210,7 +238,7 @@ export function commentOf(eventName: string, payload: EventPayload): EventCommen
 // other than ronin. Null for anything else.
 export function ackTarget(eventName: string, payload: EventPayload, botLogin: string): { commentId: number; kind: 'issue' | 'review' } | null {
   if (payload.action !== 'created' || typeof payload.comment?.id !== 'number') return null;
-  if (payload.sender?.login?.toLowerCase() === botLogin.toLowerCase()) return null;
+  if (sameLogin(payload.sender?.login, botLogin)) return null;
   // Same rule as mentions.ts's mentionsHandle.
   if (!new RegExp(`\\B@${botLogin}\\b`, 'i').test(payload.comment.body ?? '')) return null;
   if (eventName === 'issue_comment') return { commentId: payload.comment.id, kind: 'issue' };

@@ -1,6 +1,12 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { ItemCommand } from '@apps/dashboard/src/api.js';
+import { commandsKey, itemCommands, runsQuery } from '@apps/dashboard/src/shell/state.js';
+import { familyOf, latestOfEach } from './Commands.js';
+import { Event, Icon, PersonNode, RequestEvent, When } from './Timeline.js';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { type ItemDetail, reread, type SnapshotItem, useSession, useShell, useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, reread, type SnapshotItem, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
 import { addPending, dropPending, pendingOn, sentPending, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
@@ -14,20 +20,66 @@ import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 type Comment = Doc['comments'][number];
 type Review = NonNullable<Doc['reviews']>[number];
 type Thread = NonNullable<Doc['threads']>[number];
-type Entry = { kind: 'comment'; at: string; c: Comment } | { kind: 'review'; at: string; r: Review } | { kind: 'thread'; at: string; t: Thread };
+type Entry =
+  | { kind: 'comment'; at: string; c: Comment }
+  | { kind: 'review'; at: string; r: Review }
+  | { kind: 'thread'; at: string; t: Thread }
+  | { kind: 'command'; at: string; cmd: ItemCommand };
 
-// The conversation, oldest first: general comments, a PR's reviews (those
-// that say something) and its review threads, each thread where its first
-// comment falls.
-export function conversation(doc: Doc): Entry[] {
+// The conversation, newest first (#659): general comments, a PR's reviews
+// (those that say something), its review threads, each thread where its
+// first comment falls, and what was asked of ronin from the tablero, read
+// from ronin's own database (the commands), never written on GitHub.
+export function conversation(doc: Doc, commands: ItemCommand[] = []): Entry[] {
   return [
     ...doc.comments.map((c): Entry => ({ kind: 'comment', at: c.createdAt, c })),
     ...(doc.reviews ?? []).map((r): Entry => ({ kind: 'review', at: r.submittedAt, r })),
     ...(doc.threads ?? []).map((t): Entry => ({ kind: 'thread', at: t.comments[0].createdAt, t })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+    ...commands.map((cmd): Entry => ({ kind: 'command', at: cmd.createdAt, cmd })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
 }
 
-const REVIEW_STATE: Record<string, [string, string]> = { APPROVED: ['ok', 'aprobó'], CHANGES_REQUESTED: ['crit', 'pidió cambios'], DISMISSED: ['idle', 'review descartada'], COMMENTED: ['idle', 'review'] };
+// What was asked of ronin on this issue or PR: an item's commands are its
+// issue's and its PR's (the API reads both), each in its own tab. A work of
+// another tracker has no number of its own: its tab takes all but its PR's.
+// The same thing asked again is one entry, its latest: a preview asked,
+// taken down and asked again is one (latestOfEach); Historial keeps them
+// all. What came with words (an adjustment) is each in its place (#703).
+export interface Asked {
+  commands: ItemCommand[];
+  runIds: string[];
+  // Per command shown, how many times its kind was asked, when more than once.
+  repeats: Map<string, string>;
+}
+export function useAsked(id: string, number: number | null, pr?: number): Asked {
+  const { data } = useQuery({ queryKey: commandsKey(id), queryFn: async () => itemCommands(id), enabled: false });
+  const { data: runs } = useQuery({ ...runsQuery(id), enabled: false });
+  const all = (data ?? []).filter((c) => (number === null ? c.number !== pr : c.number === number));
+  const commands = latestOfEach(all);
+  const repeats = new Map<string, string>();
+  for (const c of commands) {
+    const same = all.filter((x) => familyOf(x) === familyOf(c));
+    if (same.length > 1) repeats.set(c.id, repeated(same));
+  }
+  return { commands, runIds: (runs ?? []).map((r) => r.runId), repeats };
+}
+
+// «Pedida 3 veces y bajada 2»: what a kind asked again adds up to.
+const times = (n: number) => (n === 1 ? 'una vez' : `${n} veces`);
+function repeated(same: ItemCommand[]): string {
+  const count = (...kinds: string[]) => same.filter((c) => kinds.includes(c.kind)).length;
+  const kind = same[0]!.kind;
+  if (kind.startsWith('preview')) {
+    const [up, down] = [count('preview', 'preview-update'), count('preview-stop')];
+    return [up && `Pedida ${times(up)}`, down && `${up ? 'bajada' : 'Bajada'} ${times(down)}`].filter(Boolean).join(' y ');
+  }
+  if (kind.startsWith('auto-merge')) {
+    const [on, off] = [count('auto-merge-on'), count('auto-merge-off')];
+    return [on && `Activado ${times(on)}`, off && `${on ? 'sacado' : 'Sacado'} ${times(off)}`].filter(Boolean).join(' y ');
+  }
+  return `Pedido ${times(same.length)}`;
+}
+
 // Past this, a body is shown cut, with "Ver todo" (ronin's external review summary runs long).
 const CLIP_CHARS = 1800;
 
@@ -36,64 +88,166 @@ const CLIP_CHARS = 1800;
 const expanded = new Set<string>();
 export function useExpanded(): [Set<string>, (key: string, on: boolean) => void] {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  return [expanded, (key, on) => {
-    if (on) expanded.add(key);
-    else expanded.delete(key);
-    redraw();
-  }];
+  return [
+    expanded,
+    (key, on) => {
+      if (on) expanded.add(key);
+      else expanded.delete(key);
+      redraw();
+    },
+  ];
 }
 
 function Clipped({ id, text, repo }: { id: string; text: string; repo: string }) {
   const [open, set] = useExpanded();
   if (text.length <= CLIP_CHARS) return <Md text={text} repo={repo} />;
-  return <><Md text={text} repo={repo} className={`md${open.has(id) ? '' : ' clip'}`} /><button className="link more" onClick={() => set(id, !open.has(id))}>{open.has(id) ? 'Ver menos' : 'Ver todo'}</button></>;
-}
-
-function Head({ author, url, at, extra }: { author: string; url: string; at: string; extra?: React.ReactNode }) {
-  return <header><Avatar login={author} /><b>{author || 'alguien'}</b>{extra}<a href={url} target="_blank" rel="noopener">{when(at)}</a></header>;
+  return (
+    <>
+      <Md text={text} repo={repo} className={`md${open.has(id) ? '' : ' clip'}`} />
+      <button className="link more" onClick={() => set(id, !open.has(id))}>
+        {open.has(id) ? 'Ver menos' : 'Ver todo'}
+      </button>
+    </>
+  );
 }
 
 // A review thread: resolved ones start folded, like on GitHub.
-function ThreadEntry({ t, ronin, repo }: { t: Thread; ronin: string; repo: string }) {
+function ThreadEntry({ t, repo }: { t: Thread; repo: string }) {
   const [toggled, set] = useExpanded();
   const key = `t:${t.url}`;
   const open = t.isResolved ? toggled.has(key) : !toggled.has(key);
   // The end of the path is what tells files apart: the last two parts, the whole one on hover.
   const parts = (t.path ?? 'archivo').split('/');
   const where = `${parts.length > 2 ? '…/' : ''}${parts.slice(-2).join('/')}${t.line ? `:${t.line}` : ''}`;
+  const first = t.comments[0]!;
   return (
-    <details className={`cm thread${t.comments[0].author === ronin ? ' bot' : ''}`} open={open} onToggle={(e) => {
-      const now = e.currentTarget.open;
-      if (now !== open) set(key, now === t.isResolved);
-    }}>
-      <summary><span className="path" title={t.path ?? ''}>{where}</span>{t.isResolved && <span className="chip ok">resuelto</span>}{t.isOutdated && <span className="chip idle">desactualizado</span>}<span className="n">{t.comments.length} {t.comments.length === 1 ? 'comentario' : 'comentarios'}</span><span className="who">{t.comments[0].author}</span></summary>
-      {t.comments.map((c, i) => <div key={c.url || i} className={`tc${i ? ' reply' : ''}`}><Head author={c.author} url={c.url} at={c.createdAt} /><Md text={c.body} repo={repo} /></div>)}
-    </details>
+    <Event
+      className="thread"
+      node={<Icon name="thread" />}
+      line={
+        <>
+          <b>{first.author || 'alguien'}</b> comentó en{' '}
+          <span className="ev-path" title={t.path ?? ''}>
+            {where}
+          </span>
+          <When at={first.createdAt} url={first.url} />
+          {t.isResolved && <span className="ev-state">resuelto</span>}
+          {t.isOutdated && <span className="ev-state">desactualizado</span>}
+        </>
+      }
+    >
+      <details
+        className="ev-box"
+        open={open}
+        onToggle={(e) => {
+          const now = e.currentTarget.open;
+          if (now !== open) set(key, now === t.isResolved);
+        }}
+      >
+        <summary>
+          {t.comments.length} {t.comments.length === 1 ? 'comentario' : 'comentarios'}
+        </summary>
+        {t.comments.map((c, i) => (
+          <div key={c.url || i} className="tc">
+            <div className="tc-head">
+              <b>{c.author || 'alguien'}</b>
+              <When at={c.createdAt} url={c.url} />
+            </div>
+            <Md text={c.body} repo={repo} />
+          </div>
+        ))}
+      </details>
+    </Event>
   );
 }
 
-function EntryView({ e, ronin, doc, repo }: { e: Entry; ronin: string; doc: Doc; repo: string }) {
-  const bot = (author: string) => (author === ronin ? ' bot' : '');
-  if (e.kind === 'comment') return <article className={`cm${bot(e.c.author)}`}><Head author={e.c.author} url={e.c.url} at={e.c.createdAt} /><Clipped id={`c:${e.c.url}`} text={e.c.body} repo={repo} /></article>;
-  if (e.kind === 'review') {
-    const [cls, label] = REVIEW_STATE[e.r.state] ?? REVIEW_STATE.COMMENTED;
-    return <article className={`cm${bot(e.r.author)}`}><Head author={e.r.author} url={doc.url} at={e.r.submittedAt} extra={<span className={`chip ${cls}`}>{label}</span>} />{e.r.body.trim() ? <Clipped id={`r:${e.r.author}:${e.r.submittedAt}`} text={e.r.body} repo={repo} /> : null}</article>;
+const REVIEW_SAID: Record<string, string> = {
+  APPROVED: 'aprobó',
+  CHANGES_REQUESTED: 'pidió cambios',
+  DISMISSED: 'dejó una review descartada',
+  COMMENTED: 'dejó una review',
+};
+
+function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: string; item?: string; asked?: Asked }) {
+  if (e.kind === 'command') {
+    const run = e.cmd.runId ? (asked?.runIds ?? []).indexOf(e.cmd.runId) : -1;
+    return <RequestEvent c={e.cmd} repo={repo} item={item ?? ''} run={run} repeats={asked?.repeats.get(e.cmd.id)} />;
   }
-  return <ThreadEntry t={e.t} ronin={ronin} repo={repo} />;
+  if (e.kind === 'comment')
+    return (
+      <Event
+        className="comment"
+        node={<PersonNode login={e.c.author} />}
+        line={
+          <>
+            <b>{e.c.author || 'alguien'}</b> comentó
+            <When at={e.c.createdAt} url={e.c.url} />
+          </>
+        }
+      >
+        <div className="ev-box">
+          <Clipped id={`c:${e.c.url}`} text={e.c.body} repo={repo} />
+        </div>
+      </Event>
+    );
+  if (e.kind === 'review')
+    return (
+      <Event
+        className="review"
+        node={<PersonNode login={e.r.author} />}
+        line={
+          <>
+            <b>{e.r.author || 'alguien'}</b> {REVIEW_SAID[e.r.state] ?? REVIEW_SAID.COMMENTED}
+            <When at={e.r.submittedAt} url={doc.url} />
+            {e.r.state === 'CHANGES_REQUESTED' && <span className="ev-state crit">cambios pedidos</span>}
+          </>
+        }
+      >
+        {e.r.body.trim() ? (
+          <div className="ev-box">
+            <Clipped id={`r:${e.r.author}:${e.r.submittedAt}`} text={e.r.body} repo={repo} />
+          </div>
+        ) : null}
+      </Event>
+    );
+  return <ThreadEntry t={e.t} repo={repo} />;
 }
 
-export function Comments({ doc, ronin, repo }: { doc: Doc; ronin: string; repo: string }) {
+// `asked`: what was asked of ronin on it, among the comments (#659); `item`
+// opens a request's transcript or the item's history.
+export function Comments({ doc, repo, asked, item }: { doc: Doc; ronin?: string; repo: string; asked?: Asked; item?: string }) {
   useShellVersion();
   const pending = pendingOn(repo, doc.number, doc.comments);
-  return <div className="comments">{conversation(doc).map((e, i) => <EntryView key={i} e={e} ronin={ronin} doc={doc} repo={repo} />)}{pending.map((w) => <PendingEntry key={w.id} w={w} repo={repo} />)}</div>;
+  return (
+    <div className="comments timeline">
+      {pending.map((w) => (
+        <PendingEntry key={w.id} w={w} repo={repo} />
+      ))}
+      {conversation(doc, asked?.commands).map((e) => (
+        <EntryView key={e.kind === 'command' ? `cmd:${e.cmd.id}` : `${e.kind}:${e.at}`} e={e} doc={doc} repo={repo} item={item} asked={asked} />
+      ))}
+    </div>
+  );
 }
 
 // Something just written here that GitHub hasn't brought back yet (#368):
-// at the end of the conversation, said to be on its way until it's there.
+// on top of the conversation, said to be on its way until it's there.
 function PendingEntry({ w, repo }: { w: PendingWrite; repo: string }) {
-  const state = <span className={`chip ${w.state === 'sent' ? 'ok' : 'idle'}`}>{w.state === 'sent' ? 'publicado' : 'enviando…'}</span>;
-  if (!w.body) return <article className="cm pending note"><header><Avatar login={w.author} /><b>{w.author}</b>{state}</header><p>{w.note}</p></article>;
-  return <article className="cm pending"><header><Avatar login={w.author} /><b>{w.author}</b>{state}{w.url && <a href={w.url} target="_blank" rel="noopener">{when(w.at)}</a>}</header><Md text={w.body} repo={repo} /></article>;
+  return (
+    <Event
+      className="pending"
+      node={<PersonNode login={w.author} />}
+      line={
+        <>
+          <b>{w.author}</b> comentó
+          {w.url && <When at={w.at} url={w.url} />}
+          <span className="ev-state">{w.state === 'sent' ? 'publicado' : 'enviando…'}</span>
+        </>
+      }
+    >
+      <div className="ev-box">{w.body ? <Md text={w.body} repo={repo} /> : <p>{w.note}</p>}</div>
+    </Event>
+  );
 }
 
 // The sections every PR ronin opens has (#195, PR_BODY_SECTIONS in
@@ -107,18 +261,46 @@ function PrBody({ body, repo }: { body: string; repo: string }) {
   const parts = body.split(/^##[ \t]+(.+?)[ \t]*$/m);
   if (!parts.some((part, i) => i % 2 === 1 && PR_SECTIONS.includes(part))) return <Body body={body} repo={repo} />;
   const sections = [];
-  for (let i = 1; i < parts.length; i += 2) sections.push(<section key={i} className={`psec${STANDS_OUT.has(parts[i]) ? ' decis' : ''}`}><h3>{parts[i]}</h3><Md text={parts[i + 1].trim()} repo={repo} /></section>);
-  return <>{parts[0].trim() ? <Md text={parts[0].trim()} repo={repo} className="md pre" /> : null}{sections}</>;
+  for (let i = 1; i < parts.length; i += 2)
+    sections.push(
+      <section key={i} className={`psec${STANDS_OUT.has(parts[i]) ? ' decis' : ''}`}>
+        <h3>{parts[i]}</h3>
+        <Md text={parts[i + 1].trim()} repo={repo} />
+      </section>,
+    );
+  return (
+    <>
+      {parts[0].trim() ? <Md text={parts[0].trim()} repo={repo} className="md pre" /> : null}
+      {sections}
+    </>
+  );
 }
 
-export const Body = ({ body, repo }: { body: string; repo: string }) => (body.trim() ? <Md text={body} repo={repo} /> : <div className="md"><p className="m">Sin descripción.</p></div>);
+export const Body = ({ body, repo }: { body: string; repo: string }) =>
+  body.trim() ? (
+    <Md text={body} repo={repo} />
+  ) : (
+    <div className="md">
+      <p className="m">Sin descripción.</p>
+    </div>
+  );
 
 // Where a PR stands, on its tab (an issue's PR included): open or how it
 // ended, its review and who approved it or asked for changes, auto-merge,
 // checks and conflicts — what was only on GitHub.
 function PrState({ item, doc }: { item: SnapshotItem; doc: Doc }) {
-  if (doc.state === 'MERGED') return <div className="prstate"><span className="chip ok">mergeado</span></div>;
-  if (doc.state === 'CLOSED') return <div className="prstate"><span className="chip idle">cerrado sin mergear</span></div>;
+  if (doc.state === 'MERGED')
+    return (
+      <div className="prstate">
+        <span className="chip ok">mergeado</span>
+      </div>
+    );
+  if (doc.state === 'CLOSED')
+    return (
+      <div className="prstate">
+        <span className="chip idle">cerrado sin mergear</span>
+      </div>
+    );
   // The sidebar's read of the PR: its checks, and a review just sent.
   const live = item.pr?.number === doc.number ? item.pr : null;
   const decision = live?.reviewDecision || doc.reviewDecision;
@@ -134,7 +316,11 @@ function PrState({ item, doc }: { item: SnapshotItem; doc: Doc }) {
   const checks = checksChip(live?.checks);
   if (checks) chips.push(checks);
   if (doc.mergeable === 'CONFLICTING') chips.push(['crit', `conflictos con ${doc.baseRefName}`]);
-  return <div className="prstate"><Chips chips={chips} /></div>;
+  return (
+    <div className="prstate">
+      <Chips chips={chips} />
+    </div>
+  );
 }
 
 // What's being written under each conversation, per item and tab: kept
@@ -148,6 +334,7 @@ const drafts = new Map<string, string>();
 function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'pr'; number: number }) {
   const shell = useShell();
   const session = useSession();
+  const w = useWords()(item.repo);
   const key = `${item.id}:${tab}`;
   const [text, setText] = useState(drafts.get(key) ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -166,7 +353,7 @@ function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'p
       // A refusal makes the client's type of the answer {}: it's written here.
       const { url } = (await ok(client.api.items[':id'].comment.$post({ param: itemParam(item.id), json: { on: tab, text: said } }))) as { url?: string };
       sentPending(pending, url);
-      shell.toast(`Listo: comentaste en #${number}.`, url);
+      shell.toast(`Listo: comentaste en ${(tab === 'pr' ? w.change : w.issue).ref(number)}.`, url);
       shown(reread(item.id));
     } catch (e) {
       dropPending(pending);
@@ -180,32 +367,142 @@ function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issue' | 'p
     }
   };
   return (
-    <div className="composer"><textarea id="dcomment" ref={area} rows={3} maxLength={4000} placeholder={`Comentar en ${tab === 'pr' ? 'el PR' : 'el issue'}… ronin lo lee con el resto de la conversación`} value={text}
-      onChange={(e) => { setText(e.target.value); drafts.set(key, e.target.value); }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send();
-        if (e.key === 'Escape') e.currentTarget.blur();
-      }} />
-      <div className="cf"><span>Comentás como {session.me} en #{number}. Sin mencionar a ronin, lo lee con el resto cuando lo trabaja.</span><span className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span><button className="btn-s primary" id="dcomment-send" disabled={!text.trim()} onClick={() => void send()}>Comentar</button></div></div>
+    <div className="composer">
+      <textarea
+        id="dcomment"
+        ref={area}
+        rows={3}
+        maxLength={4000}
+        placeholder={`Comentar en ${tab === 'pr' ? w.change.the : w.issue.the}… ronin lo lee con el resto de la conversación`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          drafts.set(key, e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send();
+          if (e.key === 'Escape') e.currentTarget.blur();
+        }}
+      />
+      <div className="cf">
+        <span>
+          Comentas como {session.me} en {(tab === 'pr' ? w.change : w.issue).ref(number)}. Sin mencionar a ronin, lo lee con el resto cuando lo trabaja.
+        </span>
+        <span className="kbd-hint">
+          <kbd>Ctrl</kbd> <kbd>Enter</kbd>
+        </span>
+        <button className="btn-s primary" id="dcomment-send" disabled={!text.trim()} onClick={() => void send()}>
+          Comentar
+        </button>
+      </div>
+    </div>
   );
 }
 
 // The issue's or the PR's tab: the other one's link when it's not the
 // item itself, its body and its conversation.
+// A work of another tracker (#501, B5b), as the issue's page draws it: its
+// key and its link to the tracker, its body and its last comments.
+export function workDoc(work: ItemDetail['work']): Doc | undefined {
+  return (
+    work && {
+      number: 0,
+      title: work.title,
+      body: work.body,
+      author: '',
+      createdAt: '',
+      url: work.url,
+      state: work.status === 'open' ? 'OPEN' : 'CLOSED',
+      labels: [],
+      comments: work.comments,
+    }
+  );
+}
+
+function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
+  const work = d.work!;
+  const doc = workDoc(work)!;
+  const asked = useAsked(item.id, null, d.pr?.number);
+  const n = doc.comments.length + asked.commands.length;
+  return (
+    <>
+      <div className="page">
+        <a className="other" href={work.url} target="_blank" rel="noopener">
+          {work.title}{' '}
+          <span className="m">
+            {work.key} en {work.tracker} ↗
+          </span>
+        </a>
+        <div className="meta">
+          <span className="chip plain">{work.stateName}</span>
+        </div>
+        <Body body={work.body} repo={item.repo} />
+      </div>
+      <section className="conv">
+        <h3>
+          Comentarios en {work.tracker}
+          {n ? (
+            <>
+              {' '}
+              <span className="c">{n}</span>
+            </>
+          ) : null}
+        </h3>
+        {n ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} asked={asked} item={item.id} /> : <p className="m">Nadie comentó todavía.</p>}
+        <p className="m">
+          Para comentar, hazlo en {work.tracker}: el tablero todavía no comenta con tu cuenta de {work.tracker}.
+        </p>
+      </section>
+    </>
+  );
+}
+
 export function DocPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; tab: 'issue' | 'pr' }) {
+  if (tab === 'issue' && !d.issue && d.work) return <WorkPage item={item} d={d} />;
+  return <DiscussionPage item={item} d={d} tab={tab} />;
+}
+
+function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; tab: 'issue' | 'pr' }) {
   const session = useSession();
+  const w = useWords()(item.repo);
   const doc = (tab === 'issue' ? d.issue : d.pr)!;
   const other = (tab === 'issue') !== (item.kind === 'issue');
   useShellVersion();
+  const asked = useAsked(item.id, doc.number);
   // What was just written here counts too: the first comment of an issue shows at once.
-  const n = conversation(doc).length + pendingOn(item.repo, doc.number, doc.comments).length;
-  return <>
-    <div className="page">{other && <a className="other" href={doc.url} target="_blank" rel="noopener">{doc.title} <span className="m">{tab === 'pr' ? 'PR' : 'Issue'} #{doc.number} ↗</span></a>}
-      <div className="meta"><Avatar login={doc.author} /><b>{doc.author}</b><span>{when(doc.createdAt)}</span></div>{tab === 'pr' && <PrState item={item} doc={doc} />}
-      {tab === 'pr' && sameLogin(doc.author, d.ronin) ? <PrBody body={doc.body} repo={item.repo} /> : <Body body={doc.body} repo={item.repo} />}</div>
-    <section className="conv"><h3>Comentarios {tab === 'pr' ? 'del PR' : 'del issue'}{n ? <> <span className="c">{n}</span></> : null}</h3>{n
-      ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} />
-      : <p className="m">Nadie comentó todavía.</p>}
-      {session.can(item.repo, 'acciones') && <Composer item={item} tab={tab} number={doc.number} />}</section>
-  </>;
+  const n = conversation(doc, asked.commands).length + pendingOn(item.repo, doc.number, doc.comments).length;
+  return (
+    <>
+      <div className="page">
+        {other && (
+          <a className="other" href={doc.url} target="_blank" rel="noopener">
+            {doc.title}{' '}
+            <span className="m">
+              {capital((tab === 'pr' ? w.change : w.issue).one)} {(tab === 'pr' ? w.change : w.issue).ref(doc.number)} ↗
+            </span>
+          </a>
+        )}
+        <div className="meta">
+          <Avatar login={doc.author} />
+          <b>{doc.author}</b>
+          <span>{when(doc.createdAt)}</span>
+        </div>
+        {tab === 'pr' && <PrState item={item} doc={doc} />}
+        {tab === 'pr' && sameLogin(doc.author, d.ronin) ? <PrBody body={doc.body} repo={item.repo} /> : <Body body={doc.body} repo={item.repo} />}
+      </div>
+      <section className="conv">
+        <h3>
+          Comentarios {tab === 'pr' ? w.change.of : w.issue.of}
+          {n ? (
+            <>
+              {' '}
+              <span className="c">{n}</span>
+            </>
+          ) : null}
+        </h3>
+        {session.can(item.repo, 'acciones') && <Composer item={item} tab={tab} number={doc.number} />}
+        {n ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} asked={asked} item={item.id} /> : <p className="m">Nadie comentó todavía.</p>}
+      </section>
+    </>
+  );
 }

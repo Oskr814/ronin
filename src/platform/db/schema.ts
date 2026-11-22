@@ -16,7 +16,7 @@ export interface SettingsTable {
   updated_at: Stamp;
 }
 
-// A task type's own model or effort (Ajustes → Agentes).
+// A task type's own model or effort (Ajustes → Workspaces).
 export interface TaskSettingsTable {
   task_type: string;
   model: string | null;
@@ -25,10 +25,18 @@ export interface TaskSettingsTable {
   updated_at: Stamp;
 }
 
-// The plan each Claude account pays (Ajustes → Cuentas de Claude, claude-plans.ts).
+// The plan each Claude account pays (Ajustes → Workspaces, claude-plans.ts).
 export interface ClaudeAccountPlansTable {
   account: string;
   choice: Json<unknown>;
+  updated_by: string;
+  updated_at: Stamp;
+}
+
+// The token each Claude account runs with, sealed (platform/claude/claude-tokens.ts).
+export interface ClaudeAccountTokensTable {
+  account: string;
+  token: string;
   updated_by: string;
   updated_at: Stamp;
 }
@@ -164,6 +172,8 @@ export interface RunsTable {
   label: string;
   issue_number: MaybeNum;
   pr_number: MaybeNum;
+  // The work it was for (#501, B6b).
+  work_id: ColumnType<string | null, string | null | undefined, string | null>;
   portal_request: MaybeNum;
   meeting: MaybeNum;
   slice_index: MaybeNum;
@@ -187,15 +197,6 @@ export interface RunsTable {
   updated_at: Stamp;
 }
 
-// What each repo spent on its API fallback since it was last reset (#421).
-export interface ApiBudgetsTable {
-  repo: string;
-  spent_usd: ColumnType<number, number | undefined, number>;
-  reset_at: MaybeStamp;
-  reset_by: string | null;
-  updated_at: Stamp;
-}
-
 // Each Claude account's last usage measurement (platform/claude/claude-usage.ts)…
 export interface ClaudeUsageTable {
   account: string;
@@ -211,11 +212,21 @@ export interface ClaudeUsageHistoryTable {
   data: Json<unknown>;
 }
 
+// The quota registry (#508): the last state of each quota that isn't a
+// Claude account's, by resource (github-api:<login>, actions:<repo>).
+export interface QuotasTable {
+  resource: string;
+  data: Json<unknown>;
+  updated_at: Stamp;
+}
+
 // What was asked of ronin from the tablero (domains/commands/store.ts, #446).
 export interface CommandsTable {
   id: Generated<string>;
   repo: string;
-  number: number;
+  // An issue or PR of the repo, or a work of the model (#501, B7c): one of the two at least.
+  number: ColumnType<number | null, number | null | undefined, number | null>;
+  work_id: ColumnType<string | null, string | null | undefined, string | null>;
   kind: string;
   args: ColumnType<unknown, string | undefined, string>;
   requested_by: string;
@@ -293,10 +304,289 @@ export interface DashboardTokensTable {
   created_at: ColumnType<Date, string | undefined, never>;
 }
 
+// The dashboard's sessions (apps/api/http/sessions.ts), by their id's hash.
+export interface DashboardSessionsTable {
+  session_hash: string;
+  login: string;
+  created_at: ColumnType<Date, string | undefined, never>;
+  expires_at: ColumnType<Date, string, string>;
+}
+
+// ronin's own model (#501, migrations/0022_own_model.ts). Nothing reads it
+// yet: the import from the labels fills it.
+type Id = Generated<string>;
+type Created = ColumnType<Date, string | undefined, never>;
+
+export type WorkState = 'new' | 'ready' | 'in_progress' | 'in_review' | 'done' | 'discarded';
+export type WorkOrigin = 'assigned' | 'spec' | 'request' | 'exploration';
+export type TaskState = 'pending' | 'in_progress' | 'in_review' | 'merged' | 'discarded';
+export type ChangeState = 'open' | 'merged' | 'closed';
+export type IntegrationRole = 'issues' | 'code' | 'agent' | 'notify' | 'access';
+export type ActorProfile = 'app' | 'service_account' | 'personal';
+export type ModelEntity = 'work' | 'task' | 'change' | 'request' | 'user' | 'comment';
+
+export interface UsersTable {
+  id: Id;
+  name: string;
+  created_at: Created;
+  disabled_at: Date | null;
+  // Their username in ronin, the login they enter with (#663): unique, not
+  // their GitHub login. Null for whom the model only knows from GitHub.
+  login: ColumnType<string | null, string | null | undefined, string | null>;
+  // Their email and who they are in each repo's Linear team (#663).
+  email: ColumnType<string | null, string | null | undefined, string | null>;
+  linear: ColumnType<Record<string, { id: string; name: string }> | null, string | null | undefined, string | null>;
+}
+
+// A person's place in the team (#663, migrations/0037_team.ts), by the login
+// they enter with today.
+export interface TeamMembersTable {
+  user_id: string;
+  login: string;
+  role: ColumnType<string, string | undefined, string>;
+  repos: ColumnType<Record<string, unknown>, string | undefined, string>;
+  workspaces: ColumnType<Record<string, unknown>, string | undefined, string>;
+  notify: ColumnType<Record<string, string[]>, string | undefined, string>;
+  added_by: string | null;
+  added_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  last_seen_at: ColumnType<Date | null, string | null | undefined, string | null>;
+}
+
+export interface TeamSettingsTable {
+  key: string;
+  value: Json<unknown>;
+}
+
+// «Mis cuentas» (#617, migrations/0035_person_accounts.ts).
+export interface PersonAccountsTable {
+  id: Id;
+  user_id: string;
+  integration: string;
+  site: ColumnType<string, string | undefined, string>;
+  account_id: string;
+  account_login: string | null;
+  token_sealed: string;
+  scopes: string | null;
+  expires_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, string | undefined, string>;
+  checked_at: ColumnType<Date, string | undefined, string>;
+}
+
+export interface IdentityAccountsTable {
+  id: Id;
+  user_id: string;
+  integration: string;
+  site: ColumnType<string, string | undefined, string>;
+  external_id: string;
+  login: string | null;
+  linked_at: Created;
+}
+
+export interface ConnectionsTable {
+  id: Id;
+  integration: string;
+  name: string;
+  roles: IntegrationRole[];
+  actor_profile: ActorProfile | null;
+  owner_user_id: string | null;
+  credential_kind: string | null;
+  credential_sealed: string | null;
+  config: Json<Record<string, unknown>>;
+  created_at: Created;
+  disabled_at: Date | null;
+}
+
+export interface WorkspacesTable {
+  id: Id;
+  slug: string;
+  name: string;
+  issues_connection_id: string | null;
+  issues_scope: Json<Record<string, unknown>>;
+  code_connection_id: string | null;
+  default_agent_connection_id: string | null;
+  // The model and effort of its runs (#713), over the general ones.
+  agent: ColumnType<{ model?: string; effort?: string }, string | undefined, string>;
+  created_at: Created;
+}
+
+export interface WorkspaceMembersTable {
+  workspace_id: string;
+  user_id: string;
+  role: 'admin' | 'member';
+  joined_at: Created;
+}
+
+export interface WorkspaceAgentsTable {
+  workspace_id: string;
+  connection_id: string;
+}
+
+export interface AgentGrantsTable {
+  workspace_id: string;
+  connection_id: string;
+  subject_type: 'all' | 'role' | 'user';
+  subject: ColumnType<string, string | undefined, string>;
+}
+
+export interface ProjectsTable {
+  id: Id;
+  workspace_id: string;
+  repo: string;
+  config: Json<Record<string, unknown>>;
+  created_at: Created;
+  // Taken out of ronin from Ajustes (#662): kept, not worked on.
+  archived_at: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
+export interface TrackerItemsTable {
+  id: Id;
+  workspace_id: string;
+  connection_id: string;
+  external_id: string;
+  key: string | null;
+  url: string | null;
+  title: string;
+  state: string | null;
+  assignee: string | null;
+  data: Json<Record<string, unknown>>;
+  updated_externally_at: Date | null;
+  synced_at: Stamp;
+}
+
+export interface RequestsTable {
+  id: Id;
+  workspace_id: string;
+  project_id: string | null;
+  channel: 'portal' | 'api';
+  requester_id: string;
+  requester_name: string | null;
+  title: string;
+  state: string;
+  data: Json<Record<string, unknown>>;
+  legacy_portal_number: number | null;
+  created_at: Created;
+  updated_at: Stamp;
+}
+
+export interface WorksTable {
+  id: Id;
+  workspace_id: string;
+  project_id: string | null;
+  // Its tracker's key (owner/repo#552, ENG-12), and its description (#501, B1).
+  key: ColumnType<string | null, string | null | undefined, string | null>;
+  body: ColumnType<string | null, string | null | undefined, string | null>;
+  title: string;
+  origin: WorkOrigin;
+  request_id: string | null;
+  state: WorkState;
+  responsible_user_id: string | null;
+  agent_connection_id: string | null;
+  options: Json<Record<string, unknown>>;
+  attempts: ColumnType<number, number | undefined, number>;
+  runner_id: string | null;
+  created_at: Created;
+  updated_at: Stamp;
+  closed_at: Date | null;
+}
+
+export interface ChangesTable {
+  id: Id;
+  project_id: string;
+  work_id: string | null;
+  branch: string;
+  state: ChangeState;
+  head_sha: string | null;
+  auto_merge: ColumnType<boolean, boolean | undefined, boolean>;
+  draft: ColumnType<boolean, boolean | undefined, boolean>;
+  attempts: ColumnType<number, number | undefined, number>;
+  created_at: Created;
+  updated_at: Stamp;
+}
+
+export interface TasksTable {
+  id: Id;
+  work_id: string;
+  position: number;
+  title: string;
+  state: TaskState;
+  change_id: string | null;
+  created_at: Created;
+  updated_at: Stamp;
+}
+
+export interface ExternalRefsTable {
+  id: Id;
+  entity_type: ModelEntity;
+  entity_id: string;
+  connection_id: string;
+  kind: string;
+  external_id: string;
+  url: string | null;
+  created_at: Created;
+}
+
+export interface BlocksTable {
+  id: Id;
+  entity_type: 'work' | 'change';
+  entity_id: string;
+  reason: string;
+  detail: string | null;
+  unblock: Json<Record<string, unknown>>;
+  created_at: Created;
+  resolved_at: Date | null;
+  resolved_by_user_id: string | null;
+}
+
+export interface EventsTable {
+  id: Id;
+  at: Created;
+  source: string;
+  connection_id: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  kind: string;
+  payload: Json<Record<string, unknown>>;
+  on_behalf_of_user_id: string | null;
+  acting_as: ActorProfile | null;
+  dedupe_key: string | null;
+}
+
+export interface OutboxTable {
+  id: Id;
+  connection_id: string;
+  operation: string;
+  payload: Json<Record<string, unknown>>;
+  idempotency_key: string;
+  on_behalf_of_user_id: string | null;
+  acting_as: ActorProfile;
+  state: ColumnType<
+    'pending' | 'sending' | 'done' | 'failed',
+    'pending' | 'sending' | 'done' | 'failed' | undefined,
+    'pending' | 'sending' | 'done' | 'failed'
+  >;
+  attempts: ColumnType<number, number | undefined, number>;
+  next_attempt_at: Stamp;
+  last_error: string | null;
+  created_at: Created;
+  done_at: Date | null;
+  // The work or change it concerns (0023): where a write that can't go out
+  // becomes a block.
+  entity_type: 'work' | 'change' | null;
+  entity_id: string | null;
+}
+
+export interface SyncCursorsTable {
+  connection_id: string;
+  scope: ColumnType<string, string | undefined, string>;
+  cursor: string;
+  updated_at: Stamp;
+}
+
 export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
   claude_account_plans: ClaudeAccountPlansTable;
+  claude_account_tokens: ClaudeAccountTokensTable;
   settings_log: SettingsLogTable;
   deploys: DeploysTable;
   meetings: MeetingsTable;
@@ -310,11 +600,33 @@ export interface Database {
   runs: RunsTable;
   claude_usage: ClaudeUsageTable;
   claude_usage_history: ClaudeUsageHistoryTable;
-  api_budgets: ApiBudgetsTable;
+  quotas: QuotasTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;
   dashboard_tokens: DashboardTokensTable;
+  dashboard_sessions: DashboardSessionsTable;
+  person_accounts: PersonAccountsTable;
+  users: UsersTable;
+  identity_accounts: IdentityAccountsTable;
+  connections: ConnectionsTable;
+  workspaces: WorkspacesTable;
+  team_members: TeamMembersTable;
+  team_settings: TeamSettingsTable;
+  workspace_members: WorkspaceMembersTable;
+  workspace_agents: WorkspaceAgentsTable;
+  agent_grants: AgentGrantsTable;
+  projects: ProjectsTable;
+  tracker_items: TrackerItemsTable;
+  requests: RequestsTable;
+  works: WorksTable;
+  changes: ChangesTable;
+  tasks: TasksTable;
+  external_refs: ExternalRefsTable;
+  blocks: BlocksTable;
+  events: EventsTable;
+  outbox: OutboxTable;
+  sync_cursors: SyncCursorsTable;
 }

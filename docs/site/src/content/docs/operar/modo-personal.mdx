@@ -1,0 +1,127 @@
+---
+title: "Modo personal"
+description: "ronin en tu máquina, como tú, con tu token de gh y tu cuenta de Claude: sin servidor, sin aplicaciones de GitHub, sin webhooks."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+En modo personal, ronin corre en tu máquina y trabaja **como tú**: con el token de tu `gh` y tu cuenta de Claude. No hace falta nada de lo que pide un servidor: ni GitHub App ni cuentas para el tablero, ni una cuenta aparte para el agente, ni webhooks con su túnel, ni la tailnet, ni el correo. Es [#503](https://github.com/Oskr814/ronin/issues/503). Para un equipo, sigue la [instalación con Docker](/ronin/operar/docker/), que no cambia.
+
+<Aside type="caution">
+El modo personal es nuevo y se está probando. Lo que no hace todavía está en [Qué no hace](#qué-no-hace).
+</Aside>
+
+## Qué hace falta
+
+- **Docker** con Docker Compose v2 (`docker compose`), en Linux o macOS.
+- **La CLI de GitHub** (`gh`), con tu sesión abierta (`gh auth login`). Su token tiene que poder escribir en los repositorios que le des a ronin.
+- **Claude Code** en tu máquina, una vez, para sacar el token de tu cuenta (`claude setup-token`).
+
+## Arrancarlo
+
+<Steps>
+
+1. Clona ronin y, desde la carpeta de un repositorio tuyo (para que lo proponga), corre su asistente:
+
+   ```bash
+   ~/ronin/scripts/local.sh
+   ```
+
+   Saca tu usuario y tu token de `gh`, pregunta qué repositorios atiende (`owner/nombre`, separados por coma), arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: tu cuenta de Claude y la integración de issues. La primera vez espera a que ronin importe tus repositorios, hasta 3 minutos; si tarda más, `scripts/local.sh connections` lo dice después.
+
+2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (`DASHBOARD_SESSION_DAYS`). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
+
+3. La primera vez, suma tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`.
+
+4. Elige GitHub Issues como la integración de issues: en el tablero, **Ajustes → Workspaces**, en tu workspace → **GitHub → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
+
+5. Para darle trabajo, abre un issue en el tablero y elige **Delegar a ronin** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar a ronin**, se lo pasa en el mismo paso.
+
+</Steps>
+
+Los demás comandos del asistente:
+
+| Comando | Qué hace |
+|---|---|
+| `scripts/local.sh` | Lo levanta, o lo vuelve a levantar con el token que `gh` tiene ahora. |
+| `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
+| `scripts/local.sh repos owner/nombre` | Suma repositorios. Los clona al arrancar. |
+| `scripts/local.sh logs` | Sigue su log. |
+| `scripts/local.sh connections` | Sus integraciones y qué le falta para trabajar; con `use-github-issues`, elige GitHub Issues. |
+| `scripts/local.sh stop` | Lo para. Antes espera a que terminen las corridas en curso, hasta 30 minutos: no las corta. Lo que sabe queda en sus volúmenes, y lo que esté en cola sigue cuando lo levantes. |
+
+## Qué levanta
+
+`compose.local.yml`, en la raíz de ronin. El proyecto se llama `ronin-personal`, así no se mezcla con una instalación de equipo en la misma máquina.
+
+| Servicio | Qué es |
+|---|---|
+| `ronin` | Todo en un proceso: el tablero, el planificador, el tick y los agentes. |
+| `postgres` | [La base](/ronin/operar/base-de-datos/). Solo se alcanza desde adentro del compose. |
+| `docker` | Un Docker propio (Docker-in-Docker), para los servicios que levanta una corrida, como la base de tu aplicación para sus tests. El socket de tu máquina nunca se monta. |
+| `net` | La red que comparten. Publica el tablero y los puertos de las [previews](#previews) solo en el `127.0.0.1` de tu máquina, nunca en la red local. |
+
+Lo que guarda:
+
+- **`.env.personal`**, en la carpeta de ronin, que solo lees tú: la contraseña de la base, la clave que cifra tus credenciales en la base (`RONIN_CONNECTIONS_KEY`) y tus repositorios. Tu token de `gh` no: `local.sh` se lo pasa al contenedor cada vez que lo levantas, y ronin lo guarda cifrado en su conexión de código. Si `.env.personal` lo tenía, de antes, lo saca.
+- **Los volúmenes:** la base, los datos (con `personal.json`: tu usuario y el secreto de la sesión), los clones de tus repositorios y la cuenta de Claude.
+
+Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`), `RONIN_PREVIEW_PORTS` (los puertos de las previews, `20000-20009`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` y `RONIN_PREVIEW_PORTS` se dan una vez (`RONIN_PORT=3941 RONIN_PREVIEW_PORTS=21000-21009 scripts/local.sh`) y quedan en `.env.personal`.
+
+Para correr una segunda instalación personal en la misma máquina (otra cuenta, o una versión de prueba), ponle en su `.env.personal` su propio `COMPOSE_PROJECT_NAME` y `RONIN_IMAGE_TAG`, además de otros puertos: si no, comparte el proyecto, los volúmenes y la imagen con la primera.
+
+## Desde otra máquina
+
+El tablero escucha solo en el `127.0.0.1` de la máquina donde corre ronin. Si entras a esa máquina solo por SSH, abre un túnel desde la tuya:
+
+```bash
+ssh -N -L 3940:127.0.0.1:3940 usuario@<máquina-de-ronin>
+```
+
+Para probar una [preview](#previews) desde la tuya, suma al túnel los puertos de las previews, con el mismo número en las dos puntas:
+
+```bash
+ssh -N -L 3940:127.0.0.1:3940 $(for p in $(seq 20000 20009); do printf -- '-L %s:127.0.0.1:%s ' $p $p; done) usuario@<máquina-de-ronin>
+```
+
+Con el túnel abierto, abre en tu navegador el enlace que imprime `scripts/local.sh` (o `scripts/local.sh open`, en la otra máquina). El puerto tiene que ser el mismo en las dos puntas: el tablero solo acepta `ronin.localhost`, `localhost` o `127.0.0.1` con su puerto. Con Chrome o Firefox, que guardan la sesión en `localhost` aunque sea http.
+
+<Aside type="caution">
+No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajaría tu sesión. Por el túnel va cifrado.
+</Aside>
+
+## Cómo trabaja
+
+El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`): una persona, con su propia cuenta de GitHub, que toma solo lo delegado, sin webhooks y con la sonda, y con las previews en esta máquina. Cada uno de esos ajustes se puede cambiar por separado ([Los ajustes de la instalación](/ronin/referencia/entorno/#los-ajustes-de-la-instalación)).
+
+- **Como tú:** los pull requests, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
+- **Solo lo que delegas:** ronin no toma los issues asignados a tu cuenta ni lee órdenes en comentarios. Si alguien te menciona, no le está pidiendo nada a ronin. Todo se pide desde el tablero.
+- **Al lado de un ronin de equipo:** si el mismo repositorio lo atiende también la instalación de tu equipo, cada una se queda con lo suyo. Tu ronin trae a su modelo solo los issues que le delegaste y sus pull requests, y el tablero muestra solo esos: los issues con `ronin` del equipo no aparecen, no los trabaja, no les cambia los labels ni los cierra.
+- **Los pull requests que no abrió tu ronin** (los de una persona, o uno que abrió antes el ronin del equipo) no se revisan solos, pero **Ajustar** desde el tablero sí los toma: ronin sube el cambio a su rama y responde en el tablero. Solo eso: no revisa nada más ni contesta menciones.
+- **Apruebas en ronin:** GitHub no deja aprobar un pull request propio, así que **Aprobar** deja la aprobación en ronin, atada al commit que viste, sin review en GitHub. ronin mergea ese pull request apenas pasan los checks y su review interna, y no quedan preguntas. Si llega un commit nuevo, la aprobación deja de valer, como una de GitHub. No hay auto-merge por label: ronin no les pone `ronin:auto-merge` a sus pull requests ni mergea los que lo tengan, porque el repositorio puede ser también de un ronin de equipo. Si la rama exige una review en GitHub, la aprueba otra persona, o ronin mergea como administrador si lo prendes en [Ajustes](/ronin/operar/ajustes/) y tu cuenta administra el repositorio.
+- **Sin webhooks:** ronin le pregunta a GitHub si algo cambió, cada minuto mientras un trabajo está en curso y cada 10 si no. Si nada cambió, la pregunta no cuenta en tu límite de la API. Ver [el entorno](/ronin/referencia/entorno/#en-modo-personal).
+- **El pull request aparece en su issue** apenas ronin lo abre: la pestaña del **pull request** lo toma del pull request que cierra el issue, sin esperar a que la pasada siguiente lo anote en la lista de **Slices**.
+- **Los bloqueos** se ven en el tablero. No hay correo.
+- **Eres el administrador** de tu tablero: ves todo Ajustes, también Workspaces, sin configurar nada.
+
+## Previews
+
+Una preview es la aplicación de un pull request levantada para probarla ([Probar con preview](/ronin/guias/probar-con-preview/)). En modo personal se pide desde el tablero, en las **Acciones** del pull request, y se abre en `http://preview.localhost:<puerto>`, en tu máquina.
+
+- **Dónde corre:** la aplicación, sus servidores de desarrollo y sus servicios corren adentro del contenedor de ronin y de su Docker. ronin publica cada puerto de la aplicación en uno del rango `RONIN_PREVIEW_PORTS` (`20000-20009`), solo en el `127.0.0.1` de tu máquina. Si ya usas esos puertos, cámbialo (ver arriba).
+- **Una por repositorio:** la máquina es la tuya, y no se midió cuánto pesa una aplicación con su base. Para levantar otra, baja la que está arriba.
+- **Sigue al pull request:** con cada commit nuevo se actualiza sola, cuando ronin ve el cambio (de 1 a 10 minutos, ver *Sin webhooks*). Se baja sola cuando el pull request se mergea o se cierra, una hora después de levantarse (`PREVIEW_TTL_MINUTES`), o con **Bajar la preview**. Al vencer no comenta en el pull request: deja de aparecer en el tablero.
+- **Al reiniciar ronin** (`scripts/local.sh` sobre uno que corre, o `stop`), las previews que estaban arriba se bajan: su aplicación corría en el contenedor que se detuvo. Se vuelven a pedir desde el tablero.
+- **Cuánto cuesta:** preparar los datos que pide el pull request son unos US$0,35 y uno o dos minutos de agente por preview, de tu cuenta de Claude. Con `PREVIEW_PREPARE_DATA=false` en `.env.personal`, la preview es solo la aplicación con sus seeds, sin agente.
+- **En `preview.localhost`, no en `localhost`:** Chrome y Firefox llevan cualquier `*.localhost` a tu máquina, también por el túnel SSH. Es otro host que el del tablero, así que la aplicación del pull request no recibe tu sesión del tablero: las cookies no distinguen puertos. Si un servidor de desarrollo revisa el host de cada pedido, el manifiesto puede pasarle `{{publicHost}}` ([`ronin.app.json`](/ronin/referencia/app-json/)).
+- **http, no https:** el navegador trata `*.localhost` como un contexto seguro, así que la mayoría de las aplicaciones en desarrollo funcionan igual. Puede fallar una aplicación que exige cookies `Secure` fuera de `localhost`, o un login con OAuth cuyo callback está registrado con otro host.
+
+## Qué no hace
+
+- **Prototipos y exploraciones:** necesitan un servidor.
+- **Reviews de pull requests de otros, specs, el portal, los despliegues y Linear.**
+- **Enlazarse a un workspace de un servidor**, para que el servidor le pase trabajo a tu máquina: viene después.
+
+<Aside type="note">
+Un agente corre con el usuario aislado de cada corrida, adentro del contenedor, igual que en un servidor: no ve tu máquina ni el directorio de tu cuenta de Claude.
+</Aside>

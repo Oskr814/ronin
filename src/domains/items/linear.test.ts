@@ -4,24 +4,56 @@ import type { RepoGithub } from './github.js';
 import { cycleView, type RepoLinear } from './linear.js';
 
 const issue = (id: string, number: number | undefined, type: LinearIssue['state']['type'], extra: Partial<LinearIssue> = {}): LinearIssue => ({
-  id, title: id, url: `https://linear.app/northwind/issue/${id}`, state: { name: type, type }, ...(number !== undefined ? { githubNumber: number } : {}), ...extra,
+  id,
+  title: id,
+  url: `https://linear.app/northwind/issue/${id}`,
+  state: { name: type, type },
+  ...(number !== undefined ? { githubNumber: number } : {}),
+  ...extra,
 });
 
 const GH = {
-  repo: 'acme/product', fetchedAt: '', previews: [], blocks: {},
+  repo: 'acme/product',
+  fetchedAt: '',
+  previews: [],
+  blocks: {},
   issues: [
-    { number: 10, title: '', url: '', status: 'in-progress' as const, direct: true, slices: [{ index: 0, title: 's', checked: false, prNumber: 50 }] },
-    { number: 11, title: '', url: '', status: 'in-progress' as const, direct: true, slices: [{ index: 0, title: 's', checked: false, prNumber: null }] },
-    { number: 12, title: '', url: '', status: 'blocked' as const, direct: true, slices: [] },
-    { number: 13, title: '', url: '', status: 'other' as const, direct: false, slices: [] },
+    {
+      number: 10,
+      title: '',
+      url: '',
+      status: 'in-progress' as const,
+      id: 'acme/product#10',
+      key: 'acme/product#10',
+      slices: [{ index: 0, title: 's', checked: false, prNumber: 50 }],
+    },
+    {
+      number: 11,
+      title: '',
+      url: '',
+      status: 'in-progress' as const,
+      id: 'acme/product#11',
+      key: 'acme/product#11',
+      slices: [{ index: 0, title: 's', checked: false, prNumber: null }],
+    },
+    { number: 12, title: '', url: '', status: 'blocked' as const, id: 'acme/product#12', key: 'acme/product#12', slices: [] },
+    { number: 13, title: '', url: '', status: 'other' as const, id: 'acme/product#13', key: 'acme/product#13', slices: [] },
   ],
   prs: [{ number: 50 }],
 } as unknown as RepoGithub;
 
 const LINEAR: RepoLinear = {
-  repo: 'acme/product', workspace: 'northwind', fetchedAt: '', issues: {},
+  repo: 'acme/product',
+  workspace: 'northwind',
+  fetchedAt: '',
+  issues: {},
   cycle: {
-    team: 'ENG', number: 17, startsAt: '2026-10-12', endsAt: '2026-10-19', scopeHistory: [3, 7], doneHistory: [1, 2],
+    team: 'ENG',
+    number: 17,
+    startsAt: '2026-10-12',
+    endsAt: '2026-10-19',
+    scopeHistory: [3, 7],
+    doneHistory: [1, 2],
     issues: [
       issue('ENG-1', 10, 'started'),
       issue('ENG-2', 11, 'started'),

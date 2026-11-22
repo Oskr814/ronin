@@ -1,6 +1,6 @@
 ---
 name: plan-slices
-description: Parte el trabajo de un spec en slices chicas, revisables por separado, y las deja como el checklist del issue de seguimiento. Solo planea, no implementa. Úsala cuando la corrida de ronin te pide planear un issue a partir de su spec.
+description: Parte el trabajo de un spec en slices chicas, revisables por separado, y se las deja a ronin, que las muestra en el issue de seguimiento. Solo planea, no implementa. Úsala cuando la corrida de ronin te pide planear un issue a partir de su spec.
 ---
 
 # Planear las slices de un issue
@@ -15,14 +15,12 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 2. **Parte el trabajo en slices** chicas e independientes de revisar, en el orden en que se implementan: cada una se apila sobre la anterior y es un PR propio. Cada slice deja el repo funcionando y con sus tests; ninguna mezcla cosas que no hacen falta juntas. Un título por slice, corto y concreto, que diga qué queda hecho.
 
-3. **Escribe el checklist en el issue** con `ronin-act issue.update-body --body-file <archivo>`: una línea por slice con este formato exacto, que el supervisor lee:
-
-   `- [ ] Slice N: <título> — PR: _pending_`
-
-   N empieza en 1. Por defecto la acción reemplaza la descripción: pon el checklist en lugar del de la plantilla y conserva como están las otras secciones. Si la corrida te dice que la descripción es el pedido de una persona, la acción agrega al final lo que mandes: manda solo una sección `## Slices` con el checklist, sin repetir nada de lo que ya está.
+3. **Deja las slices** con `ronin-act tasks.set --json '{"slices":["<título de la 1>","<título de la 2>"]}'`, en el orden en que se implementan. ronin las guarda y las muestra en el issue: no edites la descripción del issue. Si la acción se rechaza, corrige lo que dice el mensaje y vuelve a llamarla; llamarla otra vez reemplaza las slices.
 
 4. **No implementes nada:** esta corrida solo planea. No hagas commits ni toques el código.
 
 5. **Reporta** con `result.report`: cuántas slices y una línea sobre el orden.
 
-Escribe en español lo que publicas. Nunca escribas «@» seguido de un nombre.
+Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.
+
+Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

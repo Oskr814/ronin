@@ -38,6 +38,6 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/events', eventsRoutes())
   .route('/api/evidence', evidenceRoutes())
   .route('/api/items', itemsRoutes({ wake }))
-  .route('/api', boardRoutes());
+  .route('/api', boardRoutes({ wake }));
 
 export type DashboardApi = typeof dashboardApp;

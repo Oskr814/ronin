@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { HttpBindings } from '@hono/node-server';
 import type { Hono } from 'hono';
+import { acceptedEncoding, compress, compressible, MIN_COMPRESS_BYTES, varyOnEncoding } from '@platform/http/compress.js';
 
 // The API moved to Hono a group at a time (#235, stage 6), mounted inside
 // the Node handlers of both listeners. What the route groups share is in
@@ -41,5 +42,21 @@ export async function answer<E extends object>(app: Hono<{ Bindings: HttpBinding
     res.end();
     return;
   }
-  res.writeHead(response.status, out).end(Buffer.from(await response.arrayBuffer()));
+  // Compressed when it's worth it and the browser takes it (#504): a
+  // snapshot every few seconds, a big PR's files.
+  const body = Buffer.from(await response.arrayBuffer());
+  const type = response.headers.get('content-type') ?? '';
+  if (!compressible(type)) {
+    res.writeHead(response.status, out).end(body);
+    return;
+  }
+  out.vary = varyOnEncoding(out.vary);
+  const encoding = body.length >= MIN_COMPRESS_BYTES && !out['content-encoding'] ? acceptedEncoding(req.headers['accept-encoding']) : null;
+  if (!encoding) {
+    res.writeHead(response.status, out).end(body);
+    return;
+  }
+  delete out['content-length'];
+  out['content-encoding'] = encoding;
+  res.writeHead(response.status, out).end(await compress(body, encoding));
 }

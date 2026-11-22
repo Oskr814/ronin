@@ -45,22 +45,22 @@ export interface RepoEntry {
   // someone to merge them (domains/commands/auto-merge.ts's labelNewSlicePrs).
   // Absent or true: they merge as soon as a dev approves them and CI is green.
   autoMerge?: boolean;
+  // A PR approved in ronin (#658: one's own, in personal mode, which GitHub
+  // doesn't let its author approve) merged with --admin, for a repo whose
+  // branch protection asks for an approval on GitHub. Off unless true.
+  mergeAsAdmin?: boolean;
   // How many agent tasks of this repo run at once (platform/locks/locks.ts's slots):
   // each repo has its own queue, so one with a lot assigned never holds
-  // another back. Absent: TICK_CONCURRENCY (Ajustes → Agentes).
+  // another back. Absent: TICK_CONCURRENCY (Ajustes → General).
   concurrency?: number;
-  // An Anthropic Console API key to finish, at API prices, a run the
-  // subscription's quota cut halfway (platform/claude/api-fallback.ts, #421):
-  // the env var holding it, the model the rest of the run goes on, and the
-  // most this repo may spend that way until someone resets it in Ajustes.
-  // Absent: a cut run waits for the quota, as before.
-  apiFallback?: ApiFallbackConfig;
-}
-
-export interface ApiFallbackConfig {
-  apiKeyEnv: string;
-  model: string;
-  maxUsd: number;
+  // ronin's own model (#501, docs/INTEGRATIONS.md §8). With a database the
+  // import, the model written as ronin goes and the planner are always on
+  // (plan B, B2a): `import`, `write` and `decide` are still read, and do
+  // nothing. `reflect`: the state labels and ronin:blocked out from the
+  // model by the outbox, as its reflection. `commentOrders: false` (§8 step
+  // 4): no orders read in comments, only from the dashboard; a mention gets
+  // one answer that says so.
+  model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean; commentOrders?: boolean };
 }
 
 export interface DeployConfig {
@@ -124,12 +124,15 @@ export function activeRepo(): ActiveRepo {
 }
 
 export async function withActiveRepo<T>(entry: RepoEntry, fn: () => Promise<T>): Promise<T> {
-  return storage.run({
-    ...entry,
-    // Sibling directory to the product repo checkout, not inside it —
-    // worktrees come and go per task and should never be mistaken for the
-    // main checkout. Same convention config.ts used to derive this
-    // globally; WORKTREE_BASE_PATH stays a valid override for every repo.
-    worktreeBasePath: process.env.WORKTREE_BASE_PATH || join(entry.productRepoPath, '..', 'ronin-worktrees'),
-  }, fn);
+  return storage.run(
+    {
+      ...entry,
+      // Sibling directory to the product repo checkout, not inside it —
+      // worktrees come and go per task and should never be mistaken for the
+      // main checkout. Same convention config.ts used to derive this
+      // globally; WORKTREE_BASE_PATH stays a valid override for every repo.
+      worktreeBasePath: process.env.WORKTREE_BASE_PATH || join(entry.productRepoPath, '..', 'ronin-worktrees'),
+    },
+    fn,
+  );
 }

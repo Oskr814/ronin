@@ -1,3 +1,4 @@
+import { priorityOf } from '../workers/priority.js';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -19,7 +20,7 @@ import { aheadOf, clearWaiting, freeSlots, markWaiting, queueForSlot, release as
 // A resource is what a lock protects, inside the active repo: an issue
 // (its whole stack of slice PRs, and its ronin/<n>/* worktrees), a PR ronin
 // doesn't manage the stack of, or a repo-wide step like the auto-merge sweep.
-export const issueResource = (n: number): string => `issue-${n}`;
+export const issueResource = (id: number | string): string => `issue-${id}`;
 export const prResource = (n: number): string => `pr-${n}`;
 
 const POLL_MS = 2000;
@@ -156,7 +157,10 @@ class WaitMark {
   // Its row has its turn for a slot (queue), not only the dashboard's mark.
   private queued = false;
 
-  constructor(private readonly kind: string, private readonly label: string) {}
+  constructor(
+    private readonly kind: string,
+    private readonly label: string,
+  ) {}
 
   // Whether one of the repo's `limit` slots is its to take (#474): with
   // nobody in line ahead of it for a free one. Without the database, first
@@ -216,16 +220,29 @@ class WaitMark {
 }
 
 // `priority` orders what waits for the repo's slots, the higher first, and
-// in line otherwise (#474): a CI job ronin runs takes a turn as any other
-// job, at the lowest one. The kind's own cap is first come first served.
-export async function withSlots<T>(kind: string, limit: number, caps: Record<string, number>, fn: () => Promise<T>, label = kind, priority = 0): Promise<T> {
+// in line otherwise (#474). By default the kind's, from the one table of
+// priorities (workers/priority.ts, #508): what a person waits on first, a
+// CI job ronin runs last. The kind's own cap is first come first served.
+export async function withSlots<T>(
+  kind: string,
+  limit: number,
+  caps: Record<string, number>,
+  fn: () => Promise<T>,
+  label = kind,
+  priority = priorityOf(kind),
+): Promise<T> {
   const mark = new WaitMark(kind, label);
   const onWait = () => mark.set();
   try {
     const cap = caps[kind];
     const kindSlot = cap === undefined ? null : await takeSlot(`kind-${kind}`, cap, onWait);
     try {
-      const slot = await takeSlot('all', limit, () => mark.queue(priority), () => mark.myTurn(limit, priority));
+      const slot = await takeSlot(
+        'all',
+        limit,
+        () => mark.queue(priority),
+        () => mark.myTurn(limit, priority),
+      );
       await mark.clear();
       try {
         return await fn();

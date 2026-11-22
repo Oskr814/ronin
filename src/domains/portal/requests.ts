@@ -7,6 +7,7 @@ import type { ImageUpload } from './images.js';
 import type { TeamNotes } from './team-notes.js';
 import { documentStore, type Counter } from '@platform/store/document-store.js';
 import { DomainError } from '@platform/errors.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 
 // The portal's requests (#114): what a person asked, the conversation with
 // ronin, and where it stands. One folder per request under
@@ -137,7 +138,18 @@ export const RONINS: RequestStatus[] = ['approved', 'fixing'];
 // When the person can cancel it: while nobody took it. Approved or fixing,
 // its issue is assigned to ronin; the team's, cancel.ts checks no one assigned its
 // issue yet.
-export const CANCELLABLE: RequestStatus[] = ['thinking', 'asking', 'answered', 'interviewing', 'confirming', 'minor', 'proposed', 'reproducing', 'awaiting-dev', 'big'];
+export const CANCELLABLE: RequestStatus[] = [
+  'thinking',
+  'asking',
+  'answered',
+  'interviewing',
+  'confirming',
+  'minor',
+  'proposed',
+  'reproducing',
+  'awaiting-dev',
+  'big',
+];
 
 // When someone of the team can close it from the tablero (#404), with a
 // reason the person gets: while it waits on the person, ronin answered, or
@@ -315,57 +327,60 @@ export interface BugReport {
 
 // What happened to a request besides its messages (#132): what the
 // dashboard shows as its activity. Only appended to, oldest first.
-export type RequestEvent = { at: string } & (
+export type RequestEvent = { at: string } &
   // A worker started on it: by the server when the person wrote or
   // decided, or by the tick when the one before died.
-  | { kind: 'worker'; by: 'server' | 'tick'; pid: number }
-  // Something failed: reading it, a prototype attempt, opening its issue,
-  // or the worker itself. The request goes on (asks again, goes to the
-  // team, or the tick launches another worker).
-  | { kind: 'failed'; step: 'classify' | 'prototype' | 'reproduce' | 'worker'; error: string }
-  // The prototype (or the reproduction) waited for the repo's turn: they
-  // share it, each brings the app up.
-  | { kind: 'waiting'; for: 'prototype-lock' }
-  // ronin read it and decided (a question or an answer are its messages).
-  | { kind: 'classified'; verdict: 'minor' | 'big' | 'error' }
-  // A try at reproducing a reported error (#137).
-  | { kind: 'reproduced'; round: number; reproduced: boolean; test: 'red' | 'green' | 'none' }
-  | { kind: 'decided'; decision: 'approved' | 'rejected' }
-  // Approved as prioritario, and the team taking it away.
-  | { kind: 'priority'; impact: PriorityImpact }
-  | { kind: 'priority-removed'; by: string }
-  // A dev's decision before ronin makes it (#353), and, deploying it, their
-  // approval left on the PR ronin opened (ok: false when their token no
-  // longer worked: the PR waits for an approval).
-  | { kind: 'dev-decided'; decision: DevDecisionKind; by: string }
-  | { kind: 'pr-approved'; number: number; by: string; ok: boolean }
-  // The team and the person writing to each other while the team has it.
-  | { kind: 'team-message'; by: string }
-  | { kind: 'person-reply' }
-  // The interview (#225): a round of questions, its answers, a summary, a
-  // correction, or sending it to the team (confirmed, or without answering).
-  | { kind: 'interview'; step: 'asked' | 'answered' | 'summary' | 'corrected' | 'confirmed' | 'skipped'; round: number }
-  // `muted`: not sent, because the person turned that group off (#461).
-  | { kind: 'mail'; to: 'person' | 'team'; subject: string; ok: boolean; muted?: boolean }
-  | { kind: 'issue'; number: number; team: boolean }
-  | { kind: 'pr'; number: number }
-  | { kind: 'pr-closed'; number: number }
-  // `by`: someone of the team closed it from the tablero (#404).
-  | { kind: 'closed'; status: 'done' | 'resolved' | 'declined'; by?: string }
-  | { kind: 'cancelled' }
-  // Waiting on the person (#404, expire.ts): the reminder they got, and the
-  // request cancelled because they didn't answer (or, answered, closed).
-  | { kind: 'reminded' }
-  | { kind: 'expired'; answered?: true }
-  // A release that carries its change (#158): published, and how its
-  // workflow ended. Only a deployed one that isn't a pre-release tells the
-  // person.
-  | { kind: 'deploy'; tag: string; state: 'published' | 'deployed' | 'failed'; prerelease: boolean }
-  // Its PR left out of an automatic batch (#353): it doesn't apply onto the
-  // last release (`base`), because of `files`, without the PRs in `needs`.
-  // Noted once per base: the next batch tries it again.
-  | { kind: 'deploy-skipped'; base: string; files: string[]; needs: number[] }
-);
+  (
+    | { kind: 'worker'; by: 'server' | 'tick'; pid: number }
+    // Something failed: reading it, a prototype attempt, opening its issue,
+    // or the worker itself. The request goes on (asks again, goes to the
+    // team, or the tick launches another worker).
+    | { kind: 'failed'; step: 'classify' | 'prototype' | 'reproduce' | 'worker'; error: string }
+    // The prototype (or the reproduction) waited for the repo's turn: they
+    // share it, each brings the app up.
+    | { kind: 'waiting'; for: 'prototype-lock' }
+    // ronin read it and decided (a question or an answer are its messages).
+    | { kind: 'classified'; verdict: 'minor' | 'big' | 'error' }
+    // A try at reproducing a reported error (#137).
+    | { kind: 'reproduced'; round: number; reproduced: boolean; test: 'red' | 'green' | 'none' }
+    | { kind: 'decided'; decision: 'approved' | 'rejected' }
+    // Approved as prioritario, and the team taking it away.
+    | { kind: 'priority'; impact: PriorityImpact }
+    | { kind: 'priority-removed'; by: string }
+    // A dev's decision before ronin makes it (#353), and, deploying it, their
+    // approval left on the PR ronin opened (ok: false when their token no
+    // longer worked: the PR waits for an approval).
+    | { kind: 'dev-decided'; decision: DevDecisionKind; by: string }
+    | { kind: 'pr-approved'; number: number; by: string; ok: boolean }
+    // The team and the person writing to each other while the team has it.
+    | { kind: 'team-message'; by: string }
+    | { kind: 'person-reply' }
+    // The interview (#225): a round of questions, its answers, a summary, a
+    // correction, or sending it to the team (confirmed, or without answering).
+    | { kind: 'interview'; step: 'asked' | 'answered' | 'summary' | 'corrected' | 'confirmed' | 'skipped'; round: number }
+    // `muted`: not sent, because the person turned that group off (#461).
+    | { kind: 'mail'; to: 'person' | 'team'; subject: string; ok: boolean; muted?: boolean }
+    | { kind: 'issue'; number: number; team: boolean }
+    // The same, in a tracker other than GitHub Issues (#501, B7d): its key.
+    | { kind: 'work'; key: string; team: boolean }
+    | { kind: 'pr'; number: number }
+    | { kind: 'pr-closed'; number: number }
+    // `by`: someone of the team closed it from the tablero (#404).
+    | { kind: 'closed'; status: 'done' | 'resolved' | 'declined'; by?: string }
+    | { kind: 'cancelled' }
+    // Waiting on the person (#404, expire.ts): the reminder they got, and the
+    // request cancelled because they didn't answer (or, answered, closed).
+    | { kind: 'reminded' }
+    | { kind: 'expired'; answered?: true }
+    // A release that carries its change (#158): published, and how its
+    // workflow ended. Only a deployed one that isn't a pre-release tells the
+    // person.
+    | { kind: 'deploy'; tag: string; state: 'published' | 'deployed' | 'failed'; prerelease: boolean }
+    // Its PR left out of an automatic batch (#353): it doesn't apply onto the
+    // last release (`base`), because of `files`, without the PRs in `needs`.
+    // Noted once per base: the next batch tries it again.
+    | { kind: 'deploy-skipped'; base: string; files: string[]; needs: number[] }
+  );
 
 // Enough for every round a request can go through, with room for the
 // tick's relaunches: past it, the oldest are dropped.
@@ -402,6 +417,10 @@ export interface PortalRequest {
   // The issue it became in the product repo (approved: for ronin; big: for
   // the team), and an approved one's PR once ronin opened it.
   issue?: { number: number; url: string };
+  // The work it became when the repo's issues are in another tracker
+  // (Linear, #501 B7d), instead of `issue`: the model's work, its key
+  // (ENG-12), its URL and its ref there.
+  work?: RequestWork;
   pr?: number;
   // The worker reading it while 'thinking', drawing the prototype while
   // 'minor', reproducing it while 'reproducing', or opening its issue once 'approved' or 'big', so the tick can
@@ -419,6 +438,19 @@ export interface PortalRequest {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface RequestWork {
+  id: string;
+  key: string;
+  url: string;
+  ref: ExternalRef;
+}
+
+// Whether ronin opened its issue already, in GitHub or in another tracker.
+export const hasIssue = (r: Pick<PortalRequest, 'issue' | 'work'>) => Boolean(r.issue || r.work);
+
+// How the team calls its issue: #12, or ENG-12.
+export const issueName = (r: Pick<PortalRequest, 'issue' | 'work'>) => (r.issue ? `#${r.issue.number}` : (r.work?.key ?? null));
 
 // The diff that goes with it, for the team: a reported error's last
 // reproduction's, or the last prototype's.
@@ -489,7 +521,8 @@ export async function prioritizedToday(userId: string, now = new Date()): Promis
 export async function startedTodayByUser(now = new Date()): Promise<Map<string, number>> {
   const today = dayIn(now, config.exploreTimezone);
   const counts = new Map<string, number>();
-  for (const r of await listRequests()) if (dayIn(new Date(r.createdAt), config.exploreTimezone) === today) counts.set(r.userId, (counts.get(r.userId) ?? 0) + 1);
+  for (const r of await listRequests())
+    if (dayIn(new Date(r.createdAt), config.exploreTimezone) === today) counts.set(r.userId, (counts.get(r.userId) ?? 0) + 1);
   return counts;
 }
 
@@ -514,11 +547,18 @@ const firstLine = (text: string) => {
 
 // The images are written before the request is saved: none is left
 // without them.
-export function createRequest(input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] }, now = new Date()): Promise<PortalRequest> {
+export function createRequest(
+  input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] },
+  now = new Date(),
+): Promise<PortalRequest> {
   return store.create((number) => newRequest(number, input, now));
 }
 
-async function newRequest(number: number, input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] }, now: Date): Promise<PortalRequest> {
+async function newRequest(
+  number: number,
+  input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] },
+  now: Date,
+): Promise<PortalRequest> {
   const at = now.toISOString();
   const images = await saveImages(number, 1, input.images);
   const request: PortalRequest = {

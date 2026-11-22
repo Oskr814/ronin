@@ -1,3 +1,4 @@
+import { quotaWait } from '@platform/quotas/gate.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -30,9 +31,7 @@ export function parseNightWindow(value: string): NightWindow {
 export function currentNight(now: Date, window: NightWindow, timezone: string): { night: string; end: Date } | null {
   const { day, minutes } = wallClock(now, timezone);
   const crosses = window.endMinutes <= window.startMinutes;
-  const inside = crosses
-    ? minutes >= window.startMinutes || minutes < window.endMinutes
-    : minutes >= window.startMinutes && minutes < window.endMinutes;
+  const inside = crosses ? minutes >= window.startMinutes || minutes < window.endMinutes : minutes >= window.startMinutes && minutes < window.endMinutes;
   if (!inside) return null;
   const night = crosses && minutes < window.endMinutes ? addDays(day, -1) : day;
   return { night, end: instantAt(crosses ? addDays(night, 1) : night, window.endMinutes, timezone) };
@@ -62,6 +61,10 @@ export async function maybeLaunchNightlyExploration(now = new Date()): Promise<v
   if (await exploreWorkerBusy()) return;
   const app = nextNightlyApp(apps, await getNightlyExploration(), tonight.night);
   if (!app) return;
+  // Without quota the night isn't spent: it launches later tonight if the
+  // quota comes back (#508). A run the limit cuts keeps what it found (#382).
+  if (await quotaWait()) return;
+
   await setNightlyExploration(app, tonight.night);
   log.info(`exploración nocturna: ${app} (noche ${tonight.night}, hasta ${tonight.end.toLocaleTimeString()})`);
   launchExploreWorker({

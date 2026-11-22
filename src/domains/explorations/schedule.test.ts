@@ -6,16 +6,22 @@ let exploreNightlyOff: string[] | undefined;
 const busy = vi.fn();
 const launch = vi.fn();
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', explore, exploreNightlyOff }) }));
-vi.mock('@platform/config/config.js', () => ({ config: { exploreNightWindow: '23:00-05:00', exploreFunctionsPerNight: 4, exploreTimezone: 'America/Tegucigalpa' } }));
+vi.mock('@platform/config/config.js', () => ({
+  config: { exploreNightWindow: '23:00-05:00', exploreFunctionsPerNight: 4, exploreTimezone: 'America/Tegucigalpa' },
+}));
 vi.mock('@platform/state/local-state.js', () => ({
   getNightlyExploration: async () => ({ ...state }),
-  setNightlyExploration: async (app: string, night: string) => { state[app] = night; },
+  setNightlyExploration: async (app: string, night: string) => {
+    state[app] = night;
+  },
 }));
 vi.mock('./flow.js', () => ({
   exploreWorkerBusy: (...args: unknown[]) => busy(...args),
   launchExploreWorker: (...args: unknown[]) => launch(...args),
 }));
 
+const gate = vi.hoisted(() => ({ wait: null as unknown }));
+vi.mock('@platform/quotas/gate.js', () => ({ quotaWait: async () => gate.wait }));
 import { currentNight, maybeLaunchNightlyExploration, nextNightlyApp, parseNightWindow, upcomingNight } from './schedule.js';
 
 // Times in the exploration's zone (UTC-6, no DST), whatever the server's is.
@@ -109,6 +115,18 @@ describe('maybeLaunchNightlyExploration', () => {
     exploreNightlyOff = ['backoffice', 'tienda'];
     await maybeLaunchNightlyExploration(teg(13, 23, 30));
     expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  // #508: the night isn't spent while the quota is out.
+  it('launches nothing without Claude quota, and keeps the night for later', async () => {
+    const night = teg(12, 23, 30);
+    gate.wait = new Error('sin cuota');
+    await maybeLaunchNightlyExploration(night);
+    gate.wait = null;
+
+    expect(launch).not.toHaveBeenCalled();
+    await maybeLaunchNightlyExploration(teg(13, 1, 0));
+    expect(launch.mock.calls.map(([r]) => r.appName)).toEqual(['backoffice']);
   });
 
   it('does nothing by day, while a worker runs, or for a repo without nightly apps', async () => {

@@ -14,10 +14,14 @@ vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unkno
 // The agent's user, when a test plays the image: this same user, so git can
 // run "as" it without root.
 const agent: { user: null | { name: string; uid: number; gid: number; home: string } } = { user: null };
+const leaseAgentUser = vi.fn(async (purpose: string, opts: { checkout?: string } = {}) => ({ ...agent.user!, id: 'l1', slot: 1, purpose, ...opts }));
+const releaseCheckout = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/agents/agent-user.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/agents/agent-user.js')>()),
-  repoAgentUser: () => agent.user,
-  prepareAgentUser: async () => {},
+  agentUsersOn: () => agent.user !== null,
+  leaseAgentUser: (purpose: string, opts?: { checkout?: string }) => leaseAgentUser(purpose, opts),
+  releaseAgentUser: async () => {},
+  releaseCheckout: (...args: unknown[]) => releaseCheckout(...args),
 }));
 
 const { resolveConflicts, parseAgentResolution, renderConflictsOutcome } = await import('./conflicts.js');
@@ -72,6 +76,8 @@ beforeEach(() => {
   origin = join(root, 'origin.git');
   repo.worktreeBasePath = join(root, 'worktrees');
   runAgentTask.mockReset();
+  leaseAgentUser.mockClear();
+  releaseCheckout.mockClear();
   agent.user = null;
 });
 
@@ -104,7 +110,10 @@ describe('resolveConflicts', () => {
       expect(task.conflictedFiles).toEqual(['app.txt']);
       writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos (main + feature)\ntres\n');
       git(task.checkoutDir, 'add', 'app.txt');
-      writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: ['`app.txt`: junté los dos cambios'], revisar: [], verificacion: 'tests en verde' }));
+      writeFileSync(
+        task.outputPath,
+        JSON.stringify({ resuelto: true, archivos: ['`app.txt`: junté los dos cambios'], revisar: [], verificacion: 'tests en verde' }),
+      );
     });
 
     const outcome = await resolveConflicts(1, pr);
@@ -149,7 +158,16 @@ describe('resolveConflicts', () => {
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
     const before = git(origin, 'rev-parse', 'feature');
     runAgentTask.mockImplementation(async (task: { outputPath: string }) => {
-      writeFileSync(task.outputPath, JSON.stringify({ resuelto: false, archivos: [], revisar: ['los dos lados cambian el mismo cálculo'], verificacion: '', error: 'necesita una decisión del equipo' }));
+      writeFileSync(
+        task.outputPath,
+        JSON.stringify({
+          resuelto: false,
+          archivos: [],
+          revisar: ['los dos lados cambian el mismo cálculo'],
+          verificacion: '',
+          error: 'necesita una decisión del equipo',
+        }),
+      );
     });
 
     const outcome = await resolveConflicts(1, pr);
@@ -183,7 +201,7 @@ describe('resolveConflicts', () => {
   });
 });
 
-describe('resolveConflicts — in the agent\'s clone (#257)', () => {
+describe("resolveConflicts — in the agent's clone (#257)", () => {
   it('merges, lets the agent resolve, commits and pushes, with nothing of it in the shared repo', async () => {
     agent.user = { name: 'agent-test', uid: process.getuid!(), gid: process.getgid!(), home: process.env.HOME ?? tmpdir() };
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
@@ -201,13 +219,32 @@ describe('resolveConflicts — in the agent\'s clone (#257)', () => {
     expect(git(origin, 'rev-parse', 'feature^2')).toBe(git(origin, 'rev-parse', 'main'));
     expect(git(repo.productRepoPath, 'worktree', 'list').split('\n')).toHaveLength(1);
     expect(() => readFileSync(join(repo.worktreeBasePath, 'conflicts-pr-1', 'app.txt'))).toThrow();
+    // A user of its own for the checkout, gone with it.
+    const dir = join(repo.worktreeBasePath, 'conflicts-pr-1');
+    expect(leaseAgentUser).toHaveBeenCalledWith('conflictos pull request #1', { checkout: dir });
+    expect(releaseCheckout).toHaveBeenCalledWith(dir);
+  });
+
+  it("lets the checkout's user go when the agent fails too", async () => {
+    agent.user = { name: 'agent-test', uid: process.getuid!(), gid: process.getgid!(), home: process.env.HOME ?? tmpdir() };
+    setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
+    runAgentTask.mockRejectedValue(new Error('se cortó'));
+
+    await expect(resolveConflicts(1, pr)).rejects.toThrow('se cortó');
+
+    expect(releaseCheckout).toHaveBeenCalledWith(join(repo.worktreeBasePath, 'conflicts-pr-1'));
+    expect(() => readFileSync(join(repo.worktreeBasePath, 'conflicts-pr-1', 'app.txt'))).toThrow();
   });
 });
 
 describe('parseAgentResolution', () => {
   it('is only resolved when the agent says so and gives no error', () => {
-    expect(parseAgentResolution('{"resuelto": true, "archivos": ["a"], "revisar": [" b ", ""], "verificacion": " ok "}'))
-      .toEqual({ resuelto: true, archivos: ['a'], revisar: ['b'], verificacion: 'ok' });
+    expect(parseAgentResolution('{"resuelto": true, "archivos": ["a"], "revisar": [" b ", ""], "verificacion": " ok "}')).toEqual({
+      resuelto: true,
+      archivos: ['a'],
+      revisar: ['b'],
+      verificacion: 'ok',
+    });
     expect(parseAgentResolution('{"resuelto": true, "error": "no pude"}')).toMatchObject({ resuelto: false, error: 'no pude' });
     expect(parseAgentResolution('{"resuelto": "sí"}').resuelto).toBe(false);
   });
@@ -215,14 +252,46 @@ describe('parseAgentResolution', () => {
 
 describe('renderConflictsOutcome', () => {
   it('tells how each file was resolved and what to review', () => {
-    const text = renderConflictsOutcome({
-      kind: 'resolved', base: 'main', sha: 'abcdef1234', files: ['a.ts'],
-      resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
-    }, 'ronin');
-    expect(text).toContain('abcdef1');
-    expect(text).toContain('- `a.ts`: junté los dos');
+    const text = renderConflictsOutcome(
+      {
+        kind: 'resolved',
+        base: 'main',
+        sha: 'abcdef1234',
+        files: ['a.ts'],
+        resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
+      },
+      'ronin',
+    );
+    expect(text.split('\n')[0]).toBe('✅ Resolví los conflictos con `main` y subí el merge (abcdef1). Typecheck y tests en verde.');
     expect(text).toContain('**Para revisar antes de mergear**\n- mirá el redondeo');
-    expect(text).toContain('typecheck y tests en verde');
+    expect(text).toContain('<details><summary>Cómo quedó cada archivo (1)</summary>\n\n- `a.ts`: junté los dos');
+  });
+
+  // #678: the result and what to look at in a few lines; each file, folded.
+  it('stays short with a typical resolution: what is seen before the files is a few lines', () => {
+    const text = renderConflictsOutcome(
+      {
+        kind: 'resolved',
+        base: 'main',
+        sha: 'abcdef1234',
+        files: ['a.ts', 'b.test.ts', 'c.ts'],
+        resolution: {
+          resuelto: true,
+          archivos: [
+            '`a.ts`: conservé la validación del PR después del chequeo de cambios de main',
+            '`b.test.ts`: los dos bloques de tests',
+            '`c.ts`: el import renombrado de main',
+          ],
+          revisar: ['Una entrada sin cambios ya no muestra el error de campo obligatorio.'],
+          verificacion: 'tests, tipos y lint pasan',
+        },
+      },
+      'ronin',
+    );
+
+    const visible = text.slice(0, text.indexOf('<details>'));
+    expect(visible.length).toBeLessThan(300);
+    expect(visible.trim().split('\n')).toHaveLength(4);
   });
 
   it('asks to run it again when the branch moved', () => {
