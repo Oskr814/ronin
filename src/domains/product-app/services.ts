@@ -163,7 +163,8 @@ export function runServices(opts: { checkoutDir: string; owner: AgentUser | null
       const s = await stack.catch(() => null);
       if (s) {
         await host()
-          .exec('docker', [...compose(s), 'down', '--volumes', '--remove-orphans'], { cwd: baseDir, env: appEnv() })
+          // --rmi local: the project is this run's alone, its images too (#730).
+          .exec('docker', [...compose(s), 'down', '--volumes', '--remove-orphans', '--rmi', 'local'], { cwd: baseDir, env: appEnv() })
           .catch((error) => log.error(`servicios ${project}: 'docker compose down' falló`, error));
       }
       await host()

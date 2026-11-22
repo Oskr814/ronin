@@ -4,7 +4,10 @@ const exec = vi.fn();
 const writeFile = vi.fn();
 const readFile = vi.fn();
 vi.mock('@platform/host/host.js', () => ({
-  host: () => ({ exec: (...args: unknown[]) => exec(...args), fs: { writeFile: (...a: unknown[]) => writeFile(...a), readFile: (...a: unknown[]) => readFile(...a) } }),
+  host: () => ({
+    exec: (...args: unknown[]) => exec(...args),
+    fs: { writeFile: (...a: unknown[]) => writeFile(...a), readFile: (...a: unknown[]) => readFile(...a) },
+  }),
 }));
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repos/tienda/repo', worktreeBasePath: '/repos/tienda/wt' }),
@@ -21,22 +24,26 @@ describe('mountCheckout', () => {
   it("points the repo's bind mounts at the run's checkout, and leaves the rest", () => {
     const resolved = {
       services: {
-        web: { volumes: [
-          { type: 'bind', source: '/wt/base', target: '/app' },
-          { type: 'bind', source: '/wt/base/apps/api', target: '/api' },
-          { type: 'bind', source: '/wt/base-otro', target: '/x' },
-          { type: 'volume', source: 'nuget', target: '/root/.nuget' },
-        ] },
+        web: {
+          volumes: [
+            { type: 'bind', source: '/wt/base', target: '/app' },
+            { type: 'bind', source: '/wt/base/apps/api', target: '/api' },
+            { type: 'bind', source: '/wt/base-otro', target: '/x' },
+            { type: 'volume', source: 'nuget', target: '/root/.nuget' },
+          ],
+        },
         db: { image: 'postgres' },
       },
     };
     expect(mountCheckout(resolved, '/wt/base', '/wt/agent').services).toEqual({
-      web: { volumes: [
-        { type: 'bind', source: '/wt/agent', target: '/app' },
-        { type: 'bind', source: '/wt/agent/apps/api', target: '/api' },
-        { type: 'bind', source: '/wt/base-otro', target: '/x' },
-        { type: 'volume', source: 'nuget', target: '/root/.nuget' },
-      ] },
+      web: {
+        volumes: [
+          { type: 'bind', source: '/wt/agent', target: '/app' },
+          { type: 'bind', source: '/wt/agent/apps/api', target: '/api' },
+          { type: 'bind', source: '/wt/base-otro', target: '/x' },
+          { type: 'volume', source: 'nuget', target: '/root/.nuget' },
+        ],
+      },
       db: { image: 'postgres' },
     });
   });
@@ -47,11 +54,18 @@ describe('runServices', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    readFile.mockResolvedValue(JSON.stringify({ apps: {
-      tienda: { compose: { files: ['docker-compose.dev.yml'] } },
-      backoffice: { compose: { files: ['docker-compose.dev.yml'] } },
-    } }));
-    exec.mockImplementation(async (file: string, args: string[]) => ({ stdout: file === 'docker' && args.includes('config') ? JSON.stringify(compose) : '', stderr: '' }));
+    readFile.mockResolvedValue(
+      JSON.stringify({
+        apps: {
+          tienda: { compose: { files: ['docker-compose.dev.yml'] } },
+          backoffice: { compose: { files: ['docker-compose.dev.yml'] } },
+        },
+      }),
+    );
+    exec.mockImplementation(async (file: string, args: string[]) => ({
+      stdout: file === 'docker' && args.includes('config') ? JSON.stringify(compose) : '',
+      stderr: '',
+    }));
   });
 
   it("takes the compose from the base branch's ronin.app.json, never from the checkout", async () => {
@@ -72,16 +86,22 @@ describe('runServices', () => {
     await expect(services.up(['mysql'])).rejects.toThrow(new ActionRefused('el compose no tiene mysql; tiene: postgres, web'));
   });
 
-  it("runs a command in a service, gives back its exit code, and returns what it wrote to the agent", async () => {
+  it('runs a command in a service, gives back its exit code, and returns what it wrote to the agent', async () => {
     const services = runServices({ checkoutDir: '/c', owner: { name: 'agent-cuenta', uid: 1500, gid: 1500, home: '/home/agent' } });
     exec.mockImplementation(async (file: string, args: string[]) => {
       if (file === 'docker' && args.includes('config')) return { stdout: JSON.stringify(compose), stderr: '' };
-      if (file === 'docker' && args.includes('run')) throw Object.assign(new Error('fail'), { code: 1, stdout: 'Passed: 3\nFailed: 1\n', stderr: ' Container web-run Created\n' });
+      if (file === 'docker' && args.includes('run'))
+        throw Object.assign(new Error('fail'), { code: 1, stdout: 'Passed: 3\nFailed: 1\n', stderr: ' Container web-run Created\n' });
       return { stdout: '', stderr: '' };
     });
 
     expect(await services.run('web', 'dotnet test')).toEqual({ exitCode: 1, output: 'Passed: 3\nFailed: 1\n' });
-    expect(exec.mock.calls.find(([file, args]) => file === 'docker' && args.includes('run'))![1].slice(-4)).toEqual(['web', 'sh', '-c', 'exec 2>&1; dotnet test']);
+    expect(exec.mock.calls.find(([file, args]) => file === 'docker' && args.includes('run'))![1].slice(-4)).toEqual([
+      'web',
+      'sh',
+      '-c',
+      'exec 2>&1; dotnet test',
+    ]);
     expect(exec).toHaveBeenCalledWith('chown', ['-R', '1500:1500', '/c']);
   });
 
@@ -93,7 +113,8 @@ describe('runServices', () => {
     const used = runServices({ checkoutDir: '/c', owner: null });
     await used.up(['postgres']);
     await used.close();
-    expect(exec.mock.calls.some(([file, args]) => file === 'docker' && args.includes('down'))).toBe(true);
+    const down = exec.mock.calls.find(([file, args]) => file === 'docker' && args.includes('down'));
+    expect(down![1].slice(-4)).toEqual(['--volumes', '--remove-orphans', '--rmi', 'local']);
     expect(exec.mock.calls.some(([file, args]) => file === 'git' && args[0] === 'worktree' && args[1] === 'remove')).toBe(true);
   });
 });
@@ -110,7 +131,23 @@ describe('appStack', () => {
     const app = appStack('/wt/agent-x', owner);
 
     expect(await app.exec('db', 'psql -c "select count(*) from orders"', false)).toEqual({ exitCode: 0, output: ' count \n 3\n' });
-    expect(exec).toHaveBeenCalledWith('docker', ['compose', '-p', 'ronin-app-x', '-f', '/wt/.ronin-app/agent-x/compose.json', 'exec', '-T', 'db', 'sh', '-c', 'exec 2>&1; psql -c "select count(*) from orders"'], expect.objectContaining({ cwd: '/wt/agent-x' }));
+    expect(exec).toHaveBeenCalledWith(
+      'docker',
+      [
+        'compose',
+        '-p',
+        'ronin-app-x',
+        '-f',
+        '/wt/.ronin-app/agent-x/compose.json',
+        'exec',
+        '-T',
+        'db',
+        'sh',
+        '-c',
+        'exec 2>&1; psql -c "select count(*) from orders"',
+      ],
+      expect.objectContaining({ cwd: '/wt/agent-x' }),
+    );
     expect(exec).toHaveBeenCalledWith('chown', ['-R', '1600:1600', '/wt/agent-x']);
 
     await app.exec('web', 'dotnet test', true);

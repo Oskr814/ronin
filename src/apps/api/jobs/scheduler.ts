@@ -14,6 +14,7 @@ import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
 import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 import { install } from '@platform/config/reach.js';
+import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
 // — the reconciliation pass over every repo — is queued at the same times
@@ -201,6 +202,24 @@ export async function pruneLogs(dir = logsDir(), now = Date.now()): Promise<numb
   return removed;
 }
 
+// What ronin leaves on disk (#730): Docker's images and cache, and the
+// worktrees of repos no longer in repos.json. A failure is logged and waits
+// for the next time.
+async function pruneDisk(): Promise<void> {
+  const docker = await pruneDocker().catch((error) => {
+    log.error('planificador: no se pudo limpiar Docker', error);
+    return [];
+  });
+  const orphans = await loadRepos()
+    .then((entries) => pruneOrphanWorktrees(entries))
+    .catch((error) => {
+      log.error('planificador: no se pudo limpiar los worktrees de repositorios que ya no están', error);
+      return [];
+    });
+  if (docker.length) log.info(`planificador: limpieza de Docker, ${docker.join(', ')}`);
+  if (orphans.length) log.info(`planificador: worktrees borrados de ${orphans.join(', ')}, que ya no están en los repositorios`);
+}
+
 export function startScheduler(db: Db): () => void {
   let lastPrune = 0;
   let busy = false;
@@ -216,6 +235,7 @@ export function startScheduler(db: Db): () => void {
         lastPrune = Date.now();
         const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
         if (files || jobs) log.info(`planificador: limpieza, ${files} archivo(s) de log y ${jobs} trabajo(s) viejos`);
+        await pruneDisk();
       }
     } catch (error) {
       log.error('planificador: falló una vuelta', error);

@@ -145,6 +145,7 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 | `PREVIEW_MAX_PER_REPO` | `2` | Previews a la vez por repositorio. |
 | `PREVIEW_TTL_MINUTES` | `60` | Cuánto vive una preview. En `0`, no vence. |
 | `PREVIEW_RESERVATIONS_DIR` | `.preview-reservations` | Dónde se reservan puertos y cupos. |
+| `DOCKER_BUILD_CACHE_GB` | `5` | Cuánta caché de builds guarda el Docker de ronin para que la próxima preview de una aplicación se construya rápido. Lo que pasa de ahí se borra cada 6 horas. Ver [El espacio en disco](/ronin/operar/docker/#el-espacio-en-disco). |
 | `SEED_CATALOG_DATA_DIR` | `seed-catalog-data` | El catálogo de seeds. Se regenera solo. |
 | `KNOWLEDGE_DATA_DIR` | `knowledge-data` | La bitácora del repositorio y de cada aplicación: lo que aprendieron los agentes del portal, de las previews y de las corridas que cambian código. Se puede borrar. |
 
