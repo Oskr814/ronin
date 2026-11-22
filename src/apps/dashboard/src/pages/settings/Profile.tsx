@@ -200,6 +200,7 @@ function MyAccounts() {
     change(async () => {
       const token = el.value.trim();
       if (!token) return;
+      el.disabled = true;
       const { cuentas: next } = (await ok(client.api.settings['my-accounts'].github.$post({ json: { token } }))) as { cuentas: MyAccount[] };
       el.value = '';
       queryClient.setQueryData(KEY, next);

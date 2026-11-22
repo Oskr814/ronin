@@ -240,6 +240,7 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
     change(async () => {
       const token = el.value.trim();
       if (!token) return;
+      el.disabled = true;
       const next = (await ok(client.api.settings.integrations.code.token.$post({ ...queryOf(workspace), json: { token } }))) as unknown as IntegrationsData;
       el.value = '';
       put(next);
@@ -532,15 +533,24 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
   const mine = w?.agents.find((a) => a.default) ?? w?.agents[0];
   const card = data.accounts?.cuentas.find((c) => c.account === mine?.account);
   const connected = Boolean(mine && card?.tokenSet);
+  // The page reads three answers; written one by one, it's drawn in between
+  // with half of them (an account without token, an empty field). So all
+  // three come first and go in at once.
   const after = async (next: unknown) => {
+    const workspace = slug === 'default' ? null : slug;
+    const [integrations, accounts] = await Promise.all([
+      ok(client.api.settings.integrations.$get(queryOf(workspace))),
+      ok(client.api.settings.accounts.$get()),
+    ]);
     queryClient.setQueryData(['settings', 'workspaces'], next);
-    await queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
-    await queryClient.invalidateQueries({ queryKey: ['settings', 'accounts'] });
+    queryClient.setQueryData(keyOf(workspace), integrations);
+    queryClient.setQueryData(['settings', 'accounts'], accounts);
   };
   const connect = (el: HTMLInputElement) =>
     change(async () => {
       const token = el.value.trim();
       if (!token) return;
+      el.disabled = true;
       await after(await ok(client.api.settings.workspaces[':slug'].claude.$post({ param: { slug }, json: { token } })));
       el.value = '';
       shell.toast(`Guardado: ${w?.name ?? 'el workspace'} queda conectado a Claude.`);
@@ -666,6 +676,7 @@ function Linear({ x }: { x: IntegrationsData }) {
     change(async () => {
       const key = el.value.trim();
       if (!key) return;
+      el.disabled = true;
       const next = (await ok(client.api.settings.integrations.linear.key.$post({ ...queryOf(workspace), json: { key } }))) as unknown as IntegrationsData;
       el.value = '';
       put(next);

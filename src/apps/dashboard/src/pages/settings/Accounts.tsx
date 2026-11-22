@@ -95,6 +95,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
     change(async () => {
       const token = el.value.trim();
       if (!token) return;
+      el.disabled = true;
       const { cuenta } = (await ok(client.api.settings.accounts[':account'].token.$post({ param: { account: a }, json: { token } }))) as { cuenta: Account };
       el.value = '';
       update(cuenta);

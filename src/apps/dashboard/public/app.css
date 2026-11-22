@@ -8618,6 +8618,14 @@ select.aj-in {
   gap: var(--s-1);
   align-items: center;
   margin-right: var(--s-3);
+}
+/* Usuarios fits its card: a chip or a note wraps between words; when they
+   entered stays on one line. */
+.aj-users td small,
+.aj-users .aj-chip {
+  white-space: normal;
+}
+.aj-users td.aj-when {
   white-space: nowrap;
 }
 .aj-rp i,

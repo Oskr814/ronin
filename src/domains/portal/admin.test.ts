@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { getUser } from './accounts.js';
+import { getUser, setLogin } from './accounts.js';
 import { createRequest } from './requests.js';
 import { portalAdminView, runPortalAdmin, type PortalAdminContext } from './admin.js';
 
@@ -88,6 +88,16 @@ describe('portal admin', () => {
     expect(off.user).toMatchObject({ disabled: true });
     expect((await getUser(user.id))?.link).toBeUndefined();
     await expect(runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}/link`, {})).rejects.toThrow(/desactivada/);
+  });
+
+  it('does not let an admin disable their own account, the one they enter the dashboard with', async () => {
+    const { user } = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'yo@x.com', name: 'Yo', grants: [] });
+    await setLogin(user.id, ctx.admin);
+
+    const off = runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { disabled: true });
+
+    await expect(off).rejects.toThrow(/Es tu cuenta/);
+    expect((await getUser(user.id))?.disabled).toBe(false);
   });
 
   it('lists the apps that can be granted and the accounts, never a hash', async () => {
