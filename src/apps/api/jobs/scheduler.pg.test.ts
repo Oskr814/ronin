@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
@@ -10,12 +11,14 @@ import {
   scheduleModelImport,
   scheduleOutbox,
   scheduleProbes,
+  refreshSettings,
   scheduleTick,
   improveDue,
   type ProbeDeps,
 } from './scheduler.js';
 import { NO_PROBE } from '@platform/integrations/github/probe.js';
 import type { LiveEvent } from '@platform/events/bus.js';
+import { config } from '@platform/config/config.js';
 
 // The model import's job (#501): queued once an hour, for every repo (plan B, B2a: the planner decides from the model).
 describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
@@ -192,5 +195,35 @@ describe('improveDue', () => {
     expect(improveDue(new Date('2026-11-24T12:30:00Z'), null)).toBe(false);
     expect(improveDue(monday, new Date('2026-11-23T12:00:00Z'))).toBe(false);
     expect(improveDue(monday, new Date('2026-11-16T12:00:00Z'))).toBe(true);
+  });
+});
+
+// The interval saved in Ajustes while the runner runs: the API saves it, the
+// runner's scheduler reads it on its next pass, not on its next restart.
+describe.skipIf(!TEST_DATABASE_URL)('scheduleTick', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await testDb()));
+
+  afterAll(async () => {
+    await db.deleteFrom('settings').execute();
+    await refreshSettings(db);
+    await drop();
+  });
+
+  it('follows an interval saved after the runner started', async () => {
+    const T0 = new Date('2026-11-22T23:30:05Z');
+    await scheduleTick(db, T0);
+    await db.deleteFrom('settings').execute();
+    await db
+      .insertInto('settings')
+      .values({ key: 'tick.intervalMinutes', value: JSON.stringify(5), updated_by: 'ana' })
+      .execute();
+    await sql`update jobs set status = 'done', created_at = ${T0} where kind = 'tick'`.execute(db);
+
+    const due = await scheduleTick(db, new Date('2026-11-22T23:35:20Z'));
+
+    expect(due).toBe(true);
+    expect(config.tickIntervalMinutes).toBe(5);
   });
 });
