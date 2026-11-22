@@ -18,7 +18,7 @@ import { isClosedWork } from '@domains/work/states.js';
 import { enqueueWrite } from '@domains/outbox/outbox.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey, refOfTarget, type WorkTarget } from './keys.js';
 import { blockOnQuota } from './quota-blocks.js';
-import { reflectWork, reflectWorkTasks } from './reflect.js';
+import { reflectWork, reflectWorkTasks, trackerRef } from './reflect.js';
 
 // What the tick and the dashboard write of a work (#501, plan B, B2c): the
 // model, and only the model. Each write goes through the core's state
@@ -575,8 +575,14 @@ export class ModelWrites {
   private async issuesOf(target: WorkTarget, what: string): Promise<{ work: WorkRef; issues: IssuesIntegration }> {
     const integrations = this.deps.integrations;
     if (!integrations) throw new Error(`sin integraciones: no se puede ${what} el issue`);
-    const work = await this.work(target);
-    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se puede ${what} su issue`);
+    const found = await this.work(target);
+    if (!found) throw new Error(`${this.named(target)} no está en el modelo: no se puede ${what} su issue`);
+
+    // Its issue on the workspace's tracker (#713): the GitHub issue of a
+    // workspace on Linear isn't the tracker's. Without one there, the one
+    // it was asked for.
+    const tracker = await trackerRef(this.deps.db, { id: found.id, connectionId: found.connectionId, externalId: found.externalId });
+    const work = tracker ? { ...found, connectionId: tracker.connectionId, externalId: tracker.externalId } : found;
 
     return { work, issues: await integrations.issues(work.connectionId) };
   }

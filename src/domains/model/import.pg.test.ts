@@ -166,6 +166,25 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect((await db.selectFrom('projects').select('repo').orderBy('repo').execute()).map((p) => p.repo)).toEqual(['acme/tienda', 'acme/web']);
   });
 
+  // #713: a workspace's repos carry the key of its Linear connection, LINEAR_API_KEY_CONNECTION_<id>.
+  it('ties the works to the Linear connection made in Ajustes, without a copy named after its key', async () => {
+    const linear = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'linear', name: 'Linear · acme', roles: ['issues'], actor_profile: 'personal', config: JSON.stringify({ org: 'acme' }) })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const fromWorkspace = repos.map((r) => (r.linear ? { ...r, linear: { apiKeyEnv: `LINEAR_API_KEY_CONNECTION_${linear}` } } : r));
+
+    await run(snapshot(), '2026-10-21T00:00:00Z', { repos: fromWorkspace });
+
+    const linears = await db.selectFrom('connections').select('id').where('integration', '=', 'linear').execute();
+    const ref = await db.selectFrom('external_refs').select('connection_id').where('external_id', '=', 'ENG-5').executeTakeFirstOrThrow();
+    expect(linears.map((c) => c.id)).toEqual([linear]);
+    expect(ref.connection_id).toBe(linear);
+  });
+
   // #501: the workspace's issues are chosen by hand, in Ajustes → Workspaces.
   it("leaves the workspace's issues for someone to choose, and keeps the one chosen", async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');

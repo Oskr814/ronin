@@ -67,6 +67,16 @@ interface ConnectionSpec {
   credentialFromAjustes?: boolean;
 }
 
+// The Linear connection whose key is `env` because Ajustes made it
+// (LINEAR_API_KEY_CONNECTION_<id>, platform/linear/key-env.ts), if it's there.
+async function ajustesLinear(rec: Recorder, env: string): Promise<string | null> {
+  const id = /^LINEAR_API_KEY_CONNECTION_(\d+)$/.exec(env)?.[1];
+  if (!id) return null;
+
+  const row = await rec.trx.selectFrom('connections').select('id').where('id', '=', id).where('integration', '=', 'linear').executeTakeFirst();
+  return row?.id ?? null;
+}
+
 // Found by the key the import gives it (config.importKey): a connection has
 // no natural key of its own.
 async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<string> {
@@ -182,6 +192,14 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
 
   const linearByEnv = new Map<string, string>();
   for (const env of [...new Set(input.repos.flatMap((r) => (r.linear ? [r.linear.apiKeyEnv] : [])))].sort()) {
+    // The key of a connection made in Ajustes, that a workspace's repos read
+    // (linearKeyEnv): that connection, not a new one named after it.
+    const own = await ajustesLinear(rec, env);
+    if (own) {
+      linearByEnv.set(env, own);
+      continue;
+    }
+
     linearByEnv.set(
       env,
       await upsertConnection(rec, {

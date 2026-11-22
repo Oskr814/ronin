@@ -371,6 +371,27 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       expect([none, quota, await other.stopped(ref())]).toEqual([null, null, 'closed_outside']);
     });
 
+    // #713: a workspace that moved from GitHub Issues keeps the GitHub issue of its works.
+    it("comments on the tracker's issue when asked by the work's GitHub issue", async () => {
+      const github = (
+        await db
+          .insertInto('connections')
+          .values({ integration: 'github', name: 'GitHub', roles: ['issues'], actor_profile: 'service_account', config: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      await db.updateTable('workspaces').set({ issues_connection_id: linear }).execute();
+      await db
+        .insertInto('external_refs')
+        .values({ entity_type: 'work', entity_id: work, connection_id: github, kind: 'work', external_id: `${REPO}#476` })
+        .execute();
+
+      await other.comment(476, 'Una pregunta');
+
+      expect((said[0] as unknown[])[0]).toEqual(ref());
+      expect(imports).toEqual([]);
+    });
+
     it('comments on its issue there once per text, and reads the issue and its last comments', async () => {
       await other.comment(ref(), 'Una pregunta');
       await other.comment(ref(), 'Una pregunta');
