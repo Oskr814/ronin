@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { up as reflectOnTracker } from '@platform/db/migrations/0041_reflect_on_tracker.js';
-import { workingWorks } from './ingest.js';
+import { applyTracked, issuesConnectionsOf, workingWorks } from './ingest.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 
 // A work's state goes to its issue on its workspace's tracker (#713): a
@@ -111,6 +111,39 @@ describe.skipIf(!TEST_DATABASE_URL)("a work's reflection, on its workspace's tra
 
     expect(before).toEqual([`${REPO}#476`]);
     expect(after).toEqual(['DEV-182']);
+  });
+
+  it('notes a Linear issue closed outside by its key, as the import kept it, though Linear answers with its own id', async () => {
+    await ref(linear, 'DEV-229');
+    const closed = {
+      ref: { connectionId: linear, kind: 'work' as const, id: '5f0c-linear-uuid', url: 'https://linear.app/x/issue/DEV-229' },
+      key: 'DEV-229',
+      title: 'El total',
+      body: '',
+      status: 'closed' as const,
+      stateName: 'Done',
+      closedReason: 'completed' as const,
+      assignee: null,
+      blocked: false,
+      url: 'https://linear.app/x/issue/DEV-229',
+      updatedAt: new Date(),
+    };
+
+    const noted = await applyTracked(db, REPO, closed);
+
+    const open = await db.selectFrom('blocks').select('reason').where('resolved_at', 'is', null).execute();
+    expect(noted).toBe(true);
+    expect(open.map((b) => b.reason)).toEqual(['closed_outside']);
+  });
+
+  it("reads only the tracker's connection for a work that has its issue there too", async () => {
+    const before = await issuesConnectionsOf(db, REPO);
+    await ref(linear, 'DEV-182');
+
+    const after = await issuesConnectionsOf(db, REPO);
+
+    expect(before.sort()).toEqual([github, linear].sort());
+    expect(after).toEqual([linear]);
   });
 
   it('cleans what the launch left: the Linear copy made by the import, the writes to GitHub and their blocks', async () => {
