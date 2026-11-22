@@ -259,6 +259,13 @@ describe('buildItems', () => {
     expect(item.pr?.number).toBe(894);
   });
 
+  it('shows as GitHub says an issue and a slice that closed before the model noted it', () => {
+    const [item] = buildItems([REPO], [], [github({ issues: [ISSUE_879], closed: { 879: 'completed', 894: 'merged' } })]);
+
+    expect(item.github).toBe('completed');
+    expect(item.slices!.map((s) => s.status)).toEqual(['merged', 'merged', 'pending']);
+  });
+
   it("shows a ronin issue's PR before its slices list it, by the PR that closes it (#503)", () => {
     const gh = github({
       issues: [{ ...ISSUE_879, slices: [] }],

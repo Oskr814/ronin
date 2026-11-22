@@ -186,7 +186,16 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
           index: slice.index,
           title: slice.title,
           prNumber: slice.prNumber,
-          status: slice.checked ? 'merged' : open ? 'open' : slice.prNumber !== null ? 'closed' : 'pending',
+          // Merged on GitHub before the model noted it (its tick comes later): merged, not closed.
+          status: slice.checked
+            ? 'merged'
+            : open
+              ? 'open'
+              : slice.prNumber !== null
+                ? gh.closed?.[slice.prNumber] === 'merged'
+                  ? 'merged'
+                  : 'closed'
+                : 'pending',
           ...(open ? { checks: checksOf(open), reviewDecision: open.reviewDecision, ...(open.isDraft ? { draft: true } : {}) } : {}),
         };
       });
@@ -215,7 +224,8 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         kind: 'issue',
         title: issue.title,
         url: issue.url,
-        github: 'open',
+        // Closed on GitHub before the model noted it: as GitHub says.
+        github: (issue.number !== undefined ? gh.closed?.[issue.number] : undefined) ?? 'open',
         status: running ? 'running' : blocked ? 'blocked' : tracked || movingPr ? 'waiting' : (itemRuns[0]?.state ?? 'open'),
         ...(note ? { note } : {}),
         ...(itemRuns[0] ? { lastRun: itemRuns[0] } : {}),

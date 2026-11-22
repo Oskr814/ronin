@@ -77,12 +77,7 @@ export interface WorkingWork extends TickWork {
 }
 
 export async function workingWorks(db: Querier, repo: string): Promise<WorkingWork[]> {
-  const rows = await db
-    .selectFrom('works')
-    .innerJoin('projects', 'projects.id', 'works.project_id')
-    .innerJoin('external_refs', (join) =>
-      join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
-    )
+  const rows = await trackerWorkRefs(db, repo)
     .select([
       'works.id as workId',
       'external_refs.external_id as externalId',
@@ -95,7 +90,6 @@ export async function workingWorks(db: Querier, repo: string): Promise<WorkingWo
       'works.options',
       'works.attempts',
     ])
-    .where('projects.repo', '=', repo)
     .where('works.state', 'in', WORKING)
     .where(({ not, exists, selectFrom }) =>
       not(
@@ -120,7 +114,7 @@ export async function workingWorks(db: Querier, repo: string): Promise<WorkingWo
 // block that stops them. A spec's tracking issue is ready only for a moment,
 // before the tick that made it starts it: never one of these.
 export async function delegatedIssues(db: Querier, repo: string): Promise<TickWork[]> {
-  const rows = await workRefs(db, repo)
+  const rows = await trackerWorkRefs(db, repo)
     .select(['works.title', 'works.key as workKey', 'external_refs.connection_id as connectionId', 'external_refs.url'])
     .where('works.state', '=', 'ready')
     .where('works.origin', '!=', 'spec')
@@ -144,7 +138,7 @@ export async function delegatedIssues(db: Querier, repo: string): Promise<TickWo
 
 // The issues closed outside that wait for a PR of theirs.
 export async function closedOutsideIssues(db: Querier, repo: string): Promise<TickWork[]> {
-  const rows = await workRefs(db, repo)
+  const rows = await trackerWorkRefs(db, repo)
     .select(['works.title', 'works.key as workKey', 'external_refs.connection_id as connectionId', 'external_refs.url'])
     .innerJoin('blocks', (join) => join.onRef('blocks.entity_id', '=', 'works.id').on('blocks.entity_type', '=', 'work'))
     .where('blocks.reason', '=', BLOCK_CLOSED_OUTSIDE)
@@ -349,6 +343,33 @@ function workRefs(db: Querier, repo: string) {
     )
     .select(['works.id', 'external_refs.external_id'])
     .where('projects.repo', '=', repo);
+}
+
+// The same, one issue per work: the one on its workspace's tracker (#713).
+// A workspace that moved from GitHub Issues to Linear keeps the GitHub issue
+// of its works, and reading it through a connection that no longer serves
+// that repo's issues only failed, every tick. A work with no issue on the
+// tracker, or a workspace that chose none yet, keeps the ones it has.
+function trackerWorkRefs(db: Querier, repo: string) {
+  return workRefs(db, repo)
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .where((eb) =>
+      eb.or([
+        eb('workspaces.issues_connection_id', 'is', null),
+        eb('external_refs.connection_id', '=', eb.ref('workspaces.issues_connection_id')),
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('external_refs as tracker')
+              .select('tracker.id')
+              .whereRef('tracker.entity_id', '=', 'works.id')
+              .where('tracker.entity_type', '=', 'work')
+              .where('tracker.kind', '=', 'work')
+              .whereRef('tracker.connection_id', '=', 'workspaces.issues_connection_id'),
+          ),
+        ),
+      ]),
+    );
 }
 
 function numberOf(key: string): number | null {

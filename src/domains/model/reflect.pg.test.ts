@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { up as reflectOnTracker } from '@platform/db/migrations/0041_reflect_on_tracker.js';
+import { workingWorks } from './ingest.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 
 // A work's state goes to its issue on its workspace's tracker (#713): a
@@ -100,6 +101,16 @@ describe.skipIf(!TEST_DATABASE_URL)("a work's reflection, on its workspace's tra
     await db.transaction().execute((trx) => reflectWork(trx, { id: work, connectionId: github, externalId: `${REPO}#476` }));
 
     expect(await queued()).toEqual([{ connection: github, operation: 'issues.reflectState', id: `${REPO}#476`, state: 'pending' }]);
+  });
+
+  it("takes a work in progress once, by its tracker's issue, and one with no issue there by the one it has", async () => {
+    const before = (await workingWorks(db, REPO)).map((w) => w.ref.id);
+    await ref(linear, 'DEV-182');
+
+    const after = (await workingWorks(db, REPO)).map((w) => w.ref.id);
+
+    expect(before).toEqual([`${REPO}#476`]);
+    expect(after).toEqual(['DEV-182']);
   });
 
   it('cleans what the launch left: the Linear copy made by the import, the writes to GitHub and their blocks', async () => {
