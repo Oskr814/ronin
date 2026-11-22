@@ -145,6 +145,10 @@ export const config = {
   // from the hour. Only with DATABASE_URL: without it, cron decides.
   tickIntervalMinutes: Number(process.env.TICK_INTERVAL_MINUTES ?? 30),
   tickConcurrency: Number(process.env.TICK_CONCURRENCY ?? 3),
+  // How much of Docker's build cache the scheduler keeps on ronin's own
+  // Docker (apps/api/jobs/disk.ts, #730): enough for an app's next preview to
+  // build from cache, without letting it grow unbounded.
+  dockerBuildCacheGb: Number(process.env.DOCKER_BUILD_CACHE_GB ?? 5),
   // Of those, how many external reviews at once: each one is an orchestrator
   // plus its workers, and three at once exhausted the account's session
   // limit (docs/DESIGN.md §4.1).

@@ -151,6 +151,17 @@ Si el cambio es solo de la API (el tablero, el portal, los webhooks), alcanza co
 El runner espera hasta 45 minutos (`stop_grace_period` en `compose.yml`). Lo que siga corriendo después se corta: su trabajo queda perdido y el tick siguiente lo retoma.
 </Aside>
 
+## El espacio en disco
+
+ronin borra solo lo que deja, cada 6 horas:
+
+- **Las imágenes de una preview o de un prototipo** se borran al bajarlo. Las de la instancia de cada aplicación que usan la exploración y las corridas de código se quedan, para que la siguiente arranque desde la caché.
+- **La caché de builds** del Docker de ronin queda en `DOCKER_BUILD_CACHE_GB` (5 GB por defecto). También se borran las imágenes sin etiqueta y las de corridas que murieron antes de bajar sus servicios.
+- **Los worktrees de un repositorio que sale de los repositorios** se borran. El clon se queda, por si vuelve.
+- **Los logs y las transcripciones** se borran a los 14 días.
+
+En el log de `ronin` queda una línea de lo que se borró. Esto toca solo el Docker de ronin (el servicio `docker` de `compose.yml`), nunca el de la máquina. Para ver cuánto ocupa: `docker compose exec ronin docker system df`.
+
 ## Volver a una versión
 
 Antes de desplegar, deja a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen y en su commit.

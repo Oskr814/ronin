@@ -34,6 +34,8 @@ export const APP_STATE_DIR = '.ronin-app';
 interface AppState {
   appName: string;
   project: string;
+  // AppUpOptions.instance: a project of its own, whose images go with it.
+  instance?: string;
   composeFile?: string;
   processes: Array<{ name: string; pid: number }>;
   // The agent's user its code runs as (AppUpOptions.as).
@@ -346,7 +348,13 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
   if (!options.as) await excludeFromGit(dir);
   if (await readState(dir)) await appDown(dir);
 
-  const state: AppState = { appName, project: appProjectName(appName, options.instance), processes: [], ...(options.as ? { as: options.as } : {}) };
+  const state: AppState = {
+    appName,
+    project: appProjectName(appName, options.instance),
+    ...(options.instance ? { instance: options.instance } : {}),
+    processes: [],
+    ...(options.as ? { as: options.as } : {}),
+  };
   const ctx: TemplateContext = {
     ports: {},
     port: {},
@@ -442,8 +450,12 @@ export async function appDown(dir: string): Promise<void> {
   if (!state) return;
   for (const p of state.processes) await host().stopGroup(p.pid);
   if (state.composeFile && (await host().fs.exists(state.composeFile))) {
+    // An instance's images (a /preview's pr-N, a prototype's) are its own and
+    // go with it (#730); the app's default project keeps its, for the next
+    // run to start from cache.
+    const own = state.instance ? ['--rmi', 'local'] : [];
     await host()
-      .exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans'], { cwd: dir, env: appEnv() })
+      .exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans', ...own], { cwd: dir, env: appEnv() })
       .catch((error) => log.error(`appDown: 'docker compose down' falló para ${state.project}`, error));
   }
   await host().fs.rm(join(await stateDirOf(dir), 'state.json'), { force: true });

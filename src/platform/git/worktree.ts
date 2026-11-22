@@ -120,7 +120,8 @@ async function removeDockerStack(worktreeDir: string): Promise<void> {
   );
   for (const file of files) {
     await host()
-      .exec('docker', ['compose', '-f', file, 'down', '--volumes', '--remove-orphans'], { cwd: worktreeDir })
+      // --rmi local: the project is named after the worktree, which goes away (#730).
+      .exec('docker', ['compose', '-f', file, 'down', '--volumes', '--remove-orphans', '--rmi', 'local'], { cwd: worktreeDir })
       .catch((error) => log.error(`removeDockerStack: 'docker compose -f ${file} down' falló en ${worktreeDir}, stack puede haber quedado corriendo`, error));
   }
 }
