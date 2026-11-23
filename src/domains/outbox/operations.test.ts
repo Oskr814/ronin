@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeNotify } from '@platform/integrations/fakes/notify.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { OPERATIONS, isOperation, signature, withFooter } from './operations.js';
 import { BACKOFF_BASE_MS, BACKOFF_MAX_MS, backoffMs } from './outbox.js';
 
@@ -56,6 +57,16 @@ describe('the outbox operations', () => {
     await OPERATIONS['issues.linkChange'].run({} as never, { ref, url: 'https://x/pull/40', title: 'El total' }, 'k');
 
     expect(linked).toEqual([[ref, { url: 'https://x/pull/40', title: 'El total' }]]);
+  });
+
+  it('lets the work go on when the tracker refuses the link, and tries again when it only failed for now', async () => {
+    const ref = { connectionId: '7', kind: 'work', id: 'b6d-uuid' };
+    const refusing = { linkChange: async () => Promise.reject(new IntegrationError('invalid', 'Linear: Unable to create issue attachment')) };
+    const down = { linkChange: async () => Promise.reject(new IntegrationError('transient', 'Linear no respondió')) };
+    const payload = { ref, url: 'https://x/pull/40', title: 'El total' };
+
+    await expect(OPERATIONS['issues.linkChange'].run(refusing as never, payload, 'k')).resolves.toBeUndefined();
+    await expect(OPERATIONS['issues.linkChange'].run(down as never, payload, 'k')).rejects.toThrow('Linear no respondió');
   });
 
   it('doubles the wait with each attempt, up to an hour', () => {
