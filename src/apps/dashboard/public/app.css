@@ -8249,27 +8249,35 @@ button.chip.goped:hover {
   font-weight: 600;
 }
 /* A section that opens: its title on the same line as the arrow. */
-.aj-adv > summary {
+.aj-adv > summary,
+.aj-skill-text > summary,
+.aj-skill-hist > summary {
   cursor: pointer;
   display: flex;
   gap: var(--s-2);
   align-items: center;
   list-style: none;
 }
-.aj-adv > summary::-webkit-details-marker {
+.aj-adv > summary::-webkit-details-marker,
+.aj-skill-text > summary::-webkit-details-marker,
+.aj-skill-hist > summary::-webkit-details-marker {
   display: none;
 }
-.aj-adv > summary::before {
+.aj-adv > summary::before,
+.aj-skill-text > summary::before,
+.aj-skill-hist > summary::before {
   content: '';
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: var(--chev, 14px);
+  height: var(--chev, 14px);
   background: var(--muted);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 3 7.5 6 4.5 9'/%3E%3C/svg%3E")
     center / contain no-repeat;
   transition: transform 0.14s var(--ease-out);
 }
-.aj-adv[open] > summary::before {
+.aj-adv[open] > summary::before,
+.aj-skill-text[open] > summary::before,
+.aj-skill-hist[open] > summary::before {
   transform: rotate(90deg);
 }
 .aj-adv > summary h2 {
@@ -10847,7 +10855,19 @@ html.ws-change .bar-s {
 /* Ajustes → Workspaces → Skills (#739): each skill folds, with its text and the workspace's instructions. */
 .aj-skill {
   border-top: 1px solid var(--rule);
-  padding: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-4);
+}
+/* Each part of an open skill, one step apart. */
+.aj-skill > summary ~ * {
+  margin: var(--s-3) 0 0;
+}
+.aj-skill > .m {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+/* The instructions for every run sit right in their card. */
+.aj-card > .aj-skill-ins {
+  padding: var(--s-3) var(--s-4);
 }
 .aj-skill:first-child {
   border-top: 0;
@@ -10863,9 +10883,18 @@ html.ws-change .bar-s {
   flex-basis: 100%;
   color: var(--muted);
 }
-.aj-skill-text,
+.aj-skill-text > summary,
+.aj-skill-hist > summary {
+  --chev: 12px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.aj-skill-text pre,
+.aj-skill-hist ul {
+  margin: var(--s-2) 0 0;
+}
 .aj-skill-hist {
-  margin: var(--s-2) 0;
+  margin-top: var(--s-3);
 }
 .aj-skill-text pre,
 .aj-skill-hist pre {
@@ -10879,7 +10908,7 @@ html.ws-change .bar-s {
 }
 .aj-skill-ins .field {
   display: grid;
-  gap: var(--s-1);
+  gap: var(--s-2);
   font-size: 12.5px;
   color: var(--ink-2);
 }
@@ -10904,7 +10933,7 @@ html.ws-change .bar-s {
   color: var(--muted);
 }
 .aj-skill-ins .acts {
-  margin-top: var(--s-1);
+  margin-top: var(--s-3);
 }
 .aj-skill-hist li {
   margin: var(--s-1) 0;
