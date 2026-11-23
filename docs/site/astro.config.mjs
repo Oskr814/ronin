@@ -44,6 +44,7 @@ export default defineConfig({
             'referencia/labels',
             'referencia/repos-json',
             'referencia/app-json',
+            'referencia/lineamientos',
             'referencia/entorno',
           ],
         },

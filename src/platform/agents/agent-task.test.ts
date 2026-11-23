@@ -39,6 +39,9 @@ vi.mock('node:fs/promises', () => ({
   writeFile: (...args: unknown[]) => writeFile(...args),
 }));
 
+const findGuidelines = vi.fn(async (_dir: string, _ref?: string): Promise<string[]> => []);
+vi.mock('./guidelines.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./guidelines.js')>()), findGuidelines }));
+
 const { runAgentTask, runOn, needsInfoWithoutQuestions } = await import('./agent-task.js');
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
 const { IntegrationError } = await import('../integrations/contract/errors.js');
@@ -62,6 +65,35 @@ beforeEach(() => {
   runAgent.mockResolvedValue(undefined);
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
+});
+
+describe('runAgentTask — guidelines (#739)', () => {
+  it('names the product’s guidelines to a run that changes code, the app’s first', async () => {
+    findGuidelines.mockResolvedValueOnce(['AGENTS.md', 'apps/api/AGENTS.md', 'apps/web/DESIGN.md']);
+
+    await runAgentTask(task({ type: 'portal-request', issueNumber: 1 }, { checkout: { kind: 'dir', dir: '/tmp/p' }, appPath: 'apps/web' }));
+
+    const prompt: string = runAgent.mock.calls[0][0].prompt;
+    expect(prompt.startsWith('the prompt\n\nLos lineamientos del repositorio')).toBe(true);
+    expect(prompt.indexOf('apps/web/DESIGN.md')).toBeLessThan(prompt.indexOf('apps/api/AGENTS.md'));
+    expect(findGuidelines).toHaveBeenCalledWith('/tmp/p', undefined);
+  });
+
+  it('reads them from the base for a PR someone else opened', async () => {
+    findGuidelines.mockResolvedValueOnce(['DESIGN.md']);
+
+    await runAgentTask(task({ type: 'internal-review', prNumber: 9 }, { checkout: { kind: 'untrusted-pr-head', prNumber: 9, sha: 'abc' } }));
+
+    expect(findGuidelines).toHaveBeenCalledWith('/tmp/worktree', 'origin/main');
+    expect(runAgent.mock.calls[0][0].prompt).toContain('git show origin/main:<ruta>');
+  });
+
+  it('says nothing of them to a run that doesn’t touch code', async () => {
+    await runAgentTask(task({ type: 'write-update' }, { checkout: { kind: 'dir', dir: '/tmp/novedades' } }));
+
+    expect(findGuidelines).not.toHaveBeenCalled();
+    expect(runAgent.mock.calls[0][0].prompt).toBe('the prompt');
+  });
 });
 
 describe('runAgentTask — checkout', () => {
