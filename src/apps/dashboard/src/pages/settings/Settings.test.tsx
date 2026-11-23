@@ -408,7 +408,7 @@ describe('Ajustes, in React', () => {
       who = 'admin';
       show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
 
-      const model = (await screen.findByLabelText('Modelo en Northwind')) as HTMLSelectElement;
+      const model = (await screen.findByLabelText('Modelo del nivel profundo en Northwind')) as HTMLSelectElement;
       expect(model.value).toBe('');
       expect(screen.getByRole('option', { name: 'El general (opus)' })).toBeTruthy();
       expect(screen.getByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
@@ -416,6 +416,10 @@ describe('Ajustes, in React', () => {
 
       await waitFor(() => expect(calls).toHaveLength(1));
       expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { model: 'sonnet' } });
+      // The fast and normal levels (#739), each its own.
+      fireEvent.change(screen.getByLabelText('Modelo del nivel rápido en Northwind'), { target: { value: 'sonnet' } });
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls[1]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { tiers: { fast: { model: 'sonnet' } } } });
     });
 
     it('shows each skill with its text, and saves the workspace’s instructions as a new version (#739)', async () => {

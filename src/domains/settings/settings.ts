@@ -1,3 +1,4 @@
+import { tierOf } from '@platform/config/tiers.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
@@ -198,6 +199,8 @@ const sectionOf = (key: string) => SECTION[key.split('.')[0]] ?? 'General';
 function tasksView(file: SettingsFile) {
   return TASK_TYPES.map((task) => ({
     task,
+    // Its level (#739): what it runs with when nothing more specific says.
+    tier: tierOf(task),
     model: file.tasks?.[task]?.model ?? '',
     effort: file.tasks?.[task]?.effort ?? '',
     envModel: taskEnvModel(task) ?? null,

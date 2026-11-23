@@ -25,8 +25,9 @@ export interface WorkspaceView {
   repos: string[];
   // `account`: the Claude account it is, for the dashboard to match its card.
   agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
-  // The model and effort of its runs (#713); none: the general ones.
-  agent: { model?: string; effort?: string };
+  // The model and effort of its runs (#713), the deep level's, and its fast
+  // and normal levels' (#739); none: the general ones.
+  agent: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
   issues: string | null;
   code: string | null;
 }
@@ -205,16 +206,35 @@ export async function setDefaultAgent(db: Querier, slug: string, connectionId: s
 export async function setWorkspaceAgentSettings(
   db: Querier,
   slug: string,
-  change: { model?: string | null; effort?: string | null },
+  change: { model?: string | null; effort?: string | null; tiers?: Partial<Record<'fast' | 'normal', { model?: string | null; effort?: string | null }>> },
   by: string,
-): Promise<{ before: { model?: string; effort?: string }; after: { model?: string; effort?: string } }> {
+): Promise<{
+  before: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
+  after: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
+}> {
   const workspace = await need(db, slug);
   const before = (await db.selectFrom('workspaces').select('agent').where('id', '=', workspace.id).executeTakeFirstOrThrow()).agent ?? {};
-  const after = { ...before };
+  const after: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> } = {
+    ...before,
+    ...(before.tiers ? { tiers: { ...before.tiers } } : {}),
+  };
   for (const key of ['model', 'effort'] as const) {
     if (change[key] === undefined) continue;
     if (change[key] === null) delete after[key];
     else after[key] = change[key];
+  }
+  for (const [tier, choice] of Object.entries(change.tiers ?? {}) as Array<['fast' | 'normal', { model?: string | null; effort?: string | null }]>) {
+    const now = { ...(after.tiers?.[tier] ?? {}) };
+    for (const key of ['model', 'effort'] as const) {
+      if (choice[key] === undefined) continue;
+      if (choice[key] === null) delete now[key];
+      else now[key] = choice[key];
+    }
+    const tiers = { ...(after.tiers ?? {}) };
+    if (Object.keys(now).length) tiers[tier] = now;
+    else delete tiers[tier];
+    if (Object.keys(tiers).length) after.tiers = tiers;
+    else delete after.tiers;
   }
   await db.transaction().execute(async (trx) => {
     await trx

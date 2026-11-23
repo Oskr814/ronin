@@ -1,3 +1,4 @@
+import { TIER_NAME } from './tiers.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -151,7 +152,13 @@ function TaskRow({ t, d }: { t: Task; d: Page }) {
   const change = useChange();
   const general = (key: string) => word(d.valores.find((s) => s.key === key)!.value);
   const fallback = (value: string | null, def: string | null, kind: string) =>
-    value !== null ? `${word(value)} (.env)` : def ? `${def} (por defecto)` : `General (${general(kind)})`;
+    value !== null
+      ? `${word(value)} (.env)`
+      : def
+        ? `${def} (por defecto)`
+        : t.tier === 'deep'
+          ? `General (${general(kind)})`
+          : `Nivel ${TIER_NAME[t.tier].toLowerCase()}`;
   const save = (field: 'model' | 'effort') =>
     onCommit<HTMLSelectElement>((el) =>
       change(async () => {
@@ -166,6 +173,7 @@ function TaskRow({ t, d }: { t: Task; d: Page }) {
         {typeName(t.task)}
         <small className="mono">{t.task}</small>
       </td>
+      <td>{TIER_NAME[t.tier]}</td>
       <td>
         <select
           className="aj-in"
@@ -211,17 +219,20 @@ export function AgentModels({ d }: { d: Page }) {
         {row('agent.effort')}
         {row('agent.reviewWorkerModel')}
       </Sec>
-      <section className="aj-sec">
-        <h2>Por tipo de tarea</h2>
+      <details className="aj-sec aj-adv">
+        <summary>
+          <h2>Avanzado: por tipo de tarea</h2>
+        </summary>
         <p className="aj-d">
-          Gana sobre el de arriba y sobre <code>AGENT_MODEL_&lt;TIPO&gt;</code> de .env. Un repositorio puede tener los suyos en{' '}
-          <SectionLink to="repos">Repositorios</SectionLink>.
+          Cada tarea corre con el modelo de su nivel. Aquí se le puede dar uno propio, que gana sobre su nivel y sobre <code>AGENT_MODEL_&lt;TIPO&gt;</code> de
+          .env. Un repositorio puede tener los suyos en <SectionLink to="repos">Repositorios</SectionLink>.
         </p>
         <div className="aj-card">
           <table className="aj-tbl aj-tasks">
             <thead>
               <tr>
                 <th>Tarea</th>
+                <th>Nivel</th>
                 <th>Modelo</th>
                 <th>Esfuerzo</th>
               </tr>
@@ -233,7 +244,7 @@ export function AgentModels({ d }: { d: Page }) {
             </tbody>
           </table>
         </div>
-      </section>
+      </details>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { TIER_DEFAULTS, tierOf } from './tiers.js';
 import { join, resolve } from 'node:path';
 import { assertTimezone } from './timezone.js';
 import { currentRepo } from '../agents/repo-context.js';
@@ -405,8 +406,9 @@ function taskEnv(prefix: string, taskType: string): string | undefined {
 // Most specific first: the active repo's own per-task value (its `agent`
 // block in repos.json, for an account with tighter limits), then the one
 // chosen in Ajustes → Workspaces (#174), then AGENT_MODEL_<TASK_TYPE> /
-// AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_WRITE_UPDATE=haiku), then
-// TASK_MODEL_DEFAULTS, then the repo's default, then the global one. Empty
+// AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_WRITE_UPDATE=haiku), then the
+// workspace's choice for the task's level (#739), then TASK_MODEL_DEFAULTS
+// and the level's default, then the repo's default, then the global one. Empty
 // means "whatever the Claude config says" at every level.
 // How many agent tasks run at once in the active repo: its own
 // `concurrency` in repos.json, or TICK_CONCURRENCY.
@@ -414,12 +416,22 @@ export function concurrencyFor(): number {
   return currentRepo()?.concurrency ?? config.tickConcurrency;
 }
 
+// The workspace's choice for the task's level (#739): above the code's
+// defaults, which before it the workspace's general model never beat.
+const tierChoice = (taskType: string) => {
+  const tier = tierOf(taskType);
+
+  return tier === 'deep' ? undefined : currentRepo()?.agent?.tiers?.[tier];
+};
+
 export function agentModelFor(taskType: string): string {
   return (
     currentRepo()?.agent?.models?.[taskType] ??
     config.taskOverrides[taskType]?.model ??
     taskEnv('AGENT_MODEL', taskType) ??
+    tierChoice(taskType)?.model ??
     TASK_MODEL_DEFAULTS[taskType] ??
+    TIER_DEFAULTS[tierOf(taskType)].model ??
     defaultAgentModel()
   );
 }
@@ -429,7 +441,9 @@ export function agentEffortFor(taskType: string): string {
     currentRepo()?.agent?.efforts?.[taskType] ??
     config.taskOverrides[taskType]?.effort ??
     taskEnv('AGENT_EFFORT', taskType) ??
+    tierChoice(taskType)?.effort ??
     TASK_EFFORT_DEFAULTS[taskType] ??
+    TIER_DEFAULTS[tierOf(taskType)].effort ??
     defaultAgentEffort()
   );
 }

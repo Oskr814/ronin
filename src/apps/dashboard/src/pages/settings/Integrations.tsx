@@ -1,3 +1,4 @@
+import { TIER_HELP, TIER_NAME } from './tiers.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
@@ -564,7 +565,11 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
       await after(await ok(client.api.settings.workspaces[':slug'].claude.remove.$post({ param: { slug } })));
       shell.toast('Listo: sin cuenta de Claude, ronin no toma trabajo en este workspace.');
     });
-  const setAgent = (json: { model?: string | null; effort?: string | null }) =>
+  const setAgent = (json: {
+    model?: string | null;
+    effort?: string | null;
+    tiers?: Partial<Record<'fast' | 'normal', { model?: string | null; effort?: string | null }>>;
+  }) =>
     change(async () => {
       queryClient.setQueryData(['settings', 'workspaces'], await ok(client.api.settings.workspaces[':slug'].agent.$post({ param: { slug }, json })));
     });
@@ -623,34 +628,49 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
         )}
       </Sec>
       {w ? (
-        <Sec title={`Modelo en ${w.name}`} lead="El de todas las corridas de sus repositorios. Vacío: el general, de abajo.">
-          {(
-            [
-              ['model', 'Modelo', model],
-              ['effort', 'Esfuerzo', effort],
-            ] as const
-          ).map(([key, label, setting]) => (
-            <Row
-              key={key}
-              label={label}
-              ctl={
-                <select
-                  className="aj-in"
-                  aria-label={`${label} en ${w.name}`}
-                  data-ajwsmodel={key}
-                  value={w.agent?.[key] ?? ''}
-                  onChange={(event) => void setAgent({ [key]: event.target.value || null })}
-                >
-                  <option value="">El general ({String(setting?.value ?? '—')})</option>
-                  {(setting?.options ?? []).map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-              }
-            />
-          ))}
+        <Sec
+          title={`Modelo en ${w.name}`}
+          lead="Cada tarea corre con el de su nivel. Vacío: el general, de abajo, para el profundo; para los otros, el que ronin trae para cada tarea."
+        >
+          {(['deep', 'normal', 'fast'] as const).map((tier) => {
+            const now = tier === 'deep' ? w.agent : w.agent?.tiers?.[tier];
+            return (
+              <Row
+                key={tier}
+                label={TIER_NAME[tier]}
+                desc={TIER_HELP[tier]}
+                ctl={
+                  <span className="aj-ctl-row">
+                    {(
+                      [
+                        ['model', 'Modelo', model],
+                        ['effort', 'Esfuerzo', effort],
+                      ] as const
+                    ).map(([key, label, setting]) => (
+                      <select
+                        key={key}
+                        className="aj-in"
+                        aria-label={`${label} del nivel ${TIER_NAME[tier].toLowerCase()} en ${w.name}`}
+                        data-ajwsmodel={tier === 'deep' ? key : `${tier}.${key}`}
+                        value={now?.[key] ?? ''}
+                        onChange={(event) => {
+                          const value = event.target.value || null;
+                          void setAgent(tier === 'deep' ? { [key]: value } : { tiers: { [tier]: { [key]: value } } });
+                        }}
+                      >
+                        <option value="">{tier === 'deep' ? `El general (${String(setting?.value ?? '—')})` : 'El de cada tarea'}</option>
+                        {(setting?.options ?? []).map((o) => (
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
+                        ))}
+                      </select>
+                    ))}
+                  </span>
+                }
+              />
+            );
+          })}
         </Sec>
       ) : null}
       {mine?.account ? <AccountCards d={data.accounts} only={[mine.account]} tokens={false} /> : null}
