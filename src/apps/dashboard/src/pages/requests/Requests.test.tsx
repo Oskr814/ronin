@@ -279,6 +279,19 @@ describe('Pedidos, in React', () => {
     expect([...container.querySelectorAll('.pd-t tbody .pn')].map((e) => e.textContent)).toEqual(['P-12']);
   });
 
+  it('a big one the team has says which issue it waits in, in GitHub or in Linear', async () => {
+    rows = [
+      row(14, 'big', { waitsOn: 'team', issue: 109 }),
+      row(13, 'big', { waitsOn: 'team', work: { key: 'RED-12', url: 'https://linear.app/northwind/issue/RED-12' } }),
+    ];
+    const { container } = show(<Requests />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Pendientes/ }));
+    await waitFor(() => expect(container.querySelector('.pd-t')).not.toBeNull());
+
+    expect(container.querySelector('.pd-t tbody')?.textContent).toMatch(/El equipo: #109.*El equipo: RED-12/);
+  });
+
   it('the team takes a prioritario away with a reason (#430)', async () => {
     const { container } = show(<Request n={11} />);
     expect(await screen.findByText('Tiene fecha límite: 31/10/2026')).toBeTruthy();
