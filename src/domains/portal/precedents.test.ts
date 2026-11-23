@@ -23,11 +23,13 @@ describe('precedentsOf (#739)', () => {
       request(5, { status: 'declined', app: 'webapp' }),
       request(6, { status: 'declined', repo: 'contoso/contoso' }),
       request(7, { status: 'declined' }),
+      request(8, { status: 'proposed', redirects: [{ approach: 'Con el dato que ya existe', by: 'ana', at: '', roundsBefore: 1 }] }),
     ];
 
     const precedents = precedentsOf(requests, { repo: 'northwind/shoppingcart', app: 'backoffice', exclude: 7 });
 
     expect(precedents.map((p) => [p.number, p.outcome, p.reason])).toEqual([
+      [8, 'redirected', 'Con el dato que ya existe'],
       [3, 'declined', 'Ya se resolvió en otro pedido'],
       [2, 'resolved', undefined],
       [1, 'declined', 'El azul no es del manual de marca'],

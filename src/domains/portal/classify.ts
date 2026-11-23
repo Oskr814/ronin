@@ -20,6 +20,7 @@ import {
   MAX_PROTOTYPES,
   MAX_REPRODUCTIONS,
   proposalRounds,
+  roundsSinceRedirect,
   requestImagePath,
   TITLE_MAX,
   updateUnlessClosed,
@@ -259,7 +260,7 @@ export function applyResult(request: PortalRequest, result: PortalResult, now = 
     if (result.prototipo === false) verdict.prototype = false;
     if (result.hallazgos) verdict.findings = result.hallazgos;
   } else if (result.motivo) verdict.reason = result.motivo;
-  const shown = proposalRounds(request);
+  const shown = roundsSinceRedirect(request);
   request.verdict = verdict;
   addEvent(request, { kind: 'classified', verdict: kind }, now);
   const proposal = kind === 'minor' ? `\n\nLa propuesta: ${result.propuesta}` : '';
@@ -429,11 +430,12 @@ export async function classifyRequest(n: number): Promise<void> {
           : request.verdict?.instruction
             ? { instruction: request.verdict.instruction }
             : {}),
-        adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - proposalRounds(request)),
+        adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - roundsSinceRedirect(request)),
         ...(request.bug ? { reproductions: request.bug.reproductions.map((t) => ({ reproduced: t.reproduced, summary: t.summary })) } : {}),
         reproductionsLeft: Math.max(0, MAX_REPRODUCTIONS - (request.bug?.reproductions.length ?? 0)),
         knowledge: await knowledgeForRun(request.app, outDir),
         precedents: precedentsOf(await listRequests(), { repo: request.repo, app: request.app, exclude: n }),
+        ...(request.redirects?.length ? { teamApproach: { approach: request.redirects.at(-1)!.approach, by: request.redirects.at(-1)!.by } } : {}),
         checkoutDir: dir,
         outputPath,
       }),
@@ -441,7 +443,7 @@ export async function classifyRequest(n: number): Promise<void> {
     const result = parsePortalResult(
       await host().fs.readFile(outputPath, 'utf8'),
       request.questions,
-      proposalRounds(request),
+      roundsSinceRedirect(request),
       request.bug?.reproductions.length ?? 0,
       request.interview?.rounds ?? 0,
     );

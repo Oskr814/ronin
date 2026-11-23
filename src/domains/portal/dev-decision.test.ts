@@ -9,6 +9,7 @@ const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 
 const { deciderToken, devDecide, dropDeciderToken, parseDevDecision } = await import('./dev-decision.js');
+const { roundsSinceRedirect } = await import('./requests.js');
 
 async function waiting(over: Partial<PortalRequest> = {}): Promise<number> {
   const user = await createUser({ email: `persona${Math.random()}@gmail.com`, name: 'Ana Pérez', grants: [], createdBy: 'oskr814' });
@@ -34,7 +35,7 @@ describe("a dev's decision on a request (#353)", () => {
     expect(parseDevDecision({ decision: 'deploy' })).toEqual({ decision: 'deploy' });
     expect(parseDevDecision({ decision: 'decline', reason: '  Ya no aplica  ' })).toEqual({ decision: 'decline', reason: 'Ya no aplica' });
     expect(() => parseDevDecision({ decision: 'decline', reason: ' ' })).toThrow(/motivo/);
-    expect(() => parseDevDecision({ decision: 'merge' })).toThrow(/deploy, review o decline/);
+    expect(() => parseDevDecision({ decision: 'merge' })).toThrow(/deploy, review, decline o redirect/);
   });
 
   it('deploy: approved for ronin, the token sealed until the PR, and the worker opens the issue', async () => {
@@ -59,6 +60,26 @@ describe("a dev's decision on a request (#353)", () => {
     );
     expect(r.status).toBe('fixing');
     expect(r.devDecision).toEqual({ kind: 'review', by: 'ana-dev', at: expect.any(String) });
+  });
+
+  it('redirect: back to ronin with the dev’s approach, which starts its own adjustments (#739)', async () => {
+    expect(() => parseDevDecision({ decision: 'redirect', approach: ' ' })).toThrow(/Escribe cómo hacerlo/);
+    const n = await waiting({
+      prototypes: [
+        { at: '', messageId: 1, instruction: 'i' },
+        { at: '', messageId: 2, instruction: 'i' },
+      ] as unknown as PortalRequest['prototypes'],
+    });
+    const launch = vi.fn(async () => {});
+
+    const r = await devDecide(n, { ...parseDevDecision({ decision: 'redirect', approach: ' Usa el filtro que ya existe ' }), by: 'ana-dev' }, launch);
+
+    expect(r).toMatchObject({ status: 'thinking', devDecision: { kind: 'redirect', approach: 'Usa el filtro que ya existe' } });
+    expect(r.redirects).toEqual([{ approach: 'Usa el filtro que ya existe', by: 'ana-dev', at: expect.any(String), roundsBefore: 2 }]);
+    expect(roundsSinceRedirect(r)).toBe(0);
+    expect(r.events?.at(-1)).toMatchObject({ kind: 'dev-decided', decision: 'redirect', approach: 'Usa el filtro que ya existe' });
+    expect(launch).toHaveBeenCalledWith(n);
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it('decline: closes it with the reason, which the person gets in those words, without an issue', async () => {

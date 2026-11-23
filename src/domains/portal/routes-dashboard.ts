@@ -32,7 +32,7 @@ const MAX_MESSAGE_BODY = MAX_IMAGES * Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 
 // GET /api/requests/<n>/img/<file>          an image of its conversation
 // GET /api/requests/<n>/prototype/<round>     a prototype's diff
 // GET /api/requests/<n>/reproduction/<round>  a reproduction's diff
-// POST /api/requests/<n>/decision           { decision: deploy|review|decline, reason? }: a dev decides it (#353)
+// POST /api/requests/<n>/decision           { decision: deploy|review|decline|redirect, reason?, approach? }: a dev decides it (#353, #739)
 // POST /api/requests/<n>/messages           { text, images? }: the team writes to the person (#353)
 // POST /api/requests/<n>/close              { reason }: the team closes it, without an issue (#404)
 // POST /api/requests/<n>/priority/remove    { reason }: the team takes its prioritario away (#430)
@@ -55,89 +55,105 @@ async function detailOf(access: Access, request: PortalRequest) {
   const users = new Map((await listUsers()).map((u) => [u.id, u]));
   const entries = await visibleRepos(access);
   const prIssue = await prLinks(entries.filter((e) => e.productRepo === request.repo));
-  return requestDetail(withTeamPr(request, prIssue(request.repo)), users.get(request.userId), entries, await visibleRuns(access, HISTORY_DAYS), await decisionScope(request));
+  return requestDetail(
+    withTeamPr(request, prIssue(request.repo)),
+    users.get(request.userId),
+    entries,
+    await visibleRuns(access, HISTORY_DAYS),
+    await decisionScope(request),
+  );
 }
 
 export function requestsRoutes() {
   const missing = { error: 'no existe ese pedido' };
-  return new Hono<DashboardEnv>()
-    .onError(onError)
-    .get('/', async (c) => {
-      const access = c.env.access;
-      const requests = (await listRequests()).filter((r) => sees(access, r.repo));
-      const users = new Map(requests.length ? (await listUsers()).map((u) => [u.id, u]) : []);
-      const [entries, runs] = await Promise.all([visibleRepos(access), visibleRuns(access, HISTORY_DAYS)]);
-      const prIssue = await prLinks(entries);
-      // Newest first, the prioritarios still open above (#430).
-      return c.json({ requests: requests.map((r) => requestRow(withTeamPr(r, prIssue(r.repo)), users.get(r.userId), entries, runs)).sort((a, b) => b.number - a.number).sort(byPriority) }, 200);
-    })
-    .get('/:n', async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      // Someone of the team opened it: the person's answer is seen.
-      if (request.personReplied) await seenByTeam(request.number);
-      return c.json(await detailOf(c.env.access, request), 200);
-    })
-    .get('/:n/img/:file', async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      const image = await requestImage(request, c.req.param('file'));
-      if (!image) return c.json({ error: 'no existe esa imagen' }, 404);
-      return c.body(new Uint8Array(image.data), 200, { 'Content-Type': image.type, 'Cache-Control': 'private, max-age=86400' });
-    })
-    .get('/:n/:of{prototype|reproduction}/:round', async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      const prototype = c.req.param('of') === 'prototype';
-      const patch = await requestPatch(request, Number(c.req.param('round')), prototype ? 'prototype' : 'reproduction');
-      if (patch === null) return c.json({ error: prototype ? 'ese prototipo no dejó diff' : 'esa reproducción no dejó diff' }, 404);
-      return c.json({ patch }, 200);
-    })
-    .post('/:n/messages', onlyJson, jsonBody(MAX_MESSAGE_BODY, 'El mensaje no llegó bien (¿imágenes muy pesadas?).'), anyObject(), async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      const refused = refusal(c, c.env.access, request.repo, 'acciones');
-      if (refused) return refused;
-      const body = c.req.valid('json');
-      const text = typeof body.text === 'string' ? body.text.trim() : '';
-      if (text.length > TEXT_MAX) return c.json({ error: `El mensaje puede tener hasta ${TEXT_MAX} caracteres.` }, 400);
-      const written = await writeToPerson(request.number, { text, images: parseImages(body.images), by: c.env.session.login });
-      return c.json(await detailOf(c.env.access, written), 200);
-    })
-    // As writing to the person: the repo's actions.
-    .post('/:n/close', onlyJson, jsonBody(16 * 1024, 'falta el motivo'), anyObject(), async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      const refused = refusal(c, c.env.access, request.repo, 'acciones');
-      if (refused) return refused;
-      const closed = await teamClose(request.number, { reason: parseCloseReason(c.req.valid('json')), by: c.env.session.login, token: c.env.session.token });
-      return c.json(await detailOf(c.env.access, closed), 200);
-    })
-    // As closing it: the repo's actions.
-    .post('/:n/priority/remove', onlyJson, jsonBody(16 * 1024, 'falta el motivo'), anyObject(), async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      const refused = refusal(c, c.env.access, request.repo, 'acciones');
-      if (refused) return refused;
-      const body = c.req.valid('json');
-      const removed = await removePriority(request.number, { reason: typeof body.reason === 'string' ? body.reason : '', by: c.env.session.login });
-      return c.json(await detailOf(c.env.access, removed), 200);
-    })
-    // Making it or not is the repo's actions; deploying it without anyone
-    // else's review, its deploys too.
-    .post('/:n/decision', onlyJson, jsonBody(16 * 1024, 'falta la decisión'), anyObject(), async (c) => {
-      const request = await visibleRequest(c.env.access, c.req.param('n'));
-      if (!request) return c.json(missing, 404);
-      const input = parseDevDecision(c.req.valid('json'));
-      for (const perm of input.decision === 'deploy' ? (['acciones', 'desplegar'] as const) : (['acciones'] as const)) {
-        const refused = refusal(c, c.env.access, request.repo, perm);
+  return (
+    new Hono<DashboardEnv>()
+      .onError(onError)
+      .get('/', async (c) => {
+        const access = c.env.access;
+        const requests = (await listRequests()).filter((r) => sees(access, r.repo));
+        const users = new Map(requests.length ? (await listUsers()).map((u) => [u.id, u]) : []);
+        const [entries, runs] = await Promise.all([visibleRepos(access), visibleRuns(access, HISTORY_DAYS)]);
+        const prIssue = await prLinks(entries);
+        // Newest first, the prioritarios still open above (#430).
+        return c.json(
+          {
+            requests: requests
+              .map((r) => requestRow(withTeamPr(r, prIssue(r.repo)), users.get(r.userId), entries, runs))
+              .sort((a, b) => b.number - a.number)
+              .sort(byPriority),
+          },
+          200,
+        );
+      })
+      .get('/:n', async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        // Someone of the team opened it: the person's answer is seen.
+        if (request.personReplied) await seenByTeam(request.number);
+        return c.json(await detailOf(c.env.access, request), 200);
+      })
+      .get('/:n/img/:file', async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        const image = await requestImage(request, c.req.param('file'));
+        if (!image) return c.json({ error: 'no existe esa imagen' }, 404);
+        return c.body(new Uint8Array(image.data), 200, { 'Content-Type': image.type, 'Cache-Control': 'private, max-age=86400' });
+      })
+      .get('/:n/:of{prototype|reproduction}/:round', async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        const prototype = c.req.param('of') === 'prototype';
+        const patch = await requestPatch(request, Number(c.req.param('round')), prototype ? 'prototype' : 'reproduction');
+        if (patch === null) return c.json({ error: prototype ? 'ese prototipo no dejó diff' : 'esa reproducción no dejó diff' }, 404);
+        return c.json({ patch }, 200);
+      })
+      .post('/:n/messages', onlyJson, jsonBody(MAX_MESSAGE_BODY, 'El mensaje no llegó bien (¿imágenes muy pesadas?).'), anyObject(), async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        const refused = refusal(c, c.env.access, request.repo, 'acciones');
         if (refused) return refused;
-      }
-      const { session } = c.env;
-      await devDecide(request.number, { ...input, by: session.login, ...(input.decision === 'deploy' ? { token: session.token } : {}) });
-      const decided = (await getRequest(request.number))!;
-      return c.json(await detailOf(c.env.access, decided), 200);
-    });
+        const body = c.req.valid('json');
+        const text = typeof body.text === 'string' ? body.text.trim() : '';
+        if (text.length > TEXT_MAX) return c.json({ error: `El mensaje puede tener hasta ${TEXT_MAX} caracteres.` }, 400);
+        const written = await writeToPerson(request.number, { text, images: parseImages(body.images), by: c.env.session.login });
+        return c.json(await detailOf(c.env.access, written), 200);
+      })
+      // As writing to the person: the repo's actions.
+      .post('/:n/close', onlyJson, jsonBody(16 * 1024, 'falta el motivo'), anyObject(), async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        const refused = refusal(c, c.env.access, request.repo, 'acciones');
+        if (refused) return refused;
+        const closed = await teamClose(request.number, { reason: parseCloseReason(c.req.valid('json')), by: c.env.session.login, token: c.env.session.token });
+        return c.json(await detailOf(c.env.access, closed), 200);
+      })
+      // As closing it: the repo's actions.
+      .post('/:n/priority/remove', onlyJson, jsonBody(16 * 1024, 'falta el motivo'), anyObject(), async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        const refused = refusal(c, c.env.access, request.repo, 'acciones');
+        if (refused) return refused;
+        const body = c.req.valid('json');
+        const removed = await removePriority(request.number, { reason: typeof body.reason === 'string' ? body.reason : '', by: c.env.session.login });
+        return c.json(await detailOf(c.env.access, removed), 200);
+      })
+      // Making it or not is the repo's actions; deploying it without anyone
+      // else's review, its deploys too.
+      .post('/:n/decision', onlyJson, jsonBody(16 * 1024, 'falta la decisión'), anyObject(), async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        if (!request) return c.json(missing, 404);
+        const input = parseDevDecision(c.req.valid('json'));
+        for (const perm of input.decision === 'deploy' ? (['acciones', 'desplegar'] as const) : (['acciones'] as const)) {
+          const refused = refusal(c, c.env.access, request.repo, perm);
+          if (refused) return refused;
+        }
+        const { session } = c.env;
+        await devDecide(request.number, { ...input, by: session.login, ...(input.decision === 'deploy' ? { token: session.token } : {}) });
+        const decided = (await getRequest(request.number))!;
+        return c.json(await detailOf(c.env.access, decided), 200);
+      })
+  );
 }
 
 // GET  /api/portal-admin                   the accounts, and the apps that can be granted

@@ -6,7 +6,17 @@ import { closedReply } from './follow.js';
 import { launchPortalWorker } from './launch.js';
 import { closedMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
-import { addEvent, addRoninMessage, listRequests, RequestError, updateRequest, type DevAnswer, type DevDecisionKind, type PortalRequest } from './requests.js';
+import {
+  addEvent,
+  addRoninMessage,
+  listRequests,
+  proposalRounds,
+  RequestError,
+  updateRequest,
+  type DevAnswer,
+  type DevDecisionKind,
+  type PortalRequest,
+} from './requests.js';
 
 // A dev decides a request before ronin makes it (#353): a prototype the
 // person approved, or a reported error's small fix (#137), waits in
@@ -34,14 +44,24 @@ export interface DevDecisionInput {
   answers?: DevAnswer[];
   // Approving it: what else the dev wants ronin to know, optional.
   note?: string;
+  // Doing it another way (#739): the technical approach, required.
+  approach?: string;
   // Who decides (their GitHub login) and, deploying it, their token.
   by: string;
   token?: string;
 }
 
-export function parseDevDecision(body: Record<string, unknown>): Pick<DevDecisionInput, 'decision' | 'reason' | 'answers' | 'note'> {
+export function parseDevDecision(body: Record<string, unknown>): Pick<DevDecisionInput, 'decision' | 'reason' | 'answers' | 'note' | 'approach'> {
   const decision = body.decision;
-  if (decision !== 'deploy' && decision !== 'review' && decision !== 'decline') throw new RequestError('decision: deploy, review o decline');
+  if (decision !== 'deploy' && decision !== 'review' && decision !== 'decline' && decision !== 'redirect')
+    throw new RequestError('decision: deploy, review, decline o redirect');
+  if (decision === 'redirect') {
+    const approach = typeof body.approach === 'string' ? body.approach.trim() : '';
+    if (!approach) throw new RequestError('Escribe cómo hacerlo: ronin rehace la propuesta desde ahí.');
+    if (approach.length > MAX_REASON) throw new RequestError(`El enfoque puede tener hasta ${MAX_REASON} caracteres.`);
+
+    return { decision, approach };
+  }
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
   if (decision === 'decline' && !reason) throw new RequestError('Escribe el motivo: le llega a la persona.');
   if (reason.length > MAX_REASON) throw new RequestError(`El motivo puede tener hasta ${MAX_REASON} caracteres.`);
@@ -76,9 +96,15 @@ export async function devDecide(n: number, input: DevDecisionInput, launch = lau
       ...(input.answers?.length ? { answers: input.answers } : {}),
       ...(input.note ? { note: input.note } : {}),
       ...(input.decision === 'deploy' ? { token: seal(input.token!, config.dashboard.sessionSecret, PURPOSE) } : {}),
+      ...(input.approach ? { approach: input.approach } : {}),
     };
-    addEvent(r, { kind: 'dev-decided', decision: input.decision, by: input.by }, at);
-    if (input.decision === 'decline') {
+    addEvent(r, { kind: 'dev-decided', decision: input.decision, by: input.by, ...(input.approach ? { approach: input.approach } : {}) }, at);
+    if (input.decision === 'redirect') {
+      // Back to ronin, which reads it again from the dev's approach: the
+      // person sees the new proposal, and a dev decides again after that.
+      r.redirects = [...(r.redirects ?? []), { approach: input.approach!, by: input.by, at: at.toISOString(), roundsBefore: proposalRounds(r) }];
+      r.status = 'thinking';
+    } else if (input.decision === 'decline') {
       r.status = 'declined';
       r.closeNote = { text: input.reason!, by: input.by, at: at.toISOString() };
       addRoninMessage(r, closedReply('declined', input.reason!), at);
