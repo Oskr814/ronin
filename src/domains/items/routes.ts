@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { config } from '@platform/config/config.js';
 import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
 import { log } from '@platform/logger.js';
-import { dropCloseNote, noteClosing } from '../portal/follow.js';
-import { ActionError, delegateIssue, listActions, recordIssueAnswers, runAction, runComment } from './actions.js';
+import { dropCloseNote, noteClosing, requestBehind } from '../portal/follow.js';
+import { ActionError, delegateIssue, listActions, NOT_PLANNED, REASON_FOR_REQUEST, recordIssueAnswers, runAction, runComment } from './actions.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { HISTORY_DAYS, itemKey } from '../runs/data.js';
 import { runDecision } from './decision.js';
@@ -45,6 +45,7 @@ import { branchIdOf } from '../slices/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '../access/http.js';
 import {
+  closingRef,
   detail,
   exploration,
   explorationContext,
@@ -378,6 +379,8 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           // Closing a portal request's issue with a reason: the person gets it
           // too, as when its PR is closed from the tablero (the decision).
           const reason = typeof text === 'string' ? text.trim() : '';
+          if (NOT_PLANNED.has(action) && ctx.ref.kind !== 'pr' && !reason && (await requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))))
+            return c.json({ error: REASON_FOR_REQUEST }, 400);
           const noted =
             CLOSING.has(action) && ctx.ref.kind !== 'pr' && reason
               ? await noteClosing(

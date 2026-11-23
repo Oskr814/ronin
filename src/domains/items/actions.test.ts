@@ -36,7 +36,7 @@ vi.mock('@domains/model/writes.js', () => ({
   }),
 }));
 
-const { listActions, actionComment, runAction, runComment, ActionError } = await import('./actions.js');
+const { listActions, actionComment, runAction, runComment, ActionError, askReasonForRequest } = await import('./actions.js');
 
 const SESSION = { login: 'oskr814', token: 'gho_user' };
 const post = vi.fn();
@@ -231,6 +231,20 @@ describe('internal-review (#491)', () => {
 
     expect(ids(listActions(PR_REF, gh(), { ...detail, internalReviewFailed: true }, 'Oskr814'))).toContain('internal-review');
     expect(ids(listActions(PR_REF, gh(), detail, 'Oskr814'))).not.toContain('internal-review');
+  });
+});
+
+describe('askReasonForRequest (#739)', () => {
+  it('makes the reason required to close not planned what someone asked for in the portal', () => {
+    const actions = [
+      { id: 'close-issue', label: 'Cerrar el issue', command: 'close', preview: '', text: { required: false, label: 'Por qué (opcional)', placeholder: '' } },
+      { id: 'finish-work', label: 'Marcar como hecho', command: 'hecho', preview: '', text: { required: false, label: 'Por qué (opcional)', placeholder: '' } },
+    ] as Parameters<typeof askReasonForRequest>[0];
+
+    const asked = askReasonForRequest(actions);
+
+    expect(asked[0].text).toMatchObject({ required: true, label: 'Por qué: le llega a quien lo pidió en el portal' });
+    expect(asked[1].text?.required).toBe(false);
   });
 });
 

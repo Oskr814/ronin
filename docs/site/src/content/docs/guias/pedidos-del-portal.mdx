@@ -53,7 +53,7 @@ Al aprobar la propuesta, la persona puede marcar **Es prioritario**. Para eso ti
 
 Las capturas de un prototipo, o de una reproducción, van en pares: el antes y el después de la misma pantalla. En la ficha se ven chicas, en *Ahora*, en la actividad y en la conversación. Con un clic se abren a pantalla completa, lado a lado y con lo que muestra cada una. También se puede ver solo el antes o solo el después, pasar al par siguiente con ← → y cerrar con Esc. En el portal, la persona las compara igual tocando cualquiera de las dos.
 
-**Si cierras el pull request de un pedido desde el tablero** (*Cerrar*, con *Cerrar también el issue*), o su issue con **Acciones → Descartar** o **Marcar como hecho**, el motivo que escribas le llega a la persona con esas mismas palabras, en la conversación y en el correo. Sin motivo, recibe el aviso de siempre. Lo que se comente en GitHub fuera de ese diálogo no le llega.
+**Si cierras el pull request de un pedido desde el tablero** (*Cerrar*, con *Cerrar también el issue*), o su issue con **Acciones → Descartar** o **Marcar como hecho**, el motivo que escribas le llega a la persona con esas mismas palabras, en la conversación y en el correo. Para cerrarlo como no planeado (**Cerrar el issue** o **Descartar**), el motivo es obligatorio: además de llegarle a la persona, es lo que ronin consulta para no volver a proponer lo mismo. Al marcarlo como hecho sigue siendo opcional y, sin motivo, la persona recibe el aviso de siempre. Lo que se comente en GitHub fuera de ese diálogo no le llega.
 
 **Si reporta un error,** ronin primero lo reproduce en una copia de la aplicación con datos de prueba y escribe un test que falla por ese error. Si el arreglo es chico y el test pasa a verde con él, el pedido espera la decisión de un dev, como un prototipo aprobado, con el test y el arreglo como propuesta. Aprobado, ronin abre el issue asignado a sí mismo, sin prototipo. Si no, lo pasa al equipo con los pasos, la causa y el test. Un error que no pudo reproducir nunca se cierra como «no es un error»: va al equipo, porque puede depender de datos reales.
 
@@ -83,6 +83,12 @@ Las capturas de un prototipo, o de una reproducción, van en pares: el antes y e
 - **Un pedido que ronin respondió** y donde no queda nada pendiente se cierra solo a las 24 horas, sin recordatorio, con «Cerramos este pedido. Si necesitas algo más, puedes enviar uno nuevo.»
 
 El tick lo revisa cada 30 minutos, así que el recordatorio y la cancelación pueden llegar hasta media hora tarde. Si el recordatorio salió tarde, la cancelación espera las 12 horas que prometió. Las horas se cambian en [Ajustes → General](/ronin/operar/ajustes/).
+
+## Lo que ya se decidió
+
+Cuando ronin lee un pedido nuevo, recibe lo que el equipo ya decidió sobre otros pedidos de la misma aplicación: los rechazados, con su motivo, y los que resolvió el equipo. Si alguien vuelve a pedir algo que se rechazó, ronin le explica lo que ya se decidió y, si cabe, le ofrece una variante que respete el motivo. Si otro pedido ya lo resolvió, le dice que ya está hecho o en camino. Por eso conviene que cada rechazo tenga un motivo claro.
+
+También sigue los [lineamientos del producto](/ronin/referencia/lineamientos/): si alguien pide un botón «llamativo», ronin propone lo que el sistema de diseño ya tiene para destacar una acción, no un color nuevo.
 
 ## La bitácora de cada aplicación
 

@@ -16,6 +16,7 @@ import {
   addRoninMessage,
   errorLine,
   getRequest,
+  listRequests,
   MAX_PROTOTYPES,
   MAX_REPRODUCTIONS,
   proposalRounds,
@@ -29,6 +30,7 @@ import {
   type Verdict,
 } from './requests.js';
 import { host } from '@platform/host/host.js';
+import { precedentsOf } from './precedents.js';
 import { knowledgeForRun, parseLearned, saveLearned, type Learned } from '../knowledge/knowledge.js';
 
 // ronin reads a portal request (#114) and does one of six things: asks the
@@ -431,6 +433,7 @@ export async function classifyRequest(n: number): Promise<void> {
         ...(request.bug ? { reproductions: request.bug.reproductions.map((t) => ({ reproduced: t.reproduced, summary: t.summary })) } : {}),
         reproductionsLeft: Math.max(0, MAX_REPRODUCTIONS - (request.bug?.reproductions.length ?? 0)),
         knowledge: await knowledgeForRun(request.app, outDir),
+        precedents: precedentsOf(await listRequests(), { repo: request.repo, app: request.app, exclude: n }),
         checkoutDir: dir,
         outputPath,
       }),

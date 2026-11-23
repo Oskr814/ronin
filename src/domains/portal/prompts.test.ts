@@ -112,6 +112,27 @@ describe('buildTask — portal-request (#114)', () => {
     expect(readRequest).toMatch(/Solo leer: no edites, crees ni borres archivos/);
   });
 
+  it('gives what the team already decided about the app, and the skill says what to do with it (#739)', async () => {
+    const { prompt } = await buildTask({
+      type: 'portal-request',
+      requestNumber: 31,
+      appName: 'backoffice',
+      questionsLeft: 2,
+      checkoutDir: '/tmp/w',
+      outputPath: '/tmp/o.json',
+      prototypes: 0,
+      adjustmentsLeft: 3,
+      reproductionsLeft: 2,
+      interviewRoundsLeft: 2,
+      interviewed: false,
+      precedents: [{ number: 12, title: 'Botón azul en las tarjetas', outcome: 'declined', reason: 'Fuera del manual de marca', at: '' }],
+      conversation: [{ from: 'person', text: 'Un botón azul', images: [] }],
+    });
+
+    expect(prompt).toContain('- P-12 · rechazado · Botón azul en las tarjetas · motivo: Fuera del manual de marca');
+    expect(readRequest).toContain('Si el pedido nuevo es el mismo que uno rechazado, no lo propongas igual');
+  });
+
   it('reads a reported error, and once it was tried, the reply as what it needed to try again (#137)', async () => {
     expect(readRequest).toMatch(/\*\*`"error"`:\*\* avisa que algo no funciona como debería/);
     const tried = (reproductionsLeft: number) =>

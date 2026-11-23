@@ -20,7 +20,8 @@ import { listMeetings } from '../meetings/index.js';
 import { listUsers, type PortalUser } from '../portal/accounts.js';
 import { listRequests } from '../portal/requests.js';
 import { sees, type Access } from '../access/access.js';
-import { listActions } from './actions.js';
+import { askReasonForRequest, listActions } from './actions.js';
+import { requestBehind } from '../portal/follow.js';
 import { pendingTrackerIssue } from './tracker.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
@@ -400,10 +401,19 @@ export function warmFiles(access: Access, id: string, session: { token: string; 
   })().catch(() => undefined);
 }
 
+// What closing the item closes, to find the portal request behind it.
+export function closingRef(ref: ItemRef): { issue?: number; work?: string } {
+  if (ref.kind === 'work') return { work: ref.tracker.id };
+
+  return ref.kind === 'pr' ? {} : { issue: ref.number };
+}
+
 // The item's actions, with the repo's apps and where each one lives.
 export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>, login: string) {
-  const paths = await repoAppPaths(ctx.entry);
-  return listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+  const [paths, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
+  const actions = listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+
+  return request ? askReasonForRequest(actions) : actions;
 }
 
 // The approval given in ronin to the item's PR (#658), while it's on that
