@@ -1,5 +1,6 @@
 import { relative } from 'node:path';
 import type { AgentUser } from '@platform/agents/agent-user.js';
+import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { claudeEnv, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from '@platform/integrations/claude/process.js';
 
 // The agent of a live session (#752): one `claude -p` that stays up for the
@@ -33,6 +34,14 @@ export interface TurnResult {
   costUsd: number | null;
   durationMs: number;
   interrupted: boolean;
+}
+
+// The agent's environment: sealed, and marked as an app's process, like the
+// session's own (worker.ts). The sealed environment would drop the mark,
+// and the runner's drain would wait for this claude, which lasts as long as
+// the session (it stopped a deploy of the runner until the session closed).
+export function liveEnv(base: NodeJS.ProcessEnv, user: Pick<AgentUser, 'home'> | null): NodeJS.ProcessEnv {
+  return claudeEnv(base, { [APP_PROCESS_ENV]: '1', ...(user ? { HOME: user.home } : {}) }, true);
 }
 
 // A step in the words the chat shows.
@@ -107,7 +116,7 @@ export class LiveClaude {
       ...(opts.model ? ['--model', opts.model] : []),
       ...(opts.effort ? ['--effort', opts.effort] : []),
     ];
-    const env = claudeEnv(process.env, opts.user ? { HOME: opts.user.home } : {}, true);
+    const env = liveEnv(process.env, opts.user);
 
     return new Promise((resolveStart, rejectStart) => {
       this.ended = withClaudeConfig(opts.account, opts.claudeConfigDir || undefined, opts.user ?? undefined, env, opts.label, async (runEnv) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedPath, stepLine } from './claude.js';
+import { editedPath, liveEnv, stepLine } from './claude.js';
 
 describe("the live agent's steps", () => {
   const cwd = '/work/preview-pr-128';
@@ -18,5 +18,15 @@ describe("the live agent's steps", () => {
     expect(editedPath('Write', { file_path: 'src/New.tsx' }, cwd)).toBe('src/New.tsx');
     expect(editedPath('Read', { file_path: `${cwd}/src/app.css` }, cwd)).toBeNull();
     expect(editedPath('Write', { file_path: '/etc/hosts' }, cwd)).toBeNull();
+  });
+});
+
+describe("the live agent's environment", () => {
+  it("is sealed, and marked as an app's process so the runner's drain doesn't wait for it", () => {
+    const env = liveEnv({ PATH: '/bin', RONIN_GITHUB_TOKEN: 'secreto', DATABASE_URL: 'postgres://x' }, { home: '/home/agent-3' });
+
+    expect(env).toMatchObject({ PATH: '/bin', HOME: '/home/agent-3', RONIN_APP_PROCESS: '1' });
+    expect(env.RONIN_GITHUB_TOKEN).toBeUndefined();
+    expect(env.DATABASE_URL).toBeUndefined();
   });
 });

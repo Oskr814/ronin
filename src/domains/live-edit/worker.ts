@@ -2,13 +2,13 @@
 // (#752), and ends: the session's process is an app's process
 // (APP_PROCESS_ENV), which the runner's drain doesn't wait for — it lives
 // as long as the session, hours maybe, like the preview's dev servers.
+// Nothing imports this file: it runs as soon as it loads (routes.ts names
+// it by LIVE_WORKER, in store.ts).
 import { log } from '@platform/logger.js';
 import { launchScript } from '@platform/workers/worker-launch.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { runWorker, workerRequest } from '@platform/workers/run.js';
 import type { LiveDaemonRequest } from './daemon.js';
-
-export const LIVE_WORKER = 'domains/live-edit/worker';
 
 const request = workerRequest<LiveDaemonRequest>();
 

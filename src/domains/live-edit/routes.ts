@@ -10,9 +10,8 @@ import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';
 import { sameLogin } from '@platform/github/login.js';
 import type { DashboardEnv } from '../access/http.js';
-import { createSession, getSession, issueToken, listRequests, openSessionOf, SessionTaken, updateSession, type LiveSession } from './store.js';
+import { createSession, getSession, issueToken, LIVE_WORKER, listRequests, openSessionOf, SessionTaken, updateSession, type LiveSession } from './store.js';
 import { applyKept, discardKept, KeptRefused } from './kept.js';
-import { LIVE_WORKER } from './worker.js';
 
 // The dashboard's side of a live session (#752), under /api/live:
 //   POST /api/live { item }   opens one on the item's PR's preview, or
