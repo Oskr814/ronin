@@ -52,6 +52,7 @@ const { cancelRequest, TAKEN } = await import('./cancel.js');
 const { teamClose } = await import('./team-close.js');
 const { writeToPerson } = await import('./team-conversation.js');
 const { requestWorkItem } = await import('./tracker.js');
+const { devDecide } = await import('./dev-decision.js');
 
 // A portal request in a repo whose issues are in Linear (#501, B7d): its
 // issue is a work of the model, created and followed through the issues
@@ -275,6 +276,46 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect(comment.body).toContain('> Lo cubre el próximo trimestre.');
     expect(comment.body).toContain('_A pedido de @ana._');
     expect(asUser.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it('a dev approves the big one from the tablero: its work goes to ronin, with the note first, and the request is approved', async () => {
+    const n = await request('big');
+    await openPortalIssue(n);
+    const work = await workOf(n);
+
+    const decided = await devDecide(n, { decision: 'review', note: 'Primero el filtro por fecha.', by: 'ana' });
+
+    expect(decided.status).toBe('approved');
+    expect(decided.devDecision).toMatchObject({ kind: 'review', by: 'ana' });
+    expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('ready');
+    const [comment] = fake.world.comments(work.ref);
+    expect(comment.body).toContain('Primero el filtro por fecha.');
+    expect(comment.body).toContain('_A pedido de @ana._');
+  });
+
+  it('a dev declines the big one: it closes as the team closes it, its work discarded', async () => {
+    const n = await request('big');
+    await openPortalIssue(n);
+
+    const decided = await devDecide(n, { decision: 'decline', reason: 'Lo cubre otro pedido.', by: 'ana' });
+
+    expect(decided.status).toBe('declined');
+    expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('discarded');
+  });
+
+  it("a big one can't be redone like a proposal, nor decided once its PR is open", async () => {
+    const n = await request('big');
+    await openPortalIssue(n);
+
+    const redo = devDecide(n, { decision: 'redirect', approach: 'Otra forma', by: 'ana' });
+    await expect(redo).rejects.toThrow('no tiene una propuesta que rehacer');
+    await updateRequest(n, (r) => {
+      r.pr = 31;
+    });
+    const late = devDecide(n, { decision: 'review', by: 'ana' });
+
+    await expect(late).rejects.toThrow('ya no espera la decisión');
+    expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('new');
   });
 
   it("copies what the team writes to the person to its work's issue", async () => {

@@ -161,6 +161,26 @@ describe('listActions', () => {
     expect(ids(listActions({ kind: 'issue', number: 844 }, waiting, undefined, 'Oskr814'))).toEqual(['discard-work']);
   });
 
+  it('offers a work of another tracker that nobody delegated what an issue nobody took has: delegating it, a spec or an exploration', () => {
+    const linear = gh({
+      issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
+    });
+
+    const actions = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
+    const delegated = listActions(
+      WORK_REF,
+      gh({ issues: [{ ...linear.issues[0], undelegated: undefined }] }),
+      { fetchedAt: '', work: WORK_DOC },
+      'Oskr814',
+      APPS,
+    );
+
+    expect(ids(actions)).toEqual(['assign', 'spec', 'explore', 'discard-work']);
+    expect(actions[0]).toMatchObject({ primary: true, label: 'Delegar a ronin' });
+    expect(actions[0]).not.toHaveProperty('target');
+    expect(ids(delegated)).toEqual(['discard-work']);
+  });
+
   it('offers a work of another tracker its unblocking and its closing, without a text, straight to the model', () => {
     const linear = gh({ issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'blocked' as const, slices: [] }] });
 

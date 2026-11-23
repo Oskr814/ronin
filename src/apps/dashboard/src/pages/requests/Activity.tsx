@@ -236,14 +236,8 @@ function Now({ d }: { d: Detail }) {
             {issue.open}
           </>,
         );
-      if (issue)
-        return card(
-          'waiting',
-          k,
-          `Espera al equipo: el issue ${issue.name}`,
-          desc(`${who} recibe un correo cuando el issue se cierre. Mientras, ronin no hace nada más con este pedido.`),
-          issue.open,
-        );
+      // Nobody opened its PR yet: a dev decides whether ronin takes it.
+      if (issue) return <DevDecide d={d} opens={issue.open} />;
       return card('running', k, 'ronin va a abrir el issue del equipo');
     default: {
       const [, label] = STATUS[d.status] ?? ['', d.status];
