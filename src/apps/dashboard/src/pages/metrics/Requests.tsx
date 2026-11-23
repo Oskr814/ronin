@@ -93,7 +93,7 @@ function Times({ m }: { m: Data }) {
   );
 }
 
-function Table({ head, rows, empty }: { head: Array<[string, string?]>; rows: ReactNode[][]; empty: string }) {
+export function Table({ head, rows, empty }: { head: Array<[string, string?]>; rows: ReactNode[][]; empty: string }) {
   return (
     <div className="mt-scroll">
       <table className="mt-ppl mt-plain">

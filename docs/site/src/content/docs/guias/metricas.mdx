@@ -5,10 +5,11 @@ description: "Cómo se mueve el trabajo en los repositorios, cómo se atienden l
 
 import { Aside } from '@astrojs/starlight/components';
 
-**Métricas**, arriba a la izquierda en el tablero, tiene tres pestañas y solo la ven los administradores:
+**Métricas**, arriba a la izquierda en el tablero, tiene cuatro pestañas y solo la ven los administradores:
 
 - **Trabajo** (`/metricas`): cómo se mueve el trabajo en los repositorios: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
 - **[Pedidos](#pedidos)** (`/metricas/pedidos`): cómo se atienden los pedidos del portal: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan.
+- **[Autonomía](#autonomía)** (`/metricas/autonomia`): qué salió de los cambios de ronin que se mergearon, por aplicación y alcance.
 - **[Suscripción](#suscripción)** (`/metricas/suscripcion`): cuánto se aprovecha cada cuenta de Claude con la que corre ronin.
 
 ![La página Métricas: los seis números del período, el gráfico de issues nuevos y resueltos por semana con la línea del backlog, y cuánto tardan en resolverse](../../../assets/capturas/metricas.png)
@@ -120,6 +121,15 @@ Usa el mismo período y el mismo repositorio que *Trabajo*. Los datos salen de c
   - los pedidos donde la persona respondió y nadie del equipo la leyó.
 
   Un clic en el número abre el pedido.
+
+## Autonomía
+
+Lo que salió de cada cambio de ronin que se mergeó, para decidir cuándo un tipo de trabajo necesita menos revisión (ver [#739](https://github.com/Oskr814/ronin/issues/739)). Se anota uno por pull request: los de los pedidos del portal, al verlos mergeados, y los de los issues que se le delegaron, al mergearlos ronin. Hace falta la base de datos.
+
+- **El alcance según el diff:** menor, acotado, estructural o del equipo. Sale de reglas sobre los archivos que cambió el pull request y las [zonas](/ronin/referencia/lineamientos/#las-zonas) de `ARCHITECTURE.md`. Una migración o una dependencia nueva lo vuelven estructural; una pantalla o un endpoint nuevo, un componente compartido o más de 10 archivos de código, acotado. Los tests, las stories y los assets no cuentan.
+- **Por aplicación:** cuántos hubo de cada alcance, cuántos tenían una estimación de antes del código (la [propuesta técnica](/ronin/guias/pedidos-del-portal/#cómo-avanza-un-pedido) de un pedido), cuántos se **subestimaron** (la estimación fue menor que el diff, el error que cuesta) y cuántos quedaron **fuera de la propuesta** (el diff tocó archivos o zonas que la propuesta no nombraba).
+- **Estimado contra real:** por aplicación, cuántos de cada alcance estimado terminaron en cada alcance real.
+- **Los últimos:** cada pull request, con su alcance, la estimación cuando era distinta, y por qué.
 
 ## Suscripción
 

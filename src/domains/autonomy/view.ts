@@ -1,0 +1,64 @@
+import { SCOPES, type Scope } from '@platform/agents/scope.js';
+import type { Outcome } from './outcomes.js';
+
+// Métricas → Autonomía (#739): per app, how its merged changes came out by
+// scope, how the estimate before the code compared with the diff, and how
+// often the diff went past the technical proposal. What a dev looks at to
+// decide whether a scope is ready to need less review.
+
+type ByScope = Record<Scope, number>;
+const zero = (): ByScope => ({ A1: 0, A2: 0, A3: 0, A4: 0 });
+
+export interface AppAutonomy {
+  app: string;
+  total: number;
+  // By the diff's scope.
+  byScope: ByScope;
+  // Portal requests with an estimate: estimated → actual.
+  matrix: Record<Scope, ByScope>;
+  estimated: number;
+  // Estimated lower than the diff turned out: the costly mistake.
+  under: number;
+  over: number;
+  // The diff touched what the technical proposal didn't name.
+  deviations: number;
+}
+
+export interface AutonomyView {
+  apps: AppAutonomy[];
+  recent: Outcome[];
+}
+
+const MAX_RECENT = 30;
+
+export function computeAutonomy(outcomes: Outcome[]): AutonomyView {
+  const apps = new Map<string, AppAutonomy>();
+  for (const o of outcomes) {
+    const key = o.app ?? '(sin aplicación)';
+    const a =
+      apps.get(key) ??
+      ({
+        app: key,
+        total: 0,
+        byScope: zero(),
+        matrix: { A1: zero(), A2: zero(), A3: zero(), A4: zero() },
+        estimated: 0,
+        under: 0,
+        over: 0,
+        deviations: 0,
+      } satisfies AppAutonomy);
+    a.total++;
+    a.byScope[o.actual]++;
+    if (o.estimated) {
+      a.estimated++;
+      a.matrix[o.estimated][o.actual]++;
+      const diff = SCOPES.indexOf(o.actual) - SCOPES.indexOf(o.estimated);
+      if (diff > 0) a.under++;
+      if (diff < 0) a.over++;
+    }
+    if (o.deviation) a.deviations++;
+    apps.set(key, a);
+  }
+
+  return { apps: [...apps.values()].sort((x, y) => y.total - x.total || x.app.localeCompare(y.app)), recent: outcomes.slice(0, MAX_RECENT) };
+}

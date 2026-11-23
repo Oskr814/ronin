@@ -1057,6 +1057,12 @@ export interface PrFile {
   patch?: string;
 }
 
+// The paths a PR touches and whether each is new (#739), without patches.
+export async function getPrFileStatuses(prNumber: number): Promise<Array<{ path: string; added: boolean }>> {
+  const files = await ghApiPages<{ filename: string; status: string }>(`repos/${activeRepo().productRepo}/pulls/${prNumber}/files?per_page=100`);
+  return files.map((f) => ({ path: f.filename, added: f.status === 'added' }));
+}
+
 // Only the paths a PR touches, without their patches (#412).
 export async function getPrFileNames(prNumber: number): Promise<string[]> {
   const files = await ghApiPages<{ filename: string }>(`repos/${activeRepo().productRepo}/pulls/${prNumber}/files?per_page=100`);
