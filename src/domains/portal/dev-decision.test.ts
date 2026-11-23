@@ -8,6 +8,13 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 
+// A big one's GitHub issue, handed to ronin by assigning it.
+const gh = { addIssueAssignees: vi.fn(async (..._args: unknown[]) => {}), commentOnIssue: vi.fn(async (..._args: unknown[]) => {}) };
+vi.mock('@platform/github/github.js', () => gh);
+vi.mock('@platform/github/assignable.js', () => ({ roninAssignable: () => true, roninAssignees: () => ['ronin-agent'] }));
+vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda' }] }));
+vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: async (_e: unknown, fn: () => Promise<unknown>) => fn() }));
+
 const { deciderToken, devDecide, dropDeciderToken, parseDevDecision } = await import('./dev-decision.js');
 const { roundsSinceRedirect } = await import('./requests.js');
 
@@ -28,6 +35,7 @@ beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   (config.dashboard as { sessionSecret: string }).sessionSecret = 's'.repeat(40);
   sendMail.mockClear();
+  for (const fn of Object.values(gh)) fn.mockClear();
 });
 
 describe("a dev's decision on a request (#353)", () => {
@@ -136,6 +144,29 @@ describe("a dev's decision on a request (#353)", () => {
       vi.fn(async () => {}),
     );
     expect(r.devDecision).toMatchObject({ kind: 'review', answers: [{ question: '¿También en el reporte?', answer: 'Sí, en los dos.' }] });
+  });
+
+  it("a big one in the team's GitHub issue: approved, the note goes on its issue and ronin is assigned it", async () => {
+    const n = await waiting({ status: 'big', verdict: { kind: 'big', reason: 'Toca el servidor.', summary: 's', at: '' }, issue: { number: 109, url: '' } });
+    const launch = vi.fn(async () => {});
+
+    const r = await devDecide(n, { decision: 'deploy', note: 'Con el formato de fecha de siempre.', by: 'ana-dev', token: 'gho_inventado' }, launch);
+
+    expect(r).toMatchObject({ status: 'approved', devDecision: { kind: 'deploy', by: 'ana-dev' } });
+    expect(deciderToken(r)).toBe('gho_inventado');
+    expect(gh.commentOnIssue).toHaveBeenCalledWith(109, expect.stringContaining('Con el formato de fecha de siempre.'));
+    expect(gh.commentOnIssue.mock.invocationCallOrder[0]).toBeLessThan(gh.addIssueAssignees.mock.invocationCallOrder[0]);
+    expect(gh.addIssueAssignees).toHaveBeenCalledWith(109, ['ronin-agent']);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('a big one without a note is assigned without a comment', async () => {
+    const n = await waiting({ status: 'big', verdict: { kind: 'big', reason: 'r', summary: 's', at: '' }, issue: { number: 110, url: '' } });
+
+    await devDecide(n, { decision: 'review', by: 'ana-dev' });
+
+    expect(gh.commentOnIssue).not.toHaveBeenCalled();
+    expect(gh.addIssueAssignees).toHaveBeenCalledWith(110, ['ronin-agent']);
   });
 
   it('deploy needs the session of who decides', async () => {

@@ -16,6 +16,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, specTrackerIssue, trackerQueues } =
   await import('./tracker.js');
 const { findWorkExplores } = await import('@domains/commands/spike.js');
+const { adoptTrackerWork } = await import('@domains/model/tracker-work.js');
 const { findWorkSpecs } = await import('@domains/slices/spec-flow.js');
 
 // Delegating an issue of a Linear team from the dashboard (#501, B6d),
@@ -100,6 +101,19 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     expect(delegated.key).toBe('ENG-1');
     expect(await db.selectFrom('works').select(['key', 'state']).executeTakeFirstOrThrow()).toEqual({ key: 'ENG-1', state: 'ready' });
     expect(after).toBeNull();
+  });
+
+  // One the model has that nobody delegated (a portal request's big one) is delegated from its page the same way.
+  it('delegates from its page a work the model has that nobody delegated, keeping its work', async () => {
+    const total = sim.createIssue(team, { title: 'El total' });
+    const ext = await linear.issues!.get({ connectionId: conn, kind: 'work', id: total.id });
+    const { id } = await adoptTrackerWork(db, REPO, ext, null);
+    const ref = { kind: 'work' as const, id: 'default/ENG-1', key: 'ENG-1', tracker: ext.ref, pending: { workspace: 'default', repos: [REPO] } };
+
+    const delegated = await runPendingAction(entry, ref, 'ana', { id: 'assign' }, {});
+
+    expect(delegated.workId).toBe(id);
+    expect(await db.selectFrom('works').select(['origin', 'state']).executeTakeFirstOrThrow()).toEqual({ origin: 'assigned', state: 'ready' });
   });
 
   it('refuses a repo of another workspace, and an issue closed in Linear', async () => {

@@ -199,18 +199,18 @@ beforeEach(() => {
       if (path === '/api/requests/9') return json(TEAMS);
       if (path === '/api/requests/10') return json(ASKING);
       if (path === '/api/requests/12') return json(LINEAR);
-      if (path === '/api/requests/12/close') {
+      if (path === '/api/requests/12/decision') {
         decided.push(JSON.parse(String(init?.body)));
         return json({ ...LINEAR, status: 'declined', waitsOn: null });
+      }
+      if (path === '/api/requests/9/decision') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({ ...TEAMS, status: 'approved', waitsOn: 'ronin' });
       }
       if (path === '/api/requests/11') return json(PRIO);
       if (path === '/api/requests/11/priority/remove') {
         decided.push(JSON.parse(String(init?.body)));
         return json({ ...PRIO, priority: null, priorityNote: { ...PRIO.priorityNote, removed: { by: 'ana-dev', reason: 'Se puede a mano.', at: at(0) } } });
-      }
-      if (path === '/api/requests/9/close') {
-        decided.push(JSON.parse(String(init?.body)));
-        return json({ ...TEAMS, status: 'declined', waitsOn: null });
       }
       if (path === '/api/requests/10/close') {
         decided.push(JSON.parse(String(init?.body)));
@@ -422,28 +422,32 @@ describe('Pedidos, in React', () => {
     expect(screen.queryByRole('button', { name: 'Cerrar pedido' })).toBeNull();
   });
 
-  it('the team closes a big one, and its issue with it', async () => {
+  it("a big one in the team's issue is decided like a prototype: approved, ronin takes its issue", async () => {
     show(<Request n={9} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar pedido' }));
-    expect(screen.getByText(/El issue #109 se cierra como no planeado, a tu nombre/)).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText(/Reportes → Ventas/), { target: { value: 'Lo cubre otro pedido.' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar pedido' }).at(-1)!);
-    await waitFor(() => expect(decided).toEqual([{ reason: 'Lo cubre otro pedido.' }]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar con revisión' }));
+    const said = screen.getByText(/ronin toma el issue #109 y abre/);
+
+    fireEvent.change(screen.getByRole('textbox', { name: /Nota para el issue #109/ }), { target: { value: 'Primero el filtro.' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aprobar con revisión' }).at(-1)!);
+
+    expect(said).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hacerlo de otra forma' })).toBeNull();
+    await waitFor(() => expect(decided).toEqual([{ decision: 'review', note: 'Primero el filtro.' }]));
   });
 
-  it('a big one in Linear opens its issue in the tablero, and the team closes it there too', async () => {
+  it('a big one in Linear opens its issue in the tablero, and the team decides not to do it', async () => {
     show(<Request n={12} />);
     const open = await screen.findByRole('button', { name: 'Abrir RED-12' });
 
     fireEvent.click(open);
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar pedido' }));
-    const said = screen.getByText(/El issue RED-12 se descarta, con este motivo/);
-    fireEvent.change(screen.getByPlaceholderText(/Reportes → Ventas/), { target: { value: 'Lo cubre otro pedido.' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar pedido' }).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: 'No hacerlo' }));
+    const said = screen.getByText(/El issue RED-12 se cierra como no planeado/);
+    fireEvent.change(screen.getByPlaceholderText(/esa pantalla se rehace/), { target: { value: 'Lo cubre otro pedido.' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'No hacerlo' }).at(-1)!);
 
     expect(shell.openItem).toHaveBeenCalledWith('default/RED-12');
     expect(said).toBeTruthy();
-    await waitFor(() => expect(decided).toEqual([{ reason: 'Lo cubre otro pedido.' }]));
+    await waitFor(() => expect(decided).toEqual([{ decision: 'decline', reason: 'Lo cubre otro pedido.' }]));
   });
 
   it('the team writes to the person from Conversación (#353)', async () => {

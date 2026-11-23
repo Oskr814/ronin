@@ -236,6 +236,8 @@ export function listActions(
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);
     const tracker = detail?.work?.tracker ?? 'el tracker';
+    // Nobody delegated it yet: as one the model doesn't have (#699), in its repo.
+    if (work.undelegated && ref.pr === undefined) actions.push(...pendingActions([], tracker, apps));
     actions.unshift(...stuckActions(detail, ref.pr, ''));
     if (work.status === 'blocked')
       actions.unshift({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' });

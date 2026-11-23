@@ -97,6 +97,8 @@ const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-w
 // repo stay.
 const numbersOf = (ref: ItemRef) => refNumbers(ref);
 
+const PENDING_ACTIONS = new Set(['assign', 'spec', 'explore']);
+
 // What's done to an issue of another tracker that ronin doesn't have yet
 // (#699), from its page: in the repo picked among its workspace's (the
 // item's, otherwise), then started now. Only what its Acciones offer.
@@ -376,6 +378,15 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
           if (ctx.ref.kind === 'work' && ctx.ref.pending) return c.json(await askPending(c.env, ctx, { action, text, app, repo }, wake), 200);
+          // One the model has that nobody delegated: delegated, a spec or an exploration asked, the same way, in its repo.
+          if (
+            ctx.ref.kind === 'work' &&
+            PENDING_ACTIONS.has(action) &&
+            listActions(ctx.ref, ctx.gh, ctx.detail, c.env.session.login, await repoApps(ctx.entry)).some((a) => a.id === action)
+          ) {
+            const pending = { workspace: ctx.ref.id.split('/')[0], repos: [ctx.entry.productRepo] };
+            return c.json(await askPending(c.env, { ...ctx, ref: { ...ctx.ref, pending } }, { action, text, app }, wake), 200);
+          }
           // Closing a portal request's issue with a reason: the person gets it
           // too, as when its PR is closed from the tablero (the decision).
           const reason = typeof text === 'string' ? text.trim() : '';

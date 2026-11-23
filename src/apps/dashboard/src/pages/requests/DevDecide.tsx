@@ -18,6 +18,8 @@ import { firstName, imagePath, type Detail } from './model.js';
 // a reason the person gets. Approving it, the dev may answer each point of
 // «Antes de aprobar» (#413) and, confirming it, add a note: both go in its
 // issue, and ronin follows them.
+// A big one already in the team's issue, without its PR, is decided
+// here too: ronin takes that issue, or it closes with the reason.
 
 type Kind = 'deploy' | 'review' | 'decline' | 'redirect';
 
@@ -43,7 +45,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function DevDecide({ d }: { d: Detail }) {
+// `opens`: a button to open its issue, for a big one.
+export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
   const shell = useShell();
   const session = useSession();
   const w = useWords()(d.repo);
@@ -57,6 +60,8 @@ export function DevDecide({ d }: { d: Detail }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const who = firstName(d.person);
+  const big = d.status === 'big';
+  const issue = d.issue ? `#${d.issue.number}` : (d.work?.key ?? 'su issue');
   const repro = d.bug?.reproductions.at(-1);
   // Approved in words only (#409): no prototype, nor its diff.
   const proto = d.worded ? undefined : d.prototypes.at(-1);
@@ -67,8 +72,15 @@ export function DevDecide({ d }: { d: Detail }) {
   const canAct = session.can(d.repo, 'acciones');
   const canDeploy = canAct && session.can(d.repo, 'desplegar');
   // Since when it waits: the person's approval, or the reproduction.
+  // A big one, since it went to the team's issue.
   const since =
-    d.activity.entries.flatMap((e) => (e.type === 'event' && (e.event.kind === 'decided' || e.event.kind === 'reproduced') ? [e.at] : [])).at(-1) ?? made?.at;
+    d.activity.entries
+      .flatMap((e) =>
+        e.type === 'event' && (big ? e.event.kind === 'issue' || e.event.kind === 'work' : e.event.kind === 'decided' || e.event.kind === 'reproduced')
+          ? [e.at]
+          : [],
+      )
+      .at(-1) ?? made?.at;
   // What the person asked: their first message, and what they wrote to ronin since.
   const asked = d.messages.filter((m) => m.from === 'person' && m.to !== 'team' && (m.text || m.images.length));
   const tests = [
@@ -157,7 +169,10 @@ export function DevDecide({ d }: { d: Detail }) {
       return (
         <div className="pd-dd">
           <label className="field">
-            <span>Por qué no se hace. Le llega a {who} con estas palabras, en el portal y por correo.</span>
+            <span>
+              Por qué no se hace. Le llega a {who} con estas palabras, en el portal y por correo.
+              {big ? ` El issue ${issue} se cierra como no planeado, con este motivo en un comentario.` : ''}
+            </span>
             <textarea
               rows={3}
               maxLength={2000}
@@ -181,11 +196,13 @@ export function DevDecide({ d }: { d: Detail }) {
     const text =
       kind === 'deploy' ? (
         <>
-          ronin abre el issue y {w.change.the}, <b>lo aprueba a tu nombre</b> ({session.me}) y lo mergea cuando el CI esté en verde. Sale en el próximo
-          despliegue.
+          ronin {big ? `toma el issue ${issue} y abre` : 'abre el issue y'} {w.change.the}, <b>lo aprueba a tu nombre</b> ({session.me}) y lo mergea cuando el
+          CI esté en verde. Sale en el próximo despliegue.
         </>
       ) : (
-        <>ronin abre el issue y {w.change.the}, que se mergea cuando un dev lo apruebe y el CI esté en verde.</>
+        <>
+          ronin {big ? `toma el issue ${issue} y abre` : 'abre el issue y'} {w.change.the}, que se mergea cuando un dev lo apruebe y el CI esté en verde.
+        </>
       );
     const told = !asks.length ? null : answered.length === asks.length ? (
       <>Con tus respuestas a «Antes de aprobar»: van en el issue y ronin las sigue.</>
@@ -201,7 +218,11 @@ export function DevDecide({ d }: { d: Detail }) {
         <p>{text}</p>
         {told && <p className="pd-dd-ans">{told}</p>}
         <label className="field">
-          <span>Nota para el issue (opcional). ronin la sigue al hacerlo.</span>
+          <span>
+            {big
+              ? `Nota para el issue ${issue} (opcional): va como comentario y ronin la sigue al hacerlo.`
+              : 'Nota para el issue (opcional). ronin la sigue al hacerlo.'}
+          </span>
           <textarea
             rows={3}
             maxLength={2000}
@@ -229,16 +250,22 @@ export function DevDecide({ d }: { d: Detail }) {
       <div className="k">{canAct ? 'Ahora · te toca decidir' : 'Ahora · espera la decisión de un dev'}</div>
       <div className="t">{d.bug ? '¿Hace ronin este arreglo?' : '¿Hace ronin este cambio?'}</div>
       <div className="meta">
-        {d.bug
-          ? 'Arreglo chico de un error reportado'
-          : `Ajuste chico · ${who} aprobó ${d.worded ? 'la propuesta, sin prototipo' : d.prototypes.length > 1 ? `el ${d.prototypes.length}.º prototipo` : 'el prototipo'}`}
+        {big
+          ? `Pedido grande · pasó al equipo en el issue ${issue}`
+          : d.bug
+            ? 'Arreglo chico de un error reportado'
+            : `Ajuste chico · ${who} aprobó ${d.worded ? 'la propuesta, sin prototipo' : d.prototypes.length > 1 ? `el ${d.prototypes.length}.º prototipo` : 'el prototipo'}`}
         {since ? ` · espera ${ago(since, now)}` : ''}
       </div>
 
-      <Row label={d.bug ? 'Qué falla' : 'Qué cambia'}>
-        {d.bug ? <p>{d.bug.steps || repro?.summary}</p> : d.verdict?.proposal ? <p>{d.verdict.proposal}</p> : null}
-        {pairs && <Pairs pairs={pairs} />}
-      </Row>
+      {big ? (
+        <Row label="Por qué es grande">{d.verdict?.kind === 'big' && d.verdict.reason ? <p>{d.verdict.reason}</p> : null}</Row>
+      ) : (
+        <Row label={d.bug ? 'Qué falla' : 'Qué cambia'}>
+          {d.bug ? <p>{d.bug.steps || repro?.summary}</p> : d.verdict?.proposal ? <p>{d.verdict.proposal}</p> : null}
+          {pairs && <Pairs pairs={pairs} />}
+        </Row>
+      )}
 
       {asks.length ? (
         <Row label="Antes de aprobar">
@@ -395,15 +422,18 @@ export function DevDecide({ d }: { d: Detail }) {
           <button className="btn-s primary" onClick={() => setOpen('review')}>
             Aprobar con revisión
           </button>
-          <button
-            className="btn-s"
-            onClick={() => {
-              setOpen('redirect');
-              setApproach('');
-            }}
-          >
-            Hacerlo de otra forma
-          </button>
+          {/* A big one has no proposal to redo. */}
+          {!big && (
+            <button
+              className="btn-s"
+              onClick={() => {
+                setOpen('redirect');
+                setApproach('');
+              }}
+            >
+              Hacerlo de otra forma
+            </button>
+          )}
           <button
             className="btn-s danger"
             onClick={() => {
@@ -413,6 +443,7 @@ export function DevDecide({ d }: { d: Detail }) {
           >
             No hacerlo
           </button>
+          {opens}
           {asks.length ? (
             <span className="m">Lo que respondas en «Antes de aprobar» va en el issue y ronin lo sigue; sin respuesta, lo hace como propuso.</span>
           ) : null}

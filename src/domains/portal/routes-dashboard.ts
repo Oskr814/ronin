@@ -34,7 +34,7 @@ const MAX_MESSAGE_BODY = MAX_IMAGES * Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 
 // GET /api/requests/<n>/img/<file>          an image of its conversation
 // GET /api/requests/<n>/prototype/<round>     a prototype's diff
 // GET /api/requests/<n>/reproduction/<round>  a reproduction's diff
-// POST /api/requests/<n>/decision           { decision: deploy|review|decline|redirect, reason?, approach? }: a dev decides it (#353, #739)
+// POST /api/requests/<n>/decision           { decision: deploy|review|decline|redirect, reason?, approach? }: a dev decides it (#353, #739), or a big one in its issue
 // POST /api/requests/<n>/messages           { text, images? }: the team writes to the person (#353)
 // POST /api/requests/<n>/close              { reason }: the team closes it, without an issue (#404)
 // POST /api/requests/<n>/priority/remove    { reason }: the team takes its prioritario away (#430)
@@ -156,7 +156,12 @@ export function requestsRoutes() {
           if (refused) return refused;
         }
         const { session } = c.env;
-        await devDecide(request.number, { ...input, by: session.login, ...(input.decision === 'deploy' ? { token: session.token } : {}) });
+        // Declining a big one closes its GitHub issue as whoever declines it.
+        await devDecide(request.number, {
+          ...input,
+          by: session.login,
+          ...(input.decision === 'deploy' || input.decision === 'decline' ? { token: session.token } : {}),
+        });
         const decided = (await getRequest(request.number))!;
         return c.json(await detailOf(c.env.access, decided), 200);
       })

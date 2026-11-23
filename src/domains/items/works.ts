@@ -27,6 +27,9 @@ export interface IssueView {
   tracker?: ExternalRef;
   // Its id in the model: what its runs record (#501, B6b).
   workId?: string;
+  // In the model and nobody delegated it yet: the team's, like a portal
+  // request's big one. Its page offers to delegate it.
+  undelegated?: true;
 }
 
 const GITHUB_KEY = /^([^/\s#]+\/[^/\s#]+)#(\d+)$/;
@@ -107,6 +110,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         url: ref?.url ?? '',
         status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         slices,
+        ...(work.state === 'new' ? { undelegated: true as const } : {}),
         ...(ref ? { tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) } } : {}),
       },
     ];
