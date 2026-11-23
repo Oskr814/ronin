@@ -447,6 +447,7 @@ describe('an item’s page', () => {
 
     // Its card says it's on its way: the tabs' row doesn't too (#519).
     expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
+    expect(screen.queryByRole('button', { name: 'Levantar la preview…' })).toBeNull();
     expect(container.querySelector('.runs-l .run-l')).toBeNull();
     expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
   });

@@ -148,8 +148,9 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             )}
           </div>
         )}
-        {/* Up, bringing it up again or down is in Acciones (#752). */}
-        {again && !up && (
+        {/* Up, bringing it up again or down is in Acciones (#752); on its way
+            up or down, the chip says so and there's nothing to ask. */}
+        {again && !up && !state.live && (
           <div className="pvt-acts">
             <button className="btn-s primary" onClick={() => pick(again)}>
               Levantar la preview…
