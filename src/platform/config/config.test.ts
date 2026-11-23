@@ -22,11 +22,29 @@ afterEach(() => {
 });
 
 describe('agentModelFor / agentEffortFor', () => {
-  it('runs preview-data-delta on haiku and every other task on the global default', () => {
+  it('runs preview-data-delta on haiku and a deep task on the global default; a fast one with little effort (#739)', () => {
     expect(agentModelFor('preview-data-delta')).toBe('haiku');
     expect(agentModelFor('external-review')).toBe('opus');
-    expect(agentEffortFor('preview-data-delta')).toBe('high');
+    expect(agentEffortFor('preview-data-delta')).toBe('low');
     expect(agentEffortFor('prepare-preview-data')).toBe('medium');
+    expect(agentEffortFor('external-review')).toBe('high');
+    expect(agentModelFor('write-update')).toBe('opus');
+  });
+
+  it('runs a task on its workspace’s choice for its level, over the code’s defaults (#739)', async () => {
+    const repo = {
+      productRepo: 'Contoso/contoso',
+      productRepoPath: '/tmp/contoso',
+      agent: { model: 'sonnet', tiers: { fast: { model: 'opus', effort: 'medium' }, normal: { model: 'haiku' } } },
+    };
+
+    await withActiveRepo(repo, async () => {
+      expect(agentModelFor('preview-data-delta')).toBe('opus');
+      expect(agentEffortFor('preview-data-delta')).toBe('medium');
+      expect(agentModelFor('prepare-preview-data')).toBe('haiku');
+      expect(agentEffortFor('prepare-preview-data')).toBe('medium');
+      expect(agentModelFor('implement-slice')).toBe('sonnet');
+    });
   });
 
   it('lets AGENT_MODEL_<TASK_TYPE> / AGENT_EFFORT_<TASK_TYPE> override one task type', () => {

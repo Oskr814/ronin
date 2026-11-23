@@ -157,19 +157,34 @@ export async function removeRepoFrom(login: string, body: Record<string, unknown
 // each one of the list or null for the general.
 export async function workspaceAgentSettings(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
-  const change: { model?: string | null; effort?: string | null } = {};
-  for (const [key, list] of [
-    ['model', MODELS],
-    ['effort', EFFORTS],
-  ] as const) {
-    const value = body[key];
-    if (value === undefined) continue;
-    if (value !== null && (typeof value !== 'string' || !list.includes(value)))
-      throw new SettingsError(key === 'model' ? 'Ese modelo no existe.' : 'Ese esfuerzo no existe.');
-    change[key] = value as string | null;
+  const read = (from: Record<string, unknown>) => {
+    const out: { model?: string | null; effort?: string | null } = {};
+    for (const [key, list] of [
+      ['model', MODELS],
+      ['effort', EFFORTS],
+    ] as const) {
+      const value = from[key];
+      if (value === undefined) continue;
+      if (value !== null && (typeof value !== 'string' || !list.includes(value)))
+        throw new SettingsError(key === 'model' ? 'Ese modelo no existe.' : 'Ese esfuerzo no existe.');
+      out[key] = value as string | null;
+    }
+    return out;
+  };
+  // The deep level is model/effort; the fast and normal ones, under tiers (#739).
+  const tiers: Partial<Record<'fast' | 'normal', { model?: string | null; effort?: string | null }>> = {};
+  if (body.tiers !== undefined) {
+    if (typeof body.tiers !== 'object' || body.tiers === null) throw new SettingsError('tiers: { fast?, normal? }');
+    for (const [tier, choice] of Object.entries(body.tiers as Record<string, unknown>)) {
+      if (tier !== 'fast' && tier !== 'normal') throw new SettingsError('Ese nivel no existe.');
+      if (typeof choice !== 'object' || choice === null) throw new SettingsError(`tiers.${tier}: { model?, effort? }`);
+      tiers[tier] = read(choice as Record<string, unknown>);
+    }
   }
+  const change = { ...read(body), ...(Object.keys(tiers).length ? { tiers } : {}) };
   const { before, after } = await run(() => setWorkspaceAgentSettings(db, slug, change, login));
-  const label = (a: { model?: string; effort?: string }) => `${a.model ?? 'modelo general'}, ${a.effort ?? 'esfuerzo general'}`;
+  const one = (a?: { model?: string; effort?: string }) => `${a?.model ?? 'modelo general'}, ${a?.effort ?? 'esfuerzo general'}`;
+  const label = (a: typeof before) => `profundo: ${one(a)} · normal: ${one(a.tiers?.normal)} · rápido: ${one(a.tiers?.fast)}`;
   if (label(before) !== label(after)) await record({ login, what: `${WHAT} · ${slug} · modelo`, from: label(before), to: label(after) });
   return workspacesView();
 }

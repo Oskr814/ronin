@@ -88,6 +88,9 @@ export interface AgentDefaults {
   // Replace AGENT_MODEL / AGENT_EFFORT for this repo.
   model?: string;
   effort?: string;
+  // Its workspace's choice for the fast and normal levels (#739); the deep
+  // one is model/effort above.
+  tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>>;
   // Per task type ("external-review", "fix-review", …): win over everything,
   // AGENT_MODEL_<TASK_TYPE> included.
   models?: Record<string, string>;

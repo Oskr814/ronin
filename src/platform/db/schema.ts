@@ -443,7 +443,11 @@ export interface WorkspacesTable {
   code_connection_id: string | null;
   default_agent_connection_id: string | null;
   // The model and effort of its runs (#713), over the general ones.
-  agent: ColumnType<{ model?: string; effort?: string }, string | undefined, string>;
+  agent: ColumnType<
+    { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> },
+    string | undefined,
+    string
+  >;
   created_at: Created;
 }
 

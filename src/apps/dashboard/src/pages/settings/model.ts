@@ -1,3 +1,4 @@
+import type { Tier } from './tiers.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 
 // Ajustes' words, and the shapes of what /api/settings answers (its
@@ -21,6 +22,8 @@ export interface Setting {
 
 export interface Task {
   task: string;
+  // Its level (#739).
+  tier: Tier;
   model: string;
   effort: string;
   envModel: string | null;
@@ -116,7 +119,7 @@ export interface WorkspaceRow {
   repos: string[];
   agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
   // The model and effort of its runs (#713); none: the general ones.
-  agent?: { model?: string; effort?: string };
+  agent?: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
   issues: string | null;
   code: string | null;
   ready: boolean | null;

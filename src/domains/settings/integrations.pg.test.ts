@@ -283,8 +283,26 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     expect(refused).toBe('Ese modelo no existe.');
     expect(at.log.slice(-2).map((l) => [l.what, l.to])).toEqual([
       ['Workspaces · default · agente por defecto', 'Claude · dos'],
-      ['Workspaces · default · modelo', 'sonnet, esfuerzo general'],
+      [
+        'Workspaces · default · modelo',
+        'profundo: sonnet, esfuerzo general · normal: modelo general, esfuerzo general · rápido: modelo general, esfuerzo general',
+      ],
     ]);
+
+    // The fast and normal levels (#739): each its own, and null takes one back.
+    const tiered = (await workspaceAgentSettings('ana-dev', 'default', {
+      tiers: { fast: { model: 'haiku', effort: 'low' }, normal: { effort: 'medium' } },
+    })) as {
+      workspaces: Array<{ agent: unknown }>;
+    };
+    const back = (await workspaceAgentSettings('ana-dev', 'default', { tiers: { fast: { model: null, effort: null } } })) as {
+      workspaces: Array<{ agent: unknown }>;
+    };
+    const bad = await workspaceAgentSettings('ana-dev', 'default', { tiers: { slow: {} } }).catch((error: Error) => error.message);
+
+    expect(tiered.workspaces[0].agent).toEqual({ model: 'sonnet', tiers: { fast: { model: 'haiku', effort: 'low' }, normal: { effort: 'medium' } } });
+    expect(back.workspaces[0].agent).toEqual({ model: 'sonnet', tiers: { normal: { effort: 'medium' } } });
+    expect(bad).toBe('Ese nivel no existe.');
   });
 
   // #713: a workspace's Claude is its token, into the account that runs its tasks or a new one.

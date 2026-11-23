@@ -57,7 +57,7 @@ export function withWorkspaceLinear(
 
 export function withWorkspaceAgent(
   entry: Record<string, unknown>,
-  agent: { model?: string; effort?: string } | null | undefined,
+  agent: { model?: string; effort?: string; tiers?: Record<string, { model?: string; effort?: string }> } | null | undefined,
   agentConfig: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> {
   const out = { ...entry };
@@ -68,7 +68,12 @@ export function withWorkspaceAgent(
     else delete out.claudeConfigDir;
   }
   const own = (entry.agent as Record<string, unknown> | undefined) ?? {};
-  const merged = { ...own, ...(agent?.model ? { model: agent.model } : {}), ...(agent?.effort ? { effort: agent.effort } : {}) };
+  const merged = {
+    ...own,
+    ...(agent?.model ? { model: agent.model } : {}),
+    ...(agent?.effort ? { effort: agent.effort } : {}),
+    ...(agent?.tiers && Object.keys(agent.tiers).length ? { tiers: agent.tiers } : {}),
+  };
   if (Object.keys(merged).length) out.agent = merged;
   return out;
 }
