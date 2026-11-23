@@ -78,6 +78,11 @@ export interface GithubIssuesOptions {
   identity: IdentityRef;
   // The repos it covers, `owner/repo`: all their issues.
   repos: string[];
+  // The repos whose code it is while their issues are another tracker's
+  // (a workspace on Linear): a GitHub issue made there (the dashboard's
+  // Crear issue, one the model imported) is still a work it writes to, but
+  // its feed and its open issues don't read them.
+  writable?: string[];
   states?: GithubStateMapping;
   blockedLabels?: string[];
   // Whether the core gets the repos' webhooks; on by default.
@@ -103,6 +108,8 @@ export class GithubIssues implements IssuesIntegration {
 
   private readonly client: GithubClient;
   private readonly repos: Repo[];
+  // What it writes to: its repos and the writable ones.
+  private readonly known: Repo[];
   private readonly states: GithubStateMapping;
   private readonly blockedLabels: readonly string[];
   // Every label of the mapping, the block's too.
@@ -115,6 +122,10 @@ export class GithubIssues implements IssuesIntegration {
     this.actor = actorOf(opts.profile, opts.identity);
     this.capabilities = { tasks: 'checklist', customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false, planning: false };
     this.repos = opts.repos.map(repoOf);
+    this.known = [
+      ...this.repos,
+      ...(opts.writable ?? []).map(repoOf).filter((r) => !this.repos.some((own) => own.fullName.toLowerCase() === r.fullName.toLowerCase())),
+    ];
     this.states = opts.states ?? DEFAULT_STATE_MAPPING;
     this.blockedLabels = opts.blockedLabels ?? DEFAULT_BLOCKED_LABELS;
     this.mappedLabels = new Set([...Object.values(this.states).flatMap((s) => s.labels), ...this.blockedLabels]);
@@ -139,7 +150,7 @@ export class GithubIssues implements IssuesIntegration {
   // for among the last issues this account opened there, which is where a
   // retry finds the one it made.
   async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
-    const repo = this.repos.find((r) => r.fullName.toLowerCase() === work.project.repo.toLowerCase());
+    const repo = this.known.find((r) => r.fullName.toLowerCase() === work.project.repo.toLowerCase());
     if (!repo) throw new IntegrationError('invalid', `GitHub: ${work.project.repo} no es un repositorio de la conexión ${this.connectionId}`);
     if (work.assignee && !work.assignee.login)
       throw new IntegrationError('invalid', `GitHub: para asignar hace falta el login de la cuenta ${work.assignee.id}`);
@@ -349,7 +360,7 @@ export class GithubIssues implements IssuesIntegration {
   // A work of one of the connection's repos; anything else isn't there for it.
   private parseRef(ref: ExternalRef): { repo: Repo; number: number } {
     const key = ref.connectionId === this.connectionId && ref.kind === 'work' ? parseKey(ref.id) : null;
-    const repo = key && this.repos.find((r) => r.fullName.toLowerCase() === key.repo.fullName.toLowerCase());
+    const repo = key && this.known.find((r) => r.fullName.toLowerCase() === key.repo.fullName.toLowerCase());
     if (!key || !repo) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un issue de la conexión ${this.connectionId}`);
 
     return { repo, number: key.number };

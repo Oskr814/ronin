@@ -275,6 +275,8 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     if (role === 'issues') {
       const conf = objectOf(row.config.issues);
       const repos = stringsOf(conf.repos) ?? (await opts.store.repos(row.id, 'issues'));
+      // Its code's repos too, to write to the GitHub issues made there.
+      const writable = row.roles.includes('code') ? await opts.store.repos(row.id, 'code') : [];
       const webhooks = booleanOf(conf.webhooks);
 
       const blockedLabels = conf.blockedLabels === undefined ? undefined : stringsOf(conf.blockedLabels);
@@ -284,6 +286,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       return new GithubIssues({
         ...base,
         repos,
+        writable,
         states: statesOf(row, conf.states),
         ...(blockedLabels ? { blockedLabels } : {}),
         ...(webhooks !== undefined ? { webhooks } : {}),
