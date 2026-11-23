@@ -32,6 +32,8 @@ import {
 } from './requests.js';
 import { host } from '@platform/host/host.js';
 import { precedentsOf } from './precedents.js';
+import { parseTechnical, proposalFacts, scopeOf, type ScopeReading, type TechnicalProposal } from '@platform/agents/scope.js';
+import { readZones } from '@platform/agents/zones.js';
 import { knowledgeForRun, parseLearned, saveLearned, type Learned } from '../knowledge/knowledge.js';
 
 // ronin reads a portal request (#114) and does one of six things: asks the
@@ -71,6 +73,11 @@ export interface PortalResult {
   entendido?: Understood;
   // Any action: what it learned about the app, for its bitácora (#412).
   bitacora?: Learned;
+  // menor, error, grande: what it plans to touch, before any code (#739),
+  // and the scope the rules give it with the repo's zones (set by the
+  // supervisor, never by the agent).
+  technical?: TechnicalProposal;
+  estimate?: ScopeReading;
 }
 
 const text = (value: unknown, max: number): string | undefined => {
@@ -138,6 +145,8 @@ export function parsePortalResult(raw: string, questionsAsked: number, proposals
   if (hallazgos) result.hallazgos = hallazgos;
   const bitacora = parseLearned(r.bitacora);
   if (bitacora) result.bitacora = bitacora;
+  const technical = ['menor', 'error', 'grande', 'entrevistar'].includes(result.accion) ? parseTechnical(r.technical) : null;
+  if (technical) result.technical = technical;
   if (result.accion === 'menor' && (!result.propuesta || (!result.instruccion && result.prototipo !== false))) {
     return { ...result, accion: 'grande', motivo: result.motivo ?? 'No quedó claro qué cambiar.' };
   }
@@ -203,6 +212,9 @@ export function decideHint(round: number): string {
 export function applyResult(request: PortalRequest, result: PortalResult, now = new Date()): void {
   if (result.titulo && request.messages.filter((m) => m.from === 'ronin').length === 0) request.title = result.titulo;
   delete request.worker;
+  // The latest technical proposal and its estimate (#739): the scope only
+  // picks the path; the diff decides later.
+  if (result.technical && result.estimate) request.technical = { proposal: result.technical, estimate: result.estimate, at: now.toISOString() };
   // An answer about the proposal on screen leaves it there to decide on.
   const onScreen = proposalRounds(request) > 0 && request.verdict?.kind === 'minor';
   if (result.accion === 'preguntar' || result.accion === 'responder') {
@@ -448,6 +460,7 @@ export async function classifyRequest(n: number): Promise<void> {
       request.interview?.rounds ?? 0,
     );
     await saveLearned(request.app, result.bitacora);
+    if (result.technical) result.estimate = scopeOf(proposalFacts(result.technical), await readZones(dir));
     await settle(n, result);
   } catch (error) {
     // Without quota it isn't a failure: it waits, and the person hears when (#508).

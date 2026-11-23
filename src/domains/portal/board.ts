@@ -241,6 +241,10 @@ export function requestDetail(r: PortalRequest, user: PortalUser | undefined, en
           ...(r.devDecision.approach ? { approach: r.devDecision.approach } : {}),
         }
       : null,
+    // What ronin plans to touch and the scope the rules give it (#739).
+    technical: r.technical
+      ? { scope: r.technical.estimate.scope, reasons: r.technical.estimate.reasons, approach: r.technical.proposal.approach, files: r.technical.proposal.files }
+      : null,
     // The interview of a big request (#225): rounds, corrections, how it ended.
     interview: r.interview ?? null,
     issue: r.issue ?? null,
