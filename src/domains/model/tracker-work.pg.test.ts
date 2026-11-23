@@ -122,7 +122,7 @@ describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
   it('says so when the repo has no project, or its workspace no issues integration, and creates nothing', async () => {
     await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
 
-    await expect(createTrackerWork(db, 'contoso/contoso', { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no tiene un proyecto');
+    await expect(createTrackerWork(db, 'contoso/contoso', { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no está en ningún workspace');
     await expect(createTrackerWork(db, REPO, { title: 'A', body: '' }, 'k-1', { by: null })).rejects.toThrow('no tiene una integración de issues');
 
     expect(tracker.asked).toEqual([]);

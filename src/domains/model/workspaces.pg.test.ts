@@ -2,12 +2,22 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { readiness, setConnectionCredential, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
+import { readiness, setConnectionCredential, workspaceBySlug, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
 import type { GithubIssue, Snapshot } from './mapping.js';
 import { useGithubIssues, useLinearIssues } from './connections.js';
 import { runModelImport } from './run.js';
-import { addRepo, createWorkspace, deleteWorkspace, listWorkspaces, removeRepo, renameWorkspace, setWorkspaceAgent } from './workspaces.js';
+import {
+  addRepo,
+  changeWorkspaceSlug,
+  createWorkspace,
+  deleteWorkspace,
+  listWorkspaces,
+  removeRepo,
+  renameWorkspace,
+  setWorkspaceAgent,
+} from './workspaces.js';
 import { reposInDb } from '@platform/config/repos-store.js';
+import { seedWorkspace } from './testing.js';
 import { setDb } from '@platform/db/db.js';
 import { withTeam } from '@domains/access/team.js';
 
@@ -81,6 +91,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
       'agent_grants',
       'workspace_agents',
       'workspace_members',
+      'workspace_slug_aliases',
       'workspaces',
       'connections',
       'identity_accounts',
@@ -92,6 +103,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     ] as const)
       await db.deleteFrom(table).execute();
 
+    // The first workspace, made by hand (#662), with both repos.
+    await seedWorkspace(db, repos, { name: 'Acme' });
     await importRepo('northwind/tienda');
     await importRepo('contoso/contoso');
   });
@@ -227,7 +240,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     expect(chosen.payload).toEqual({ by: 'carla', integration: 'linear', team: 'ENG' });
   });
 
-  it('renames one, and deletes only an empty one that is not the default', async () => {
+  it('renames one, and deletes only an empty one, the first one too (#662)', async () => {
     await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
     await renameWorkspace(db, 'default', 'Northwind', 'carla');
     await moveTo('contoso/contoso', 'contoso');
@@ -237,7 +250,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     await deleteWorkspace(db, 'contoso', 'carla');
 
     const names = (await listWorkspaces(db)).map((w) => w.name);
-    expect(refused).toEqual([expect.stringContaining('default no se borra'), expect.stringContaining('tiene repositorios')]);
+    expect(refused).toEqual([expect.stringContaining('tiene repositorios'), expect.stringContaining('tiene repositorios')]);
     expect(names).toEqual(['Northwind']);
   });
 
@@ -261,6 +274,31 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     ]);
     expect(back).toEqual({ back: true, path: '/repos/contoso' });
     expect(kinds.slice(-3)).toEqual(['project.added', 'project.removed', 'project.restored']);
+  });
+
+  // #662: any workspace's slug changes; what was kept by it follows, and the old one still finds it.
+  it('changes the slug, moves what was kept by it, and still finds the workspace by the old one', async () => {
+    await db.insertInto('skill_instructions').values({ workspace: 'default', skill: '*', version: 1, text: 'En español.', by: 'carla' }).execute();
+    await db
+      .insertInto('team_settings')
+      .values({ key: 'workspaceDefaults', value: JSON.stringify({ default: 'lectura' }) })
+      .onConflict((oc) => oc.column('key').doUpdateSet({ value: JSON.stringify({ default: 'lectura' }) }))
+      .execute();
+
+    const now = await changeWorkspaceSlug(db, 'default', 'acme', 'carla');
+    const taken = await changeWorkspaceSlug(db, 'acme', 'bad slug', 'carla').catch((error: Error) => error.message);
+
+    const [acme] = await listWorkspaces(db);
+    expect(now).toBe('acme');
+    expect(taken).toContain('minúsculas');
+    expect(acme).toMatchObject({ slug: 'acme', aliases: ['default'] });
+    expect((await workspaceBySlug(db, 'default'))?.slug).toBe('acme');
+    expect(await db.selectFrom('skill_instructions').select('workspace').execute()).toEqual([{ workspace: 'acme' }]);
+    expect((await db.selectFrom('team_settings').select('value').where('key', '=', 'workspaceDefaults').executeTakeFirstOrThrow()).value).toEqual({
+      acme: 'lectura',
+    });
+    await db.deleteFrom('skill_instructions').execute();
+    await db.deleteFrom('team_settings').execute();
   });
 
   it('never takes out the last repo', async () => {

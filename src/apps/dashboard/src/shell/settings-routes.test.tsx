@@ -18,7 +18,7 @@ afterEach(() => {
 describe('the addresses of the workspaces', () => {
   const admin = () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    showPage(<div />, { snap: testSnapshot({ access: { admin: true, repos: [] } } as never) });
+    showPage(<div />, { snap: testSnapshot({ access: { admin: true, repos: [] }, workspaces: { current: 'default', list: [] } } as never) });
   };
 
   it('opens a workspace, and one of its integrations', () => {

@@ -4,10 +4,11 @@ import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import { changedFields, type Recorder } from './recorder.js';
 
 // What the model needs before any work (#501, §3–§5), from what the
-// installation has today: one workspace (an installation is one team
-// today), its connections — GitHub for code (and, once chosen, issues), one per Linear key
-// of repos.json, one per Claude account — its projects (repos.json), the
-// people (users with their GitHub account) and the portal's requests.
+// installation has: its connections — GitHub for code (and, once chosen,
+// issues), one per Linear key its repos name, one per Claude account — the
+// configuration of each repo's project, the people (users with their GitHub
+// account) and the portal's requests. The workspaces and their projects
+// are made by hand (#662): nothing here creates one.
 // Idempotent: each thing is found by what it is, and only what changed is
 // written.
 //
@@ -16,19 +17,17 @@ import { changedFields, type Recorder } from './recorder.js';
 // (platform/integrations/registry/credentials.ts) seals it into the
 // connection once.
 
-import { WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
-
-export { WORKSPACE_SLUG };
-
 export interface ClaudeAccount {
   name: string;
   claudeConfigDir: string;
-  // The repos of repos.json that use it: a new project's workspace gets it.
+  // The repos that use it.
   repos?: string[];
 }
 
 export interface BootstrapInput {
   repos: RepoEntry[];
+  // The repo being imported: its workspace gets the people (#662).
+  repo?: string;
   roninLogin: string;
   // The installation's admins (DASHBOARD_ADMINS): the workspace's too.
   admins: string[];
@@ -42,13 +41,13 @@ export interface BootstrapInput {
 }
 
 export interface Bootstrapped {
-  workspaceId: string;
+  // The workspace of the repo being imported; null when it isn't in one.
+  workspaceId: string | null;
   githubId: string;
   linearByEnv: Map<string, string>;
   agentByAccount: Map<string, string>;
   projectByRepo: Map<string, string>;
-  // The workspace each repo's project is in (#501, workspaces): `default`,
-  // unless someone moved it.
+  // The workspace each repo's project is in (#501, workspaces).
   workspaceByRepo: Map<string, string>;
   userByLogin: Map<string, string>;
 }
@@ -135,7 +134,7 @@ async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<st
 }
 
 // A connection for the Linear linkbacks of a repo without a Linear key in
-// repos.json: Linear's bot comments on GitHub all the same (platform/linear/linear.ts).
+// its configuration: Linear's bot comments on GitHub all the same (platform/linear/linear.ts).
 export async function linkbackConnection(rec: Recorder): Promise<string> {
   return upsertConnection(rec, {
     key: 'linear:linkback',
@@ -243,96 +242,36 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     );
   }
 
-  // Its issues aren't the import's to set (#501): someone chooses them, in
-  // Ajustes → Workspaces (model/connections.ts). Its code is GitHub.
-  // Its name is set once: someone may rename it (#501, workspaces). Its
-  // default agent too, which someone may change.
-  const defaultAgent = agentByAccount.get('default') ?? null;
-  const wantWorkspace = { code_connection_id: githubId };
-
-  const workspace = await rec.trx.selectFrom('workspaces').selectAll().where('slug', '=', WORKSPACE_SLUG).executeTakeFirst();
-  let workspaceId: string;
-
-  if (!workspace) {
-    workspaceId = (
-      await rec.trx
-        .insertInto('workspaces')
-        .values({ slug: WORKSPACE_SLUG, name: 'ronin', ...wantWorkspace, default_agent_connection_id: defaultAgent, issues_scope: '{}' })
-        .returning('id')
-        .executeTakeFirstOrThrow()
-    ).id;
-
-    rec.count('workspaces', 'created');
-    await rec.event('workspace', workspaceId, 'workspace.imported', { slug: WORKSPACE_SLUG });
-  } else {
-    workspaceId = workspace.id;
-
-    const diff = changedFields(wantWorkspace, workspace);
-    if (diff) {
-      await rec.trx.updateTable('workspaces').set(wantWorkspace).where('id', '=', workspaceId).execute();
-      rec.count('workspaces', 'updated');
-      await rec.event('workspace', workspaceId, 'workspace.updated', { fields: Object.keys(diff.expected) });
-    } else rec.count('workspaces', 'unchanged');
-  }
-
-  // Its agents: every account, when the workspace is new; after, the
-  // account of each new repo, into the workspace the repo goes to (the
-  // default). One taken out of a workspace isn't put back by the import.
-  const addAgent = async (targetId: string, connectionId: string) => {
-    const added = await rec.trx
-      .insertInto('workspace_agents')
-      .values({ workspace_id: targetId, connection_id: connectionId })
-      .onConflict((oc) => oc.columns(['workspace_id', 'connection_id']).doNothing())
-      .returning('connection_id')
-      .executeTakeFirst();
-
-    if (added) {
-      rec.count('workspace_agents', 'created');
-      await rec.event('workspace', targetId, 'workspace.agent_added', { connectionId });
-    } else rec.count('workspace_agents', 'unchanged');
-  };
-  if (!workspace) for (const connectionId of agentByAccount.values()) await addAgent(workspaceId, connectionId);
-
+  // The workspaces are made by hand (#662), never here: each repo's project
+  // is already in one (Ajustes → Workspaces, model/workspaces.ts's addRepo),
+  // with its agents and its integrations, which only someone changes. A repo
+  // without a project isn't in ronin, and is left out.
   const projectByRepo = new Map<string, string>();
   const workspaceByRepo = new Map<string, string>();
   for (const entry of input.repos) {
-    // The entry as it is: repos.json names env vars, never their values.
+    // The entry as it is: it names env vars, never their values.
     const config = entry as unknown as Record<string, unknown>;
 
-    // In whichever workspace it is (#501, workspaces): a new one, in the default.
     const row = await rec.trx.selectFrom('projects').select(['id', 'config', 'workspace_id']).where('repo', '=', entry.productRepo).executeTakeFirst();
-    workspaceByRepo.set(entry.productRepo, row?.workspace_id ?? workspaceId);
+    if (!row) continue;
+    workspaceByRepo.set(entry.productRepo, row.workspace_id);
+    projectByRepo.set(entry.productRepo, row.id);
 
-    if (!row) {
-      const { id } = await rec.trx
-        .insertInto('projects')
-        .values({ workspace_id: workspaceId, repo: entry.productRepo, config: JSON.stringify(config) })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+    if (changedFields({ config }, row)) {
+      await rec.trx
+        .updateTable('projects')
+        .set({ config: JSON.stringify(config) })
+        .where('id', '=', row.id)
+        .execute();
 
-      rec.count('projects', 'created');
-      await rec.event('project', id, 'project.imported', { repo: entry.productRepo });
-      projectByRepo.set(entry.productRepo, id);
-      if (workspace) {
-        const account = input.accounts.find((a) => a.repos?.includes(entry.productRepo));
-        const agent = account ? agentByAccount.get(account.name) : undefined;
-        if (agent) await addAgent(workspaceId, agent);
-      }
-    } else {
-      projectByRepo.set(entry.productRepo, row.id);
-
-      if (changedFields({ config }, row)) {
-        await rec.trx
-          .updateTable('projects')
-          .set({ config: JSON.stringify(config) })
-          .where('id', '=', row.id)
-          .execute();
-
-        rec.count('projects', 'updated');
-        await rec.event('project', row.id, 'project.updated', { repo: entry.productRepo });
-      } else rec.count('projects', 'unchanged');
-    }
+      rec.count('projects', 'updated');
+      await rec.event('project', row.id, 'project.updated', { repo: entry.productRepo });
+    } else rec.count('projects', 'unchanged');
   }
+
+  // The people go to the workspace of the repo being imported: the ones
+  // seen there, and the admins.
+  const workspaceId = (input.repo ? workspaceByRepo.get(input.repo) : workspaceByRepo.values().next().value) ?? null;
 
   // In personal mode the account is the dev's, a person like any other.
   const ronin = input.personal ? '' : input.roninLogin.toLowerCase();
@@ -342,6 +281,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
   for (const login of logins) {
     const userId = await upsertUser(rec, login);
     userByLogin.set(login, userId);
+    if (!workspaceId) continue;
 
     const role = admins.has(login) ? ('admin' as const) : ('member' as const);
     const member = await rec.trx

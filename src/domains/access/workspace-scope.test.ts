@@ -3,9 +3,9 @@ import type { Access } from './access.js';
 import { askedWorkspace, scopeOf, type WorkspaceOption } from './workspace-scope.js';
 
 const ALL: WorkspaceOption[] = [
-  { slug: 'default', name: 'ronin', repos: ['northwind/shoppingcart', 'northwind/backoffice'] },
-  { slug: 'contoso', name: 'Contoso', repos: ['contoso/contoso'] },
-  { slug: 'empty', name: 'Vacío', repos: [] },
+  { slug: 'default', name: 'ronin', repos: ['northwind/shoppingcart', 'northwind/backoffice'], aliases: [] },
+  { slug: 'contoso', name: 'Contoso', repos: ['contoso/contoso'], aliases: ['tienda'] },
+  { slug: 'empty', name: 'Vacío', repos: [], aliases: [] },
 ];
 
 const access = (...repos: string[]): Access => ({ admin: false, repos: repos.map((repo) => ({ repo, permission: 'push' as const })) });
@@ -20,10 +20,18 @@ describe('the workspace the dashboard is in', () => {
     expect(scope).toEqual({
       current: 'contoso',
       list: [
-        { slug: 'default', name: 'ronin', repos: ['northwind/shoppingcart'] },
-        { slug: 'contoso', name: 'Contoso', repos: ['contoso/contoso'] },
+        { slug: 'default', name: 'ronin', repos: ['northwind/shoppingcart'], aliases: [] },
+        { slug: 'contoso', name: 'Contoso', repos: ['contoso/contoso'], aliases: ['tienda'] },
       ],
     });
+  });
+
+  it('finds a workspace by a slug it had before', () => {
+    const person = access('northwind/shoppingcart', 'contoso/contoso');
+
+    const { scope } = scopeOf(ALL, person, 'tienda');
+
+    expect(scope.current).toBe('contoso');
   });
 
   it('goes to the first one when none is asked for, or the asked one is not theirs', () => {

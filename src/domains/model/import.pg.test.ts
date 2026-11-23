@@ -6,6 +6,7 @@ import { openBlock } from '@domains/work/blocks.js';
 import type { GithubIssue, GithubPr, Snapshot } from './mapping.js';
 import { useGithubIssues } from './connections.js';
 import { runModelImport, type ImportOptions } from './run.js';
+import { seedWorkspace } from './testing.js';
 
 // The import to the model (#501, §8 step 1) against a real Postgres, with
 // GitHub's read replaced by an invented snapshot.
@@ -40,6 +41,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     ] as const) {
       await db.deleteFrom(table).execute();
     }
+    // The workspace and its projects, made by hand (#662): the import doesn't make them.
+    await seedWorkspace(db, repos);
   });
 
   afterAll(async () => drop());
@@ -135,7 +138,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
     expect(again.diffs).toEqual([]);
   });
 
-  it('builds the workspace, its connections, projects and people once', async () => {
+  it('builds its connections and people once, in the workspace someone made (#662)', async () => {
     await run(snapshot(), '2026-10-21T00:00:00Z');
     await run(snapshot(), '2026-10-21T01:00:00Z');
 
@@ -202,13 +205,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
   });
 
   it('does not use GitHub Issues without a workspace, or when its code is not GitHub', async () => {
+    await db.deleteFrom('projects').execute();
+    await db.deleteFrom('workspace_agents').execute();
+    await db.deleteFrom('workspaces').execute();
     const without = await useGithubIssues(db, 'carla').catch((error: Error) => error.message);
+    await seedWorkspace(db, repos);
     await run(snapshot(), '2026-10-21T00:00:00Z');
     await db.updateTable('connections').set({ integration: 'gitlab' }).where('integration', '=', 'github').execute();
 
     const notGithub = await useGithubIssues(db, 'carla').catch((error: Error) => error.message);
 
-    expect(without).toContain('todavía no hay un workspace');
+    expect(without).toContain('falta decir en qué workspace');
     expect(notGithub).toContain('no es de GitHub');
   });
 
@@ -537,11 +544,23 @@ describe.skipIf(!TEST_DATABASE_URL)('the import to the own model', () => {
   });
 
   it('saves nothing on a dry run', async () => {
+    const [events, connections] = [await count('events'), await count('connections')];
+
     const result = await run(snapshot(), '2026-10-21T00:00:00Z', { dryRun: true });
 
     expect(result.counts.works.created).toBe(2);
     expect(await count('works')).toBe(0);
-    expect(await count('events')).toBe(0);
-    expect(await count('connections')).toBe(0);
+    expect(await count('events')).toBe(events);
+    expect(await count('connections')).toBe(connections);
+  });
+
+  // #662: the workspaces and their projects are made by hand, never by the import.
+  it('makes no workspace, and refuses a repo that is in none', async () => {
+    await db.deleteFrom('projects').where('repo', '=', REPO).execute();
+
+    const refused = await run(snapshot(), '2026-10-21T00:00:00Z').catch((error: Error) => error.message);
+
+    expect(refused).toContain('no está en ningún workspace');
+    expect((await db.selectFrom('workspaces').select('slug').execute()).map((w) => w.slug)).toEqual(['default']);
   });
 });

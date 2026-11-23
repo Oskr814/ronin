@@ -2,7 +2,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { codeCredential, openCredential, setConnectionCredential, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+import { codeCredential, openCredential, setConnectionCredential } from '@platform/integrations/registry/credentials.js';
+
+// The slug of the workspace these tests make (#662: none is special).
+const WORKSPACE_SLUG = 'default';
 
 const at = vi.hoisted(() => ({
   db: null as unknown,
@@ -222,7 +225,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
       .execute();
 
     const contoso = (await chooseGithubIssues('ana-dev', 'contoso')) as Record<string, unknown>;
-    const base = (await integrationsView()) as Record<string, unknown>;
+    const base = (await integrationsView('default')) as Record<string, unknown>;
 
     expect(contoso).toMatchObject({ workspace: { slug: 'contoso', name: 'Contoso' }, issues: { integration: 'github' }, code: { repos: ['contoso/contoso'] } });
     expect(base).toMatchObject({ workspace: { slug: 'default' }, issues: null, workspaces: [{ slug: 'default' }, { slug: 'contoso' }] });
@@ -242,8 +245,8 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await removeWorkspace('ana-dev', 'contoso');
 
     expect(added.workspaces.map((w) => [w.slug, w.repos])).toEqual([
-      ['default', ['acme/tienda']],
       ['contoso', ['acme/web']],
+      ['default', ['acme/tienda']],
     ]);
     expect(((await workspacesView()) as { workspaces: unknown[] }).workspaces).toHaveLength(1);
     expect(at.log.map((l) => l.what)).toEqual(['Workspaces · Contoso', 'Workspaces · acme/web', 'Workspaces · acme/web', 'Workspaces · Contoso']);

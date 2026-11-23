@@ -14,6 +14,8 @@ export interface WorkspaceOption {
   slug: string;
   name: string;
   repos: string[];
+  // The slugs it had before (#662).
+  aliases?: string[];
 }
 
 export const workspaceList = (): WorkspaceOption[] => S.snap?.workspaces?.list ?? [];
@@ -27,7 +29,7 @@ export const currentWorkspace = (): WorkspaceOption | null => {
 export function workspaceOfItem(id: string): WorkspaceOption | null {
   const list = workspaceList();
   const tracker = /^([a-z0-9-]+)\/[A-Za-z][A-Za-z0-9_]*-\d+$/.exec(id);
-  if (tracker) return list.find((w) => w.slug === tracker[1]) ?? null;
+  if (tracker) return list.find((w) => w.slug === tracker[1]) ?? list.find((w) => w.aliases?.includes(tracker[1])) ?? null;
   const repo = id.split('#')[0];
   return list.find((w) => w.repos.includes(repo)) ?? null;
 }
@@ -47,6 +49,18 @@ export const workspaceColor = (slug: string): string =>
       workspaceList().findIndex((w) => w.slug === slug),
     ) % 4
   })`;
+
+// A cookie with a slug the workspace had before (#662): the server still
+// finds it by that one, and the cookie takes the slug it has now.
+export function followRenamedWorkspace(): void {
+  const current = S.snap?.workspaces?.current;
+  const asked = document.cookie
+    .split(';')
+    .map((part) => part.trim().split('='))
+    .find(([name]) => name === WORKSPACE_COOKIE)?.[1];
+  if (!current || !asked || decodeURIComponent(asked) === current) return;
+  if (currentWorkspace()?.aliases?.includes(decodeURIComponent(asked))) remember(current);
+}
 
 function remember(slug: string): void {
   document.cookie = `${WORKSPACE_COOKIE}=${encodeURIComponent(slug)}; Path=/; Max-Age=${YEAR_S}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;

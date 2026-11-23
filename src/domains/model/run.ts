@@ -131,6 +131,7 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
 
       const boot = await bootstrap(rec, {
         repos,
+        repo: opts.repo,
         roninLogin,
         // The team's (#663), from the base: the runner, where this runs on
         // schedule, never loads them into config.dashboard.
@@ -141,9 +142,10 @@ export async function runModelImport(db: Db, opts: ImportOptions): Promise<Impor
         personal,
       });
 
-      const projectId = boot.projectByRepo.get(opts.repo)!;
-      // The repo's workspace (#501, workspaces), not always the default.
-      const workspaceId = boot.workspaceByRepo.get(opts.repo)!;
+      const projectId = boot.projectByRepo.get(opts.repo);
+      // The repo's workspace (#501, workspaces): someone added it there (#662).
+      const workspaceId = boot.workspaceByRepo.get(opts.repo);
+      if (!projectId || !workspaceId) throw new Error(`${opts.repo} no está en ningún workspace: se suma en Ajustes → Workspaces`);
       const requestByNumber = await importRequests(rec, workspaceId, projectId, opts.repo);
       // Its works and changes are its workspace's GitHub's (#688): another
       // workspace's own connection, whose writes go with its App or token.

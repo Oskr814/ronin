@@ -115,6 +115,8 @@ export interface Integrations {
 // still needs (`ready` null: it has no repos, nothing to work on).
 export interface WorkspaceRow {
   slug: string;
+  // The slugs it had before (#662): a link with one goes to it.
+  aliases?: string[];
   name: string;
   repos: string[];
   agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;

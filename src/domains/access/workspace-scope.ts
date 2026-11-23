@@ -18,6 +18,8 @@ export interface WorkspaceOption {
   slug: string;
   name: string;
   repos: string[];
+  // The slugs it had before (#662): a cookie or a link with one of them still finds it.
+  aliases: string[];
 }
 
 // `current`: the one applied, null when there's nothing to choose.
@@ -42,22 +44,30 @@ async function workspaces(now = Date.now()): Promise<WorkspaceOption[]> {
   const db = getDb();
   if (!db) return [];
   if (!memo || now - memo.at >= TTL_MS) {
-    const value = db
-      .selectFrom('workspaces')
-      .leftJoin('projects', 'projects.workspace_id', 'workspaces.id')
-      .select(['workspaces.slug', 'workspaces.name', 'projects.repo'])
-      .orderBy('workspaces.id')
-      .orderBy('projects.repo')
-      .execute()
-      .then((rows) => {
-        const bySlug = new Map<string, WorkspaceOption>();
-        for (const row of rows) {
-          const entry = bySlug.get(row.slug) ?? { slug: row.slug, name: row.name, repos: [] };
-          if (row.repo) entry.repos.push(row.repo);
-          bySlug.set(row.slug, entry);
-        }
-        return [...bySlug.values()];
-      });
+    const value = Promise.all([
+      db
+        .selectFrom('workspaces')
+        .leftJoin('projects', 'projects.workspace_id', 'workspaces.id')
+        .select(['workspaces.id', 'workspaces.slug', 'workspaces.name', 'projects.repo'])
+        .orderBy('workspaces.id')
+        .orderBy('projects.repo')
+        .execute(),
+      db.selectFrom('workspace_slug_aliases').select(['slug', 'workspace_id']).orderBy('slug').execute(),
+    ]).then(([rows, aliases]) => {
+      const bySlug = new Map<string, WorkspaceOption>();
+      for (const row of rows) {
+        const entry = bySlug.get(row.slug) ?? {
+          slug: row.slug,
+          name: row.name,
+          repos: [],
+          aliases: aliases.filter((a) => a.workspace_id === row.id).map((a) => a.slug),
+        };
+        if (row.repo) entry.repos.push(row.repo);
+        bySlug.set(row.slug, entry);
+      }
+
+      return [...bySlug.values()];
+    });
     memo = { at: now, value };
     value.catch(() => {
       if (memo?.value === value) memo = null;
@@ -76,7 +86,7 @@ export async function repoWorkspaces(): Promise<Map<string, string>> {
 export function scopeOf(all: WorkspaceOption[], access: Access, asked: string | null): { access: Access; scope: WorkspaceScope } {
   const seen = new Set(access.repos.map((r) => r.repo));
   const list = all.map((w) => ({ ...w, repos: w.repos.filter((r) => seen.has(r)) })).filter((w) => w.repos.length > 0);
-  const current = list.find((w) => w.slug === asked) ?? list[0];
+  const current = list.find((w) => w.slug === asked) ?? list.find((w) => asked !== null && w.aliases.includes(asked)) ?? list[0];
   if (!current) return { access, scope: NO_SCOPE };
 
   const anywhere = new Set(all.flatMap((w) => w.repos));

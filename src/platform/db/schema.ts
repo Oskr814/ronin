@@ -503,6 +503,12 @@ export interface ConnectionsTable {
   disabled_at: Date | null;
 }
 
+// A slug a workspace had before (#662, migration 0049).
+export interface WorkspaceSlugAliasesTable {
+  slug: string;
+  workspace_id: string;
+}
+
 export interface WorkspacesTable {
   id: Id;
   slug: string;
@@ -731,6 +737,7 @@ export interface Database {
   identity_accounts: IdentityAccountsTable;
   connections: ConnectionsTable;
   workspaces: WorkspacesTable;
+  workspace_slug_aliases: WorkspaceSlugAliasesTable;
   team_members: TeamMembersTable;
   team_settings: TeamSettingsTable;
   workspace_members: WorkspaceMembersTable;

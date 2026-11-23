@@ -198,7 +198,7 @@ export function roleIn(team: TeamFile, login: string, repo: string, workspace: s
 
 const NONE: Perms = { notas: false, aprobar: false, acciones: false, desplegar: false };
 
-export function permsFor(team: TeamFile, login: string, repo: string, workspace = 'default'): Perms {
+export function permsFor(team: TeamFile, login: string, repo: string, workspace = ''): Perms {
   if (isAdmin(team, login)) return { notas: true, aprobar: true, acciones: true, desplegar: true };
   const { role, desplegar } = roleIn(team, login, repo, workspace);
   return role === 'ninguno' ? NONE : { ...SETS[role], desplegar };
@@ -225,7 +225,8 @@ export async function teamAccess(session: { login: string; token: string }, entr
   });
   const base = await sessionAccess(session, entries, adminsOf(team));
   const workspaceOf = await repoWorkspaces();
-  const ws = (repo: string) => workspaceOf.get(repo) ?? 'default';
+  // A repo in no workspace has only the installation's default role.
+  const ws = (repo: string) => workspaceOf.get(repo) ?? '';
   const login = session.login;
   if (base.admin) return { admin: true, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, login, r.repo, ws(r.repo)) })) };
   const repos: Access['repos'] = base.github

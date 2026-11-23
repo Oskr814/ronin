@@ -380,7 +380,7 @@ describe('Ajustes, in React', () => {
       ]);
     });
 
-    it("offers no way to move a repo between workspaces (#713), nor agents to switch on its Claude page; the default can't be deleted", async () => {
+    it('offers no way to move a repo between workspaces (#713), nor agents to switch on its Claude page; any can be deleted once empty', async () => {
       who = 'admin';
       show({ section: 'workspaces', workspace: 'contoso' });
       expect(await screen.findByRole('heading', { name: 'Contoso' })).toBeTruthy();
@@ -400,7 +400,8 @@ describe('Ajustes, in React', () => {
       cleanup();
       show({ section: 'workspaces', workspace: 'default' });
       expect(await screen.findByRole('heading', { name: 'Northwind' })).toBeTruthy();
-      expect(screen.queryByText('Borrar el workspace')).toBeNull();
+      // #662: the first one isn't special: with its repos, it waits for them to go.
+      expect(screen.getByText('Borrar el workspace')).toBeTruthy();
     });
 
     // #713: the workspace's agent runs its repos' tasks, with its model.
@@ -528,7 +529,7 @@ describe('Ajustes, in React', () => {
       fireEvent.click(screen.getByText('Usar GitHub Issues'));
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: los issues son los de GitHub Issues. ronin toma trabajo desde el próximo tick.'));
-      expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github', body: {} }]);
+      expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github?workspace=default', body: {} }]);
       expect(await screen.findByText('● En uso')).toBeTruthy();
       expect(screen.queryByText(/Falta elegir la integración de issues/)).toBeNull();
     });
@@ -557,8 +558,8 @@ describe('Ajustes, in React', () => {
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: el código va con el token de ronin-bot desde ahora.'));
       expect(calls).toEqual([
-        { path: '/api/settings/integrations/code/remove', body: {} },
-        { path: '/api/settings/integrations/code/token', body: { token: 'github_pat_inventado' } },
+        { path: '/api/settings/integrations/code/remove?workspace=default', body: {} },
+        { path: '/api/settings/integrations/code/token?workspace=default', body: { token: 'github_pat_inventado' } },
       ]);
     });
 
