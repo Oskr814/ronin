@@ -82,7 +82,7 @@ export function waitsLabel(p: Row, w: Words, mine = false): string {
           : 'Un dev: decidir si se hace'
         : p.pr
           ? `Un dev: aprobar ${w.change.the} ${w.change.ref(p.pr)}`
-          : `El equipo: #${p.issue}`;
+          : `El equipo: ${p.issue ? `#${p.issue}` : (p.work?.key ?? 'su issue')}`;
     default:
       return CLOSED.includes(p.status) ? 'Cerrado' : 'Nadie';
   }
