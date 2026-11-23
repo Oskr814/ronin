@@ -1,3 +1,4 @@
+import { WorkspaceSkills } from './Skills.js';
 import { useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -145,6 +146,7 @@ export function WorkspaceList({ data }: { data: Data }) {
 export const TABS = [
   ['', 'General'],
   ['acceso', 'Acceso'],
+  ['skills', 'Skills'],
 ] as const;
 const TAB_IDS: readonly string[] = [...TABS.map(([id]) => id), 'general'];
 
@@ -154,7 +156,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   const name = w?.name ?? slug;
-  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' ? 'acceso' : '') : null;
+  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' || page === 'skills' ? page : '') : null;
   const integration = page && tab === null ? PAGES[page] : null;
   const crumbs = (
     <div className="aj-crumbs">
@@ -243,6 +245,8 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       {tabs}
       {tab === 'acceso' ? (
         <WorkspaceAccess data={data} slug={slug} />
+      ) : tab === 'skills' ? (
+        <WorkspaceSkills slug={slug} />
       ) : (
         <>
           <p className="lead">

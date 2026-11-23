@@ -43,9 +43,10 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 - **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
 - **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
 - **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
-- **Su página** (`/ajustes/workspaces/<slug>`) tiene dos pestañas:
+- **Su página** (`/ajustes/workspaces/<slug>`) tiene tres pestañas:
   - **General:** sus [integraciones](#integraciones), con lo que le falta; debajo, el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
   - **Acceso** (`…/acceso`): quién trabaja en él y qué puede hacer. Ver [Acceso](#acceso).
+  - **Skills** (`…/skills`): qué hace ronin en cada tarea y lo que el workspace le suma. Ver [Skills](#skills).
 - **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
 - **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página. Hace falta la base de datos.
 - **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve con ellos. El último no se puede quitar.
@@ -54,7 +55,17 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 
 Cada cambio queda en el Registro.
 
-### Acceso
+### Skills
+
+Lo que hace ronin en cada tarea lo dice su skill: leer un pedido, planear un issue, implementar, revisar un pull request, preparar los datos de una preview. Las skills vienen con ronin y se actualizan con cada versión. En **Workspaces → (el workspace) → Skills** se ven agrupadas por flujo (pedidos del portal, issues, reviews, previews y exploración), cada una con lo que hace, las tareas que la usan y su texto completo.
+
+- **Indicaciones del workspace:** a cada skill se le pueden sumar indicaciones propias, por ejemplo «en los pedidos de reportes, ofrece siempre exportarlos a Excel». Van al final de la skill en cada corrida de los repositorios del workspace, y si contradicen la skill, mandan las indicaciones. También hay unas **para todas las corridas**. La skill en sí no se edita, así que sigue recibiendo las mejoras de ronin.
+- **Versiones:** cada cambio guarda una versión nueva, con quién y cuándo, y cualquiera anterior se puede volver a usar. Cada corrida anota qué versión usó, así se puede comparar antes y después. Dejar el texto vacío quita las indicaciones.
+- **Lineamientos o indicaciones:** cómo es el producto (la UI, la arquitectura, las zonas) va en los [lineamientos del repositorio](/ronin/referencia/lineamientos/). Cómo trabaja ronin en ese workspace (cuándo preguntar, qué incluir en una propuesta) va aquí.
+
+Hace falta la base de datos, y cada cambio queda en el Registro.
+
+## Acceso
 
 Quién trabaja en el workspace y qué puede hacer, en la pestaña *Acceso*. Cada persona del equipo tiene un rol que vale para todos los repositorios del workspace:
 

@@ -30,6 +30,7 @@ import {
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { forgetGithub } from '../items/github.js';
 import { editRepo, reposView } from './repos.js';
+import { saveSkillInstruction, skillsView } from './skills.js';
 import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from './access.js';
 import { addUser, giveUserAccount, removeUser, sendUserLink, takeUserAccount, updateTeamDefaults, updateUser, usersView, userView } from './users.js';
 import { visibleRepos } from '../access/visible.js';
@@ -75,6 +76,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out; { connection, default: true }: the one that runs its tasks
 //   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
+//   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET  /workspaces/<slug>/access          its Acceso (#713, settings/access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
@@ -172,6 +174,11 @@ export function settingsRoutes() {
       )
       .post('/workspaces/:slug/claude/remove', workspaces, onlyJson, async (c) =>
         c.json(await removeWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? ''), 200),
+      )
+      // A workspace's instructions for ronin's skills (#739).
+      .get('/workspaces/:slug/skills', workspaces, async (c) => c.json(await skillsView(c.req.param('slug') ?? ''), 200))
+      .post('/workspaces/:slug/skills', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await saveSkillInstruction(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )
       .post('/workspaces/:slug/agent', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await workspaceAgentSettings(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),

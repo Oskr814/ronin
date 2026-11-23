@@ -34,6 +34,8 @@ export interface RunContext {
   meeting?: number;
   sliceIndex?: number;
   sliceTitle?: string;
+  // The workspace's instructions it ran with, by skill and version (#739).
+  instructions?: Array<{ skill: string; version: number }>;
   // What it's a step of (run-group.ts): "preview:<pr>:<when>".
   group?: string;
   model?: string;
