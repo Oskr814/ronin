@@ -14,6 +14,7 @@ import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
 import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 import { install } from '@platform/config/reach.js';
+import { IMPROVE_EVERY_MS } from '@domains/autonomy/improve.js';
 import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
@@ -81,6 +82,27 @@ export async function scheduleModelImport(db: Db, now = new Date(), repos: () =>
   }
 
   if (queued.length) log.info(`planificador: importación al modelo en cola (${queued.join(', ')})`);
+  return queued;
+}
+
+// The periodic review (#739, domains/autonomy/improve.ts): once a week per
+// repo, on Mondays from 12:00 UTC, out of the way of the night. A repo whose
+// last one is less than a week old waits; one with few cases ends at once.
+export function improveDue(now: Date, last: Date | null): boolean {
+  if (now.getUTCDay() !== 1 || now.getUTCHours() < 12) return false;
+
+  return !last || now.getTime() - last.getTime() >= IMPROVE_EVERY_MS - 24 * 60 * 60 * 1000;
+}
+
+export async function scheduleImprove(db: Db, now = new Date(), repos: () => Promise<RepoEntry[]> = loadRepos): Promise<string[]> {
+  if (!improveDue(now, null)) return [];
+  const queued: string[] = [];
+  for (const entry of await repos()) {
+    if (!improveDue(now, await lastQueuedOrStarted(db, 'improve', { repo: entry.productRepo }))) continue;
+    const id = await enqueue(db, 'improve', { repo: entry.productRepo, dedupeKey: `improve:${entry.productRepo}` });
+    if (id) queued.push(entry.productRepo);
+  }
+  if (queued.length) log.info(`planificador: revisión periódica en cola (${queued.join(', ')})`);
   return queued;
 }
 
@@ -230,6 +252,7 @@ export function startScheduler(db: Db): () => void {
       await scheduleTick(db);
       await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
       await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
+      await scheduleImprove(db).catch((error) => log.error('planificador: no se pudo encolar la revisión periódica', error));
       if (install().probe) await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();

@@ -42,6 +42,20 @@ const AUTONOMY = {
     },
   ],
   levels: [],
+  proposals: [
+    {
+      id: '3',
+      repo: 'acme/tienda',
+      workspace: 'tienda',
+      kind: 'guideline',
+      target: 'DESIGN.md',
+      change: '- Sin colores fuera de la paleta.',
+      why: 'Tres rechazos por color.',
+      cases: ['P-1', 'P-4'],
+      status: 'open',
+      createdAt: new Date().toISOString(),
+    },
+  ],
   byRepo: [
     {
       repo: 'acme/tienda',
@@ -84,6 +98,10 @@ beforeEach(() => {
       if (url.pathname === '/api/metrics/autonomy/level') {
         levelsSet.push(JSON.parse(String(init?.body)));
         return json({ levels: [] });
+      }
+      if (url.pathname === '/api/metrics/autonomy/proposals/3') {
+        levelsSet.push({ proposal: JSON.parse(String(init?.body)) });
+        return json({ proposal: { ...AUTONOMY.proposals[0], status: 'applied', result: 'https://github.com/acme/tienda/issues/9' } });
       }
       if (url.pathname === '/api/metrics/autonomy') return json(AUTONOMY);
       if (url.pathname === '/api/metrics/requests') return json(REQUESTS[url.searchParams.get('days') === '7' ? '7' : '30']);
@@ -182,6 +200,11 @@ describe('Métricas → Autonomía, in React (#739)', () => {
     expect(screen.queryByRole('combobox', { name: 'Nivel de backoffice, Del equipo' })).toBeNull();
     fireEvent.change(a1, { target: { value: 'tacit' } });
     await waitFor(() => expect(levelsSet).toEqual([{ repo: 'acme/tienda', app: 'backoffice', scope: 'A1', level: 'tacit' }]));
+    // What the periodic review proposed: a guideline becomes an issue.
+    expect(screen.getByText('Tres rechazos por color.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir un issue' }));
+    await waitFor(() => expect(levelsSet.at(-1)).toEqual({ proposal: { action: 'apply' } }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: el issue quedó abierto en el repositorio del producto.'));
     fireEvent.click(screen.getByRole('tab', { name: 'Pedidos' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('pedidos');
   });

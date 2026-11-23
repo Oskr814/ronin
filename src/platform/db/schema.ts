@@ -290,6 +290,23 @@ export interface SkillInstructionsTable {
   at: ColumnType<Date, string | undefined, string>;
 }
 
+// What the periodic review proposes (domains/autonomy/improve.ts, #739).
+export interface ImprovementProposalsTable {
+  id: Generated<string>;
+  repo: string;
+  workspace: string | null;
+  kind: string;
+  target: string;
+  change: string;
+  why: string;
+  cases: ColumnType<unknown, string | undefined, string>;
+  status: ColumnType<string, string | undefined, string>;
+  created_at: ColumnType<Date, string | undefined, string>;
+  decided_by: string | null;
+  decided_at: MaybeStamp;
+  result: string | null;
+}
+
 // A PR presented by ronin, per head (domains/presentations/store.ts, #479).
 export interface PrPresentationsTable {
   repo: string;
@@ -648,6 +665,7 @@ export interface Database {
   work_outcomes: WorkOutcomesTable;
   autonomy_levels: AutonomyLevelsTable;
   skill_instructions: SkillInstructionsTable;
+  improvement_proposals: ImprovementProposalsTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;

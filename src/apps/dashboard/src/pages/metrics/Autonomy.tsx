@@ -22,6 +22,8 @@ const LEVEL_NAME: Record<Level, string> = { review: 'Con revisión', shadow: 'En
 // The ceilings of #739: what's structural gets to tacit at most, and the team's never leaves review.
 const CEILING: Record<(typeof SCOPES)[number], Level> = { A1: 'free', A2: 'free', A3: 'tacit', A4: 'review' };
 
+const PROPOSAL_KIND: Record<string, string> = { guideline: 'Lineamiento', instruction: 'Indicación para una skill', ronin: 'Cambio a ronin' };
+
 export const SCOPE_NAME: Record<(typeof SCOPES)[number], string> = { A1: 'Menor', A2: 'Acotado', A3: 'Estructural', A4: 'Del equipo' };
 
 export function Autonomy() {
@@ -55,6 +57,29 @@ export function Autonomy() {
       setError(`No se pudo cambiar el nivel: ${(e as Error).message}`);
     } finally {
       setSaving(null);
+    }
+  };
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const decide = async (id: string, action: 'apply' | 'dismiss') => {
+    setDeciding(id);
+    setError(null);
+    try {
+      const { proposal } = await ok(client.api.metrics.autonomy.proposals[':id'].$post({ param: { id }, json: { action } }));
+      shell.toast(
+        action === 'dismiss'
+          ? 'Descartada.'
+          : proposal.kind === 'guideline'
+            ? 'Listo: el issue quedó abierto en el repositorio del producto.'
+            : proposal.kind === 'instruction'
+              ? `Listo: ${proposal.result ?? 'quedó en la skill'}.`
+              : 'Marcada como aplicada: el cambio a ronin se hace a mano.',
+      );
+      await queryClient.invalidateQueries({ queryKey: ['metrics-autonomy'] });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
+      setError(`No se pudo: ${(e as Error).message}`);
+    } finally {
+      setDeciding(null);
     }
   };
   const m: Data | undefined = query.isPlaceholderData ? undefined : query.data;
@@ -196,6 +221,37 @@ export function Autonomy() {
         Lo baja ronin, un paso, cuando alguien frena un cambio. Con «aprobación tácita» o «libre», ronin aprueba el {w.change.one} dentro de ronin cuando pasa
         los controles; si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que mergear como administrador.
       </div>
+
+      <h2 className="mt-sect">Propuestas de mejora</h2>
+      <section className="pd-card mt-card">
+        {m.proposals.length ? (
+          <ul className="mt-props">
+            {m.proposals.map((p) => (
+              <li key={p.id} data-proposal={p.id}>
+                <div>
+                  <b>{PROPOSAL_KIND[p.kind]}</b> · <code>{p.target}</code> <span className="m">· {p.repo}</span>
+                </div>
+                <pre>{p.change}</pre>
+                <p>{p.why}</p>
+                {p.cases.length ? <p className="m">Los casos: {p.cases.join(', ')}</p> : null}
+                <div className="acts">
+                  <button className="btn-s primary" disabled={deciding !== null} onClick={() => void decide(p.id, 'apply')}>
+                    {p.kind === 'guideline' ? 'Abrir un issue' : p.kind === 'instruction' ? 'Sumar a la skill' : 'Marcar como aplicada'}
+                  </button>
+                  <button className="btn-s" disabled={deciding !== null} onClick={() => void decide(p.id, 'dismiss')}>
+                    Descartar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="m">
+            Sin propuestas abiertas. Cada lunes, ronin revisa la semana de cada repositorio y, si encuentra un patrón en lo que se decidió, propone un
+            lineamiento, una indicación para una skill o un cambio a ronin.
+          </div>
+        )}
+      </section>
 
       <h2 className="mt-sect">Los últimos</h2>
       <section className="pd-card mt-card">

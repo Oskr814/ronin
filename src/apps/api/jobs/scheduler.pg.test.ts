@@ -11,6 +11,7 @@ import {
   scheduleOutbox,
   scheduleProbes,
   scheduleTick,
+  improveDue,
   type ProbeDeps,
 } from './scheduler.js';
 import { NO_PROBE } from '@platform/integrations/github/probe.js';
@@ -178,5 +179,18 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
 
     expect(first).toEqual([]);
     expect(later).toEqual(['northwind/shoppingcart']);
+  });
+});
+
+// The periodic review (#739): once a week per repo.
+describe('improveDue', () => {
+  it('is due on Mondays from 12:00 UTC, once a week', () => {
+    const monday = new Date('2026-11-23T12:30:00Z');
+
+    expect(improveDue(monday, null)).toBe(true);
+    expect(improveDue(new Date('2026-11-23T11:00:00Z'), null)).toBe(false);
+    expect(improveDue(new Date('2026-11-24T12:30:00Z'), null)).toBe(false);
+    expect(improveDue(monday, new Date('2026-11-23T12:00:00Z'))).toBe(false);
+    expect(improveDue(monday, new Date('2026-11-16T12:00:00Z'))).toBe(true);
   });
 });

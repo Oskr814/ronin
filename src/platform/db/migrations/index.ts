@@ -43,6 +43,7 @@ import * as m0041 from './0041_reflect_on_tracker.js';
 import * as m0042 from './0042_work_outcomes.js';
 import * as m0043 from './0043_autonomy_levels.js';
 import * as m0044 from './0044_skill_instructions.js';
+import * as m0045 from './0045_improvement_proposals.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -93,4 +94,5 @@ export const migrations: Record<string, Migration> = {
   '0042_work_outcomes': m0042,
   '0043_autonomy_levels': m0043,
   '0044_skill_instructions': m0044,
+  '0045_improvement_proposals': m0045,
 };
