@@ -47,6 +47,7 @@ import { startActionsServer, type ActionCall, type ActionsServer } from '../acti
 import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
 import { install } from '@platform/config/reach.js';
+import { findGuidelines, guidelinesRule, guidelinesUse } from './guidelines.js';
 
 // ronin's skills (`claude --plugin-dir`) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -120,6 +121,9 @@ export interface PreparedTask {
   // The app the run works on, which the task already brought up: what
   // app.exec runs in.
   app?: RunApp;
+  // The folder of the app the run is about (ronin.app.json's `path`): its
+  // guidelines go first (#739).
+  appPath?: string;
   // The bitácora the knowledge.* actions read and write (#442).
   knowledge?: RunKnowledge;
   // Where the plan's slices go (tasks.set).
@@ -259,6 +263,14 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
   }
 }
 
+async function guidelinesLine(taskType: string, checkout: TaskCheckout, dir: string, appPath: string | undefined): Promise<string> {
+  const use = guidelinesUse(taskType);
+  if (!use) return '';
+  const baseRef = checkout.kind === 'untrusted-pr-head' ? (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef) : undefined;
+
+  return guidelinesRule(await findGuidelines(dir, baseRef), use, { ...(appPath ? { appPath } : {}), ...(baseRef ? { baseRef } : {}) });
+}
+
 async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: AgentUser | null, dir: string | null): Promise<string> {
   const {
     branch,
@@ -275,12 +287,17 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     comment,
     handOver,
     sealed,
+    appPath,
     ...prepared
   } = preparedTask;
   // What was asked of ronin on this issue or PR from the tablero, and what
   // it answered (#446): the part of the conversation that isn't on GitHub.
-  const prompt = asked + (await tableroContext(task, actions?.triggers ?? []));
   const worktreeDir = dir ?? (await checkoutDir(checkout as Exclude<TaskCheckout, { kind: 'dir' }>, branch, as));
+  // The product's guidelines (#739), for the runs that propose, change or
+  // review code: named, not inlined. A PR someone else opened is read
+  // from its base, before its head's project config goes below.
+  const guides = await guidelinesLine(task.type, checkout, worktreeDir, appPath);
+  const prompt = asked + (await tableroContext(task, actions?.triggers ?? [])) + (guides ? `\n\n${guides}` : '');
 
   // An untrusted PR head is the only checkout that points `claude -p
   // --permission-mode bypassPermissions` at a tree an arbitrary external

@@ -1,0 +1,53 @@
+---
+title: "Lineamientos del producto"
+description: "AGENTS.md, DESIGN.md y ARCHITECTURE.md en el repositorio del producto: lo que ronin lee antes de proponer, cambiar o revisar código, y las zonas de ARCHITECTURE.md."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+ronin sigue los lineamientos del repositorio del producto. No usa una carpeta propia: son los archivos estándar, así que sirven igual a quien trabaja con otra herramienta.
+
+| Archivo | Qué dice |
+| --- | --- |
+| `AGENTS.md` | Cómo se trabaja en el repositorio: comandos, convenciones, qué se prueba. |
+| `DESIGN.md` | La UI: los tokens, los componentes que se usan y lo que no se hace (por ejemplo, un color fuera del manual de marca). |
+| `ARCHITECTURE.md` | La estructura, las reglas técnicas y las [zonas](#las-zonas). |
+| `CLAUDE.md` | Lo que Claude Code ya carga solo desde la raíz. |
+
+Pueden estar en la raíz, que vale para todo, y en la carpeta de cada aplicación o paquete, que vale para lo que está dentro.
+
+## Cuándo los lee
+
+- **Las corridas que proponen o cambian código:** leer un pedido del portal, su prototipo o la reproducción de un error, el plan y las slices de un issue, los arreglos, el spec, `/spike` y `/prototype`. Reciben la lista de los lineamientos: primero los de la raíz, después los de la carpeta de la aplicación y luego el resto. El agente lee los de las carpetas que va a tocar. Si el pedido contradice un lineamiento, no lo hace a medias: lo dice y propone la forma que sí lo cumple.
+- **Las reviews:** revisan que el cambio los cumpla, y un incumplimiento es un hallazgo. En un pull request que abrió otra persona, los lee de la rama base, no del pull request, porque su head podría traer lineamientos propios.
+
+ronin los lista como los ve git en el commit del checkout: un cambio sin commitear no cuenta.
+
+## Las zonas
+
+Una sección `## Zonas` de un `ARCHITECTURE.md` marca las partes del repositorio que no se tocan igual que el resto:
+
+```md
+## Zonas
+
+### Del equipo
+- `Auth/**`: inicio de sesión y tokens
+- `Payments/**`: pagos y crédito
+
+### De cuidado
+- `**/Migrations/**`: el esquema
+- `Services/Erp/**`: la integración con el ERP
+
+### Compartidas
+- `/packages/ui/**`: los componentes de todas las apps
+```
+
+- **Del equipo:** lo lleva una persona; ronin ayuda.
+- **De cuidado:** necesita un spec y un plan.
+- **Compartidas:** cambiarlas afecta a más de una aplicación.
+
+Cada ítem empieza con un glob entre comillas invertidas. `**` cruza carpetas y `*` no. Los globs son relativos a la carpeta del `ARCHITECTURE.md` que los declara; uno que empieza con `/` es relativo a la raíz. Los títulos también se aceptan en inglés: `Zones`, `Team`, `Careful` y `Shared`.
+
+<Aside>
+Las zonas deciden el alcance de un cambio a partir de los archivos que toca, sin que un agente interprete qué es sensible. Ver [#739](https://github.com/Oskr814/ronin/issues/739).
+</Aside>
