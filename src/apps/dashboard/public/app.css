@@ -8253,22 +8253,30 @@ button.chip.goped:hover {
   cursor: pointer;
   display: flex;
   gap: var(--s-2);
-  align-items: baseline;
+  align-items: center;
   list-style: none;
 }
 .aj-adv > summary::-webkit-details-marker {
   display: none;
 }
 .aj-adv > summary::before {
-  content: '▸';
-  color: var(--faint);
-  font-size: 11px;
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 3 7.5 6 4.5 9'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: transform 0.14s var(--ease-out);
 }
 .aj-adv[open] > summary::before {
-  content: '▾';
+  transform: rotate(90deg);
 }
-.aj-adv:not([open]) > summary h2 {
-  margin-bottom: 0;
+.aj-adv > summary h2 {
+  margin: 0;
+}
+.aj-adv[open] > summary {
+  margin-bottom: var(--s-3);
 }
 .aj-d {
   margin: calc(var(--s-1) * -1) 0 var(--s-4);

@@ -185,6 +185,23 @@ describe('loadRepos', () => {
     await expect(loadRepos()).rejects.toThrow(/agent\.models/);
   });
 
+  // The workspace's levels (#739) reach the entry as agent.tiers: a saved
+  // level can't leave every request on a 500.
+  it('keeps the fast and normal levels and rejects a malformed one', async () => {
+    const agent = { tiers: { fast: { model: 'sonnet' }, normal: { effort: 'high' } } };
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent }]));
+
+    const loaded = await loadRepos();
+
+    expect(loaded[0].agent).toEqual(agent);
+
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { tiers: { slow: {} } } }]));
+    await expect(loadRepos()).rejects.toThrow(/nivel desconocido: slow/);
+
+    await writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { tiers: { fast: { model: 3 } } } }]));
+    await expect(loadRepos()).rejects.toThrow(/agent\.tiers\.fast\.model/);
+  });
+
   // #508: the API fallback is gone. A repos.json that still has it loads
   // as if it didn't, and the log says once to take it out.
   it('ignores an apiFallback left in the file, saying so once', async () => {
