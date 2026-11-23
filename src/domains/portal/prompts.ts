@@ -3,6 +3,7 @@ import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import type { RunApp } from '@platform/actions/executors.js';
 import type { Findings } from './requests.js';
 import type { KnowledgeForRun } from '../knowledge/knowledge.js';
+import { precedentsLine, type Precedent } from './precedents.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { host } from '@platform/host/host.js';
 import { APP_MANIFEST_FILE, parseAppManifest } from '../product-app/manifest.js';
@@ -68,6 +69,8 @@ export type PortalTask =
       reproductionsLeft: number;
       // What the agents already learned about the app (#412).
       knowledge?: KnowledgeForRun;
+      // What the team already decided about the app's other requests (#739).
+      precedents?: Precedent[];
       checkoutDir: string;
       outputPath: string;
     }
@@ -240,6 +243,7 @@ async function buildPortalTask(task: PortalTask): Promise<PreparedTask> {
           task.questionsLeft > 0 ? `Puedes preguntar ${task.questionsLeft === 1 ? 'una vez' : `${task.questionsLeft} veces`} más.` : 'No puedes preguntar más.',
           interviewRounds(task.interviewRoundsLeft),
           knowledgeLine(task.appName, task.knowledge),
+          precedentsLine(task.appName, task.precedents ?? []),
           `Tu salida, el JSON de la skill: ${task.outputPath}`,
         ]
           .filter(Boolean)

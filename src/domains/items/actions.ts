@@ -335,6 +335,20 @@ export function listActions(
   return finished(actions);
 }
 
+// Closing not planned what someone asked for in the portal (#739): the
+// reason is no longer optional. The person gets it, and it's what ronin
+// learns from: a decline without one teaches nothing.
+export const NOT_PLANNED = new Set(['close-issue', 'discard-work']);
+export const REASON_FOR_REQUEST = 'Escribe el motivo: le llega a quien lo pidió en el portal.';
+
+export function askReasonForRequest(actions: ActionView[]): ActionView[] {
+  return actions.map((a) =>
+    NOT_PLANNED.has(a.id)
+      ? { ...a, text: { required: true, label: 'Por qué: le llega a quien lo pidió en el portal', placeholder: 'Por ejemplo: ya se resolvió en otro pedido' } }
+      : a,
+  );
+}
+
 // Destrabar: with the person's answer where the dashboard comments (an
 // issue of the repo, by its number); on a work of another tracker, without.
 function unblockAction(target: number | undefined): Omit<ActionView, 'preview'> {
