@@ -113,6 +113,7 @@ const Q = {
   project: 'mutation RoninProjectCreate($input: ProjectCreateInput!) { projectCreate(input: $input) { success project { id url } } }',
   attach:
     'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
+  attachments: 'query RoninAttachments($id: String!) { issue(id: $id) { attachments(first: 100) { nodes { url } } } }',
 };
 
 export interface LinearIssuesOptions {
@@ -289,9 +290,28 @@ export class LinearIssues implements IssuesIntegration {
     return data.issues.nodes.map((n) => this.toWork(n));
   }
 
-  // Linear keeps one attachment per URL on an issue: linking it again updates it.
+  // Linear keeps one attachment per URL on an issue: linking it again updates
+  // it. Except when Linear's GitHub integration made it: it links a PR by
+  // itself as soon as the branch names the issue (ronin/red-575/…), usually
+  // seconds before ronin, and then refuses this one with «Unable to create
+  // issue attachment». The PR being on the issue already is what was wanted.
   async linkChange(ref: ExternalRef, change: { url: string; title: string }): Promise<void> {
-    await this.client.request('RoninAttach', Q.attach, { issueId: ref.id, url: change.url, title: change.title });
+    try {
+      await this.client.request('RoninAttach', Q.attach, { issueId: ref.id, url: change.url, title: change.title });
+    } catch (error) {
+      if (error instanceof IntegrationError && error.retryable) throw error;
+      if (await this.attached(ref, change.url).catch(() => false)) return;
+      throw error;
+    }
+  }
+
+  private async attached(ref: ExternalRef, url: string): Promise<boolean> {
+    const data = await this.client.request<{ issue: { attachments: { nodes: Array<{ url: string }> } } | null }>('RoninAttachments', Q.attachments, {
+      id: ref.id,
+    });
+    const same = (u: string) => u.replace(/\/+$/, '').toLowerCase();
+
+    return (data.issue?.attachments.nodes ?? []).some((a) => same(a.url) === same(url));
   }
 
   // Linear signs a URL for the file, which goes there as is; the asset's URL

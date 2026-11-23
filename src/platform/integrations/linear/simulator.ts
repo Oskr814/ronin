@@ -67,6 +67,17 @@ export class LinearSimulator {
   readonly comments = new Map<string, Array<{ id: string; body: string; url: string; createdAt: string; user: { name: string } | null }>>();
   // By issue, its attachments' URLs and titles, one per URL as in Linear.
   readonly attachments = new Map<string, Map<string, string>>();
+  // The URLs Linear's GitHub integration linked on its own: an
+  // attachmentLinkURL on one of them is refused, as Linear does.
+  readonly integrationLinked = new Set<string>();
+
+  // Linear's GitHub integration links a PR to the issue its branch names.
+  linkByIntegration(issueId: string, url: string): void {
+    const links = this.attachments.get(issueId) ?? new Map<string, string>();
+    links.set(url, url);
+    this.attachments.set(issueId, links);
+    this.integrationLinked.add(`${issueId} ${url}`);
+  }
   // The files put at the URLs fileUpload signed, by their asset's URL.
   readonly files = new Map<string, { name: string; contentType: string; size: number; headers: Record<string, string> }>();
   private readonly signed = new Map<string, { asset: string; name: string; contentType: string; size: number }>();
@@ -291,10 +302,21 @@ export class LinearSimulator {
       case 'RoninAttach': {
         const issueId = vars.issueId as string;
         if (!this.issues.has(issueId)) return notFound('Issue');
+        if (this.integrationLinked.has(`${issueId} ${vars.url as string}`))
+          return reply(200, {
+            data: null,
+            errors: [{ message: 'Unable to create issue attachment', extensions: { code: 'INVALID_INPUT', type: 'invalid input' } }],
+          });
         const links = this.attachments.get(issueId) ?? new Map<string, string>();
         links.set(vars.url as string, vars.title as string);
         this.attachments.set(issueId, links);
         return reply(200, { data: { attachmentLinkURL: { success: true } } });
+      }
+      case 'RoninAttachments': {
+        const id = vars.id as string;
+        if (!this.issues.has(id)) return notFound('Issue');
+        const nodes = [...(this.attachments.get(id)?.keys() ?? [])].map((url) => ({ url }));
+        return reply(200, { data: { issue: { attachments: { nodes } } } });
       }
       case 'RoninTeam': {
         const team = this.teams.get(vars.team as string);

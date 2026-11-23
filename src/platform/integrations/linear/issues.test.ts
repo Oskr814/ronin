@@ -185,4 +185,26 @@ describe("Linear's open issues and the change's link", () => {
 
     expect([...sim.attachments.get(issue.id)!.entries()]).toEqual([['https://github.com/northwind/shoppingcart/pull/40', 'El total con IVA']]);
   });
+
+  it("counts the PR as linked when Linear's GitHub integration linked it first and refuses ronin's", async () => {
+    const { sim, issues, open } = setup();
+    const issue = open('El total');
+    const url = 'https://github.com/northwind/shoppingcart/pull/40';
+    sim.linkByIntegration(issue.id, url);
+
+    await issues.linkChange(issue, { url, title: 'El total' });
+
+    expect([...sim.attachments.get(issue.id)!.keys()]).toEqual([url]);
+  });
+
+  it('still fails when Linear refuses the link and the issue does not have it', async () => {
+    const { sim, issues, open } = setup();
+    const issue = open('El total');
+    sim.linkByIntegration(issue.id, 'https://github.com/northwind/shoppingcart/pull/40');
+    sim.attachments.get(issue.id)!.clear();
+
+    await expect(issues.linkChange(issue, { url: 'https://github.com/northwind/shoppingcart/pull/40', title: 'El total' })).rejects.toThrow(
+      'Unable to create issue attachment',
+    );
+  });
 });

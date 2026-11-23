@@ -2,6 +2,7 @@ import type { ExternalRef, IdempotencyKey, IdentityRef, WriteAttempt } from '@pl
 import { signature, withFooter } from '@platform/integrations/contract/signature.js';
 import type { ChangePatch, ChangeStatus, CodeIntegration, LineRef, OpenChange } from '@platform/integrations/contract/code.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { log } from '@platform/logger.js';
 import type { IssuesIntegration, TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
 import type { Notification, NotifyIntegration } from '@platform/integrations/contract/notify.js';
 
@@ -73,10 +74,18 @@ export const OPERATIONS: OperationTable = {
       return issues.reflectTasks(p.ref, p.tasks);
     },
   },
+  // Only a link from the tracker's issue to its change: one that doesn't go
+  // out is logged, never a block that stops the work. A transient failure
+  // still waits its turn to go again.
   'issues.linkChange': {
     role: 'issues',
     run: async (issues, p) => {
-      await issues.linkChange?.(p.ref, { url: p.url, title: p.title });
+      try {
+        await issues.linkChange?.(p.ref, { url: p.url, title: p.title });
+      } catch (error) {
+        if (!(error instanceof IntegrationError) || error.retryable) throw error;
+        log.error(`outbox: no se pudo enlazar ${p.url} en el issue del tracker; el trabajo sigue sin el enlace`, error);
+      }
     },
   },
   'code.openChange': {
