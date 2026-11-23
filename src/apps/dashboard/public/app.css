@@ -7133,9 +7133,25 @@ button.brow:hover {
   font-size: 13px;
 }
 .pd-tw textarea {
+  display: block;
   width: 100%;
+  box-sizing: border-box;
   min-height: 70px;
   resize: vertical;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: var(--s-2) var(--s-2);
+}
+.pd-tw textarea:focus {
+  outline: none;
+  border-color: var(--run);
+}
+.pd-tw textarea::placeholder {
+  color: var(--muted);
 }
 .pd-tw .pend {
   display: flex;
@@ -8232,6 +8248,28 @@ button.chip.goped:hover {
   font-size: 14px;
   font-weight: 600;
 }
+/* A section that opens: its title on the same line as the arrow. */
+.aj-adv > summary {
+  cursor: pointer;
+  display: flex;
+  gap: var(--s-2);
+  align-items: baseline;
+  list-style: none;
+}
+.aj-adv > summary::-webkit-details-marker {
+  display: none;
+}
+.aj-adv > summary::before {
+  content: '▸';
+  color: var(--faint);
+  font-size: 11px;
+}
+.aj-adv[open] > summary::before {
+  content: '▾';
+}
+.aj-adv:not([open]) > summary h2 {
+  margin-bottom: 0;
+}
 .aj-d {
   margin: calc(var(--s-1) * -1) 0 var(--s-4);
   color: var(--muted);
@@ -9251,7 +9289,8 @@ select.aj-in {
   color: var(--ink);
   font-weight: 600;
 }
-.mt-filters select {
+.mt-filters select,
+.mt-card select {
   font: inherit;
   font-size: 12.5px;
   color: var(--ink-2);
@@ -10829,6 +10868,32 @@ html.ws-change .bar-s {
   background: var(--hover);
   padding: var(--s-2);
   border-radius: 6px;
+}
+.aj-skill-ins .field {
+  display: grid;
+  gap: var(--s-1);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.aj-skill-ins textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: var(--s-2) var(--s-2);
+}
+.aj-skill-ins textarea:focus {
+  outline: none;
+  border-color: var(--run);
+}
+.aj-skill-ins textarea::placeholder {
+  color: var(--muted);
 }
 .aj-skill-ins .acts {
   margin-top: var(--s-1);
