@@ -466,7 +466,7 @@ export function Item({ id }: { id: string }) {
       {retry && stuck.length > 0 && (
         <div className="blockbar" role="status">
           <span className="why">
-            <b>No salió a GitHub.</b> {stuckText(stuck)}
+            <b>{v.detail?.data?.work ? 'No salió.' : 'No salió a GitHub.'}</b> {stuckText(stuck)}
           </span>
           {discard && (
             <button className="btn-s" onClick={() => pick(discard)}>

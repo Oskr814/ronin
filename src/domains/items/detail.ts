@@ -101,6 +101,14 @@ export function refNumbers(ref: ItemRef): number[] {
   return (ref.kind === 'work' ? [ref.pr] : [ref.number, ref.issue, ref.pr]).filter((n): n is number => n !== undefined);
 }
 
+// What a person decides about when they retry or discard the writes that
+// didn't go out (#501, §7): its issues and PRs on GitHub, and its work in
+// another tracker.
+export function stuckScope(ref: ItemRef, extra: number[] = []): { numbers: number[]; works?: ExternalRef[] } {
+  const numbers = [...new Set([...extra, ...refNumbers(ref)])];
+  return ref.kind === 'work' ? { numbers, works: [ref.tracker] } : { numbers };
+}
+
 // Its GitHub issue: none for a work of another tracker.
 export function refIssue(ref: ItemRef): number | undefined {
   return ref.kind === 'issue' ? ref.number : ref.kind === 'pr' ? ref.issue : undefined;

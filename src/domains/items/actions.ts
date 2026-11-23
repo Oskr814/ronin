@@ -7,7 +7,7 @@ import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
-import { refIssue, refNumbers, type ItemDetail, type ItemRef } from './detail.js';
+import { refIssue, refNumbers, stuckScope, type ItemDetail, type ItemRef } from './detail.js';
 import type { RepoGithub } from './github.js';
 import { closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
@@ -236,6 +236,7 @@ export function listActions(
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);
     const tracker = detail?.work?.tracker ?? 'el tracker';
+    actions.unshift(...stuckActions(detail, ref.pr, ''));
     if (work.status === 'blocked')
       actions.unshift({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' });
     actions.push(...closeWorkActions(work, undefined, tracker, ref.pr));
@@ -306,27 +307,7 @@ export function listActions(
   }
   // Writes about it that didn't go out (#501, §7): nothing after them goes
   // until a person decides.
-  const stuck = detail?.stuckWrites?.flatMap((s) => s.writes) ?? [];
-  if (stuck.length) {
-    const them = stuck.length === 1 ? 'la escritura' : `las ${stuck.length} escrituras`;
-    actions.unshift(
-      {
-        id: 'retry-writes',
-        label: `Reintentar ${them} a GitHub`,
-        command: 'outbox retry',
-        target: ref.number,
-        primary: true,
-        help: 'ronin las vuelve a mandar ya, y después las que esperaban detrás. Para cuando lo que falló ya se arregló: un permiso, un token, un label borrado.',
-      },
-      {
-        id: 'discard-writes',
-        label: `Descartar ${them} a GitHub`,
-        command: 'outbox discard',
-        target: ref.number,
-        help: 'No se mandan: GitHub queda como está. Las que esperaban detrás salen. Para cuando ya no hace falta, o alguien lo hizo a mano.',
-      },
-    );
-  }
+  actions.unshift(...stuckActions(detail, ref.number, ' a GitHub'));
   if (issue?.status === 'blocked') actions.unshift(unblockAction(ref.number));
   // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
   if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber));
@@ -366,6 +347,39 @@ export function askReasonForRequest(actions: ActionView[]): ActionView[] {
 
 // Destrabar: with the person's answer where the dashboard comments (an
 // issue of the repo, by its number); on a work of another tracker, without.
+// Writes about it that didn't go out (#501, §7): nothing after them goes
+// until a person decides. `where`: « a GitHub» for a GitHub issue or PR;
+// a work of another tracker may have them on its tracker, or on its PR.
+function stuckActions(detail: ItemDetail | undefined, target: number | undefined, where: string): Array<Omit<ActionView, 'preview'>> {
+  const stuck = detail?.stuckWrites?.flatMap((s) => s.writes) ?? [];
+  if (!stuck.length) return [];
+  const them = stuck.length === 1 ? 'la escritura' : `las ${stuck.length} escrituras`;
+  const at = target !== undefined ? { target } : {};
+
+  return [
+    {
+      id: 'retry-writes',
+      label: `Reintentar ${them}${where}`,
+      command: 'outbox retry',
+      ...at,
+      primary: true,
+      help: 'ronin las vuelve a mandar ya, y después las que esperaban detrás. Para cuando lo que falló ya se arregló: un permiso, un token, un label borrado.',
+    },
+    {
+      id: 'discard-writes',
+      label: `Descartar ${them}${where}`,
+      command: 'outbox discard',
+      ...at,
+      help: `No se mandan: ${where ? 'GitHub' : 'el tracker'} queda como está. Las que esperaban detrás salen. Para cuando ya no hace falta, o alguien lo hizo a mano.`,
+    },
+  ];
+}
+
+const stuckNote = (handled: number, retry: boolean) => {
+  const them = handled === 1 ? 'La escritura' : `Las ${handled} escrituras`;
+  return retry ? `${them} vuelve${handled === 1 ? '' : 'n'} a salir ya.` : `${them} no se manda${handled === 1 ? '' : 'n'}.`;
+};
+
 function unblockAction(target: number | undefined): Omit<ActionView, 'preview'> {
   return {
     id: 'unblock',
@@ -546,6 +560,15 @@ export async function runAction(
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
   if (action.apps && action.id !== 'preview') text = text.replace(/\s+/g, ' ');
 
+  // A work of another tracker without a PR (#501, §7): its writes, decided right here.
+  if ((action.id === 'retry-writes' || action.id === 'discard-writes') && action.target === undefined) {
+    const db = getDb();
+    if (!db || ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    const handled = await unblockStuckWrites(db, entry.productRepo, stuckScope(ref), action.id === 'retry-writes' ? 'retry' : 'discard', session.login);
+    await (wake ?? (async () => {}))(entry.productRepo, [], ['issues']).catch((error) => log.error(`tablero: no se pudo despertar ${ref.id}`, error));
+    log.info(`tablero: ${session.login} ${action.id === 'retry-writes' ? 'reintentó' : 'descartó'} ${handled} escritura(s) de ${ref.id}`);
+    return {};
+  }
   if (action.direct && action.target !== undefined) return askRonin(entry, { ...action, target: action.target }, session.login, text, app, wake, ref);
   // What's done to a work of another tracker (B5c): no number, no comment.
   if (action.target === undefined) {
@@ -683,14 +706,9 @@ async function askRonin(
   if (action.id === 'retry-writes' || action.id === 'discard-writes') {
     const retry = action.id === 'retry-writes';
     const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, requestedBy: login });
-    const numbers = [...new Set([action.target, ...(ref ? refNumbers(ref) : [])])];
-    const handled = await unblockStuckWrites(db, entry.productRepo, numbers, retry ? 'retry' : 'discard', login);
-    const them = handled === 1 ? 'La escritura' : `Las ${handled} escrituras`;
-    await noteCommand(
-      db,
-      command.id,
-      retry ? `${them} a GitHub vuelve${handled === 1 ? '' : 'n'} a salir ya.` : `${them} a GitHub no se manda${handled === 1 ? '' : 'n'}.`,
-    );
+    const scope = ref ? stuckScope(ref, [action.target]) : { numbers: [action.target] };
+    const handled = await unblockStuckWrites(db, entry.productRepo, scope, retry ? 'retry' : 'discard', login);
+    await noteCommand(db, command.id, stuckNote(handled, retry));
     const done = (await finishCommand(db, command.id))!;
     await woken(['issues']);
     log.info(`tablero: ${login} ${retry ? 'reintentó' : 'descartó'} ${handled} escritura(s) de ${entry.productRepo}#${action.target} (comando ${command.id})`);

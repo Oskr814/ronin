@@ -257,7 +257,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       wake,
     );
 
-    expect(unblockStuckWrites).toHaveBeenCalledWith(expect.anything(), 'acme/product', [844, 849], 'retry', SESSION.login);
+    expect(unblockStuckWrites).toHaveBeenCalledWith(expect.anything(), 'acme/product', { numbers: [844, 849] }, 'retry', SESSION.login);
     expect(asked.command).toMatchObject({ kind: 'retry-writes', status: 'done', requestedBy: SESSION.login });
     expect(wake).toHaveBeenLastCalledWith('acme/product', ['issue-844'], ['issues']);
   });
