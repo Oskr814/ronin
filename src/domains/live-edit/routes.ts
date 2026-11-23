@@ -10,23 +10,48 @@ import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';
 import { sameLogin } from '@platform/github/login.js';
 import type { DashboardEnv } from '../access/http.js';
-import { createSession, getSession, issueToken, openSessionOf, SessionTaken, type LiveSession } from './store.js';
+import { createSession, getSession, issueToken, listRequests, openSessionOf, SessionTaken, type LiveSession } from './store.js';
 import { LIVE_WORKER } from './worker.js';
 
 // The dashboard's side of a live session (#752), under /api/live:
 //   POST /api/live { item }   opens one on the item's PR's preview, or
 //                             answers the one its owner already has open
-//   GET  /api/live/<id>       the session
-//   GET  /api/live/<id>/enter waits for it to be open and goes to the
-//                             preview with a link of one use: as its owner,
-//                             or, for anyone else, to watch.
+//   GET  /api/live/<id>         the session and its requests
+//   GET  /api/live/<id>/files   its pending changes, with their patches (Archivos)
+//   GET  /api/live/<id>/enter   waits for it to be open and goes to the
+//                               preview with a link of one use: as its
+//                               owner, or, for anyone else, to watch.
+//   POST /api/live/<id>/finish  { message, amend } its owner finishes it
+//   POST /api/live/<id>/discard its owner discards it
+// Finishing and discarding go to the session's own process (proxy.ts's
+// /__ronin/control), in the loopback the API and the runner share.
 
 const MAX_BODY = 4 * 1024;
 const ENTER_WAIT_MS = 30_000;
 
-// What the dashboard shows of it: what's pending, without the patches.
+// What the dashboard shows of it: what's pending, without the patches, and
+// never how to reach its process.
 function shown(session: LiveSession) {
-  return { ...session, files: session.files.map(({ patch: _, ...file }) => file) };
+  const { control: _, ...rest } = session;
+  return { ...rest, files: session.files.map(({ patch: _p, ...file }) => file) };
+}
+
+// Asks the session's process to finish or discard it.
+async function toSession(session: LiveSession, action: 'finish' | 'discard', body: Record<string, unknown> = {}): Promise<{ ok: boolean; error?: string }> {
+  if (!session.control) return { ok: false, error: 'la sesión no está abierta' };
+  try {
+    const res = await fetch(`http://127.0.0.1:${session.control.port}/__ronin/control/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Ronin-Control': session.control.token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (res.ok) return { ok: true };
+    const out = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: out.error ?? 'la sesión no respondió' };
+  } catch {
+    return { ok: false, error: 'no se pudo hablar con el proceso de la sesión' };
+  }
 }
 
 export function liveRoutes() {
@@ -65,9 +90,29 @@ export function liveRoutes() {
     .get('/:id', async (c) => {
       const db = getDb();
       const session = db ? await getSession(db, c.req.param('id')) : null;
+      if (!db || !session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
+
+      return c.json({ session: shown(session), requests: await listRequests(db, session.id) }, 200);
+    })
+    .get('/:id/files', async (c) => {
+      const db = getDb();
+      const session = db ? await getSession(db, c.req.param('id')) : null;
       if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
 
-      return c.json({ session: shown(session) }, 200);
+      return c.json({ base: session.baseSha, files: session.files }, 200);
+    })
+    .post('/:id/:action{finish|discard}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+      const db = getDb();
+      const session = db ? await getSession(db, c.req.param('id')) : null;
+      if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
+      if (!sameLogin(session.owner, c.env.session.login)) return c.json({ error: `solo ${session.owner} finaliza o descarta esta sesión` }, 403);
+      const action = c.req.param('action') as 'finish' | 'discard';
+      const body = c.req.valid('json');
+      const done = await toSession(session, action, action === 'finish' ? { message: String(body.message ?? ''), amend: body.amend === true } : {});
+      if (!done.ok) return c.json({ error: done.error ?? 'no se pudo' }, 409);
+      log.info(`tablero: ${c.env.session.login} ${action === 'finish' ? 'finalizó' : 'descartó'} la sesión en vivo de ${session.repo}#${session.prNumber}`);
+
+      return c.json({ ok: true }, 200);
     })
     .get('/:id/enter', async (c) => {
       const db = getDb();

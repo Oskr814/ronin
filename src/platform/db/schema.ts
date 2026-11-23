@@ -329,6 +329,8 @@ export interface LiveSessionsTable {
   started_at: ColumnType<Date, string | undefined, string>;
   active_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;
+  control_port: number | null;
+  control_token: string | null;
 }
 
 export interface LiveRequestsTable {

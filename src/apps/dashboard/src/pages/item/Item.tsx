@@ -1,3 +1,5 @@
+import { startLive } from '@apps/dashboard/src/lib/live.js';
+import { LiveFiles, useFilesSource } from './files/LiveFiles.js';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -57,7 +59,18 @@ function DocBar({ v }: { v: ItemPage }) {
     }
     const n =
       k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? d.pr?.changedFiles ?? null) : null;
-    return n === null ? null : <span className="c">{n}</span>;
+    // What a live edit session has unsaved (#752), next to the PR's.
+    const live = k === 'files' ? v.item.preview?.live?.files : undefined;
+    return (
+      <>
+        {n !== null && <span className="c">{n}</span>}
+        {live ? (
+          <span className="c lv-c" title="Sin guardar en la sesión en vivo">
+            +{live}
+          </span>
+        ) : null}
+      </>
+    );
   };
   const hint =
     cur === 'fichas' ? (
@@ -131,6 +144,8 @@ function Tab({
   pick: (action: Action) => void;
 }) {
   const d = v.detail?.data;
+  // A live edit session's changes (#752), or the PR's.
+  const source = useFilesSource(v.item);
   if (!d)
     return (
       <div className="doc" id="doc">
@@ -144,7 +159,8 @@ function Tab({
       <Skeleton kind="list" />
     </div>
   );
-  if (cur === 'files')
+  if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
+  else if (cur === 'files')
     body = (
       <Suspense key={cur} fallback={loading}>
         <Files v={v} q={files} review={review} keys={keys} />
@@ -206,6 +222,11 @@ export function Item({ id }: { id: string }) {
 
   const pick = (action: Action) => {
     setMenu(false);
+    // Editar en vivo (#752) opens the preview with the chat, nothing to ask.
+    if (action.opens === 'live') {
+      void startLive(id).catch((error: unknown) => shell.toast(error instanceof Error ? error.message : 'No se pudo abrir la sesión.'));
+      return;
+    }
     setAsked({ item: id, action });
   };
   const toggleMenu = () => {

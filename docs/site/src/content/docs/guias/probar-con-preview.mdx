@@ -41,7 +41,7 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 - **La historia de la preview:** cuándo se levantó, se actualizó, falló o se bajó; cada paso abre su transcript.
 - **Si no se pudo levantar,** el error y las últimas líneas del log, con un botón para levantarla otra vez.
 
-*Levantar de cero…* y *Bajarla* son las mismas acciones del menú. La pestaña sigue un día después de que la preview se baja o falla.
+Con la preview arriba, levantarla de cero o bajarla se hace desde el menú **Acciones**; sin preview, la pestaña ofrece **Levantar la preview…**. La pestaña sigue un día después de que la preview se baja o falla.
 
 ![La pestaña Preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
 
@@ -55,7 +55,7 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 
 ## Editar en vivo
 
-Para iterar sobre algo visual (un margen, un color, un orden) sin esperar el ciclo entero de cada pedido. **Editar en vivo**, en la pestaña Preview, abre la preview con el chat de ronin flotando sobre la aplicación:
+Para iterar sobre algo visual (un margen, un color, un orden) sin esperar el ciclo entero de cada pedido. **Editar en vivo**, en la pestaña Preview o en el menú **Acciones**, abre la preview con el chat de ronin flotando sobre la aplicación:
 
 <Steps>
 
@@ -63,11 +63,17 @@ Para iterar sobre algo visual (un margen, un color, un orden) sin esperar el cic
 
 2. **El agente edita los archivos de la preview** y el dev server los recarga: el cambio se ve en la página en segundos, sin commit, sin review y sin CI. Mientras trabaja, el chat muestra el paso en curso y cuánto lleva; **ver los pasos** los abre todos, y **Detener** corta el pedido sin cerrar la sesión. Si un pedido va largo, el chat sugiere detenerlo y pedirlo como una corrida normal.
 
-3. **Los cambios quedan sin guardar** hasta que cierras la sesión. **Deshacer**, en el último pedido, deja sus archivos como estaban antes de pedirlo. **Ver cambios** abre la pestaña Archivos del pull request en el tablero.
+3. **Los cambios quedan sin guardar** hasta que cierras la sesión. **Deshacer**, en el último pedido, deja sus archivos como estaban antes de pedirlo. **Ver cambios** abre la pestaña Archivos del pull request en el tablero, en los cambios de la sesión.
 
 4. **Finalizar sesión** aplica los cambios al pull request y elige cómo: **un commit nuevo** encima del último (lo de siempre), o **corregir el último commit** (un amend, con push forzado). El mensaje del commit, que resume lo pedido, se puede editar. Después siguen la review, el CI y la actualización de la preview, como con cualquier commit. **Descartar** deja la preview como está el pull request.
 
 </Steps>
+
+Mientras la sesión está abierta, el tablero la muestra:
+
+- **En la barra lateral,** la fila del ítem dice **en vivo** con cuántos archivos tiene sin guardar.
+- **En la pestaña Preview,** la URL pasa por la sesión (su dueño entra con el chat; el resto, a mirarla), un aviso de que la aplicación tiene cambios sin guardar, y la sección **Sesión en vivo**: los pedidos, los archivos y líneas sin guardar, cuánto lleva el agente y lo que costó, y la lista de pedidos con su respuesta. Su dueño puede **Finalizar sesión** o **Descartar** desde ahí también, con las mismas opciones que en el chat.
+- **En Archivos,** un selector entre los archivos del pull request y los de la sesión (**Sesión en vivo**, con lo que cambió sobre el último commit y qué pedido cambió cada archivo). Abre en los de la sesión cuando hay cambios sin guardar. Como todavía no son un commit, ahí no se comenta ni se marca nada como visto.
 
 Lo que conviene saber:
 

@@ -75,6 +75,7 @@ describe('the proxy in front of the app', () => {
         return viewer;
       },
       webRoot: web,
+      control: 'secreto-de-control',
     });
     base = `http://127.0.0.1:${await listen(proxy)}`;
   });
@@ -143,6 +144,22 @@ describe('the proxy in front of the app', () => {
     expect(state).toEqual({ owner: 'ana-dev', role: 'viewer' });
     expect(post.status).toBe(403);
     expect(await post.json()).toEqual({ error: 'solo ana-dev pide cambios en esta sesión' });
+  });
+
+  it('lets the API finish or discard the session with the control token, and nothing else', async () => {
+    const call = (action: string, token?: string) =>
+      fetch(`${base}/__ronin/control/${action}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(token ? { 'x-ronin-control': token } : {}) },
+        body: JSON.stringify({ message: 'Ajustes', amend: true }),
+      });
+
+    expect((await call('finish')).status).toBe(403);
+    expect((await call('finish', 'otro-secreto-de-cont')).status).toBe(403);
+    expect((await call('finish', 'secreto-de-control')).status).toBe(200);
+    expect((await call('discard', 'secreto-de-control')).status).toBe(200);
+    expect(session.finish).toHaveBeenCalledWith({ message: 'Ajustes', amend: true });
+    expect(session.discard).toHaveBeenCalled();
   });
 
   it('passes a websocket through to the app', async () => {

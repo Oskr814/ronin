@@ -44,6 +44,8 @@ export interface LiveSession {
   startedAt: string;
   activeAt: string;
   endedAt: string | null;
+  // How the API reaches its process (0047): never shown to the dashboard.
+  control: { port: number; token: string } | null;
 }
 
 export interface LivePick {
@@ -91,6 +93,8 @@ type SessionRow = {
   started_at: Date;
   active_at: Date;
   ended_at: Date | null;
+  control_port: number | null;
+  control_token: string | null;
 };
 
 function toSession(row: SessionRow): LiveSession {
@@ -115,6 +119,7 @@ function toSession(row: SessionRow): LiveSession {
     startedAt: row.started_at.toISOString(),
     activeAt: row.active_at.toISOString(),
     endedAt: row.ended_at?.toISOString() ?? null,
+    control: row.control_port && row.control_token ? { port: row.control_port, token: row.control_token } : null,
   };
 }
 
@@ -192,6 +197,7 @@ export interface SessionPatch {
   commitSha?: string;
   error?: string | null;
   active?: boolean;
+  control?: { port: number; token: string } | null;
 }
 
 export async function updateSession(db: Db, id: string, patch: SessionPatch): Promise<void> {
@@ -211,6 +217,10 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.commitSha) set.commit_sha = patch.commitSha;
   if (patch.error !== undefined) set.error = patch.error;
   if (patch.active) set.active_at = sql`now()`;
+  if (patch.control !== undefined) {
+    set.control_port = patch.control?.port ?? null;
+    set.control_token = patch.control?.token ?? null;
+  }
   if (Object.keys(set).length === 0) return;
 
   const row = await db.updateTable('live_sessions').set(set).where('id', '=', id).returning(['repo', 'pr_number']).executeTakeFirst();
