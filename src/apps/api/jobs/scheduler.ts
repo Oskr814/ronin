@@ -16,6 +16,8 @@ import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 import { install } from '@platform/config/reach.js';
 import { IMPROVE_EVERY_MS } from '@domains/autonomy/improve.js';
 import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
+import { applySettings } from '@platform/config/settings.js';
+import { readFromDb } from '@platform/config/settings-store.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
 // — the reconciliation pass over every repo — is queued at the same times
@@ -45,7 +47,21 @@ export function tickDue(now: Date, intervalMinutes: number, last: Date | null): 
   return !last || last.getTime() < lastBoundary(now, intervalMinutes).getTime();
 }
 
+// The values of Ajustes, read again before each pass. The runner lives for
+// days, and a value saved in the dashboard lands in the API's process only:
+// without this, a new tick interval waited for the runner's next restart.
+// The jobs it starts read them on their own, as every process does at load.
+// A database that doesn't answer keeps the values it had.
+export async function refreshSettings(db: Db): Promise<void> {
+  try {
+    applySettings(config as unknown as Record<string, unknown>, await readFromDb(db));
+  } catch (error) {
+    log.error(`planificador: no se pudieron leer los ajustes, sigo con los que tenía: ${(error as Error).message}`);
+  }
+}
+
 export async function scheduleTick(db: Db, now = new Date()): Promise<boolean> {
+  await refreshSettings(db);
   if (!tickDue(now, config.tickIntervalMinutes, await lastQueuedOrStarted(db, 'tick', { whole: true }))) return false;
   const id = await enqueue(db, 'tick', { dedupeKey: 'tick' });
   if (id) log.info(`planificador: tick en cola (${id})`);
