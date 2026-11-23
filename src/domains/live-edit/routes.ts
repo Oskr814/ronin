@@ -12,6 +12,7 @@ import { sameLogin } from '@platform/github/login.js';
 import type { DashboardEnv } from '../access/http.js';
 import { createSession, getSession, issueToken, LIVE_WORKER, listRequests, openSessionOf, SessionTaken, updateSession, type LiveSession } from './store.js';
 import { applyKept, discardKept, KeptRefused } from './kept.js';
+import { toSession } from './control.js';
 
 // The dashboard's side of a live session (#752), under /api/live:
 //   POST /api/live { item }   opens one on the item's PR's preview, or
@@ -39,28 +40,6 @@ const ENTER_WAIT_MS = 30_000;
 function shown(session: LiveSession) {
   const { control: _, ...rest } = session;
   return { ...rest, files: session.files.map(({ patch: _p, ...file }) => file) };
-}
-
-// Asks the session's process to finish or discard it.
-async function toSession(
-  session: LiveSession,
-  action: 'finish' | 'discard' | 'close',
-  body: Record<string, unknown> = {},
-): Promise<{ ok: boolean; error?: string }> {
-  if (!session.control) return { ok: false, error: 'la sesión no está abierta' };
-  try {
-    const res = await fetch(`http://127.0.0.1:${session.control.port}/__ronin/control/${action}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Ronin-Control': session.control.token },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (res.ok) return { ok: true };
-    const out = (await res.json().catch(() => ({}))) as { error?: string };
-    return { ok: false, error: out.error ?? 'la sesión no respondió' };
-  } catch {
-    return { ok: false, error: 'no se pudo hablar con el proceso de la sesión' };
-  }
 }
 
 export function liveRoutes() {

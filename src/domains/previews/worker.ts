@@ -27,6 +27,9 @@ import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand } from '@platform/commands/store.js';
 import { install } from '@platform/config/reach.js';
+import { getCommand } from '@platform/commands/store.js';
+import { openSessionOf } from '../live-edit/store.js';
+import { toSession } from '../live-edit/control.js';
 
 const request = workerRequest<PreviewWorkerRequest>();
 
@@ -107,6 +110,40 @@ async function run(): Promise<void> {
   );
 }
 
+// A live edit session holds the preview's lock while it's open (#752).
+// Taking the preview down closes it first, as an administrator's close
+// does: what's pending goes to its branch apart. Then it waits for the
+// session to let go of the lock.
+const LIVE_CLOSE_WAIT_MS = 3 * 60_000;
+const LIVE_CLOSE_POLL_MS = 2_000;
+
+async function closeLiveSession(): Promise<boolean> {
+  const db = getDb();
+  const session = db ? await openSessionOf(db, request.repo, request.prNumber) : null;
+  if (!db || !session) return false;
+
+  const by = (command ? (await getCommand(db, command))?.requestedBy : null) ?? config.githubLogin;
+  if (session.status === 'open') {
+    const done = await toSession(session, 'close', { by });
+    if (!done.ok) {
+      log.error(`preview pull request #${request.prNumber}: no se pudo cerrar la sesión en vivo ${session.id}: ${done.error}`);
+      return false;
+    }
+    log.info(`preview pull request #${request.prNumber}: ${by} la baja, se cierra la sesión en vivo ${session.id}`);
+  }
+
+  const deadline = Date.now() + LIVE_CLOSE_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (await acquirePreviewLock(request.prNumber)) {
+      await reply('Cerré la sesión en vivo que estaba abierta: lo pendiente quedó guardado en una rama aparte.');
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, LIVE_CLOSE_POLL_MS));
+  }
+
+  return false;
+}
+
 async function main(): Promise<void> {
   const db = getDb();
   if (command && db)
@@ -116,7 +153,8 @@ async function main(): Promise<void> {
   try {
     await withCommands(command ? [command] : [], () =>
       withProductRepo(request.repo, async () => {
-        if (!(await acquirePreviewLock(request.prNumber))) {
+        const locked = (await acquirePreviewLock(request.prNumber)) || (request.action === 'stop' && (await closeLiveSession()));
+        if (!locked) {
           // The update that holds the lock reads the PR's head again before it
           // lets go (see update), so this commit isn't lost.
           if (request.action !== 'update')
