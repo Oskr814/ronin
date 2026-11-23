@@ -319,11 +319,16 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
               #{d.issue.number}
             </button>
           )}
-          {d.work && (
-            <a className="link" href={d.work.url} target="_blank" rel="noopener">
-              {d.work.key}
-            </a>
-          )}
+          {d.work &&
+            (d.workItem ? (
+              <button className="link" onClick={() => shell.openItem(d.workItem!)}>
+                {d.work.key}
+              </button>
+            ) : (
+              <a className="link" href={d.work.url} target="_blank" rel="noopener">
+                {d.work.key}
+              </a>
+            ))}
           {d.pr && (
             <button className="link" onClick={() => shell.openItem(`${d.repo}#${d.pr}`)}>
               {capital(w.change.one)} {w.change.ref(d.pr)}

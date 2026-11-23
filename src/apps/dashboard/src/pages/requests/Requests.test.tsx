@@ -144,6 +144,16 @@ const TEAMS = {
   issue: { number: 109, url: 'https://github.com/acme/tienda/issues/109' },
   devDecision: null,
 };
+// A big one whose issue is in Linear (#501), opened in the tablero.
+const LINEAR = {
+  ...TEAMS,
+  ...row(12, 'big', { waitsOn: 'team' }),
+  bug: null,
+  prototypes: WAITING.prototypes,
+  issue: null,
+  work: { key: 'RED-12', url: 'https://linear.app/northwind/issue/RED-12' },
+  workItem: 'default/RED-12',
+};
 // A question waiting on the person, that expires (#404).
 const later = (min: number) => new Date(Date.now() + min * 60e3).toISOString();
 const ASKING = {
@@ -188,6 +198,11 @@ beforeEach(() => {
       if (path === '/api/requests/8') return json(WAITING);
       if (path === '/api/requests/9') return json(TEAMS);
       if (path === '/api/requests/10') return json(ASKING);
+      if (path === '/api/requests/12') return json(LINEAR);
+      if (path === '/api/requests/12/close') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({ ...LINEAR, status: 'declined', waitsOn: null });
+      }
       if (path === '/api/requests/11') return json(PRIO);
       if (path === '/api/requests/11/priority/remove') {
         decided.push(JSON.parse(String(init?.body)));
@@ -400,6 +415,21 @@ describe('Pedidos, in React', () => {
     expect(screen.getByText(/El issue #109 se cierra como no planeado, a tu nombre/)).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText(/Reportes → Ventas/), { target: { value: 'Lo cubre otro pedido.' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar pedido' }).at(-1)!);
+    await waitFor(() => expect(decided).toEqual([{ reason: 'Lo cubre otro pedido.' }]));
+  });
+
+  it('a big one in Linear opens its issue in the tablero, and the team closes it there too', async () => {
+    show(<Request n={12} />);
+    const open = await screen.findByRole('button', { name: 'Abrir RED-12' });
+
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar pedido' }));
+    const said = screen.getByText(/El issue RED-12 se descarta, con este motivo/);
+    fireEvent.change(screen.getByPlaceholderText(/Reportes → Ventas/), { target: { value: 'Lo cubre otro pedido.' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar pedido' }).at(-1)!);
+
+    expect(shell.openItem).toHaveBeenCalledWith('default/RED-12');
+    expect(said).toBeTruthy();
     await waitFor(() => expect(decided).toEqual([{ reason: 'Lo cubre otro pedido.' }]));
   });
 

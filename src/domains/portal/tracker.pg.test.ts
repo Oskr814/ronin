@@ -51,6 +51,7 @@ const { followPortalIssues } = await import('./follow.js');
 const { cancelRequest, TAKEN } = await import('./cancel.js');
 const { teamClose } = await import('./team-close.js');
 const { writeToPerson } = await import('./team-conversation.js');
+const { requestWorkItem } = await import('./tracker.js');
 
 // A portal request in a repo whose issues are in Linear (#501, B7d): its
 // issue is a work of the model, created and followed through the issues
@@ -231,6 +232,16 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     await followPortalIssues();
 
     expect((await getRequest(n))!.status).toBe('declined');
+  });
+
+  it("opens in the tablero as its workspace's item", async () => {
+    const n = await request('big');
+    await openPortalIssue(n);
+    const work = await workOf(n);
+
+    const item = await requestWorkItem(db, work);
+
+    expect(item).toBe(`default/${work.key}`);
   });
 
   it("can't be cancelled once someone took it; otherwise its work is discarded, saying why", async () => {
