@@ -8248,6 +8248,28 @@ button.chip.goped:hover {
   font-size: 14px;
   font-weight: 600;
 }
+/* A section that opens: its title on the same line as the arrow. */
+.aj-adv > summary {
+  cursor: pointer;
+  display: flex;
+  gap: var(--s-2);
+  align-items: baseline;
+  list-style: none;
+}
+.aj-adv > summary::-webkit-details-marker {
+  display: none;
+}
+.aj-adv > summary::before {
+  content: '▸';
+  color: var(--faint);
+  font-size: 11px;
+}
+.aj-adv[open] > summary::before {
+  content: '▾';
+}
+.aj-adv:not([open]) > summary h2 {
+  margin-bottom: 0;
+}
 .aj-d {
   margin: calc(var(--s-1) * -1) 0 var(--s-4);
   color: var(--muted);
