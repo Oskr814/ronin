@@ -307,6 +307,51 @@ export interface ImprovementProposalsTable {
   result: string | null;
 }
 
+// A live edit session on a preview (domains/live-edit/store.ts, #752).
+export interface LiveSessionsTable {
+  id: string;
+  repo: string;
+  pr_number: number;
+  owner: string;
+  status: ColumnType<string, string | undefined, string>;
+  outcome: string | null;
+  base_sha: string | null;
+  head_ref: string | null;
+  app_name: string | null;
+  preview_url: string | null;
+  pid: number | null;
+  files: ColumnType<unknown, string | undefined, string>;
+  requests: ColumnType<number, number | undefined, number>;
+  cost_usd: ColumnType<number, number | undefined, number>;
+  agent_ms: ColumnType<number, number | undefined, number>;
+  commit_sha: string | null;
+  error: string | null;
+  started_at: ColumnType<Date, string | undefined, string>;
+  active_at: ColumnType<Date, string | undefined, string>;
+  ended_at: MaybeStamp;
+}
+
+export interface LiveRequestsTable {
+  session_id: string;
+  n: number;
+  text: string;
+  pick: ColumnType<unknown, string | null | undefined, string | null>;
+  status: ColumnType<string, string | undefined, string>;
+  steps: ColumnType<unknown, string | undefined, string>;
+  reply: string | null;
+  started_at: ColumnType<Date, string | undefined, string>;
+  ended_at: MaybeStamp;
+}
+
+export interface LiveTokensTable {
+  hash: string;
+  session_id: string;
+  login: string;
+  role: string;
+  expires_at: ColumnType<Date, string, string>;
+  used_at: MaybeStamp;
+}
+
 // A PR presented by ronin, per head (domains/presentations/store.ts, #479).
 export interface PrPresentationsTable {
   repo: string;
@@ -666,6 +711,9 @@ export interface Database {
   autonomy_levels: AutonomyLevelsTable;
   skill_instructions: SkillInstructionsTable;
   improvement_proposals: ImprovementProposalsTable;
+  live_sessions: LiveSessionsTable;
+  live_requests: LiveRequestsTable;
+  live_tokens: LiveTokensTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;

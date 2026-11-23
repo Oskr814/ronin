@@ -47,6 +47,7 @@ export const TASK_SKILL: Record<string, string> = {
   'present-pr': 'present-pr',
   'present-answer': 'present-pr',
   improve: 'improve',
+  'live-edit': 'live-edit',
 };
 
 // What every run carries, whatever its skill.
@@ -57,7 +58,7 @@ export const SKILL_FLOWS: Array<[string, string[]]> = [
   ['Pedidos del portal', ['read-request', 'prototype', 'reproduce-error']],
   ['Issues', ['plan-slices', 'implement', 'write-spec', 'revise-spec', 'spike', 'fix-ci', 'resolve-conflicts', 'open-issue']],
   ['Reviews', ['review-pr', 'fix-findings', 'address-comments', 'answer-mentions', 'present-pr']],
-  ['Previews y exploración', ['preview-data', 'explore']],
+  ['Previews y exploración', ['preview-data', 'live-edit', 'explore']],
   ['Lo demás', ['write-update', 'read-meeting', 'code-knowledge', 'improve']],
 ];
 

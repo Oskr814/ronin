@@ -35,7 +35,7 @@ Una preview es la aplicación del pull request levantada en el runner, con una U
 
 En el tablero, la fila del issue lo dice: **preview…** mientras prepara los datos, **preview** en verde cuando está lista. La ficha tiene una pestaña **Preview**, la última, la pidas desde GitHub o desde el tablero:
 
-- **La URL**, con *Abrir* y un botón para copiarla, y cuánto le queda antes de bajarse. Mientras ronin prepara los datos, la URL todavía no se ofrece para abrir.
+- **La URL**, que abre la preview, con un botón para copiarla, **Editar en vivo** (ver abajo) y cuánto le queda antes de bajarse. Mientras ronin prepara los datos, la URL todavía no se ofrece para abrir.
 - **Los usuarios de prueba** de cada rol, con la contraseña oculta hasta que tocas *mostrar*, y un botón para copiar cada uno.
 - **Los datos para probar el pull request:** lo que pediste al levantarla, lo que quedó listo y lo que no se pudo preparar.
 - **La historia de la preview:** cuándo se levantó, se actualizó, falló o se bajó; cada paso abre su transcript.
@@ -52,6 +52,31 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 - **El catálogo sigue aparte:** el catálogo dice qué datos trae el seed y la bitácora dice dónde está cada cosa en la aplicación y en el código.
 - **Lo que escriben:** se basa en la cabeza del pull request. Lo que el pull request cambió queda *a verificar* para los demás mientras no se mergee. Al mergearse, la rama base tiene los mismos archivos y la entrada vale para todos.
 - **Por defecto:** viene apagada en las previews.
+
+## Editar en vivo
+
+Para iterar sobre algo visual (un margen, un color, un orden) sin esperar el ciclo entero de cada pedido. **Editar en vivo**, en la pestaña Preview, abre la preview con el chat de ronin flotando sobre la aplicación:
+
+<Steps>
+
+1. **Pides un cambio** en el chat, describiéndolo o señalando el elemento de la página al que se refiere: el puntero del chat, o la tecla <kbd>E</kbd>, y tocas el elemento. Con el elemento van su texto, un selector y, si la aplicación corre en desarrollo con React, Vue o Svelte, su componente y su archivo.
+
+2. **El agente edita los archivos de la preview** y el dev server los recarga: el cambio se ve en la página en segundos, sin commit, sin review y sin CI. Mientras trabaja, el chat muestra el paso en curso y cuánto lleva; **ver los pasos** los abre todos, y **Detener** corta el pedido sin cerrar la sesión. Si un pedido va largo, el chat sugiere detenerlo y pedirlo como una corrida normal.
+
+3. **Los cambios quedan sin guardar** hasta que cierras la sesión. **Deshacer**, en el último pedido, deja sus archivos como estaban antes de pedirlo. **Ver cambios** abre la pestaña Archivos del pull request en el tablero.
+
+4. **Finalizar sesión** aplica los cambios al pull request y elige cómo: **un commit nuevo** encima del último (lo de siempre), o **corregir el último commit** (un amend, con push forzado). El mensaje del commit, que resume lo pedido, se puede editar. Después siguen la review, el CI y la actualización de la preview, como con cualquier commit. **Descartar** deja la preview como está el pull request.
+
+</Steps>
+
+Lo que conviene saber:
+
+- **Solo quien abrió la sesión pide cambios,** finaliza o descarta. Cualquier otra persona del equipo que abra la preview desde el tablero ve el chat en solo lectura; quien la abra con la URL a mano, la ve como siempre, sin el chat. Una preview tiene una sesión a la vez.
+- **Mientras dura,** la URL muestra la aplicación con los cambios sin guardar, no como está el pull request: la pestaña Preview lo avisa. La preview no se actualiza con commits nuevos ni se baja por su hora; el tiempo de la sesión no cuenta.
+- **Un commit nuevo durante la sesión** (de ronin o de cualquiera) se avisa en el chat. Al finalizar, los cambios van encima de ese commit, y si chocan con él, no se sube nada y se dice. Corregir el último commit solo se puede si nadie subió nada desde que empezó la sesión.
+- **El agente solo lee y edita archivos:** no corre comandos, no instala ni hace commits. Usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
+- **Si la sesión se corta** (un despliegue del runner, por ejemplo), lo que estaba sin guardar se descarta la próxima vez que se abre una sesión en esa preview.
+- **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
 
 ## Se actualiza sola
 

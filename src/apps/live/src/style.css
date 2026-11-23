@@ -1,0 +1,571 @@
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-weight: 400;
+  font-display: swap;
+  src: url(/__ronin/fonts/schibsted-grotesk-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-weight: 600;
+  font-display: swap;
+  src: url(/__ronin/fonts/schibsted-grotesk-600.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url(/__ronin/fonts/jetbrains-mono-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Shippori Mincho';
+  font-weight: 800;
+  font-display: block;
+  src: url(/__ronin/fonts/shippori-mincho-800-seal.woff2) format('woff2');
+}
+
+/* ronin's dark tokens: the chat looks the same over any app. */
+:root {
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --bg: #11141f;
+  --panel: #171b29;
+  --raise: #1e2334;
+  --hover: #232a3e;
+  --rule: #272d40;
+  --ink: #e4e7f0;
+  --ink-2: #b4bacc;
+  --muted: #868da3;
+  --faint: #5d6479;
+  --hanko: #e0573e;
+  --run: #8ba3f0;
+  --ok: #78b871;
+  --warn: #d9a740;
+  --crit: #ee7059;
+  --run-bg: #1f2744;
+  --ok-bg: #1d2b20;
+  --warn-bg: #32291a;
+  --crit-bg: #3a201c;
+}
+/* No color-scheme of its own: with one different from the app's, the
+   browser paints the iframe opaque, and it has to be see-through around the
+   panel and the pill. */
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+}
+body {
+  font:
+    13px/1.5 'Schibsted Grotesk',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  overflow: hidden;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+}
+.mono,
+code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+code {
+  color: var(--ink-2);
+  background: var(--raise);
+  padding: 0 var(--s-1);
+  border-radius: 4px;
+}
+.seal {
+  font:
+    800 11px 'Shippori Mincho',
+    serif;
+  background: var(--hanko);
+  color: #fff;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  letter-spacing: -1px;
+  flex: none;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: none;
+  display: inline-block;
+}
+.dot.sm {
+  width: 6px;
+  height: 6px;
+}
+.dot.ok {
+  background: var(--ok);
+}
+.dot.warn {
+  background: var(--warn);
+}
+.dot.run {
+  background: var(--run);
+}
+.dot.crit {
+  background: var(--crit);
+}
+.dot.live {
+  background: transparent;
+  border: 2px solid var(--run);
+  border-right-color: transparent;
+  width: 10px;
+  height: 10px;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.live {
+    animation-duration: 3s;
+  }
+}
+svg.i {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* minimized */
+.pill {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 6px var(--s-3) 6px 6px;
+  margin: 4px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+.pill:hover {
+  background: var(--raise);
+}
+.pill .n {
+  color: var(--warn);
+  font-size: 12px;
+}
+.pill .m {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* the panel */
+.pn {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.hd {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 10px 10px 10px var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+.hd .tt {
+  min-width: 0;
+  flex: 1;
+}
+.hd .tt b {
+  display: block;
+  font-weight: 600;
+}
+.hd .tt span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ib {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+.ib:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ib[aria-pressed='true'] {
+  background: var(--run-bg);
+  color: var(--run);
+}
+.body {
+  overflow: auto;
+  padding: var(--s-3);
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+}
+
+.msg.me {
+  justify-self: end;
+  max-width: 88%;
+  background: var(--raise);
+  border-radius: 10px 10px 2px 10px;
+  padding: var(--s-2) 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg.me .el {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: var(--s-1);
+  white-space: normal;
+}
+.msg.ai {
+  display: grid;
+  gap: 6px;
+}
+.msg.ai .reply {
+  overflow-wrap: anywhere;
+}
+.msg.ai .reply.off {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.now-l {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  color: var(--run);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.now-l span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.steps {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  max-height: 168px;
+  overflow: auto;
+  border-left: 1px solid var(--rule);
+  padding-left: var(--s-2);
+}
+.steps div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--faint);
+  font-size: 12px;
+}
+.lk {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lk:hover {
+  color: var(--ink);
+}
+.sys {
+  font-size: 12px;
+  color: var(--muted);
+  border-left: 2px solid var(--rule);
+  padding: 2px 0 2px 10px;
+}
+.sys.w {
+  border-left-color: var(--warn);
+  color: var(--ink-2);
+}
+.sys.w b {
+  color: var(--warn);
+  font-weight: 600;
+}
+.sys.e {
+  border-left-color: var(--crit);
+  color: var(--ink-2);
+}
+.hello {
+  color: var(--ink-2);
+  display: grid;
+  gap: var(--s-2);
+}
+.hello p {
+  margin: 0;
+}
+.hello .m {
+  color: var(--muted);
+  font-size: 12px;
+}
+kbd {
+  font:
+    11px 'JetBrains Mono',
+    monospace;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0 var(--s-1);
+}
+.empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 28px var(--s-2);
+}
+
+/* the composer */
+.ft {
+  border-top: 1px solid var(--rule);
+  padding: 10px;
+  display: grid;
+  gap: var(--s-2);
+}
+.att {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--run-bg);
+  border-radius: 6px;
+  padding: var(--s-1) 6px var(--s-1) var(--s-2);
+  font-size: 12px;
+  color: var(--ink-2);
+  min-width: 0;
+}
+.att span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.att .x {
+  margin-left: auto;
+  color: var(--muted);
+  padding: 0 var(--s-1);
+}
+.box {
+  display: flex;
+  gap: 6px;
+  align-items: end;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--s-2);
+  padding: 6px;
+}
+.box:focus-within {
+  border-color: var(--run);
+}
+textarea {
+  flex: 1;
+  resize: none;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  font: inherit;
+  min-height: 20px;
+  max-height: 120px;
+  padding: 3px var(--s-1);
+}
+textarea::placeholder {
+  color: var(--faint);
+}
+.send {
+  background: var(--ink);
+  color: var(--bg);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.send:disabled {
+  opacity: 0.35;
+}
+.row {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.row .st {
+  color: var(--muted);
+  font-size: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.row .st b {
+  color: var(--warn);
+  font-weight: 600;
+}
+.bt {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  background: var(--panel);
+  white-space: nowrap;
+}
+.bt:hover:not(:disabled) {
+  background: var(--hover);
+}
+.bt.pri {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.bt.dan {
+  color: var(--crit);
+}
+.bt.dan-pri {
+  background: var(--crit);
+  border-color: var(--crit);
+  color: #fff;
+  font-weight: 600;
+}
+.bt:disabled {
+  opacity: 0.4;
+}
+.ro {
+  color: var(--muted);
+  font-size: 12.5px;
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+.err {
+  color: var(--crit);
+  font-size: 12px;
+}
+
+/* finishing */
+.close {
+  display: grid;
+  gap: 10px;
+}
+.close p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.close label.f {
+  font-size: 12px;
+  color: var(--muted);
+  display: grid;
+  gap: var(--s-1);
+}
+.close textarea {
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--s-2);
+  padding: var(--s-2);
+  min-height: 120px;
+  max-height: none;
+  font:
+    12px/1.5 'JetBrains Mono',
+    monospace;
+}
+.how {
+  display: grid;
+  gap: 6px;
+}
+.opt {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  border: 1px solid var(--rule);
+  border-radius: var(--s-2);
+  padding: var(--s-2) 10px;
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.opt.on {
+  border-color: var(--run);
+  background: var(--run-bg);
+}
+.opt.dis {
+  opacity: 0.5;
+  cursor: default;
+}
+.opt input {
+  margin: 3px 0 0;
+  accent-color: var(--run);
+}
+.opt > span {
+  display: grid;
+  gap: 2px;
+}
+.opt b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.opt span span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.done {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: var(--s-2) 2px;
+}
+.done .big {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  font-weight: 600;
+  font-size: 14px;
+}
+.done p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.done .sv {
+  color: var(--ok);
+}

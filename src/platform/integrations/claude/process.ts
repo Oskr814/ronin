@@ -402,3 +402,66 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
     });
   });
 }
+
+// A `claude -p` that stays up and takes its turns on stdin
+// (--input-format stream-json), for as long as its caller needs it: a live
+// edit session (#752). Each line it prints goes to `onEvent`, parsed;
+// `onExit` says why it ended. Its config directory is the caller's
+// (withClaudeConfig), as with a run.
+export interface ClaudeStreamOptions {
+  command: string;
+  cwd: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  label: string;
+  runAs?: Pick<AgentUser, 'uid' | 'gid'>;
+  onEvent: (event: any) => void;
+  onExit: (why: string) => void;
+}
+
+export interface ClaudeStream {
+  // A message for its stdin: a user turn, or a control request.
+  send(message: unknown): void;
+  // Closes its stdin and waits for it to go (killed after `graceMs`).
+  stop(graceMs?: number): Promise<void>;
+}
+
+// Resolves once the process is up; rejects when it can't start.
+export function spawnClaudeStream(opts: ClaudeStreamOptions): Promise<ClaudeStream> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(opts.command, opts.args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      ...(opts.runAs ? { uid: opts.runAs.uid, gid: opts.runAs.gid } : {}),
+    });
+    const closed = new Promise<void>((done) => child.once('close', () => done()));
+    const read = makeLineBuffer((line) => {
+      let event: any;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        log.info(`[${opts.label}] ${line}`);
+        return;
+      }
+      opts.onEvent(event);
+    });
+    child.stdout.on('data', read);
+    child.stderr.on('data', (chunk: Buffer) => log.info(`[${opts.label}] ${chunk.toString().trim()}`));
+    child.once('error', reject);
+    child.once('close', (code) => opts.onExit(`claude terminó (código ${code ?? '?'})`));
+    child.once('spawn', () =>
+      resolve({
+        send: (message) => {
+          if (child.stdin.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
+        },
+        stop: async (graceMs = 5_000) => {
+          child.stdin.end();
+          const kill = setTimeout(() => child.kill('SIGTERM'), graceMs);
+          await closed;
+          clearTimeout(kill);
+        },
+      }),
+    );
+  });
+}

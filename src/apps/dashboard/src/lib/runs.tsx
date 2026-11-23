@@ -73,6 +73,7 @@ const TYPE: Record<string, string> = {
   'meeting-read': 'Lectura de reunión',
   'present-pr': 'Presentar el cambio',
   'present-answer': 'Pregunta de la presentación',
+  'live-edit': 'Edición en vivo',
 };
 export const typeName = (type: string) => TYPE[type] ?? type;
 // Runs that are steps of one thing (platform/agents/run-group.ts): a preview's seed

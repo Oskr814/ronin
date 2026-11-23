@@ -1,3 +1,4 @@
+import { openSessions } from '../live-edit/store.js';
 import { config } from '@platform/config/config.js';
 import {
   listOpenIssues,
@@ -47,6 +48,8 @@ export interface PreviewView {
   // The commit it's on, and whether it's moving to a newer one.
   sha: string;
   updating?: boolean;
+  // A live edit session on it (#752): its time doesn't run while it's open.
+  live?: { id: string; owner: string; status: 'starting' | 'open' | 'finishing'; files: number };
 }
 
 export interface RepoGithub {
@@ -158,16 +161,23 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
   const ttl = config.previewTtlMinutes;
   try {
     const previews = await withActiveRepo(entry, () => listPreviewStates());
-    return previews.map((p) => ({
-      prNumber: p.prNumber,
-      appName: p.appName,
-      url: p.url,
-      sha: p.sha,
-      ...(p.updating ? { updating: true } : {}),
-      ...(p.startedAt ? { startedAt: p.startedAt } : {}),
-      ...(p.startedAt && ttl > 0 ? { expiresAt: new Date(Date.parse(p.startedAt) + ttl * 60_000).toISOString() } : {}),
-      ...(p.preparing ? { preparing: true } : {}),
-    }));
+    const db = getDb();
+    const sessions = db && previews.length ? await openSessions(db, entry.productRepo).catch(() => []) : [];
+    return previews.map((p) => {
+      const session = sessions.find((x) => x.prNumber === p.prNumber && x.status !== 'closed');
+      const live = session ? { id: session.id, owner: session.owner, status: session.status as 'open', files: session.files.length } : undefined;
+      return {
+        prNumber: p.prNumber,
+        appName: p.appName,
+        url: p.url,
+        sha: p.sha,
+        ...(p.updating ? { updating: true } : {}),
+        ...(p.startedAt ? { startedAt: p.startedAt } : {}),
+        ...(p.startedAt && ttl > 0 && !live ? { expiresAt: new Date(Date.parse(p.startedAt) + ttl * 60_000).toISOString() } : {}),
+        ...(p.preparing ? { preparing: true } : {}),
+        ...(live ? { live } : {}),
+      };
+    });
   } catch (error) {
     log.error(`tablero: no se pudieron leer las previews de ${entry.productRepo}`, error);
     return [];
