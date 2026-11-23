@@ -1068,14 +1068,24 @@ export function openPortalPath(): boolean {
 
 // The item a path opens, and its kind when the path says it. /i/<id> was the
 // path before (/i/owner%2Frepo%23n, /i/workspace%2FENG-12): links copied then still open.
+// A tracker work's id with a slug its workspace had before (#662): the id
+// it has now. Any other id stays as it is.
+export function currentItemId(id: string): string {
+  const tracker = /^([a-z0-9-]{1,40})\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id);
+  if (!tracker) return id;
+  const renamed = S.snap?.workspaces?.list.find((w) => w.aliases?.includes(tracker[1]));
+
+  return renamed ? `${renamed.slug}/${tracker[2]}` : id;
+}
+
 export function itemFromPath(): { id: string; kind?: 'issue' | 'pr' } | null {
   const github = /^\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)$/.exec(location.pathname);
   if (github) return { id: `${github[1]}#${github[3]}`, kind: github[2] === 'pull' ? 'pr' : 'issue' };
   // Another tracker's work: its key has letters before the dash, a GitHub number doesn't.
   const tracker = /^\/([a-z0-9-]{1,40})\/(?:issues|pulls)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(location.pathname);
-  if (tracker) return { id: `${tracker[1]}/${tracker[2]}` };
+  if (tracker) return { id: currentItemId(`${tracker[1]}/${tracker[2]}`) };
   const old = /^\/i\/(.+)$/.exec(location.pathname);
-  return old ? { id: decodeURIComponent(old[1]) } : null;
+  return old ? { id: currentItemId(decodeURIComponent(old[1])) } : null;
 }
 
 // The tab the address asks for (showDoc); one the item doesn't have falls
@@ -1122,11 +1132,13 @@ export async function boot() {
   S.open = S.snap.items.filter((item) => item.status === 'running').map((item) => item.id);
   const from = itemFromPath();
   const fromPath = from?.id ?? null;
-  // An old /i/… link: the address bar takes the path it has now.
-  if (fromPath && location.pathname.startsWith('/i/')) {
+  // An old /i/… link, or a tracker work's with a slug its workspace had
+  // before (#662): the address bar takes the path it has now.
+  if (fromPath && !from?.kind) {
     const path = itemPath(fromPath);
-    if (!path.startsWith('/i/')) history.replaceState(null, '', `${path}${location.search}`);
+    if (!path.startsWith('/i/') && path !== location.pathname) history.replaceState(null, '', `${path}${location.search}`);
   }
+  void import('./workspace.js').then(({ followRenamedWorkspace }) => followRenamedWorkspace());
   if (fromPath) tabFromPath(fromPath);
   const ficha = new URLSearchParams(location.search).get('f');
   if (fromPath && ficha) {

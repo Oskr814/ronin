@@ -279,6 +279,27 @@ describe('the shell, in React', () => {
     expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
   });
 
+  // #662: a workspace whose slug changed; a link with the old one opens the work, at the path it has now.
+  it("opens another tracker's work from a link with its workspace's old slug, at its path now", async () => {
+    const work = {
+      id: 'tienda/ENG-12',
+      repo: 'acme/tienda',
+      key: 'ENG-12',
+      kind: 'issue',
+      title: 'El total del carrito',
+      status: 'waiting',
+      runs: 0,
+      listed: true,
+    };
+    const workspaces = { current: 'tienda', list: [{ slug: 'tienda', name: 'Tienda', repos: ['acme/tienda'], aliases: ['default'] }] };
+    snap = { ...SNAP, workspaces, items: [...ITEMS, work] };
+
+    await open('/default/issues/ENG-12');
+
+    await waitFor(() => expect(location.pathname).toBe('/tienda/issues/ENG-12'));
+    expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
+  });
+
   it('counts and filters the sidebar, and opens an issue by its number', async () => {
     const { container } = await open('/');
     expect(screen.getByText('Corriendo ahora').querySelector('.c')?.textContent).toBe('1');

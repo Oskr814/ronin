@@ -45,8 +45,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspace of a request', () => {
     expect(items.scope).toEqual({
       current: 'northwind',
       list: [
-        { slug: 'acme', name: 'Acme', repos: ['acme/tienda'] },
-        { slug: 'northwind', name: 'Northwind Traders', repos: ['northwind/shoppingcart'] },
+        { slug: 'acme', name: 'Acme', repos: ['acme/tienda'], aliases: [] },
+        { slug: 'northwind', name: 'Northwind Traders', repos: ['northwind/shoppingcart'], aliases: [] },
       ],
     });
     expect(settings.access).toBe(access);
