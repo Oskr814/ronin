@@ -6,6 +6,7 @@ export { otherTracker } from '@domains/model/tracker-work.js';
 import { modelWrites, type ClosedAs } from '@domains/model/writes.js';
 import { refKey } from '@domains/model/keys.js';
 import { requestData } from '@domains/model/bootstrap.js';
+import { workItemId } from '@domains/items/works.js';
 import type { PortalRequest, RequestWork } from './requests.js';
 
 // A portal request's issue when the repo's issues are in another tracker
@@ -113,6 +114,19 @@ export async function closeRequestWork(work: RequestWork, as: ClosedAs, comment:
   const writes = modelWrites('portal');
   await writes.comment(work.ref, askedBy(comment, by));
   await writes.close(work.ref, as, by);
+}
+
+// Its item in the tablero (`<workspace>/ENG-12`), to open it there with
+// its actions; null once the work is gone from the model.
+export async function requestWorkItem(db: Db, work: RequestWork): Promise<string | null> {
+  const row = await db
+    .selectFrom('works')
+    .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
+    .select('workspaces.slug')
+    .where('works.id', '=', work.id)
+    .executeTakeFirst();
+
+  return row ? workItemId(work.key, row.slug) : null;
 }
 
 export async function commentOnRequestWork(work: RequestWork, body: string): Promise<void> {

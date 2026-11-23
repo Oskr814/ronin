@@ -12,6 +12,8 @@ import { createAccount, editAccount, portalAdminView, sendAccountLink, type Port
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { missingPortalConfig } from './http.js';
 import { listUsers } from './accounts.js';
+import { requestWorkItem } from './tracker.js';
+import { getDb } from '@platform/db/db.js';
 import { devDecide, parseDevDecision } from './dev-decision.js';
 import { seenByTeam, writeToPerson } from './team-conversation.js';
 import { parseCloseReason, teamClose } from './team-close.js';
@@ -55,13 +57,18 @@ async function detailOf(access: Access, request: PortalRequest) {
   const users = new Map((await listUsers()).map((u) => [u.id, u]));
   const entries = await visibleRepos(access);
   const prIssue = await prLinks(entries.filter((e) => e.productRepo === request.repo));
-  return requestDetail(
+  const detail = requestDetail(
     withTeamPr(request, prIssue(request.repo)),
     users.get(request.userId),
     entries,
     await visibleRuns(access, HISTORY_DAYS),
     await decisionScope(request),
   );
+  // Its issue in another tracker, as the tablero opens it (#501).
+  const db = getDb();
+  const workItem = request.work && db ? await requestWorkItem(db, request.work) : null;
+
+  return { ...detail, workItem };
 }
 
 export function requestsRoutes() {

@@ -65,16 +65,21 @@ function Now({ d }: { d: Detail }) {
     </button>
   );
   const desc = (text: string) => <div className="d">{text}</div>;
-  // Its issue: in GitHub, opened in the tablero; in another tracker (#501,
-  // B7d), there.
+  // Its issue, opened in the tablero with its actions: in GitHub or in
+  // another tracker (#501, B7d); there, if the tablero doesn't have it.
+  const work = d.work;
   const issue = d.issue
     ? { name: `#${d.issue.number}`, open: open(d.issue.number, `Abrir #${d.issue.number}`) }
-    : d.work
+    : work
       ? {
-          name: d.work.key,
-          open: (
-            <a className="btn-s" href={d.work.url} target="_blank" rel="noopener">
-              Abrir {d.work.key}
+          name: work.key,
+          open: d.workItem ? (
+            <button className="btn-s" onClick={() => shell.openItem(d.workItem!)}>
+              Abrir {work.key}
+            </button>
+          ) : (
+            <a className="btn-s" href={work.url} target="_blank" rel="noopener">
+              Abrir {work.key}
             </a>
           ),
         }
