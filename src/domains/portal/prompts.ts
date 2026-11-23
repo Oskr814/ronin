@@ -71,6 +71,8 @@ export type PortalTask =
       knowledge?: KnowledgeForRun;
       // What the team already decided about the app's other requests (#739).
       precedents?: Precedent[];
+      // A dev chose to do it another way (#739): their approach, the last one.
+      teamApproach?: { approach: string; by: string };
       checkoutDir: string;
       outputPath: string;
     }
@@ -244,6 +246,9 @@ async function buildPortalTask(task: PortalTask): Promise<PreparedTask> {
           interviewRounds(task.interviewRoundsLeft),
           knowledgeLine(task.appName, task.knowledge),
           precedentsLine(task.appName, task.precedents ?? []),
+          task.teamApproach
+            ? `El equipo revisó lo que propusiste y decidió hacerlo de otra forma (${task.teamApproach.by}), con este enfoque técnico, que manda sobre el tuyo: ${fence('TEAM_APPROACH', task.teamApproach.approach)} Rehaz la propuesta desde ese enfoque y lo que pidió la persona (ver «El equipo eligió otra forma» en la skill).`
+            : '',
           `Tu salida, el JSON de la skill: ${task.outputPath}`,
         ]
           .filter(Boolean)

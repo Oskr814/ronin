@@ -23,10 +23,11 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
    - **una línea de alcance y pruebas:** las áreas, cuántos archivos, las líneas agregadas y quitadas, cuántas pruebas pasaron y cuántas no se corrieron o fallaron;
    - **Detalles,** plegado: lo que pidió la persona, los cambios, cada prueba, los riesgos, los archivos y el diff. En los pedidos anteriores a esto, que solo tienen el resumen técnico, viene desplegado.
 
-   Y tres acciones:
+   Y cuatro acciones:
    - **Aprobar y desplegar:** ronin abre el issue y el pull request, **aprueba el pull request a tu nombre** y lo mergea cuando el CI está en verde. Hace falta el permiso para desplegar el repositorio.
    - **Aprobar con revisión:** ronin abre el issue y el pull request, que se mergea cuando un dev lo aprueba y el CI está en verde.
    - **No hacerlo:** el pedido se cierra con el motivo que escribas, que le llega a la persona con esas palabras, en la conversación y por correo. No se abre issue.
+   - **Hacerlo de otra forma:** para cuando el pedido tiene algo útil pero, con criterio técnico, conviene resolverlo distinto. Escribes el enfoque (por ejemplo, «usa el dato que ya trae cada pedido en vez de una columna nueva»), y ronin rehace la propuesta desde ahí, con su prototipo si hace falta. A la persona le explica en palabras simples qué cambia y por qué, y ella la ve antes de que se vuelva a decidir. El enfoque nuevo empieza con sus propios ajustes, y ronin lo sigue en las propuestas siguientes de ese pedido. Queda en la actividad, y ronin lo tiene en cuenta en los pedidos parecidos de la misma aplicación.
 
    Al elegir una de las dos primeras, antes de confirmar aparece una caja para una **nota para el issue**, opcional: lo que quieras que ronin sepa al hacer el cambio. Va en el issue, junto a las respuestas a «Antes de aprobar», y ronin la sigue aunque no coincida con el borrador. También se ve en la actividad del pedido.
 

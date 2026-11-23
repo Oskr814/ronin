@@ -19,9 +19,9 @@ import { firstName, imagePath, type Detail } from './model.js';
 // «Antes de aprobar» (#413) and, confirming it, add a note: both go in its
 // issue, and ronin follows them.
 
-type Kind = 'deploy' | 'review' | 'decline';
+type Kind = 'deploy' | 'review' | 'decline' | 'redirect';
 
-const SENDING: Record<Kind, string> = { deploy: 'Aprobando…', review: 'Aprobando…', decline: 'Cerrando…' };
+const SENDING: Record<Kind, string> = { deploy: 'Aprobando…', review: 'Aprobando…', decline: 'Cerrando…', redirect: 'Enviando…' };
 
 // An older prototype has only its free-text summary: one paragraph per
 // sentence or two reads better than a wall.
@@ -50,6 +50,7 @@ export function DevDecide({ d }: { d: Detail }) {
   const [reason, setReason] = useState('');
   const [answers, setAnswers] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [approach, setApproach] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const who = firstName(d.person);
@@ -85,7 +86,7 @@ export function DevDecide({ d }: { d: Detail }) {
   const answered = asks.flatMap((question, i) => (answers[i]?.trim() ? [{ question, answer: answers[i].trim() }] : []));
 
   const send = async (kind: Kind) => {
-    if (sending || (kind === 'decline' && !reason.trim())) return;
+    if (sending || (kind === 'decline' && !reason.trim()) || (kind === 'redirect' && !approach.trim())) return;
     setSending(true);
     setError(null);
     try {
@@ -96,7 +97,9 @@ export function DevDecide({ d }: { d: Detail }) {
             decision: kind,
             ...(kind === 'decline'
               ? { reason: reason.trim() }
-              : { ...(answered.length ? { answers: answered } : {}), ...(note.trim() ? { note: note.trim() } : {}) }),
+              : kind === 'redirect'
+                ? { approach: approach.trim() }
+                : { ...(answered.length ? { answers: answered } : {}), ...(note.trim() ? { note: note.trim() } : {}) }),
           },
         }),
       );
@@ -105,9 +108,11 @@ export function DevDecide({ d }: { d: Detail }) {
       shell.toast(
         kind === 'decline'
           ? `Cerraste P-${d.number}: ${who} recibe el motivo.`
-          : kind === 'deploy'
-            ? `Aprobaste P-${d.number}: ronin lo hace, aprueba ${w.change.the} a tu nombre y lo mergea con el CI en verde.`
-            : `Aprobaste P-${d.number}: ronin lo hace y ${w.change.the} espera la aprobación de un dev.`,
+          : kind === 'redirect'
+            ? `ronin rehace la propuesta de P-${d.number} con tu enfoque; ${who} la ve antes de que vuelva a decidirse.`
+            : kind === 'deploy'
+              ? `Aprobaste P-${d.number}: ronin lo hace, aprueba ${w.change.the} a tu nombre y lo mergea con el CI en verde.`
+              : `Aprobaste P-${d.number}: ronin lo hace y ${w.change.the} espera la aprobación de un dev.`,
       );
     } catch (e) {
       setSending(false);
@@ -117,6 +122,34 @@ export function DevDecide({ d }: { d: Detail }) {
   };
 
   const confirm = (kind: Kind): ReactNode => {
+    if (kind === 'redirect') {
+      return (
+        <div className="pd-dd">
+          <label className="field">
+            <span>
+              Cómo hacerlo. ronin rehace la propuesta desde este enfoque y lo que pidió {who}, le explica qué cambia y por qué, y {who} la ve antes de que se
+              vuelva a decidir.
+            </span>
+            <textarea
+              rows={4}
+              maxLength={2000}
+              autoFocus
+              value={approach}
+              placeholder="Por ejemplo: en vez de una columna nueva, usa el dato del vendedor que ya trae cada pedido y muéstralo en el filtro que existe."
+              onChange={(e) => setApproach(e.target.value)}
+            />
+          </label>
+          <div className="acts">
+            <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
+              Volver
+            </button>
+            <button className="btn-s primary" disabled={sending || !approach.trim()} onClick={() => void send('redirect')}>
+              {sending ? SENDING.redirect : 'Rehacer la propuesta'}
+            </button>
+          </div>
+        </div>
+      );
+    }
     if (kind === 'decline') {
       return (
         <div className="pd-dd">
@@ -350,6 +383,15 @@ export function DevDecide({ d }: { d: Detail }) {
           </button>
           <button className="btn-s primary" onClick={() => setOpen('review')}>
             Aprobar con revisión
+          </button>
+          <button
+            className="btn-s"
+            onClick={() => {
+              setOpen('redirect');
+              setApproach('');
+            }}
+          >
+            Hacerlo de otra forma
           </button>
           <button
             className="btn-s danger"

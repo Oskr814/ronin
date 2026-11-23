@@ -238,6 +238,7 @@ export function requestDetail(r: PortalRequest, user: PortalUser | undefined, en
           ...(r.devDecision.reason ? { reason: r.devDecision.reason } : {}),
           ...(r.devDecision.answers ? { answers: r.devDecision.answers } : {}),
           ...(r.devDecision.note ? { note: r.devDecision.note } : {}),
+          ...(r.devDecision.approach ? { approach: r.devDecision.approach } : {}),
         }
       : null,
     // The interview of a big request (#225): rounds, corrections, how it ended.

@@ -23,6 +23,7 @@ import {
   getRequest,
   prototypePatchPath,
   proposalRounds,
+  roundsSinceRedirect,
   requestImagePath,
   RequestError,
   updateRequest,
@@ -125,7 +126,7 @@ async function deliver(n: number, round: number, draft: PrototypeDraft): Promise
   }
   return updateUnlessClosed(n, (r) => {
     const at = new Date();
-    const messageId = addRoninMessage(r, proposedReply(draft.mensaje, proposalRounds(r) + 1), at, { images, captions });
+    const messageId = addRoninMessage(r, proposedReply(draft.mensaje, roundsSinceRedirect(r) + 1), at, { images, captions });
     (r.prototypes ??= []).push({
       round,
       summary: draft.resumen,

@@ -126,11 +126,14 @@ describe('buildTask — portal-request (#114)', () => {
       interviewRoundsLeft: 2,
       interviewed: false,
       precedents: [{ number: 12, title: 'Botón azul en las tarjetas', outcome: 'declined', reason: 'Fuera del manual de marca', at: '' }],
+      teamApproach: { approach: 'Usa el botón secundario del sistema de diseño', by: 'ana-dev' },
       conversation: [{ from: 'person', text: 'Un botón azul', images: [] }],
     });
 
     expect(prompt).toContain('- P-12 · rechazado · Botón azul en las tarjetas · motivo: Fuera del manual de marca');
     expect(readRequest).toContain('Si el pedido nuevo es el mismo que uno rechazado, no lo propongas igual');
+    expect(prompt).toContain('<<<TEAM_APPROACH_START>>>Usa el botón secundario del sistema de diseño<<<TEAM_APPROACH_END>>>');
+    expect(readRequest).toContain('## El equipo eligió otra forma');
   });
 
   it('reads a reported error, and once it was tried, the reply as what it needed to try again (#137)', async () => {

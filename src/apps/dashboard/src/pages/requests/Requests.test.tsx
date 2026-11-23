@@ -11,13 +11,29 @@ import { Requests } from './Requests.js';
 // Invented requests: a person, an app and two repos that don't exist.
 const at = (min: number) => new Date(Date.now() - min * 60e3).toISOString();
 const row = (number: number, status: string, extra: Record<string, unknown> = {}) => ({
-  number, repo: 'acme/tienda', app: 'web', appName: 'Tienda', title: `Pedido ${number}`, status, waitsOn: status === 'asking' ? 'person' : status === 'thinking' ? 'ronin' : null,
-  running: false, person: 'Ana Pérez', prototypes: 0, questions: 0, bug: false, createdAt: at(600), lastAt: at(5), ...extra,
+  number,
+  repo: 'acme/tienda',
+  app: 'web',
+  appName: 'Tienda',
+  title: `Pedido ${number}`,
+  status,
+  waitsOn: status === 'asking' ? 'person' : status === 'thinking' ? 'ronin' : null,
+  running: false,
+  person: 'Ana Pérez',
+  prototypes: 0,
+  questions: 0,
+  bug: false,
+  createdAt: at(600),
+  lastAt: at(5),
+  ...extra,
 });
 // 30 open and 3 closed: two pages of Pendientes.
 const ROWS = [...Array.from({ length: 30 }, (_, i) => row(40 - i, i % 2 ? 'asking' : 'thinking')), row(3, 'done'), row(2, 'declined'), row(1, 'cancelled')];
 // The team wrote last: a big one, and one waiting for a dev.
-const WROTE = [row(51, 'big', { issue: 151, waitsOn: 'team', teamWrote: { by: 'ana-dev', at: at(3) } }), row(50, 'awaiting-dev', { waitsOn: 'team', teamWrote: { by: 'ana-dev', at: at(3) } })];
+const WROTE = [
+  row(51, 'big', { issue: 151, waitsOn: 'team', teamWrote: { by: 'ana-dev', at: at(3) } }),
+  row(50, 'awaiting-dev', { waitsOn: 'team', teamWrote: { by: 'ana-dev', at: at(3) } }),
+];
 const message = (id: number, from: string, text: string, min: number, extra = {}) => ({ id, from, text, images: [], at: at(min), ...extra });
 const DETAIL = {
   ...row(7, 'fixing', { issue: 107, bug: true, waitsOn: 'ronin' }),
@@ -25,36 +41,128 @@ const DETAIL = {
   messages: [message(1, 'person', 'El carrito se rompe con cantidad 0.', 300, { images: ['foto.png'] }), message(2, 'ronin', 'Lo encontré.', 100)],
   verdict: { kind: 'error', summary: 'El descuento divide por la cantidad.', at: at(290) },
   prototypes: [],
-  bug: { steps: 'Poner cantidad 0.', reproductions: [{ round: 1, reproduced: true, steps: ['Agregué con cantidad 0'], test: { kind: 'direct', name: 'descuento con cantidad 0', red: true, green: true, redOutput: 'FAIL', greenOutput: 'PASS' }, fix: 'small', summary: 'Divide por cero.', patch: 'r1.patch', messageId: 2, at: at(110) }] },
-  decision: null, interview: null, issue: { number: 107, url: 'https://github.com/acme/tienda/issues/107' }, pr: null, deployed: null,
-  activity: { entries: [{ type: 'message', at: at(300), message: message(1, 'person', 'El carrito se rompe con cantidad 0.', 300), first: true }, { type: 'event', at: at(200), event: { kind: 'classified', verdict: 'error', at: at(200) } }], untimed: [] },
-  runs: [{ runId: 'r1', repo: 'acme/tienda', taskType: 'portal-reproduce', label: '', account: 'a', worktree: '', startedAt: at(120), endedAt: at(110), durationMs: 600_000, costUsd: 0.5, state: 'ok', steps: 3, lastStep: 'listo' }],
+  bug: {
+    steps: 'Poner cantidad 0.',
+    reproductions: [
+      {
+        round: 1,
+        reproduced: true,
+        steps: ['Agregué con cantidad 0'],
+        test: { kind: 'direct', name: 'descuento con cantidad 0', red: true, green: true, redOutput: 'FAIL', greenOutput: 'PASS' },
+        fix: 'small',
+        summary: 'Divide por cero.',
+        patch: 'r1.patch',
+        messageId: 2,
+        at: at(110),
+      },
+    ],
+  },
+  decision: null,
+  interview: null,
+  issue: { number: 107, url: 'https://github.com/acme/tienda/issues/107' },
+  pr: null,
+  deployed: null,
+  activity: {
+    entries: [
+      { type: 'message', at: at(300), message: message(1, 'person', 'El carrito se rompe con cantidad 0.', 300), first: true },
+      { type: 'event', at: at(200), event: { kind: 'classified', verdict: 'error', at: at(200) } },
+    ],
+    untimed: [],
+  },
+  runs: [
+    {
+      runId: 'r1',
+      repo: 'acme/tienda',
+      taskType: 'portal-reproduce',
+      label: '',
+      account: 'a',
+      worktree: '',
+      startedAt: at(120),
+      endedAt: at(110),
+      durationMs: 600_000,
+      costUsd: 0.5,
+      state: 'ok',
+      steps: 3,
+      lastStep: 'listo',
+    },
+  ],
   costUsd: 0.5,
 };
 const PATCH = 'diff --git a/src/carrito.ts b/src/carrito.ts\n@@ -1 +1 @@\n-  return d / n;\n+  return n ? d / n : 0;';
 
 // A prototype the person approved, waiting for a dev (#353).
 const WAITING = {
-  ...DETAIL, ...row(8, 'awaiting-dev', { waitsOn: 'team', prototypes: 1 }), bug: null, issue: null,
+  ...DETAIL,
+  ...row(8, 'awaiting-dev', { waitsOn: 'team', prototypes: 1 }),
+  bug: null,
+  issue: null,
   verdict: { kind: 'minor', proposal: 'El total se ve en negrita.', summary: 'OrdersPage.tsx', at: at(290) },
-  prototypes: [{ round: 1, summary: 'Agrega font-bold a la columna.', patch: 'p1.patch', messageId: 3, at: at(100),
-    team: { changes: ['Backoffice: el total de la columna en negrita.'], tests: [{ ok: true, text: '12 tests de pedidos, en verde' }, { ok: false, text: 'El e2e no se corrió: no hay navegador.' }], decide: ['¿También en el PDF del pedido?'], risks: ['Ninguno visible.'] } }],
-  messages: [...DETAIL.messages, message(3, 'ronin', 'Listo el prototipo.', 100, { images: ['p1-antes-1.png', 'p1-despues-1.png'], captions: ['Antes: El total en texto normal.', 'Después: El total en negrita.'] })],
-  scope: { files: [{ path: 'apps/backoffice/src/Orders.tsx', add: 2, del: 1 }, { path: 'apps/backoffice/src/Orders.test.tsx', add: 5, del: 0 }], areas: ['backoffice'], add: 7, del: 1 },
+  prototypes: [
+    {
+      round: 1,
+      summary: 'Agrega font-bold a la columna.',
+      patch: 'p1.patch',
+      messageId: 3,
+      at: at(100),
+      team: {
+        changes: ['Backoffice: el total de la columna en negrita.'],
+        tests: [
+          { ok: true, text: '12 tests de pedidos, en verde' },
+          { ok: false, text: 'El e2e no se corrió: no hay navegador.' },
+        ],
+        decide: ['¿También en el PDF del pedido?'],
+        risks: ['Ninguno visible.'],
+      },
+    },
+  ],
+  messages: [
+    ...DETAIL.messages,
+    message(3, 'ronin', 'Listo el prototipo.', 100, {
+      images: ['p1-antes-1.png', 'p1-despues-1.png'],
+      captions: ['Antes: El total en texto normal.', 'Después: El total en negrita.'],
+    }),
+  ],
+  scope: {
+    files: [
+      { path: 'apps/backoffice/src/Orders.tsx', add: 2, del: 1 },
+      { path: 'apps/backoffice/src/Orders.test.tsx', add: 5, del: 0 },
+    ],
+    areas: ['backoffice'],
+    add: 7,
+    del: 1,
+  },
   devDecision: null,
 };
 const decided: unknown[] = [];
 // A big one the team has, where the person answered the team (#353).
-const TEAMS = { ...WAITING, ...row(9, 'big', { waitsOn: 'team', personReplied: true }), bug: null, prototypes: WAITING.prototypes, issue: { number: 109, url: 'https://github.com/acme/tienda/issues/109' }, devDecision: null };
+const TEAMS = {
+  ...WAITING,
+  ...row(9, 'big', { waitsOn: 'team', personReplied: true }),
+  bug: null,
+  prototypes: WAITING.prototypes,
+  issue: { number: 109, url: 'https://github.com/acme/tienda/issues/109' },
+  devDecision: null,
+};
 // A question waiting on the person, that expires (#404).
 const later = (min: number) => new Date(Date.now() + min * 60e3).toISOString();
 const ASKING = {
-  ...WAITING, ...row(10, 'asking', { waitsOn: 'person', questions: 1 }), bug: null, prototypes: [], verdict: null,
-  expiry: { expiresAt: later(300), remindAt: null, remindedAt: at(60) }, closeNote: null,
+  ...WAITING,
+  ...row(10, 'asking', { waitsOn: 'person', questions: 1 }),
+  bug: null,
+  prototypes: [],
+  verdict: null,
+  expiry: { expiresAt: later(300), remindAt: null, remindedAt: at(60) },
+  closeNote: null,
 };
 
 // Approved as prioritario, with a deadline (#430).
-const PRIO = { ...WAITING, ...row(11, 'awaiting-dev', { waitsOn: 'team', prototypes: 1, priority: { impact: 'deadline', deadline: '2026-10-31' } }), prototypes: WAITING.prototypes, bug: null, priorityNote: { impact: 'deadline', deadline: '2026-10-31', reason: 'El cierre de mes es el viernes.', at: at(10) } };
+const PRIO = {
+  ...WAITING,
+  ...row(11, 'awaiting-dev', { waitsOn: 'team', prototypes: 1, priority: { impact: 'deadline', deadline: '2026-10-31' } }),
+  prototypes: WAITING.prototypes,
+  bug: null,
+  priorityNote: { impact: 'deadline', deadline: '2026-10-31', reason: 'El cierre de mes es el viernes.', at: at(10) },
+};
 
 // jsdom doesn't scroll.
 HTMLElement.prototype.scrollTo = () => {};
@@ -66,40 +174,48 @@ beforeEach(() => {
   asked.length = 0;
   decided.length = 0;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'http://x').pathname;
-    asked.push(path);
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (path === '/api/requests') return json({ requests: rows });
-    if (path === '/api/requests/7') return json(DETAIL);
-    if (path === '/api/requests/7/reproduction/1') return json({ patch: PATCH });
-    if (path === '/api/runs/r1') return json({ summary: DETAIL.runs[0], lines: [{ type: 'text', text: 'Reproduzco el error.' }] });
-    if (path === '/api/requests/8') return json(WAITING);
-    if (path === '/api/requests/9') return json(TEAMS);
-    if (path === '/api/requests/10') return json(ASKING);
-    if (path === '/api/requests/11') return json(PRIO);
-    if (path === '/api/requests/11/priority/remove') {
-      decided.push(JSON.parse(String(init?.body)));
-      return json({ ...PRIO, priority: null, priorityNote: { ...PRIO.priorityNote, removed: { by: 'ana-dev', reason: 'Se puede a mano.', at: at(0) } } });
-    }
-    if (path === '/api/requests/9/close') {
-      decided.push(JSON.parse(String(init?.body)));
-      return json({ ...TEAMS, status: 'declined', waitsOn: null });
-    }
-    if (path === '/api/requests/10/close') {
-      decided.push(JSON.parse(String(init?.body)));
-      return json({ ...ASKING, status: 'declined', waitsOn: null, expiry: null });
-    }
-    if (path === '/api/requests/9/messages') {
-      decided.push(JSON.parse(String(init?.body)));
-      return json({ ...TEAMS, messages: [...TEAMS.messages, message(3, 'team', '¿Por sucursal o en total?', 0, { by: 'ana-dev' })] });
-    }
-    if (path === '/api/requests/8/decision') {
-      decided.push(JSON.parse(String(init?.body)));
-      return json({ ...WAITING, status: 'declined', waitsOn: null, devDecision: { kind: 'decline', by: 'ana-dev', at: at(0), reason: 'Esa pantalla se rehace.' } });
-    }
-    return json({});
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      asked.push(path);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/requests') return json({ requests: rows });
+      if (path === '/api/requests/7') return json(DETAIL);
+      if (path === '/api/requests/7/reproduction/1') return json({ patch: PATCH });
+      if (path === '/api/runs/r1') return json({ summary: DETAIL.runs[0], lines: [{ type: 'text', text: 'Reproduzco el error.' }] });
+      if (path === '/api/requests/8') return json(WAITING);
+      if (path === '/api/requests/9') return json(TEAMS);
+      if (path === '/api/requests/10') return json(ASKING);
+      if (path === '/api/requests/11') return json(PRIO);
+      if (path === '/api/requests/11/priority/remove') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({ ...PRIO, priority: null, priorityNote: { ...PRIO.priorityNote, removed: { by: 'ana-dev', reason: 'Se puede a mano.', at: at(0) } } });
+      }
+      if (path === '/api/requests/9/close') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({ ...TEAMS, status: 'declined', waitsOn: null });
+      }
+      if (path === '/api/requests/10/close') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({ ...ASKING, status: 'declined', waitsOn: null, expiry: null });
+      }
+      if (path === '/api/requests/9/messages') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({ ...TEAMS, messages: [...TEAMS.messages, message(3, 'team', '¿Por sucursal o en total?', 0, { by: 'ana-dev' })] });
+      }
+      if (path === '/api/requests/8/decision') {
+        decided.push(JSON.parse(String(init?.body)));
+        return json({
+          ...WAITING,
+          status: 'declined',
+          waitsOn: null,
+          devDecision: { kind: 'decline', by: 'ana-dev', at: at(0), reason: 'Esa pantalla se rehace.' },
+        });
+      }
+      return json({});
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -110,11 +226,12 @@ afterEach(() => {
 // The request's issue, in the sidebar and read from GitHub.
 const issue107 = item({ id: 'acme/tienda#107', number: 107 });
 const shell = testShell();
-const show = (page: ReactNode) => showPage(page, {
-  shell,
-  snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'], pedidosTotal: ROWS.length, portalAdmin: true, items: [issue107] }),
-  data: [[detailKey('acme/tienda#107'), detail({ issue: doc({ number: 107, title: 'El total no suma el envío' }) })]],
-});
+const show = (page: ReactNode) =>
+  showPage(page, {
+    shell,
+    snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'], pedidosTotal: ROWS.length, portalAdmin: true, items: [issue107] }),
+    data: [[detailKey('acme/tienda#107'), detail({ issue: doc({ number: 107, title: 'El total no suma el envío' }) })]],
+  });
 
 describe('Pedidos, in React', () => {
   it('lists the pending ones a page at a time, filters them and opens one', async () => {
@@ -226,6 +343,21 @@ describe('Pedidos, in React', () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Cerraste P-8: Ana recibe el motivo.'));
   });
 
+  it('the dev chooses another way, with the approach ronin redoes the proposal from (#739)', async () => {
+    show(<Request n={8} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hacerlo de otra forma' }));
+    const send = () => screen.getByRole('button', { name: 'Rehacer la propuesta' }) as HTMLButtonElement;
+    expect(send().disabled).toBe(true);
+
+    fireEvent.change(screen.getByPlaceholderText(/Por ejemplo/), { target: { value: ' Usa el filtro que ya existe. ' } });
+    fireEvent.click(send());
+
+    await waitFor(() => expect(decided).toEqual([{ decision: 'redirect', approach: 'Usa el filtro que ya existe.' }]));
+    await waitFor(() =>
+      expect(shell.toast).toHaveBeenCalledWith('ronin rehace la propuesta de P-8 con tu enfoque; Ana la ve antes de que vuelva a decidirse.'),
+    );
+  });
+
   it('the dev answers «Antes de aprobar» and the answers go with the approval (#413)', async () => {
     show(<Request n={8} />);
     const answer = await screen.findByRole('textbox', { name: 'Tu respuesta: ¿También en el PDF del pedido?' });
@@ -235,7 +367,15 @@ describe('Pedidos, in React', () => {
     expect(screen.getByText('Con tus respuestas a «Antes de aprobar»: van en el issue y ronin las sigue.')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /Nota para el issue/ }), { target: { value: ' Con el mismo gris del encabezado. ' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Aprobar con revisión' }).at(-1)!);
-    await waitFor(() => expect(decided).toEqual([{ decision: 'review', answers: [{ question: '¿También en el PDF del pedido?', answer: 'No, solo en la pantalla.' }], note: 'Con el mismo gris del encabezado.' }]));
+    await waitFor(() =>
+      expect(decided).toEqual([
+        {
+          decision: 'review',
+          answers: [{ question: '¿También en el PDF del pedido?', answer: 'No, solo en la pantalla.' }],
+          note: 'Con el mismo gris del encabezado.',
+        },
+      ]),
+    );
   });
 
   it('a request waiting on the person says when it expires, and the team closes it with a reason (#404)', async () => {
@@ -251,7 +391,7 @@ describe('Pedidos, in React', () => {
     expect(screen.queryByRole('button', { name: 'Cerrar pedido' })).toBeNull();
   });
 
-  it("the team closes a big one, and its issue with it", async () => {
+  it('the team closes a big one, and its issue with it', async () => {
     show(<Request n={9} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cerrar pedido' }));
     expect(screen.getByText(/El issue #109 se cierra como no planeado, a tu nombre/)).toBeTruthy();

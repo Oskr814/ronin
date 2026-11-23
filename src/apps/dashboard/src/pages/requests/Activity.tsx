@@ -309,6 +309,17 @@ function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
         )[e.step] ?? ['', 'wait', 'Entrevista', null]
       );
     case 'dev-decided':
+      // Another way (#739): back to ronin with the dev's approach.
+      if (e.decision === 'redirect')
+        return [
+          'warn',
+          'wait',
+          `${e.by} decidió hacerlo de otra forma`,
+          <>
+            <span className="m">ronin rehace la propuesta desde este enfoque y {who} la ve antes de seguir</span>
+            {e.approach ? <div className="bx">{e.approach}</div> : null}
+          </>,
+        ];
       return e.decision === 'decline'
         ? ['crit', 'crit', `${e.by} decidió no hacerlo`, d.devDecision?.reason ? <div className="bx">{d.devDecision.reason}</div> : null]
         : [

@@ -65,8 +65,9 @@ export type RequestStatus =
 
 // A dev's decision on a request waiting for one (#353): deploy it once its
 // PR merges (ronin approves the PR as them), make it with a dev's review
-// of the PR, or not do it.
-export type DevDecisionKind = 'deploy' | 'review' | 'decline';
+// of the PR, not do it, or do it another way (#739): ronin redoes the
+// proposal from the dev's approach and the person sees it again.
+export type DevDecisionKind = 'deploy' | 'review' | 'decline' | 'redirect';
 
 // The dev's answer, approving it, to one of what ronin left to decide
 // before approving (#413, the prototype's or reproduction's team.decide):
@@ -167,6 +168,10 @@ export const MAX_PROTOTYPES = 3;
 
 // Proposals the person saw: prototypes, and proposals in words only.
 export const proposalRounds = (r: PortalRequest) => (r.prototypes?.length ?? 0) + (r.proposals ?? 0);
+
+// The rounds the person has had since a dev last chose to do it another
+// way (#739): the new approach starts its own adjustments.
+export const roundsSinceRedirect = (r: PortalRequest): number => proposalRounds(r) - (r.redirects?.at(-1)?.roundsBefore ?? 0);
 
 // The prototype the person decides on, unless the last proposal was in
 // words only (#409).
@@ -350,7 +355,7 @@ export type RequestEvent = { at: string } &
     // A dev's decision before ronin makes it (#353), and, deploying it, their
     // approval left on the PR ronin opened (ok: false when their token no
     // longer worked: the PR waits for an approval).
-    | { kind: 'dev-decided'; decision: DevDecisionKind; by: string }
+    | { kind: 'dev-decided'; decision: DevDecisionKind; by: string; approach?: string }
     | { kind: 'pr-approved'; number: number; by: string; ok: boolean }
     // The team and the person writing to each other while the team has it.
     | { kind: 'team-message'; by: string }
@@ -413,7 +418,10 @@ export interface PortalRequest {
   // reason given not doing it, what they answered and noted approving it,
   // and — deploying it — their GitHub token,
   // sealed (dev-decision.ts), until ronin approves the PR as them.
-  devDecision?: { kind: DevDecisionKind; by: string; at: string; reason?: string; answers?: DevAnswer[]; note?: string; token?: string };
+  devDecision?: { kind: DevDecisionKind; by: string; at: string; reason?: string; answers?: DevAnswer[]; note?: string; token?: string; approach?: string };
+  // Every time a dev chose to do it another way (#739), oldest first: the
+  // last one is what ronin's proposals start from from then on.
+  redirects?: Array<{ approach: string; by: string; at: string; roundsBefore: number }>;
   // The issue it became in the product repo (approved: for ronin; big: for
   // the team), and an approved one's PR once ronin opened it.
   issue?: { number: number; url: string };
@@ -580,7 +588,7 @@ async function newRequest(
 export async function addPersonMessage(n: number, text: string, images: ImageUpload[], now = new Date()): Promise<PortalRequest> {
   return updateRequest(n, async (request) => {
     if (!OPEN_FOR_PERSON.includes(request.status)) throw new RequestError('Este pedido no espera una respuesta ahora.');
-    if (request.status === 'proposed' && proposalRounds(request) >= MAX_PROTOTYPES) {
+    if (request.status === 'proposed' && roundsSinceRedirect(request) >= MAX_PROTOTYPES) {
       throw new RequestError('Ya no quedan ajustes para este pedido: apruébalo o pásalo al equipo.');
     }
     const id = Math.max(0, ...request.messages.map((m) => m.id)) + 1;

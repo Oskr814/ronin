@@ -16,7 +16,24 @@ import { launchPortalWorker } from './launch.js';
 import { decideRequest } from './prototype.js';
 import { canReplyToTeam, replyToTeam } from './team-conversation.js';
 import { parsePriority } from './priority.js';
-import { activePriority, addPersonMessage, byPriority, CANCELLABLE, prioritizedToday, createRequest, getRequest, listRequestsOf, MAX_PROTOTYPES, proposalRounds, requestImagePath, RequestError, startedToday, TEXT_MAX, type PortalRequest } from './requests.js';
+import {
+  activePriority,
+  addPersonMessage,
+  byPriority,
+  CANCELLABLE,
+  prioritizedToday,
+  createRequest,
+  getRequest,
+  listRequestsOf,
+  MAX_PROTOTYPES,
+  proposalRounds,
+  roundsSinceRedirect,
+  requestImagePath,
+  RequestError,
+  startedToday,
+  TEXT_MAX,
+  type PortalRequest,
+} from './requests.js';
 
 // A person's requests in the portal (#114), always behind their session and
 // only their own — routes.ts mounts them under /api/portal/requests:
@@ -59,11 +76,18 @@ function personView(r: PortalRequest, app: PortalApp | undefined) {
     // Whether they can answer the team now (#353): the team has it and wrote to them.
     replyToTeam: canReplyToTeam(r),
     // Approved as prioritario (#430): why, and whether the team took it away.
-    priority: r.priority ? { impact: r.priority.impact, ...(r.priority.deadline ? { deadline: r.priority.deadline } : {}), reason: r.priority.reason, removed: Boolean(r.priority.removed) } : null,
+    priority: r.priority
+      ? {
+          impact: r.priority.impact,
+          ...(r.priority.deadline ? { deadline: r.priority.deadline } : {}),
+          reason: r.priority.reason,
+          removed: Boolean(r.priority.removed),
+        }
+      : null,
     // It goes first in their list.
     prioritized: Boolean(activePriority(r)),
     // Adjustments the person may still ask for on the proposal.
-    adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - proposalRounds(r)),
+    adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - roundsSinceRedirect(r)),
     // The proposal on screen is in words only, without a prototype (#409).
     worded: r.verdict?.kind === 'minor' && r.verdict.prototype === false,
     // The interview (#225): the round on screen, of how many, and the
@@ -96,9 +120,12 @@ function summaryView(r: PortalRequest, app: PortalApp | undefined) {
 }
 
 // A text the person wrote, trimmed; anything else counts as none.
-const written = (tooLong: string) => z.unknown().optional()
-  .transform((value) => (typeof value === 'string' ? value.trim() : ''))
-  .refine((value) => value.length <= TEXT_MAX, tooLong);
+const written = (tooLong: string) =>
+  z
+    .unknown()
+    .optional()
+    .transform((value) => (typeof value === 'string' ? value.trim() : ''))
+    .refine((value) => value.length <= TEXT_MAX, tooLong);
 const MESSAGE_TOO_LONG = `El mensaje puede tener hasta ${TEXT_MAX} caracteres.`;
 
 // A message: its text, its images, and at least one of the two.
@@ -146,21 +173,30 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
       const apps = c.get('apps');
       // Newest first, the prioritarios still open above (#430).
       const list = (await listRequestsOf(c.get('user').id)).map((r) => ({ r, priority: activePriority(r) ?? null, number: r.number })).sort(byPriority);
-      return c.json(list.map(({ r }) => summaryView(r, appOf(apps, r))), 200);
+      return c.json(
+        list.map(({ r }) => summaryView(r, appOf(apps, r))),
+        200,
+      );
     })
 
-    .post('/', jsonBody(MAX_REQUEST_BODY, 'El pedido no llegó bien (¿imágenes muy pesadas?).'), body(messageSchema.extend({ repo: z.unknown().optional(), app: z.unknown().optional() })), async (c) => {
-      const given = c.req.valid('json');
-      const user = c.get('user');
-      const app = c.get('apps').find((a) => a.repo === given.repo && a.app === given.app);
-      if (!app) throw new RequestError('No tienes habilitada esa aplicación.');
-      const limit = user.dailyLimit ?? config.dailyLimit;
-      if ((await startedToday(user.id)) >= limit) return c.json({ error: `Llegaste al tope de ${limit} ${limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana puedes enviar más.` }, 429);
-      const request = await createRequest({ userId: user.id, repo: app.repo, app: app.app, ...message(given) });
-      log.info(`portal: ${user.email} abrió el pedido P-${request.number} en ${app.repo} · ${app.app}`);
-      await launch(request.number);
-      return c.json(await fresh(c.get('apps'), request), 200);
-    })
+    .post(
+      '/',
+      jsonBody(MAX_REQUEST_BODY, 'El pedido no llegó bien (¿imágenes muy pesadas?).'),
+      body(messageSchema.extend({ repo: z.unknown().optional(), app: z.unknown().optional() })),
+      async (c) => {
+        const given = c.req.valid('json');
+        const user = c.get('user');
+        const app = c.get('apps').find((a) => a.repo === given.repo && a.app === given.app);
+        if (!app) throw new RequestError('No tienes habilitada esa aplicación.');
+        const limit = user.dailyLimit ?? config.dailyLimit;
+        if ((await startedToday(user.id)) >= limit)
+          return c.json({ error: `Llegaste al tope de ${limit} ${limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana puedes enviar más.` }, 429);
+        const request = await createRequest({ userId: user.id, repo: app.repo, app: app.app, ...message(given) });
+        log.info(`portal: ${user.email} abrió el pedido P-${request.number} en ${app.repo} · ${app.app}`);
+        await launch(request.number);
+        return c.json(await fresh(c.get('apps'), request), 200);
+      },
+    )
 
     .get(N, (c) => c.json(personView(c.get('request'), appOf(c.get('apps'), c.get('request'))), 200))
 
@@ -176,32 +212,52 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
       return c.json(await fresh(c.get('apps'), request), 200);
     })
 
-    .post(`${N}/decision`, jsonBody(64 * 1024, 'Elige si lo apruebas o no.'), body(z.object({
-      decision: z.enum(['aprobar', 'rechazar'], { error: 'Elige si lo apruebas o no.' }),
-      text: written(MESSAGE_TOO_LONG),
-      priority: z.unknown().optional(),
-    })), async (c) => {
-      const request = c.get('request');
-      const { decision, text, priority: given } = c.req.valid('json');
-      const priority = decision === 'aprobar' ? parsePriority(given, dayIn(new Date(), appConfig.exploreTimezone)) : undefined;
-      if (priority) {
-        const limit = config.priorityDailyLimit;
-        if (limit <= 0) throw new RequestError('Marcar pedidos como prioritarios no está habilitado.');
-        if ((await prioritizedToday(c.get('user').id)) >= limit) return c.json({ error: `Ya marcaste ${limit === 1 ? 'un pedido' : `${limit} pedidos`} como prioritario${limit === 1 ? '' : 's'} hoy. Mañana puedes marcar más.` }, 429);
-      }
-      return c.json(personView(await decideRequest(request.number, decision, text, launch, priority), appOf(c.get('apps'), request)), 200);
-    })
+    .post(
+      `${N}/decision`,
+      jsonBody(64 * 1024, 'Elige si lo apruebas o no.'),
+      body(
+        z.object({
+          decision: z.enum(['aprobar', 'rechazar'], { error: 'Elige si lo apruebas o no.' }),
+          text: written(MESSAGE_TOO_LONG),
+          priority: z.unknown().optional(),
+        }),
+      ),
+      async (c) => {
+        const request = c.get('request');
+        const { decision, text, priority: given } = c.req.valid('json');
+        const priority = decision === 'aprobar' ? parsePriority(given, dayIn(new Date(), appConfig.exploreTimezone)) : undefined;
+        if (priority) {
+          const limit = config.priorityDailyLimit;
+          if (limit <= 0) throw new RequestError('Marcar pedidos como prioritarios no está habilitado.');
+          if ((await prioritizedToday(c.get('user').id)) >= limit)
+            return c.json(
+              {
+                error: `Ya marcaste ${limit === 1 ? 'un pedido' : `${limit} pedidos`} como prioritario${limit === 1 ? '' : 's'} hoy. Mañana puedes marcar más.`,
+              },
+              429,
+            );
+        }
+        return c.json(personView(await decideRequest(request.number, decision, text, launch, priority), appOf(c.get('apps'), request)), 200);
+      },
+    )
 
-    .post(`${N}/interview`, jsonBody(MAX_REQUEST_BODY, 'Las respuestas no llegaron bien (¿imágenes muy pesadas?).'), body(z.object({
-      answers: z.unknown().optional(),
-      note: written(`Lo que agregaste puede tener hasta ${TEXT_MAX} caracteres.`),
-      images: z.unknown().optional(),
-    })), async (c) => {
-      const request = c.get('request');
-      const { answers, note, images } = c.req.valid('json');
-      await answerInterview(request.number, { answers, note, images: parseImages(images) }, launch);
-      return c.json(await fresh(c.get('apps'), request), 200);
-    })
+    .post(
+      `${N}/interview`,
+      jsonBody(MAX_REQUEST_BODY, 'Las respuestas no llegaron bien (¿imágenes muy pesadas?).'),
+      body(
+        z.object({
+          answers: z.unknown().optional(),
+          note: written(`Lo que agregaste puede tener hasta ${TEXT_MAX} caracteres.`),
+          images: z.unknown().optional(),
+        }),
+      ),
+      async (c) => {
+        const request = c.get('request');
+        const { answers, note, images } = c.req.valid('json');
+        await answerInterview(request.number, { answers, note, images: parseImages(images) }, launch);
+        return c.json(await fresh(c.get('apps'), request), 200);
+      },
+    )
 
     .post(`${N}/skip`, async (c) => {
       const request = c.get('request');
@@ -209,16 +265,23 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
       return c.json(await fresh(c.get('apps'), request), 200);
     })
 
-    .post(`${N}/understood`, jsonBody(MAX_REQUEST_BODY, 'Elige si está bien o qué corregir.'), body(z.object({
-      ok: z.boolean({ error: 'Elige si está bien o qué corregir.' }),
-      text: written(MESSAGE_TOO_LONG),
-      images: z.unknown().optional(),
-    })), async (c) => {
-      const request = c.get('request');
-      const { ok, text, images } = c.req.valid('json');
-      await confirmUnderstood(request.number, ok, text, ok ? [] : parseImages(images), launch);
-      return c.json(await fresh(c.get('apps'), request), 200);
-    })
+    .post(
+      `${N}/understood`,
+      jsonBody(MAX_REQUEST_BODY, 'Elige si está bien o qué corregir.'),
+      body(
+        z.object({
+          ok: z.boolean({ error: 'Elige si está bien o qué corregir.' }),
+          text: written(MESSAGE_TOO_LONG),
+          images: z.unknown().optional(),
+        }),
+      ),
+      async (c) => {
+        const request = c.get('request');
+        const { ok, text, images } = c.req.valid('json');
+        await confirmUnderstood(request.number, ok, text, ok ? [] : parseImages(images), launch);
+        return c.json(await fresh(c.get('apps'), request), 200);
+      },
+    )
 
     .post(`${N}/cancel`, async (c) => {
       const request = c.get('request');

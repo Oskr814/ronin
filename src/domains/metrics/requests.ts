@@ -168,6 +168,7 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
       deploy: number;
       review: number;
       decline: number;
+      redirect: number;
       decideTimes: number[];
       bigOpen: number;
       bigOldest: number | null;
@@ -189,6 +190,7 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
           deploy: 0,
           review: 0,
           decline: 0,
+          redirect: 0,
           decideTimes: [],
           bigOpen: 0,
           bigOldest: null,
