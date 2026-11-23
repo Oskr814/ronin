@@ -4,8 +4,11 @@ import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { applyLinearKeys, bootCredentials, refreshGithubToken } from './boot.js';
-import { codeCredential, removeConnectionCredential, setConnectionCredential, setGithubApp, setGithubToken, WORKSPACE_SLUG } from './credentials.js';
+import { codeCredential, removeConnectionCredential, setConnectionCredential, setGithubApp, setGithubToken } from './credentials.js';
 import { installationTokens } from '@platform/integrations/github/app.js';
+
+// The slug of the workspace these tests make (#662: none is special).
+const WORKSPACE_SLUG = 'default';
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };

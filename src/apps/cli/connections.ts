@@ -63,6 +63,16 @@ if (slug && !(await workspaceBySlug(db, slug))) {
   console.error(`No hay un workspace ${slug}.`);
   process.exit(2);
 }
+// No workspace is special (#662): with more than one, the commands that act
+// on one need it named. `next` goes through all of them.
+const command = positionals[0] ?? 'status';
+if (!slug && !['next', 'set-github-token', 'set-github-app'].includes(command)) {
+  const count = (await db.selectFrom('workspaces').select('slug').limit(2).execute()).length;
+  if (count > 1) {
+    console.error('Hay más de un workspace: elige uno con --workspace <slug>.');
+    process.exit(2);
+  }
+}
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -132,14 +142,14 @@ switch (positionals[0]) {
     if (!token) throw new Error('Pasa el token por stdin: … | pnpm connections set-github-token');
     // The installation's GitHub connection, the one the workspaces share for their code.
     const code = await githubConnection(db);
-    if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al importar el modelo.');
+    if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al arrancar.');
     await setGithubToken(db, code.id, token, key, by);
     console.log(`Listo: ${code.name} tiene un token nuevo. ronin lo usa dentro de un minuto, sin reiniciar.`);
     break;
   }
   case 'set-github-app': {
     const code = await githubConnection(db);
-    if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al importar el modelo.');
+    if (!code) throw new Error('Todavía no hay una conexión de GitHub: ronin la arma al arrancar.');
     const { 'app-id': appId, slug: appSlug, installation, 'key-file': keyFile, 'bot-id': botId } = values;
     if (!appId || !appSlug || !installation || !keyFile)
       throw new Error('Uso: … | pnpm connections set-github-app --app-id <id> --slug <slug> --installation <id> --key-file <clave.pem> [--bot-id <id>]');

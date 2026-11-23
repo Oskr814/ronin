@@ -1,16 +1,16 @@
 import { recordEvent, type Querier } from '@domains/work/events.js';
-import { connectionRow, workspaceBySlug, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+import { connectionRow, missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 
 // The workspace's integrations that are its decision (#501, the plan of 15
 // Nov): which one holds its issues. Never the import: someone chooses it.
-// `slug`: the workspace (#501, workspaces); `default` without one.
+// `slug`: the workspace (#501, workspaces); without one, the only one there is.
 const SOURCE = 'integrations';
 
 // "Usar GitHub Issues" (#501): the workspace's issues on its code
 // connection, GitHub, by someone's explicit choice. In the events, with who.
 export async function useGithubIssues(db: Querier, by: string, slug?: string | null): Promise<void> {
   const workspace = await workspaceBySlug(db, slug);
-  if (!workspace) throw new Error(slug ? `no hay un workspace ${slug}` : 'todavía no hay un workspace: ronin lo arma al importar el modelo');
+  if (!workspace) throw new Error(missingWorkspace(slug));
 
   const code = await connectionRow(db, workspace.code_connection_id);
   if (!code || code.integration !== 'github' || !code.roles.includes('issues'))
@@ -31,7 +31,7 @@ export async function useGithubIssues(db: Querier, by: string, slug?: string | n
 // with who.
 export async function useLinearIssues(db: Querier, by: string, slug?: string | null): Promise<void> {
   const workspace = await workspaceBySlug(db, slug);
-  if (!workspace) throw new Error(slug ? `no hay un workspace ${slug}` : 'todavía no hay un workspace: ronin lo arma al importar el modelo');
+  if (!workspace) throw new Error(missingWorkspace(slug));
 
   const linear = (workspace.issues_scope as { linear?: { connectionId?: string; teamId?: string; teamKey?: string } } | null)?.linear;
   if (!linear?.connectionId || !linear.teamId) throw new Error('el workspace todavía no eligió un equipo de Linear');
@@ -71,18 +71,13 @@ export async function stopUsingIssues(db: Querier, by: string, slug?: string | n
 
 // The workspace's own GitHub connection for its code (#688), to configure
 // its App or its token without touching another workspace's: one it shares
-// (a workspace made before, which took the default's) is split off — a new
-// connection, empty, with its issues too when they were GitHub's on it. The
-// default workspace keeps the import's connection (model/bootstrap.ts puts
-// it back every hour): the workspaces still sharing it change with it.
+// with another workspace is split off — a new connection, empty, with its
+// issues too when they were GitHub's on it. One it doesn't share is its
+// own already, the installation's too (the first workspace's, #662).
 export async function ownCodeConnection(db: Querier, by: string, slug?: string | null): Promise<string> {
   const workspace = await workspaceBySlug(db, slug);
-  if (!workspace) throw new Error(slug ? `no hay un workspace ${slug}` : 'todavía no hay un workspace: ronin lo arma al importar el modelo');
+  if (!workspace) throw new Error(missingWorkspace(slug));
   const current = workspace.code_connection_id;
-  if (workspace.slug === WORKSPACE_SLUG) {
-    if (!current) throw new Error('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo');
-    return current;
-  }
   if (current) {
     const others = await db.selectFrom('workspaces').select('id').where('code_connection_id', '=', current).where('id', '!=', workspace.id).executeTakeFirst();
     if (!others) return current;

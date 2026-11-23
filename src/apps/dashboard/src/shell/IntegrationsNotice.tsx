@@ -19,15 +19,20 @@ export function IntegrationsNotice() {
   const admin = Boolean(S.snap?.access.admin);
   const workspaces = state.workspaces ?? [];
   const stopped = workspaces.filter((w) => !w.ready);
-  const named = stopped.length > 0 && (workspaces.length > 1 || stopped[0].slug !== 'default');
+  const named = stopped.length > 0 && workspaces.length > 1;
   const first = stopped[0];
+  // No workspace yet (#662): the first one is created by hand.
+  const none = Boolean(state.none);
   const go = () =>
-    named
-      ? openSettings('integraciones', pageOf(first.missing), null, null, first.slug === 'default' ? null : first.slug)
-      : openSettings('integraciones', pageOf(state.missing));
+    none
+      ? openSettings('workspaces')
+      : first
+        ? openSettings('integraciones', pageOf(first.missing), null, null, first.slug)
+        : openSettings('integraciones', pageOf(state.missing));
 
   let text: string;
-  if (!named) text = `Falta ${missingText(state.missing)}.`;
+  if (none) text = 'Todavía no hay un workspace: se crea en Ajustes → Workspaces, y ahí se suman sus repositorios.';
+  else if (!named) text = `Falta ${missingText(state.missing)}.`;
   else if (stopped.length === 1) text = `en ${first.name}. Falta ${missingText(first.missing)}.`;
   else text = `en ${stopped.map((w) => `${w.name} (falta ${missingText(w.missing)})`).join(' ni en ')}.`;
 
@@ -39,7 +44,7 @@ export function IntegrationsNotice() {
       </span>
       {admin ? (
         <button className="btn-s" onClick={go}>
-          Configurar
+          {none ? 'Crear workspace' : 'Configurar'}
         </button>
       ) : null}
     </div>

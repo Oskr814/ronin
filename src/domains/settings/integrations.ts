@@ -3,7 +3,6 @@ import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
 import {
-  WORKSPACE_SLUG,
   githubConnection,
   clearGithubCredential,
   codeCredential,
@@ -171,8 +170,11 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
       identity: code.integration === 'github' && (app || github?.login) ? await identityOf(db, app, github?.login ?? null) : null,
       // With more than one person, ronin's identity can't be a person's own account.
       people: install().people,
-      // Another workspace that still goes with the default's GitHub (#688): configuring it gives it its own.
-      shared: Boolean(workspace && workspace.slug !== WORKSPACE_SLUG && (await githubConnection(db))?.id === code.id),
+      // A GitHub another workspace goes with too (#688): configuring it here gives this one its own.
+      shared: Boolean(
+        workspace &&
+        (await db.selectFrom('workspaces').select('id').where('code_connection_id', '=', code.id).where('id', '<>', workspace.id).executeTakeFirst()),
+      ),
       // ronin's GitHub App, when it works as one (#610); one made here and not installed yet.
       app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: `https://github.com/apps/${app.slug}` } : null,
       pendingApp: pending?.slug ? { slug: pending.slug, install: `https://github.com/apps/${pending.slug}/installations/new` } : null,
@@ -190,8 +192,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
 }
 
 // What the Registro says the change was about: the workspace too, when there are more.
-const about = (workspace: { slug: string; name: string } | undefined, what: string) =>
-  workspace && workspace.slug !== 'default' ? `${WHAT} · ${workspace.name} · ${what}` : `${WHAT} · ${what}`;
+const about = async (db: Querier, workspace: { slug: string; name: string } | undefined, what: string) =>
+  workspace && (await db.selectFrom('workspaces').select('id').limit(2).execute()).length > 1 ? `${WHAT} · ${workspace.name} · ${what}` : `${WHAT} · ${what}`;
 
 export async function linearKey(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   await setLinearKey(login, body, slug);
@@ -218,7 +220,7 @@ export async function chooseGithubIssues(login: string, slug?: string | null): P
     throw new SettingsError((error as Error).message, { status: 409 });
   }
   forgetReadiness();
-  await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
+  await record({ login, what: await about(db, before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
   return integrationsView(slug);
 }
 
@@ -232,7 +234,7 @@ export async function chooseLinearIssues(login: string, slug?: string | null): P
     throw new SettingsError((error as Error).message, { status: 409 });
   }
   forgetReadiness();
-  await record({ login, what: about(before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'Linear' });
+  await record({ login, what: await about(db, before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'Linear' });
   return integrationsView(slug);
 }
 
@@ -243,7 +245,12 @@ export async function removeIssues(login: string, slug?: string | null): Promise
   if (issues) {
     await stopUsingIssues(db, login, slug);
     forgetReadiness();
-    await record({ login, what: about(workspace, 'issues'), from: issues.integration === 'github' ? 'GitHub Issues' : issues.name, to: 'sin elegir' });
+    await record({
+      login,
+      what: await about(db, workspace, 'issues'),
+      from: issues.integration === 'github' ? 'GitHub Issues' : issues.name,
+      to: 'sin elegir',
+    });
   }
   return integrationsView(slug);
 }
@@ -312,8 +319,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
 
   const workspace = await workspaceBySlug(db, slug);
   const code = await connectionRow(db, workspace ? await ownConnection(db, login, slug) : null);
-  if (!code || code.integration !== 'github')
-    throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
+  if (!code || code.integration !== 'github') throw new SettingsError('el workspace todavía no tiene su conexión de GitHub', { status: 409 });
   const before = openCredential(code.credential_sealed, config.connectionsKey);
   await setGithubToken(db, code.id, token, config.connectionsKey, login, check.login);
   if (await isDefaultConnection(db, code.id)) {

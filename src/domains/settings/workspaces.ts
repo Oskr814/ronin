@@ -11,6 +11,7 @@ import {
   setDefaultAgent,
   setWorkspaceAgentSettings,
   renameWorkspace,
+  changeWorkspaceSlug,
   setWorkspaceAgent,
   WorkspaceError,
 } from '@domains/model/workspaces.js';
@@ -21,6 +22,7 @@ import { claudeConnectionOf } from '@platform/integrations/registry/credentials.
 import { log } from '@platform/logger.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { forgetReadiness } from '../items/service.js';
+import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { record, SettingsError } from './settings.js';
 
 // Ajustes → Workspaces (#501, the plan of 15 Nov), admins only, also in
@@ -84,13 +86,23 @@ export async function addWorkspace(login: string, body: Record<string, unknown>)
   return workspacesView();
 }
 
+// { name } or { slug } (#662: any workspace's slug can change). The view
+// says the slug it has now (`slug`), for the page to go there.
 export async function editWorkspace(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
   const before = (await listWorkspaces(db)).find((w) => w.slug === slug);
-  await run(() => renameWorkspace(db, slug, body.name, login));
+  let now = slug;
+  if (body.name !== undefined) {
+    await run(() => renameWorkspace(db, slug, body.name, login));
+    await record({ login, what: `${WHAT} · ${slug} · nombre`, from: before?.name ?? '', to: String(body.name).trim() });
+  }
+  if (body.slug !== undefined) {
+    now = await run(() => changeWorkspaceSlug(db, slug, body.slug, login));
+    if (now !== slug) await record({ login, what: `${WHAT} · ${before?.name ?? slug} · slug`, from: slug, to: now });
+    forgetWorkspaces();
+  }
   forgetReadiness();
-  await record({ login, what: `${WHAT} · ${slug} · nombre`, from: before?.name ?? '', to: String(body.name).trim() });
-  return workspacesView();
+  return { ...((await workspacesView()) as object), slug: now };
 }
 
 export async function removeWorkspace(login: string, slug: string): Promise<unknown> {

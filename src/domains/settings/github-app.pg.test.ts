@@ -4,7 +4,10 @@ import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { installationTokens, type AppFetch } from '@platform/integrations/github/app.js';
-import { setConnectionCredential, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+import { setConnectionCredential } from '@platform/integrations/registry/credentials.js';
+
+// The slug of the workspace these tests make (#662: none is special).
+const WORKSPACE_SLUG = 'default';
 
 const at = vi.hoisted(() => ({ db: null as unknown, log: [] as Array<{ what: string; from: string; to: string }> }));
 vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));

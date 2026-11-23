@@ -182,4 +182,4 @@ ronin trabaja en un repositorio cuando su workspace tiene sus tres integraciones
 
 Hasta tenerlas, ronin no toma trabajo en esos repositorios: el log del tick dice qué falta, y el tablero lo avisa arriba de cada página. `pnpm connections` dice qué está conectado. Las credenciales van cifradas en la base, con `RONIN_CONNECTIONS_KEY`.
 
-Con más de un workspace, cada uno elige sus integraciones: `--workspace <slug>` hace cada comando sobre ese, y sin la opción, sobre `default`. `pnpm connections next` dice los pasos que le faltan a cada uno. Las conexiones son de la instalación: el mismo GitHub sirve a todos para el código.
+Con más de un workspace, cada uno elige sus integraciones: `--workspace <slug>` hace cada comando sobre ese; sin la opción vale el único que hay, y con más de uno hace falta. `pnpm connections next` dice los pasos que le faltan a cada uno. Las conexiones son de la instalación: el mismo GitHub sirve a todos para el código.

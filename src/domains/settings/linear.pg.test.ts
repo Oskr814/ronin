@@ -2,7 +2,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { openCredential, setConnectionCredential, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+import { openCredential, setConnectionCredential } from '@platform/integrations/registry/credentials.js';
+
+// The slug of the workspace these tests make (#662: none is special).
+const WORKSPACE_SLUG = 'default';
 
 const at = vi.hoisted(() => ({
   db: null as unknown,
@@ -137,7 +140,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Linear in Ajustes → Workspaces', () => {
     expect(rows).toHaveLength(1);
     expect(openCredential(rows[0].credential_sealed, KEY)).toBe('lin_contoso');
     expect(rows[0].disabled_at).toBeNull();
-    expect((await linearView(db)).connections).toHaveLength(1);
+    expect((await linearView(db, WORKSPACE_SLUG)).connections).toHaveLength(1);
   });
 
   it("chooses the workspace's team among the ones the key sees", async () => {

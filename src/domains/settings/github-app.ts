@@ -100,13 +100,14 @@ const needDb = (): Querier => {
   return db;
 };
 
-const settingsPath = (workspace: string | null, outcome: string) => `/ajustes/workspaces/${workspace ?? 'default'}/github?app=${outcome}`;
+// Back to its workspace's page; without one named, the list of them.
+const settingsPath = (workspace: string | null, outcome: string) =>
+  workspace ? `/ajustes/workspaces/${workspace}/github?app=${outcome}` : `/ajustes/workspaces?app=${outcome}`;
 
 async function codeConnectionOf(db: Querier, workspace: string | null) {
   const ws = await workspaceBySlug(db, workspace);
   const code = await connectionRow(db, ws?.code_connection_id ?? null);
-  if (!code || code.integration !== 'github')
-    throw new SettingsError('el workspace todavía no tiene su conexión de GitHub: ronin la arma al importar el modelo', { status: 409 });
+  if (!code || code.integration !== 'github') throw new SettingsError('el workspace todavía no tiene su conexión de GitHub', { status: 409 });
   return code;
 }
 
@@ -257,7 +258,8 @@ export async function appInstalled(by: string, query: Record<string, unknown>, d
     to: `App ${slug}, instalación ${installationId}`,
   });
   log.info(`integraciones: ${by} instaló la GitHub App ${slug} (instalación ${installationId}); ronin trabaja como ${botLogin(slug)}`);
-  return settingsPath(state.workspace, 'instalada');
+  // Without one named, the only workspace there is (#662).
+  return settingsPath(state.workspace ?? (await workspaceBySlug(db, null))?.slug ?? null, 'instalada');
 }
 
 // Where a failed step sends the person: back to the page, saying why.

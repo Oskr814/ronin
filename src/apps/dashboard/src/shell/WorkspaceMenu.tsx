@@ -33,7 +33,8 @@ export function WorkspaceMenu() {
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snap = S.snap!;
   const list = workspaceList();
-  const current = currentWorkspace() ?? { slug: 'default', name: 'ronin', repos: [] };
+  // Before the first workspace (#662), the installation's name.
+  const current = currentWorkspace() ?? { slug: '', name: 'ronin', repos: [] };
   const admin = Boolean(snap.access?.admin);
   const dark = document.documentElement.dataset.theme !== 'light';
 

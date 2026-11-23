@@ -1,12 +1,12 @@
 import { sql } from 'kysely';
 import { recordEvent, type Querier } from '@domains/work/events.js';
-import { workspaceBySlug, WORKSPACE_SLUG } from '@platform/integrations/registry/credentials.js';
+import { missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 
 // The workspaces of an installation (#501, the plan of 15 Nov): each one
 // with its repos and its integrations by role, so one installation serves
 // teams with different issue sources. The connections (the credentials)
-// are the installation's: two workspaces can share one. `default` is the
-// one the import makes and puts new repos in; it can't be deleted.
+// are the installation's: two workspaces can share one. None is special
+// (#662): each one is created by hand, and any can be renamed or deleted.
 
 const SOURCE = 'workspaces';
 
@@ -21,6 +21,8 @@ export class WorkspaceError extends Error {
 
 export interface WorkspaceView {
   slug: string;
+  // The slugs it had before (#662), which still lead to it.
+  aliases: string[];
   name: string;
   repos: string[];
   // `account`: the Claude account it is, for the dashboard to match its card.
@@ -33,13 +35,8 @@ export interface WorkspaceView {
 }
 
 export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
-  const [workspaces, projects, agents, connections] = await Promise.all([
-    db
-      .selectFrom('workspaces')
-      .selectAll()
-      .orderBy(sql`slug <> ${WORKSPACE_SLUG}`)
-      .orderBy('name')
-      .execute(),
+  const [workspaces, projects, agents, connections, aliases] = await Promise.all([
+    db.selectFrom('workspaces').selectAll().orderBy('name').execute(),
     db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).orderBy('repo').execute(),
     db
       .selectFrom('workspace_agents')
@@ -48,11 +45,13 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
       .orderBy('connections.name')
       .execute(),
     db.selectFrom('connections').select(['id', 'name']).execute(),
+    db.selectFrom('workspace_slug_aliases').select(['slug', 'workspace_id']).orderBy('slug').execute(),
   ]);
   const nameOf = (id: string | null) => (id ? (connections.find((c) => c.id === id)?.name ?? null) : null);
 
   return workspaces.map((w) => ({
     slug: w.slug,
+    aliases: aliases.filter((a) => a.workspace_id === w.id).map((a) => a.slug),
     name: w.name,
     repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
     agents: agents
@@ -65,6 +64,10 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const BAD_SLUG = 'el slug va en minúsculas, números y guiones, de 2 a 40 caracteres';
+
+// Taken by a workspace now; one that only had it before doesn't count.
+const slugTaken = async (db: Querier, slug: string) => Boolean(await db.selectFrom('workspaces').select('id').where('slug', '=', slug).executeTakeFirst());
 
 const cleanName = (name: unknown): string => {
   const value = typeof name === 'string' ? name.trim() : '';
@@ -74,7 +77,7 @@ const cleanName = (name: unknown): string => {
 
 const need = async (db: Querier, slug: string) => {
   const workspace = await workspaceBySlug(db, slug);
-  if (!workspace) throw new WorkspaceError(`no hay un workspace ${slug}`, 404);
+  if (!workspace) throw new WorkspaceError(missingWorkspace(slug), 404);
   return workspace;
 };
 
@@ -89,10 +92,12 @@ const need = async (db: Querier, slug: string) => {
 export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string, opts: { defaultAgent?: string } = {}): Promise<void> {
   const name = cleanName(input.name);
   const slug = typeof input.slug === 'string' ? input.slug.trim() : '';
-  if (!SLUG.test(slug)) throw new WorkspaceError('el slug va en minúsculas, números y guiones, de 2 a 40 caracteres');
-  if (await workspaceBySlug(db, slug)) throw new WorkspaceError(`ya hay un workspace ${slug}`, 409);
+  if (!SLUG.test(slug)) throw new WorkspaceError(BAD_SLUG);
+  if (await slugTaken(db, slug)) throw new WorkspaceError(`ya hay un workspace ${slug}`, 409);
 
   await db.transaction().execute(async (trx) => {
+    // A slug another workspace had before is free to take: it stops pointing there.
+    await trx.deleteFrom('workspace_slug_aliases').where('slug', '=', slug).execute();
     const first = !(await trx.selectFrom('workspaces').select('id').executeTakeFirst());
     const installation = first
       ? await trx
@@ -153,9 +158,49 @@ export async function renameWorkspace(db: Querier, slug: string, name: unknown, 
   });
 }
 
-// Only an empty one, and never `default`: its repos go elsewhere first.
+// A new slug (#662): any workspace's can change. What was kept by its slug
+// moves with it (the roles of the team in it and its default role, its
+// skills' instructions, the improvements proposed for it), and the old one
+// stays as an alias: a link or a call with it still finds the workspace.
+// Returns the slug it has now.
+export async function changeWorkspaceSlug(db: Querier, slug: string, next: unknown, by: string): Promise<string> {
+  const workspace = await need(db, slug);
+  const to = typeof next === 'string' ? next.trim() : '';
+  if (!SLUG.test(to)) throw new WorkspaceError(BAD_SLUG);
+  const from = workspace.slug;
+  if (to === from) return from;
+  if (await slugTaken(db, to)) throw new WorkspaceError(`ya hay un workspace ${to}`, 409);
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ slug: to }).where('id', '=', workspace.id).execute();
+    await trx.deleteFrom('workspace_slug_aliases').where('slug', '=', to).execute();
+    await trx
+      .insertInto('workspace_slug_aliases')
+      .values({ slug: from, workspace_id: workspace.id })
+      .onConflict((oc) => oc.column('slug').doUpdateSet({ workspace_id: workspace.id }))
+      .execute();
+    await trx.updateTable('skill_instructions').set({ workspace: to }).where('workspace', '=', from).execute();
+    await trx.updateTable('improvement_proposals').set({ workspace: to }).where('workspace', '=', from).execute();
+    // The team's roles by workspace (#713), keyed by slug.
+    await trx
+      .updateTable('team_members')
+      .set({ workspaces: sql`(workspaces - ${from}) || jsonb_build_object(${to}::text, workspaces -> ${from})` })
+      .where(sql<boolean>`workspaces ? ${from}`)
+      .execute();
+    await trx
+      .updateTable('team_settings')
+      .set({ value: sql`(value - ${from}) || jsonb_build_object(${to}::text, value -> ${from})` })
+      .where('key', '=', 'workspaceDefaults')
+      .where(sql<boolean>`value ? ${from}`)
+      .execute();
+    await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.slug_changed', payload: { by, from, to } });
+  });
+
+  return to;
+}
+
+// Only an empty one: its repos go elsewhere first.
 export async function deleteWorkspace(db: Querier, slug: string, by: string): Promise<void> {
-  if (slug === WORKSPACE_SLUG) throw new WorkspaceError('el workspace default no se borra: es donde entran los repositorios nuevos', 409);
   const workspace = await need(db, slug);
   const [projects, works, requests, items] = await Promise.all(
     (['projects', 'works', 'requests', 'tracker_items'] as const).map(async (table) =>
@@ -175,11 +220,19 @@ export async function deleteWorkspace(db: Querier, slug: string, by: string): Pr
   if (projects) throw new WorkspaceError('tiene repositorios: quítalos antes de borrarlo', 409);
   if (works || requests || items) throw new WorkspaceError('tiene trabajos o pedidos de antes: no se borra, para no perderlos', 409);
 
+  // The repos taken out of ronin from here go with it (#662): there's no
+  // other workspace that is everyone's to keep them. One with pull
+  // requests of before keeps it, so its history isn't lost.
+  const kept = await db
+    .selectFrom('projects')
+    .innerJoin('changes', 'changes.project_id', 'projects.id')
+    .select('projects.repo')
+    .where('projects.workspace_id', '=', workspace.id)
+    .executeTakeFirst();
+  if (kept) throw new WorkspaceError(`${kept.repo}, que se quitó de ronin, tiene pull requests de antes: no se borra, para no perderlos`, 409);
+
   await db.transaction().execute(async (trx) => {
-    // The repos taken out of ronin from here, without works: to default, where
-    // they wait to be added again in some workspace.
-    const fallback = await need(trx, WORKSPACE_SLUG);
-    await trx.updateTable('projects').set({ workspace_id: fallback.id }).where('workspace_id', '=', workspace.id).execute();
+    await trx.deleteFrom('projects').where('workspace_id', '=', workspace.id).execute();
     for (const table of ['workspace_agents', 'workspace_members', 'agent_grants'] as const)
       await trx.deleteFrom(table).where('workspace_id', '=', workspace.id).execute();
     await trx.deleteFrom('workspaces').where('id', '=', workspace.id).execute();

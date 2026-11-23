@@ -46,7 +46,7 @@ export async function adoptTrackerWork(
       .select(['projects.id', 'projects.workspace_id', 'workspaces.default_agent_connection_id'])
       .where('projects.repo', '=', repo)
       .executeTakeFirst();
-    if (!project) throw new Error(`${repo} no tiene un proyecto en el modelo todavía: ronin lo arma al importar`);
+    if (!project) throw new Error(`${repo} no está en ningún workspace: se suma en Ajustes → Workspaces`);
 
     const { id } = await trx
       .insertInto('works')
@@ -101,7 +101,7 @@ export async function createTrackerWork(
     .select('workspaces.issues_connection_id')
     .where('projects.repo', '=', repo)
     .executeTakeFirst();
-  if (!row) throw new Error(`${repo} no tiene un proyecto en el modelo todavía: ronin lo arma al importar`);
+  if (!row) throw new Error(`${repo} no está en ningún workspace: se suma en Ajustes → Workspaces`);
   if (!row.issues_connection_id) throw new Error(`el workspace de ${repo} no tiene una integración de issues`);
 
   const issues = await connectionRegistry().resolve(row.issues_connection_id, 'issues');

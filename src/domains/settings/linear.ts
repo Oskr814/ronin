@@ -95,11 +95,7 @@ async function workspaceConnection(db: Querier, workspace: { id: string; issues_
 // What the workspace's Linear page shows: its connection, if it has one,
 // with whether it answers, and its team.
 export async function linearView(db: Querier, slug?: string | null) {
-  const workspace = await db
-    .selectFrom('workspaces')
-    .select(['id', 'issues_scope'])
-    .where('slug', '=', slug || 'default')
-    .executeTakeFirst();
+  const workspace = await workspaceBySlug(db, slug);
   const row = await workspaceConnection(db, workspace);
   const key = config.connectionsKey;
   const connections: LinearConnectionView[] = row

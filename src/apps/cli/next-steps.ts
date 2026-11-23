@@ -9,7 +9,7 @@ export interface Situation {
   workspace: boolean;
   missing: Missing[];
   personal: boolean;
-  // Its slug, when it isn't the default (#501, workspaces): the commands say it.
+  // Its slug, when there's more than one (#501, workspaces): the commands say it.
   slug?: string;
 }
 
@@ -21,7 +21,7 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
     ];
 
   const cli = personal ? 'scripts/local.sh connections' : 'node dist/apps/cli/connections.js';
-  const flag = slug && slug !== 'default' ? ` --workspace ${slug}` : '';
+  const flag = slug ? ` --workspace ${slug}` : '';
   const step: Record<Missing, string> = {
     key:
       'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, vuelve a correrlo.' : ': la genera scripts/docker.sh init.'),

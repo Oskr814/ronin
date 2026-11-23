@@ -719,7 +719,7 @@ const ajAllowed = (sec: string) => AJ_SECTIONS[sec] && (!AJ_SECTIONS[sec].admin 
 // page of one of its integrations (github, claude): `contoso/github`.
 // Integraciones was a section of its own; its addresses, and the ones
 // before it (cuentas, agentes), go to the workspace's page. `workspace` is
-// whose they were (the default without one).
+// whose they were (the one the dashboard is in without one).
 //
 // A repo's settings are in its workspace's page (#611): `slug/owner/name`.
 // Repos was a section of its own, and its addresses go there; without
@@ -733,8 +733,9 @@ export function openSettings(sec = 'perfil', login: string | null = null, f: str
     [sec, login] = home ? ['workspaces', `${home}/${login}`] : ['workspaces', null];
   }
   if (sec === 'integraciones') {
-    const ws = workspace && /^[a-z0-9-]{1,40}$/.test(workspace) ? workspace : 'default';
-    [sec, login] = ['workspaces', login && /^[a-z]+$/.test(login) ? `${ws}/${login}` : ws];
+    // Without one named, the workspace the dashboard is in; with none, the list (#662).
+    const ws = workspace && /^[a-z0-9-]{1,40}$/.test(workspace) ? workspace : (S.snap?.workspaces?.current ?? null);
+    [sec, login] = ['workspaces', ws ? (login && /^[a-z]+$/.test(login) ? `${ws}/${login}` : ws) : null];
   }
   S.aj.visits += 1;
   toPage('ajustes');

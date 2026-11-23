@@ -62,7 +62,7 @@ export async function setClaudeAccountToken(account: string, token: string, by: 
   await onStore({
     db: async (db) => {
       const connection = await claudeConnectionOf(db, account);
-      if (!connection) throw new Error(`${account} todavía no tiene su conexión: ronin la arma al importar el modelo, en un minuto`);
+      if (!connection) throw new Error(`${account} todavía no tiene su conexión: ronin la arma al arrancar`);
       await setConnectionCredential(db, connection.id, token, config.connectionsKey, by);
     },
     files: () => {

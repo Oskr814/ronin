@@ -1,5 +1,5 @@
 import { WorkspaceSkills } from './Skills.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
@@ -154,6 +154,11 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
   const { shell, change, put } = useWorkspaces();
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
+  // A slug it had before (#662): the page goes to the one it has now.
+  const moved = w ? null : list?.workspaces.find((x) => x.aliases?.includes(slug));
+  useEffect(() => {
+    if (moved) shell.openSettings('workspaces', page ? `${moved.slug}/${page}` : moved.slug);
+  }, [moved, page, shell]);
   const name = w?.name ?? slug;
   const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' || page === 'skills' ? page : '') : null;
   const integration = page && tab === null ? PAGES[page] : null;
@@ -212,6 +217,16 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       put((await ok(client.api.settings.workspaces[':slug'].$post({ param, json: { name: el.value.trim() } }))) as unknown as WorkspacesData);
       shell.toast('Guardado.');
     });
+  // Another slug (#662): the page goes to the new one, and the old one still leads here.
+  const reslug = (el: HTMLInputElement) =>
+    change(async () => {
+      const next = el.value.trim();
+      if (next === w.slug) return;
+      const view = (await ok(client.api.settings.workspaces[':slug'].$post({ param, json: { slug: next } }))) as unknown as WorkspacesData & { slug: string };
+      put(view);
+      shell.toast(`Guardado: el slug ahora es ${view.slug}. Los enlaces con ${w.slug} siguen llevando aquí.`);
+      shell.openSettings('workspaces', view.slug);
+    });
   const remove = () =>
     change(async () => {
       if (!confirm(`¿Borrar el workspace ${w.name}? No tiene repositorios; sus integraciones elegidas se pierden.`)) return;
@@ -264,21 +279,23 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
           )}
           <Sec title="Workspace">
             <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
-            <Row label="Slug" desc="--workspace en la terminal." ctl={<span className="aj-ro">{w.slug}</span>} />
+            <Row
+              label="Slug"
+              desc="En las direcciones del tablero y en --workspace en la terminal. Minúsculas, números y guiones."
+              ctl={<input className="aj-in mono" aria-label="Slug del workspace" defaultValue={w.slug} ref={onCommit(reslug)} />}
+            />
           </Sec>
-          {slug === 'default' ? null : (
-            <Sec title="Borrar">
-              <Row
-                label="Borrar el workspace"
-                desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
-                ctl={
-                  <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
-                    Borrar
-                  </button>
-                }
-              />
-            </Sec>
-          )}
+          <Sec title="Borrar">
+            <Row
+              label="Borrar el workspace"
+              desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
+              ctl={
+                <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
+                  Borrar
+                </button>
+              }
+            />
+          </Sec>
         </>
       )}
     </>

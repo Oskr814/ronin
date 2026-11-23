@@ -37,9 +37,6 @@ export type Querier = Kysely<Database>;
 // Who set the code connection's token in personal mode (#503): the dev's gh.
 export const PERSONAL_TOKEN_SOURCE = 'gh auth token (modo personal)';
 
-// The installation's workspace, as the import names it (domains/model/bootstrap.ts).
-export const WORKSPACE_SLUG = 'default';
-
 const SOURCE = 'integrations';
 
 // An event of the model (domains/work/events.ts writes the same row), for a
@@ -63,20 +60,46 @@ const WORKSPACE_FIELDS = [
   'workspaces.issues_scope',
 ] as const;
 
-// The workspace a repo's project is in; the installation's one without a repo.
+// The workspace a repo's project is in; without a repo, the only one there
+// is (onlyWorkspace).
 export async function workspaceOf(db: Querier, repo?: string) {
-  const query = db.selectFrom('workspaces').select(WORKSPACE_FIELDS);
-  if (!repo) return query.where('workspaces.slug', '=', WORKSPACE_SLUG).executeTakeFirst();
-  return query.innerJoin('projects', 'projects.workspace_id', 'workspaces.id').where('projects.repo', '=', repo).executeTakeFirst();
-}
-
-// A workspace by its slug (#501, workspaces); the installation's one without.
-export async function workspaceBySlug(db: Querier, slug?: string | null) {
+  if (!repo) return onlyWorkspace(db);
   return db
     .selectFrom('workspaces')
     .select(WORKSPACE_FIELDS)
-    .where('workspaces.slug', '=', slug || WORKSPACE_SLUG)
+    .innerJoin('projects', 'projects.workspace_id', 'workspaces.id')
+    .where('projects.repo', '=', repo)
     .executeTakeFirst();
+}
+
+// A workspace by its slug (#501, workspaces), or by one it had before
+// (#662: a slug can change); without one, the only one there is
+// (onlyWorkspace). The workspace comes with the slug it has now.
+export async function workspaceBySlug(db: Querier, slug?: string | null) {
+  if (!slug) return onlyWorkspace(db);
+  const found = await db.selectFrom('workspaces').select(WORKSPACE_FIELDS).where('workspaces.slug', '=', slug).executeTakeFirst();
+  if (found) return found;
+
+  return db
+    .selectFrom('workspaces')
+    .innerJoin('workspace_slug_aliases', 'workspace_slug_aliases.workspace_id', 'workspaces.id')
+    .select(WORKSPACE_FIELDS)
+    .where('workspace_slug_aliases.slug', '=', slug)
+    .executeTakeFirst();
+}
+
+// Why there's no workspace to act on: the one named isn't there, or none
+// was named and there isn't exactly one.
+export const missingWorkspace = (slug?: string | null): string =>
+  slug ? `no hay un workspace ${slug}` : 'falta decir en qué workspace: hay más de uno, o todavía ninguno (el primero se crea en Ajustes → Workspaces)';
+
+// No workspace is special (#662): where none is named, the installation's
+// single workspace stands for it. With none yet, or with several, there's
+// none to take, and whoever asked has to name it.
+async function onlyWorkspace(db: Querier) {
+  const found = await db.selectFrom('workspaces').select(WORKSPACE_FIELDS).orderBy('workspaces.id').limit(2).execute();
+
+  return found.length === 1 ? found[0] : undefined;
 }
 
 // The installation's GitHub connection, the one the import makes and the

@@ -16,10 +16,10 @@ describe('nextSteps', () => {
     expect(steps).toEqual([expect.stringContaining('node dist/apps/cli/connections.js set-github-token')]);
   });
 
-  it("names a workspace that isn't the default in the command", () => {
+  it('names the workspace in the command when it has one to name', () => {
     const [other, base] = [
       nextSteps({ workspace: true, missing: ['issues'], personal: true, slug: 'contoso' }),
-      nextSteps({ workspace: true, missing: ['issues'], personal: true, slug: 'default' }),
+      nextSteps({ workspace: true, missing: ['issues'], personal: true }),
     ];
 
     expect(other[0]).toContain('use-github-issues --workspace contoso');

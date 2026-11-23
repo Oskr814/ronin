@@ -6,8 +6,11 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { installationTokens } from '@platform/integrations/github/app.js';
 import { bootCredentials } from './boot.js';
-import { setConnectionCredential, setGithubApp, setGithubToken, WORKSPACE_SLUG } from './credentials.js';
+import { setConnectionCredential, setGithubApp, setGithubToken } from './credentials.js';
 import { appWebhookSecrets, commitIdentity, identityOf, setIdentities } from './identities.js';
+
+// The slug of the workspace these tests make (#662: none is special).
+const WORKSPACE_SLUG = 'default';
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; githubToken: string; githubLogin: string };

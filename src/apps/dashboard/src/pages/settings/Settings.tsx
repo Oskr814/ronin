@@ -115,9 +115,9 @@ export function Settings() {
     enabled: ready && inWorkspace,
     queryFn: () => ok(client.api.settings.accounts.$get()) as Promise<unknown> as Promise<AccountsData>,
   });
-  const workspace = view.workspace && view.workspace !== 'default' ? view.workspace : null;
+  const workspace = view.workspace || null;
   const integrations = useQuery({
-    queryKey: ['settings', 'integrations', workspace ?? 'default'],
+    queryKey: ['settings', 'integrations', workspace ?? ''],
     enabled: ready && inWorkspace,
     queryFn: () => ok(client.api.settings.integrations.$get({ query: workspace ? { workspace } : {} })) as Promise<unknown> as Promise<IntegrationsData>,
   });

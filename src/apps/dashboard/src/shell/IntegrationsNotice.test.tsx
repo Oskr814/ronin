@@ -5,7 +5,9 @@ import { resetShell, showPage, testSnapshot } from '@apps/dashboard/src/test-she
 import { IntegrationsNotice } from './IntegrationsNotice.js';
 import { S } from './state.js';
 
-const snap = (admin: boolean, integrations: unknown) => testSnapshot({ access: { admin, repos: [] }, integrations } as never);
+// The dashboard is in a workspace (#662: none is the default one).
+const snap = (admin: boolean, integrations: unknown) =>
+  testSnapshot({ access: { admin, repos: [] }, integrations, workspaces: { current: 'default', list: [] } } as never);
 
 afterEach(() => {
   cleanup();
@@ -30,6 +32,17 @@ describe('the notice of the missing integrations', () => {
     expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo. Falta elegir la integración de issues y conectar un agente.Configurar');
     expect([S.aj.sec, S.aj.workspace]).toEqual(['workspaces', 'default']);
     expect(push).toHaveBeenCalled();
+  });
+
+  // #662: before the first workspace, the notice says to create it.
+  it('without any workspace, says to create the first one, and takes an admin to Workspaces', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['code', 'issues', 'agent'], workspaces: [], none: true }) });
+    fireEvent.click(screen.getByText('Crear workspace'));
+
+    expect(screen.getByRole('status').textContent).toContain('Todavía no hay un workspace');
+    expect([S.aj.sec, S.aj.workspace]).toEqual(['workspaces', null]);
   });
 
   it("takes an admin straight to the integration's page when only that is missing", () => {

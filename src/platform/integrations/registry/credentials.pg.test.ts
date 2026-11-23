@@ -2,7 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { seal } from '@platform/crypto/sealed.js';
-import { claudeConnectionOf, codeCredential, migrateCredentials, openCredential, readiness, setConnectionCredential, WORKSPACE_SLUG } from './credentials.js';
+import { claudeConnectionOf, codeCredential, migrateCredentials, openCredential, readiness, setConnectionCredential } from './credentials.js';
+
+// The slug of the workspace these tests make (#662: none is special).
+const WORKSPACE_SLUG = 'default';
 
 const KEY = 'clave-de-las-conexiones';
 const SESSION = 'firma-del-tablero';

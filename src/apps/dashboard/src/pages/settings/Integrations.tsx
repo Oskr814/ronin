@@ -24,8 +24,8 @@ import type { Data } from './Settings.js';
 // database with RONIN_CONNECTIONS_KEY, and never come back here: only
 // whether there's one and whether it answers.
 
-// The query of one workspace's (#501, workspaces): null is the default.
-const keyOf = (workspace: string | null) => ['settings', 'integrations', workspace ?? 'default'];
+// The query of one workspace's (#501, workspaces): null, the only one there is.
+const keyOf = (workspace: string | null) => ['settings', 'integrations', workspace ?? ''];
 const queryOf = (workspace: string | null) => ({ query: workspace ? { workspace } : {} });
 
 type RoleKey = 'issues' | 'code' | 'agent';
@@ -210,7 +210,7 @@ function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: stri
   const change = useChange();
   const [busy, setBusy] = useState(false);
   const view = useSettingsView().workspace;
-  const workspace = view === 'default' ? null : view;
+  const workspace = view || null;
   const KEY = keyOf(workspace);
   const put = (next: IntegrationsData) => queryClient.setQueryData(KEY, next);
 
@@ -541,7 +541,7 @@ function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
   // with half of them (an account without token, an empty field). So all
   // three come first and go in at once.
   const after = async (next: unknown) => {
-    const workspace = slug === 'default' ? null : slug;
+    const workspace = slug || null;
     const [integrations, accounts] = await Promise.all([
       ok(client.api.settings.integrations.$get(queryOf(workspace))),
       ok(client.api.settings.accounts.$get()),
@@ -689,7 +689,7 @@ function Linear({ x }: { x: IntegrationsData }) {
   const change = useChange();
   const words = useCommonWords(x.issues?.repos ?? x.code?.repos);
   const view = useSettingsView().workspace;
-  const workspace = view === 'default' ? null : view;
+  const workspace = view || null;
   const put = (next: IntegrationsData) => queryClient.setQueryData(keyOf(workspace), next);
   const linear = x.linear ?? { connections: [], scope: null, suggested: null };
   // The workspace's connection (#713): one, of one Linear organization.

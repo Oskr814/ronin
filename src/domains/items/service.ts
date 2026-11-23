@@ -86,13 +86,14 @@ export const forgetReadiness = () => {
 };
 
 // Of the workspaces of the repos the person sees: the ones that take no work
-// and why, and all of them together for the notice. Before the first import
-// there's no workspace, and the installation's readiness says everything.
+// and why, and all of them together for the notice. Before someone creates
+// the first workspace (#662) there's none (`none`), and the installation's
+// readiness says everything.
 // `list`: every workspace, for an admin's sidebar (Ajustes → Workspaces).
 async function integrations(
   repos: string[],
   admin: boolean,
-): Promise<(Readiness & { workspaces: WorkspaceReadiness[]; list: Array<{ slug: string; name: string }> }) | null> {
+): Promise<(Readiness & { workspaces: WorkspaceReadiness[]; list: Array<{ slug: string; name: string }>; none: boolean }) | null> {
   const db = getDb();
   if (!db) return null;
   if (!readinessMemo || Date.now() - readinessMemo.at >= 10_000) {
@@ -108,11 +109,12 @@ async function integrations(
 
   const { all, base } = readinessMemo.value;
   const list = admin ? readinessMemo.value.list : [];
-  if (!all.length) return { ...base, workspaces: [], list };
+  const none = readinessMemo.value.list.length === 0;
+  if (!all.length) return { ...base, workspaces: [], list, none };
   const workspaces = all.map((w) => ({ ...w, repos: w.repos.filter((r) => repos.includes(r)) })).filter((w) => w.repos.length);
   const order = ['key', 'code', 'issues', 'agent'];
   const missing = [...new Set(workspaces.flatMap((w) => w.missing))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  return { ready: workspaces.every((w) => w.ready), missing, workspaces, list };
+  return { ready: workspaces.every((w) => w.ready), missing, workspaces, list, none };
 }
 
 // The tick's last run, and its slow repos among the ones the person sees.
