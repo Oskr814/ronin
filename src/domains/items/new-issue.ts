@@ -2,12 +2,17 @@ import { join } from 'node:path';
 import { APP_MANIFEST_FILE, parseAppManifest } from '../product-app/manifest.js';
 import { config } from '@platform/config/config.js';
 import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
-import type { LinearPlanning } from '@platform/linear/linear-api.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import { commentOnIssue, createIssue } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
+import { modelWrites } from '@domains/model/writes.js';
 import { host } from '@platform/host/host.js';
+import type { Db } from '@platform/db/db.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { createCommand } from '@platform/commands/store.js';
+import { createTrackerWork } from '@domains/model/tracker-work.js';
+import { workItemId } from './works.js';
 
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
 // whoever is logged in (#93), never through Linear — with the two-way sync
@@ -21,6 +26,11 @@ import { host } from '@platform/host/host.js';
 //
 // In personal mode (#503) ronin reads no comments, so a /spike or a /spec
 // isn't offered — a spike is asked from the issue's Acciones.
+//
+// With the workspace's issues in another tracker (Linear), it's created
+// there instead, and made a work of the model right away (createInTracker):
+// a GitHub issue wouldn't be one of the workspace's works. A /spike isn't
+// there: a tracker's work has no spike, only a /spec or being delegated.
 
 export type AfterCreate = 'none' | 'assign' | 'spike' | 'spec';
 
@@ -65,9 +75,22 @@ export async function repoApps(entry: RepoEntry): Promise<string[]> {
   return Object.keys(await repoAppPaths(entry));
 }
 
-export function parseNewIssue(raw: Record<string, unknown>, apps: string[], planning?: LinearPlanning, personal = false): NewIssue {
+// The projects and cycles a project or a cycle can be chosen from.
+interface Planning {
+  projects: Array<{ id: string }>;
+  cycles: Array<{ id: string }>;
+}
+
+// `tracker`: the workspace's issues are in another tracker (Linear).
+export function parseNewIssue(
+  raw: Record<string, unknown>,
+  apps: string[],
+  { planning, personal = false, tracker = false }: { planning?: Planning | undefined; personal?: boolean; tracker?: boolean } = {},
+): NewIssue {
   if (personal && (raw.after === 'spike' || raw.after === 'spec'))
     throw new NewIssueError(`En modo personal, /${raw.after} no se pide al crear el issue: créalo y pide el spike desde Acciones del issue.`);
+  if (tracker && raw.after === 'spike')
+    throw new NewIssueError('Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo a ronin.');
   const linear: Pick<NewIssue, 'projectId' | 'cycleId'> = {};
   if (typeof raw.projectId === 'string' && raw.projectId) {
     if (!planning?.projects.some((p) => p.id === raw.projectId)) throw new NewIssueError('Ese proyecto de Linear ya no está activo.');
@@ -133,4 +156,71 @@ export async function createFromDashboard(
     applyLinearSoon(entry);
   }
   return { id: `${entry.productRepo}#${created.number}`, ...created };
+}
+
+// The workspace's tracker of a repo, as otherTracker gives it.
+export interface WorkspaceTracker {
+  db: Db;
+  issues: IssuesIntegration;
+}
+
+// What the dashboard sends to retry a creation without making two: a key
+// of its own per dialog. Without one, every call is a new issue.
+export function creationKey(login: string, given: unknown): string {
+  const key = typeof given === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(given) ? given : crypto.randomUUID();
+  return `dashboard:new-issue:${login}:${key}`;
+}
+
+// The new issue in the workspace's tracker (Linear), made a work of the
+// model: ronin's connection writes it, so its description says who asked
+// for it. Then, if asked, delegated or with a /spec waiting as a command of
+// its work, the way an issue of the tracker is from its page (tracker.ts).
+// `id` is the dashboard's (`<workspace>/ENG-12`).
+export async function createInTracker(
+  entry: RepoEntry,
+  tracker: WorkspaceTracker,
+  login: string,
+  issue: NewIssue,
+  key: string,
+): Promise<{ id: string; key: string; url: string; workId: string }> {
+  const repo = entry.productRepo;
+  const planning = tracker.issues.capabilities.planning;
+  const footer = `_Lo creó ${login} desde el tablero de ronin._`;
+  const { id, work } = await createTrackerWork(
+    tracker.db,
+    repo,
+    {
+      title: issue.title,
+      body: issue.body ? `${issue.body}\n\n${footer}` : footer,
+      ...(planning && issue.projectId ? { projectId: issue.projectId } : {}),
+      ...(planning && issue.cycleId ? { cycleId: issue.cycleId } : {}),
+    },
+    key,
+    { origin: issue.after === 'spec' ? 'spec' : 'assigned', by: login },
+  );
+
+  if (issue.after === 'assign') {
+    // Once: a retry finds it already delegated (or being worked).
+    const { state } = await tracker.db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
+    if (state === 'new') await withActiveRepo(entry, () => modelWrites('dashboard').delegate(work.ref, login));
+  }
+
+  if (issue.after === 'spec')
+    await createCommand(tracker.db, {
+      repo,
+      workId: id,
+      kind: 'spec',
+      args: { app: issue.app!, ...(issue.instruction ? { text: issue.instruction } : {}) },
+      requestedBy: login,
+      dedupeKey: `spec:work:${id}`,
+    });
+
+  const { slug } = await tracker.db
+    .selectFrom('projects')
+    .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
+    .select('workspaces.slug')
+    .where('projects.repo', '=', repo)
+    .executeTakeFirstOrThrow();
+
+  return { id: workItemId(work.key, slug), key: work.key, url: work.url, workId: id };
 }

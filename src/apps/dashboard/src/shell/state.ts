@@ -46,6 +46,8 @@ export interface NewIssue {
   tab: 'write' | 'preview';
   sending: boolean;
   error: string | null;
+  // The dialog's own: sending it again (after an error) makes no second issue in another tracker.
+  key: string;
 }
 
 // One cache for every page: going back to one shows what it had. The
@@ -248,6 +250,10 @@ export interface TrackerQueue {
 export const TRACKER_KEY = ['tracker'];
 export const trackerItemId = (queue: TrackerQueue, issue: TrackerIssue) => `${queue.workspace}/${issue.key}`;
 // The key of another tracker's item (ENG-12) from its id, null for a repo's.
+// The workspace's other tracker of a repo the person can act on, as the
+// sidebar last read it: where its new issues are created. Null for GitHub Issues.
+export const trackerOfRepo = (repo: string): TrackerQueue | null =>
+  queryClient.getQueryData<{ queues: TrackerQueue[] }>(TRACKER_KEY)?.queues.find((q) => q.repos.includes(repo)) ?? null;
 export const trackerKeyOf = (id: string): string | null => /^[a-z0-9-]+\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id)?.[1] ?? null;
 
 export async function readTracker(): Promise<{ queues: TrackerQueue[] }> {
@@ -407,6 +413,12 @@ export function toggleKeysHelp() {
   changed();
 }
 
+// A key of its own: randomUUID only exists over HTTPS or on localhost.
+const dialogKey = () =>
+  typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 // `prefill`: what a review thread in Archivos starts it with (#458).
 export function openNewIssue(repo: string, prefill: { title?: string; body?: string } = {}) {
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
@@ -422,6 +434,7 @@ export function openNewIssue(repo: string, prefill: { title?: string; body?: str
     tab: 'write',
     sending: false,
     error: null,
+    key: dialogKey(),
   };
   changed();
 }
@@ -440,12 +453,14 @@ export async function sendNewIssue() {
   changed();
   try {
     const command = n.after === 'spike' || n.after === 'spec';
-    const created = await api<{ id: string; number: number; url: string }>(`/api/repos/${n.repo}/issues`, {
+    // In another tracker (Linear) it has a key (ENG-12), not a number.
+    const created = await api<{ id: string; number?: number; key?: string; url: string }>(`/api/repos/${n.repo}/issues`, {
       method: 'POST',
       body: JSON.stringify({
         title: n.title,
         body: n.body,
         after: n.after,
+        key: n.key,
         ...(command ? { app: n.app, instruction: n.instruction } : {}),
         ...(n.projectId ? { projectId: n.projectId } : {}),
         ...(n.cycleId ? { cycleId: n.cycleId } : {}),
@@ -453,8 +468,9 @@ export async function sendNewIssue() {
     });
     S.newIssue = null;
     changed();
+    const synced = (n.projectId || n.cycleId) && !created.key;
     toast(
-      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.number)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${n.projectId || n.cycleId ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
+      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
       created.url,
     );
     await refresh();

@@ -519,12 +519,70 @@ describe('the shell, in React', () => {
       fireEvent.click(container.ownerDocument.getElementById('ni-yes')!);
     });
     await waitFor(() => expect(posts).toHaveLength(1));
-    expect(posts[0]).toEqual({
-      path: '/api/repos/acme/tienda/issues',
-      body: '{"title":"El cupón no se aplica","body":"Pasos.","after":"spike","app":"tienda","instruction":"mirá   el carrito","projectId":"p1"}',
+    expect(posts[0].path).toBe('/api/repos/acme/tienda/issues');
+    expect(JSON.parse(posts[0].body!)).toEqual({
+      title: 'El cupón no se aplica',
+      body: 'Pasos.',
+      after: 'spike',
+      key: expect.stringMatching(/^[0-9a-f-]{32,36}$/),
+      app: 'tienda',
+      instruction: 'mirá   el carrito',
+      projectId: 'p1',
     });
     await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste #9 y pediste /spike.'));
     await waitFor(() => expect(location.pathname).toBe('/acme/tienda/issues/9'));
+  });
+
+  // In a workspace whose issues are in Linear, it's created there: no /spike, no comment, and its page is the work's.
+  it("creates the issue in the workspace's tracker, offers no /spike, and opens the work's page", async () => {
+    const linearWords = {
+      change: { one: 'pull request', many: 'pull requests', article: 'el', prefix: '#' },
+      issue: { one: 'issue', many: 'issues', article: 'el', prefix: '' },
+    };
+    const work = {
+      id: 'tienda/ENG-13',
+      repo: 'acme/tienda',
+      key: 'ENG-13',
+      kind: 'issue',
+      title: 'El cupón no se aplica',
+      status: 'waiting',
+      runs: 0,
+      listed: true,
+    };
+    snap = { ...SNAP, vocabulary: { 'acme/tienda': linearWords } };
+    const before = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/tracker')
+        return json({ queues: [{ workspace: 'tienda', name: 'Tienda', label: 'Linear · ENG', repos: ['acme/tienda'], issues: [] }] });
+      if (init?.method === 'POST') {
+        posts.push({ path, body: init.body as string | undefined });
+        snap = { ...snap, items: [...ITEMS, work] };
+        return json({ id: 'tienda/ENG-13', key: 'ENG-13', url: 'https://linear.app/x/issue/ENG-13', workId: 'w1' });
+      }
+      return before(input, init);
+    });
+    const { container } = await open('/');
+    await waitFor(() => expect(document.querySelector('[data-new="acme/tienda"]')).not.toBeNull());
+    const { queryClient, TRACKER_KEY } = await import('./state.js');
+    await waitFor(() => expect(queryClient.getQueryData(TRACKER_KEY)).toBeTruthy());
+
+    fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
+    const offered = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('[name="ni-after"]')].map((input) => input.value);
+    const help = container.ownerDocument.querySelector('.dlg-new .help')?.textContent;
+    fireEvent.click(container.ownerDocument.querySelector('[name="ni-after"][value="assign"]')!);
+    await act(async () => {
+      fireEvent.click(container.ownerDocument.getElementById('ni-yes')!);
+    });
+
+    expect(offered).toEqual(['none', 'assign', 'spec']);
+    expect(help).toContain('Se crea en Linear · ENG');
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(JSON.parse(posts[0].body!)).toMatchObject({ after: 'assign' });
+    await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste ENG-13 y se lo delegaste a ronin.'));
+    await waitFor(() => expect(location.pathname).toBe('/tienda/issues/ENG-13'));
   });
 
   it('in personal mode, delegates the new issue and offers no /spike or /spec (#503)', async () => {

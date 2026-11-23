@@ -7,7 +7,7 @@ import { endDay } from './Context.js';
 import { cycleName } from './Sidebar.js';
 import { useCommonWords, useWords } from './hooks.js';
 import { capital, type Words } from '../lib/words.js';
-import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, md, repoShort, S, sendNewIssue, toggleKeysHelp } from './state.js';
+import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, md, repoShort, S, sendNewIssue, toggleKeysHelp, trackerOfRepo } from './state.js';
 
 // What opens on top of the page, on the body: a note, the keys' help, a new
 // issue, Explorar ahora, and the notice to log in again in another tab.
@@ -165,15 +165,28 @@ const KeysRow = ({ k, what }: { k: string; what: string }) => (
 // /spec commented as them.
 // In personal mode (#503) ronin's account is yours and it reads no
 // comments: it's delegated, and a spike is asked later from Acciones.
-function afterOptions(w: Words, personal: boolean): Array<[string, string, string]> {
-  const none: [string, string, string] = ['none', 'Solo crearlo', 'Queda en GitHub (y en Linear, por la sincronización) para quien lo tome.'];
+// With the workspace's issues in another tracker (`tracker`, Linear), it's
+// created there and is ronin's work at once; a /spec is asked without a
+// comment, and there's no /spike.
+function afterOptions(w: Words, personal: boolean, tracker: string | null): Array<[string, string, string]> {
+  const none: [string, string, string] = [
+    'none',
+    'Solo crearlo',
+    tracker ? `Queda en ${tracker} para quien lo tome.` : 'Queda en GitHub (y en Linear, por la sincronización) para quien lo tome.',
+  ];
   const takes = `ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre ${w.change.a}.`;
+  const spec: [string, string, string] = [
+    'spec',
+    'Pedir un /spec',
+    `ronin lo convierte en un spec, te pregunta lo que falte y abre ${w.change.a} en borrador con el spec.`,
+  ];
   if (personal) return [none, ['assign', 'Delegar a ronin', `${takes} Un spike se pide después, desde Acciones del issue.`]];
+  if (tracker) return [none, ['assign', 'Delegar a ronin', takes], spec];
   return [
     none,
     ['assign', 'Delegar a ronin', takes],
     ['spike', 'Pedir un /spike', 'ronin investiga en solo lectura y agrega una sección de contexto al issue.'],
-    ['spec', 'Pedir un /spec', `ronin lo convierte en un spec, te pregunta lo que falte y abre ${w.change.a} en borrador con el spec.`],
+    spec,
   ];
 }
 
@@ -187,6 +200,7 @@ export function NewIssue() {
   }, [open]);
   if (!n) return null;
   const w = words(n.repo);
+  const tracker = trackerOfRepo(n.repo)?.label ?? null;
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[n.repo] ?? [];
   // With Linear (#101): the project and the cycle it goes in, both optional.
   const planning = linearRepos().find((l) => l.repo === n.repo)?.planning;
@@ -209,8 +223,14 @@ export function NewIssue() {
         <div className="dlg dlg-new" role="dialog" aria-modal="true" aria-labelledby="ni-t">
           <h2 id="ni-t">Nuevo issue en {repoShort(n.repo)}</h2>
           <p className="help">
-            Se crea en GitHub a tu nombre ({S.snap?.me ?? ''}).
-            {linearRepos().some((l) => l.repo === n.repo) ? ' Con la sincronización, aparece también en Linear.' : ''}
+            {tracker ? (
+              `Se crea en ${tracker} con la cuenta de su integración, con tu nombre en la descripción, y queda en ronin como un trabajo del workspace.`
+            ) : (
+              <>
+                Se crea en GitHub a tu nombre ({S.snap?.me ?? ''}).
+                {linearRepos().some((l) => l.repo === n.repo) ? ' Con la sincronización, aparece también en Linear.' : ''}
+              </>
+            )}
           </p>
           <label className="field">
             <span>Título</span>
@@ -295,7 +315,7 @@ export function NewIssue() {
           ) : null}
           <fieldset className="ni-after">
             <legend>Después de crearlo</legend>
-            {afterOptions(w, S.snap?.install?.takes === 'delegated').map(([id, label, help]) => {
+            {afterOptions(w, S.snap?.install?.takes === 'delegated', tracker).map(([id, label, help]) => {
               const off = (id === 'spike' || id === 'spec') && !apps.length;
               return (
                 <label key={id} className="check">
@@ -328,7 +348,7 @@ export function NewIssue() {
                 onChange={(e) => set({ instruction: e.target.value })}
               />
             </label>
-            <div className="prev">
+            <div className="prev" hidden={Boolean(tracker)}>
               <div className="lbl">Comentas en el issue como {S.snap?.me ?? ''}</div>
               <code id="ni-line">
                 {command

@@ -35,7 +35,8 @@ import {
 } from '../presentations/index.js';
 import { listCommands } from '@platform/commands/store.js';
 import { repoLinear } from './linear.js';
-import { createFromDashboard, parseNewIssue, repoApps } from './new-issue.js';
+import { createFromDashboard, createInTracker, creationKey, parseNewIssue, repoApps } from './new-issue.js';
+import { otherTracker } from '@domains/model/tracker-work.js';
 import { touchSeen } from '../access/team.js';
 import { NO_SCOPE } from '../access/workspace-scope.js';
 import { PERM_REFUSAL, refusal, visibleRepos, visibleRuns } from '../access/visible.js';
@@ -65,7 +66,7 @@ import { DomainError } from '@platform/errors.js';
 //   GET  /api/snapshot                       the sidebar and the status bar
 //   GET  /api/today                          the last 12 hours' runs, the day's totals and the week's, and each repo's Linear cycle (#101)
 //   POST /api/timings                        how long a click took to show its result, as the page measured it (#368)
-//   POST /api/repos/<owner>/<repo>/issues    a new issue, as the person, and what to do with it (#100)
+//   POST /api/repos/<owner>/<repo>/issues    a new issue, as the person, and what to do with it (#100); in the workspace's tracker when it isn't GitHub
 //   GET  /api/items/<id>                     one item's runs (14 days)
 //   GET  /api/items/<id>/detail              its issue and PR from GitHub, with its comments and what can be asked of it (#85)
 //   GET  /api/items/<id>/files               its PR's changed files and review threads, as "Files changed" (#111)
@@ -170,9 +171,29 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         if (!entry) return c.json({ error: 'ese repositorio no está en ronin' }, 404);
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
-        const linear = await repoLinear(entry, await repoGithub(entry));
+        const raw = c.req.valid('json');
         const personal = install().takes === 'delegated';
-        const issue = parseNewIssue(c.req.valid('json'), await repoApps(entry), linear?.planning, personal);
+        const tracker = await otherTracker(entry.productRepo);
+        const apps = await repoApps(entry);
+        if (tracker) {
+          // Its planning is read only when a project or a cycle was chosen.
+          const chosen = Boolean(raw.projectId || raw.cycleId);
+          const planning = chosen && tracker.issues.capabilities.planning ? await tracker.issues.planning?.() : undefined;
+          const issue = parseNewIssue(raw, apps, { planning, personal, tracker: true });
+          const created = await createInTracker(entry, tracker, c.env.session.login, issue, creationKey(c.env.session.login, raw.key));
+          if (issue.after !== 'none')
+            await (wake ?? (async () => {}))(
+              entry.productRepo,
+              [issueResource(branchIdOf(created.key))],
+              issue.after === 'assign' ? ['assign', 'issues'] : ['issue-commands'],
+            ).catch((error) => log.error(`tablero: no se pudo arrancar ${created.key} enseguida; lo toma el próximo tick`, error));
+          // Its work is listed by the next read of the repo.
+          expireGithub(entry.productRepo);
+          return c.json(created, 200);
+        }
+
+        const linear = await repoLinear(entry, await repoGithub(entry));
+        const issue = parseNewIssue(raw, apps, { planning: linear?.planning, personal });
         // Delegated as from the issue's Acciones (B5c), and started now.
         const delegate = async (number: number) => {
           await delegateIssue(entry, number, c.env.session.login);
