@@ -247,15 +247,32 @@ const isStringMap = (value: unknown): value is Record<string, string> =>
 // Claude config of this account says".
 function validateAgent(agent: unknown, where: string): AgentDefaults {
   if (typeof agent !== 'object' || agent === null || Array.isArray(agent)) throw new Error(`${where} debe ser un objeto`);
-  const { model, effort, models, efforts, reviewWorkerModel, ...rest } = agent as Record<string, unknown>;
+  const { model, effort, tiers, models, efforts, reviewWorkerModel, ...rest } = agent as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0)
-    throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: model, effort, models, efforts, reviewWorkerModel)`);
+    throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: model, effort, tiers, models, efforts, reviewWorkerModel)`);
   for (const [name, value] of Object.entries({ model, effort, reviewWorkerModel })) {
     if (value !== undefined && typeof value !== 'string') throw new Error(`${where}.${name} debe ser un string si está presente`);
   }
   for (const [name, value] of Object.entries({ models, efforts })) {
     if (value !== undefined && !isStringMap(value)) throw new Error(`${where}.${name} debe ser un objeto de tipo de tarea → string`);
   }
+  if (tiers !== undefined) validateTiers(tiers, `${where}.tiers`);
+
   return agent as AgentDefaults;
+}
+
+// The workspace's fast and normal levels (#739): { fast?, normal? }, each
+// { model?, effort? }.
+function validateTiers(tiers: unknown, where: string): void {
+  if (typeof tiers !== 'object' || tiers === null || Array.isArray(tiers)) throw new Error(`${where} debe ser un objeto`);
+  for (const [tier, choice] of Object.entries(tiers)) {
+    if (tier !== 'fast' && tier !== 'normal') throw new Error(`${where} tiene un nivel desconocido: ${tier} (válidos: fast, normal)`);
+    if (typeof choice !== 'object' || choice === null || Array.isArray(choice)) throw new Error(`${where}.${tier} debe ser un objeto`);
+    const { model, effort, ...rest } = choice as Record<string, unknown>;
+    if (Object.keys(rest).length > 0) throw new Error(`${where}.${tier} tiene campos desconocidos: ${Object.keys(rest).join(', ')} (válidos: model, effort)`);
+    for (const [name, value] of Object.entries({ model, effort })) {
+      if (value !== undefined && typeof value !== 'string') throw new Error(`${where}.${tier}.${name} debe ser un string si está presente`);
+    }
+  }
 }
