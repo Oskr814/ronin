@@ -29,6 +29,12 @@ En [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página
 
 La key es personal: lo que ronin escribe en Linear sale a nombre de quien la creó.
 
+### El límite del plan gratis
+
+El plan gratis de Linear admite 250 issues sin archivar en todo el workspace. Al pasarlo, Linear no deja crear ninguno más: un pedido del portal aprobado o grande no llega a ser issue, y su actividad muestra «Linear llegó al límite de issues de su plan». ronin vuelve a intentarlo una vez por hora, no en cada pasada.
+
+Se destraba archivando los issues cerrados o cambiando de plan. Para que no vuelva a pasar, conviene que el equipo archive solo lo cerrado: en Linear, **Settings → el equipo → Issue statuses & automations → Auto-archive**. Con un mes, ronin todavía ve los issues que se cerraron en el último mes.
+
 ## Los issues de GitHub, sin configurar nada
 
 Cada pull request de slice lleva `Part of ENG-n` (o `Fixes ENG-n` en la última), así Linear lo muestra en su issue y lo mueve de estado. La ficha del tablero muestra `ENG-n ↗`.

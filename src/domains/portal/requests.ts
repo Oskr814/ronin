@@ -341,7 +341,8 @@ export type RequestEvent = { at: string } &
     // Something failed: reading it, a prototype attempt, opening its issue,
     // or the worker itself. The request goes on (asks again, goes to the
     // team, or the tick launches another worker).
-    | { kind: 'failed'; step: 'classify' | 'prototype' | 'reproduce' | 'worker'; error: string }
+    // `code`: an integration's (contract/errors.ts), when it was one.
+    | { kind: 'failed'; step: 'classify' | 'prototype' | 'reproduce' | 'worker'; error: string; code?: string }
     // The prototype (or the reproduction) waited for the repo's turn: they
     // share it, each brings the app up.
     | { kind: 'waiting'; for: 'prototype-lock' }

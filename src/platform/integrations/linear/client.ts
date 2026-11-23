@@ -49,6 +49,8 @@ interface GraphqlError {
   extensions?: { code?: string; type?: string };
 }
 
+export const PLAN_LIMIT = 'Linear llegó al límite de issues de su plan: archiva los issues cerrados o cambia de plan.';
+
 export class LinearClient {
   constructor(
     private readonly transport: LinearTransport,
@@ -89,6 +91,10 @@ export class LinearClient {
       throw new IntegrationError('unauthorized', `Linear no reconoce la key: ${message}`);
     }
     if (/^Entity not found/i.test(message)) throw new IntegrationError('not_found', `Linear: ${message}`);
+    // The free plan's cap on issues that aren't archived: nothing works again
+    // until someone archives issues or changes the plan, so it isn't a
+    // request to retry on every pass.
+    if (/usage limit exceeded/i.test(message)) throw new IntegrationError('quota_exhausted', PLAN_LIMIT);
     if (reply.status >= 500) throw new IntegrationError('transient', `Linear respondió ${reply.status}: ${message}`);
     if (first || !body.data) throw new IntegrationError('invalid', `Linear: ${message}`);
 

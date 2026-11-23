@@ -17,18 +17,28 @@ import { prototypeRequest } from './prototype.js';
 import { reproduceRequest } from './reproduce.js';
 import { addEvent, addRoninMessage, errorLine, getRequest, noteEvent, updateRequest } from './requests.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
 const { number } = workerRequest<{ number?: number }>();
 
-const claim = (n: number) => updateRequest(n, (r) => {
-  r.worker = { pid: process.pid, since: new Date().toISOString() };
-});
+const claim = (n: number) =>
+  updateRequest(n, (r) => {
+    r.worker = { pid: process.pid, since: new Date().toISOString() };
+  });
 
 // What brings the app up: a prototype or a reproduction, one at a time per
 // repo.
 const ON_APP = {
-  prototype: { run: prototypeRequest, waiting: 'Sigo esperando turno para armar tu prototipo: hay otros en curso. Lo intento de nuevo en un rato.', what: 'el prototipo' },
-  reproduce: { run: reproduceRequest, waiting: 'Sigo esperando turno para reproducir el error: hay otras copias de la aplicación en curso. Lo intento de nuevo en un rato.', what: 'la reproducción' },
+  prototype: {
+    run: prototypeRequest,
+    waiting: 'Sigo esperando turno para armar tu prototipo: hay otros en curso. Lo intento de nuevo en un rato.',
+    what: 'el prototipo',
+  },
+  reproduce: {
+    run: reproduceRequest,
+    waiting: 'Sigo esperando turno para reproducir el error: hay otras copias de la aplicación en curso. Lo intento de nuevo en un rato.',
+    what: 'la reproducción',
+  },
 } as const;
 
 async function onApp(n: number, step: keyof typeof ON_APP): Promise<void> {
@@ -78,5 +88,6 @@ async function main(): Promise<void> {
 }
 
 runWorker(`portal-worker P-${number}`, main, async (error) => {
-  if (number) await noteEvent(number, { kind: 'failed', step: 'worker', error: errorLine(error) });
+  if (number)
+    await noteEvent(number, { kind: 'failed', step: 'worker', error: errorLine(error), ...(error instanceof IntegrationError ? { code: error.code } : {}) });
 });
