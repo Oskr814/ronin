@@ -95,7 +95,8 @@ export function guidelinesRule(paths: string[], use: GuidelinesUse, opts: { appP
   const head =
     use === 'review'
       ? `Los lineamientos del repositorio: ${read} y revisa que el cambio los cumpla. Los de la raíz valen para todo; los de una carpeta, para lo que está dentro. Un cambio que contradice uno (un color fuera del sistema de diseño, una capa que se salta, un componente compartido que cambia sin necesidad) es un hallazgo, con el lineamiento citado.`
-      : `Los lineamientos del repositorio: antes de proponer o cambiar código, ${read}: los de la raíz, los de la app${opts.appPath ? ` (\`${opts.appPath}\`)` : ''} y los de cada carpeta que vas a tocar. Lo que propones y lo que cambias los cumple. Si el pedido o el issue pide algo que los contradice, no lo hagas a medias: dilo y propone la forma que sí los cumple.`;
+      : // tone: keep — a prompt, which talks to Claude
+        `Los lineamientos del repositorio: antes de proponer o cambiar código, ${read}: los de la raíz, los de la app${opts.appPath ? ` (\`${opts.appPath}\`)` : ''} y los de cada carpeta que vas a tocar. Lo que propones y lo que cambias los cumple. Si el pedido o el issue pide algo que los contradice, no lo hagas a medias: dilo y propone la forma que sí los cumple.`;
 
   return [head, ...lines].join('\n');
 }

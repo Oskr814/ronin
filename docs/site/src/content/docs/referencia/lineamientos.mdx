@@ -14,11 +14,11 @@ ronin sigue los lineamientos del repositorio del producto. No usa una carpeta pr
 | `ARCHITECTURE.md` | La estructura, las reglas técnicas y las [zonas](#las-zonas). |
 | `CLAUDE.md` | Lo que Claude Code ya carga solo desde la raíz. |
 
-Pueden estar en la raíz, que vale para todo, y en la carpeta de cada app o paquete, que vale para lo que está dentro.
+Pueden estar en la raíz, que vale para todo, y en la carpeta de cada aplicación o paquete, que vale para lo que está dentro.
 
 ## Cuándo los lee
 
-- **Las corridas que proponen o cambian código:** leer un pedido del portal, su prototipo o la reproducción de un error, el plan y las slices de un issue, los arreglos, el spec, `/spike` y `/prototype`. Reciben la lista de los lineamientos: primero los de la raíz, después los de la carpeta de la app y luego el resto. El agente lee los de las carpetas que va a tocar. Si el pedido contradice un lineamiento, no lo hace a medias: lo dice y propone la forma que sí lo cumple.
+- **Las corridas que proponen o cambian código:** leer un pedido del portal, su prototipo o la reproducción de un error, el plan y las slices de un issue, los arreglos, el spec, `/spike` y `/prototype`. Reciben la lista de los lineamientos: primero los de la raíz, después los de la carpeta de la aplicación y luego el resto. El agente lee los de las carpetas que va a tocar. Si el pedido contradice un lineamiento, no lo hace a medias: lo dice y propone la forma que sí lo cumple.
 - **Las reviews:** revisan que el cambio los cumpla, y un incumplimiento es un hallazgo. En un pull request que abrió otra persona, los lee de la rama base, no del pull request, porque su head podría traer lineamientos propios.
 
 ronin los lista como los ve git en el commit del checkout: un cambio sin commitear no cuenta.
@@ -44,7 +44,7 @@ Una sección `## Zonas` de un `ARCHITECTURE.md` marca las partes del repositorio
 
 - **Del equipo:** lo lleva una persona; ronin ayuda.
 - **De cuidado:** necesita un spec y un plan.
-- **Compartidas:** cambiarlas afecta a más de una app.
+- **Compartidas:** cambiarlas afecta a más de una aplicación.
 
 Cada ítem empieza con un glob entre comillas invertidas. `**` cruza carpetas y `*` no. Los globs son relativos a la carpeta del `ARCHITECTURE.md` que los declara; uno que empieza con `/` es relativo a la raíz. Los títulos también se aceptan en inglés: `Zones`, `Team`, `Careful` y `Shared`.
 
