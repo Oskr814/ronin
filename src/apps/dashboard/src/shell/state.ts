@@ -25,8 +25,13 @@ const MIN = 60e3;
 
 export type Item = Snapshot['items'][number];
 // Métricas' tabs (#222, #234, #428), each at its own address.
-export type MetricsTab = 'trabajo' | 'pedidos' | 'suscripcion';
-const METRICS_PATH: Record<MetricsTab, string> = { trabajo: '/metricas', pedidos: '/metricas/pedidos', suscripcion: '/metricas/suscripcion' };
+export type MetricsTab = 'trabajo' | 'pedidos' | 'autonomia' | 'suscripcion';
+const METRICS_PATH: Record<MetricsTab, string> = {
+  trabajo: '/metricas',
+  pedidos: '/metricas/pedidos',
+  autonomia: '/metricas/autonomia',
+  suscripcion: '/metricas/suscripcion',
+};
 
 export type Page = null | 'pedidos' | 'pedido' | 'reuniones' | 'reunion' | 'despliegues' | 'metricas' | 'exploraciones' | 'exploracion' | 'ajustes';
 export interface NewIssue {
@@ -639,7 +644,7 @@ export function openDeploys() {
   shown();
 }
 
-// `tab`: trabajo (#222), pedidos (#428) or suscripcion (#234), each at its own address. Admins only.
+// `tab`: trabajo (#222), pedidos (#428), autonomia (#739) or suscripcion (#234), each at its own address. Admins only.
 export function openMetrics(tab: string = S.mt.tab) {
   toPage('metricas');
   S.mt.tab = tab in METRICS_PATH ? (tab as MetricsTab) : 'trabajo';
@@ -1039,7 +1044,8 @@ export function openPortalPath(): boolean {
   else if (x) openExploration(x[1], decodeURIComponent(x[2]), new URLSearchParams(location.search).get('f'));
   else if (location.pathname === '/exploraciones') openExplorations();
   else if (location.pathname === '/despliegues' && S.snap!.despliegues) openDeploys();
-  else if (/^\/metricas(\/(suscripcion|pedidos))?$/.test(location.pathname) && S.snap!.access?.admin) openMetrics(location.pathname.split('/')[2] ?? 'trabajo');
+  else if (/^\/metricas(\/(suscripcion|pedidos|autonomia))?$/.test(location.pathname) && S.snap!.access?.admin)
+    openMetrics(location.pathname.split('/')[2] ?? 'trabajo');
   else if (r) openMeeting(Number(r));
   else if (location.pathname === '/reuniones') openMeetings();
   else if (n) openRequest(Number(n));

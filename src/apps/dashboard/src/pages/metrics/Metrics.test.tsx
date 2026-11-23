@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell, testSnapshot } from '@apps/dashboard/src/test-shell.js';
 import { RequestMetrics } from './Requests.js';
+import { Autonomy } from './Autonomy.js';
 import { Subscription } from './Subscription.js';
 import { Work } from './Work.js';
 
@@ -16,6 +17,46 @@ const DATA = JSON.parse(readFileSync(join(import.meta.dirname, 'fixture.test.jso
 // waiting for a dev two days, as prioritario; one big, its issue assigned
 // to beto-dev) through computeRequestMetrics.
 const REQUESTS = JSON.parse(readFileSync(join(import.meta.dirname, 'requests.fixture.test.json'), 'utf8'));
+
+// What came of ronin's merged changes (#739), as the API gives it.
+const AUTONOMY = {
+  repos: ['acme/tienda'],
+  repo: null,
+  days: 30,
+  database: true,
+  apps: [
+    {
+      app: 'backoffice',
+      total: 3,
+      byScope: { A1: 2, A2: 1, A3: 0, A4: 0 },
+      matrix: {
+        A1: { A1: 1, A2: 1, A3: 0, A4: 0 },
+        A2: { A1: 0, A2: 0, A3: 0, A4: 0 },
+        A3: { A1: 0, A2: 0, A3: 0, A4: 0 },
+        A4: { A1: 0, A2: 0, A3: 0, A4: 0 },
+      },
+      estimated: 2,
+      under: 1,
+      over: 0,
+      deviations: 1,
+    },
+  ],
+  recent: [
+    {
+      repo: 'acme/tienda',
+      pr: 40,
+      app: 'backoffice',
+      source: 'portal',
+      requestNumber: 7,
+      estimated: 'A1',
+      actual: 'A2',
+      reasons: ['zona compartida: packages/ui/**'],
+      deviation: { files: ['packages/ui/Table.tsx'], zones: ['packages/ui/**'] },
+      files: 3,
+      mergedAt: new Date().toISOString(),
+    },
+  ],
+};
 
 const asked: string[] = [];
 beforeEach(() => {
@@ -28,6 +69,7 @@ beforeEach(() => {
       asked.push(url.pathname + url.search);
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/metrics/subscription') return json(DATA.subscription);
+      if (url.pathname === '/api/metrics/autonomy') return json(AUTONOMY);
       if (url.pathname === '/api/metrics/requests') return json(REQUESTS[url.searchParams.get('days') === '7' ? '7' : '30']);
       if (url.pathname === '/api/metrics') return json(DATA[url.searchParams.get('days') ?? '30']);
       return json({});
@@ -101,5 +143,21 @@ describe('Métricas → Pedidos, in React (#428)', () => {
     expect(asked.at(-1)).toBe('/api/metrics/requests?days=30');
     fireEvent.click(screen.getByRole('tab', { name: 'Trabajo' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('trabajo');
+  });
+});
+
+describe('Métricas → Autonomía, in React (#739)', () => {
+  it('draws each app by scope, the estimate against the diff and the last ones', async () => {
+    const { container } = show(<Autonomy />);
+
+    await waitFor(() => expect(screen.getByText('Estimado contra real')).toBeTruthy());
+
+    const firstRow = [...container.querySelectorAll('.mt-plain tbody tr')][0];
+    expect([...firstRow.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['backoffice', '2', '1', '—', '—', '2', '1 de 2', '1 de 2']);
+    expect(screen.getByText('tienda#40 · P-7')).toBeTruthy();
+    expect(screen.getByText('zona compartida: packages/ui/** · fuera de la propuesta: packages/ui/**, packages/ui/Table.tsx')).toBeTruthy();
+    expect(asked.at(-1)).toBe('/api/metrics/autonomy?days=30');
+    fireEvent.click(screen.getByRole('tab', { name: 'Pedidos' }));
+    expect(shell.openMetrics).toHaveBeenCalledWith('pedidos');
   });
 });

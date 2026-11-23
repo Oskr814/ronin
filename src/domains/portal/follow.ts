@@ -1,3 +1,4 @@
+import { noteMergedChange } from '../autonomy/outcomes.js';
 import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
 import { addIssueLabel, getIssueState, getPrFileNames, getPullRequestStatus, listIssuesWithLabel, listPrClosingIssues } from '@platform/github/github.js';
 import { approvePr } from '@platform/github/github-as-user.js';
@@ -189,6 +190,14 @@ export async function followPortalIssues(): Promise<void> {
         if (pr.state === 'MERGED') {
           await close(request, 'done');
           await noteResolved(request, request.pr);
+          await noteMergedChange({
+            pr: request.pr,
+            source: 'portal',
+            requestNumber: request.number,
+            app: request.app,
+            ...(request.issue ? { issueNumber: request.issue.number } : {}),
+            ...(request.technical ? { proposal: { technical: request.technical.proposal, estimated: request.technical.estimate.scope } } : {}),
+          });
         } else if (pr.state === 'CLOSED') {
           // Closed without merging: whatever PR closes the issue next is the one.
           await updateRequest(request.number, (r) => {

@@ -252,6 +252,23 @@ export interface FindingDecisionsTable {
   applied_at: MaybeStamp;
 }
 
+// What came of each change ronin made, per merged PR (domains/autonomy/outcomes.ts, #739).
+export interface WorkOutcomesTable {
+  repo: string;
+  pr: number;
+  app: string | null;
+  source: string;
+  request_number: number | null;
+  issue_number: number | null;
+  estimated_scope: string | null;
+  actual_scope: string;
+  reasons: ColumnType<unknown, string | undefined, string>;
+  deviation: ColumnType<unknown, string | null | undefined, string | null>;
+  files: number;
+  merged_at: ColumnType<Date, string, string>;
+  recorded_at: ColumnType<Date, string | undefined, string>;
+}
+
 // A PR presented by ronin, per head (domains/presentations/store.ts, #479).
 export interface PrPresentationsTable {
   repo: string;
@@ -603,6 +620,7 @@ export interface Database {
   quotas: QuotasTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
+  work_outcomes: WorkOutcomesTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;

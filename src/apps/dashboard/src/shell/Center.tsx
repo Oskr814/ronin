@@ -21,6 +21,7 @@ const Meeting = lazyNamed(() => import('../pages/meetings/Meeting.js'), 'Meeting
 const Meetings = lazyNamed(() => import('../pages/meetings/Meetings.js'), 'Meetings');
 const Subscription = lazyNamed(() => import('../pages/metrics/Subscription.js'), 'Subscription');
 const RequestMetrics = lazyNamed(() => import('../pages/metrics/Requests.js'), 'RequestMetrics');
+const Autonomy = lazyNamed(() => import('../pages/metrics/Autonomy.js'), 'Autonomy');
 const Work = lazyNamed(() => import('../pages/metrics/Work.js'), 'Work');
 const Request = lazyNamed(() => import('../pages/requests/Request.js'), 'Request');
 const Requests = lazyNamed(() => import('../pages/requests/Requests.js'), 'Requests');
@@ -38,6 +39,7 @@ export const PAGES: Record<string, ComponentType<any>> = {
   settings: Settings,
   subscription: Subscription,
   requestMetrics: RequestMetrics,
+  autonomy: Autonomy,
   requests: Requests,
   request: Request,
   today: Today,
@@ -76,7 +78,7 @@ export function route(): Route {
   // Its tables and charts take the room of the context column.
   if (!item && S.page === 'metricas')
     return {
-      page: S.mt.tab === 'suscripcion' ? 'subscription' : S.mt.tab === 'pedidos' ? 'requestMetrics' : 'metrics',
+      page: S.mt.tab === 'suscripcion' ? 'subscription' : S.mt.tab === 'pedidos' ? 'requestMetrics' : S.mt.tab === 'autonomia' ? 'autonomy' : 'metrics',
       props: {},
       title: 'Métricas',
       wide: true,
