@@ -37,7 +37,7 @@ interface Setup {
   remaining: number[];
 }
 
-interface SetupOptions extends Partial<Pick<GithubIssuesOptions, 'repos' | 'states' | 'blockedLabels' | 'pageSize' | 'webhooks'>> {
+interface SetupOptions extends Partial<Pick<GithubIssuesOptions, 'repos' | 'writable' | 'states' | 'blockedLabels' | 'pageSize' | 'webhooks'>> {
   profile?: ActorProfile;
 }
 
@@ -69,6 +69,7 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
     }),
     profile,
     repos,
+    writable: opts.writable,
     states: opts.states,
     blockedLabels: opts.blockedLabels,
     webhooks: opts.webhooks,
@@ -425,6 +426,18 @@ describe('GithubIssues', () => {
       await expectIntegrationError(s.issues.assign(ref, { id: s.beto.id }), 'invalid');
 
       expect(writes()).toEqual([]);
+    });
+
+    // A repo whose issues are another tracker's (a workspace on Linear): its GitHub issues are still written to.
+    it('assigns an issue of a repo whose code it is, without reading that repo as its own', async () => {
+      const s = await setup({ repos: [OTHER], writable: [REPO] });
+      const ref = s.open('En un workspace de Linear');
+
+      await s.issues.assign(ref, s.beto);
+      const open = await s.issues.openWorks();
+
+      expect(s.sim.item(REPO, numberOf(ref)).assignees.map((u) => u.login)).toEqual(['beto']);
+      expect(open.map((w) => w.key)).not.toContain(ref.id);
     });
 
     it('someone GitHub cannot assign is invalid', async () => {
