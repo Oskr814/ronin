@@ -347,6 +347,18 @@ function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
               {d.devDecision?.note ? <div className="bx">{d.devDecision.note}</div> : null}
             </>,
           ];
+    // What the autonomy of its app and scope did with it (#739).
+    case 'autonomy': {
+      const title: Record<typeof e.step, string> = {
+        alone: 'ronin lo hizo sin un dev',
+        shadow: 'En sombra',
+        window: 'Espera a que alguien lo frene',
+        approved: 'ronin lo aprobó: pasó los controles',
+        fallback: 'Volvió a la revisión de un dev',
+        stopped: 'Alguien lo frenó',
+      };
+      return [e.step === 'fallback' || e.step === 'stopped' ? 'warn' : 'ok', 'wait', title[e.step], e.text ? <span className="m">{e.text}</span> : null];
+    }
     case 'deploy-skipped':
       return [
         'warn',

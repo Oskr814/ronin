@@ -1,3 +1,4 @@
+import { autonomyOnApproval } from './autonomy.js';
 import { createHash } from 'node:crypto';
 import { isQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { waitForQuota } from './quota.js';
@@ -268,6 +269,6 @@ export async function decideRequest(
   if (decided.status === 'big') {
     await handOverMail(decided, await getUser(decided.userId));
     await launch(n);
-  } else await awaitingDevMail(decided, await getUser(decided.userId));
+  } else if (!(await autonomyOnApproval(n, launch))) await awaitingDevMail(decided, await getUser(decided.userId));
   return decided;
 }

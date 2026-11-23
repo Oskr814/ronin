@@ -82,6 +82,25 @@ describe("a dev's decision on a request (#353)", () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
+  it('in shadow, notes whether the dev decided what ronin would have (#739)', async () => {
+    const agreed = await waiting({ shadow: { scope: 'A1', wouldRelease: true, at: '' } });
+    const not = await waiting({ shadow: { scope: 'A1', wouldRelease: true, at: '' } });
+
+    await devDecide(
+      agreed,
+      { decision: 'review', by: 'ana-dev' },
+      vi.fn(async () => {}),
+    );
+    await devDecide(
+      not,
+      { decision: 'review', by: 'ana-dev', note: 'Con el gris del encabezado.' },
+      vi.fn(async () => {}),
+    );
+
+    expect((await getRequest(agreed))?.shadow?.agreed).toBe(true);
+    expect((await getRequest(not))?.shadow?.agreed).toBe(false);
+  });
+
   it('decline: closes it with the reason, which the person gets in those words, without an issue', async () => {
     const n = await waiting();
     const launch = vi.fn(async () => {});

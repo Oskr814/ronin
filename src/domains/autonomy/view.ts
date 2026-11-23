@@ -62,3 +62,54 @@ export function computeAutonomy(outcomes: Outcome[]): AutonomyView {
 
   return { apps: [...apps.values()].sort((x, y) => y.total - x.total || x.app.localeCompare(y.app)), recent: outcomes.slice(0, MAX_RECENT) };
 }
+
+// When a scope of an app is ready to need less review (#739): its own cases
+// (any source), most of them clean (the diff didn't go past the proposal
+// nor above the estimate), and, from shadow, a dev who agreed with what
+// ronin would have done. ronin only says so; a person raises the level.
+export const READY_CASES = 15;
+export const READY_SHARE = 0.9;
+
+export interface Shadowed {
+  app: string;
+  scope: Scope;
+  agreed: boolean;
+}
+
+export interface Readiness {
+  app: string;
+  scope: Scope;
+  level: string;
+  cases: number;
+  clean: number;
+  shadowCases: number;
+  shadowAgreed: number;
+  ready: boolean;
+}
+
+export function readinessOf(outcomes: Outcome[], levels: Array<{ app: string; scope: Scope; level: string }>, shadows: Shadowed[]): Readiness[] {
+  const apps = [...new Set([...outcomes.map((o) => o.app ?? '(sin aplicación)'), ...levels.map((l) => l.app)])].sort();
+
+  return apps.flatMap((app) =>
+    SCOPES.map((scope) => {
+      const mine = outcomes.filter((o) => (o.app ?? '(sin aplicación)') === app && o.actual === scope);
+      const clean = mine.filter((o) => !o.deviation && !(o.estimated && SCOPES.indexOf(o.estimated) < SCOPES.indexOf(o.actual))).length;
+      const shadow = shadows.filter((s) => s.app === app && s.scope === scope);
+      const level = levels.find((l) => l.app === app && l.scope === scope)?.level ?? 'review';
+      const enough = mine.length >= READY_CASES && clean >= READY_SHARE * mine.length;
+      const agreed = shadow.filter((s) => s.agreed).length;
+      const shadowOk = level !== 'shadow' || (shadow.length >= READY_CASES && agreed >= READY_SHARE * shadow.length);
+
+      return {
+        app,
+        scope,
+        level,
+        cases: mine.length,
+        clean,
+        shadowCases: shadow.length,
+        shadowAgreed: agreed,
+        ready: enough && shadowOk && scope !== 'A4' && level !== 'free',
+      };
+    }),
+  );
+}

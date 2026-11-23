@@ -269,6 +269,17 @@ export interface WorkOutcomesTable {
   recorded_at: ColumnType<Date, string | undefined, string>;
 }
 
+// How much review each scope of an app needs (domains/autonomy/levels.ts, #739).
+export interface AutonomyLevelsTable {
+  repo: string;
+  app: string;
+  scope: string;
+  level: string;
+  since: ColumnType<Date, string | undefined, string>;
+  by: string;
+  why: string | null;
+}
+
 // A PR presented by ronin, per head (domains/presentations/store.ts, #479).
 export interface PrPresentationsTable {
   repo: string;
@@ -621,6 +632,7 @@ export interface Database {
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;
+  autonomy_levels: AutonomyLevelsTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;
