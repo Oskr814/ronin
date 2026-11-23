@@ -9,7 +9,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Cada repositorio
 
-Cada repositorio con `deploy` en [`repos.json`](/ronin/referencia/repos-json/) tiene su tarjeta:
+Cada repositorio con `deploy` en su [configuración del repositorio](/ronin/referencia/repositorio/) tiene su tarjeta:
 
 - **Lo mergeado sin desplegar,** un cambio por pull request, con las aplicaciones que toca y «del pedido P-n» si salió del portal. Donde el repositorio lo permite, cada pull request tiene **Desplegar solo este**.
 - **Los últimos releases,** con *Latest*, *Pre-release*, *Solo elegidos* o *Pedidos, automático*, cuándo se publicaron y quién.
@@ -56,7 +56,7 @@ Si el último release no encaja con el patrón, o el repositorio todavía no tie
 
 ## Activarlo
 
-1. En `repos.json`, un bloque `deploy` en cada repositorio que se despliega desde ronin:
+1. En la configuración de cada repositorio que se despliega desde ronin (Ajustes → Repos, *Desplegar*), un bloque `deploy`:
 
    ```json
    "deploy": { "prerelease": true, "selective": true }

@@ -281,7 +281,7 @@ export function problemText(problem: Problem): string {
     case 'nothing':
       return 'No hay nada para desplegar.';
     case 'not-selective':
-      return 'Este repositorio no tiene habilitado desplegar solo algunos pull requests (deploy.selective en repos.json).';
+      return 'Este repositorio no tiene habilitado desplegar solo algunos pull requests (en Ajustes, en la configuración del repositorio).';
     case 'no-base':
       return 'El repositorio no tiene un release anterior sobre el cual aplicar solo algunos pull requests.';
     case 'unknown-pr':
@@ -295,9 +295,10 @@ export function problemText(problem: Problem): string {
 // in, and — for picked PRs — the cherry-picks tried for real.
 export async function planRelease(req: ReleaseRequest): Promise<Plan> {
   const entry = activeRepo();
-  if (!entry.deploy) throw new DeployError(`${entry.productRepo} no tiene deploy en repos.json`);
+  if (!entry.deploy) throw new DeployError(`${entry.productRepo} no se despliega desde ronin (se prende en Ajustes, en la configuración del repositorio)`);
   const prerelease = Boolean(req.prerelease);
-  if (prerelease && !entry.deploy.prerelease) throw new DeployError(`${entry.productRepo} no usa pre-releases (deploy.prerelease en repos.json)`);
+  if (prerelease && !entry.deploy.prerelease)
+    throw new DeployError(`${entry.productRepo} no usa pre-releases (se prenden en Ajustes, en la configuración del repositorio)`);
   const pending = await pendingChanges({ prerelease });
   const tag = req.tag.trim();
   const problems: Problem[] = [];

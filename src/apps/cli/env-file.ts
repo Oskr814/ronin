@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 
-// The pure half of `ronin init` (init.ts): reading and writing a .env, the
-// secrets it generates and the repos.json entries it adds. No prompts and no
-// files here, so the tests cover all of it.
+// The pure half of `ronin init` (init.ts): reading and writing a .env, and
+// the secrets it generates. No prompts and no files here, so the tests
+// cover all of it.
 
 const LINE_RE = /^\s*(#\s*)?([A-Z][A-Z0-9_]*)=(.*)$/;
 
@@ -100,32 +100,4 @@ export function withGeneratedSecrets(current: Record<string, string>, generate =
   const next = { ...current };
   for (const key of GENERATED_SECRETS) if (!next[key]) next[key] = generate();
   return next;
-}
-
-export interface RepoEntry {
-  productRepo: string;
-  productRepoPath: string;
-  [key: string]: unknown;
-}
-
-const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
-
-export function isRepo(value: string): boolean {
-  return REPO_RE.test(value);
-}
-
-// Adds the repos `repos.json` doesn't have yet, each cloned under `reposDir`
-// (the ronin-repos volume, /repos in the container) in a folder of its own:
-// its worktrees go next to its clone (repo-context.ts), so two repos never
-// share them. Entries already there stay as they are.
-export function addRepos(existing: RepoEntry[], repos: string[], reposDir: string): RepoEntry[] {
-  const have = new Set(existing.map((e) => e.productRepo.toLowerCase()));
-  const added: RepoEntry[] = [];
-  for (const repo of repos) {
-    if (!isRepo(repo)) throw new Error(`"${repo}" no es owner/nombre`);
-    if (have.has(repo.toLowerCase())) continue;
-    have.add(repo.toLowerCase());
-    added.push({ productRepo: repo, productRepoPath: `${reposDir.replace(/\/+$/, '')}/${repo}/repo` });
-  }
-  return [...existing, ...added];
 }

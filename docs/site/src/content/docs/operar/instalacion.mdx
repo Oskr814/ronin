@@ -22,7 +22,7 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
    pnpm install
    ```
 
-2. **Copia la configuración:** `.env.example` a `.env` y `repos.json.example` a `repos.json`. En `.env`, completa `RUNNER_ID` con tu usuario de GitHub (no un hostname). En [`repos.json`](/ronin/referencia/repos-json/), cada repositorio con su `productRepo` y un clon local en `productRepoPath`. Si la rama base no es `main`, completa `worktreeBaseRef`.
+2. **Copia la configuración:** `.env.example` a `.env`. Completa `RUNNER_ID` con tu usuario de GitHub (no un hostname) y `DATABASE_URL`, que es obligatoria (ver [La base de datos](/ronin/operar/base-de-datos/)). Los repositorios se suman después, en el tablero: en Ajustes → Workspaces, primero se crea un workspace y después se suman sus repositorios (ver la [configuración del repositorio](/ronin/referencia/repositorio/)).
 
 3. **Crea la cuenta de ronin en GitHub**, una cuenta dedicada, e invítala como colaboradora en cada repositorio. Desde esa cuenta, genera un **fine-grained PAT** (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*):
    - solo para esos repositorios;
@@ -37,11 +37,11 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
 
 4. **Comprueba el token:** `pnpm smoke-test` confirma que autentica como `RONIN_GITHUB_LOGIN` y que puede leer cada repositorio.
 
-5. **Crea los labels:** `pnpm init-labels` crea los [`ronin:*`](/ronin/referencia/labels/) en cada repositorio de `repos.json`.
+5. **Crea los labels:** `pnpm init-labels` crea los [`ronin:*`](/ronin/referencia/labels/) en cada repositorio de ronin (los de su base).
 
 6. **Compila:** `pnpm build`. El cron corre el `dist/` compilado y nunca recompila solo: hay que volver a correrlo después de cada cambio.
 
-7. **Instala el cron** (solo sin [la base de datos](/ronin/operar/base-de-datos/): con ella, el servidor corre los ticks): `pnpm cron:setup [minutos] [días]` (por defecto, cada 5 minutos y 14 días de logs). `pnpm cron:remove` lo saca. Los logs quedan en `logs/tick-YYYY-MM-DD.log`:
+7. **No hace falta un cron:** el servidor pone en cola los ticks y los corre. Los logs quedan en `logs/tick-YYYY-MM-DD.log`:
 
    ```bash
    tail -f logs/tick-$(date +%F).log
@@ -64,7 +64,7 @@ En vez de una cuenta de GitHub con su token, ronin puede trabajar como una GitHu
 
 1. Escribe la organización (vacío, tu cuenta), el nombre de la App y la dirección pública de ronin, adonde llegan los webhooks (la del portal, por defecto).
 2. **Crear la App en GitHub** te lleva a GitHub con todo completo: los permisos, los eventos y los webhooks. Confirmas la App.
-3. GitHub vuelve a ronin, que guarda su clave y su secreto cifrados en la base, y te lleva a instalarla. Eliges los repositorios de `repos.json`.
+3. GitHub vuelve a ronin, que guarda su clave y su secreto cifrados en la base, y te lleva a instalarla. Eliges los repositorios que atiende ronin.
 4. Al volver, si la instalación le da un token, ronin trabaja como la App desde ese momento, con sus webhooks. Los de cada repositorio, si los configuraste, ya no hacen falta.
 
 **Una por workspace:** la App es del workspace donde se crea ([#688](https://github.com/Oskr814/ronin/issues/688)). En sus repositorios, ronin trabaja como ella: su token, su bot como autor y sus webhooks. Para repositorios de otra organización, otro workspace con su propia App, creada en esa organización.
@@ -78,7 +78,7 @@ Si algo falla en el camino, la página dice qué. Una App creada y sin instalar 
    - *Repository permissions*: *Contents*, *Issues* y *Pull requests* en lectura y escritura; *Commit statuses* en escritura; *Checks* y *Actions* en lectura. Opcional, *Workflows* en escritura, para que ronin pueda cambiar `.github/workflows/`;
    - *Subscribe to events*: *Issues*, *Issue comment*, *Pull request*, *Pull request review*, *Pull request review comment*, *Check suite*, *Check run*, *Status* y *Push*.
 2. **Genera la clave privada** (*Private keys → Generate a private key*).
-3. **Instálala** en la organización, solo para los repositorios de `repos.json`. El número al final de la dirección de la instalación (`…/installations/<número>`) es su id.
+3. **Instálala** en la organización, solo para los repositorios que atiende ronin. El número al final de la dirección de la instalación (`…/installations/<número>`) es su id.
 4. **Guárdala en la conexión de código**, con el secreto de los webhooks por la entrada:
 
    ```bash
@@ -103,7 +103,7 @@ Cuando un agente trabaja con las acciones de ronin (por ahora, [`/fix-comments`]
    - *Repository permissions* en **Read-only**: *Actions*, *Checks*, *Commit statuses*, *Contents*, *Issues*, *Metadata* y *Pull requests*. Ninguna en escritura;
    - *Where can this GitHub App be installed?*: *Any account*, si los repositorios están en más de una organización.
 2. **Genera la clave privada** (*Private keys → Generate a private key*) y guarda el `.pem` en el directorio de datos de ronin, no en el repositorio. Con Docker, en el volumen de `/data`.
-3. **Instálala** en cada organización, solo para los repositorios de `repos.json` (*Install App*).
+3. **Instálala** en cada organización, solo para los repositorios que atiende ronin (*Install App*).
 4. **Completa en `.env`** `RONIN_GITHUB_APP_ID` (el *App ID* de la página de la App) y `RONIN_GITHUB_APP_KEY_PATH` (la ruta del `.pem`), y reinicia.
 
 Si la App no está instalada en un repositorio, o le falta un permiso, la corrida no arranca y queda en el log: se reintenta en el tick siguiente.

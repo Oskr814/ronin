@@ -89,7 +89,7 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
 // there was.
 export async function setAccountPlan(login: string, account: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
-  if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
+  if (!before) throw new SettingsError('Esa cuenta de Claude no es la de ningún repositorio ni tiene uso registrado.', { status: 404 });
   if (body.plan !== undefined && body.plan !== null && !planOf(String(body.plan)))
     throw new SettingsError(`El plan tiene que ser uno de: ${PLANS.map((p) => p.name).join(', ')}.`);
   if (body.priceUsd !== undefined && body.priceUsd !== null && !validPrice(body.priceUsd))
@@ -128,7 +128,7 @@ export async function setAccountPlan(login: string, account: string, body: Recor
 // written anywhere but its store, sealed: not in the record, nor in the log.
 export async function setAccountToken(login: string, account: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<{ cuenta: AccountView }> {
   const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
-  if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
+  if (!before) throw new SettingsError('Esa cuenta de Claude no es la de ningún repositorio ni tiene uso registrado.', { status: 404 });
   const token = normalizeClaudeToken(body.token);
   if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
   // Without its connection yet, or without RONIN_CONNECTIONS_KEY: said as it is.
@@ -149,7 +149,7 @@ export async function setAccountToken(login: string, account: string, body: Reco
 // user stop until it has one again.
 export async function removeAccountToken(login: string, account: string, entries: RepoEntry[]): Promise<{ cuenta: AccountView }> {
   const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
-  if (!before) throw new SettingsError('Esa cuenta de Claude no está en repos.json ni tiene uso registrado.', { status: 404 });
+  if (!before) throw new SettingsError('Esa cuenta de Claude no es la de ningún repositorio ni tiene uso registrado.', { status: 404 });
   await removeClaudeAccountToken(account, login);
   if (before.tokenSet) {
     await record({ login, what: `Cuentas de Claude · ${account} · token`, from: 'conectada', to: 'sin token' });

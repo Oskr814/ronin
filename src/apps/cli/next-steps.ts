@@ -5,7 +5,7 @@ import type { Missing } from '@platform/integrations/registry/credentials.js';
 // starting. In personal mode (#503) the steps say how with local.sh; on a
 // team installation, with the image's CLI.
 export interface Situation {
-  // Whether the workspace is there: the first import makes it.
+  // Whether there's a workspace: someone creates the first one, in Ajustes.
   workspace: boolean;
   missing: Missing[];
   personal: boolean;
@@ -16,7 +16,7 @@ export interface Situation {
 export function nextSteps({ workspace, missing, personal, slug }: Situation): string[] {
   if (!workspace)
     return [
-      'ronin está importando tus repositorios por primera vez: el workspace sale de ahí. Cuando termine, ' +
+      'Todavía no hay un workspace: créalo en el tablero, en Ajustes → Workspaces, y suma ahí tus repositorios. Después, ' +
         (personal ? '`scripts/local.sh connections` dice qué falta.' : '`node dist/apps/cli/connections.js` dice qué falta.'),
     ];
 

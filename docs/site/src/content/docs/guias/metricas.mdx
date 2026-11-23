@@ -146,7 +146,7 @@ Cada alcance de cada aplicación tiene su nivel, que se cambia desde esta pesta�
 - **Los techos:** un cambio estructural llega como mucho a aprobación tácita, y uno del equipo nunca sale de la revisión.
 - **Subir lo decide una persona.** ronin marca **Listo para subir** cuando el alcance tiene 15 casos propios, 9 de cada 10 limpios (el diff no pasó del alcance estimado ni de la propuesta) y, si está en sombra, 9 de cada 10 decisiones que coinciden con lo que habría hecho. Cada cambio de nivel queda en Ajustes → Registro.
 - **Bajar lo hace ronin, un paso y enseguida,** cuando alguien pide cambios en un pull request que iba solo.
-- **Para mergear sin un dev,** ronin aprueba el pull request dentro de ronin. Si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que [mergear como administrador](/ronin/referencia/repos-json/); si no, el merge falla y el pull request espera a un dev.
+- **Para mergear sin un dev,** ronin aprueba el pull request dentro de ronin. Si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que [mergear como administrador](/ronin/referencia/repositorio/); si no, el merge falla y el pull request espera a un dev.
 
 Por ahora los niveles valen para los pedidos menores del portal. Los errores reportados y los issues siguen pasando por un dev.
 
@@ -164,7 +164,7 @@ Nada cambia sin que alguien lo aplique. Cada decisión queda en Ajustes → Regi
 
 ![La pestaña Suscripción de una cuenta inventada: los cinco números, el uso de la semana con ronin y otros apilados y la proyección, cómo cerró cada semana, en qué se va lo de ronin y cuánto cuesta cada resultado](../../../assets/capturas/metricas-suscripcion.png)
 
-Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie, qué parte es de ronin y en qué se va. Cuenta **todo** lo que usa la cuenta, sea ronin o una persona con Claude Code. Las corridas que terminaron con la API key de su repositorio, cuando existía el [respaldo por API](/ronin/referencia/repos-json/#respaldo-por-api-ya-no-existe), no usaron el plan y no cuentan. Arriba se elige una cuenta, o todas.
+Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie, qué parte es de ronin y en qué se va. Cuenta **todo** lo que usa la cuenta, sea ronin o una persona con Claude Code. Las corridas que terminaron con la API key de su repositorio, cuando existía el [respaldo por API](/ronin/referencia/repositorio/#respaldo-por-api-ya-no-existe), no usaron el plan y no cuentan. Arriba se elige una cuenta, o todas.
 
 Para cada cuenta, su plan y su precio, que se cambian en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de Claude de un workspace, y cinco números:
 

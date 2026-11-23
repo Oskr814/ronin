@@ -1,7 +1,7 @@
 // `ronin init` (#235, stage 5): sets up an installation once. Asks for what
-// .env is missing, generates its secrets, registers the repos in repos.json
-// and brings the database up to date. Safe to re-run: what's already there
-// stays, and only what's missing is asked.
+// .env is missing, generates its secrets and brings the database up to
+// date. The repos are added after, from Ajustes → Workspaces. Safe to
+// re-run: what's already there stays, and only what's missing is asked.
 //
 // In Docker, through the compose's `init` service (scripts/init.sh), which
 // mounts the checkout at /install and the data volume at /data:
@@ -10,10 +10,9 @@
 //
 // Flags, for running it without questions:
 //   --set KEY=VALUE        a value of .env (repeatable)
-//   --repo owner/name      a repo to register (repeatable)
 //   --yes                  ask nothing: fails if something required is missing
-//   --steps env,repos,migrate   which steps (all by default)
-//   --env, --example, --repos-file, --repos-dir   where things are (not
+//   --steps env,migrate    which steps (all by default)
+//   --env, --example       where things are (not
 //   --env-file: tsx would take it as its own)
 // Deliberately apart from config.ts: that one needs a complete .env to load.
 import { existsSync } from 'node:fs';
@@ -22,7 +21,7 @@ import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { writeFileAtomic } from '@platform/fs/atomic-json.js';
-import { addRepos, isRepo, mergeEnv, parseEnv, pendingQuestions, withGeneratedSecrets, type Question, type RepoEntry } from './env-file.js';
+import { mergeEnv, parseEnv, pendingQuestions, withGeneratedSecrets, type Question } from './env-file.js';
 
 const { values: args } = parseArgs({
   options: {
@@ -30,11 +29,8 @@ const { values: args } = parseArgs({
     // /install) and the image's example.
     env: { type: 'string', default: process.env.RONIN_ENV_FILE || '.env' },
     example: { type: 'string', default: process.env.RONIN_ENV_EXAMPLE || '.env.example' },
-    'repos-file': { type: 'string', default: process.env.REPOS_CONFIG_PATH || 'repos.json' },
-    'repos-dir': { type: 'string', default: process.env.RONIN_REPOS_DIR || '/repos' },
     set: { type: 'string', multiple: true, default: [] },
-    repo: { type: 'string', multiple: true, default: [] },
-    steps: { type: 'string', default: 'env,repos,migrate' },
+    steps: { type: 'string', default: 'env,migrate' },
     yes: { type: 'boolean', default: false },
   },
 });
@@ -87,46 +83,9 @@ async function ownLikeItsFolder(path: string): Promise<void> {
   await chown(path, uid, gid);
 }
 
-// repos.json: the repos ronin works on. Each one is cloned into the repos
-// volume when the server starts (docker/entrypoint.sh).
-async function reposStep(): Promise<void> {
-  const path = args['repos-file'];
-  const text = await readText(path);
-  const existing = text ? (JSON.parse(text) as RepoEntry[]) : [];
-  let repos = args.repo;
-  if (repos.length === 0 && rl) {
-    if (existing.length > 0) console.log(`\nRepos en ${path}: ${existing.map((e) => e.productRepo).join(', ')}.`);
-    const answer = (
-      await rl.question(
-        existing.length > 0
-          ? 'Repos para sumar (owner/nombre, separados por coma; vacío: ninguno): '
-          : 'Repos que atiende ronin (owner/nombre, separados por coma): ',
-      )
-    ).trim();
-    repos = answer
-      .split(',')
-      .map((r) => r.trim())
-      .filter(Boolean);
-    const bad = repos.filter((r) => !isRepo(r));
-    if (bad.length > 0) throw new Error(`No son owner/nombre: ${bad.join(', ')}`);
-  }
-  const next = addRepos(existing, repos, args['repos-dir']);
-  if (next.length === existing.length && text) {
-    console.log(`✓ ${path} sin cambios.`);
-    return;
-  }
-  await writeFileAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
-  console.log(
-    `✓ ${path}: ${next.map((e) => e.productRepo).join(', ') || 'sin repositorios todavía'}. El resto de cada entrada, en https://oskr814.github.io/ronin/referencia/repos-json/`,
-  );
-}
-
 async function migrateStep(env: Record<string, string>): Promise<void> {
   const url = process.env.DATABASE_URL || env.DATABASE_URL;
-  if (!url) {
-    console.log('· Sin DATABASE_URL: no hay base que migrar.');
-    return;
-  }
+  if (!url) throw new Error('Falta DATABASE_URL en .env: ronin necesita una base de datos.');
   process.env.DATABASE_URL = url;
   const { closeDb, getDb } = await import('@platform/db/db.js');
   const { migrateToLatest } = await import('@platform/db/migrate.js');
@@ -140,7 +99,6 @@ async function migrateStep(env: Record<string, string>): Promise<void> {
 
 try {
   const env = steps.has('env') ? await envStep() : parseEnv(await readText(args.env));
-  if (steps.has('repos')) await reposStep();
   if (steps.has('migrate')) await migrateStep(env);
 } catch (error) {
   console.error(`✗ ${(error as Error).message}`);

@@ -1,0 +1,102 @@
+---
+title: "Configuración de un repositorio"
+description: "Lo que se configura de cada repositorio que atiende ronin, y dónde se cambia."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Los repositorios que atiende ronin viven en su base de datos, cada uno en su workspace. Se suman y se quitan en la página de cada workspace, en [Ajustes → Workspaces](/ronin/operar/ajustes/#administración), y cada uno se cambia desde su página. Al sumarlo, ronin lo clona en el servidor.
+
+<Aside title="Antes había un repos.json">
+ronin ya no lee `repos.json` ni `REPOS_CONFIG_PATH`. Una instalación con base de datos ya lo importó al arrancar una versión anterior: no hace falta migrar nada, y el archivo (o su copia `repos.json.importado`) se puede borrar. Una que corría sin base necesita una ahora (`DATABASE_URL`): sus repositorios se vuelven a sumar en Ajustes → Workspaces. `ronin init` ya no suma repositorios, ni el modo personal con `RONIN_PERSONAL_REPOS`.
+</Aside>
+
+La configuración de cada repositorio se guarda como un objeto JSON, con estos campos:
+
+```json
+{
+  "productRepo": "acme/tienda",
+  "productRepoPath": "/repos/acme/tienda/repo",
+  "worktreeBaseRef": "origin/main",
+  "explore": ["backoffice"],
+  "linear": { "apiKeyEnv": "LINEAR_API_KEY_ACME" },
+  "portal": {
+    "name": "Acme",
+    "apps": { "backoffice": { "name": "Backoffice", "description": "Pedidos, clientes y catálogo" } }
+  },
+  "deploy": { "selective": true }
+}
+```
+
+## Campos
+
+| Campo | Qué es |
+|---|---|
+| `productRepo` | `owner/repo` en GitHub. **Obligatorio.** |
+| `productRepoPath` | El clon del repositorio en el servidor. ronin lo clona al sumarlo (por defecto, bajo `RONIN_REPOS_DIR`), hace fetch y crea worktrees al lado. **Obligatorio.** |
+| `claudeConfigDir` | La cuenta de Claude de este repositorio, si es distinta de la global (`CLAUDE_CONFIG_DIR`). Manda la del [workspace](/ronin/operar/ajustes/#integraciones): la cuenta que corre sus tareas. Los agentes corren con ese token y una configuración propia de cada corrida; la carpeta la usan solo las corridas que van como root. |
+| `worktreeBaseRef` | La rama base, si no es `origin/main` (por ejemplo `origin/develop`). Sin esto, todo lo que depende de la base (specs, stacks, merges) va contra la rama equivocada. |
+| `concurrency` | Cuántas tareas de este repositorio corren a la vez. Por defecto, `TICK_CONCURRENCY`. Cada repositorio tiene su propia cola. |
+| `autoMerge` | `false` para que los pull requests de slice salgan sin `ronin:auto-merge` y los mergee una persona. |
+| `mergeAsAdmin` | `true` para que un pull request aprobado en ronin (uno propio, en el [modo personal](/ronin/operar/modo-personal/#cómo-trabaja)) se mergee como administrador, cuando la rama exige una aprobación en GitHub. Solo funciona si la cuenta administra el repositorio. Apagado por defecto. |
+| `explore` | Las aplicaciones de `ronin.app.json` que se [exploran](/ronin/guias/explorar-una-app/): aparecen en Exploraciones, con «Explorar ahora», y se exploran de noche. |
+| `exploreNightlyOff` | Las aplicaciones de `explore` que no se exploran de noche. Siguen en Exploraciones y se exploran solo a mano. |
+| `knowledge` | La [bitácora](/ronin/guias/pedidos-del-portal/#la-bitácora-de-cada-aplicación) de cada aplicación. `portalOff`: las aplicaciones cuyos pedidos no la usan (sin esto, la usan todas). `previews`: las aplicaciones cuyas previews la usan (sin esto, ninguna). `code`: `true` para que la usen las [corridas que cambian código](/ronin/guias/pedidos-del-portal/#en-las-corridas-que-cambian-código), con la bitácora del repositorio (sin esto, no la usan). |
+| `agent` | Modelo y esfuerzo para la cuenta de este repositorio: `model`, `effort`, y por tipo de tarea `models` y `efforts` (por ejemplo `{ "external-review": "opus" }`), más `reviewWorkerModel`. Ganan sobre las variables de entorno. El modelo y el esfuerzo de su workspace ganan sobre `model` y `effort`. |
+| `linear` | `apiKeyEnv`: el nombre de la variable de `.env` con la key de Linear del workspace. Manda la conexión de Linear del workspace, si eligió su equipo. `explorationProject`: aplicación → proyecto donde van los issues de su exploración. Ver [Linear](/ronin/operar/linear/). |
+| `portal` | El repositorio en el [portal de pedidos](/ronin/operar/portal/): `name` (como lo ve la gente), `apps` (las claves son las de `ronin.app.json`, con `name` y `description`) y `notifyTo` (correos de respaldo del equipo). |
+| `deploy` | Que se pueda [desplegar](/ronin/guias/desplegar/) desde el tablero: `prerelease`, `selective` y `auto` (los pedidos del portal se despliegan solos, con el patrón de su tag: `{ "tag": "v{major}.{minor}.{patch+1}" }`). |
+| `model` | El [modelo propio de ronin](https://github.com/Oskr814/ronin/blob/main/docs/INTEGRATIONS.md) ([#501](https://github.com/Oskr814/ronin/issues/501)): la importación, la escritura del modelo, el planificador y los labels como reflejo del modelo van siempre (`import`, `write`, `decide` y `reflect` ya no hacen nada). `"commentOrders": false` hace que ronin deje de leer órdenes en comentarios: todo se pide desde el tablero. Ver [El modelo propio](#el-modelo-propio). Todavía no se cambia desde Ajustes. |
+
+<Aside type="note">
+Ajustes cambia casi todos los campos. Los que todavía no tienen dónde cambiarse ahí (`model`, y en `agent` los de cada tipo de tarea: `models`, `efforts` y `reviewWorkerModel`) se quedan como estaban. Después de sumar un repositorio, corre `pnpm init-labels` y, con el servidor, `pnpm init-webhooks <url>`.
+</Aside>
+
+## Respaldo por API: ya no existe
+
+`apiFallback` terminaba con una API key de la consola de Anthropic la corrida que la cuota de la suscripción cortaba. Ya no existe ([#508](https://github.com/Oskr814/ronin/issues/508)): sin cuota, el trabajo espera a que vuelva, sin gastar intentos (ver [Cuota de Claude](/ronin/como-funciona/tick/#cuota-de-claude)), y cambiar de agente lo decide su responsable.
+
+Una configuración que todavía lo tiene carga igual: ronin lo ignora y avisa una vez en el log. Saca de `.env` la variable `ANTHROPIC_API_KEY_<REPO>` que nombraba, que ronin tampoco lee. Las corridas que ya terminaron por API siguen en el historial.
+
+## El modelo propio
+
+ronin decide con un modelo suyo, en su base de datos ([#501](https://github.com/Oskr814/ronin/issues/501)), y no con los labels de GitHub. En cada repositorio:
+
+- **Se importa** lo que dicen los labels al modelo, una vez por hora.
+- **El tick escribe el modelo** a medida que decide, y solo el modelo.
+- **Decide el planificador:** el camino viejo del tick, que decidía con los labels, ya no existe.
+- **Los labels son el reflejo del modelo:** `ronin:ready`, `ronin:in-progress`, `ronin:done`, `ronin:blocked` y el cierre del issue salen de ahí.
+
+
+Las marcas `import`, `write`, `decide` y `reflect` eran para prender esos pasos de a uno. Ya no hacen nada, y una configuración que todavía las tiene carga igual.
+
+El runner hace una pasada por hora, a y cuarto: lee de GitHub los issues con `ronin` abiertos y los cerrados en los últimos 30 días, con sus pull requests (una o dos llamadas por repositorio), trae al modelo los issues que todavía no tiene y lo que una persona cambió en GitHub (el título, quién es responsable, `ronin:stack-prs`), y anota las diferencias. Lo que decide el modelo (el estado de un trabajo, su `ronin:blocked`, sus intentos y qué runner lo tiene) no lo toca: los labels solo lo reflejan.
+
+Para correr una pasada a mano:
+
+```bash
+pnpm model:import --repo acme/tienda --dry-run   # prueba: no guarda nada
+pnpm model:import --repo acme/tienda             # una pasada de verdad
+pnpm model:import --repo acme/tienda --status    # desde cuándo coinciden
+# En Docker:
+docker compose exec runner node dist/apps/cli/model-import.js --repo acme/tienda --dry-run
+```
+
+Cada pasada dice qué creó y qué cambió en cada tabla, y lista las diferencias. Una diferencia **porque GitHub cambió** es algo que una persona movió en GitHub desde la pasada anterior: es lo esperado. Una **sin explicar** es algo que GitHub no movió y el modelo dice distinto, o algo que el modelo no sabe decir (un label `ronin:` desconocido, una slice que apunta a un pull request que no existe): esas son las que hay que mirar. «Coinciden desde» cuenta desde la primera pasada sin diferencias sin explicar.
+
+Los labels salen del modelo **por la cola de escrituras**: unos segundos después, y con reintentos si GitHub falla. Se ven como siempre: un issue bloqueado tiene `ronin:blocked` en lugar de `ronin:in-progress`. La espera por la cuota de Claude no se ve en GitHub. ronin ya no pone `ronin:attempts-<n>` ni `ronin:runner-<id>`: los intentos y qué runner tiene cada trabajo viven en el modelo. Los issues en curso los toma del modelo, y lo que una persona hace en GitHub se lee en cada pasada: sacar `ronin:blocked` destraba el issue y ponerlo lo bloquea, y un issue cerrado mientras está en curso deja de atenderse y termina cuando no le queda un pull request abierto.
+
+### Sin órdenes por comentario
+
+Con `"commentOrders": false`, ronin deja de leer órdenes en los comentarios de GitHub de ese repositorio: ni `@ronin-agent <pedido>` ni [los comandos](/ronin/referencia/comandos/). Todo se pide desde el tablero, con las [acciones](/ronin/referencia/acciones/) de cada ficha. A cada mención nueva le contesta una vez, donde la escribieron, que eso se pide desde el tablero, con el enlace a la ficha. Sigue atendiendo:
+
+- las reviews que piden cambios en sus pull requests;
+- los comentarios en las fichas del pull request de una exploración, que son su revisión;
+- sacar o poner `ronin:blocked` a mano, que destraba o bloquea el issue: es su estado, no una orden.
+
+El pie de sus pull requests deja de traer la tabla de comandos y solo enlaza el pull request en el tablero. Lo que se pide desde el tablero en un pull request (*Ajustar*, las respuestas a sus preguntas) lo contesta el planificador antes de decidir el resto, en la misma pasada. Es independiente de las otras marcas. Antes de prenderla, avísale al equipo. Para volver atrás alcanza con sacarla. En [modo personal](/ronin/operar/modo-personal/) es siempre así, y ahí ni siquiera contesta las menciones, porque son para ti.
+
+```json
+{ "productRepo": "acme/tienda", "productRepoPath": "/srv/repos/tienda", "model": { "commentOrders": false } }
+```
+

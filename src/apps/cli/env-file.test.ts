@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRepos, formatValue, generateSecret, mergeEnv, parseEnv, pendingQuestions, withGeneratedSecrets } from './env-file.js';
+import { formatValue, generateSecret, mergeEnv, parseEnv, pendingQuestions, withGeneratedSecrets } from './env-file.js';
 
 const EXAMPLE = [
   '# Un comentario',
@@ -14,7 +14,7 @@ const EXAMPLE = [
 
 describe('parseEnv', () => {
   it('reads values, skips comments and drops quotes', () => {
-    expect(parseEnv("A=1\n# B=2\n\nC='con espacios'\nD=\"x\"\nE=\n")).toEqual({ A: '1', C: 'con espacios', D: 'x', E: '' });
+    expect(parseEnv('A=1\n# B=2\n\nC=\'con espacios\'\nD="x"\nE=\n')).toEqual({ A: '1', C: 'con espacios', D: 'x', E: '' });
   });
 });
 
@@ -73,19 +73,5 @@ describe('pendingQuestions', () => {
     expect(keys(true)).toContain('TS_PREVIEWS_AUTHKEY');
     expect(keys(false)).not.toContain('TS_PREVIEWS_AUTHKEY');
     expect(keys(true)).not.toContain('RUNNER_ID');
-  });
-});
-
-describe('addRepos', () => {
-  it('adds new repos under the repos dir and keeps the existing entries', () => {
-    const existing = [{ productRepo: 'acme/uno', productRepoPath: '/otra/ruta', deploy: { selective: true } }];
-    expect(addRepos(existing, ['ACME/uno', 'acme/dos'], '/repos/')).toEqual([
-      existing[0],
-      { productRepo: 'acme/dos', productRepoPath: '/repos/acme/dos/repo' },
-    ]);
-  });
-
-  it('refuses something that is not owner/name', () => {
-    expect(() => addRepos([], ['nada'], '/repos')).toThrow('owner/nombre');
   });
 });

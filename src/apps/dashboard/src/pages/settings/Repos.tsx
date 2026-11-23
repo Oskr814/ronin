@@ -6,10 +6,9 @@ import { onCommit, Row, Sec, SectionLink, Source, Switch, useChange } from './pa
 import { repoShort, type Repos } from './model.js';
 import type { Data } from './Settings.js';
 
-// A repo's settings (#174, stage 5): what of repos.json can change from
-// here, written into the file. Adding a repo, its paths and its Claude
-// account stay in the file. In its workspace's page (#611); Repos, the list
-// of all of them, only without workspaces (no database).
+// A repo's settings (#174, stage 5), written into its project in the
+// database (#662). In its workspace's page (#611); a repo is added there,
+// in Ajustes → Workspaces.
 
 export function RepoList({ data }: { data: Data }) {
   const shell = useShell();
@@ -27,17 +26,8 @@ export function RepoList({ data }: { data: Data }) {
     <>
       <h1>Repositorios</h1>
       <p className="lead">
-        {d.path ? (
-          <>
-            Los repositorios que supervisa ronin. Todo sigue en <code>repos.json</code>: lo que se cambia aquí se escribe ahí, con las mismas reglas que lo leen
-            y una copia del anterior. Agregar o quitar un repositorio, su checkout y su cuenta de Claude se hacen en el archivo.
-          </>
-        ) : (
-          <>
-            Los repositorios que supervisa ronin, guardados en la base de datos. Lo que se cambia aquí se revisa con las mismas reglas de siempre y queda en el
-            registro de Ajustes. Un <code>repos.json</code> que aparezca se importa al arrancar: suma los repositorios que faltan.
-          </>
-        )}
+        Los repositorios que supervisa ronin, guardados en la base de datos. Lo que se cambia aquí se revisa con las mismas reglas de siempre y queda en el
+        registro de Ajustes. Un repositorio se suma en Ajustes → Workspaces.
       </p>
       <div className="aj-card">
         <table className="aj-tbl">
@@ -104,11 +94,6 @@ export function RepoList({ data }: { data: Data }) {
           </tbody>
         </table>
       </div>
-      {d.path && (
-        <p className="aj-foot">
-          Archivo: <code>{d.path}</code>
-        </p>
-      )}
     </>
   );
 }
@@ -184,9 +169,6 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
   // A field of the repo: empty is none, but the portal's name stays as typed.
   const field = (key: string) =>
     onCommit<HTMLInputElement | HTMLSelectElement>((el) => save({ [key]: el.value.trim() || (key === 'portalName' ? el.value : null) }));
-  const fixed = (label: string, value: string, key: string) => (
-    <Row label={label} ctl={<span className="aj-ro">{value}</span>} src={<Source name={key} file="repos.json" />} />
-  );
   const projects = r.linear?.projects ?? [];
   const deploy = (key: 'on' | 'prerelease' | 'selective', on: boolean) => {
     if (key === 'on' && !on && !confirm(`¿Dejar de desplegar ${repo} desde el tablero?`)) return;
@@ -228,45 +210,32 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
             />
           }
         />
-        {d.path ? (
-          <>
-            {fixed('Checkout', r.productRepoPath, 'productRepoPath')}
-            {r.claudeConfigDir && !workspace ? fixed('Cuenta de Claude', r.claudeConfigDir, 'claudeConfigDir') : null}
-          </>
-        ) : (
-          <>
+        <>
+          <Row
+            label="Checkout"
+            desc="El clon del repositorio en el servidor: sus worktrees van al lado."
+            ctl={
+              <input className="aj-in mono" data-ajr="productRepoPath" defaultValue={r.productRepoPath} aria-label="Checkout" ref={field('productRepoPath')} />
+            }
+          />
+          {/* In a workspace, its agent's (#713). */}
+          {workspace ? null : (
             <Row
-              label="Checkout"
-              desc="El clon del repositorio en el servidor: sus worktrees van al lado."
+              label="Cuenta de Claude"
+              desc="La carpeta de su cuenta, si no es la global."
               ctl={
                 <input
                   className="aj-in mono"
-                  data-ajr="productRepoPath"
-                  defaultValue={r.productRepoPath}
-                  aria-label="Checkout"
-                  ref={field('productRepoPath')}
+                  data-ajr="claudeConfigDir"
+                  defaultValue={r.claudeConfigDir ?? ''}
+                  placeholder="la global"
+                  aria-label="Cuenta de Claude"
+                  ref={field('claudeConfigDir')}
                 />
               }
             />
-            {/* In a workspace, its agent's (#713). */}
-            {workspace ? null : (
-              <Row
-                label="Cuenta de Claude"
-                desc="La carpeta de su cuenta, si no es la global."
-                ctl={
-                  <input
-                    className="aj-in mono"
-                    data-ajr="claudeConfigDir"
-                    defaultValue={r.claudeConfigDir ?? ''}
-                    placeholder="la global"
-                    aria-label="Cuenta de Claude"
-                    ref={field('claudeConfigDir')}
-                  />
-                }
-              />
-            )}
-          </>
-        )}
+          )}
+        </>
       </Sec>
       <section className="aj-sec">
         <h2>Aplicaciones</h2>
@@ -419,7 +388,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       </section>
       {r.portal?.notifyTo.length ? (
         <Sec
-          title="Correos de repos.json"
+          title="Correos del portal"
           lead={
             <>
               Lo que <code>portal.notifyTo</code> manda todavía a quien no eligió en Notificaciones. Cuando cada uno tenga su correo en el perfil, se puede

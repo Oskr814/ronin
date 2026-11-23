@@ -4,11 +4,10 @@ import type { Database } from './schema.js';
 
 // ronin's Postgres (#235, stage 2), through Kysely: typed queries, no ORM.
 //
-// DATABASE_URL in .env turns it on. Without it, every module still reads
-// and writes its files, as before stage 2: the code can be deployed first
-// and switched over after (scripts/db-import-*.ts), and taking the variable
-// out goes back to the files. Read from process.env, not config: config
-// itself loads the settings from here.
+// DATABASE_URL in .env points at it, and ronin doesn't start without it:
+// the repos, the workspaces and the team live there. Some modules still
+// keep a path for its absence; tests use it (setDb(null)). Read from
+// process.env, not config: config itself loads the settings from here.
 //
 // A small pool per process (the server, each tick, each worker), which lets
 // the process exit once it's idle: a tick ends when its work does.
@@ -34,6 +33,17 @@ let shared: Db | null | undefined;
 export function getDb(): Db | null {
   if (shared === undefined) shared = process.env.DATABASE_URL ? createDb(process.env.DATABASE_URL) : null;
   return shared;
+}
+
+export const NO_DATABASE = 'ronin necesita una base de datos: falta DATABASE_URL en .env (ver la documentación de la instalación)';
+
+// The process's database, for what can't go on without one: the repos,
+// the workspaces. Throws when DATABASE_URL isn't set.
+export function requireDb(): Db {
+  const db = getDb();
+  if (!db) throw new Error(NO_DATABASE);
+
+  return db;
 }
 
 // For tests: a database of their own, or none (null: the files).

@@ -37,9 +37,9 @@ async function freshGithubToken(): Promise<void> {
   watchGithubToken(db);
 }
 
-// Runs fn with a product repo of repos.json as the active repo.
+// Runs fn with a product repo of ronin as the active repo.
 export async function withProductRepo<T>(repo: string, fn: (entry: RepoEntry) => Promise<T>): Promise<T> {
   const entry = (await loadRepos()).find((r) => r.productRepo === repo);
-  if (!entry) throw new Error(`${repo} no está en repos.json`);
+  if (!entry) throw new Error(`${repo} no está en ronin`);
   return withActiveRepo(entry, () => fn(entry));
 }

@@ -165,7 +165,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       .post('/repos/:owner/:name/issues', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const repo = repoParam(c);
         const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-        if (!entry) return c.json({ error: 'ese repositorio no está en repos.json' }, 404);
+        if (!entry) return c.json({ error: 'ese repositorio no está en ronin' }, 404);
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
         const linear = await repoLinear(entry, await repoGithub(entry));

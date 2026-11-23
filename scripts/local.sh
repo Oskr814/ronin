@@ -6,7 +6,6 @@
 #   scripts/local.sh [up]        sets it up the first time (asks only what's
 #                                missing) and starts it, or starts it again
 #   scripts/local.sh open        a new link to enter the dashboard
-#   scripts/local.sh repos a/b   adds repos (owner/name, comma-separated)
 #   scripts/local.sh logs        follows its log
 #   scripts/local.sh connections [status | use-github-issues | next]
 #                                its integrations, choosing GitHub Issues, and
@@ -23,10 +22,9 @@
 # the volumes of the compose project ronin-personal (compose.local.yml).
 # Your gh token isn't written there (#501): each start hands it to the
 # container, and ronin keeps it sealed in its code connection.
+# The repos are added in the dashboard, Ajustes → Workspaces.
 # The guide: https://oskr814.github.io/ronin/operar/modo-personal/
 set -euo pipefail
-# Where it was run from: a product repo's checkout, offered as the first repo.
-CALLER="$PWD"
 cd "$(dirname "$0")/.."
 
 ENV_FILE=.env.personal
@@ -64,15 +62,6 @@ gh_token() {
   export RONIN_GITHUB_TOKEN
 }
 
-valid_repos() {
-  local repo
-  IFS=',' read -ra list <<< "$1"
-  for repo in "${list[@]}"; do
-    repo="$(echo "$repo" | tr -d '[:space:]')"
-    [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "ronin: \"$repo\" no es owner/nombre" >&2; return 1; }
-  done
-}
-
 # The dashboard's link, from the log of the ronin that just started.
 print_link() {
   local link=""
@@ -90,16 +79,17 @@ print_link() {
   echo "  $link"
 }
 
-# What's left for it to take work (#501): issues, code and an agent. On a
-# first start the workspace comes out of the first import of the repos, so
-# it waits for it a while (exit 3 until then).
+# What's left for it to take work (#501): a workspace with its repos, and
+# its issues, code and agent. Without a workspace yet, it says to create
+# one (exit 3).
 print_next() {
   local out="" code=0
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 30); do
     code=0
     out="$(compose exec -T ronin node dist/apps/cli/connections.js next 2>/dev/null)" || code=$?
-    [ "$code" = 3 ] || break
-    sleep 3
+    # 1: the container is still starting.
+    [ "$code" = 1 ] || break
+    sleep 2
   done
   echo
   if [ "$code" != 0 ] && [ "$code" != 3 ]; then
@@ -122,6 +112,8 @@ up() {
   [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo puedes leer tú)."; }
   # Before #501 the token was kept here: now it goes sealed in the base.
   unset_env RONIN_GITHUB_TOKEN
+  # The repos were kept here before: now they're added in Ajustes → Workspaces.
+  unset_env RONIN_PERSONAL_REPOS
   # Another port, given once (RONIN_PORT=3941 scripts/local.sh): kept, as
   # compose reads it from the file every time after.
   [ -z "${RONIN_PORT:-}" ] || set_env RONIN_PORT "$RONIN_PORT"
@@ -134,17 +126,6 @@ up() {
   # never shown. Losing it is connecting GitHub and Claude again.
   [ -n "$(get_env RONIN_CONNECTIONS_KEY)" ] || set_env RONIN_CONNECTIONS_KEY "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
-  if [ -z "$(get_env RONIN_PERSONAL_REPOS)" ]; then
-    local here repos
-    here=""
-    [ "$CALLER" = "$PWD" ] || here="$(git -C "$CALLER" remote get-url origin 2>/dev/null | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##' || true)"
-    read -r -p "¿Qué repositorios atiende ronin? (owner/nombre, separados por coma)${here:+ [$here]}: " repos
-    repos="${repos:-$here}"
-    [ -n "$repos" ] || { echo "ronin: hace falta al menos un repositorio." >&2; exit 1; }
-    valid_repos "$repos"
-    set_env RONIN_PERSONAL_REPOS "$repos"
-  fi
-
   echo "ronin: si ya estaba corriendo, espera a que terminen las corridas en curso antes de cambiar (hasta 30 minutos)."
   compose up -d --build
   print_link
@@ -154,16 +135,6 @@ up() {
 case "${1:-up}" in
   up) up ;;
   open) compose exec ronin node dist/apps/cli/open.js ;;
-  repos)
-    [ -n "${2:-}" ] || { echo "Uso: scripts/local.sh repos owner/nombre[,owner/otro]" >&2; exit 2; }
-    valid_repos "$2"
-    current="$(get_env RONIN_PERSONAL_REPOS)"
-    set_env RONIN_PERSONAL_REPOS "${current:+$current,}$2"
-    gh_token
-    echo "ronin: espera a que terminen las corridas en curso antes de arrancar de nuevo (hasta 30 minutos)."
-    compose up -d ronin
-    echo "ronin: repositorios sumados. Los clona al arrancar."
-    ;;
   logs) compose logs -f ronin ;;
   connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;
   stop)

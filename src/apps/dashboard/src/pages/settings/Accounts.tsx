@@ -225,19 +225,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
           ctl={<span>{now}</span>}
         />
         {/* In a workspace, its account is only its token (#713). */}
-        {tokens ? (
-          <Row
-            label="Configuración"
-            ctl={<span className="aj-ro">{c.claudeConfigDir || '~/.claude (la de Claude Code por defecto)'}</span>}
-            src={
-              <>
-                <span className="aj-env">repos.json</span>
-                <code>claudeConfigDir</code>
-                <span>· se cambia en el archivo</span>
-              </>
-            }
-          />
-        ) : null}
+        {tokens ? <Row label="Configuración" ctl={<span className="aj-ro">{c.claudeConfigDir || '~/.claude (la de Claude Code por defecto)'}</span>} /> : null}
       </div>
     </section>
   );

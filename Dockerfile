@@ -86,7 +86,7 @@ COPY prompts ./prompts
 COPY plugin ./plugin
 COPY --chmod=755 bin ./bin
 COPY templates ./templates
-COPY .env.example repos.json.example ./
+COPY .env.example ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
 
 # What ronin writes next to itself (process.cwd()) goes to the data volume:

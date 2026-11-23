@@ -175,7 +175,14 @@ async function upsertUser(rec: Recorder, login: string): Promise<string> {
   return id;
 }
 
-export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<Bootstrapped> {
+// The installation's own connections, before any repo or workspace: its
+// GitHub (ronin's account, or the dev's token in personal mode) and one per
+// Claude account. The API makes them when it starts (installation.ts), so
+// the first workspace, created by hand, has them to use.
+export async function installationConnections(
+  rec: Recorder,
+  input: Pick<BootstrapInput, 'roninLogin' | 'accounts' | 'githubApp' | 'personal'>,
+): Promise<{ githubId: string; agentByAccount: Map<string, string> }> {
   const githubId = await upsertConnection(rec, {
     key: 'github',
     integration: 'github',
@@ -189,6 +196,28 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
     config: { tokenEnv: 'RONIN_GITHUB_TOKEN', login: input.roninLogin, ...(input.githubApp ? { readTokenApp: true } : {}) },
     credentialFromAjustes: true,
   });
+
+  const agentByAccount = new Map<string, string>();
+  for (const account of [...input.accounts].sort((a, b) => a.name.localeCompare(b.name))) {
+    agentByAccount.set(
+      account.name,
+      await upsertConnection(rec, {
+        key: `claude:${account.name}`,
+        integration: 'claude',
+        name: `Claude · ${account.name}`,
+        roles: ['agent'],
+        actor_profile: null,
+        credential_kind: 'subscription',
+        config: { account: account.name, claudeConfigDir: account.claudeConfigDir },
+      }),
+    );
+  }
+
+  return { githubId, agentByAccount };
+}
+
+export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<Bootstrapped> {
+  const { githubId, agentByAccount } = await installationConnections(rec, input);
 
   const linearByEnv = new Map<string, string>();
   for (const env of [...new Set(input.repos.flatMap((r) => (r.linear ? [r.linear.apiKeyEnv] : [])))].sort()) {
@@ -210,22 +239,6 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
         actor_profile: 'personal',
         credential_kind: 'api_key',
         config: { apiKeyEnv: env },
-      }),
-    );
-  }
-
-  const agentByAccount = new Map<string, string>();
-  for (const account of [...input.accounts].sort((a, b) => a.name.localeCompare(b.name))) {
-    agentByAccount.set(
-      account.name,
-      await upsertConnection(rec, {
-        key: `claude:${account.name}`,
-        integration: 'claude',
-        name: `Claude · ${account.name}`,
-        roles: ['agent'],
-        actor_profile: null,
-        credential_kind: 'subscription',
-        config: { account: account.name, claudeConfigDir: account.claudeConfigDir },
       }),
     );
   }

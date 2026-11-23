@@ -1,40 +1,33 @@
-import { readFile } from 'node:fs/promises';
 import { createDb } from '@platform/db/db.js';
 import { reposInDb } from '@platform/config/repos-store.js';
 
-// What docker/entrypoint.sh clones at the start (#662): each repo as
-// `owner/name<TAB>path`, from the database and from a repos.json the API
-// hasn't imported yet (the personal mode's repos, `ronin init`). Without the
-// database, from the file alone. Nothing to say is not an error.
-//   node dist/apps/cli/repo-paths.js <repos.json>
+// The repos of the database (#662), each as `owner/name<TAB>path`: what
+// docker/entrypoint.sh clones at the start, and what scripts/init-labels.sh
+// and scripts/init-webhooks.sh go through. Nothing to say is not an error:
+// a new installation has no repos until they're added in Ajustes.
+//   node dist/apps/cli/repo-paths.js
 
 type Entry = { productRepo?: unknown; productRepoPath?: unknown };
 
 async function fromDb(): Promise<Entry[]> {
-  if (!process.env.DATABASE_URL) return [];
+  if (!process.env.DATABASE_URL) {
+    console.error('ronin: falta DATABASE_URL: los repositorios están en la base');
+    process.exitCode = 1;
+    return [];
+  }
   const db = createDb(process.env.DATABASE_URL);
   try {
     return (await reposInDb(db)) ?? [];
   } catch {
-    // A base that isn't there yet (its first start) or not migrated: the file says.
+    // A base that isn't there yet (its first start) or not migrated: nothing to clone.
     return [];
   } finally {
     await db.destroy();
   }
 }
 
-async function fromFile(path: string | undefined): Promise<Entry[]> {
-  if (!path) return [];
-  try {
-    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
-    return Array.isArray(parsed) ? (parsed as Entry[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 const seen = new Set<string>();
-for (const e of [...(await fromDb()), ...(await fromFile(process.argv[2]))]) {
+for (const e of await fromDb()) {
   if (typeof e.productRepo !== 'string' || typeof e.productRepoPath !== 'string' || seen.has(e.productRepo)) continue;
   seen.add(e.productRepo);
   console.log(`${e.productRepo}\t${e.productRepoPath}`);

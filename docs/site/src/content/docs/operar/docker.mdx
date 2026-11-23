@@ -29,7 +29,7 @@ Lo que guarda, en volúmenes:
 | Volumen | Qué guarda | ¿Se respalda? |
 |---|---|---|
 | `postgres-data` | La base. | Sí, con `pg_dump`. |
-| `ronin-files` | `repos.json`, las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs y el resto de las carpetas de datos. | Sí. |
+| `ronin-files` | Las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs y el resto de las carpetas de datos. | Sí. |
 | `ronin-repos` | Los clones de los repositorios y sus worktrees. ronin los clona solo al arrancar. | No. |
 | `ronin-claude` | Una carpeta por cuenta de Claude, con la sesión de `claude login` de las pocas corridas que van como root. Solo la lee root. Tan sensible como el `.env`. | No: cada instalación hace su `claude login`. |
 | `tailscale-state` | El estado del nodo de Tailscale. | No. |
@@ -55,7 +55,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    git clone https://github.com/Oskr814/ronin.git && cd ronin
    ```
 
-2. **Corre `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después te pide los repositorios (`owner/nombre`), arma `repos.json` y pone la base al día.
+2. **Corre `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después pone la base al día. Los repositorios se suman en el tablero, al levantarlo (paso 3).
 
    ```bash
    scripts/init.sh
@@ -64,7 +64,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    Genera los secretos que faltan, también `RONIN_CONNECTIONS_KEY`, con la que ronin cifra en la base las credenciales de las integraciones. Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
 
    ```bash
-   scripts/init.sh --yes --repo owner/nombre --set RUNNER_ID=persona --set TS_AUTHKEY=tskey-auth-…
+   scripts/init.sh --yes --set RUNNER_ID=persona --set TS_AUTHKEY=tskey-auth-…
    ```
 
 3. **Levántalo:**
@@ -73,7 +73,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose up -d
    ```
 
-   Al arrancar, ronin importa `repos.json` a la base (ver [repos.json](/ronin/referencia/repos-json/)), clona los repositorios que todavía no estén, pone la base al día y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`.
+   Al arrancar, ronin pone la base al día, clona los repositorios que todavía no estén y publica el tablero en `https://<TS_HOSTNAME>.<tailnet>.ts.net:8443`. En una instalación nueva no hay repositorios todavía: en el tablero, Ajustes → Workspaces, crea el primer workspace y suma ahí sus repositorios (ver la [configuración del repositorio](/ronin/referencia/repositorio/)).
 
    Para entrar, crea la cuenta del primer administrador. Imprime el enlace para crear la contraseña, y si hay correo, también lo manda:
 
@@ -95,7 +95,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose exec ronin claude
    ```
 
-   Para otra cuenta, una carpeta propia y su ruta en el `claudeConfigDir` del repositorio en [`repos.json`](/ronin/referencia/repos-json/):
+   Para otra cuenta, una carpeta propia y su ruta en la cuenta de Claude del repositorio (Ajustes → Repos, ver la [configuración del repositorio](/ronin/referencia/repositorio/)):
 
    ```bash
    docker compose exec -e CLAUDE_CONFIG_DIR=/claude/<cuenta> ronin claude
@@ -128,7 +128,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 | Ver los logs de la cola | `docker compose logs -f runner` |
 | Los logs de los workers y las corridas | `docker compose exec runner ls /data/logs` |
 | Una terminal adentro | `docker compose exec ronin bash` |
-| Sumar un repositorio | `scripts/init.sh --repo owner/nombre` (o Ajustes → Workspaces → el repositorio) y `docker compose restart runner`, que lo clona al arrancar (espera a que termine lo que está corriendo) |
+| Sumar un repositorio | Ajustes → Workspaces → el workspace → *Repositorios*: ronin lo clona al sumarlo |
 | Cambiar `.env` | Editarlo y `scripts/deploy.sh` (recrea `ronin` y `runner` con los valores nuevos) |
 
 **Claude Code** no se actualiza solo adentro del contenedor: va con la imagen, en la versión de `CLAUDE_CODE_VERSION` del `Dockerfile`. Para otra, `docker compose build --build-arg CLAUDE_CODE_VERSION=<versión> ronin`, y después `docker compose up -d --no-deps ronin` y `docker compose up -d --no-deps runner`.
@@ -261,11 +261,10 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    docker exec ronin-postgres pg_dump -U ronin -Fc ronin > ronin.dump
    cp -a <ronin-viejo>/{portal-data,meetings-data,deploys-data,settings-data,metrics-data,seed-catalog-data,logs,.preview-reservations} datos/
    cp -a <ronin-viejo>/.ronin-state.json* datos/ 2>/dev/null || true
-   cp <ronin-viejo>/repos.json datos/
    cp <checkout-del-compose>/.env env
    ```
 
-7. **Corrige las rutas de `datos/repos.json`:** `productRepoPath` a `/repos/<owner>/<nombre>/repo`, y cada `claudeConfigDir` a `/claude/<cuenta>`. Los clones no se copian: ronin los hace al arrancar. Después, empaqueta los datos:
+7. **Empaqueta los datos.** Los repositorios van en la base; sus rutas se corrigen después de levantar (paso 9). Los clones no se copian: ronin los hace al arrancar.
 
    ```bash
    tar -czf files.tar.gz -C datos .
@@ -279,7 +278,9 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
    docker compose logs -f ronin
    ```
 
-9. **Cada cuenta de Claude conectada:** su token en Ajustes → Workspaces → **Claude** y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
+9. **Corrige las rutas de cada repositorio** en Ajustes → Workspaces → el repositorio: el checkout a `/repos/<owner>/<nombre>/repo` y la cuenta de Claude a `/claude/<cuenta>`. Después, `docker compose restart runner` los clona.
+
+10. **Cada cuenta de Claude conectada:** su token en Ajustes → Workspaces → **Claude** y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
 
 </Steps>
 

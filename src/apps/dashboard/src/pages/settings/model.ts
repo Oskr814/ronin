@@ -147,7 +147,7 @@ export interface LinearCheck {
 export interface LinearIntegration {
   connections: Array<{ id: string; name: string; credential: boolean; check: LinearCheck | null; apiKeyEnv: string | null }>;
   scope: { connectionId: string; teamId: string; teamKey: string; teamName: string } | null;
-  // The connection the workspace's repos already use in repos.json.
+  // The connection the workspace's repos already use in their configuration.
   suggested: string | null;
 }
 
@@ -270,8 +270,6 @@ export interface Repo {
   concurrency: number | null;
 }
 export interface Repos {
-  // repos.json, without a database; null when the repos live in it (#662).
-  path: string | null;
   linearKeys: string[];
   models: string[];
   efforts: string[];

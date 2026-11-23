@@ -19,6 +19,7 @@ import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { claudeConnectionOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
+import { accountName } from '@platform/claude/claude-usage.js';
 import { forgetReadiness } from '../items/service.js';
 import { record, SettingsError } from './settings.js';
 
@@ -77,7 +78,8 @@ export async function workspacesView(): Promise<unknown> {
 
 export async function addWorkspace(login: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
-  await run(() => createWorkspace(db, { name: body.name, slug: body.slug }, login));
+  // The first one's default agent: the global Claude account (CLAUDE_CONFIG_DIR).
+  await run(() => createWorkspace(db, { name: body.name, slug: body.slug }, login, { defaultAgent: accountName(config.claudeConfigDir ?? '') }));
   await record({ login, what: `${WHAT} · ${String(body.name).trim()}`, from: 'no existía', to: `creado (${String(body.slug)})` });
   return workspacesView();
 }

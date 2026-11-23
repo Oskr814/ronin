@@ -5,7 +5,7 @@
 // Stopping it (SIGTERM, what `docker compose up -d` sends) is a drain: no new
 // job is taken, and it goes once every process it started has ended — the
 // queue keeps what arrives meanwhile for the runner that comes next.
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { log } from '@platform/logger.js';
@@ -14,8 +14,7 @@ import { startRunner } from './runner.js';
 import { startScheduler } from './scheduler.js';
 import { watchCiTurns } from '@domains/ci/turns.js';
 
-const db = getDb();
-if (!db) throw new Error('DATABASE_URL no está seteado: el runner toma los trabajos de la cola en Postgres.');
+const db = requireDb();
 
 // The same migrations the API runs: whichever starts first applies them, under
 // Kysely's lock.
