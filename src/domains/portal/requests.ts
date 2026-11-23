@@ -1,3 +1,4 @@
+import type { ScopeReading, TechnicalProposal } from '@platform/agents/scope.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { config } from '@platform/config/config.js';
@@ -419,6 +420,10 @@ export interface PortalRequest {
   // and — deploying it — their GitHub token,
   // sealed (dev-decision.ts), until ronin approves the PR as them.
   devDecision?: { kind: DevDecisionKind; by: string; at: string; reason?: string; answers?: DevAnswer[]; note?: string; token?: string; approach?: string };
+  // What ronin plans to touch, from its last reading (#739), with the scope
+  // the rules gave it: shown to the dev who decides, and compared with the
+  // diff once there is one.
+  technical?: { proposal: TechnicalProposal; estimate: ScopeReading; at: string };
   // Every time a dev chose to do it another way (#739), oldest first: the
   // last one is what ronin's proposals start from from then on.
   redirects?: Array<{ approach: string; by: string; at: string; roundsBefore: number }>;

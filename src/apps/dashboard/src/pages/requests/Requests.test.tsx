@@ -94,6 +94,7 @@ const PATCH = 'diff --git a/src/carrito.ts b/src/carrito.ts\n@@ -1 +1 @@\n-  ret
 const WAITING = {
   ...DETAIL,
   ...row(8, 'awaiting-dev', { waitsOn: 'team', prototypes: 1 }),
+  technical: { scope: 'A2', reasons: ['crea una pantalla, una ruta o un endpoint'], approach: 'Una ruta nueva de solo lectura', files: ['apps/web/a.tsx'] },
   bug: null,
   issue: null,
   verdict: { kind: 'minor', proposal: 'El total se ve en negrita.', summary: 'OrdersPage.tsx', at: at(290) },
@@ -323,6 +324,8 @@ describe('Pedidos, in React', () => {
     // What to decide, and one line of scope and tests; the rest under Detalles (#406).
     expect(screen.getByText('¿También en el PDF del pedido?')).toBeTruthy();
     expect(container.querySelector('.pd-dc-sum')?.textContent).toBe('backoffice2 archivos +7 −1·✓ 1 prueba! 1 sin correr o en rojo');
+    // The scope the rules give what ronin plans to touch (#739).
+    expect(container.querySelector('.pd-dc-scope')?.textContent).toBe('Alcance estimado: acotado · crea una pantalla, una ruta o un endpoint');
     expect(container.querySelector('.pd-dc-more')?.textContent).toContain('El e2e no se corrió');
     // Its shots in a pair, compared at full size (#407).
     fireEvent.click(container.querySelector('.pd-pair')!);

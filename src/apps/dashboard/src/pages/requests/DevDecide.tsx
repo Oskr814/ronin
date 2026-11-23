@@ -21,6 +21,9 @@ import { firstName, imagePath, type Detail } from './model.js';
 
 type Kind = 'deploy' | 'review' | 'decline' | 'redirect';
 
+// The scopes of #739, as a dev reads them.
+const SCOPE_NAME: Record<string, string> = { A1: 'menor', A2: 'acotado', A3: 'estructural', A4: 'del equipo' };
+
 const SENDING: Record<Kind, string> = { deploy: 'Aprobando…', review: 'Aprobando…', decline: 'Cerrando…', redirect: 'Enviando…' };
 
 // An older prototype has only its free-text summary: one paragraph per
@@ -288,6 +291,14 @@ export function DevDecide({ d }: { d: Detail }) {
           )}
           {failed > 0 && <span className="warnc">! {failed} sin correr o en rojo</span>}
         </div>
+      )}
+
+      {/* The scope the rules give what ronin plans to touch (#739): the diff decides later. */}
+      {d.technical && (
+        <p className="pd-dc-scope m" title={d.technical.approach || undefined}>
+          Alcance estimado: <b>{SCOPE_NAME[d.technical.scope]}</b>
+          {d.technical.reasons.length ? ` · ${d.technical.reasons.join(' · ')}` : ''}
+        </p>
       )}
 
       {/* Without its parts (an older one), what to decide is in the summary: open. */}

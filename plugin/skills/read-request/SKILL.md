@@ -95,8 +95,24 @@ Este checkout es la rama base, la app como está hoy. La app es una de las clave
     "preguntas": "<solo para entrevistar: [{\"id\": \"<slug corto, a-z0-9 y guiones>\", \"tipo\": \"una\" | \"varias\" | \"texto\", \"pregunta\": \"…\", \"ayuda\": \"<opcional>\", \"opciones\": [\"…\"], \"otra\": true | false, \"opcional\": true | false, \"ejemplo\": \"<solo para texto: una respuesta de ejemplo>\"}]>",
     "pasos": "<solo para error: cómo reproducirlo, en español — el rol y el viewport, la pantalla, los datos que necesita, qué hacer, qué pasa y qué debería pasar>",
     "resumen": "<para menor, error, grande y entrevistar: para el equipo, en español, técnico — las áreas y los archivos involucrados, cómo lo harías (para error: dónde mirarías primero), y los riesgos>",
-    "bitacora": "<opcional, con cualquier acción: lo que aprendiste de la app, ver abajo>"}
+    "bitacora": "<opcional, con cualquier acción: lo que aprendiste de la app, ver abajo>",
+    "technical": "<para menor, error, grande y entrevistar: la propuesta técnica, ver abajo>"}
    ```
+
+   `"technical"` es la propuesta técnica: lo que tocarías para hacer el cambio, antes de escribir código. No decides con ella si es chico o grande: ronin calcula el alcance con reglas sobre estos datos y las zonas del repositorio, y después lo compara con lo que de verdad se cambió. Por eso tiene que ser completa y exacta, no optimista:
+
+   ```
+   "technical": {"files": ["<cada archivo que cambiarías o crearías, sin los tests: también los DTOs, contratos, tipos compartidos, hooks, servicios y clientes de API que el cambio arrastra, no solo el principal; rutas reales relativas a la raíz>"],
+                 "creates": {"screen": <true si hay que crear una pantalla que no existe>, "route": <una ruta nueva>, "endpoint": <un endpoint nuevo; agregar un parámetro a uno que existe no cuenta>},
+                 "schema": <true si cambia el esquema de la base: una tabla, una columna, una migración>,
+                 "dependencies": ["<cada paquete nuevo que habría que agregar>"],
+                 "integrations": ["<cada sistema externo cuya comunicación cambia, por ejemplo una consulta a un ERP>"],
+                 "approach": "<en una oración, la solución que elegiste: si usas un dato que ya existe o agregas uno nuevo>",
+                 "ruleDefined": <false si hay una regla de negocio que nadie definió y alguien tendría que decidir>,
+                 "found": <false si no encontraste dónde va el cambio>}
+   ```
+
+   Si hay dos formas razonables de hacerlo, describe la que propones y nómbrala en `"approach"`: el equipo puede elegir otra.
 
    `"bitacora"` es lo que aprendiste de la app en esta corrida, para la próxima. Solo lo que de verdad te costó encontrar o vas a querer la próxima vez, y siempre sobre el código y la app, nunca sobre las personas:
 
