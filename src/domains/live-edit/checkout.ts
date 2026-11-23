@@ -208,6 +208,45 @@ export async function finish(c: LiveCheckout, opts: FinishOptions): Promise<stri
   }
 }
 
+// A session that closes without finishing (#752): its pending changes, the
+// files its agent wrote, as one commit on top of the PR's head, pushed to a
+// branch apart (forced: it's the session's own), and the checkout back to
+// the head. The PR isn't touched. Returns the commit.
+export async function keep(c: LiveCheckout, opts: { base: string; paths: string[]; branch: string; message: string }): Promise<string> {
+  await git(c, ['add', '-A', '--', ...opts.paths]);
+  await git(c, ['commit', '--quiet', '--allow-empty', '-m', opts.message]);
+  try {
+    const sha = await takeHead(c, opts.base);
+    await rootGit(c.repo, ['push', '--force', 'origin', `${sha}:refs/heads/${opts.branch}`]);
+    // Kept where root's repo reads it too, for applying it without a session.
+    await rootGit(c.repo, ['update-ref', `refs/ronin/live/kept/${opts.branch}`, sha]);
+    await git(c, ['reset', '--quiet', '--hard', opts.base]);
+
+    return sha;
+  } catch (error) {
+    await git(c, ['reset', '--quiet', '--soft', opts.base]).catch(() => {});
+    await git(c, ['reset', '--quiet']).catch(() => {});
+    throw error;
+  }
+}
+
+// Changes kept by an earlier session, back in the checkout on top of the
+// PR's head as it is now, without a commit: a three-way merge, so what the
+// PR changed since stays. Refused if they clash, with the checkout as it
+// was. Returns the paths they touch.
+export async function resume(c: LiveCheckout, sha: string): Promise<string[]> {
+  try {
+    await git(c, ['cherry-pick', '--no-commit', sha]);
+  } catch {
+    await git(c, ['cherry-pick', '--abort']).catch(() => {});
+    await git(c, ['reset', '--quiet', '--hard', 'HEAD']).catch(() => {});
+    throw new FinishRefused('los cambios guardados chocan con lo que tiene ahora el pull request: no se pudieron retomar');
+  }
+  await git(c, ['reset', '--quiet']);
+
+  return (await git(c, ['diff', '--name-only', '-z', `${sha}^`, sha])).split('\0').filter(Boolean);
+}
+
 // The checkout's HEAD into the shared repo through a bundle the agent's
 // user writes, as actions/executors.ts does: root only reads a file.
 async function takeHead(c: LiveCheckout, anchor: string | null): Promise<string> {

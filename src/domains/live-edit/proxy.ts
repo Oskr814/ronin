@@ -212,6 +212,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
 
     const body = await readJson(req);
     opts.touch?.();
+    session.touch();
     try {
       switch (path) {
         case 'ask':
@@ -262,6 +263,8 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
     try {
       if (action === 'finish') await opts.session.finish({ message: String(body.message ?? ''), amend: body.amend === true });
       else if (action === 'discard') await opts.session.discard();
+      // An administrator closes it, keeping what's pending.
+      else if (action === 'close') await opts.session.keep('closed', typeof body.by === 'string' ? body.by.slice(0, 100) : undefined);
       else {
         res.writeHead(404).end();
         return;

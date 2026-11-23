@@ -331,6 +331,11 @@ export interface LiveSessionsTable {
   ended_at: MaybeStamp;
   control_port: number | null;
   control_token: string | null;
+  leftover_branch: string | null;
+  leftover_sha: string | null;
+  leftover_state: string | null;
+  close_reason: string | null;
+  closed_by: string | null;
 }
 
 export interface LiveRequestsTable {

@@ -1,4 +1,4 @@
-import { openSessions } from '../live-edit/store.js';
+import { keptOf, openSessions } from '../live-edit/store.js';
 import { config } from '@platform/config/config.js';
 import {
   listOpenIssues,
@@ -50,6 +50,9 @@ export interface PreviewView {
   updating?: boolean;
   // A live edit session on it (#752): its time doesn't run while it's open.
   live?: { id: string; owner: string; status: 'starting' | 'open' | 'finishing'; files: number };
+  // What the last session that closed without finishing kept on a branch
+  // apart, until its owner decides: why it closed, and when.
+  kept?: { id: string; owner: string; branch: string; files: number; endedAt: string | null; reason: 'idle' | 'closed' | 'lost' | null; by: string | null };
 }
 
 export interface RepoGithub {
@@ -163,9 +166,22 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
     const previews = await withActiveRepo(entry, () => listPreviewStates());
     const db = getDb();
     const sessions = db && previews.length ? await openSessions(db, entry.productRepo).catch(() => []) : [];
+    const kept = db && previews.length ? await keptOf(db, entry.productRepo).catch(() => []) : [];
     return previews.map((p) => {
       const session = sessions.find((x) => x.prNumber === p.prNumber && x.status !== 'closed');
       const live = session ? { id: session.id, owner: session.owner, status: session.status as 'open', files: session.files.length } : undefined;
+      const left = kept.find((x) => x.prNumber === p.prNumber);
+      const keptView = left?.leftover
+        ? {
+            id: left.id,
+            owner: left.owner,
+            branch: left.leftover.branch,
+            files: left.files.length,
+            endedAt: left.endedAt,
+            reason: left.closeReason,
+            by: left.closedBy,
+          }
+        : undefined;
       return {
         prNumber: p.prNumber,
         appName: p.appName,
@@ -176,6 +192,7 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
         ...(p.startedAt && ttl > 0 && !live ? { expiresAt: new Date(Date.parse(p.startedAt) + ttl * 60_000).toISOString() } : {}),
         ...(p.preparing ? { preparing: true } : {}),
         ...(live ? { live } : {}),
+        ...(keptView ? { kept: keptView } : {}),
       };
     });
   } catch (error) {

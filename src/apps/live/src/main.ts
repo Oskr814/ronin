@@ -34,7 +34,8 @@ interface View {
   head: string;
   lastCommit: { subject: string; author: string };
   status: 'open' | 'finishing' | 'closed';
-  ended: { outcome: string; sha?: string; message?: string } | null;
+  ended: { outcome: string; sha?: string; message?: string; branch?: string; reason?: 'idle' | 'closed' | 'lost'; by?: string } | null;
+  closingAt: string | null;
   working: { n: number; step: string | null; steps: number; startedAt: string } | null;
   requests: Request[];
   notices: Array<{ at: string; kind: 'commit' | 'info'; text: string }>;
@@ -205,6 +206,12 @@ function chat(v: View): string {
   ].sort((a, b) => a.at.localeCompare(b.at));
   out.push(...items.map((i) => i.html));
   if (ui.lost && v.status !== 'closed') out.push('<div class="sys e">Se perdió la conexión con la sesión. Reintentando…</div>');
+  if (v.closingAt && v.status === 'open') {
+    const left = Math.max(0, Date.parse(v.closingAt) - Date.now());
+    out.push(
+      `<div class="sys w"><b>Sin actividad hace un rato.</b> La sesión se cierra en <span data-until="${Date.parse(v.closingAt)}">${fmt(left)}</span>${v.files.length ? ` y lo que no guardaste queda en la rama <span class="mono">${esc(v.branch)}-vivo</span>, sin tocar ${esc(v.change.the)}` : ''}.${owner() ? '<div class="act"><button class="bt" data-a="here">Sigo aquí</button></div>' : ''}</div>`,
+    );
+  }
 
   return out.join('');
 }
@@ -282,6 +289,14 @@ function ended(v: View): string {
   }
   if (e.outcome === 'empty')
     return `<div class="done"><div class="big"><span class="dot"></span>Sesión finalizada</div><p>Sin cambios: ${esc(v.change.the)} quedó como estaba.</p></div>`;
+  if (e.outcome === 'kept') {
+    const why = e.reason === 'idle' ? 'Se cerró por inactividad' : e.reason === 'closed' ? `La cerró ${esc(e.by ?? 'un administrador')}` : 'La sesión se cortó';
+    return `<div class="done"><div class="big"><span class="dot warn"></span>${why}</div><p>Lo que estaba sin guardar quedó en la rama <span class="mono">${esc(e.branch ?? '')}</span>, sin tocar ${esc(v.change.the)}. Desde la pestaña Preview del tablero se puede retomar en una sesión nueva, aplicar o descartar.</p></div>`;
+  }
+  if (e.outcome === 'empty' && e.reason) {
+    const why = e.reason === 'idle' ? 'Se cerró por inactividad' : e.reason === 'closed' ? `La cerró ${esc(e.by ?? 'un administrador')}` : 'La sesión se cortó';
+    return `<div class="done"><div class="big"><span class="dot"></span>${why}</div><p>No había cambios sin guardar.</p></div>`;
+  }
   if (e.outcome === 'discarded')
     return `<div class="done"><div class="big"><span class="dot"></span>Descartada</div><p>La preview volvió a <span class="mono">${v.base.slice(0, 7)}</span>, como está ${esc(v.change.the)}.</p></div>`;
   return `<div class="done"><div class="big"><span class="dot warn"></span>La sesión se cortó</div><p>${esc(e.message ?? 'Su proceso terminó.')} Lo que estaba sin guardar se descarta la próxima vez que se abra una sesión.</p></div>`;
@@ -426,6 +441,9 @@ document.addEventListener('click', (event) => {
     case 'undo':
       void post('undo');
       return;
+    case 'here':
+      void post('here');
+      return;
     case 'finish':
       ui.closing = 'finish';
       ui.amend = false;
@@ -468,6 +486,7 @@ function defaultMessage(v: View, amend: boolean): string {
 // The working request's clock, every second, without drawing everything again.
 setInterval(() => {
   for (const el of document.querySelectorAll<HTMLElement>('[data-clock]')) el.textContent = fmt(Date.now() - Number(el.dataset.clock));
+  for (const el of document.querySelectorAll<HTMLElement>('[data-until]')) el.textContent = fmt(Number(el.dataset.until) - Date.now());
 }, 1000);
 
 fetch('/__ronin/api/state')
