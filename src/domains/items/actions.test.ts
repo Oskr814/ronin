@@ -173,6 +173,20 @@ describe('listActions', () => {
     expect(actions[2].help).toContain('Linear lo muestra cerrado como no planeado');
   });
 
+  it('offers a work of another tracker to retry or discard its writes that did not go out, on its PR when it has one', () => {
+    const linear = gh({ issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'in_review' as const, slices: [] }] });
+    const stuck = { stuckWrites: [{ key: 'ENG-12', expired: false, writes: [{ operation: 'issues.linkChange', what: 'el enlace', error: 'invalid' }] }] };
+
+    const withPr = listActions({ ...WORK_REF, pr: 1324 }, linear, { fetchedAt: '', work: WORK_DOC, ...stuck }, 'Oskr814');
+    const without = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC, ...stuck }, 'Oskr814');
+
+    expect(withPr.filter((a) => a.id.endsWith('-writes')).map((a) => [a.id, a.label, a.target])).toEqual([
+      ['retry-writes', 'Reintentar la escritura', 1324],
+      ['discard-writes', 'Descartar la escritura', 1324],
+    ]);
+    expect(without.find((a) => a.id === 'discard-writes')).not.toHaveProperty('target');
+  });
+
   it('offers nothing for a PR that is no longer open', () => {
     expect(listActions(PR_REF, gh({ prs: [] }), undefined, 'Oskr814')).toEqual([]);
   });

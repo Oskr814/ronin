@@ -27,7 +27,7 @@ import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
 import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
-import { itemDetail, previewPrOf, refIssue, refNumbers, resolveItem, type ItemRef, type PreviewDetail } from './detail.js';
+import { itemDetail, previewPrOf, refIssue, refNumbers, resolveItem, stuckScope, type ItemRef, type PreviewDetail } from './detail.js';
 import { readPreviewOf } from '../previews/index.js';
 import { explorationReview, isExplorationPr, type ExplorationReview } from '../explorations/review.js';
 import { explorationRows, liveRuns, prsOf } from '../explorations/board.js';
@@ -354,7 +354,7 @@ async function stuckWritesOn(ctx: { entry: RepoEntry; ref: ItemRef }): Promise<S
   if (!db) return [];
   const numbers = refNumbers(ctx.ref);
   try {
-    return await stuckWritesOf(db, ctx.entry.productRepo, numbers);
+    return await stuckWritesOf(db, ctx.entry.productRepo, stuckScope(ctx.ref));
   } catch (error) {
     log.error(`tablero: no se pudieron leer las escrituras trabadas de ${ctx.entry.productRepo} (${numbers.map((n) => `#${n}`).join(', ')})`, error);
     return [];
