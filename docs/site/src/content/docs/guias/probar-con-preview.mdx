@@ -83,7 +83,7 @@ Lo que conviene saber:
 - **El agente solo lee y edita archivos:** no corre comandos, no instala ni hace commits. Usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
 - **Una hora sin actividad** de quien la abrió la cierra: a los 50 minutos el chat avisa, con **Sigo aquí** para seguir. Un pedido en curso cuenta como actividad.
 - **Un administrador puede cerrar** la sesión de otra persona desde la pestaña Preview (**Cerrar la sesión**), si su dueño no está.
-- **Si la sesión se cierra sin finalizar** (por inactividad, por un administrador, o porque se corta en un despliegue del runner), lo que tenía sin guardar no se pierde ni toca el pull request: queda en una rama aparte, la del pull request con `-vivo` al final. La pestaña Preview lo muestra en **Cambios que quedaron de una sesión**, con un enlace para verlos en GitHub, y su dueño decide:
+- **Si la sesión se cierra sin finalizar** (por inactividad, por un administrador, porque alguien baja la preview, o porque se corta en un despliegue del runner), lo que tenía sin guardar no se pierde ni toca el pull request: queda en una rama aparte, la del pull request con `-vivo` al final. La pestaña Preview lo muestra en **Cambios que quedaron de una sesión**, con un enlace para verlos en GitHub, y su dueño decide:
   - **Retomarlos en una sesión:** abre una sesión nueva con esos cambios sin guardar, encima de lo que tenga el pull request ahora. Si chocan con algo que cambió después, se avisa.
   - **Aplicar al pull request:** van como un commit, con el mensaje que escribas, si el pull request no tiene commits nuevos desde que se guardaron. Si los tiene, conviene retomarlos en una sesión.
   - **Descartar:** se borra la rama. Un administrador también puede descartarlos.
@@ -108,7 +108,7 @@ Si algo quedó raro, un `/preview` a mano (o **Actualizar la preview** en el tab
 ## Cuánto dura
 
 - **Se baja sola** a la hora de levantarse (`PREVIEW_TTL_MINUTES`), o al mergear o cerrar el pull request. Las actualizaciones no reinician la hora.
-- `@ronin-agent /preview stop`, o **Bajar la preview** en el tablero, la baja antes.
+- `@ronin-agent /preview stop`, o **Bajar la preview** en el tablero, la baja antes. Si hay una sesión en vivo abierta, primero la cierra y guarda lo pendiente en una rama aparte.
 - **Un despliegue del runner de ronin también la baja.** Después, `/preview` la vuelve a levantar.
 - **Hay un tope** de previews activas a la vez por repositorio (`PREVIEW_MAX_PER_REPO`, 2 por defecto). Si no queda lugar, ronin te dice qué pull requests las tienen.
 
