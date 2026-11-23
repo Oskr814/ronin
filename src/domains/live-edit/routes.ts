@@ -10,7 +10,8 @@ import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';
 import { sameLogin } from '@platform/github/login.js';
 import type { DashboardEnv } from '../access/http.js';
-import { createSession, getSession, issueToken, listRequests, openSessionOf, SessionTaken, type LiveSession } from './store.js';
+import { createSession, getSession, issueToken, listRequests, openSessionOf, SessionTaken, updateSession, type LiveSession } from './store.js';
+import { applyKept, discardKept, KeptRefused } from './kept.js';
 import { LIVE_WORKER } from './worker.js';
 
 // The dashboard's side of a live session (#752), under /api/live:
@@ -23,6 +24,11 @@ import { LIVE_WORKER } from './worker.js';
 //                               owner, or, for anyone else, to watch.
 //   POST /api/live/<id>/finish  { message, amend } its owner finishes it
 //   POST /api/live/<id>/discard its owner discards it
+//   POST /api/live/<id>/close   an administrator closes it, keeping what's pending
+//   POST /api/live/<id>/kept/<apply|discard> { message } what a closed
+//                               session kept on its branch apart, applied to
+//                               the PR or thrown away (taking it up again is
+//                               POST /api/live with `resumeFrom`)
 // Finishing and discarding go to the session's own process (proxy.ts's
 // /__ronin/control), in the loopback the API and the runner share.
 
@@ -37,7 +43,11 @@ function shown(session: LiveSession) {
 }
 
 // Asks the session's process to finish or discard it.
-async function toSession(session: LiveSession, action: 'finish' | 'discard', body: Record<string, unknown> = {}): Promise<{ ok: boolean; error?: string }> {
+async function toSession(
+  session: LiveSession,
+  action: 'finish' | 'discard' | 'close',
+  body: Record<string, unknown> = {},
+): Promise<{ ok: boolean; error?: string }> {
   if (!session.control) return { ok: false, error: 'la sesión no está abierta' };
   try {
     const res = await fetch(`http://127.0.0.1:${session.control.port}/__ronin/control/${action}`, {
@@ -58,6 +68,7 @@ export function liveRoutes() {
   return new Hono<DashboardEnv>()
     .post('/', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
       const item = String(c.req.valid('json').item ?? '');
+      const resumeFrom = typeof c.req.valid('json').resumeFrom === 'string' ? String(c.req.valid('json').resumeFrom) : undefined;
       const found = await prOfItem(c.env.access, item);
       if (!found) return c.json({ error: 'ese ítem no tiene un pull request' }, 404);
       const repo = found.entry.productRepo;
@@ -75,6 +86,14 @@ export function liveRoutes() {
       const preview = await withActiveRepo(found.entry, () => readPreviewOf(found.prNumber));
       if (!preview || preview.preparing || preview.updating) return c.json({ error: 'la preview tiene que estar arriba y lista para editarla en vivo' }, 409);
 
+      // Taking up what an earlier session kept: its own owner, on the same preview.
+      if (resumeFrom) {
+        const from = await getSession(db, resumeFrom);
+        if (!from || from.repo !== repo || from.prNumber !== found.prNumber || from.leftover?.state !== 'kept')
+          return c.json({ error: 'esos cambios ya no están guardados' }, 409);
+        if (!sameLogin(from.owner, login)) return c.json({ error: `solo ${from.owner} retoma sus cambios` }, 403);
+      }
+
       let session: LiveSession;
       try {
         session = await createSession(db, { repo, prNumber: found.prNumber, owner: login });
@@ -82,7 +101,7 @@ export function liveRoutes() {
         if (error instanceof SessionTaken) return c.json({ error: error.message }, 409);
         throw error;
       }
-      launchWorker(LIVE_WORKER, { repo, prNumber: found.prNumber, session: session.id });
+      launchWorker(LIVE_WORKER, { repo, prNumber: found.prNumber, session: session.id, ...(resumeFrom ? { resumeFrom } : {}) });
       log.info(`tablero: ${login} abrió una sesión en vivo en ${repo}#${found.prNumber}`);
 
       return c.json({ session: shown(session) }, 200);
@@ -100,6 +119,40 @@ export function liveRoutes() {
       if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
 
       return c.json({ base: session.baseSha, files: session.files }, 200);
+    })
+    .post('/:id/close', async (c) => {
+      const db = getDb();
+      const session = db ? await getSession(db, c.req.param('id')) : null;
+      if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
+      if (!c.env.access.admin) return c.json({ error: 'solo un administrador cierra la sesión de otra persona' }, 403);
+      const done = await toSession(session, 'close', { by: c.env.session.login });
+      if (!done.ok) return c.json({ error: done.error ?? 'no se pudo' }, 409);
+      log.info(`tablero: ${c.env.session.login} cerró la sesión en vivo de ${session.owner} en ${session.repo}#${session.prNumber}`);
+
+      return c.json({ ok: true }, 200);
+    })
+    .post('/:id/kept/:action{apply|discard}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+      const db = getDb();
+      const session = db ? await getSession(db, c.req.param('id')) : null;
+      if (!db || !session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
+      if (session.leftover?.state !== 'kept') return c.json({ error: 'esos cambios ya no están guardados' }, 409);
+      const action = c.req.param('action') as 'apply' | 'discard';
+      const login = c.env.session.login;
+      const mine = sameLogin(session.owner, login);
+      if (!mine && !(action === 'discard' && c.env.access.admin)) return c.json({ error: `solo ${session.owner} decide qué hacer con sus cambios` }, 403);
+      try {
+        if (action === 'apply') await applyKept(session, String(c.req.valid('json').message ?? ''));
+        else await discardKept(session);
+      } catch (error) {
+        if (error instanceof KeptRefused) return c.json({ error: error.message }, 409);
+        throw error;
+      }
+      await updateSession(db, session.id, { leftoverState: action === 'apply' ? 'applied' : 'discarded' });
+      log.info(
+        `tablero: ${login} ${action === 'apply' ? 'aplicó' : 'descartó'} lo que guardó la sesión en vivo de ${session.owner} en ${session.repo}#${session.prNumber}`,
+      );
+
+      return c.json({ ok: true }, 200);
     })
     .post('/:id/:action{finish|discard}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
       const db = getDb();

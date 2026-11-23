@@ -8,8 +8,11 @@ import { publishQuietly } from '@platform/events/bus.js';
 // the session lives; the dashboard opens it and reads it.
 
 export type LiveStatus = 'starting' | 'open' | 'finishing' | 'closed';
-// 'empty': finished with nothing pending.
-export type LiveOutcome = 'committed' | 'amended' | 'discarded' | 'empty' | 'failed' | 'lost';
+// 'empty': finished with nothing pending. 'kept': closed without finishing,
+// its pending changes on a branch apart (`leftover`).
+export type LiveOutcome = 'committed' | 'amended' | 'discarded' | 'empty' | 'kept' | 'failed' | 'lost';
+export type CloseReason = 'idle' | 'closed' | 'lost';
+export type LeftoverState = 'kept' | 'resumed' | 'applied' | 'discarded';
 export type LiveRole = 'owner' | 'viewer';
 
 // A pending change, as the dashboard's Archivos shows it.
@@ -46,6 +49,10 @@ export interface LiveSession {
   endedAt: string | null;
   // How the API reaches its process (0047): never shown to the dashboard.
   control: { port: number; token: string } | null;
+  // What it left on a branch apart when it closed without finishing (0048).
+  leftover: { branch: string; sha: string; state: LeftoverState } | null;
+  closeReason: CloseReason | null;
+  closedBy: string | null;
 }
 
 export interface LivePick {
@@ -95,6 +102,11 @@ type SessionRow = {
   ended_at: Date | null;
   control_port: number | null;
   control_token: string | null;
+  leftover_branch: string | null;
+  leftover_sha: string | null;
+  leftover_state: string | null;
+  close_reason: string | null;
+  closed_by: string | null;
 };
 
 function toSession(row: SessionRow): LiveSession {
@@ -120,6 +132,12 @@ function toSession(row: SessionRow): LiveSession {
     activeAt: row.active_at.toISOString(),
     endedAt: row.ended_at?.toISOString() ?? null,
     control: row.control_port && row.control_token ? { port: row.control_port, token: row.control_token } : null,
+    leftover:
+      row.leftover_branch && row.leftover_sha
+        ? { branch: row.leftover_branch, sha: row.leftover_sha, state: (row.leftover_state ?? 'kept') as LeftoverState }
+        : null,
+    closeReason: row.close_reason as CloseReason | null,
+    closedBy: row.closed_by,
   };
 }
 
@@ -174,6 +192,42 @@ export async function openSessionOf(db: Db, repo: string, prNumber: number): Pro
   return row ? toSession(row as SessionRow) : null;
 }
 
+// The changes the preview's last sessions left on a branch apart and nobody
+// took up, applied or discarded yet: the newest first.
+export async function keptOf(db: Db, repo: string, prNumber?: number): Promise<LiveSession[]> {
+  let q = db.selectFrom('live_sessions').selectAll().where('repo', '=', repo).where('leftover_state', '=', 'kept');
+  if (prNumber !== undefined) q = q.where('pr_number', '=', prNumber);
+
+  return (await q.orderBy('ended_at', 'desc').execute()).map((row) => toSession(row as SessionRow));
+}
+
+// A newer session kept its changes on the same branch apart: what earlier
+// ones kept there is gone.
+export async function supersedeKept(db: Db, repo: string, prNumber: number, keptBy: string): Promise<void> {
+  await db
+    .updateTable('live_sessions')
+    .set({ leftover_state: 'discarded' })
+    .where('repo', '=', repo)
+    .where('pr_number', '=', prNumber)
+    .where('leftover_state', '=', 'kept')
+    .where('id', '<>', keptBy)
+    .execute();
+}
+
+// The preview's last session, closed: whose changes a new one may find in the checkout.
+export async function lastClosedOf(db: Db, repo: string, prNumber: number): Promise<LiveSession | null> {
+  const row = await db
+    .selectFrom('live_sessions')
+    .selectAll()
+    .where('repo', '=', repo)
+    .where('pr_number', '=', prNumber)
+    .where('status', '=', 'closed')
+    .orderBy('ended_at', 'desc')
+    .executeTakeFirst();
+
+  return row ? toSession(row as SessionRow) : null;
+}
+
 // The repo's sessions that aren't closed: what the dashboard marks on its rows.
 export async function openSessions(db: Db, repo?: string): Promise<LiveSession[]> {
   let q = db.selectFrom('live_sessions').selectAll().where('status', '<>', 'closed');
@@ -198,6 +252,10 @@ export interface SessionPatch {
   error?: string | null;
   active?: boolean;
   control?: { port: number; token: string } | null;
+  leftover?: { branch: string; sha: string };
+  leftoverState?: LeftoverState;
+  closeReason?: CloseReason;
+  closedBy?: string;
 }
 
 export async function updateSession(db: Db, id: string, patch: SessionPatch): Promise<void> {
@@ -217,6 +275,14 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.commitSha) set.commit_sha = patch.commitSha;
   if (patch.error !== undefined) set.error = patch.error;
   if (patch.active) set.active_at = sql`now()`;
+  if (patch.leftover) {
+    set.leftover_branch = patch.leftover.branch;
+    set.leftover_sha = patch.leftover.sha;
+    set.leftover_state = 'kept';
+  }
+  if (patch.leftoverState) set.leftover_state = patch.leftoverState;
+  if (patch.closeReason) set.close_reason = patch.closeReason;
+  if (patch.closedBy) set.closed_by = patch.closedBy;
   if (patch.control !== undefined) {
     set.control_port = patch.control?.port ?? null;
     set.control_token = patch.control?.token ?? null;

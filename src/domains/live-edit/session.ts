@@ -1,7 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { TurnResult } from './claude.js';
-import { discard, finish, FinishRefused, pendingFiles, restore, snapshot, type LiveCheckout } from './checkout.js';
+import { discard, finish, FinishRefused, keep, pendingFiles, restore, snapshot, type LiveCheckout } from './checkout.js';
 import { addRequest, updateRequest, updateSession, type LiveFile, type LivePick, type LiveRequest, type LiveRole } from './store.js';
 
 // What a live session is while its process runs (#752): its requests, the
@@ -25,10 +25,15 @@ export interface LiveOps {
   discard(paths: string[]): Promise<void>;
   // The new commit, or the amended one, pushed: its SHA.
   finish(opts: { message: string; amend: boolean; head: string; paths: string[] }): Promise<string>;
+  // Closing without finishing: the pending changes to a branch apart.
+  keep(opts: { paths: string[]; message: string }): Promise<{ branch: string; sha: string }>;
 }
+
+export const keptBranch = (headRef: string) => `${headRef}-vivo`;
 
 export function checkoutOps(c: LiveCheckout, base: string, headRef: string): LiveOps {
   return {
+    keep: async ({ paths, message }) => ({ branch: keptBranch(headRef), sha: await keep(c, { base, paths, branch: keptBranch(headRef), message }) }),
     snapshot: () => snapshot(c),
     restore: (tree, paths) => restore(c, tree, paths),
     pendingFiles: (tree, touched) => pendingFiles(c, base, tree, touched),
@@ -55,7 +60,9 @@ export interface LiveView {
   head: string;
   lastCommit: { subject: string; author: string };
   status: 'open' | 'finishing' | 'closed';
-  ended: { outcome: string; sha?: string; message?: string } | null;
+  ended: { outcome: string; sha?: string; message?: string; branch?: string; reason?: 'idle' | 'closed' | 'lost'; by?: string } | null;
+  // Without activity for a while: when it closes on its own, unless its owner is still there.
+  closingAt: string | null;
   working: { n: number; step: string | null; steps: number; startedAt: string } | null;
   requests: LiveRequest[];
   notices: LiveNotice[];
@@ -79,6 +86,9 @@ export interface LiveSessionInit {
   // What goes before the first request: the skill to use, and what the
   // workspace adds to it.
   intro: string;
+  // The files an earlier session kept and this one took up again: pending
+  // from the start, as if a request before the first had written them.
+  carried?: string[];
   db: Db | null;
   agent: LiveAgent;
   ops: LiveOps;
@@ -112,9 +122,50 @@ export class LiveSession {
   // What the agent should know with the next request: the requests the
   // person undid since, which it would otherwise find gone and redo.
   private undone: string[] = [];
+  // The owner's last sign of life, and when the session closes for lack of one.
+  private lastActive = Date.now();
+  private closingAt: number | null = null;
 
   constructor(private readonly init: LiveSessionInit) {
     this.head = init.base;
+    if (init.carried?.length) this.touched.set(0, init.carried);
+  }
+
+  // The pending files of what was carried over, once the checkout has them.
+  async start(): Promise<void> {
+    if (!this.init.carried?.length) return;
+    await this.refreshFiles(await this.init.ops.snapshot());
+    await this.persist(() => updateSession(this.init.db!, this.init.id, { files: this.files }));
+    const n = this.init.carried.length;
+    this.notice('info', `${n === 1 ? 'Se retomó un archivo' : `Se retomaron ${n} archivos`} sin guardar de la sesión anterior.`);
+  }
+
+  // The owner did something: the session is alive.
+  touch(now = Date.now()): void {
+    this.lastActive = now;
+    if (this.closingAt !== null) {
+      this.closingAt = null;
+      this.emit();
+    }
+  }
+
+  // Called now and then: warns `warnMs` after the owner's last sign of life,
+  // and closes at `closeMs`, keeping what's pending. A request going on counts as life.
+  async checkIdle(now: number, warnMs: number, closeMs: number): Promise<void> {
+    if (!this.open) return;
+    if (this.working) {
+      this.touch(now);
+      return;
+    }
+    const idle = now - this.lastActive;
+    if (idle >= closeMs) {
+      await this.keep('idle');
+      return;
+    }
+    if (idle >= warnMs && this.closingAt === null) {
+      this.closingAt = this.lastActive + closeMs;
+      this.emit();
+    }
   }
 
   view(role: LiveRole): LiveView {
@@ -132,6 +183,7 @@ export class LiveSession {
       lastCommit: this.init.lastCommit,
       status: this.status,
       ended: this.ended,
+      closingAt: this.closingAt === null ? null : new Date(this.closingAt).toISOString(),
       working: working ? { n: working.n, step: working.step, steps: current?.steps.length ?? 0, startedAt: working.startedAt } : null,
       requests: this.requests,
       notices: this.notices,
@@ -226,6 +278,7 @@ export class LiveSession {
       if (result.costUsd !== null) this.costUsd = Math.max(this.costUsd, result.costUsd);
       this.agentMs += result.durationMs;
       this.working = null;
+      this.touch();
       await this.refreshFiles(after);
       await this.persist(() => updateRequest(this.init.db!, this.init.id, n, { status: request.status, steps: request.steps, reply: request.reply }));
       await this.persist(() =>
@@ -307,11 +360,38 @@ export class LiveSession {
     });
   }
 
-  // Ended from outside the chat: its process is going (the runner went, the
-  // agent died). What's pending stays in the checkout.
+  // Closes it without finishing: for inactivity, by an administrator, or
+  // because its process is going. What's pending goes to a branch apart,
+  // for its owner to take up again, apply or discard from the dashboard.
+  async keep(reason: 'idle' | 'closed' | 'lost', by?: string): Promise<void> {
+    if (this.status === 'closed') return;
+    if (this.working) this.init.agent.interrupt();
+    this.status = 'finishing';
+    this.emit();
+    await this.serial(async () => {
+      const paths = this.paths();
+      if (this.files.length === 0 || paths.length === 0) {
+        this.end({ outcome: 'empty', reason, ...(by ? { by } : {}) });
+        return;
+      }
+      const asked = this.requests.filter((r) => r.status === 'done' || r.status === 'stopped').map((r) => `- ${r.text.split('\n')[0]}`);
+      const message = [`Cambios sin guardar de la sesión en vivo de ${this.init.owner}`, '', ...asked].join('\n');
+      try {
+        const kept = await this.init.ops.keep({ paths, message });
+        this.files = [];
+        this.end({ outcome: 'kept', branch: kept.branch, sha: kept.sha, reason, ...(by ? { by } : {}) });
+      } catch (error) {
+        log.error(`sesión en vivo ${this.init.id}: no se pudieron guardar los cambios aparte`, error);
+        this.end({ outcome: 'lost', reason, message: `no se pudieron guardar los cambios en una rama aparte: ${(error as Error).message.split('\n')[0]}` });
+      }
+    });
+  }
+
+  // Ended from outside without a chance to keep anything (the agent died).
+  // What's pending stays in the checkout, for the next session to keep.
   lost(why: string): void {
     if (this.status === 'closed') return;
-    this.end({ outcome: 'lost', message: why });
+    this.end({ outcome: 'lost', reason: 'lost', message: why });
   }
 
   private end(ended: NonNullable<LiveView['ended']>): void {

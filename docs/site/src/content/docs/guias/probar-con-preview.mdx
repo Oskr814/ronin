@@ -81,7 +81,14 @@ Lo que conviene saber:
 - **Mientras dura,** la URL muestra la aplicación con los cambios sin guardar, no como está el pull request: la pestaña Preview lo avisa. La preview no se actualiza con commits nuevos ni se baja por su hora; el tiempo de la sesión no cuenta.
 - **Un commit nuevo durante la sesión** (de ronin o de cualquiera) se avisa en el chat. Al finalizar, los cambios van encima de ese commit, y si chocan con él, no se sube nada y se dice. Corregir el último commit solo se puede si nadie subió nada desde que empezó la sesión.
 - **El agente solo lee y edita archivos:** no corre comandos, no instala ni hace commits. Usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
-- **Si la sesión se corta** (un despliegue del runner, por ejemplo), lo que estaba sin guardar se descarta la próxima vez que se abre una sesión en esa preview.
+- **Una hora sin actividad** de quien la abrió la cierra: a los 50 minutos el chat avisa, con **Sigo aquí** para seguir. Un pedido en curso cuenta como actividad.
+- **Un administrador puede cerrar** la sesión de otra persona desde la pestaña Preview (**Cerrar la sesión**), si su dueño no está.
+- **Si la sesión se cierra sin finalizar** (por inactividad, por un administrador, o porque se corta en un despliegue del runner), lo que tenía sin guardar no se pierde ni toca el pull request: queda en una rama aparte, la del pull request con `-vivo` al final. La pestaña Preview lo muestra en **Cambios que quedaron de una sesión**, con un enlace para verlos en GitHub, y su dueño decide:
+  - **Retomarlos en una sesión:** abre una sesión nueva con esos cambios sin guardar, encima de lo que tenga el pull request ahora. Si chocan con algo que cambió después, se avisa.
+  - **Aplicar al pull request:** van como un commit, con el mensaje que escribas, si el pull request no tiene commits nuevos desde que se guardaron. Si los tiene, conviene retomarlos en una sesión.
+  - **Descartar:** se borra la rama. Un administrador también puede descartarlos.
+
+  Una sesión nueva que se cierra igual guarda sus cambios en la misma rama, en lugar de los anteriores.
 - **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
 
 ## Se actualiza sola

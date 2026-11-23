@@ -32,24 +32,34 @@ import {
   releasePreviewLock,
 } from '@domains/previews/index.js';
 import { LiveClaude } from './claude.js';
-import { headMessage, headSha, headTree, reset, snapshot, type LiveCheckout } from './checkout.js';
+import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot, type LiveCheckout } from './checkout.js';
+import { host } from '@platform/host/host.js';
 import { createLiveProxy } from './proxy.js';
-import { checkoutOps, LiveSession } from './session.js';
+import { checkoutOps, keptBranch, LiveSession } from './session.js';
 import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
-import { getSession, updateSession, useToken, type LiveOutcome } from './store.js';
+import { getSession, lastClosedOf, supersedeKept, updateSession, useToken, type LiveOutcome } from './store.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
 
 export interface LiveDaemonRequest {
   repo: string;
   prNumber: number;
   session: string;
+  // A closed session whose kept changes this one takes up again.
+  resumeFrom?: string;
 }
 
 const request = workerRequest<LiveDaemonRequest>();
 
-const OUTCOMES: LiveOutcome[] = ['committed', 'amended', 'discarded', 'empty', 'failed', 'lost'];
+const OUTCOMES: LiveOutcome[] = ['committed', 'amended', 'discarded', 'empty', 'kept', 'failed', 'lost'];
 const outcomeOf = (outcome: string | undefined): LiveOutcome => (OUTCOMES.includes(outcome as LiveOutcome) ? (outcome as LiveOutcome) : 'lost');
 const HEAD_POLL_MS = 60_000;
+// Without a sign of life from its owner: a warning in the chat at 50
+// minutes, and at 60 it closes, keeping what's pending on a branch apart.
+export const IDLE_WARN_MS = 50 * 60_000;
+export const IDLE_CLOSE_MS = 60 * 60_000;
+const IDLE_CHECK_MS = 30_000;
+// What a stop signal leaves to keep what's pending before the process goes.
+const KEEP_ON_SIGNAL_MS = 30_000;
 
 async function main(): Promise<void> {
   const db = getDb();
@@ -94,11 +104,31 @@ async function main(): Promise<void> {
       const dir = previewDirFor(prNumber);
       const checkout: LiveCheckout = { dir, repo: activeRepo().productRepoPath, user: await checkoutAgent(dir) };
       const base = await headSha(checkout);
-      // What an earlier session that didn't end left in the checkout goes:
-      // the preview is the PR's head again before this one starts.
+      // What an earlier session that was cut left in the checkout goes to
+      // its branch apart, if it can (its files are known), and the preview
+      // is the PR's head again before this one starts.
       if ((await snapshot(checkout)) !== (await headTree(checkout))) {
-        log.info(`sesión en vivo #${prNumber}: el checkout tenía cambios de una sesión anterior, se descartan`);
+        await rescue(db, checkout, base, pr.headRefName);
         await reset(checkout, base);
+      }
+      // Changes an earlier session kept, taken up again on top of the head.
+      let carried: string[] = [];
+      if (request.resumeFrom) {
+        const from = await getSession(db, request.resumeFrom);
+        if (!from?.leftover || from.leftover.state !== 'kept') {
+          await fail('esos cambios ya no están guardados');
+          return;
+        }
+        await rootGit(checkout.repo, ['fetch', '--quiet', 'origin', `+refs/heads/${from.leftover.branch}:refs/ronin/live/kept/${from.leftover.branch}`]).catch(
+          () => {},
+        );
+        try {
+          carried = await resume(checkout, from.leftover.sha);
+        } catch (error) {
+          await fail(error instanceof FinishRefused ? error.message : `no se pudieron retomar los cambios: ${(error as Error).message.split('\n')[0]}`);
+          return;
+        }
+        await updateSession(db, from.id, { leftoverState: 'resumed' });
       }
 
       const { account, claudeConfigDir } = repoAccount();
@@ -124,12 +154,14 @@ async function main(): Promise<void> {
         lastCommit: await headMessage(checkout),
         change: await changeWord(db, request.repo),
         intro: await intro(prNumber, pr.headRefName),
+        carried,
         filesUrl: config.dashboard.url ? `${config.dashboard.url.replace(/\/$/, '')}/${request.repo}/pull/${prNumber}?tab=files` : null,
         db,
         agent,
         ops: checkoutOps(checkout, base, pr.headRefName),
       });
       agent.onExit((why) => session.lost(why));
+      await session.start();
 
       const control = randomBytes(24).toString('base64url');
       const proxy = createLiveProxy({
@@ -165,6 +197,9 @@ async function main(): Promise<void> {
           .catch(() => {});
       }, HEAD_POLL_MS);
 
+      // Without a sign of life from its owner, it warns and then closes.
+      const idle = setInterval(() => void session.checkIdle(Date.now(), IDLE_WARN_MS, IDLE_CLOSE_MS).catch(() => {}), IDLE_CHECK_MS);
+
       const ended = new Promise<string>((resolve) => session.onEnd(resolve));
       const signal = new Promise<string>((resolve) => {
         process.once('SIGTERM', () => resolve('signal'));
@@ -172,16 +207,31 @@ async function main(): Promise<void> {
       });
       const outcome = await Promise.race([ended, signal]);
       clearInterval(watch);
-      if (outcome === 'signal') session.lost('el proceso de la sesión se detuvo');
+      clearInterval(idle);
+      // Going (the runner is redeployed): what's pending to its branch
+      // apart, if there's time.
+      if (outcome === 'signal') {
+        await Promise.race([session.keep('lost'), new Promise((resolve) => setTimeout(resolve, KEEP_ON_SIGNAL_MS))]);
+        session.lost('el proceso de la sesión se detuvo');
+      }
 
       const view = session.view('owner');
+      const ending = view.ended;
       await updateSession(db, request.session, {
         status: 'closed',
-        outcome: outcomeOf(view.ended?.outcome),
+        outcome: outcomeOf(ending?.outcome),
         pid: null,
         control: null,
-        ...(view.ended?.message ? { error: view.ended.message } : {}),
+        ...(ending?.message ? { error: ending.message } : {}),
+        ...(ending?.reason ? { closeReason: ending.reason } : {}),
+        ...(ending?.by ? { closedBy: ending.by } : {}),
+        ...(ending?.outcome === 'kept' && ending.branch && ending.sha ? { leftover: { branch: ending.branch, sha: ending.sha } } : {}),
       });
+      // The branch apart has this session's changes now: what an earlier one kept there is gone.
+      if (ending?.outcome === 'kept') await supersedeKept(db, request.repo, prNumber, request.session).catch(() => {});
+      // It took up kept changes and ended with them on the PR or thrown away: the branch apart goes.
+      else if (request.resumeFrom && ending?.outcome !== 'lost')
+        await rootGit(checkout.repo, ['push', '--quiet', 'origin', `:refs/heads/${keptBranch(pr.headRefName)}`]).catch(() => {});
       // Its last events reach the chat before the proxy goes.
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await agent.stop();
@@ -200,6 +250,29 @@ async function main(): Promise<void> {
       launchPreviewWorker({ repo: request.repo, prNumber, action: 'update' });
     }
   });
+}
+
+const rootGit = async (repo: string, args: string[]) => (await host().exec('git', args, { cwd: repo })).stdout.trim();
+
+// What a session that was cut (its process went before keeping anything)
+// left in the checkout: its files, as the database has them, to its branch
+// apart. Anything else there (the dev server's) is the reset's.
+async function rescue(db: Db, checkout: LiveCheckout, base: string, headRef: string): Promise<void> {
+  const last = await lastClosedOf(db, request.repo, request.prNumber);
+  const paths = last && !last.leftover && (last.outcome === 'lost' || last.outcome === 'failed') ? last.files.map((f) => f.path) : [];
+  if (!last || !paths.length) {
+    log.info(`sesión en vivo #${request.prNumber}: el checkout tenía cambios que no son de una sesión cortada, se descartan`);
+    return;
+  }
+  try {
+    const branch = keptBranch(headRef);
+    const sha = await keep(checkout, { base, paths, branch, message: `Cambios sin guardar de la sesión en vivo de ${last.owner}` });
+    await updateSession(db, last.id, { outcome: 'kept', closeReason: 'lost', leftover: { branch, sha } });
+    await supersedeKept(db, request.repo, request.prNumber, last.id);
+    log.info(`sesión en vivo #${request.prNumber}: lo que dejó la sesión cortada de ${last.owner} quedó en ${branch}`);
+  } catch (error) {
+    log.error(`sesión en vivo #${request.prNumber}: no se pudo guardar lo que dejó la sesión cortada`, error);
+  }
 }
 
 // Before the first request: the skill, where it is, and what the

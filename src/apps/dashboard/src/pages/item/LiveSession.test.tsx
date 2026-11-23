@@ -91,7 +91,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(opts: { me?: string; doc?: string; preview?: unknown; actions?: unknown[] } = {}) {
+function show(opts: { me?: string; doc?: string; preview?: unknown; actions?: unknown[]; admin?: boolean } = {}) {
   const shown = itemRead({
     item: { preview: (opts.preview ?? { ...up, live }) as never },
     detail: detail({ actions: (opts.actions ?? []) as never }),
@@ -99,6 +99,7 @@ function show(opts: { me?: string; doc?: string; preview?: unknown; actions?: un
     me: opts.me ?? 'ana-dev',
   });
   const shell = testShell();
+  if (opts.admin) (shown.snap as { access?: unknown }).access = { admin: true, repos: [] };
 
   return showPage(<Item id={shown.id} />, { shell, snap: shown.snap, data: [...shown.data, [liveKey('s1'), { session, requests }]] });
 }
@@ -190,5 +191,60 @@ describe('Editar en vivo from Acciones', () => {
 
     await waitFor(() => expect(tab.location.href).toBe('/api/live/s9/enter'));
     expect(posted).toEqual([['/api/live', { item: 'acme/tienda#41' }]]);
+  });
+});
+
+describe('a session closed without finishing', () => {
+  const kept = { id: 's0', owner: 'ana-dev', branch: 'ronin/41/telefono-vivo', files: 2, endedAt: iso(120), reason: 'idle', by: null };
+
+  it('shows what it kept on its branch apart, and lets its owner apply it with a message', async () => {
+    const { container } = show({ preview: { ...up, kept } });
+
+    expect([...container.querySelectorAll('.pvt h2')].map((h) => h.textContent)).toContain('Cambios que quedaron de una sesión');
+    expect(container.textContent).toContain('2 archivos de la sesión de ana-dev');
+    expect(container.textContent).toContain(
+      'La sesión se cerró por inactividad. Sus cambios no están en el pull request: quedaron en la rama ronin/41/telefono-vivo',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar al pull request' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mensaje del commit' }), { target: { value: 'Teléfono en negrita' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => expect(posted).toEqual([['/api/live/s0/kept/apply', { message: 'Teléfono en negrita' }]]));
+  });
+
+  it('takes them up again in a new session', async () => {
+    const tab = { location: { href: '' }, close: vi.fn() };
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => tab),
+    );
+    show({ preview: { ...up, kept } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retomarlos en una sesión ↗' }));
+
+    await waitFor(() => expect(tab.location.href).toBe('/api/live/s9/enter'));
+    expect(posted).toEqual([['/api/live', { item: 'acme/tienda#41', resumeFrom: 's0' }]]);
+  });
+
+  it('lets an administrator discard them, and nobody else decide', async () => {
+    show({ preview: { ...up, kept }, me: 'luis-qa', admin: true });
+
+    expect(screen.queryByRole('button', { name: /Retomarlos/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar los cambios' }));
+
+    await waitFor(() => expect(posted).toEqual([['/api/live/s0/kept/discard', {}]]));
+  });
+});
+
+describe('an administrator and an open session of someone else', () => {
+  it('closes it, keeping what is pending', async () => {
+    show({ me: 'luis-qa', admin: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar la sesión' }));
+    expect(document.querySelector('.lv-close p')?.textContent).toContain('queda en la rama ronin/41/telefono-vivo');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar la sesión' }).at(-1)!);
+
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/live/s1/close']));
   });
 });

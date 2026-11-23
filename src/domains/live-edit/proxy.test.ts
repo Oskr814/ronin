@@ -44,6 +44,8 @@ describe('the proxy in front of the app', () => {
     undo: vi.fn(async () => {}),
     finish: vi.fn(async () => {}),
     discard: vi.fn(async () => {}),
+    keep: vi.fn(async () => {}),
+    touch: vi.fn(),
   };
   let tokens: Map<string, Viewer>;
 
@@ -160,6 +162,7 @@ describe('the proxy in front of the app', () => {
     expect((await call('discard', 'secreto-de-control')).status).toBe(200);
     expect(session.finish).toHaveBeenCalledWith({ message: 'Ajustes', amend: true });
     expect(session.discard).toHaveBeenCalled();
+    expect((await call('close', 'secreto-de-control')).status).toBe(200);
   });
 
   it('passes a websocket through to the app', async () => {

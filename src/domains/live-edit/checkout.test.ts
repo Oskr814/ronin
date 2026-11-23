@@ -3,7 +3,20 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { changedPaths, discard, finish, FinishRefused, pendingFiles, reset, restore, snapshot, splitPatch, type LiveCheckout } from './checkout.js';
+import {
+  changedPaths,
+  discard,
+  finish,
+  FinishRefused,
+  keep,
+  pendingFiles,
+  reset,
+  restore,
+  resume,
+  snapshot,
+  splitPatch,
+  type LiveCheckout,
+} from './checkout.js';
 
 // A GitHub of its own (a bare repo), the shared clone, and the preview's
 // checkout as a worktree of it: the layout without agent users.
@@ -162,6 +175,49 @@ describe('the preview checkout of a live session', () => {
     expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(theirs);
     expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
     expect(t.git(t.dir, 'status', '--porcelain')).toBe('M app.css');
+  });
+});
+
+describe('what a session keeps when it closes without finishing', () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => {
+    t = setup();
+  });
+
+  it("puts the agent's files on a branch apart, leaves the PR alone and the checkout at its head", async () => {
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    writeFileSync(join(t.dir, 'dev-server.cache'), 'x');
+
+    const sha = await keep(t.c, { base: t.base, paths: ['app.css'], branch: 'feature-vivo', message: 'Cambios sin guardar' });
+
+    expect(t.git(t.origin, 'rev-parse', 'feature-vivo')).toBe(sha);
+    expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(t.base);
+    expect(t.git(t.origin, 'show', '--name-only', '--format=', 'feature-vivo')).toBe('app.css');
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('?? dev-server.cache');
+  });
+
+  it('takes them up again on top of the head as it is now, without a commit', async () => {
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const sha = await keep(t.c, { base: t.base, paths: ['app.css'], branch: 'feature-vivo', message: 'x' });
+
+    const paths = await resume(t.c, sha);
+
+    expect(paths).toEqual(['app.css']);
+    expect(readFileSync(join(t.dir, 'app.css'), 'utf8')).toBe('.a { color: orange; }\n');
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('M app.css');
+  });
+
+  it('refuses to take them up when they clash with the head, and leaves the checkout clean', async () => {
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const sha = await keep(t.c, { base: t.base, paths: ['app.css'], branch: 'feature-vivo', message: 'x' });
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: blue; }\n');
+    t.git(t.dir, 'commit', '--quiet', '-am', 'Otro color');
+
+    await expect(resume(t.c, sha)).rejects.toBeInstanceOf(FinishRefused);
+
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('');
   });
 });
 

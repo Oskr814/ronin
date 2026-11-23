@@ -30,6 +30,7 @@ function fake() {
   let tree = 't0';
   let count = 0;
   const finish = vi.fn(async () => 'abc1234');
+  const keep = vi.fn(async () => ({ branch: 'ronin/128/fix-vivo', sha: 'kept123' }));
   const discard = vi.fn(async () => {
     tree = 't0';
   });
@@ -42,6 +43,7 @@ function fake() {
       t === 't0' ? [] : [...touched].map(([path, requests]): LiveFile => ({ path, status: 'modified', additions: 1, deletions: 1, patch: '', requests })),
     discard,
     finish,
+    keep,
   };
   const answer = async (reply = 'Listo: cambié el color.', cost = 0.02) => {
     tree = `t${++count}`;
@@ -67,7 +69,7 @@ function fake() {
     ops,
   });
 
-  return { session, agent, ops, asked, answer, finish, discard };
+  return { session, agent, ops, asked, answer, finish, discard, keep };
 }
 
 const idle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -200,6 +202,63 @@ describe('a live session', () => {
 
     expect(f.discard).toHaveBeenCalledWith(['file-t1.css']);
     expect(f.session.view('viewer')).toMatchObject({ status: 'closed', ended: { outcome: 'discarded' }, files: [] });
+  });
+});
+
+describe('a live session without activity', () => {
+  const MIN = 60_000;
+
+  it('warns after a while without its owner, and the owner being there takes it back', async () => {
+    const f = fake();
+    const t0 = Date.now();
+
+    await f.session.checkIdle(t0 + 50 * MIN, 50 * MIN, 60 * MIN);
+    expect(Date.parse(f.session.view('owner').closingAt!)).toBeGreaterThanOrEqual(t0 + 60 * MIN - 1000);
+    f.session.touch(t0 + 51 * MIN);
+
+    expect(f.session.view('owner').closingAt).toBeNull();
+    expect(f.session.open).toBe(true);
+  });
+
+  it('closes at the hour, keeping what is pending on a branch apart', async () => {
+    const f = fake();
+    await f.session.ask({ text: 'Fondo naranja' });
+    await idle();
+    await f.answer();
+
+    await f.session.checkIdle(Date.now() + 61 * MIN, 50 * MIN, 60 * MIN);
+
+    expect(f.keep).toHaveBeenCalledWith({ paths: ['file-t1.css'], message: 'Cambios sin guardar de la sesión en vivo de ana-dev\n\n- Fondo naranja' });
+    expect(f.session.view('owner').ended).toEqual({ outcome: 'kept', branch: 'ronin/128/fix-vivo', sha: 'kept123', reason: 'idle' });
+  });
+
+  it('does not count a request going on as idle', async () => {
+    const f = fake();
+    await f.session.ask({ text: 'Una columna nueva' });
+    await idle();
+
+    await f.session.checkIdle(Date.now() + 61 * MIN, 50 * MIN, 60 * MIN);
+
+    expect(f.session.open).toBe(true);
+    expect(f.keep).not.toHaveBeenCalled();
+  });
+
+  it('closes by an administrator, with nothing to keep when nothing is pending', async () => {
+    const f = fake();
+
+    await f.session.keep('closed', 'admin-dev');
+
+    expect(f.keep).not.toHaveBeenCalled();
+    expect(f.session.view('owner').ended).toEqual({ outcome: 'empty', reason: 'closed', by: 'admin-dev' });
+  });
+
+  it('takes up what an earlier session kept as pending from the start', async () => {
+    const f = fake();
+    const carried = new LiveSession({ ...(f.session as unknown as { init: ConstructorParameters<typeof LiveSession>[0] }).init, carried: ['src/app.css'] });
+
+    await carried.start();
+
+    expect(carried.view('owner').notices[0]!.text).toBe('Se retomó un archivo sin guardar de la sesión anterior.');
   });
 });
 

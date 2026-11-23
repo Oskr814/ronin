@@ -46,6 +46,7 @@ import * as m0044 from './0044_skill_instructions.js';
 import * as m0045 from './0045_improvement_proposals.js';
 import * as m0046 from './0046_live_sessions.js';
 import * as m0047 from './0047_live_control.js';
+import * as m0048 from './0048_live_leftovers.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -99,4 +100,5 @@ export const migrations: Record<string, Migration> = {
   '0045_improvement_proposals': m0045,
   '0046_live_sessions': m0046,
   '0047_live_control': m0047,
+  '0048_live_leftovers': m0048,
 };
