@@ -18,6 +18,8 @@ export const TASK_TIER: Record<string, Tier> = {
   'present-answer': 'fast',
   'explore-feedback': 'fast',
   'explore-redo-after': 'fast',
+  // Someone waiting on the page for each change (#752).
+  'live-edit': 'fast',
   'explore-inventory': 'normal',
   'prepare-preview-data': 'normal',
   'preview-seed-catalog': 'normal',

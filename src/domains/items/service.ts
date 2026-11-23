@@ -386,6 +386,13 @@ export async function filesContext(access: Access, id: string) {
   return { entry: ctx.entry, prNumber, files: await prFiles(ctx.entry, prNumber, ctx.changedSince) };
 }
 
+// The item's PR, without reading anything of it: a PR, or an issue's PR.
+export async function prOfItem(access: Access, id: string) {
+  const ctx = await itemRef(access, id);
+  const prNumber = ctx ? (ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr) : undefined;
+  return ctx && prNumber !== undefined ? { entry: ctx.entry, prNumber } : null;
+}
+
 // Opening a PR's page starts reading what Archivos and the decision bar
 // will ask for (#504): its files and threads, with ronin's token, and the
 // person's own (viewed files, pending review), with theirs, into the same

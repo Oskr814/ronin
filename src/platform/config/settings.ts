@@ -136,6 +136,7 @@ export const TASK_TYPES = [
   'present-pr',
   'present-answer',
   'improve',
+  'live-edit',
 ];
 
 export interface SettingsFile {

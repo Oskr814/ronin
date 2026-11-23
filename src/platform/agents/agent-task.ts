@@ -266,7 +266,7 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
   }
 }
 
-async function workspaceInstructions(taskType: string): Promise<ReturnType<typeof instructionsFor>> {
+export async function workspaceInstructions(taskType: string): Promise<ReturnType<typeof instructionsFor>> {
   const db = getDb();
   if (!db) return { line: '', used: [] };
   try {

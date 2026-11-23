@@ -95,10 +95,11 @@ src/
 ├── apps/              lo que se ejecuta o se sirve; arma, no decide
 │   ├── api/           el servidor: main.ts, http/ (listeners, login, estáticos, Hono), routes.ts (monta los dominios), jobs/ (cola), tick/, webhooks/
 │   ├── dashboard/     el tablero, en React: src/shell/ (el marco), src/pages/<dominio>/, y public/ (index.html, app.css, fuentes)
-│   └── portal/        el portal de pedidos: src/pages/, src/components/
+│   ├── portal/        el portal de pedidos: src/pages/, src/components/
+│   └── live/          el chat de una sesión en vivo sobre una preview (#752), sin React: src/main.ts y public/loader.js
 ├── domains/           la lógica de ronin, una carpeta por dominio, con sus rutas (routes.ts), su lógica y su almacenamiento
 │                      portal, meetings, deploys, explorations, metrics, settings, items, runs, access,
-│                      slices, review, commands, previews, updates, product-app
+│                      slices, review, commands, previews, live-edit, updates, product-app
 ├── platform/          lo técnico que usan todos: config/, db/, github/, linear/, git/, claude/, agents/, state/, locks/, workers/, notify/,
 │                      http/, store/, fs/, logger, timing, errors.ts
 └── ui/                React compartido por el tablero y el portal: components/, api-client.ts, time.ts

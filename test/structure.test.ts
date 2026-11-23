@@ -67,7 +67,7 @@ describe('the layers of src/', () => {
   });
 
   it('the web apps take only types from the server', () => {
-    for (const app of ['dashboard', 'portal']) expect(crossings(`apps/${app}/src`, ['domains', 'platform', 'apps/api'], true)).toEqual([]);
+    for (const app of ['dashboard', 'portal', 'live']) expect(crossings(`apps/${app}/src`, ['domains', 'platform', 'apps/api'], true)).toEqual([]);
   });
 
   // Relative only nearby: './x.js', or one '../' without leaving the root of

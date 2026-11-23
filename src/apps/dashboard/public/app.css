@@ -10276,6 +10276,27 @@ select.aj-in {
   font-size: 12.5px;
   color: var(--muted);
 }
+.pvt-note.bad {
+  color: var(--crit);
+}
+/* A live edit session on the preview (#752). */
+.pvt-live {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  background: var(--warn-bg);
+  border-radius: 6px;
+  padding: var(--s-2) var(--s-3);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.pvt-live .dot {
+  margin-top: var(--s-1);
+}
+.pvt-live b {
+  color: var(--ink);
+  font-weight: 600;
+}
 .pvt-err {
   background: var(--crit-bg);
   border-radius: 6px;
