@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExternalRef } from '../contract/common.js';
 import { expectIntegrationError, readAll } from '../contract-tests/common.js';
 import { describeIssuesContract } from '../contract-tests/issues.js';
-import { LinearClient } from './client.js';
+import { LinearClient, PLAN_LIMIT } from './client.js';
 import { LinearIssues } from './issues.js';
 import { LinearSimulator } from './simulator.js';
 
@@ -145,6 +145,15 @@ describe('LinearClient', () => {
     await expectIntegrationError(auth.request('RoninIssue', ''), 'unauthorized');
     await expectIntegrationError(down.request('RoninIssue', ''), 'transient');
     await expectIntegrationError(offline.request('RoninIssue', ''), 'transient');
+  });
+
+  it('says quota_exhausted when the plan has no room for another issue, with what to do', async () => {
+    const full = new LinearClient(reply(400, { errors: [{ message: 'usage limit exceeded', extensions: { code: 'INVALID_INPUT' } }] }));
+
+    const refused = full.request('RoninCreate', '');
+
+    await expectIntegrationError(refused, 'quota_exhausted');
+    await expect(refused).rejects.toThrow(PLAN_LIMIT);
   });
 });
 
