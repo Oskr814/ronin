@@ -357,6 +357,8 @@ export type RequestEvent = { at: string } &
     // approval left on the PR ronin opened (ok: false when their token no
     // longer worked: the PR waits for an approval).
     | { kind: 'dev-decided'; decision: DevDecisionKind; by: string; approach?: string }
+    // What the autonomy of its app and scope did with it (#739).
+    | { kind: 'autonomy'; step: 'alone' | 'shadow' | 'window' | 'approved' | 'fallback' | 'stopped'; level?: string; text?: string }
     | { kind: 'pr-approved'; number: number; by: string; ok: boolean }
     // The team and the person writing to each other while the team has it.
     | { kind: 'team-message'; by: string }
@@ -419,7 +421,25 @@ export interface PortalRequest {
   // reason given not doing it, what they answered and noted approving it,
   // and — deploying it — their GitHub token,
   // sealed (dev-decision.ts), until ronin approves the PR as them.
-  devDecision?: { kind: DevDecisionKind; by: string; at: string; reason?: string; answers?: DevAnswer[]; note?: string; token?: string; approach?: string };
+  devDecision?: {
+    kind: DevDecisionKind;
+    by: string;
+    at: string;
+    reason?: string;
+    answers?: DevAnswer[];
+    note?: string;
+    token?: string;
+    approach?: string;
+    // Decided by ronin itself, by the level of its app and scope (#739).
+    autonomy?: 'tacit' | 'free';
+  };
+  // Going on without a dev (#739): the head the gates last passed or failed
+  // on, why not, until when a tacit one waits for someone to stop it, the
+  // head ronin approved, and whether someone stopped it.
+  autonomy?: { gatedSha?: string; reasons?: string[]; until?: string; approvedSha?: string; stopped?: string };
+  // In shadow (#739): whether ronin would have let it go, and, once a dev
+  // decided, whether they agreed.
+  shadow?: { scope: string; wouldRelease: boolean; at: string; agreed?: boolean };
   // What ronin plans to touch, from its last reading (#739), with the scope
   // the rules gave it: shown to the dev who decides, and compared with the
   // diff once there is one.

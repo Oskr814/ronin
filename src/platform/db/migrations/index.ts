@@ -41,6 +41,7 @@ import * as m0039 from './0039_member_workspaces.js';
 import * as m0040 from './0040_workspace_agent.js';
 import * as m0041 from './0041_reflect_on_tracker.js';
 import * as m0042 from './0042_work_outcomes.js';
+import * as m0043 from './0043_autonomy_levels.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -89,4 +90,5 @@ export const migrations: Record<string, Migration> = {
   '0040_workspace_agent': m0040,
   '0041_reflect_on_tracker': m0041,
   '0042_work_outcomes': m0042,
+  '0043_autonomy_levels': m0043,
 };

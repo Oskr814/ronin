@@ -1,4 +1,5 @@
 import { noteMergedChange } from '../autonomy/outcomes.js';
+import { autonomyStep } from './autonomy.js';
 import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
 import { addIssueLabel, getIssueState, getPrFileNames, getPullRequestStatus, listIssuesWithLabel, listPrClosingIssues } from '@platform/github/github.js';
 import { approvePr } from '@platform/github/github-as-user.js';
@@ -198,6 +199,9 @@ export async function followPortalIssues(): Promise<void> {
             ...(request.issue ? { issueNumber: request.issue.number } : {}),
             ...(request.technical ? { proposal: { technical: request.technical.proposal, estimated: request.technical.estimate.scope } } : {}),
           });
+        } else if (pr.state === 'OPEN') {
+          // Decided by ronin itself (#739): the gates on its head, the window, the approval.
+          await autonomyStep(request, new Date(), pr);
         } else if (pr.state === 'CLOSED') {
           // Closed without merging: whatever PR closes the issue next is the one.
           await updateRequest(request.number, (r) => {

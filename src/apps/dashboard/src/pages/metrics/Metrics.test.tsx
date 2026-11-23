@@ -41,6 +41,17 @@ const AUTONOMY = {
       deviations: 1,
     },
   ],
+  levels: [],
+  byRepo: [
+    {
+      repo: 'acme/tienda',
+      readiness: [
+        { app: 'backoffice', scope: 'A1', level: 'shadow', cases: 15, clean: 15, shadowCases: 15, shadowAgreed: 15, ready: true },
+        { app: 'backoffice', scope: 'A3', level: 'review', cases: 2, clean: 2, shadowCases: 0, shadowAgreed: 0, ready: false },
+        { app: 'backoffice', scope: 'A4', level: 'review', cases: 0, clean: 0, shadowCases: 0, shadowAgreed: 0, ready: false },
+      ],
+    },
+  ],
   recent: [
     {
       repo: 'acme/tienda',
@@ -59,16 +70,21 @@ const AUTONOMY = {
 };
 
 const asked: string[] = [];
+const levelsSet: unknown[] = [];
 beforeEach(() => {
   asked.length = 0;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://x');
       asked.push(url.pathname + url.search);
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/metrics/subscription') return json(DATA.subscription);
+      if (url.pathname === '/api/metrics/autonomy/level') {
+        levelsSet.push(JSON.parse(String(init?.body)));
+        return json({ levels: [] });
+      }
       if (url.pathname === '/api/metrics/autonomy') return json(AUTONOMY);
       if (url.pathname === '/api/metrics/requests') return json(REQUESTS[url.searchParams.get('days') === '7' ? '7' : '30']);
       if (url.pathname === '/api/metrics') return json(DATA[url.searchParams.get('days') ?? '30']);
@@ -156,7 +172,16 @@ describe('Métricas → Autonomía, in React (#739)', () => {
     expect([...firstRow.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['backoffice', '2', '1', '—', '—', '2', '1 de 2', '1 de 2']);
     expect(screen.getByText('tienda#40 · P-7')).toBeTruthy();
     expect(screen.getByText('zona compartida: packages/ui/** · fuera de la propuesta: packages/ui/**, packages/ui/Table.tsx')).toBeTruthy();
-    expect(asked.at(-1)).toBe('/api/metrics/autonomy?days=30');
+    expect(asked).toContain('/api/metrics/autonomy?days=30');
+    // Each scope's level, up to its ceiling, and whether it's ready to go up.
+    const a1 = screen.getByRole('combobox', { name: 'Nivel de backoffice, Menor' }) as HTMLSelectElement;
+    const a3 = screen.getByRole('combobox', { name: 'Nivel de backoffice, Estructural' }) as HTMLSelectElement;
+    expect([...a3.options].map((o) => o.value)).toEqual(['review', 'shadow', 'tacit']);
+    expect(screen.getByText('Listo para subir')).toBeTruthy();
+    expect(screen.getByText('Faltan 13 casos')).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Nivel de backoffice, Del equipo' })).toBeNull();
+    fireEvent.change(a1, { target: { value: 'tacit' } });
+    await waitFor(() => expect(levelsSet).toEqual([{ repo: 'acme/tienda', app: 'backoffice', scope: 'A1', level: 'tacit' }]));
     fireEvent.click(screen.getByRole('tab', { name: 'Pedidos' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('pedidos');
   });

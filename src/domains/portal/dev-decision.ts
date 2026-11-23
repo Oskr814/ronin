@@ -46,6 +46,8 @@ export interface DevDecisionInput {
   note?: string;
   // Doing it another way (#739): the technical approach, required.
   approach?: string;
+  // ronin deciding it itself, by its app and scope's level (#739).
+  autonomy?: 'tacit' | 'free';
   // Who decides (their GitHub login) and, deploying it, their token.
   by: string;
   token?: string;
@@ -97,7 +99,11 @@ export async function devDecide(n: number, input: DevDecisionInput, launch = lau
       ...(input.note ? { note: input.note } : {}),
       ...(input.decision === 'deploy' ? { token: seal(input.token!, config.dashboard.sessionSecret, PURPOSE) } : {}),
       ...(input.approach ? { approach: input.approach } : {}),
+      ...(input.autonomy ? { autonomy: input.autonomy } : {}),
     };
+    // In shadow (#739): did the dev decide what ronin would have?
+    if (r.shadow && input.by !== 'ronin')
+      r.shadow.agreed = r.shadow.wouldRelease === ((input.decision === 'deploy' || input.decision === 'review') && !input.note && !input.answers?.length);
     addEvent(r, { kind: 'dev-decided', decision: input.decision, by: input.by, ...(input.approach ? { approach: input.approach } : {}) }, at);
     if (input.decision === 'redirect') {
       // Back to ronin, which reads it again from the dev's approach: the

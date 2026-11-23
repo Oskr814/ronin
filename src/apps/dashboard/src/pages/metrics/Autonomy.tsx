@@ -1,5 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { ApiError, client, ok, type AutonomyMetrics as Data } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
@@ -14,7 +14,14 @@ import { Table } from './Requests.js';
 // need less review.
 
 const EVERY_MS = 5 * 60_000;
+const READY_CASES = 15;
 const SCOPES = ['A1', 'A2', 'A3', 'A4'] as const;
+const LEVELS = ['review', 'shadow', 'tacit', 'free'] as const;
+type Level = (typeof LEVELS)[number];
+const LEVEL_NAME: Record<Level, string> = { review: 'Con revisión', shadow: 'En sombra', tacit: 'Aprobación tácita', free: 'Libre' };
+// The ceilings of #739: what's structural gets to tacit at most, and the team's never leaves review.
+const CEILING: Record<(typeof SCOPES)[number], Level> = { A1: 'free', A2: 'free', A3: 'tacit', A4: 'review' };
+
 export const SCOPE_NAME: Record<(typeof SCOPES)[number], string> = { A1: 'Menor', A2: 'Acotado', A3: 'Estructural', A4: 'Del equipo' };
 
 export function Autonomy() {
@@ -33,6 +40,23 @@ export function Autonomy() {
     if (query.error instanceof ApiError && query.error.status === 401) shell.unauthorized(query.error.message);
   }, [query.error, shell]);
 
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const setLevel = async (r: { repo: string; app: string; scope: string }, level: Level) => {
+    const key = `${r.repo} ${r.app} ${r.scope}`;
+    setSaving(key);
+    setError(null);
+    try {
+      await ok(client.api.metrics.autonomy.level.$post({ json: { ...r, level } }));
+      await queryClient.invalidateQueries({ queryKey: ['metrics-autonomy'] });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
+      setError(`No se pudo cambiar el nivel: ${(e as Error).message}`);
+    } finally {
+      setSaving(null);
+    }
+  };
   const m: Data | undefined = query.isPlaceholderData ? undefined : query.data;
   const repos = query.data?.repos ?? session.repos;
   const w = useCommonWords(repo ? [repo] : repos);
@@ -127,6 +151,51 @@ export function Autonomy() {
           </div>
         </>
       )}
+
+      <h2 className="mt-sect">Cuánta revisión necesita cada alcance</h2>
+      {m.byRepo.map((r) => (
+        <section key={r.repo} className="pd-card mt-card">
+          <h3>{r.repo}</h3>
+          <Table
+            head={[['Aplicación'], ['Alcance'], ['Nivel'], ['Casos', 'num'], ['Limpios', 'num'], ['En sombra', 'num'], ['']]}
+            rows={r.readiness
+              .filter((x) => x.cases > 0 || x.level !== 'review' || x.shadowCases > 0)
+              .map((x) => [
+                x.app,
+                SCOPE_NAME[x.scope],
+                <select
+                  key="level"
+                  aria-label={`Nivel de ${x.app}, ${SCOPE_NAME[x.scope]}`}
+                  value={x.level}
+                  disabled={saving !== null || x.scope === 'A4'}
+                  onChange={(e) => void setLevel({ repo: r.repo, app: x.app, scope: x.scope }, e.target.value as Level)}
+                >
+                  {LEVELS.slice(0, LEVELS.indexOf(CEILING[x.scope]) + 1).map((l) => (
+                    <option key={l} value={l}>
+                      {LEVEL_NAME[l]}
+                    </option>
+                  ))}
+                </select>,
+                x.cases || '—',
+                x.cases ? `${x.clean} de ${x.cases}` : '—',
+                x.shadowCases ? `${x.shadowAgreed} de ${x.shadowCases} coinciden` : '—',
+                x.ready ? (
+                  <span className="okc">Listo para subir</span>
+                ) : (
+                  <span className="m">{x.cases < READY_CASES ? `Faltan ${READY_CASES - x.cases} casos` : ''}</span>
+                ),
+              ])}
+            empty="Todavía no hay casos: cada cambio de ronin que se mergea suma uno a su alcance."
+          />
+        </section>
+      ))}
+      {error && <p className="bad">{error}</p>}
+      <div className="mt-sub">
+        Un alcance está listo para subir con {READY_CASES} casos propios, 9 de cada 10 limpios (el diff no pasó del alcance estimado ni tocó lo que la propuesta
+        no nombraba) y, desde la sombra, 9 de cada 10 decisiones que coinciden con lo que ronin habría hecho. ronin solo lo avisa: el nivel lo sube una persona.
+        Lo baja ronin, un paso, cuando alguien frena un cambio. Con «aprobación tácita» o «libre», ronin aprueba el {w.change.one} dentro de ronin cuando pasa
+        los controles; si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que mergear como administrador.
+      </div>
 
       <h2 className="mt-sect">Los últimos</h2>
       <section className="pd-card mt-card">
