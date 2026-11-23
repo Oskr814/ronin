@@ -13,7 +13,6 @@ test
 !.env.example
 repos.json
 repos.json.*
-!repos.json.example
 logs
 backups
 .worktrees

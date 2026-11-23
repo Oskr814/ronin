@@ -51,7 +51,7 @@ function fields(body: Record<string, unknown>, entries: RepoEntry[], before?: Po
   }
   if (creating || body.grants !== undefined) {
     const grants = validGrants(body.grants ?? [], entries, before?.grants);
-    if (!grants) throw new PortalAdminError('Alguna de las aplicaciones no está en el portal (portal.apps de repos.json).');
+    if (!grants) throw new PortalAdminError('Alguna de las aplicaciones no está en el portal (la configuración del repositorio, en Ajustes).');
     out.grants = grants;
   }
   if (body.dailyLimit !== undefined) {

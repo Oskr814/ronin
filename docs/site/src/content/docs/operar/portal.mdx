@@ -16,7 +16,7 @@ El portal es para que la gente que usa las aplicaciones le pida a ronin ajustes 
    - `PORTAL_SESSION_SECRET`: `openssl rand -hex 32`, distinto del del tablero;
    - opcionales: `PORTAL_SESSION_DAYS` (30), `PORTAL_DAILY_LIMIT` (5), `PORTAL_REMIND_HOURS` (12), `PORTAL_EXPIRE_HOURS` (24) y `PORTAL_DATA_DIR` (`portal-data`). Las dos de horas son el recordatorio y el vencimiento de un pedido que espera a la persona ([si la persona no responde](/ronin/guias/pedidos-del-portal/#cómo-avanza-un-pedido)).
 
-2. **En `repos.json`**, un bloque `portal` en cada repositorio que se ofrece:
+2. **En la configuración de cada repositorio que se ofrece** (Ajustes → Repos, las aplicaciones en el portal), un bloque `portal`:
 
    ```json
    "portal": {
@@ -48,4 +48,4 @@ La persona recibe un correo con un enlace para crear su contraseña, que vence a
 
 ## Quién del equipo recibe los correos
 
-Cada persona del equipo lo elige en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta): *Pedido para el equipo*, *Pedido para revisar* y *Pedido prioritario*, repositorio por repositorio. El prioritario les llega también a quienes reciben *Pedido para revisar*: el aviso propio es para quien quiere solo esos. Mientras nadie elige, van a `portal.notifyTo` del repositorio en `repos.json` y, si no hay, a `NOTIFY_TO`.
+Cada persona del equipo lo elige en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta): *Pedido para el equipo*, *Pedido para revisar* y *Pedido prioritario*, repositorio por repositorio. El prioritario les llega también a quienes reciben *Pedido para revisar*: el aviso propio es para quien quiere solo esos. Mientras nadie elige, van a `portal.notifyTo` del repositorio en su configuracion` y, si no hay, a `NOTIFY_TO`.

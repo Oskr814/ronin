@@ -42,7 +42,7 @@ export default defineConfig({
             'referencia/atajos',
             'referencia/bloqueos',
             'referencia/labels',
-            'referencia/repos-json',
+            'referencia/repositorio',
             'referencia/app-json',
             'referencia/lineamientos',
             'referencia/entorno',

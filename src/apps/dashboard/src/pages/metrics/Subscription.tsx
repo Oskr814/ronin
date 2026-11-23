@@ -509,7 +509,7 @@ export function Subscription() {
           </>
         ) : null}
       </div>
-      {shown.length ? shown.map((c) => <Account key={c.account} c={c} now={now} />) : <p className="m">No hay cuentas de Claude en repos.json.</p>}
+      {shown.length ? shown.map((c) => <Account key={c.account} c={c} now={now} />) : <p className="m">No hay cuentas de Claude todavía.</p>}
       <details className="su-how">
         <summary>Cómo se calcula</summary>
         <p>

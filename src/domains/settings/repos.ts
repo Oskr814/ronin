@@ -1,28 +1,23 @@
-import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
-import { withJson } from '@platform/fs/atomic-json.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
 import { repoApps } from '../items/new-issue.js';
 import { patternProblem } from '../deploys/tag-pattern.js';
 
 // Ajustes → Repos (#174, stage 5), admins only:
-//   GET  /api/settings/repos                  each repo of repos.json, with what can be changed from here
+//   GET  /api/settings/repos                  each repo, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
 //                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { mergeAsAdmin } | { knowledgeCode } | { concurrency } | { notifyTo }
 //
-// repos.json stays where every repo lives: what changes here is written
-// there, checked with the same rules that read it (validateRepos) and with
-// a copy of the previous one kept in <SETTINGS_DATA_DIR>/repos-json/. Adding
-// or removing a repo, its checkout and its Claude account (paths on the
-// server) are still done in the file.
+// Each repo's entry lives in the database (#662), in its project: what
+// changes here is written there, checked with the same rules that read it
+// (validateRepos). Adding or removing a repo is in Ajustes → Workspaces
+// (settings/workspaces.ts).
 
-const BACKUPS_KEPT = 30;
 const MODELS = ['opus', 'sonnet', 'haiku'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const LINEAR_TTL_MS = 10 * 60_000;
@@ -54,8 +49,6 @@ async function linearProjects(entry: RepoEntry, now = Date.now()): Promise<strin
 
 export async function reposView(entries: RepoEntry[]): Promise<unknown> {
   return {
-    // Where they're kept (#662): the database, or repos.json without one.
-    path: getDb() ? null : config.reposConfigPath,
     linearKeys: linearKeyNames(),
     models: MODELS,
     efforts: EFFORTS,
@@ -99,18 +92,6 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
   };
 }
 
-// The previous repos.json, before it's written: the last few are kept.
-async function backup(): Promise<void> {
-  const dir = join(config.settings.dataDir, 'repos-json');
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  await copyFile(config.reposConfigPath, join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`));
-  const old = (await readdir(dir))
-    .filter((f) => f.endsWith('.json'))
-    .sort()
-    .slice(0, -BACKUPS_KEPT);
-  for (const file of old) await rm(join(dir, file), { force: true });
-}
-
 function setNightlyOff(raw: Raw, id: string, off: boolean): void {
   const list = ((raw.exploreNightlyOff as string[] | undefined) ?? []).filter((a) => a !== id);
   if (off) list.push(id);
@@ -133,7 +114,7 @@ function setKnowledgeList(raw: Raw, key: 'portalOff' | 'previews', id: string, i
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : undefined);
 const yesNo = (value: unknown) => (value ? 'sí' : 'no');
 
-// Applies one change to the repo's raw entry, as it is in the file (so what
+// Applies one change to the repo's raw entry, as it is stored (so what
 // the page doesn't touch stays as it was), and says what changed.
 function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Array<{ what: string; from: string; to: string }> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
@@ -149,10 +130,8 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
       changes.push({ what: 'rama base', from: before || `la de .env (${config.worktreeBaseRef})`, to: ref || `la de .env (${config.worktreeBaseRef})` });
   }
 
-  // Its checkout and its Claude account (#662): written only in the base,
-  // where there's no file to change them in.
+  // Its checkout and its Claude account (#662).
   if (body.productRepoPath !== undefined) {
-    if (!getDb()) throw new SettingsError('El checkout se cambia en repos.json.');
     const path = str(body.productRepoPath);
     if (!path || !path.startsWith('/')) throw new SettingsError('El checkout es una ruta absoluta, p. ej. /repos/acme/tienda/repo.');
     const before = raw.productRepoPath as string;
@@ -160,7 +139,6 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     if (before !== path) changes.push({ what: 'checkout', from: before, to: path });
   }
   if (body.claudeConfigDir !== undefined) {
-    if (!getDb()) throw new SettingsError('La cuenta de Claude se cambia en repos.json.');
     const dir = body.claudeConfigDir === null ? '' : str(body.claudeConfigDir);
     if (dir === undefined || (dir && !dir.startsWith('/')))
       throw new SettingsError('La cuenta de Claude es la ruta absoluta de su carpeta, o vacía para la global.');
@@ -393,9 +371,9 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
 
 export async function editRepo(admin: string, repo: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const entry = entries.find((e) => e.productRepo === repo);
-  if (!entry) throw new SettingsError(getDb() ? 'Ese repositorio no está en la base.' : 'Ese repositorio no está en repos.json.', { status: 404 });
+  if (!entry) throw new SettingsError('Ese repositorio no está en ronin.', { status: 404 });
   const manifest = await repoApps(entry);
-  const changes = getDb() ? await editInDb(repo, body, manifest) : await editInFile(repo, body, manifest);
+  const changes = await editInDb(repo, body, manifest);
   for (const change of changes) await record({ login: admin, what: `Repositorios · ${repo} · ${change.what}`, from: change.from, to: change.to });
   if (changes.length) log.info(`repositorios: ${admin} cambió ${repo}: ${changes.map((c) => c.what).join(', ')}`);
   return { changed: changes.length };
@@ -403,10 +381,10 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
 
 type Change = { what: string; from: string; to: string };
 
-// In the database (#662): its project's entry, locked while it changes, and
-// checked with the others as loadRepos would read them.
+// Its project's entry, locked while it changes, and checked with the
+// others as loadRepos would read them.
 async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[]): Promise<Change[]> {
-  return getDb()!
+  return requireDb()
     .transaction()
     .execute(async (trx) => {
       const rows = await trx.selectFrom('projects').select(['repo', 'config']).where('archived_at', 'is', null).orderBy('id').forUpdate().execute();
@@ -427,26 +405,4 @@ async function editInDb(repo: string, body: Record<string, unknown>, manifest: s
         .execute();
       return found;
     });
-}
-
-async function editInFile(repo: string, body: Record<string, unknown>, manifest: string[]): Promise<Change[]> {
-  return withJson<Raw[], Change[]>(
-    config.reposConfigPath,
-    () => {
-      throw new SettingsError(`No existe ${config.reposConfigPath}.`, { status: 500 });
-    },
-    async (list) => {
-      const raw = list.find((e) => e.productRepo === repo);
-      if (!raw) throw new SettingsError('Ese repositorio no está en repos.json.', { status: 404 });
-      const found = apply(raw, body, manifest);
-      if (!found.length) return found;
-      try {
-        validateRepos(list);
-      } catch (error) {
-        throw new SettingsError(`No se guardó: repos.json quedaría mal. ${(error as Error).message}`);
-      }
-      await backup();
-      return found;
-    },
-  );
 }

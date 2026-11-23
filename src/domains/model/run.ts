@@ -87,7 +87,7 @@ class DryRun extends Error {}
 export async function runModelImport(db: Db, opts: ImportOptions): Promise<ImportResult> {
   const repos = opts.repos ?? (await loadRepos());
   const entry = repos.find((r) => r.productRepo === opts.repo);
-  if (!entry) throw new Error(`${opts.repo} no está en repos.json`);
+  if (!entry) throw new Error(`${opts.repo} no está en ronin`);
 
   const roninLogin = (opts.roninLogin ?? config.githubLogin).toLowerCase();
   // In personal mode (#503) that login is the dev's: a person, the

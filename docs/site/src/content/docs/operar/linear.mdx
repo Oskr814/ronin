@@ -41,7 +41,7 @@ Cada pull request de slice lleva `Part of ENG-n` (o `Fixes ENG-n` en la última)
 
 ## Los issues de GitHub, con una API key del workspace
 
-Con [la base de datos](/ronin/operar/base-de-datos/), Linear es del workspace: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), la página de **Linear** de un workspace conecta la key y elige su equipo, y desde ahí todos sus repositorios la usan, sin nombrarla en cada uno. Sin base de datos, en la entrada del repositorio en [`repos.json`](/ronin/referencia/repos-json/):
+Con [la base de datos](/ronin/operar/base-de-datos/), Linear es del workspace: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), la página de **Linear** de un workspace conecta la key y elige su equipo, y desde ahí todos sus repositorios la usan, sin nombrarla en cada uno. La [configuración del repositorio](/ronin/referencia/repositorio/) también puede nombrar su key:
 
 ```json
 "linear": { "apiKeyEnv": "LINEAR_API_KEY_ACME" }

@@ -20,9 +20,8 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 | `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria**, salvo si ronin trabaja como una [GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app). Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo aquí ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
 | `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal o con una GitHub App, cuyo bot es el login. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Sin ellas, los agentes leen con `RONIN_GITHUB_TOKEN`. |
-| `REPOS_CONFIG_PATH` | `./repos.json` | Dónde está [`repos.json`](/ronin/referencia/repos-json/). |
 | `WORKTREE_BASE_PATH` | junto a cada repositorio | Dónde viven los worktrees. Con más de un repositorio, se deja vacío. |
-| `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repositorio no trae la suya en `repos.json`. |
+| `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repositorio no trae la suya en su [configuración del repositorio](/ronin/referencia/repositorio/). |
 | `LOCAL_STATE_PATH` | `.ronin-state.json` | El estado local del runner. |
 
 ### Los ajustes de la instalación
@@ -68,7 +67,7 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 | `AGENT_MODEL`, `AGENT_EFFORT` | `opus`, `high` | Modelo y esfuerzo de todas las corridas. |
 | `AGENT_MODEL_<TIPO>`, `AGENT_EFFORT_<TIPO>` | — | Por tipo de tarea, en mayúsculas: `AGENT_MODEL_FIX_REVIEW=sonnet`. |
 | `AGENT_TASK_TIMEOUT_MINUTES` | `30` | Cuánto puede tardar una corrida antes de darla por colgada. |
-| `TICK_INTERVAL_MINUTES` | `30` | Cada cuánto el servidor pone en cola un tick, desde la hora en punto. Solo con `DATABASE_URL`. |
+| `TICK_INTERVAL_MINUTES` | `30` | Cada cuánto el servidor pone en cola un tick, desde la hora en punto. |
 | `TICK_CONCURRENCY` | `3` | Tareas a la vez por repositorio, de todos los flujos. |
 | `EXTERNAL_REVIEW_CONCURRENCY` | `2` | Cuántas de esas pueden ser reviews de pull requests de personas. |
 | `EXTERNAL_REVIEW_WORKER_MODEL` | `sonnet` | El modelo de los agentes que revisan cada dimensión de esas reviews. |
@@ -107,7 +106,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_SESSION_DAYS` | `7` | Cuánto dura una sesión. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
 | `SETTINGS_DATA_DIR` | `settings-data` | Lo que se cambia en Ajustes, sin `DATABASE_URL`. Única copia: respáldalo. |
-| `DATABASE_URL` | — | Postgres para lo que ronin guarda (por ahora, Ajustes, Despliegues, Reuniones y el Portal). Sin ella, archivos. Ver [La base de datos](/ronin/operar/base-de-datos/). |
+| `DATABASE_URL` | — | Postgres para lo que ronin guarda: los repositorios, los workspaces, el equipo, Ajustes, Despliegues, Reuniones y el Portal. **Obligatoria:** sin ella, ronin no arranca. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |
 | `TEST_DATABASE_URL` | — | Solo para las pruebas que necesitan un Postgres real. |
 
@@ -151,7 +150,7 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 
 ## Docker Compose
 
-Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docker/). Ahí las rutas de datos (`PORTAL_DATA_DIR`, `REPOS_CONFIG_PATH`, `CLAUDE_CONFIG_DIR`…) las fija el compose en sus volúmenes, y `DATABASE_URL` la arma con `RONIN_PG_PASSWORD`.
+Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docker/). Ahí las rutas de datos (`PORTAL_DATA_DIR`, `CLAUDE_CONFIG_DIR`…) las fija el compose en sus volúmenes, y `DATABASE_URL` la arma con `RONIN_PG_PASSWORD`.
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
@@ -171,7 +170,7 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 
 | Variable | Qué es |
 |---|---|
-| `LINEAR_API_KEY_<WORKSPACE>` | Una key por workspace de Linear, con el nombre que diga `linear.apiKeyEnv` en `repos.json`. Con la base de datos, al arrancar pasa una vez a su conexión, cifrada, y se cambia en Ajustes → Workspaces → Linear. Ver [Linear](/ronin/operar/linear/). |
+| `LINEAR_API_KEY_<WORKSPACE>` | Una key por workspace de Linear, con el nombre que diga `linear.apiKeyEnv` en la [configuración del repositorio](/ronin/referencia/repositorio/). Con la base de datos, al arrancar pasa una vez a su conexión, cifrada, y se cambia en Ajustes → Workspaces → Linear. Ver [Linear](/ronin/operar/linear/). |
 
 ## Las integraciones
 

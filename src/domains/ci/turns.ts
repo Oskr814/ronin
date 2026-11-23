@@ -49,7 +49,7 @@ export async function holdTurn(dir: string, id: string, maxHoldMs = MAX_HOLD_MS)
   const go = () => writeFile(join(dir, `${id}.go`), '');
   const entry = (await loadRepos()).find((r) => r.productRepo.toLowerCase() === want.repo?.toLowerCase());
   if (!entry) {
-    log.info(`ci: un job de ${want.repo ?? 'un repositorio sin nombre'}, que no está en repos.json, sigue sin turno`);
+    log.info(`ci: un job de ${want.repo ?? 'un repositorio sin nombre'}, que no está en ronin, sigue sin turno`);
     await go();
     return false;
   }

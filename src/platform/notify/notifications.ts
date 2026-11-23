@@ -68,7 +68,7 @@ async function readPeople(): Promise<Record<string, Person>> {
         ]),
       );
     } catch (error) {
-      log.error('notificaciones: no se pudo leer el equipo de la base, uso los correos de .env y repos.json', error);
+      log.error('notificaciones: no se pudo leer el equipo de la base, uso los correos de .env y los del portal de cada repositorio', error);
       return {};
     }
   }
@@ -76,7 +76,7 @@ async function readPeople(): Promise<Record<string, Person>> {
     return (JSON.parse(await readFile(join(config.settings.dataDir, 'people.json'), 'utf8')) as { people?: Record<string, Person> }).people ?? {};
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-      log.error('notificaciones: no se pudo leer people.json, uso los correos de .env y repos.json', error);
+      log.error('notificaciones: no se pudo leer people.json, uso los correos de .env y los del portal de cada repositorio', error);
     return {};
   }
 }

@@ -25,11 +25,10 @@ import { warmDashboard } from '@domains/items/service.js';
 import { applyLiveEvent } from '@domains/items/freshness.js';
 import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
-import { importReposFile } from '@platform/config/repos-store.js';
 import { importPeopleFile } from '@domains/access/team-store.js';
-import { validateRepos } from '@platform/config/repos.js';
+import { prepareInstallation } from '@domains/model/installation.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { enqueue } from './jobs/store.js';
 import { startRunner, type WorkerJob } from './jobs/runner.js';
@@ -43,29 +42,27 @@ import { startLocalPublisher } from '@domains/previews/local-publisher.js';
 // by a link; previews on this machine go through this process.
 const { install } = config;
 
-// With DATABASE_URL (#235, stage 2), the database is brought up to date
-// before anything is served. A migration that fails is logged and the
-// server comes up anyway: what reads the database falls back as when it
-// doesn't answer (settings-store.ts), and the dashboard stays reachable.
-const db = getDb();
-if (db) {
-  try {
-    const ran = await migrateToLatest(db);
-    log.info(ran.length ? `base de datos: migraciones aplicadas: ${ran.join(', ')}` : 'base de datos: al día');
-  } catch (error) {
-    log.error('base de datos: no se pudo migrar', error);
-  }
-  // The integrations' credentials (#501): moved into the base once, and the
-  // GitHub token ronin works with, before anything uses it.
-  await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
-  // repos.json into the base (#662): from here on the repos live there.
-  await importReposFile(db, config.reposConfigPath, validateRepos).catch((error) =>
-    log.error(`repositorios: no se pudo importar ${config.reposConfigPath}`, error),
-  );
-  // people.json too (#663): the team lives there from here on.
-  await importPeopleFile(db, teamPath()).catch((error) => log.error(`equipo: no se pudo importar ${teamPath()}`, error));
-  watchGithubToken(db);
+// The database (#235, stage 2) is brought up to date before anything is
+// served: without DATABASE_URL, ronin doesn't start. A migration that fails
+// is logged and the server comes up anyway: what reads the database falls
+// back as when it doesn't answer (settings-store.ts), and the dashboard
+// stays reachable.
+const db = requireDb();
+try {
+  const ran = await migrateToLatest(db);
+  log.info(ran.length ? `base de datos: migraciones aplicadas: ${ran.join(', ')}` : 'base de datos: al día');
+} catch (error) {
+  log.error('base de datos: no se pudo migrar', error);
 }
+// The installation's GitHub and Claude connections (#662), before the first
+// workspace: whoever creates it finds them there.
+await prepareInstallation(db).catch((error) => log.error('integraciones: no se pudieron preparar las conexiones de la instalación', error));
+// The integrations' credentials (#501): moved into the base once, and the
+// GitHub token ronin works with, before anything uses it.
+await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
+// people.json into the base (#663): the team lives there from here on.
+await importPeopleFile(db, teamPath()).catch((error) => log.error(`equipo: no se pudo importar ${teamPath()}`, error));
+watchGithubToken(db);
 
 // The repos' webhooks are signed with WEBHOOK_SECRET; with ronin's GitHub
 // App (#610), with its own secret, which the connection brings.

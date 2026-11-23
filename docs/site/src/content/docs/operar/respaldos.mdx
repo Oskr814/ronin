@@ -14,7 +14,7 @@ Lo único de ronin que no se reconstruye solo es **la base y la carpeta de datos
 | Archivo | Qué es |
 |---|---|
 | `ronin.dump.age` | La base entera (`pg_dump`). |
-| `files.tar.gz.age` | El volumen `ronin-files`: `repos.json`, las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs. |
+| `files.tar.gz.age` | El volumen `ronin-files`: las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs. |
 | `env.age` | El `.env`, con sus secretos. |
 | `manifest` | Cuándo se hizo y con qué versión de ronin. |
 
@@ -105,7 +105,7 @@ En la misma máquina o en otra, con Docker y la carpeta del respaldo a mano:
    docker compose up -d
    ```
 
-   Al arrancar clona los repositorios de `repos.json` y pone la base al día.
+   Al arrancar pone la base al día y clona los repositorios que tiene.
 
 4. Un `claude login` por cuenta, como al [instalar](/ronin/operar/docker/#instalar):
 

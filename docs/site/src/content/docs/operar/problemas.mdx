@@ -18,11 +18,11 @@ description: "Qué revisar cuando algo del runner, el tablero, el portal o los d
 - **«GitHub sin responder» en la barra de estado:** el tablero sigue mostrando la última lectura, y el motivo está en el log del servidor.
 - **«tick lento» en la barra de estado:** los últimos ticks sin agentes de un repositorio pasan de 15 s o de 20 llamadas a GitHub, en la mediana. Al pasar el mouse dice cuál y cuánto. `pnpm timings 1` muestra qué paso y qué operación de GitHub se llevan el tiempo. Ver [Cuánto tarda](/ronin/operar/servidor/#cuánto-tarda).
 - **Alguien entra y no ve un repositorio:** en GitHub tiene que poder gestionar issues (*triage* o más) en ese repositorio, no solo leerlo.
-- **«… no tiene acceso a este tablero»:** no eres administrador y GitHub no te da *triage* en ningún repositorio de `repos.json`.
+- **«… no tiene acceso a este tablero»:** no eres administrador y GitHub no te da *triage* en ningún repositorio de ronin.
 - **«No tienes permiso para …» al pedir algo:** tus permisos en ese repositorio no lo incluyen. Un administrador los cambia en Ajustes → Usuarios.
 - **Un comentario en una línea vuelve con «line must be part of the diff»:** el pull request cambió mientras lo revisabas. Espera a que la página lea el diff nuevo, o recarga, y comenta de nuevo.
 - **No te llegan correos:** revisa que tu Perfil tenga correo y qué elegiste en Notificaciones. *Ajustes → Instalación → Avisos → Mandar prueba* dice si el correo sale.
-- **Un cambio en Ajustes → Workspaces → el repositorio no se guardó:** el aviso dice qué regla de [`repos.json`](/ronin/referencia/repos-json/) no pasaba, y el repositorio queda como estaba. Sin base de datos, las copias anteriores del archivo están en `settings-data/repos-json/`.
+- **Un cambio en Ajustes → Workspaces → el repositorio no se guardó:** el aviso dice qué regla de la [configuración del repositorio](/ronin/referencia/repositorio/) no pasaba, y el repositorio queda como estaba.
 - **No hay uso de una cuenta de Claude:** se mide en cada corrida de esa cuenta. Hasta la primera, no hay dato.
 
 ## El portal
@@ -33,7 +33,7 @@ description: "Qué revisar cuando algo del runner, el tablero, el portal o los d
 
 ## Despliegues
 
-- **No aparece *Despliegues*:** la ven los administradores y quien tenga permiso de desplegar, y solo si algún repositorio tiene `deploy` en `repos.json`.
+- **No aparece *Despliegues*:** la ven los administradores y quien tenga permiso de desplegar, y solo si algún repositorio se despliega desde ronin (Ajustes → Repos).
 - **Un release quedó *en curso* mucho tiempo:** ronin espera hasta 2 horas a que aparezca un run del workflow con ese tag; si no aparece, lo marca *sin workflow*. Sin el webhook `workflow_run`, el estado se actualiza recién con el tick.
 - **Dice *falló*, pero lo volviste a correr y terminó bien:** se actualiza con el webhook del re-run, o con el tick. Pasados 30 días del fallo, ronin deja de mirarlo.
 - **«Se subió el tag, pero no se pudo crear el release»:** el tag ya está en GitHub, y un workflow que corre con tags puede estar desplegando. Crea el release a mano sobre ese tag, o borra el tag si no querías desplegar.

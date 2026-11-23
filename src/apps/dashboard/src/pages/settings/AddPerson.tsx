@@ -151,7 +151,7 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
                     </label>
                   ))
                 ) : (
-                  <span className="m">Ningún repositorio tiene portal.apps en repos.json.</span>
+                  <span className="m">Ningún repositorio tiene aplicaciones en el portal: se ponen en Ajustes, en la configuración del repositorio.</span>
                 )}
               </fieldset>
             </>

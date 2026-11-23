@@ -1,8 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { config } from './config.js';
 import type { RepoEntry, AgentDefaults, DeployConfig, PortalRepoConfig } from '../agents/repo-context.js';
 import { log } from '../logger.js';
-import { getDb } from '../db/db.js';
+import { requireDb } from '../db/db.js';
 import { reposInDb } from './repos-store.js';
 
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
@@ -11,40 +9,23 @@ export const MAX_REPO_CONCURRENCY = 10;
 // The own model's flags of a repo (#501, §8): only commentOrders still
 // decides something. `import`, `write`, `decide` and `reflect` were the
 // steps to turn on one by one; since plan B (B2a and B2c) they're always
-// on, and a repos.json that still has them loads as before.
+// on, and a repo's configuration that still has them loads as before.
 const MODEL_FLAGS = ['import', 'write', 'reflect', 'commentOrders'];
 const DECIDE_VALUES: unknown[] = [undefined, false, true, 'shadow'];
 
-// The repos ronin works on: with a database, from it (#662, repos-store.ts),
-// and from repos.json until the base has them; without one, from the file.
+// The repos ronin works on, from the database (#662, repos-store.ts): what
+// Ajustes → Workspaces adds. None yet (a new installation) is an empty list.
 export async function loadRepos(): Promise<RepoEntry[]> {
-  const db = getDb();
-  if (db) {
-    const stored = await reposInDb(db);
-    if (stored) return validateRepos(stored);
-  }
-  let raw: string;
-  try {
-    raw = await readFile(config.reposConfigPath, 'utf8');
-  } catch {
-    throw new Error(`No se pudo leer ${config.reposConfigPath} — ver REPOS_CONFIG_PATH en .env.example y repos.json.example`);
-  }
+  const stored = await reposInDb(requireDb());
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    throw new Error(`${config.reposConfigPath} no es JSON válido: ${(error as Error).message}`);
-  }
-
-  return validateRepos(parsed);
+  return stored ? validateRepos(stored) : [];
 }
 
 // The same checks loadRepos makes, for a list about to be written (the
 // dashboard's Ajustes → Repos, #174): what doesn't pass is never saved.
 export function validateRepos(parsed: unknown): RepoEntry[] {
   if (!Array.isArray(parsed) || parsed.length === 0) {
-    throw new Error(`${config.reposConfigPath} debe ser un array con al menos un repositorio`);
+    throw new Error('la lista de repositorios debe tener al menos uno');
   }
 
   const entries = parsed.map((entry, i) => validateEntry(entry, i));
@@ -52,7 +33,7 @@ export function validateRepos(parsed: unknown): RepoEntry[] {
   const seen = new Set<string>();
   for (const entry of entries) {
     if (seen.has(entry.productRepo)) {
-      throw new Error(`${config.reposConfigPath} tiene el repositorio "${entry.productRepo}" duplicado — cada productRepo debe aparecer una sola vez`);
+      throw new Error(`la lista tiene el repositorio "${entry.productRepo}" duplicado — cada productRepo debe aparecer una sola vez`);
     }
     seen.add(entry.productRepo);
   }
@@ -77,7 +58,7 @@ function validateKnowledge(value: unknown, where: string): void {
 
 function validateEntry(entry: unknown, index: number): RepoEntry {
   if (typeof entry !== 'object' || entry === null) {
-    throw new Error(`${config.reposConfigPath}[${index}] no es un objeto`);
+    throw new Error(`el repositorio ${index + 1} no es un objeto`);
   }
   const {
     productRepo,
@@ -98,37 +79,39 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     model,
   } = entry as Record<string, unknown>;
   if (apiFallback !== undefined) warnApiFallback(productRepo);
+  // Where a message points: the repo, once it has a name.
+  const where = typeof productRepo === 'string' && productRepo ? productRepo : `repositorio ${index + 1}`;
 
   if (typeof productRepo !== 'string' || productRepo.length === 0) {
-    throw new Error(`${config.reposConfigPath}[${index}].productRepo falta o no es un string`);
+    throw new Error(`repositorio ${index + 1}.productRepo falta o no es un string`);
   }
   if (typeof productRepoPath !== 'string' || productRepoPath.length === 0) {
-    throw new Error(`${config.reposConfigPath}[${index}].productRepoPath falta o no es un string`);
+    throw new Error(`${where}.productRepoPath falta o no es un string`);
   }
   if (claudeConfigDir !== undefined && typeof claudeConfigDir !== 'string') {
-    throw new Error(`${config.reposConfigPath}[${index}].claudeConfigDir debe ser un string si está presente`);
+    throw new Error(`${where}.claudeConfigDir debe ser un string si está presente`);
   }
   if (worktreeBaseRef !== undefined && typeof worktreeBaseRef !== 'string') {
-    throw new Error(`${config.reposConfigPath}[${index}].worktreeBaseRef debe ser un string si está presente`);
+    throw new Error(`${where}.worktreeBaseRef debe ser un string si está presente`);
   }
   if (explore !== undefined && (!Array.isArray(explore) || explore.some((a) => typeof a !== 'string' || a.length === 0))) {
-    throw new Error(`${config.reposConfigPath}[${index}].explore debe ser una lista de nombres de aplicaciones (de ronin.app.json)`);
+    throw new Error(`${where}.explore debe ser una lista de nombres de aplicaciones (de ronin.app.json)`);
   }
   if (
     exploreNightlyOff !== undefined &&
     (!Array.isArray(exploreNightlyOff) || exploreNightlyOff.some((a) => typeof a !== 'string' || !((explore as string[] | undefined) ?? []).includes(a)))
   ) {
-    throw new Error(`${config.reposConfigPath}[${index}].exploreNightlyOff debe ser una lista de aplicaciones que están en explore`);
+    throw new Error(`${where}.exploreNightlyOff debe ser una lista de aplicaciones que están en explore`);
   }
-  if (knowledge !== undefined) validateKnowledge(knowledge, `${config.reposConfigPath}[${index}].knowledge`);
+  if (knowledge !== undefined) validateKnowledge(knowledge, `${where}.knowledge`);
   if (autoMerge !== undefined && typeof autoMerge !== 'boolean') {
-    throw new Error(`${config.reposConfigPath}[${index}].autoMerge debe ser true o false si está presente`);
+    throw new Error(`${where}.autoMerge debe ser true o false si está presente`);
   }
   if (mergeAsAdmin !== undefined && typeof mergeAsAdmin !== 'boolean') {
-    throw new Error(`${config.reposConfigPath}[${index}].mergeAsAdmin debe ser true o false si está presente`);
+    throw new Error(`${where}.mergeAsAdmin debe ser true o false si está presente`);
   }
   if (concurrency !== undefined && (!Number.isInteger(concurrency) || (concurrency as number) < 1 || (concurrency as number) > MAX_REPO_CONCURRENCY)) {
-    throw new Error(`${config.reposConfigPath}[${index}].concurrency debe ser un entero entre 1 y ${MAX_REPO_CONCURRENCY} si está presente`);
+    throw new Error(`${where}.concurrency debe ser un entero entre 1 y ${MAX_REPO_CONCURRENCY} si está presente`);
   }
   if (
     model !== undefined &&
@@ -139,7 +122,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
         k === 'decide' ? !DECIDE_VALUES.includes(v) : !MODEL_FLAGS.includes(k) || (v !== undefined && typeof v !== 'boolean'),
       ))
   ) {
-    throw new Error(`${config.reposConfigPath}[${index}].model debe ser { "commentOrders": true | false }`);
+    throw new Error(`${where}.model debe ser { "commentOrders": true | false }`);
   }
 
   return {
@@ -150,10 +133,10 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     ...(explore !== undefined ? { explore: explore as string[] } : {}),
     ...(exploreNightlyOff !== undefined ? { exploreNightlyOff: exploreNightlyOff as string[] } : {}),
     ...(knowledge !== undefined ? { knowledge: knowledge as NonNullable<RepoEntry['knowledge']> } : {}),
-    ...(agent !== undefined ? { agent: validateAgent(agent, `${config.reposConfigPath}[${index}].agent`) } : {}),
-    ...(linear !== undefined ? { linear: validateLinear(linear, `${config.reposConfigPath}[${index}].linear`) } : {}),
-    ...(portal !== undefined ? { portal: validatePortal(portal, `${config.reposConfigPath}[${index}].portal`) } : {}),
-    ...(deploy !== undefined ? { deploy: validateDeploy(deploy, `${config.reposConfigPath}[${index}].deploy`) } : {}),
+    ...(agent !== undefined ? { agent: validateAgent(agent, `${where}.agent`) } : {}),
+    ...(linear !== undefined ? { linear: validateLinear(linear, `${where}.linear`) } : {}),
+    ...(portal !== undefined ? { portal: validatePortal(portal, `${where}.portal`) } : {}),
+    ...(deploy !== undefined ? { deploy: validateDeploy(deploy, `${where}.deploy`) } : {}),
     ...(autoMerge !== undefined ? { autoMerge } : {}),
     ...(mergeAsAdmin !== undefined ? { mergeAsAdmin } : {}),
     ...(concurrency !== undefined ? { concurrency: concurrency as number } : {}),
@@ -228,7 +211,7 @@ function validateLinear(linear: unknown, where: string): NonNullable<RepoEntry['
   return { apiKeyEnv, ...(explorationProject !== undefined ? { explorationProject: explorationProject as Record<string, string> } : {}) };
 }
 
-// The API fallback (#421) is gone (#508): a repos.json that still has it
+// The API fallback (#421) is gone (#508): a repo's configuration that still has it
 // loads as if it didn't, and the log says once per repo to take it out,
 // with the key it named in .env.
 const warnedApiFallback = new Set<string>();
@@ -237,7 +220,7 @@ function warnApiFallback(repo: unknown): void {
   if (warnedApiFallback.has(name)) return;
 
   warnedApiFallback.add(name);
-  log.info(`repos.json: ${name} tiene apiFallback, que ya no existe: se ignora. Sácalo de repos.json, y su ANTHROPIC_API_KEY_<REPO> de .env.`);
+  log.info(`${name}: su configuración tiene apiFallback, que ya no existe: se ignora. Se puede borrar su ANTHROPIC_API_KEY_<REPO> de .env.`);
 }
 
 const isStringMap = (value: unknown): value is Record<string, string> =>

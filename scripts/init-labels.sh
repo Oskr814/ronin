@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup step (idempotent, safe to re-run): creates every ronin:*
-# label used by the pipeline in every repo listed in repos.json, including
+# label used by the pipeline in every repo ronin works on (its database), including
 # this runner's own assignment label (ronin:runner-<RUNNER_ID>). Run
 # manually, using your own `gh auth` session — this is a human setup step,
 # not something the supervisor does on its own. Without this, a fresh
@@ -10,17 +10,19 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # What the environment already says wins over .env: in Docker, compose.yml
-# puts repos.json in the data volume (REPOS_CONFIG_PATH).
-PRESET_REPOS_CONFIG_PATH="${REPOS_CONFIG_PATH:-}"
+# sets DATABASE_URL.
+PRESET_DATABASE_URL="${DATABASE_URL:-}"
 set -a
 source "$REPO_DIR/.env"
 set +a
 
 : "${RUNNER_ID:?RUNNER_ID no está seteado en .env}"
-REPOS_CONFIG_PATH="${PRESET_REPOS_CONFIG_PATH:-${REPOS_CONFIG_PATH:-$REPO_DIR/repos.json}}"
-
-if [[ ! -f "$REPOS_CONFIG_PATH" ]]; then
-  echo "No se encontró $REPOS_CONFIG_PATH — ver repos.json.example" >&2
+DATABASE_URL="${PRESET_DATABASE_URL:-${DATABASE_URL:-}}"
+# shellcheck source=scripts/repos-list.sh
+source "$REPO_DIR/scripts/repos-list.sh"
+REPOS="$(ronin_repos "$REPO_DIR")"
+if [[ -z "$REPOS" ]]; then
+  echo "ronin todavía no tiene repositorios: se suman en el tablero, en Ajustes → Workspaces." >&2
   exit 1
 fi
 
@@ -34,7 +36,7 @@ LABELS=(
   "ronin:runner-$RUNNER_ID|Asignado a este runner (ver docs/DESIGN.md §1 y §9)"
 )
 
-for repo in $(jq -r '.[].productRepo' "$REPOS_CONFIG_PATH"); do
+for repo in $REPOS; do
   echo "Creando labels en $repo..."
   for entry in "${LABELS[@]}"; do
     name="${entry%%|*}"

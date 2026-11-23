@@ -76,8 +76,7 @@ export function WorkspaceList({ data }: { data: Data }) {
       <h1>Workspaces</h1>
       <p className="lead">
         Un workspace por equipo, con sus repositorios y sus integraciones: de dónde salen los issues, el código y los agentes. Las credenciales son de la
-        instalación: el mismo GitHub sirve a todos para el código, y cada uno elige sus issues. Los repositorios nuevos de <code>repos.json</code> entran en el
-        primero.
+        instalación: el mismo GitHub sirve a todos para el código, y cada uno elige sus issues. Los repositorios se suman en la página de cada workspace.
       </p>
       <div className="ws-list">
         {d.workspaces.map((w) => (
@@ -265,11 +264,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
           )}
           <Sec title="Workspace">
             <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
-            <Row
-              label="Slug"
-              desc={slug === 'default' ? 'Donde entran los repositorios nuevos de un repos.json que se importa.' : '--workspace en la terminal.'}
-              ctl={<span className="aj-ro">{w.slug}</span>}
-            />
+            <Row label="Slug" desc="--workspace en la terminal." ctl={<span className="aj-ro">{w.slug}</span>} />
           </Sec>
           {slug === 'default' ? null : (
             <Sec title="Borrar">

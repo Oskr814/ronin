@@ -26,10 +26,10 @@ describe('nextSteps', () => {
     expect(base[0]).toContain('use-github-issues`');
   });
 
-  it('before the first import, only says to wait for it', () => {
+  it('without a workspace, only says to create it', () => {
     const steps = nextSteps({ workspace: false, missing: ['code', 'issues', 'agent'], personal: true });
 
-    expect(steps).toEqual([expect.stringContaining('importando tus repositorios')]);
+    expect(steps).toEqual([expect.stringContaining('Todavía no hay un workspace')]);
   });
 
   it('says it is ready when nothing is missing', () => {

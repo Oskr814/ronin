@@ -29,7 +29,7 @@ export function deployRoutes() {
       onlyJson,
       async (c, next) => {
         const entry = (await visibleRepos(c.env.access)).find((e) => e.productRepo === repoParam(c) && e.deploy);
-        if (!entry) return c.json({ error: 'ese repositorio no se despliega desde ronin (deploy en repos.json)' }, 404);
+        if (!entry) return c.json({ error: 'ese repositorio no se despliega desde ronin (se prende en Ajustes, en la configuración del repositorio)' }, 404);
         await next();
       },
     )

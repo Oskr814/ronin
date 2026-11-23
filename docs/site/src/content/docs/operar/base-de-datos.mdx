@@ -22,7 +22,7 @@ Todo lo demás sigue en sus carpetas.
 
 Con la base, además, **el servidor corre los ticks**: los pone en cola a sus horas y los arranca, igual que los handlers de los webhooks. Hay que sacar el cron (`pnpm cron:remove`); si queda, no hace nada.
 
-**Es opcional mientras dura la etapa.** Sin `DATABASE_URL`, ronin sigue con los archivos como siempre.
+**Es obligatoria.** Sin `DATABASE_URL`, ronin no arranca: ahí viven los repositorios, los workspaces y el equipo. Los módulos de la tabla de arriba todavía pueden leer sus archivos si la base no responde.
 
 ## Activarla
 
@@ -64,7 +64,7 @@ Los archivos quedan como estaban, de respaldo: desde ahí ya no se escriben.
 
 ## Volver atrás
 
-Sacar `DATABASE_URL` de `.env` y reiniciar el servidor: ronin vuelve a los archivos. Lo que se cambió en Ajustes mientras estaba la base no está en los archivos.
+Ya no se puede: sin `DATABASE_URL` ronin no arranca. Para volver a una versión anterior, ver [Volver a una versión](/ronin/operar/docker/#volver-a-una-versión).
 
 <Aside type="caution">
 Si la base no responde, ronin no se detiene: cada proceso usa los valores de `.env`, como cuando el archivo de Ajustes no se puede leer, y lo dice en el log. Guardar un cambio en Ajustes falla hasta que vuelva.

@@ -57,9 +57,7 @@ export function Deploys() {
       ) : repos.length ? (
         repos.map((r) => <Card key={r.repo} r={r} onNew={(pr) => setDialog({ repo: r.repo, pr })} />)
       ) : (
-        <p className="note">
-          Ningún repositorio tiene <code>deploy</code> en repos.json.
-        </p>
+        <p className="note">Ningún repositorio se despliega desde ronin: se prende en Ajustes, en la configuración del repositorio.</p>
       )}
       {dialog && repos && <DeployDialog repos={repos} repo={dialog.repo} pr={dialog.pr} onClose={() => setDialog(null)} />}
     </div>

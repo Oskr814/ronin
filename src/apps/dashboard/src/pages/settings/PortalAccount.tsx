@@ -152,7 +152,7 @@ export function Account({ data, id }: { data: Data; id: string }) {
         {gone.length ? (
           <div className="aj-row">
             <div className="l">
-              <small>{gone.map((g) => appLabel(portal.apps, g)).join(', ')}: ya no está en el portal (portal.apps de repos.json).</small>
+              <small>{gone.map((g) => appLabel(portal.apps, g)).join(', ')}: ya no está en el portal (la configuración del repositorio).</small>
             </div>
           </div>
         ) : null}

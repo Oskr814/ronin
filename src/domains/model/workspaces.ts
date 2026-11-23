@@ -81,31 +81,59 @@ const need = async (db: Querier, slug: string) => {
 // A new workspace, empty: its own GitHub connection without a credential
 // (#688), to give it its App or its token; its issues are chosen by hand,
 // as always. Its agents are chosen in its page.
-export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string): Promise<void> {
+//
+// The first one of an installation (#662) takes the installation's GitHub
+// instead, the one with ronin's token (the dev's in personal mode), and
+// every Claude account as its agents, `defaultAgent`'s the default: what
+// the import's workspace had before workspaces were made by hand.
+export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string, opts: { defaultAgent?: string } = {}): Promise<void> {
   const name = cleanName(input.name);
   const slug = typeof input.slug === 'string' ? input.slug.trim() : '';
   if (!SLUG.test(slug)) throw new WorkspaceError('el slug va en minúsculas, números y guiones, de 2 a 40 caracteres');
   if (await workspaceBySlug(db, slug)) throw new WorkspaceError(`ya hay un workspace ${slug}`, 409);
 
   await db.transaction().execute(async (trx) => {
+    const first = !(await trx.selectFrom('workspaces').select('id').executeTakeFirst());
+    const installation = first
+      ? await trx
+          .selectFrom('connections')
+          .select('id')
+          .where('integration', '=', 'github')
+          .where(sql<string>`config->>'importKey'`, '=', 'github')
+          .where('disabled_at', 'is', null)
+          .executeTakeFirst()
+      : undefined;
     // Its own GitHub, empty (#688): its App or its token are chosen in its page.
-    const code = await trx
-      .insertInto('connections')
-      .values({
-        integration: 'github',
-        name: `GitHub · ${name}`,
-        roles: ['issues', 'code'],
-        actor_profile: 'service_account',
-        credential_kind: 'token',
-        config: '{}',
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
+    const code =
+      installation ??
+      (await trx
+        .insertInto('connections')
+        .values({
+          integration: 'github',
+          name: `GitHub · ${name}`,
+          roles: ['issues', 'code'],
+          actor_profile: 'service_account',
+          credential_kind: 'token',
+          config: '{}',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow());
+    const agents = first
+      ? await trx
+          .selectFrom('connections')
+          .select(['id', sql<string>`config->>'account'`.as('account')])
+          .where('integration', '=', 'claude')
+          .where('disabled_at', 'is', null)
+          .orderBy('id')
+          .execute()
+      : [];
+    const defaultAgent = agents.find((a) => a.account === (opts.defaultAgent ?? 'default'))?.id ?? null;
     const { id } = await trx
       .insertInto('workspaces')
-      .values({ slug, name, code_connection_id: code.id, issues_scope: '{}' })
+      .values({ slug, name, code_connection_id: code.id, default_agent_connection_id: defaultAgent, issues_scope: '{}' })
       .returning('id')
       .executeTakeFirstOrThrow();
+    for (const agent of agents) await trx.insertInto('workspace_agents').values({ workspace_id: id, connection_id: agent.id }).execute();
     await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id }, kind: 'workspace.created', payload: { by, slug, name } });
   });
 }

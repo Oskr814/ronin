@@ -31,7 +31,6 @@ x-ronin-env: &ronin-env
   DATABASE_URL: postgres://ronin:${RONIN_PG_PASSWORD:-}@postgres:5432/ronin
   RONIN_DATA_DIR: /data
   RONIN_REPOS_DIR: /repos
-  REPOS_CONFIG_PATH: /data/repos.json
   RONIN_LOGS_DIR: /data/logs
   LOCAL_STATE_PATH: /data/.ronin-state.json
   PORTAL_DATA_DIR: /data/portal-data
@@ -44,8 +43,8 @@ x-ronin-env: &ronin-env
   PREVIEW_RESERVATIONS_DIR: /data/.preview-reservations
   # The previews' own Tailscale node (tailscale-previews below).
   TAILSCALE_PREVIEWS_SOCKET: /var/run/tailscale-previews/tailscaled.sock
-  # The default Claude account; each repo can name its own in repos.json
-  # ("claudeConfigDir": "/claude/<cuenta>").
+  # The default Claude account; each repo can name its own in Ajustes → Repos
+  # (its folder, /claude/<cuenta>).
   CLAUDE_CONFIG_DIR: /claude/default
   # Its worktrees next to each repo's clone (repo-context.ts), in the volume
   # that the DinD service also mounts.
@@ -262,7 +261,7 @@ services:
       - ci-docker
 
   # `docker compose run --rm init`: ronin init, writing the checkout's .env
-  # (mounted at /install) and repos.json in the data volume. Never started
+  # (mounted at /install) and migrating the database. Never started
   # by `up`. scripts/backup.sh and restore.sh use it too, to reach the
   # volume.
   init:

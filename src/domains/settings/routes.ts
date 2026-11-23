@@ -80,7 +80,7 @@ const inWorkspace = zValidator(
 //   GET  /workspaces/<slug>/access          its Acceso (#713, settings/access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
-//   GET  /repos                   the repos of repos.json (settings/repos.ts)
+//   GET  /repos                   the repos of ronin (settings/repos.ts)
 //   POST /repos/<owner>/<repo>    edits one
 //   GET  /accounts                the Claude accounts and their plans (#234, settings/claude-accounts.ts)
 //   POST /accounts/<account>      sets an account's plan

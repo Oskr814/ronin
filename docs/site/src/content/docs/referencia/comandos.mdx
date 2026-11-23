@@ -12,7 +12,7 @@ Desde el tablero no hace falta escribirlos: el menú **Acciones** de cada ficha 
 </Aside>
 
 <Aside type="caution">
-En un repositorio con [`"commentOrders": false`](/ronin/referencia/repos-json/#sin-órdenes-por-comentario), y siempre en modo personal, ronin no lee nada de esta página: todo se pide desde el tablero. A una mención le contesta una vez con el enlace a la ficha. Las reviews que piden cambios en sus pull requests las sigue atendiendo.
+En un repositorio con [`"commentOrders": false`](/ronin/referencia/repositorio/#sin-órdenes-por-comentario), y siempre en modo personal, ronin no lee nada de esta página: todo se pide desde el tablero. A una mención le contesta una vez con el enlace a la ficha. Las reviews que piden cambios en sus pull requests las sigue atendiendo.
 </Aside>
 
 ## Resumen
@@ -100,7 +100,7 @@ Le pone el label `ronin:auto-merge` y responde qué falta. Apenas el pull reques
 - Si tiene conflictos o el merge falla, ronin saca el label y avisa en el pull request.
 - Sus pull requests de slice nacen con el label, una sola vez. Si se lo sacas, no vuelve a ponerlo. Los pull requests de un spec y de exploración no lo llevan: tienen su propio merge.
 - El label también se puede poner a mano, y es lo único que importa.
-- Se apaga por repositorio en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración), o con `"autoMerge": false` en `repos.json`. Apagado, solo lo llevan los pull requests que alguien marca y los de un pedido del portal.
+- Se apaga por repositorio en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración) (`"autoMerge": false` en su [configuración del repositorio](/ronin/referencia/repositorio/)). Apagado, solo lo llevan los pull requests que alguien marca y los de un pedido del portal.
 
 ### `/resolve-conflicts`
 
