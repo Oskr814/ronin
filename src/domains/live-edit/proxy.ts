@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
@@ -43,6 +43,9 @@ export interface LiveProxyOptions {
   enter: (token: string) => Promise<Viewer | null>;
   // Something happened in the chat: the session is alive.
   touch?: () => void;
+  // What the API sends in X-Ronin-Control to finish or discard the session
+  // from the dashboard (/__ronin/control/…), in the loopback both share.
+  control?: string;
   webRoot?: string;
 }
 
@@ -131,6 +134,10 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
 
   async function ours(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const path = url.pathname.slice(PREFIX.length);
+    if (path.startsWith('control/')) {
+      await control(req, res, path.slice('control/'.length));
+      return;
+    }
     if (path === 'enter') {
       const viewer = await opts.enter(url.searchParams.get('t') ?? '');
       if (!viewer) {
@@ -240,6 +247,33 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
       throw error;
     }
     json(res, 200, session.view(viewer.role));
+  }
+
+  // The dashboard, on behalf of the session's owner (routes.ts checked who
+  // asks): only with the control token, never from a browser.
+  async function control(req: IncomingMessage, res: ServerResponse, action: string): Promise<void> {
+    const given = Buffer.from(String(req.headers['x-ronin-control'] ?? ''));
+    const want = Buffer.from(opts.control ?? '');
+    if (req.method !== 'POST' || !opts.control || given.length !== want.length || !timingSafeEqual(given, want)) {
+      res.writeHead(403).end();
+      return;
+    }
+    const body = await readJson(req);
+    try {
+      if (action === 'finish') await opts.session.finish({ message: String(body.message ?? ''), amend: body.amend === true });
+      else if (action === 'discard') await opts.session.discard();
+      else {
+        res.writeHead(404).end();
+        return;
+      }
+    } catch (error) {
+      if (error instanceof LiveRefused) {
+        json(res, 409, { error: error.message });
+        return;
+      }
+      throw error;
+    }
+    json(res, 200, opts.session.view('owner'));
   }
 
   // The session's view every time it changes, and a comment now and then so

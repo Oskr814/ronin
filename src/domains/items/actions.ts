@@ -60,7 +60,8 @@ export type ActionId =
   | 'rerun-checks'
   | 'internal-review'
   | 'retry-writes'
-  | 'discard-writes';
+  | 'discard-writes'
+  | 'live-edit';
 
 export interface ActionView {
   id: ActionId;
@@ -89,6 +90,9 @@ export interface ActionView {
   preview: string;
   // Asked straight to ronin, without a comment on GitHub (#446).
   direct?: boolean;
+  // Opens a page instead of asking ronin anything: a live edit session
+  // (#752), which the dashboard opens itself (POST /api/live).
+  opens?: 'live';
 }
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -186,6 +190,17 @@ export function listActions(
         placeholder: 'Por ejemplo: un cliente con más de 10 pedidos creados',
       },
     });
+    // A live edit session on it (#752), once it's up and ready, and if
+    // nobody has one open.
+    if (preview && !preview.preparing && !preview.updating && !preview.live && getDb())
+      actions.push({
+        id: 'live-edit',
+        label: `Editar en vivo${on}`,
+        command: 'editar en vivo',
+        target: prNumber,
+        opens: 'live',
+        help: 'Abre la preview con el chat de ronin: pides cambios y los ves enseguida; se aplican juntos al finalizar.',
+      });
     if (preview)
       actions.push({
         id: 'preview-stop',
@@ -523,7 +538,7 @@ export async function runAction(
   rerun: (token: string, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunFailedChecks,
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = listActions(ref, gh, detail, session.login, apps).find((a) => a.id === id);
-  if (!action) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+  if (!action || action.opens) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   let text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (action.text?.required && !text) throw new ActionError('Falta el texto.');
   if (!action.text && text) throw new ActionError('Esta acción no lleva texto.');

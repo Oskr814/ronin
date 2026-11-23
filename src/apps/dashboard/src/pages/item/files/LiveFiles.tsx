@@ -1,0 +1,210 @@
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useSession, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
+import { isMobile } from '@apps/dashboard/src/lib/format.js';
+import { Dot } from '@apps/dashboard/src/lib/runs.js';
+import { useLiveFiles, type LiveFile } from '@apps/dashboard/src/lib/live.js';
+import { diffRows, DiffTable, type FilesCtx } from './Diff.js';
+import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
+import type { PrFiles } from './model.js';
+
+// Archivos while the PR's preview has a live edit session (#752): the same
+// tree and diffs, with a switch between the PR's files and what the session
+// changed on top of its head — not a commit yet, so there's nothing to
+// comment on or mark as viewed.
+
+type Source = 'pr' | 'live';
+
+// Which one each item shows: the session's, until the person picks.
+const chosen = new Map<string, Source>();
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+export function useFilesSource(item: SnapshotItem): Source | null {
+  const live = item.preview?.live;
+  const source = useSyncExternalStore(subscribe, () => chosen.get(item.id) ?? null);
+  if (!live) return null;
+  return source ?? (live.files > 0 ? 'live' : 'pr');
+}
+
+function choose(item: string, source: Source): void {
+  chosen.set(item, source);
+  for (const fn of listeners) fn();
+}
+
+export function SourceSwitch({ item, prCount }: { item: SnapshotItem; prCount: number | null }) {
+  const source = useFilesSource(item);
+  const w = useWords()(item.repo);
+  const live = item.preview?.live;
+  if (!live || !source) return null;
+  return (
+    <span className="seg lv-src" role="group" aria-label="Qué cambios">
+      <button aria-pressed={source === 'pr'} onClick={() => choose(item.id, 'pr')}>
+        {w.change.one[0]!.toUpperCase() + w.change.one.slice(1)}
+        {prCount !== null ? ` · ${prCount}` : ''}
+      </button>
+      <button aria-pressed={source === 'live'} onClick={() => choose(item.id, 'live')}>
+        <Dot cls="warn" />
+        Sesión en vivo · {live.files}
+      </button>
+    </span>
+  );
+}
+
+const asPrFile = (f: LiveFile): PrFile => ({
+  path: f.path,
+  status: f.status,
+  additions: f.additions,
+  deletions: f.deletions,
+  ...(f.patch ? { patch: f.patch } : {}),
+});
+
+export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: number | null }) {
+  const session = useSession();
+  const live = item.preview?.live;
+  const w = useWords()(item.repo);
+  const q = useLiveFiles(live?.id, true);
+  const [mode, setMode] = useState<'unified' | 'split'>('unified');
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const files = useMemo(() => (q.data?.files ?? []).map((f) => ({ live: f, pr: asPrFile(f) })), [q.data]);
+  const split = !isMobile() && mode === 'split';
+
+  // What the diff's table needs of the tab: only what draws it.
+  const ctx: FilesCtx = {
+    item,
+    readOnly: true,
+    data: { pr: item.number ?? 0, author: '', headSha: q.data?.base ?? '', files: [], threads: [] } as PrFiles,
+    ronin: undefined,
+    review: null,
+    comp: null,
+    box,
+    busy: new Set(),
+    split,
+    contents: new Map(),
+    exp: {},
+    setComp: () => {},
+    openComposer: () => {},
+    focus: () => {},
+    send: async () => {},
+    askRonin: null,
+    resolve: async () => {},
+    deletePending: async () => {},
+    showMore: async () => {},
+    suggest: () => {},
+  };
+  const add = files.reduce((n, f) => n + f.live.additions, 0);
+  const del = files.reduce((n, f) => n + f.live.deletions, 0);
+  const byDir = new Map<string, typeof files>();
+  for (const f of files) {
+    const dir = f.live.path.includes('/') ? f.live.path.slice(0, f.live.path.lastIndexOf('/')) : '';
+    byDir.set(dir, [...(byDir.get(dir) ?? []), f]);
+  }
+  const go = (path: string) => document.getElementById(fileAnchor(path))?.scrollIntoView({ block: 'start' });
+
+  return (
+    <div className="doc files tree" id="doc" data-key={`${item.id}:files-live`}>
+      <div className="ftree">
+        <div className="frows" id="ftrows">
+          {[...byDir].map(([dir, list]) => (
+            <div key={dir}>
+              {dir && (
+                <div className="fdir" title={dir}>
+                  <bdi>{dir}/</bdi>
+                </div>
+              )}
+              {list.map((f) => (
+                <button key={f.live.path} className="ffile" data-path={f.live.path} onClick={() => go(f.live.path)}>
+                  <span className={`fst ${f.live.status}`} title={f.live.status}>
+                    {FILE_STATUS[f.live.status] ?? '?'}
+                  </span>
+                  <span className="nm">{f.live.path.split('/').pop()}</span>
+                  <span className="addel">
+                    <span className="a">+{f.live.additions}</span> <span className="d">−{f.live.deletions}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
+          {!files.length && <p className="none">{q.isLoading ? 'Leyendo…' : 'La sesión no tiene cambios sin guardar.'}</p>}
+        </div>
+      </div>
+      <div className="fdiffs" id="fdiffs">
+        <div className="ftool">
+          <SourceSwitch item={item} prCount={prCount} />
+          <span className="seg">
+            <button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>
+              Unificado
+            </button>
+            <button aria-pressed={mode === 'split'} onClick={() => setMode('split')}>
+              Lado a lado
+            </button>
+          </span>
+          <span>
+            {files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
+            <span className="addel">
+              <span className="a">+{add}</span> <span className="d">−{del}</span>
+            </span>
+          </span>
+        </div>
+        {live && (
+          <div className="lv-band">
+            <Dot cls="warn" />
+            <span>
+              Sin guardar: lo que cambió la sesión en vivo de {live.owner}
+              {session.me && live.owner.toLowerCase() === session.me.toLowerCase() ? ' (tú)' : ''}
+              {q.data?.base ? (
+                <>
+                  {' '}
+                  sobre <span className="mono">{q.data.base.slice(0, 7)}</span>
+                </>
+              ) : null}
+              . No está en {w.change.the}, así que aquí no se comenta ni se marca como visto. Se actualiza con cada pedido.
+            </span>
+          </div>
+        )}
+        <div className="fcards">
+          {files.map(({ live: f, pr }) => {
+            const parts = f.path.split('/');
+            const name = parts.pop();
+            const fold = folded[f.path] ?? false;
+            const body = pr.patch ? diffRows(ctx, pr, []) : null;
+            return (
+              <section key={f.path} className={`fcard${fold ? ' folded' : ''}`} id={fileAnchor(f.path)} data-file={f.path}>
+                <header>
+                  <button
+                    className="fold"
+                    aria-expanded={!fold}
+                    aria-label={fold ? 'Abrir' : 'Plegar'}
+                    onClick={() => setFolded({ ...folded, [f.path]: !fold })}
+                  >
+                    <span className="chev">▸</span>
+                  </button>
+                  <span className="p" title={f.path}>
+                    <span>{parts.length ? `${parts.join('/')}/` : ''}</span>
+                    <b>{name}</b>
+                  </span>
+                  {f.requests.length > 0 && (
+                    <span className="lv-req" title="Los pedidos de la sesión que lo cambiaron">
+                      {f.requests.length === 1 ? 'pedido' : 'pedidos'} {f.requests.join(', ')}
+                    </span>
+                  )}
+                  <span className="addel">
+                    <span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span>
+                  </span>
+                </header>
+                {fold ? null : body ? (
+                  <DiffTable ctx={ctx} file={pr} rows={body.rows} Composer={() => null} />
+                ) : (
+                  <p className="nodiff">Sin diff para mostrar (binario o demasiado grande).</p>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

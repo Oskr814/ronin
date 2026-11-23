@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
+import type { ItemCommand } from '@apps/dashboard/src/api.js';
+import { enterUrl, startLive } from '@apps/dashboard/src/lib/live.js';
+import { LiveSession } from './LiveSession.js';
 import { showRun, useMarkdown, useSession, useWords, type ItemView } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { Live } from '@apps/dashboard/src/shell/Live.js';
@@ -43,7 +45,6 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const can = session.can(item.repo, 'acciones');
   const action = (id: string) => (can ? d?.actions?.find((a) => a.id === id) : undefined);
   const again = action('preview');
-  const stop = up ? action('preview-stop') : undefined;
   const prNumber = up?.prNumber ?? d?.preview?.prNumber ?? last?.number ?? undefined;
   const left = up?.expiresAt ? Date.parse(up.expiresAt) - Date.now() : null;
   const safe = up && /^https?:\/\//.test(up.url);
@@ -51,21 +52,11 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   // A live edit session (#752): the preview's URL goes through it, so the
   // chat comes along — to its owner to ask, to anyone else to watch.
   const live = up?.live;
-  const href = live ? `/api/live/${encodeURIComponent(live.id)}/enter` : up?.url;
+  const href = live ? enterUrl(live.id) : up?.url;
   const [liveError, setLiveError] = useState('');
-  // The tab opens right away (a browser allows it only on the click), and
-  // goes to the preview once the session is open.
   const editLive = async () => {
     setLiveError('');
-    const tab = window.open('about:blank', '_blank');
-    try {
-      // The route also answers refusal()'s plain Response, which the client can't type.
-      const { session: opened } = (await ok(client.api.live.$post({ json: { item: item.id } }))) as unknown as { session: { id: string } };
-      if (tab) tab.location.href = `/api/live/${encodeURIComponent(opened.id)}/enter`;
-    } catch (error) {
-      tab?.close();
-      setLiveError(error instanceof Error ? error.message : 'No se pudo abrir la sesión.');
-    }
+    await startLive(item.id).catch((error: unknown) => setLiveError(error instanceof Error ? error.message : 'No se pudo abrir la sesión.'));
   };
   // What ronin last said, when it failed: the error, and the log's tail.
   const failed = !up && last?.status === 'failed' ? (last.messages.at(-1)?.text ?? last.error) : null;
@@ -157,21 +148,16 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             )}
           </div>
         )}
-        {(again || stop) && (
+        {/* Up, bringing it up again or down is in Acciones (#752). */}
+        {again && !up && (
           <div className="pvt-acts">
-            {again && (
-              <button className={`btn-s${up ? '' : ' primary'}`} onClick={() => pick(again)}>
-                {up ? 'Levantar de cero…' : 'Levantar la preview…'}
-              </button>
-            )}
-            {stop && (
-              <button className="btn-s danger" onClick={() => pick(stop)}>
-                Bajarla
-              </button>
-            )}
+            <button className="btn-s primary" onClick={() => pick(again)}>
+              Levantar la preview…
+            </button>
           </div>
         )}
       </div>
+      {live && <LiveSession v={v} id={live.id} />}
       {up && !up.preparing && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       <Story v={v} asked={asked} />

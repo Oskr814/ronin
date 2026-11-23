@@ -39,6 +39,8 @@ export interface Composing {
 // What a file's card needs from the tab.
 export interface FilesCtx {
   item: SnapshotItem;
+  // Changes with nothing to comment on: a live session's (#752), not yet a commit.
+  readOnly?: boolean;
   data: PrFiles;
   ronin: string | undefined;
   review: PendingReview | null;
@@ -100,7 +102,7 @@ export function diffRows(ctx: FilesCtx, file: PrFile, threads: SeenThread[]): { 
   let prevNew = 0;
   hunks.forEach((h, k) => {
     const gap = h.newStart - 1 - prevNew;
-    if (gap > 0) {
+    if (gap > 0 && !ctx.readOnly) {
       const open = lines ? Math.min(shown[k] ?? 0, gap) : 0;
       if (gap - open > 0)
         rows.push({ kind: 'gap', at: String(k), label: `Mostrar ${Math.min(MORE_LINES, gap - open)} líneas más (${gap - open} sin cambios)` });
@@ -135,7 +137,7 @@ export function diffRows(ctx: FilesCtx, file: PrFile, threads: SeenThread[]): { 
   });
   // After the last hunk: how much is left is known once the file is read.
   const last = hunks[hunks.length - 1];
-  if (last && file.status !== 'added') {
+  if (last && file.status !== 'added' && !ctx.readOnly) {
     const tail = lines ? lines.length - prevNew : null;
     const open = lines && tail !== null ? Math.min(shown.end ?? 0, tail) : 0;
     for (let n = prevNew + 1; n <= prevNew + open; n++) ctxRow(n + last.oldEnd - last.newEnd, n);
@@ -184,7 +186,7 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
   const num = (cls: string, side: Side, n: number | undefined, hunk: number | null) =>
     n === undefined ? (
       <td className={`n ${cls}`} />
-    ) : hunk === null ? (
+    ) : hunk === null || ctx.readOnly ? (
       <td className={`n ${cls}`}>{n}</td>
     ) : (
       <td className={`n ${cls} fl`} title="Comentar esta línea (Shift+clic: hasta aquí)" onClick={(e) => pick(e, side, n, hunk)}>

@@ -9,6 +9,7 @@
 // waits. When it ends, the preview's URL points at the app again, the time
 // it was open doesn't count toward the TTL, and the preview catches up with
 // the PR (the session's own commit, or someone else's).
+import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
@@ -66,7 +67,7 @@ async function main(): Promise<void> {
 
   const fail = async (why: string) => {
     log.error(`sesión en vivo ${request.session} (#${request.prNumber}): ${why}`);
-    await updateSession(db, request.session, { status: 'closed', outcome: 'failed', error: why, pid: null });
+    await updateSession(db, request.session, { status: 'closed', outcome: 'failed', error: why, pid: null, control: null });
   };
 
   await withProductRepo(request.repo, async () => {
@@ -130,8 +131,10 @@ async function main(): Promise<void> {
       });
       agent.onExit((why) => session.lost(why));
 
+      const control = randomBytes(24).toString('base64url');
       const proxy = createLiveProxy({
         target: main.local,
+        control,
         session,
         enter: (token) => useToken(db, request.session, token),
         touch: () => void updateSession(db, request.session, { active: true }).catch(() => {}),
@@ -147,6 +150,7 @@ async function main(): Promise<void> {
         appName: state.appName,
         previewUrl: state.url,
         pid: process.pid,
+        control: { port, token: control },
       });
       log.info(`sesión en vivo #${prNumber}: abierta por ${row.owner} en ${state.url} (proxy en ${port})`);
 
@@ -175,6 +179,7 @@ async function main(): Promise<void> {
         status: 'closed',
         outcome: outcomeOf(view.ended?.outcome),
         pid: null,
+        control: null,
         ...(view.ended?.message ? { error: view.ended.message } : {}),
       });
       // Its last events reach the chat before the proxy goes.

@@ -113,6 +113,19 @@ const EXPLORE_ICON = (
 // (its data being prepared, or moving to a new commit).
 function PreviewTag({ preview, w }: { preview: Item['preview']; w: Words }) {
   if (!preview) return null;
+  // A live edit session on it (#752): whose, and how much it has unsaved.
+  if (preview.live) {
+    const n = preview.live.files;
+    return (
+      <span className="pvtag live" title={`Sesión en vivo de ${preview.live.owner}${n ? ` · ${n} ${n === 1 ? 'archivo' : 'archivos'} sin guardar` : ''}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 20l4-1 11-11-3-3L5 16z" />
+          <path d="M14 6l3 3" />
+        </svg>
+        {n ? `en vivo · ${n}` : 'en vivo'}
+      </span>
+    );
+  }
   const ready = !preview.preparing && !preview.updating;
   const of = w.change.ref(preview.prNumber);
   const title = ready ? `Preview de ${of} lista` : preview.preparing ? `Preview de ${of}: preparando los datos` : `Preview de ${of}: actualizándose`;

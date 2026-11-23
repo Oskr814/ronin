@@ -1,3 +1,4 @@
+import { SourceSwitch } from './LiveFiles.js';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
@@ -567,6 +568,11 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   if (!files.length)
     return (
       <div className="doc" id="doc">
+        {v.item.preview?.live && (
+          <div className="ftool">
+            <SourceSwitch item={v.item} prCount={0} />
+          </div>
+        )}
         <div className="empty">{data.error ? `GitHub no respondió: ${data.error}` : <b>{capital(w.change.the)} no cambia ningún archivo</b>}</div>
       </div>
     );
@@ -833,6 +839,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           <button className="btn-s ftreebtn" onClick={() => setTree(!tree)}>
             Archivos ▾
           </button>
+          <SourceSwitch item={v.item} prCount={files.length} />
           <span className="seg">
             <button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>
               Unificado
