@@ -42,6 +42,20 @@ vi.mock('node:fs/promises', () => ({
 const findGuidelines = vi.fn(async (_dir: string, _ref?: string): Promise<string[]> => []);
 vi.mock('./guidelines.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./guidelines.js')>()), findGuidelines }));
 
+const getDb = vi.fn((): unknown => null);
+vi.mock('../db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../db/db.js')>()), getDb: () => getDb() }));
+vi.mock('../integrations/registry/credentials.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../integrations/registry/credentials.js')>()),
+  workspaceOf: async () => ({ slug: 'tienda' }),
+}));
+const currentInstructions = vi.fn(async () => [
+  { workspace: 'tienda', skill: 'implement', version: 3, text: 'Usa los componentes del paquete de UI.', by: 'ana', at: '' },
+]);
+vi.mock('./skills.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./skills.js')>()),
+  currentInstructions: () => currentInstructions(),
+}));
+
 const { runAgentTask, runOn, needsInfoWithoutQuestions } = await import('./agent-task.js');
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
 const { IntegrationError } = await import('../integrations/contract/errors.js');
@@ -92,6 +106,27 @@ describe('runAgentTask — guidelines (#739)', () => {
     await runAgentTask(task({ type: 'write-update' }, { checkout: { kind: 'dir', dir: '/tmp/novedades' } }));
 
     expect(findGuidelines).not.toHaveBeenCalled();
+    expect(runAgent.mock.calls[0][0].prompt).toBe('the prompt');
+  });
+});
+
+describe('runAgentTask — the workspace’s instructions (#739)', () => {
+  it('adds the ones of the task’s skill and every run’s', async () => {
+    // A database only skills.ts reads (mocked); the quota gate finds none and goes on.
+    getDb.mockImplementation(() => ({ selectFrom: () => ({ selectAll: () => ({ where: () => ({ executeTakeFirst: async () => undefined }) }) }) }));
+
+    try {
+      await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }));
+    } finally {
+      getDb.mockImplementation(() => null);
+    }
+
+    expect(runAgent.mock.calls[0][0].prompt).toContain('Para la skill implement:\nUsa los componentes del paquete de UI.');
+  });
+
+  it('without a database, runs as before', async () => {
+    await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }));
+
     expect(runAgent.mock.calls[0][0].prompt).toBe('the prompt');
   });
 });

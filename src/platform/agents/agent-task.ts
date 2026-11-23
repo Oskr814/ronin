@@ -48,10 +48,13 @@ import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
 import { install } from '@platform/config/reach.js';
 import { findGuidelines, guidelinesRule, guidelinesUse } from './guidelines.js';
+import { currentInstructions, instructionsFor } from './skills.js';
+import { getDb } from '../db/db.js';
+import { workspaceOf } from '../integrations/registry/credentials.js';
 
 // ronin's skills (`claude --plugin-dir`) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
-const PLUGIN_DIR = resolve('plugin');
+export const PLUGIN_DIR = resolve('plugin');
 const ACTIONS_BIN_DIR = resolve('bin');
 
 // The mechanics every agent run shares: the checkout it runs in, `claude -p`
@@ -263,6 +266,20 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
   }
 }
 
+async function workspaceInstructions(taskType: string): Promise<ReturnType<typeof instructionsFor>> {
+  const db = getDb();
+  if (!db) return { line: '', used: [] };
+  try {
+    const workspace = await workspaceOf(db, activeRepo().productRepo);
+
+    return workspace ? instructionsFor(taskType, await currentInstructions(db, workspace.slug)) : { line: '', used: [] };
+  } catch (error) {
+    log.error(`${taskType}: no se pudieron leer las indicaciones del workspace`, error);
+
+    return { line: '', used: [] };
+  }
+}
+
 async function guidelinesLine(taskType: string, checkout: TaskCheckout, dir: string, appPath: string | undefined): Promise<string> {
   const use = guidelinesUse(taskType);
   if (!use) return '';
@@ -297,7 +314,10 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   // review code: named, not inlined. A PR someone else opened is read
   // from its base, before its head's project config goes below.
   const guides = await guidelinesLine(task.type, checkout, worktreeDir, appPath);
-  const prompt = asked + (await tableroContext(task, actions?.triggers ?? [])) + (guides ? `\n\n${guides}` : '');
+  // What the repo's workspace adds to the task's skill (#739), and which versions.
+  const instructions = await workspaceInstructions(task.type);
+  const prompt =
+    asked + (await tableroContext(task, actions?.triggers ?? [])) + (guides ? `\n\n${guides}` : '') + (instructions.line ? `\n\n${instructions.line}` : '');
 
   // An untrusted PR head is the only checkout that points `claude -p
   // --permission-mode bypassPermissions` at a tree an arbitrary external
@@ -345,6 +365,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     ...(task.requestNumber !== undefined ? { portalRequest: task.requestNumber } : {}),
     ...(task.meetingNumber !== undefined ? { meeting: task.meetingNumber } : {}),
     ...(task.sliceIndex !== undefined ? { sliceIndex: task.sliceIndex, sliceTitle: task.sliceTitle } : {}),
+    ...(instructions.used.length ? { instructions: instructions.used } : {}),
     ...(group ? { group } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),

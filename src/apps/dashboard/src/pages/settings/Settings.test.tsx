@@ -148,6 +148,17 @@ const WORKSPACES = {
   agents: [{ id: '7', name: 'Claude · acme' }],
 };
 
+// Ajustes → Workspaces → Skills (#739): one skill, and an instruction for every run.
+const SKILLS = {
+  all: { skill: '*', versions: [{ workspace: 'contoso', skill: '*', version: 1, text: 'Responde corto.', by: 'ana-dev', at: new Date().toISOString() }] },
+  flows: [
+    {
+      flow: 'Pedidos del portal',
+      skills: [{ name: 'read-request', description: 'Lee un pedido del portal.', body: '# Un pedido del portal', tasks: ['portal-request'], versions: [] }],
+    },
+  ],
+};
+
 let who: 'admin' | 'member' = 'admin';
 const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
@@ -168,6 +179,10 @@ beforeEach(() => {
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path === '/api/settings/workspaces/contoso/skills')
+        return json(
+          body ? { ...SKILLS, all: { skill: '*', versions: [{ ...SKILLS.all.versions[0], version: 2, text: body.text }, ...SKILLS.all.versions] } } : SKILLS,
+        );
       if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
       if (path === '/api/settings/workspaces/contoso/repos/add')
         return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
@@ -403,6 +418,23 @@ describe('Ajustes, in React', () => {
       expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { model: 'sonnet' } });
     });
 
+    it('shows each skill with its text, and saves the workspace’s instructions as a new version (#739)', async () => {
+      who = 'admin';
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'skills' });
+
+      const all = (await screen.findByLabelText('Indicaciones para todas las corridas')) as HTMLTextAreaElement;
+      expect(all.value).toBe('Responde corto.');
+      expect(screen.getByText('read-request')).toBeTruthy();
+      expect(screen.getByText('La usan: portal-request.')).toBeTruthy();
+      fireEvent.change(all, { target: { value: 'Responde corto y en español.' } });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Guardar' })[0]);
+
+      await waitFor(() =>
+        expect(calls).toEqual([{ path: '/api/settings/workspaces/contoso/skills', body: { skill: '*', text: 'Responde corto y en español.' } }]),
+      );
+      await waitFor(() => expect(document.querySelector('.aj-skill-hist summary')?.textContent).toMatch(/^2 versiones · la última de ana-dev/));
+    });
+
     // #713: who works in the workspace, a role each for all its repos, and a repo's own.
     it("shows its tabs, and in Acceso each one's role, the repos they see and, opened, a repo's own", async () => {
       who = 'admin';
@@ -412,6 +444,7 @@ describe('Ajustes, in React', () => {
       expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
         ['General', 'false'],
         ['Acceso', 'true'],
+        ['Skills', 'false'],
       ]);
       expect(screen.queryByLabelText('Rol de ana-dev')).toBeNull();
       expect((screen.getByLabelText('Rol de carla-pm') as HTMLSelectElement).value).toBe('');

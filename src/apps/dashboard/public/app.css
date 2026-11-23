@@ -10796,3 +10796,43 @@ html.ws-change .bar-s {
     transform: translateY(10px);
   }
 }
+
+/* Ajustes → Workspaces → Skills (#739): each skill folds, with its text and the workspace's instructions. */
+.aj-skill {
+  border-top: 1px solid var(--rule);
+  padding: var(--s-2) var(--s-3);
+}
+.aj-skill:first-child {
+  border-top: 0;
+}
+.aj-skill > summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-2);
+}
+.aj-skill > summary small {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.aj-skill-text,
+.aj-skill-hist {
+  margin: var(--s-2) 0;
+}
+.aj-skill-text pre,
+.aj-skill-hist pre {
+  white-space: pre-wrap;
+  max-height: 24rem;
+  overflow: auto;
+  font-size: 12px;
+  background: var(--hover);
+  padding: var(--s-2);
+  border-radius: 6px;
+}
+.aj-skill-ins .acts {
+  margin-top: var(--s-1);
+}
+.aj-skill-hist li {
+  margin: var(--s-1) 0;
+}

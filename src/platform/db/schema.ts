@@ -280,6 +280,16 @@ export interface AutonomyLevelsTable {
   why: string | null;
 }
 
+// A workspace's instructions for a skill, every version (platform/agents/skills.ts, #739).
+export interface SkillInstructionsTable {
+  workspace: string;
+  skill: string;
+  version: number;
+  text: string;
+  by: string;
+  at: ColumnType<Date, string | undefined, string>;
+}
+
 // A PR presented by ronin, per head (domains/presentations/store.ts, #479).
 export interface PrPresentationsTable {
   repo: string;
@@ -633,6 +643,7 @@ export interface Database {
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;
   autonomy_levels: AutonomyLevelsTable;
+  skill_instructions: SkillInstructionsTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;
