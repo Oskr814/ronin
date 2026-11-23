@@ -239,6 +239,46 @@ describe('the shell, in React', () => {
     expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
   });
 
+  // Another tracker's work goes under its workspace, as pulls once it has a PR; an old /i/ link still opens.
+  it("opens another tracker's work at /<workspace>/pulls/<key> once it has a PR, from an old /i/ link too", async () => {
+    const work = {
+      id: 'tienda/ENG-12',
+      repo: 'acme/tienda',
+      key: 'ENG-12',
+      kind: 'issue',
+      title: 'El total del carrito',
+      status: 'waiting',
+      runs: 0,
+      listed: true,
+    };
+    snap = { ...SNAP, items: [...ITEMS, { ...work, pr: { number: 8, author: 'ronin-bot', isDraft: false, reviewDecision: 'REVIEW_REQUIRED', checks: [] } }] };
+
+    await open('/i/tienda%2FENG-12');
+
+    await waitFor(() => expect(location.pathname).toBe('/tienda/pulls/ENG-12'));
+    expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
+  });
+
+  it("opens another tracker's work without a PR at /<workspace>/issues/<key>", async () => {
+    const work = {
+      id: 'tienda/ENG-12',
+      repo: 'acme/tienda',
+      key: 'ENG-12',
+      kind: 'issue',
+      title: 'El total del carrito',
+      status: 'waiting',
+      runs: 0,
+      listed: true,
+    };
+    snap = { ...SNAP, items: [...ITEMS, work] };
+
+    await open('/tienda/issues/ENG-12');
+
+    await waitFor(() => expect(page()).toBe('item'));
+    expect(location.pathname).toBe('/tienda/issues/ENG-12');
+    expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
+  });
+
   it('counts and filters the sidebar, and opens an issue by its number', async () => {
     const { container } = await open('/');
     expect(screen.getByText('Corriendo ahora').querySelector('.c')?.textContent).toBe('1');

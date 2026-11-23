@@ -501,10 +501,20 @@ export function xplOfItem(id: string, rows = xplRows()): ExplorationRow | null {
 }
 // An issue or a PR at the same path as on GitHub: /<owner>/<repo>/issues/<n>
 // or /<owner>/<repo>/pull/<n>. One whose kind isn't known yet goes as an
-// issue, as GitHub does, until its detail says (readDetail).
+// issue, as GitHub does, until its detail says (readDetail). Another
+// tracker's work (<workspace>/ENG-12) goes under its workspace:
+// /<workspace>/pulls/ENG-12 once it has a PR, /<workspace>/issues/ENG-12 before.
 export function itemPath(id: string) {
   const xr = xplOfItem(id);
   if (xr) return xplPath(xr.repo, xr.app);
+  const key = trackerKeyOf(id);
+  if (key) {
+    const item = itemById(id);
+    const withPr = !!item && (!!item.pr || !!item.prs?.length || !!item.slices?.some((s) => s.prNumber));
+
+    return `/${id.slice(0, id.indexOf('/'))}/${withPr ? 'pulls' : 'issues'}/${key}`;
+  }
+
   const ref = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(id);
   if (!ref) return `/i/${encodeURIComponent(id)}`;
   return `/${ref[1]}/${itemById(id)?.kind === 'pr' ? 'pull' : 'issues'}/${ref[2]}`;
@@ -1056,10 +1066,13 @@ export function openPortalPath(): boolean {
 }
 
 // The item a path opens, and its kind when the path says it. /i/<id> was the
-// path before (/i/owner%2Frepo%23n): links copied then still open.
+// path before (/i/owner%2Frepo%23n, /i/workspace%2FENG-12): links copied then still open.
 export function itemFromPath(): { id: string; kind?: 'issue' | 'pr' } | null {
   const github = /^\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)$/.exec(location.pathname);
   if (github) return { id: `${github[1]}#${github[3]}`, kind: github[2] === 'pull' ? 'pr' : 'issue' };
+  // Another tracker's work: its key has letters before the dash, a GitHub number doesn't.
+  const tracker = /^\/([a-z0-9-]{1,40})\/(?:issues|pulls)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(location.pathname);
+  if (tracker) return { id: `${tracker[1]}/${tracker[2]}` };
   const old = /^\/i\/(.+)$/.exec(location.pathname);
   return old ? { id: decodeURIComponent(old[1]) } : null;
 }
