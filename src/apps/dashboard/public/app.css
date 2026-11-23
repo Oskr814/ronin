@@ -10836,3 +10836,26 @@ html.ws-change .bar-s {
 .aj-skill-hist li {
   margin: var(--s-1) 0;
 }
+
+/* Métricas → Autonomía → Propuestas de mejora (#739). */
+.mt-props {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mt-props li {
+  border-top: 1px solid var(--rule);
+  padding: var(--s-3) 0;
+}
+.mt-props li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.mt-props pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  background: var(--hover);
+  padding: var(--s-2);
+  border-radius: 6px;
+  margin: var(--s-2) 0;
+}

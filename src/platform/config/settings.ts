@@ -135,6 +135,7 @@ export const TASK_TYPES = [
   'meeting-read',
   'present-pr',
   'present-answer',
+  'improve',
 ];
 
 export interface SettingsFile {

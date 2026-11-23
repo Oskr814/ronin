@@ -40,6 +40,8 @@ const FOLLOW = new Set([
   'portal-request',
   'portal-prototype',
   'portal-reproduce',
+  // The periodic review (#739) proposes changes to them.
+  'improve',
 ]);
 const REVIEW = new Set(['internal-review', 'external-review']);
 

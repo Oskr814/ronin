@@ -13,6 +13,8 @@ import { computeAutonomy, readinessOf } from '../autonomy/view.js';
 import { LEVEL_NAME, LEVELS, LevelError, levelOf, listLevels, setLevel, type ReviewLevel } from '../autonomy/levels.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { listRequests } from '../portal/requests.js';
+import { decideProposal, listProposals, ProposalError } from '../autonomy/improve.js';
+import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { appendSettingsLog } from '@platform/config/settings-store.js';
 import { config } from '@platform/config/config.js';
 
@@ -22,6 +24,7 @@ import { config } from '@platform/config/config.js';
 //   GET /requests?days=7|30|90&repo=<owner>/<repo>  how the portal's requests are attended to (#428, metrics/requests.ts)
 //   GET /autonomy?days=7|30|90&repo=<owner>/<repo>  what came of ronin's merged changes, by app and scope (#739, autonomy/view.ts)
 //   POST /autonomy/level { repo, app, scope, level }  a scope's level of review, never above its ceiling (#739)
+//   POST /autonomy/proposals/<id> { action: apply|dismiss }  what the periodic review proposed (#739)
 //   GET /subscription?account=<account>      how much of each Claude account's plan gets used, and ronin's share (metrics/subscription-view.ts)
 
 // What's wrong with the query, as a 400 with the schema's words.
@@ -89,7 +92,8 @@ export function metricsRoutes() {
               shadows.filter((s) => s.repo === name),
             ),
           }));
-          return c.json({ repos, repo: repo || null, days: days!, database: db !== null, ...computeAutonomy(outcomes), levels, byRepo }, 200);
+          const proposals = db ? await listProposals(db, shown) : [];
+          return c.json({ repos, repo: repo || null, days: days!, database: db !== null, ...computeAutonomy(outcomes), levels, byRepo, proposals }, 200);
         },
       )
       // A scope's level, raised or lowered by a person (#739): never above its ceiling.
@@ -118,6 +122,39 @@ export function metricsRoutes() {
           to: LEVEL_NAME[level as ReviewLevel],
         });
         return c.json({ levels: await listLevels(db, [repo]) }, 200);
+      })
+      // A person's decision on what the periodic review proposed (#739).
+      .post('/autonomy/proposals/:id', onlyJson, jsonBody(1024, 'falta la decisión'), anyObject(), async (c) => {
+        const { action } = c.req.valid('json') as Record<string, unknown>;
+        if (action !== 'apply' && action !== 'dismiss') return c.json({ error: 'action: apply o dismiss' }, 400);
+        const db = getDb();
+        if (!db) return c.json({ error: 'Sin base de datos, no hay propuestas.' }, 409);
+        const visible = await visibleRepos(c.env.access);
+        const mine = await listProposals(
+          db,
+          visible.map((e) => e.productRepo),
+          { all: true },
+        );
+        if (!mine.some((p) => p.id === c.req.param('id'))) return c.json({ error: 'Esa propuesta no existe.' }, 404);
+        try {
+          const done = await decideProposal(db, c.req.param('id'), action, c.env.session.login, (repo, fn) =>
+            withActiveRepo(
+              visible.find((e) => e.productRepo === repo)!,
+              fn,
+            ),
+          );
+          await appendSettingsLog(config.settings.dataDir, {
+            at: new Date().toISOString(),
+            login: c.env.session.login,
+            what: `Autonomía · ${done.repo} · propuesta ${done.id} (${done.target})`,
+            from: 'abierta',
+            to: action === 'apply' ? `aplicada${done.result ? `: ${done.result}` : ''}` : 'descartada',
+          });
+          return c.json({ proposal: done }, 200);
+        } catch (error) {
+          if (error instanceof ProposalError) return c.json({ error: error.message }, 400);
+          throw error;
+        }
       })
       .get(
         '/requests',
