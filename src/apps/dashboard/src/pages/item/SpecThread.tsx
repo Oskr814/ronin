@@ -1,0 +1,281 @@
+import { useEffect, useRef, useState } from 'react';
+import { type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { ApiError } from '@apps/dashboard/src/api.js';
+import { when } from '@apps/dashboard/src/lib/format.js';
+import { Md } from '@apps/dashboard/src/lib/markdown.js';
+import { queryClient } from '@apps/dashboard/src/shell/state.js';
+import {
+  ACCEPT,
+  answering,
+  attachRefusal,
+  MAX_FILES,
+  sendSpecMessage,
+  size,
+  specKey,
+  useSpec,
+  type SpecConversation,
+  type SpecMessage,
+  type SpecSession,
+} from '@apps/dashboard/src/lib/spec.js';
+import { Avatar } from './model.js';
+
+// A spec's conversation in the issue's tab (#772): ronin on the left, the
+// team on the right, like a chat; the answers ronin suggests as buttons and
+// the sections of the spec it changed under each answer; one indicator
+// while it reads or answers. The box below writes to it, with attachments.
+// It goes on until the spec's pull request is merged, or someone stops it.
+
+const RONIN = 'ronin';
+
+// What was being written, per issue, while the person is elsewhere.
+const drafts = new Map<string, string>();
+
+export function SpecThread({ item }: { item: SnapshotItem }) {
+  const { data } = useSpec(item.id);
+  const w = useWords()(item.repo);
+  const session = data?.session;
+  if (!session) return null;
+  const messages = data.messages;
+
+  return (
+    <section className="conv spec-conv" aria-label="Conversación del spec">
+      <h3>
+        Spec con ronin <span className="c">{status(session, messages, w.change.ref)}</span>
+      </h3>
+      <div className="spec-thread">
+        <div className="spec-mark">
+          <span>
+            <b>{session.requestedBy}</b> pidió un spec{session.appName ? ` · aplicación ${session.appName}` : ''} · {when(session.startedAt)}
+          </span>
+        </div>
+        {messages.map((m, i) => (
+          <Message key={m.n} m={m} session={session} item={item} last={i === lastAnswer(messages)} />
+        ))}
+        <End session={session} />
+        <Composer item={item} session={session} busy={answering(messages)} />
+      </div>
+    </section>
+  );
+}
+
+function status(session: SpecSession, messages: SpecMessage[], ref: (n: number) => string): string {
+  if (session.status === 'closed') return session.outcome === 'merged' ? 'mergeado' : session.outcome === 'failed' ? 'no se pudo' : 'detenido';
+  if (answering(messages)) return 'ronin responde';
+
+  return session.prNumber ? ref(session.prNumber) : 'borrador';
+}
+
+// The answer whose suggestions are buttons: ronin's last, while nobody has written after it.
+function lastAnswer(messages: SpecMessage[]): number {
+  const i = messages.findLastIndex((m) => m.author === RONIN && m.status === 'done');
+
+  return i >= 0 && !messages.slice(i + 1).some((m) => m.author !== RONIN || m.status === 'working') ? i : -1;
+}
+
+function Message({ m, session, item, last }: { m: SpecMessage; session: SpecSession; item: SnapshotItem; last: boolean }) {
+  if (m.author === RONIN && m.status === 'notice') return <div className="spec-mark note">{m.text}</div>;
+  const mine = m.author !== RONIN;
+  const working = m.author === RONIN && m.status === 'working';
+
+  return (
+    <div className={`msg${mine ? ' mine' : ''}${m.status === 'failed' ? ' failed' : ''}`} data-n={m.n}>
+      {mine ? <Avatar login={m.author} /> : <span className="av ronin">浪</span>}
+      <div className="body">
+        <div className="who">
+          <b>{m.author}</b>
+          <span>{when(m.createdAt)}</span>
+          {mine && m.status !== 'done' && <span>· {m.status === 'queued' ? 'en cola' : 'ronin lo está leyendo'}</span>}
+        </div>
+        <div className="bubble">
+          {working ? (
+            <span className="typing">
+              <span className="dot live" />
+              {m.steps.at(-1) ? `${m.steps.at(-1)}…` : 'Leyendo el issue y el código…'}
+            </span>
+          ) : m.text ? (
+            <Md text={m.text} repo={item.repo} />
+          ) : (
+            <span className="m">(sin texto)</span>
+          )}
+        </div>
+        {m.attachments.length > 0 && (
+          <div className="att in">
+            {m.attachments.map((a, i) => (
+              <a key={i} className="att-f" href={`/api/spec/${encodeURIComponent(session.id)}/attachments/${m.n}/${i}`} target="_blank" rel="noopener">
+                <span className="n">{a.name}</span>
+                <span className="z">{size(a.size)}</span>
+              </a>
+            ))}
+          </div>
+        )}
+        {m.changed.length > 0 && (
+          <div className="changed">
+            Cambió en el spec:{' '}
+            {m.changed.map((c, i) => (
+              <span key={i} className="chip plain">
+                {c.section ? `${c.file} · ${c.section}` : c.file}
+              </span>
+            ))}
+          </div>
+        )}
+        {last && session.status !== 'closed' && m.suggestions.length > 0 && <Suggestions m={m} item={item} session={session} />}
+      </div>
+    </div>
+  );
+}
+
+// The answers ronin suggests to its question: one sends it as the person's message.
+function Suggestions({ m, item, session }: { m: SpecMessage; item: SnapshotItem; session: SpecSession }) {
+  const me = useSession();
+  const shell = useShell();
+  if (!me.can(item.repo, 'acciones')) return null;
+
+  return (
+    <div className="spec-chips" aria-label="Respuestas sugeridas">
+      {m.suggestions.map((s, i) => (
+        <button key={i} className="btn-s" onClick={() => void send(item, session, me.me, s.text, [], shell.toast)}>
+          {s.text}
+          {s.recommended && <span className="rec"> · recomendada</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function End({ session }: { session: SpecSession }) {
+  if (session.status !== 'closed') return null;
+  const text =
+    session.outcome === 'merged'
+      ? 'El spec se mergeó: la conversación queda aquí.'
+      : session.outcome === 'failed'
+        ? `El spec no se pudo seguir${session.error ? `: ${session.error}` : ''}.`
+        : `${session.stoppedBy ?? 'Alguien'} detuvo el spec ${when(session.endedAt ?? session.activeAt)}: el borrador se borró y la conversación queda aquí.`;
+
+  return <div className="spec-closed">{text}</div>;
+}
+
+// The person's message at once, as queued, until the conversation is read
+// again; if it doesn't go, it leaves and the box gets it back.
+async function send(item: SnapshotItem, session: SpecSession, me: string, text: string, files: File[], toast: (text: string) => void): Promise<boolean> {
+  const key = specKey(item.id);
+  const n = -Date.now();
+  const pending: SpecMessage = {
+    n,
+    author: me,
+    text,
+    attachments: files.map((f) => ({ name: f.name, type: f.type, size: f.size })),
+    status: 'queued',
+    steps: [],
+    suggestions: [],
+    changed: [],
+    createdAt: new Date().toISOString(),
+    endedAt: null,
+  };
+  queryClient.setQueryData<SpecConversation>(key, (c) => (c ? { ...c, messages: [...c.messages, pending] } : c));
+  try {
+    await sendSpecMessage(session.id, text, files);
+    void queryClient.invalidateQueries({ queryKey: key });
+    return true;
+  } catch (e) {
+    queryClient.setQueryData<SpecConversation>(key, (c) => (c ? { ...c, messages: c.messages.filter((x) => x.n !== n) } : c));
+    toast(`No se pudo mandar el mensaje: ${e instanceof ApiError || e instanceof Error ? e.message : 'vuelve a intentarlo'}`);
+    return false;
+  }
+}
+
+function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSession; busy: boolean }) {
+  const me = useSession();
+  const shell = useShell();
+  const [text, setText] = useState(() => drafts.get(item.id) ?? '');
+  const [files, setFiles] = useState<File[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => setText(drafts.get(item.id) ?? ''), [item.id]);
+  if (session.status === 'closed' || !me.can(item.repo, 'acciones')) return null;
+
+  const empty = !text.trim() && !files.length;
+  const submit = async () => {
+    if (busy || empty) return;
+    const sent = { text: text.trim(), files };
+    setText('');
+    setFiles([]);
+    drafts.delete(item.id);
+    if (!(await send(item, session, me.me, sent.text, sent.files, shell.toast))) {
+      setText(sent.text);
+      setFiles(sent.files);
+    }
+  };
+  const attach = (picked: File[]) => {
+    const all = [...files, ...picked];
+    const refused = attachRefusal(all);
+    setError(refused);
+    if (!refused) setFiles(all);
+  };
+
+  return (
+    <div className={`spec-composer${busy ? ' off' : ''}`}>
+      <textarea
+        id="spec-text"
+        value={text}
+        placeholder={busy ? 'Puedes escribirle cuando termine de responder' : 'Escríbele a ronin sobre el spec'}
+        aria-label="Mensaje para ronin sobre el spec"
+        onChange={(e) => {
+          setText(e.target.value);
+          drafts.set(item.id, e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
+          if (e.key === 'Escape') e.currentTarget.blur();
+        }}
+        onPaste={(e) => {
+          const pasted = [...e.clipboardData.files];
+          if (pasted.length) attach(pasted);
+        }}
+      />
+      {files.length > 0 && (
+        <div className="att">
+          {files.map((f, i) => (
+            <span key={i} className="att-f">
+              <span className="n">{f.name}</span>
+              <span className="z">{size(f.size)}</span>
+              <button aria-label={`Quitar ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {error && <div className="att-bad">{error}</div>}
+      <div className="r">
+        <button
+          className="btn-s icon"
+          title={`Adjuntar archivos: imágenes, PDF, texto, Markdown, CSV o JSON, hasta ${MAX_FILES} de 10 MB`}
+          aria-label="Adjuntar archivos"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9" />
+          </svg>
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          hidden
+          onChange={(e) => {
+            attach([...(e.target.files ?? [])]);
+            e.target.value = '';
+          }}
+        />
+        <span className="m" title="Lo ven todos los del equipo con acciones en el repositorio">
+          <kbd>Ctrl</kbd> <kbd>Enter</kbd> para enviar
+        </span>
+        <button className="btn-s primary" disabled={busy || empty} onClick={() => void submit()}>
+          Enviar
+        </button>
+      </div>
+    </div>
+  );
+}

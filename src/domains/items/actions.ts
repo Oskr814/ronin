@@ -1,3 +1,4 @@
+import { branchIdOf } from '../slices/stack.js';
 import { appsTouched } from '../product-app/manifest.js';
 import { config, LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
 import { addIssueLabels } from '@platform/github/github.js';
@@ -61,7 +62,8 @@ export type ActionId =
   | 'internal-review'
   | 'retry-writes'
   | 'discard-writes'
-  | 'live-edit';
+  | 'live-edit'
+  | 'spec-stop';
 
 export interface ActionView {
   id: ActionId;
@@ -92,7 +94,8 @@ export interface ActionView {
   direct?: boolean;
   // Opens a page instead of asking ronin anything: a live edit session
   // (#752), which the dashboard opens itself (POST /api/live).
-  opens?: 'live';
+  // A spec's conversation (#772): asked for (POST /api/spec) or stopped.
+  opens?: 'live' | 'spec' | 'spec-stop';
 }
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -127,6 +130,64 @@ const MAX_TEXT = 4000;
 
 // `paths`: each app's folder, to tell which one a PR changes.
 export function listActions(
+  ref: ItemRef,
+  gh: RepoGithub | undefined,
+  detail: ItemDetail | undefined,
+  login: string,
+  apps: string[] = [],
+  paths: Record<string, string> = {},
+): ActionView[] {
+  return withSpec(baseActions(ref, gh, detail, login, apps, paths), ref, gh);
+}
+
+// The issue as its spec is named (#772): a GitHub issue's number, or a work's key in lowercase.
+export function specIssueOf(ref: ItemRef): string | null {
+  if (ref.kind === 'issue') return String(ref.number);
+
+  return ref.kind === 'work' ? branchIdOf(ref.key) : null;
+}
+
+// «Pedir un spec» opens its conversation in the issue (#772), and while
+// one is going on the issue offers to stop it instead: neither asking for
+// another nor delegating it.
+function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefined): ActionView[] {
+  const issue = specIssueOf(ref);
+  const open = issue !== null ? gh?.specs?.find((s) => s.issue === issue) : undefined;
+  if (!open)
+    return actions.map((a) => {
+      if (a.id !== 'spec') return a;
+      const { direct: _, command: _c, ...rest } = a;
+
+      return {
+        ...rest,
+        command: 'pedir un spec',
+        opens: 'spec' as const,
+        help: 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Abres el pull request cuando quieras; termina al mergearlo.',
+        text: {
+          required: false,
+          label: 'Por dónde empezar (opcional)',
+          placeholder: 'Por ejemplo: me preocupa que la aplicación móvil calcula el total por su cuenta',
+        },
+      };
+    });
+
+  const kept = actions.filter((a) => a.id !== 'spec' && a.id !== 'assign');
+  const stop: ActionView = {
+    id: 'spec-stop',
+    label: 'Detener el spec',
+    command: 'detener el spec',
+    opens: 'spec-stop',
+    help: `Borra el borrador y el issue vuelve a quedar sin tomar. La conversación que pidió ${open.requestedBy} queda en el issue.`,
+    preview: '',
+  };
+  const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
+
+  return closing < 0 ? [...kept, stop] : [...kept.slice(0, closing), stop, ...kept.slice(closing)];
+}
+
+const CLOSES_ITEM: ReadonlySet<ActionId> = new Set(['close-issue', 'finish-work', 'discard-work']);
+
+function baseActions(
   ref: ItemRef,
   gh: RepoGithub | undefined,
   detail: ItemDetail | undefined,

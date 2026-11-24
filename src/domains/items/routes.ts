@@ -98,7 +98,7 @@ const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-w
 // repo stay.
 const numbersOf = (ref: ItemRef) => refNumbers(ref);
 
-const PENDING_ACTIONS = new Set(['assign', 'spec', 'explore']);
+const PENDING_ACTIONS = new Set(['assign', 'explore']);
 
 // What's done to an issue of another tracker that ronin doesn't have yet
 // (#699), from its page: in the repo picked among its workspace's (the
@@ -116,7 +116,7 @@ async function askPending(
   if (!can(env.access, repo, 'acciones')) throw new DomainError(PERM_REFUSAL.acciones, { status: 403 });
   const apps = await repoApps(entry);
   const action = listActions(ref, ctx.gh, ctx.detail, env.session.login, apps).find((a) => a.id === asked.action);
-  if (!action || (asked.repo !== undefined && asked.repo !== ctx.entry.productRepo && !action.repos))
+  if (!action || action.opens || (asked.repo !== undefined && asked.repo !== ctx.entry.productRepo && !action.repos))
     throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   const app = typeof asked.app === 'string' ? asked.app : '';
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);

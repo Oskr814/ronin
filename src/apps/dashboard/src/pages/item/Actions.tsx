@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
+import { specKey, startSpec, stopSpec, type SpecConversation } from '@apps/dashboard/src/lib/spec.js';
 import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam, type Action } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
@@ -164,35 +165,39 @@ export function ActionDialog({
   // Delegating and closing comment only when there's something to say; on a
   // work of another tracker (no number), never.
   const said =
-    action.target === undefined
-      ? action.id === 'unblock'
-        ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
-        : action.id === 'assign'
-          ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
-          : FROM_TRACKER.has(action.id)
-            ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
-            : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
-      : action.id === 'assign'
-        ? typed
-          ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
-          : `Se lo delegas a ronin como ${me}, sin comentario`
-        : action.id === 'close-issue'
-          ? typed
-            ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
-            : `Lo cierras como no planeado, como ${me}, sin comentario`
-          : action.id === 'finish-work' || action.id === 'discard-work'
+    action.opens === 'spec'
+      ? `Conversas con ronin aquí, en la pestaña Issue, como ${me}: no se escribe nada en ${tracker}`
+      : action.opens === 'spec-stop'
+        ? `Lo detienes como ${me}: la conversación queda en el issue`
+        : action.target === undefined
+          ? action.id === 'unblock'
+            ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
+            : action.id === 'assign'
+              ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
+              : FROM_TRACKER.has(action.id)
+                ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
+                : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
+          : action.id === 'assign'
             ? typed
-              ? `Comentas en #${action.target} como ${me} y ${done}`
-              : `Como ${me}, sin comentario, ${done}`
-            : action.id === 'rerun-checks'
-              ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
-              : action.id === 'retry-writes'
-                ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
-                : action.id === 'discard-writes'
-                  ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
-                  : action.direct
-                    ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
-                    : `Comentas en #${action.target} como ${me}`;
+              ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
+              : `Se lo delegas a ronin como ${me}, sin comentario`
+            : action.id === 'close-issue'
+              ? typed
+                ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
+                : `Lo cierras como no planeado, como ${me}, sin comentario`
+              : action.id === 'finish-work' || action.id === 'discard-work'
+                ? typed
+                  ? `Comentas en #${action.target} como ${me} y ${done}`
+                  : `Como ${me}, sin comentario, ${done}`
+                : action.id === 'rerun-checks'
+                  ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
+                  : action.id === 'retry-writes'
+                    ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
+                    : action.id === 'discard-writes'
+                      ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
+                      : action.direct
+                        ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
+                        : `Comentas en #${action.target} como ${me}`;
   const disabled = Boolean(action.text?.required && !text.trim());
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
@@ -203,6 +208,7 @@ export function ActionDialog({
     if (sent.current || disabled) return;
     sent.current = true;
     const body = { action: action.id, ...(text.trim() ? { text: text.trim() } : {}), ...(action.apps ? { app } : {}), ...(action.repos ? { repo } : {}) };
+    if (action.opens === 'spec' || action.opens === 'spec-stop') return toSpec(action.opens);
     if (action.direct) return askRonin(body);
     if (action.target === undefined) return toModel(body);
     const shown = clickTimer('accion');
@@ -270,6 +276,32 @@ export function ActionDialog({
         `No se pudo ${action.id === 'assign' ? 'delegar' : CLOSES.has(action.id) ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
       );
       reopen({ ...asked, retry: { text, app, error } });
+    }
+  };
+  // A spec's conversation (#772): asked for, it shows in the Issue tab at
+  // once, with ronin reading; stopped, it says so there.
+  const toSpec = async (opens: 'spec' | 'spec-stop') => {
+    close();
+    showDoc(asked.item, 'issue');
+    try {
+      if (opens === 'spec') {
+        await startSpec(asked.item, { ...(action.apps ? { app } : {}), ...(text.trim() ? { text: text.trim() } : {}) });
+        shell.toast('Listo: ronin lee el issue y el código, y te responde aquí.');
+        // An issue of the tracker the model didn't have: it leaves that list.
+        void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
+      } else {
+        const id = queryClient.getQueryData<SpecConversation>(specKey(asked.item))?.session?.id;
+        if (!id) throw new Error('el spec ya no está en curso');
+        await stopSpec(id);
+        shell.toast('Listo: detuviste el spec.');
+      }
+      void queryClient.invalidateQueries({ queryKey: specKey(asked.item) });
+      void reread(asked.item);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
+      const err = e as Error;
+      shell.toast(`No se pudo: ${err.message}`);
+      reopen({ ...asked, retry: { text, app, error: `No se pudo: ${err.message}` } });
     }
   };
   // On a work of another tracker (B5c): straight to the model, with nothing
@@ -433,7 +465,7 @@ export function ActionDialog({
             <div
               className="md"
               id="dlg-prev"
-              hidden={!preview || action.direct || (action.target === undefined && FROM_TRACKER.has(action.id))}
+              hidden={!preview || action.direct || Boolean(action.opens) || (action.target === undefined && FROM_TRACKER.has(action.id))}
               dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }}
             />
           </div>

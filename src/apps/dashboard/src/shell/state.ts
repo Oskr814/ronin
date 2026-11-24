@@ -1212,6 +1212,16 @@ function listenLive() {
     const ficha = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; number?: number };
     if (S.sel && ficha.repo && S.sel === `${ficha.repo}#${ficha.number}`) void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
   });
+  // A spec's conversation changed (#772): the one open reads itself again, and the sidebar its state, now and then.
+  let specRefresh = 0;
+  stream.addEventListener('spec', () => {
+    void queryClient.invalidateQueries({ queryKey: ['spec'] });
+    if (specRefresh) return;
+    specRefresh = window.setTimeout(() => {
+      specRefresh = 0;
+      void refresh();
+    }, 3_000);
+  });
   // A PR's presentation asked, being made or done (#479): Archivos reads it again.
   stream.addEventListener('presentation', () => {
     void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });

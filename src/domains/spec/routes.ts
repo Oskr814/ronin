@@ -8,7 +8,9 @@ import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';
 import type { DashboardEnv } from '../access/http.js';
 import { issueOfItem } from '../items/service.js';
-import { adoptRepoIssue } from '../model/tracker-work.js';
+import { adoptRepoIssue, adoptTrackerWork } from '../model/tracker-work.js';
+import { forgetOpen, trackerIssue } from '../items/tracker.js';
+import { expireGithub } from '../items/github.js';
 import { refKey } from '../model/keys.js';
 import { branchIdOf, specBranch } from '../slices/stack.js';
 import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf, type Upload } from './attachments.js';
@@ -92,7 +94,7 @@ export function specRoutes() {
       const { fields, files } = await readForm(c);
       const item = fields.item ?? '';
       const found = await issueOfItem(c.env.access, item);
-      if (!found) return c.json({ error: 'el spec se pide desde un issue ya delegado' }, 404);
+      if (!found) return c.json({ error: 'el spec se pide desde un issue' }, 404);
       const repo = found.entry.productRepo;
       const refused = refusal(c, c.env.access, repo, 'acciones');
       if (refused) return refused;
@@ -103,6 +105,12 @@ export function specRoutes() {
 
       const login = c.env.session.login;
       const ref = found.ref;
+      // A tracker's issue the model doesn't have yet (#699): it enters it, not delegated, as the old /spec did.
+      if (ref.kind === 'work' && ref.pending) {
+        const ext = await trackerIssue(found.entry, ref.pending.workspace, ref.tracker.id);
+        found.workId = (await adoptTrackerWork(db, repo, ext, login, { origin: 'spec' })).id;
+        found.title = ext.title;
+      }
       const issueNumber = ref.kind === 'issue' ? ref.number : null;
       const issue = issueNumber !== null ? String(issueNumber) : branchIdOf(ref.kind === 'work' ? ref.key : '');
       // A GitHub issue of a repo whose issues are GitHub's goes into the model, as the old /spec did.
@@ -140,6 +148,9 @@ export function specRoutes() {
         throw error;
       }
       start(session);
+      // The sidebar shows it at once; a tracker's issue it took leaves that list.
+      expireGithub(repo);
+      forgetOpen();
       log.info(`tablero: ${login} pidió el spec de ${session.issueKey}`);
 
       return c.json(await conversation(db, (await getSession(db, session.id))!), 200);

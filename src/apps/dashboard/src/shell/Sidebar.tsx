@@ -77,6 +77,8 @@ function itemAge(item: Item) {
   return run ? short(Date.now() - Date.parse(run.endedAt ?? run.startedAt)) : '';
 }
 function itemLast(item: Item) {
+  // A spec being talked over (#772): where it stands, not the last run's step.
+  if (item.spec && item.note) return item.note;
   if (item.status === 'running') return item.lastRun?.lastStep ?? '';
   if (item.status === 'blocked') return item.block?.reason ?? 'bloqueado';
   if (item.note) return item.note;
@@ -178,6 +180,14 @@ function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
         <Live className="age" since={item.status === 'running' && item.lastRun ? item.lastRun.startedAt : undefined} text={itemAge(item)} />
         <span className="sub">
           <PreviewTag preview={item.preview} w={w} />
+          {item.spec && (
+            <span
+              className={`pvtag ${item.spec.working ? 'prep' : 'live'}`}
+              title={item.spec.working ? 'Spec: ronin responde' : 'Spec: borrador, espera al equipo'}
+            >
+              spec
+            </span>
+          )}
           {pedido ? (
             <span className="pd-pn" title={`Del pedido P-${pedido.number} del portal`}>
               P-{pedido.number}

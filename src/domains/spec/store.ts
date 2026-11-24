@@ -443,3 +443,41 @@ export async function hasQueued(db: Db, sessionId: string): Promise<boolean> {
 
   return row !== undefined;
 }
+
+// A spec under way, as the sidebar and the item's actions read it.
+export interface SpecView {
+  id: string;
+  issue: string;
+  requestedBy: string;
+  // ronin is answering, or has messages to answer.
+  working: boolean;
+  prNumber: number | null;
+}
+
+// The repo's specs that aren't closed, with whether ronin is on them.
+export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
+  const rows = await db
+    .selectFrom('spec_sessions as s')
+    .select(['s.id', 's.issue', 's.requested_by', 's.pr_number'])
+    .select((eb) =>
+      eb
+        .exists(
+          eb
+            .selectFrom('spec_messages as m')
+            .select('m.n')
+            .whereRef('m.session_id', '=', 's.id')
+            .where((w) =>
+              w.or([
+                w.and([w('m.author', '=', RONIN), w('m.status', '=', 'working')]),
+                w.and([w('m.author', '<>', RONIN), w('m.status', 'in', ['queued', 'taken'])]),
+              ]),
+            ),
+        )
+        .as('working'),
+    )
+    .where('s.repo', '=', repo)
+    .where('s.status', '<>', 'closed')
+    .execute();
+
+  return rows.map((r) => ({ id: r.id, issue: r.issue, requestedBy: r.requested_by, working: Boolean(r.working), prNumber: r.pr_number }));
+}

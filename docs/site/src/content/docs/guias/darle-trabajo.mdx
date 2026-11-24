@@ -46,7 +46,7 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 |---|---|---|---|
 | **Investigar** | Lee el código en solo lectura y agrega al issue una sección de contexto: archivos, hipótesis, preguntas abiertas. | *Acciones* → **Investigar (spike)**, eligiendo la aplicación | `@ronin-agent /spike <aplicación> [qué]` |
 | **Prototipar** | Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. | *Acciones* → **Prototipar**, eligiendo la aplicación | `@ronin-agent /prototype <aplicación> [qué mostrar]` |
-| **Un spec** | Convierte el pedido en un spec y abre un pull request con él. Al aprobarlo, lo implementa en slices en el mismo issue. | *Acciones* → **Pedir un spec**, eligiendo la aplicación | `@ronin-agent /spec <aplicación> [qué]` |
+| **Un spec** | Conversa contigo en el issue mientras escribe el spec. Ver [La conversación del spec](#la-conversación-del-spec). | *Acciones* → **Pedir un spec**, eligiendo la aplicación | `@ronin-agent /spec <aplicación> [qué]` |
 
 ## Un spec
 
@@ -61,6 +61,25 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 4. En el próximo tick, ronin mergea el spec, arma el plan en un issue de tracking y abre un pull request por slice.
 
 </Steps>
+
+### La conversación del spec
+
+**Pedir un spec**, en *Acciones* de un issue que nadie tomó (de GitHub o de otro tracker), abre una conversación con ronin en la pestaña **Issue**, arriba de los comentarios. Se elige la aplicación y, si quieres, por dónde empezar. No se escribe nada en el tracker.
+
+- **ronin abre con su análisis:** lee el issue, el código y los specs anteriores, escribe un primer borrador y te hace la pregunta que más importa.
+- **Después es un chat,** sin un número fijo de vueltas: ronin a la izquierda y el equipo a la derecha. Cuando ronin pregunta, sus respuestas sugeridas aparecen como botones (la recomendada, marcada), y siempre puedes escribir otra cosa. Cada respuesta dice qué secciones del spec cambió.
+- **La caja de texto** envía con <kbd>Ctrl</kbd> <kbd>Enter</kbd>. El clip adjunta hasta 5 archivos de 10 MB por mensaje: imágenes, PDF, texto, Markdown, CSV o JSON. Mientras ronin responde, la caja espera. Los mensajes que alguien más del equipo manda mientras tanto se responden juntos en el turno siguiente.
+- **Conversa cualquiera** que tenga las acciones del repositorio. Quien solo puede leer, ve la conversación.
+- **La barra lateral** marca el issue con `spec`: «spec · ronin responde» o «spec · borrador».
+- **Detener el spec,** en *Acciones*, borra el borrador. El issue vuelve a quedar sin tomar, y la conversación queda en la pestaña Issue.
+
+Tras una hora sin mensajes, ronin deja de esperar; el próximo mensaje retoma la conversación donde quedó, también después de reiniciar ronin. Sin cuota de Claude, el mensaje espera y la conversación dice hasta cuándo.
+
+El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
+
+- `spec.md`, el qué y el porqué: los requisitos numerados (R1, R2…) con su criterio de aceptación, y las *Decisiones* de la conversación;
+- `design.md`, el cómo, con los pull requests en que se parte y los requisitos que cubre cada uno;
+- `assets/`, si hace falta: el mockup.
 
 ### Un spec que escribió ronin
 

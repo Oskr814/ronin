@@ -238,7 +238,7 @@ export async function exploreTrackerIssue(
 }
 
 // One of the workspace's tracker issues, open, for one of its repos.
-async function trackerIssue(entry: RepoEntry, workspace: string, issueId: string): Promise<ExternalWork> {
+export async function trackerIssue(entry: RepoEntry, workspace: string, issueId: string): Promise<ExternalWork> {
   const db = getDb()!;
   const row = await db
     .selectFrom('workspaces')

@@ -147,6 +147,36 @@ describe('listActions', () => {
     expect(actions[4]).toMatchObject({ apps: APPS, text: { required: false }, preview: '@ronin-agent /explore {app} …' });
   });
 
+  it('opens the conversation of a spec from «Pedir un spec», where to start as its text', () => {
+    // Act
+    const spec = listActions(NEW_REF, unmanaged(), undefined, 'Oskr814', APPS).find((a) => a.id === 'spec');
+
+    // Assert
+    expect(spec).toMatchObject({ opens: 'spec', apps: APPS, text: { required: false, label: 'Por dónde empezar (opcional)' } });
+    expect(spec).not.toHaveProperty('direct');
+  });
+
+  it('offers to stop a spec under way instead of asking for another or delegating, before closing', () => {
+    // Arrange
+    const talking = gh({
+      openIssues: [{ number: 901, title: '', url: '', labels: [] }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null }],
+    });
+    const linear = gh({
+      issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
+      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null }],
+    });
+
+    // Act
+    const issue = listActions(NEW_REF, talking, undefined, 'Oskr814', APPS);
+    const work = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
+
+    // Assert
+    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-stop', 'close-issue']);
+    expect(issue.find((a) => a.id === 'spec-stop')).toMatchObject({ opens: 'spec-stop', label: 'Detener el spec' });
+    expect(ids(work)).toEqual(['explore', 'spec-stop', 'discard-work']);
+  });
+
   it('offers only delegating in a repo without apps, and only closing once ronin manages the issue', () => {
     expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'close-issue']);
     expect(ids(listActions(NEW_REF, unmanaged(['ronin']), undefined, 'Oskr814', APPS))).toEqual(['close-issue']);
@@ -393,8 +423,15 @@ describe('runAction', () => {
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spike backoffice de dónde sale el total');
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', undefined, post, APPS, 'webapp');
     expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spike webapp');
-    await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spec', 'en varias\nentregas', post, APPS, 'webapp');
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spec webapp en varias entregas');
+  });
+
+  it("leaves a spec to its own conversation (#772): it's not asked with a comment", async () => {
+    // Act
+    const asked = runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spec', 'en varias\nentregas', post, APPS, 'webapp');
+
+    // Assert
+    await expect(asked).rejects.toThrow('Esa acción no está disponible');
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("refuses a spike on an app the repo doesn't have", async () => {
