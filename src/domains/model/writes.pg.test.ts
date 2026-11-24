@@ -630,6 +630,36 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     });
   });
 
+  describe('a work a merge finished', () => {
+    const outbox = () => db.selectFrom('outbox').select(['operation', 'payload']).orderBy('id').execute();
+
+    beforeEach(async () => {
+      await model.planTasks(12, titles);
+      await db.updateTable('works').set({ state: 'in_progress', runner_id: 'runner-1' }).where('id', '=', work).execute();
+    });
+
+    it('is done once every task merged, closed outside or not: its blocks resolve and the tracker reflects it', async () => {
+      await db.updateTable('tasks').set({ state: 'merged' }).where('work_id', '=', work).execute();
+      await db.insertInto('blocks').values({ entity_type: 'work', entity_id: work, reason: 'closed_outside', unblock: '{}' }).execute();
+
+      const finished = await model.finishMerged(12);
+
+      expect(finished).toBe(work);
+      expect(await workRow()).toMatchObject({ state: 'done', runner_id: null });
+      expect(await db.selectFrom('blocks').select('id').where('resolved_at', 'is', null).execute()).toEqual([]);
+      expect((await outbox()).at(-1)).toMatchObject({ operation: 'issues.reflectState', payload: { reflection: { state: 'done', blocked: false } } });
+    });
+
+    it('stays as it is while a task is left to merge', async () => {
+      await db.updateTable('tasks').set({ state: 'merged' }).where('work_id', '=', work).where('position', '=', 1).execute();
+
+      const finished = await model.finishMerged(12);
+
+      expect(finished).toBeNull();
+      expect((await workRow()).state).toBe('in_progress');
+    });
+  });
+
   describe('a work whose agent ran out of quota', () => {
     const RESET = '2026-11-14T18:00:00.000Z';
     const quotaBlocks = () => db.selectFrom('blocks').select(['reason', 'detail', 'unblock', 'resolved_at']).where('reason', '=', 'quota_exhausted').execute();

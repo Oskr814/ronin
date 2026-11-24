@@ -313,6 +313,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
     expect(calls.filter((c) => c === 'issues.comment')).toHaveLength(12);
   });
 
+  it("sends only the writes about one thing when asked for it, and leaves the others' to the next pass", async () => {
+    await comment('work-1:plan');
+    await comment('change-1:note', 'Sobre el cambio', { concerns: { type: 'change', id: change } });
+
+    const summary = await dispatch({ concerns: { type: 'work', id: work } });
+
+    expect(summary.sent).toBe(1);
+    expect(await row('work-1:plan')).toMatchObject({ state: 'done' });
+    expect(await row('change-1:note')).toMatchObject({ state: 'pending' });
+  });
+
   it('sends the writes about one thing in the order they were noted, holding the newer while an older one waits', async () => {
     const ref = await code.openChange(await branch());
     const update = (key: string, title: string) =>

@@ -115,6 +115,7 @@ import { concurrencyFor, config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_
 import { modelWrites, type ModelSlice } from '@domains/model/writes.js';
 import type { WorkTarget } from '@domains/model/keys.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
+import { dispatchOutbox } from '@domains/outbox/outbox.js';
 import { plannerDeps } from './planner-deps.js';
 import {
   applyTracked,
@@ -1474,6 +1475,50 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
   }
 }
 
+// The works whose last change one of `prNumbers` merged, done in the
+// merge's own run: its issue still open or closed outside by that merge.
+// The tracker closes its issue on "Fixes ENG-12" a few seconds after the
+// merge, and without this the work waited for the next pass's sweep
+// (finishClosedIssues), as the read of the close comes after this run's.
+// What the tracker has to show of it goes out right then, not on the
+// outbox's next pass.
+export async function finishMergedWorks(prNumbers: number[], openPrs: PullRequestStatus[]): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  const merged = new Set<string>();
+  for (const number of prNumbers) {
+    const pr = await getPullRequestStatus(number).catch((error) => {
+      log.info(`pull request #${number}: no se pudo leer si se mergeó (${(error as Error).message.split('\n')[0]})`);
+      return null;
+    });
+    const work = pr?.state === 'MERGED' ? workBranchOf(pr.headRefName) : null;
+    if (work !== null) merged.add(work);
+  }
+  if (merged.size === 0) return;
+
+  const repo = activeRepo().productRepo;
+  const works = [
+    ...(await workingWorks(db, repo)),
+    ...(await closedOutsideIssues(db, repo)).map((w) => ({ ...w, origin: 'assigned' as const, options: {}, attempts: 0 })),
+  ];
+  for (const work of works) {
+    const issue = trackingIssueOf(work);
+    if (!merged.has(String(branchOf(issue)))) continue;
+
+    await syncMergedSlices(issue, openPrs);
+    const finished = await modelWrites().finishMerged(targetOf(issue));
+    if (!finished) continue;
+
+    log.info(`${nameOf(issue)}: su último pull request se mergeó, done`);
+    const sent = await dispatchOutbox(db, { registry: connectionRegistry(), concerns: { type: 'work', id: finished } }).catch((error) => {
+      log.error(`${nameOf(issue)}: no se pudo reflejar el cierre en el tracker, sale en la próxima pasada del outbox`, error);
+      return null;
+    });
+    if (sent && sent.sent > 0) log.info(`${nameOf(issue)}: cierre reflejado en el tracker`);
+  }
+}
+
 // The flows a run goes through. The cron tick runs every one of them, over
 // everything; an event handler (apps/api/webhooks/handler.ts) only the ones its event
 // can move — see apps/api/webhooks/events.ts's scopeForEvent.
@@ -1629,6 +1674,10 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
         log.error('no se pudieron leer los pull requests abiertos de ronin', error);
         return null;
       });
+      // A merge's run: its work done right then (finishMergedWorks).
+      const merged = scope ? numbersOf(scope.resources, 'pr') : [];
+      if (open && merged.length > 0)
+        await finishMergedWorks(merged, open).catch((error) => log.error('no se pudieron cerrar los issues que terminó el merge', error));
       if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       try {
