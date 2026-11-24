@@ -20,6 +20,7 @@ import {
   type SpecSession,
 } from '@apps/dashboard/src/lib/spec.js';
 import { Avatar } from './model.js';
+import { SpecWorking } from './SpecWorking.js';
 
 // A spec's conversation in the issue's tab (#772): ronin on the left, the
 // team on the right, like a chat; the answers ronin suggests as buttons and
@@ -91,10 +92,7 @@ function Message({ m, session, item, last }: { m: SpecMessage; session: SpecSess
         </div>
         <div className="bubble">
           {working ? (
-            <span className="typing">
-              <span className="dot live" />
-              {m.steps.at(-1) ? `${m.steps.at(-1)}…` : 'Leyendo el issue y el código…'}
-            </span>
+            <SpecWorking steps={m.steps} since={m.createdAt} />
           ) : m.text ? (
             <Md text={m.text} repo={item.repo} />
           ) : (

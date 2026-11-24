@@ -54,6 +54,8 @@ Si cierras el pull request y dejas el issue abierto, ronin lo bloquea y te avisa
 
 ## Ajustar con comentarios en líneas
 
+En **Archivos**, un Markdown (`.md`) se ve formateado, con sus diagramas Mermaid dibujados, y **Código** en su encabezado muestra el diff para comentarlo, como el *rich diff* de GitHub pero al revés: formateado por defecto.
+
 En un pull request de ronin, la pestaña **Archivos** sirve para comentar líneas, pero no tiene **Terminar revisión**: tus comentarios pendientes los lleva **Ajustar**, y la barra dice cuántos hay. Al mandarlo, se manda tu revisión y después `@ronin-agent /fix-comments` con tu texto.
 
 Para pedir un cambio puntual, sin juntar comentarios: haz clic en una línea (Shift+clic para un rango) o en **Comentar archivo**, escribe qué debería cambiar y **Pedírselo a ronin**. Le llega a ronin al instante, con el archivo y las líneas, y responde en el historial, como un ajuste. No se comenta nada en GitHub ni toca tu revisión pendiente. Sirve también en el pull request de una persona, que no esté en draft.

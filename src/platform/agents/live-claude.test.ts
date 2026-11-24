@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedPath, liveArgs, liveEnv, stepLine } from './live-claude.js';
+import { editedPath, liveArgs, liveEnv, stepLine, textStep } from './live-claude.js';
 
 describe("the live agent's steps", () => {
   const cwd = '/work/preview-pr-128';
@@ -51,5 +51,18 @@ describe("the live agent's command line", () => {
     // Assert
     expect(args).not.toContain('--resume');
     expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill');
+  });
+});
+
+describe('what the agent says between steps (#772)', () => {
+  it('is its first line, without Markdown, and short', () => {
+    // Act
+    const said = textStep('**Voy a revisar** los índices.\n\nDespués el diagrama.');
+    const long = textStep('x'.repeat(200));
+
+    // Assert
+    expect(said).toBe('Voy a revisar los índices.');
+    expect(long).toHaveLength(140);
+    expect(textStep('  \n')).toBeNull();
   });
 });

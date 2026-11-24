@@ -77,7 +77,7 @@ export interface ConversationInit {
 
 export type TurnOutcome = 'answered' | 'nothing' | 'quota' | 'failed';
 
-const STEP_PERSIST_MS = 1500;
+const STEP_PERSIST_MS = 1000;
 
 export class SpecConversation {
   private discarded: string[] = [];
@@ -244,12 +244,21 @@ export class SpecConversation {
     const n = await addMessage(db, session, { author: RONIN, text: '', status: 'working' });
     const steps: string[] = [...firstSteps];
     if (steps.length) await updateMessage(db, session, n, { steps });
+    // Saved at most every STEP_PERSIST_MS, and the last one always: what the page shows is never behind.
     let persisted = 0;
-    const onStep = (line: string) => {
-      steps.push(line);
-      if (Date.now() - persisted < STEP_PERSIST_MS) return;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const save = () => {
+      pending = null;
       persisted = Date.now();
       void updateMessage(db, session, n, { steps }).catch(() => {});
+    };
+    const onStep = (line: string) => {
+      if (steps.at(-1) === line) return;
+      steps.push(line);
+      if (pending) return;
+      const wait = STEP_PERSIST_MS - (Date.now() - persisted);
+      if (wait <= 0) save();
+      else pending = setTimeout(save, wait);
     };
 
     let result: TurnResult;
@@ -264,6 +273,7 @@ export class SpecConversation {
       return { outcome: 'failed' };
     }
 
+    if (pending) clearTimeout(pending);
     if (this.abandoned) {
       await this.cut(taken, n, steps);
       return { outcome: 'failed' };

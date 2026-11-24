@@ -12,6 +12,7 @@ import { showCommand } from '../Commands.js';
 import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
 import { ReviewPanel, type Review } from '../Review.js';
 import { BIG_DIFF_LINES, FILE_STATUS, fileAnchor, linesForSuggestion, pendingOf, SENDING, threadsSeen, type PrFile } from './diff.js';
+import { isMarkdown, MdToggle, PrMdView, useMdMode } from './MdView.js';
 import { diffRows, DiffTable, FileThread, type Composing, type FilesCtx } from './Diff.js';
 import { filesKey, rereadFiles, takeJump, type FilesRead } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
@@ -988,6 +989,9 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
   const name = parts.pop();
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
   const c = ctx.comp;
+  // A Markdown file, rendered unless asked for its code (#772).
+  const markdown = isMarkdown(file.path) && file.status !== 'removed';
+  const [mode, setMode] = useMdMode(`${ctx.item.id}|${file.path}`);
   const header = (
     <header>
       <button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}>
@@ -1003,6 +1007,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
           {tour.uncovered.size} sin explicar
         </span>
       )}
+      {markdown && !folded && <MdToggle mode={mode} set={setMode} />}
       <span className="addel">
         <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
       </span>
@@ -1064,7 +1069,9 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
           {comp}
         </div>
       )}
-      {body ? (
+      {markdown && mode === 'view' ? (
+        <PrMdView item={ctx.item.id} path={file.path} repo={ctx.item.repo} />
+      ) : body ? (
         <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
       ) : (
         <p className="nodiff">

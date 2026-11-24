@@ -21,6 +21,8 @@ export interface SpecFile {
   patch: string;
   // The answer that last changed it, by its number.
   changedIn: number | null;
+  // The whole file, when it's Markdown and not too big: Archivos shows it rendered.
+  content?: string;
 }
 
 export interface SpecAttachment {

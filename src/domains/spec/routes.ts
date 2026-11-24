@@ -74,7 +74,7 @@ async function readForm(c: Context): Promise<Form> {
 function shown(session: SpecSession) {
   const { checkout: _c, pid: _p, agentSession: _a, ...rest } = session;
 
-  return { ...rest, files: session.files.map(({ patch: _patch, ...f }) => f) };
+  return { ...rest, files: session.files.map(({ patch: _patch, content: _content, ...f }) => f) };
 }
 
 const shownMessage = (m: SpecMessage) => ({ ...m, attachments: m.attachments.map(({ path: _, ...a }) => a) });

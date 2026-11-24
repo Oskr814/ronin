@@ -53,6 +53,8 @@ export const IDLE_MS = 60 * 60_000;
 const IDLE_CHECK_MS = 30_000;
 // In case the bus missed a notice.
 const POLL_MS = 15_000;
+// A Markdown file of the draft goes whole to Archivos up to this size.
+const MAX_CONTENT_CHARS = 200_000;
 
 async function main(): Promise<void> {
   const db = getDb();
@@ -90,6 +92,7 @@ async function main(): Promise<void> {
       pluginDir: PLUGIN_DIR,
       label: `spec ${row.issueKey}`,
       tools: SPEC_TOOLS,
+      textSteps: true,
       configDir: join(home, 'claude'),
       ...(row.agentSession ? { resume: row.agentSession } : {}),
     });
@@ -276,7 +279,14 @@ function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, h
       const touched = new Map(inFolder.map((p) => [p, changedIn.has(p) ? [changedIn.get(p)!] : []]));
       const files = await pendingFiles(checkout, base, tree, touched);
 
-      return files.map(({ requests, ...f }): SpecFile => ({ ...f, changedIn: requests[0] ?? null }));
+      const withContent = async (f: Omit<SpecFile, 'changedIn' | 'content'>): Promise<Pick<SpecFile, 'content'>> => {
+        if (f.status === 'removed' || !/\.(md|markdown)$/i.test(f.path)) return {};
+        const text = await readFile(join(checkout.dir, f.path), 'utf8').catch(() => null);
+
+        return text !== null && text.length <= MAX_CONTENT_CHARS ? { content: text } : {};
+      };
+
+      return Promise.all(files.map(async ({ requests, ...f }): Promise<SpecFile> => ({ ...f, changedIn: requests[0] ?? null, ...(await withContent(f)) })));
     },
     hand: (messages) => handAttachments(home, checkout.user, messages),
   };
