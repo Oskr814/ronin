@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from '../model.js';
+import { panZoomFigure } from './mermaid-view.js';
 
 // A Markdown file in Archivos, rendered (#772): its text as the page shows
 // it, Mermaid diagrams drawn, as GitHub's rich diff does. Unlike GitHub,
@@ -73,17 +74,13 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
     if (!pre.isConnected) continue;
     try {
       const { svg } = await m.render(`mmd-${++drawn}`, code.textContent ?? '');
-      const figure = document.createElement('div');
-      figure.className = 'mmd';
-      figure.innerHTML = svg;
-      // At its own size, readable: a wide one scrolls sideways instead of shrinking its text.
-      const drawnSvg = figure.querySelector('svg');
-      const width = Number(drawnSvg?.getAttribute('viewBox')?.split(/\s+/)[2]);
-      if (drawnSvg && width > 0) {
-        drawnSvg.style.maxWidth = 'none';
-        drawnSvg.style.width = `${Math.ceil(width)}px`;
-      }
-      pre.replaceWith(figure);
+      const holder = document.createElement('div');
+      holder.innerHTML = svg;
+      const drawnSvg = holder.querySelector('svg');
+      const [, , w, h] = (drawnSvg?.getAttribute('viewBox') ?? '').split(/\s+/).map(Number);
+      if (!drawnSvg || !(w! > 0) || !(h! > 0)) throw new Error('el diagrama salió sin tamaño');
+      // To look around: zoom, pan, full screen.
+      pre.replaceWith(panZoomFigure(drawnSvg, { w: w!, h: h! }));
     } catch (error) {
       pre.classList.add('mmd-bad');
       pre.title = `No se pudo dibujar el diagrama: ${(error as Error).message.split('\n')[0]}`;
