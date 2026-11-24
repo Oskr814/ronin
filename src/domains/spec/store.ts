@@ -9,6 +9,8 @@ import { publishQuietly } from '@platform/events/bus.js';
 
 export type SpecStatus = 'starting' | 'open' | 'idle' | 'closed';
 export type SpecOutcome = 'merged' | 'stopped' | 'failed';
+// Its pull request: asked for, being opened (the spec checked first), open.
+export type PrState = 'requested' | 'opening' | 'open';
 
 // A file of the draft, as Archivos shows it.
 export interface SpecFile {
@@ -75,6 +77,9 @@ export interface SpecSession {
   agentSession: string | null;
   files: SpecFile[];
   prNumber: number | null;
+  prState: PrState | null;
+  prRequestedBy: string | null;
+  headSha: string | null;
   costUsd: number;
   agentMs: number;
   error: string | null;
@@ -116,6 +121,9 @@ type SessionRow = {
   agent_ms: number;
   error: string | null;
   stopped_by: string | null;
+  pr_state: string | null;
+  pr_requested_by: string | null;
+  head_sha: string | null;
   started_at: Date;
   active_at: Date;
   ended_at: Date | null;
@@ -142,6 +150,9 @@ function toSession(row: SessionRow): SpecSession {
     agentSession: row.agent_session,
     files: (row.files ?? []) as SpecFile[],
     prNumber: row.pr_number,
+    prState: row.pr_state as PrState | null,
+    prRequestedBy: row.pr_requested_by,
+    headSha: row.head_sha,
     costUsd: Number(row.cost_usd),
     agentMs: row.agent_ms,
     error: row.error,
@@ -256,6 +267,9 @@ export interface SessionPatch {
   agentSession?: string;
   files?: SpecFile[];
   prNumber?: number;
+  prState?: PrState | null;
+  prRequestedBy?: string | null;
+  headSha?: string;
   costUsd?: number;
   agentMs?: number;
   error?: string | null;
@@ -274,6 +288,9 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.agentSession) set.agent_session = patch.agentSession;
   if (patch.files) set.files = JSON.stringify(patch.files);
   if (patch.prNumber !== undefined) set.pr_number = patch.prNumber;
+  if (patch.prState !== undefined) set.pr_state = patch.prState;
+  if (patch.prRequestedBy !== undefined) set.pr_requested_by = patch.prRequestedBy;
+  if (patch.headSha) set.head_sha = patch.headSha;
   if (patch.costUsd !== undefined) set.cost_usd = patch.costUsd;
   if (patch.agentMs !== undefined) set.agent_ms = patch.agentMs;
   if (patch.error !== undefined) set.error = patch.error;
@@ -452,13 +469,16 @@ export interface SpecView {
   // ronin is answering, or has messages to answer.
   working: boolean;
   prNumber: number | null;
+  prState: PrState | null;
+  // Whether ronin wrote anything yet: the pull request opens on something.
+  drafted: boolean;
 }
 
 // The repo's specs that aren't closed, with whether ronin is on them.
 export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
   const rows = await db
     .selectFrom('spec_sessions as s')
-    .select(['s.id', 's.issue', 's.requested_by', 's.pr_number'])
+    .select(['s.id', 's.issue', 's.requested_by', 's.pr_number', 's.pr_state', 's.files'])
     .select((eb) =>
       eb
         .exists(
@@ -479,5 +499,42 @@ export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
     .where('s.status', '<>', 'closed')
     .execute();
 
-  return rows.map((r) => ({ id: r.id, issue: r.issue, requestedBy: r.requested_by, working: Boolean(r.working), prNumber: r.pr_number }));
+  return rows.map((r) => ({
+    id: r.id,
+    issue: r.issue,
+    requestedBy: r.requested_by,
+    working: Boolean(r.working) || r.pr_state === 'requested' || r.pr_state === 'opening',
+    prNumber: r.pr_number,
+    prState: r.pr_state as PrState | null,
+    drafted: ((r.files ?? []) as unknown[]).length > 0,
+  }));
+}
+
+// Someone asks for the pull request: once, while there's none and nobody asked.
+export async function requestPr(db: Db, id: string, by: string): Promise<boolean> {
+  const row = await db
+    .updateTable('spec_sessions')
+    .set({ pr_state: 'requested', pr_requested_by: by })
+    .where('id', '=', id)
+    .where('status', '<>', 'closed')
+    .where('pr_state', 'is', null)
+    .where('pr_number', 'is', null)
+    .returning(['id', 'repo', 'issue'])
+    .executeTakeFirst();
+  if (row) changed(db, row);
+
+  return row !== undefined;
+}
+
+// The open sessions with a pull request: what the tick checks for its merge.
+export async function sessionsWithPr(db: Db, repo: string): Promise<SpecSession[]> {
+  const rows = await db
+    .selectFrom('spec_sessions')
+    .selectAll()
+    .where('repo', '=', repo)
+    .where('status', '<>', 'closed')
+    .where('pr_number', 'is not', null)
+    .execute();
+
+  return rows.map((row) => toSession(row as SessionRow));
 }

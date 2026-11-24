@@ -374,6 +374,9 @@ export interface SpecSessionsTable {
   agent_ms: ColumnType<number, number | undefined, number>;
   error: string | null;
   stopped_by: string | null;
+  pr_state: string | null;
+  pr_requested_by: string | null;
+  head_sha: string | null;
   started_at: ColumnType<Date, string | undefined, string>;
   active_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;

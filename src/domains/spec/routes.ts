@@ -15,7 +15,7 @@ import { refKey } from '../model/keys.js';
 import { branchIdOf, specBranch } from '../slices/stack.js';
 import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf, type Upload } from './attachments.js';
 import { start, stop, wake } from './lifecycle.js';
-import { addMessage, createSession, getSession, lastSessionOf, listMessages, SpecTaken, type SpecMessage, type SpecSession } from './store.js';
+import { addMessage, createSession, getSession, lastSessionOf, listMessages, requestPr, SpecTaken, type SpecMessage, type SpecSession } from './store.js';
 import { specDirFor } from './turn.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
@@ -26,6 +26,7 @@ import { specDirFor } from './turn.js';
 //   POST /api/spec/<id>/messages { text?, files? } a message, for the next turn
 //   GET  /api/spec/<id>/files    the draft, with its patches (Archivos)
 //   GET  /api/spec/<id>/attachments/<n>/<i>  a file attached to a message
+//   POST /api/spec/<id>/pr       asks for its pull request: the process checks the spec first
 //   POST /api/spec/<id>/stop     stops it
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
 // are multipart when they carry files, JSON otherwise.
@@ -214,6 +215,20 @@ export function specRoutes() {
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'",
       });
+    })
+    .post('/:id/pr', async (c) => {
+      const got = await seen(c);
+      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+      const { db, session } = got;
+      const refused = refusal(c, c.env.access, session.repo, 'acciones');
+      if (refused) return refused;
+      if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
+      if (!session.files.length) return c.json({ error: 'ronin todavía no escribió el spec' }, 409);
+      if (!(await requestPr(db, session.id, c.env.session.login))) return c.json({ error: 'ya se pidió' }, 409);
+      await wake(db, session);
+      log.info(`tablero: ${c.env.session.login} pidió abrir el pull request del spec de ${session.issueKey}`);
+
+      return c.json({ ok: true }, 200);
     })
     .post('/:id/stop', async (c) => {
       const got = await seen(c);

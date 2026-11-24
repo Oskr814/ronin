@@ -75,6 +75,12 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 
 Tras una hora sin mensajes, ronin deja de esperar; el próximo mensaje retoma la conversación donde quedó, también después de reiniciar ronin. Sin cuota de Claude, el mensaje espera y la conversación dice hasta cuándo.
 
+**Archivos**, con la etiqueta *borrador*, muestra lo que ronin lleva escrito: el diff de solo lectura de su copia de trabajo, en la rama `ronin/<issue>/spec`, con lo que cambió la última respuesta marcado. Aquí no se comenta: se le escribe en la pestaña Issue. «Cambió en el spec» bajo cada respuesta lleva al archivo.
+
+**Abrir el pull request**, junto a la caja o en *Acciones*, cuando quieras. Antes, ronin revisa el spec: que cada requisito lo cubra algún pull request de `design.md` y cada pull request cubra algún requisito, y se lo da a leer a otro agente, que no participó de la conversación, como quien lo va a implementar. Lo menor lo resuelve y lo anota en *Decisiones*. Si algo pide una decisión del equipo, lo pregunta en la conversación y el pull request no se abre: se vuelve a pedir después de responder. Si todo está bien, hace el commit y abre el pull request **draft**, con las decisiones y las preguntas abiertas en la descripción, y el mockup si hay uno.
+
+Con el pull request abierto, la conversación sigue en el mismo lugar: cada respuesta que cambia el spec es un commit nuevo en el pull request. **Ajustar** con comentarios en *Archivos* sigue funcionando, en la misma rama. El spec termina **al mergear el pull request**: aprobarlo es la señal de siempre (ver abajo). Si se cierra sin mergear, el spec también termina, y el issue puede pedir otro.
+
 El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
 
 - `spec.md`, el qué y el porqué: los requisitos numerados (R1, R2…) con su criterio de aceptación, y las *Decisiones* de la conversación;
@@ -83,7 +89,7 @@ El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
 
 ### Un spec que escribió ronin
 
-Con `/spec`, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, puedes conversarlo ahí: **Ajustar** (`P`) en el tablero, o menciona a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que envías tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
+Con la conversación del spec, o con `/spec`, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, puedes conversarlo ahí: **Ajustar** (`P`) en el tablero, o menciona a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que envías tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
 
 - si le pides un cambio, edita el spec en un commit nuevo, sin reescribir lo anterior;
 - te contesta en el mismo hilo qué cambió, o responde la pregunta;
@@ -94,5 +100,7 @@ Mientras trabaja, el pull request muestra el estado `ronin/spec`.
 Cuando esté listo, **apruébalo**: **Aprobar** (`A`) en la ficha del issue o del pull request, o *Approve* en GitHub. Es la señal de arranque, y ningún comentario la reemplaza. ronin mergea el spec y sigue en **el mismo issue**: agrega al final de la descripción los enlaces al spec y el checklist de slices, sin tocar lo que escribió la persona, y abre un pull request por slice. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto.
 
 Si lo cierras con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar también el issue* viene desmarcada) y se puede volver a pedir el `/spec`. Un spec viejo que todavía esté en draft también se aprueba así: ronin lo saca de draft antes de mergearlo.
+
+Con un spec en carpeta, las slices son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
 
 Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Con el label <Badge text="ronin:stack-prs" variant="note" /> en el issue de tracking, las apila sin esperar. Los pull requests de slice salen con [auto-merge](/ronin/referencia/comandos/#auto-merge).

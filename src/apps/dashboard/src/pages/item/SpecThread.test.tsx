@@ -72,6 +72,15 @@ beforeEach(() => {
       const url = String(input);
       if (!init?.method || init.method === 'GET') {
         if (url.startsWith('/api/spec?')) return json({ session, messages: answered });
+        if (url.endsWith('/api/spec/sp1/files'))
+          return json({
+            base: 'a41c9e2f0',
+            specDir: session.specDir,
+            files: [
+              { path: `${session.specDir}/spec.md`, status: 'added', additions: 2, deletions: 0, patch: '@@ -0,0 +1,2 @@\n+# Teléfono\n+R1', changedIn: 2 },
+              { path: `${session.specDir}/design.md`, status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+# Diseño', changedIn: 1 },
+            ],
+          });
         if (url.endsWith('/detail')) return json(detail());
         return json({});
       }
@@ -86,8 +95,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(messages = answered, over: Record<string, unknown> = {}) {
-  const shown = itemRead({ doc: 'issue' });
+function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue') {
+  const shown = itemRead({
+    doc,
+    item: { spec: { id: 'sp1', working: false }, pr: undefined },
+    detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined } as never),
+  });
 
   return showPage(<Item id={shown.id} />, {
     shell: testShell(),
@@ -178,5 +191,38 @@ describe("a spec's conversation in the Issue tab", () => {
     // Assert
     expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
     expect(container.querySelector('.spec-closed')?.textContent).toContain('luis-qa detuvo el spec');
+  });
+});
+
+describe("a spec's draft and its pull request", () => {
+  it('shows the draft in Archivos, read only, with what the last answer changed marked', async () => {
+    // Act
+    const { container } = show(answered, { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] }, 'files');
+
+    // Assert
+    await waitFor(() => expect(container.querySelectorAll('.fcard')).toHaveLength(2));
+    expect(container.querySelector('.lv-band')?.textContent).toContain('Borrador: lo que ronin escribió en su copia de trabajo, en la rama ronin/41/spec');
+    expect([...container.querySelectorAll('.fcard.recent')].map((c) => c.getAttribute('data-file'))).toEqual([`${session.specDir}/spec.md`]);
+    expect(container.querySelector('.doctab .c.drf')?.textContent).toBe('borrador');
+  });
+
+  it('asks for the pull request from next to the box, once there is a draft', async () => {
+    // Arrange
+    show(answered, { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] });
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el pull request' }));
+
+    // Assert
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/pr']));
+  });
+
+  it('says where what changes goes once the pull request is open, without the button', () => {
+    // Act
+    const { container } = show(answered, { prNumber: 212, prState: 'open', files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] });
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Abrir el pull request' })).toBeNull();
+    expect(container.querySelector('.spec-composer .r > .m')?.textContent).toBe('Lo que cambie va al pull request #212 en un commit nuevo');
   });
 });

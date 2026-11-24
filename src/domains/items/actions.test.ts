@@ -160,11 +160,11 @@ describe('listActions', () => {
     // Arrange
     const talking = gh({
       openIssues: [{ number: 901, title: '', url: '', labels: [] }],
-      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true }],
     });
     const linear = gh({
       issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
-      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null }],
+      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false }],
     });
 
     // Act
@@ -172,9 +172,30 @@ describe('listActions', () => {
     const work = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
 
     // Assert
-    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-stop', 'close-issue']);
+    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-pr', 'spec-stop', 'close-issue']);
+    expect(issue.find((a) => a.id === 'spec-pr')).toMatchObject({ opens: 'spec-pr', label: 'Abrir el pull request' });
     expect(issue.find((a) => a.id === 'spec-stop')).toMatchObject({ opens: 'spec-stop', label: 'Detener el spec' });
     expect(ids(work)).toEqual(['explore', 'spec-stop', 'discard-work']);
+  });
+
+  it("offers neither opening nor stopping a spec whose pull request is open: it's like any issue with its pull request", () => {
+    // Arrange
+    const withPr = gh({
+      openIssues: [{ number: 901, title: '', url: '', labels: [] }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: 212, prState: 'open', drafted: true }],
+    });
+    const asked = gh({
+      openIssues: [{ number: 901, title: '', url: '', labels: [] }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: true, prNumber: null, prState: 'requested', drafted: true }],
+    });
+
+    // Act
+    const open = ids(listActions(NEW_REF, withPr, undefined, 'Oskr814', APPS));
+    const opening = ids(listActions(NEW_REF, asked, undefined, 'Oskr814', APPS));
+
+    // Assert
+    expect(open).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
+    expect(opening).toEqual(['spike', 'prototype', 'explore', 'spec-stop', 'close-issue']);
   });
 
   it('offers only delegating in a repo without apps, and only closing once ronin manages the issue', () => {

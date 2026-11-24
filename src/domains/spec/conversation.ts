@@ -5,6 +5,7 @@ import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
 import {
   addMessage,
   failWorking,
+  getSession,
   listMessages,
   RONIN,
   requeue,
@@ -15,13 +16,18 @@ import {
   type SpecMessage,
   type SpecSession,
 } from './store.js';
-import { readAnswer, splitWrites, turnText } from './turn.js';
+import { checkText, prBody, readAnswer, sectionOf, splitWrites, turnText, type ReadAnswer } from './turn.js';
+import { PR_NOTE } from './pr.js';
 
 // A spec's conversation while its process runs (#772): it takes the team's
 // messages, all those queued since the last answer as one turn, gives them
 // to the agent, keeps what it wrote inside the spec's folder and throws
-// away the rest, and writes ronin's answer. daemon.ts wires it to the
-// agent, the checkout and the bus; this is the part a test drives.
+// away the rest, and writes ronin's answer. When someone asks for the pull
+// request, it checks the spec first (coverage, and what a reader who'll
+// implement it found) and opens it only if nothing is left to decide; from
+// then on each answer that changes the spec is a commit on it. daemon.ts
+// wires it to the agent, the checkout and the bus; this is the part a test
+// drives.
 
 export interface SpecAgent {
   readonly busy: boolean;
@@ -29,8 +35,8 @@ export interface SpecAgent {
   ask(text: string, onStep: (line: string) => void): Promise<TurnResult>;
 }
 
-// The checkout, as the conversation works on it (live-edit's checkout.ts,
-// as its user).
+// The checkout, as the conversation works on it (live-edit's checkout.ts
+// and branch.ts, as its user), and the pull request.
 export interface SpecOps {
   snapshot(): Promise<string>;
   changedPaths(from: string, to: string): Promise<string[]>;
@@ -39,6 +45,19 @@ export interface SpecOps {
   draft(tree: string, changedIn: Map<string, number>): Promise<SpecFile[]>;
   // The attachments of these messages, where the agent can read them.
   hand(messages: SpecMessage[]): Promise<Map<string, string>>;
+  // A file of the spec's folder, '' when it isn't there.
+  read(file: string): Promise<string>;
+  // With the pull request open, a turn holds the branch (revise-spec writes
+  // to it too) and starts from what's on GitHub.
+  exclusive<T>(fn: () => Promise<T>): Promise<T>;
+  sync(): Promise<void>;
+  // The folder's changes as a commit, pushed: its SHA, or null when nothing changed.
+  publish(message: string, expected: string | null): Promise<string | null>;
+  // What a reader who'll implement the spec finds in it.
+  review(): Promise<string>;
+  // The mockup's image, published, when the spec has one.
+  mockup(): Promise<string | null>;
+  openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;
 }
 
 export interface ConversationInit {
@@ -50,6 +69,8 @@ export interface ConversationInit {
   intro: () => Promise<string>;
   // Why it can't run a turn now (no quota), with when it goes on; null when it can.
   quotaWait: () => Promise<string | null>;
+  // What the code integration calls a change (#611).
+  change?: { one: string };
 }
 
 export type TurnOutcome = 'answered' | 'nothing' | 'quota' | 'failed';
@@ -77,10 +98,17 @@ export class SpecConversation {
     return this.lastActive;
   }
 
+  private get change(): string {
+    return this.init.change?.one ?? 'pull request';
+  }
+
   // What an earlier process left half-way: its answer failed; the messages
-  // it had taken go again with the next turn.
+  // it had taken go again with the next turn, and a pull request it was
+  // opening is asked for again.
   async recover(): Promise<void> {
     await failWorking(this.init.db, this.init.session.id);
+    const now = await getSession(this.init.db, this.init.session.id);
+    if (now?.prState === 'opening') await updateSession(this.init.db, now.id, { prState: 'requested' });
   }
 
   // Before stopping the agent: the turn under way, if any, ends as `why` says.
@@ -88,12 +116,13 @@ export class SpecConversation {
     this.abandoned = why;
   }
 
-  // One turn, if there's something queued.
+  // One turn, if there's something queued, or the pull request, if it was asked for.
   async turn(): Promise<TurnOutcome> {
-    const { db, session, agent, ops } = this.init;
+    const { db, session, ops } = this.init;
+    const now = (await getSession(db, session.id)) ?? session;
     const first = this.turns === 0;
     const taken = await takeQueued(db, session.id, { retake: first });
-    if (!taken.length) return 'nothing';
+    if (!taken.length) return now.prState === 'requested' ? this.openPr(now) : 'nothing';
 
     this.lastActive = Date.now();
     const waiting = await this.init.quotaWait();
@@ -102,9 +131,116 @@ export class SpecConversation {
       return 'quota';
     }
 
+    return ops.exclusive(async () => {
+      if (now.prState === 'open') await ops.sync();
+      const turn = await this.answer(taken, async (files) => {
+        const resumed = first && session.agentSession !== null;
+
+        return turnText({
+          messages: taken.map((m) => ({
+            author: m.author,
+            text: m.text,
+            attachments: m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path })),
+          })),
+          discarded: this.discarded,
+          ...(first && !resumed ? { intro: await this.init.intro() } : {}),
+          resumed,
+          ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
+        });
+      });
+      if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.push(now, turn.answer!);
+
+      return turn.outcome;
+    });
+  }
+
+  // The pull request someone asked for: the spec checked, then opened if
+  // nothing is left to decide; otherwise the conversation asks.
+  private async openPr(now: SpecSession): Promise<TurnOutcome> {
+    const { db, session, ops } = this.init;
+    const waiting = await this.init.quotaWait();
+    if (waiting) {
+      await this.notice(`Sin cuota de Claude: el ${this.change} se abre ${waiting}.`);
+      return 'quota';
+    }
+
+    await updateSession(db, session.id, { prState: 'opening' });
+    const by = now.prRequestedBy ?? 'Alguien del equipo';
+    let findings = '';
+    const turn = await this.answer(
+      [],
+      async () => {
+        findings = await ops.review().catch((error: unknown) => {
+          log.error(`spec ${session.issueKey}: la lectura de quien lo implementa falló`, error);
+          return '';
+        });
+
+        return checkText(by, findings);
+      },
+      ['Lo lee alguien que lo va a implementar'],
+    );
+    const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
+    if (!ready) {
+      await updateSession(db, session.id, { prState: null, prRequestedBy: null });
+      return turn.outcome;
+    }
+
+    try {
+      const spec = await ops.read('spec.md');
+      const title = turn.answer?.title || firstHeading(spec) || `Spec de ${session.issueKey}`;
+      const sha = await ops.publish(CONVENTIONAL.test(title) ? title : `docs(spec): ${title}`, null);
+      const mockupUrl = await ops.mockup().catch((error: unknown) => {
+        log.error(`spec ${session.issueKey}: no se pudo publicar el mockup`, error);
+        return null;
+      });
+      const summary = firstParagraph(sectionOf(spec, /^(el )?problema|^contexto/i)) || `El spec de ${session.issueKey}.`;
+      const opened = await ops.openPr({ title, body: prBody({ summary, specDir: session.specDir, spec, mockupUrl, note: PR_NOTE }) });
+      await updateSession(db, session.id, { prNumber: opened.number, prState: 'open', ...(sha ? { headSha: sha } : {}) });
+      await this.notice(`${by} abrió el ${this.change} #${opened.number} (draft). Lo que cambie desde ahora va en un commit nuevo; termina al mergearlo.`);
+      log.info(`spec ${session.issueKey}: abrió el ${this.change} #${opened.number}`);
+    } catch (error) {
+      log.error(`spec ${session.issueKey}: no se pudo abrir el ${this.change}`, error);
+      await updateSession(db, session.id, { prState: null, prRequestedBy: null });
+      await this.notice(`No se pudo abrir el ${this.change}: ${(error as Error).message.split('\n')[0]}. Se puede volver a pedir.`);
+      return 'failed';
+    }
+
+    return 'answered';
+  }
+
+  // An answer that changed the spec, on the pull request.
+  private async push(now: SpecSession, answer: ReadAnswer): Promise<void> {
+    const { db, session, ops } = this.init;
+    const what = answer.changed
+      .map((c) => c.section || c.file)
+      .slice(0, 3)
+      .join(', ');
+    try {
+      const sha = await ops.publish(`docs(spec): ${what || 'cambios de la conversación'}`, now.headSha);
+      if (!sha) return;
+      await updateSession(db, session.id, { headSha: sha });
+      await this.notice(`Commit ${sha.slice(0, 7)} en el ${this.change} #${now.prNumber}.`);
+    } catch (error) {
+      log.error(`spec ${session.issueKey}: no se pudo subir el commit`, error);
+      await this.notice(
+        `No se pudo subir el cambio al ${this.change}: ${(error as Error).message.split('\n')[0]}. Queda en el borrador y va con la próxima respuesta.`,
+      );
+    }
+  }
+
+  // One answer of the agent's: to `taken` (none for the check before the
+  // pull request), with the text `prompt` makes. Its writes outside the
+  // folder go; the rest is the draft.
+  private async answer(
+    taken: SpecMessage[],
+    prompt: (files: Map<string, string>) => Promise<string>,
+    firstSteps: string[] = [],
+  ): Promise<{ outcome: TurnOutcome; answer?: ReadAnswer; wrote?: boolean }> {
+    const { db, session, agent, ops } = this.init;
     this.turns++;
     const n = await addMessage(db, session, { author: RONIN, text: '', status: 'working' });
-    const steps: string[] = [];
+    const steps: string[] = [...firstSteps];
+    if (steps.length) await updateMessage(db, session, n, { steps });
     let persisted = 0;
     const onStep = (line: string) => {
       steps.push(line);
@@ -118,32 +254,25 @@ export class SpecConversation {
     try {
       const files = await ops.hand(taken);
       before = await ops.snapshot();
-      const resumed = first && session.agentSession !== null;
-      const text = turnText({
-        messages: taken.map((m) => ({ author: m.author, text: m.text, attachments: m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path })) })),
-        discarded: this.discarded,
-        ...(first && !resumed ? { intro: await this.init.intro() } : {}),
-        resumed,
-      });
-      result = await agent.ask(text, onStep);
+      result = await agent.ask(await prompt(files), onStep);
     } catch (error) {
       log.error(`spec ${session.issueKey}: el turno falló`, error);
       await this.fail(taken, n, steps, (error as Error).message.split('\n')[0]!);
-      return 'failed';
+      return { outcome: 'failed' };
     }
 
     if (this.abandoned) {
       await this.cut(taken, n, steps);
-      return 'failed';
+      return { outcome: 'failed' };
     }
     if (!result.ok && USAGE_LIMIT_PATTERN.test(result.reply)) {
       await updateMessage(db, session, n, { status: 'failed', steps });
       await this.waitForQuota(taken, 'cuando vuelva la cuota');
-      return 'quota';
+      return { outcome: 'quota' };
     }
     if (!result.ok && !result.interrupted) {
       await this.fail(taken, n, steps, result.reply || 'el agente no respondió');
-      return 'failed';
+      return { outcome: 'failed' };
     }
 
     // What it wrote outside the spec's folder goes, and it's told with the next turn.
@@ -173,12 +302,16 @@ export class SpecConversation {
       active: true,
     });
 
-    return 'answered';
+    return { outcome: 'answered', answer, wrote: inside.length > 0 };
   }
 
   // The process starts again with a new agent: its cost starts at zero.
   rebase(costUsd: number): void {
     this.costBase = costUsd;
+  }
+
+  private async notice(text: string): Promise<void> {
+    await addMessage(this.init.db, this.init.session, { author: RONIN, text, status: 'notice' });
   }
 
   private async settle(taken: SpecMessage[]): Promise<void> {
@@ -226,3 +359,8 @@ export class SpecConversation {
     if (last?.status !== 'notice' || last.text !== text) await addMessage(db, session, { author: RONIN, text, status: 'notice' });
   }
 }
+
+const firstHeading = (markdown: string) => /^#\s+(.+)$/m.exec(markdown)?.[1]?.trim().slice(0, 120) ?? '';
+// A title that already reads as a commit's («docs(spec): …»).
+const CONVENTIONAL = /^[a-z]+(\([^)]*\))?!?:\s/;
+const firstParagraph = (text: string) => text.split(/\n\s*\n/)[0]?.trim() ?? '';

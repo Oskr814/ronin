@@ -122,6 +122,29 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(await file.text()).toBe('png');
   });
 
+  it('ask for the pull request once there is a draft, and only once', async () => {
+    // Arrange
+    const started = (await (await call('/', json({ item: `${REPO}#46` }))).json()) as { session: { id: string } };
+    const id = started.session.id;
+    const { updateSession } = await import('./store.js');
+
+    // Act
+    const early = await call(`/${id}/pr`, { method: 'POST' });
+    await updateSession(db!, id, {
+      status: 'idle',
+      files: [{ path: 'docs/ronin/specs/x/spec.md', status: 'added', additions: 3, deletions: 0, patch: '', changedIn: 2 }],
+    });
+    const asked = await call(`/${id}/pr`, { method: 'POST' }, 'luis-qa');
+    const again = await call(`/${id}/pr`, { method: 'POST' });
+
+    // Assert
+    expect(early.status).toBe(409);
+    expect(asked.status).toBe(200);
+    expect(again.status).toBe(409);
+    const read = (await (await call(`/${id}`, { method: 'GET' })).json()) as { session: Record<string, unknown> };
+    expect(read.session).toMatchObject({ prState: 'requested', prRequestedBy: 'luis-qa', status: 'starting' });
+  });
+
   it('stop a spec: closed, and a worker takes its things down', async () => {
     // Arrange
     const started = (await (await call('/', json({ item: `${REPO}#45` }))).json()) as { session: { id: string } };

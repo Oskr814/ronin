@@ -230,8 +230,9 @@ function specLinks(specPaths: string[]): string {
 // issue naming) when a spec PR includes several .md files (e.g. contoso's
 // own convention pairs a specs/<name>-design.md with plans/<name>.md) —
 // falls back to the first file if nothing matches that shape.
-function primarySpecPath(specPaths: string[]): string {
-  return specPaths.find((p) => p.includes('/specs/')) ?? specPaths[0];
+// A spec's folder (#772): its spec.md, the what; otherwise the one under specs/.
+export function primarySpecPath(specPaths: string[]): string {
+  return specPaths.find((p) => p.includes('/specs/') && p.endsWith('/spec.md')) ?? specPaths.find((p) => p.includes('/specs/')) ?? specPaths[0];
 }
 
 // The issue a /spec came from becomes the spec's own tracking issue once the
