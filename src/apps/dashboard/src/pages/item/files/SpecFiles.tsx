@@ -29,13 +29,15 @@ export function SpecFiles({ item }: { item: SnapshotItem }) {
       loading={q.isLoading || !session}
       empty="ronin todavía no escribió el spec."
       files={files}
+      {...(session && session.status !== 'closed' ? { annotate: { session: session.id } } : {})}
       band={
         session && (
           <div className="lv-band">
             <Dot cls="warn" />
             <span>
               <b>Borrador:</b> lo que ronin escribió en su copia de trabajo, en la rama <span className="mono">{session.branch}</span>, todavía sin{' '}
-              {w.change.one}. Se actualiza con cada respuesta. Aquí no se comenta: se le escribe en la pestaña Issue.
+              {w.change.one}. Se actualiza con cada respuesta. Comenta una parte (selecciona el texto, o un número de línea en Código) y envía los comentarios
+              juntos: ronin los responde en la pestaña Issue.
             </span>
           </div>
         )

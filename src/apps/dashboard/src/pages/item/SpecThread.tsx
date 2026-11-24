@@ -78,6 +78,8 @@ function lastAnswer(messages: SpecMessage[]): number {
 
 function Message({ m, session, item, last }: { m: SpecMessage; session: SpecSession; item: SnapshotItem; last: boolean }) {
   if (m.author === RONIN && m.status === 'notice') return <div className="spec-mark note">{m.text}</div>;
+  // A spec asked for without saying where to start: the mark above already says who asked.
+  if (m.author !== RONIN && !m.text.trim() && !m.attachments.length) return null;
   const mine = m.author !== RONIN;
   const working = m.author === RONIN && m.status === 'working';
 

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
@@ -88,15 +89,66 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
   }
 }
 
-export function MdView({ text, repo }: { text: string; repo: string }) {
+// The blocks a comment can be on (#772), in document order: a diagram or a
+// code block is commented from Código.
+const BLOCKS = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, table';
+
+// What was selected in the rendered text: its block, by its order, and
+// where it is on the page.
+export interface MdSelection {
+  block: number;
+  el: Element;
+  quote: string;
+  rect: DOMRect;
+}
+
+// `onSelect`: the text selected in it; `slots`: what goes after each block
+// (the comments made on it), by the block's order.
+export function MdView({ text, repo, onSelect, slots }: { text: string; repo: string; onSelect?: (s: MdSelection) => void; slots?: Map<number, ReactNode> }) {
   const markdown = useMarkdown();
   const box = useRef<HTMLDivElement>(null);
   const html = markdown.html(text, repo);
+  const [holders, setHolders] = useState<Map<number, HTMLElement>>(new Map());
   useEffect(() => {
     if (box.current) void drawDiagrams(box.current);
   }, [html]);
+  // A holder after each block with something to show: the text is the
+  // page's HTML, not React's, so what goes there is a portal.
+  const wanted = [...(slots?.keys() ?? [])].sort().join(',');
+  useLayoutEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const blocks = [...root.querySelectorAll(BLOCKS)];
+    const next = new Map<number, HTMLElement>();
+    for (const old of root.querySelectorAll('.md-slot')) old.remove();
+    for (const i of slots?.keys() ?? []) {
+      const block = blocks[i];
+      if (!block) continue;
+      const holder = document.createElement('div');
+      holder.className = 'md-slot';
+      if (block.tagName === 'LI') block.append(holder);
+      else block.after(holder);
+      next.set(i, holder);
+    }
+    setHolders(next);
+  }, [html, wanted]);
 
-  return <div ref={box} className="md md-file" dangerouslySetInnerHTML={{ __html: html }} />;
+  const selected = () => {
+    const root = box.current;
+    const sel = window.getSelection();
+    const quote = sel?.toString().trim();
+    if (!root || !onSelect || !sel || !quote || !sel.rangeCount || !root.contains(sel.anchorNode)) return;
+    const el = (sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement)?.closest(BLOCKS);
+    if (!el || !root.contains(el) || el.closest('.md-slot')) return;
+    onSelect({ block: [...root.querySelectorAll(BLOCKS)].indexOf(el), el, quote: quote.slice(0, 300), rect: sel.getRangeAt(0).getBoundingClientRect() });
+  };
+
+  return (
+    <>
+      <div ref={box} className="md md-file" onMouseUp={selected} onKeyUp={(e) => e.shiftKey && selected()} dangerouslySetInnerHTML={{ __html: html }} />
+      {[...holders].map(([i, holder]) => (slots?.get(i) ? createPortal(slots.get(i), holder, `slot-${i}`) : null))}
+    </>
+  );
 }
 
 // A file of a PR, read whole at its head.

@@ -24,6 +24,16 @@ El primer mensaje trae el issue, la aplicación que toca, la carpeta del spec y 
 4. **Corto:** primero lo que hiciste o lo que encontraste, después la pregunta. Sin repetir el spec en el chat: la persona lo ve en el tablero.
 5. **Cuando ya no quedan preguntas importantes,** dilo: que el spec está listo para abrir el pull request desde el tablero, y qué quedó como pregunta abierta, si algo.
 
+## Comentarios en el borrador
+
+Un mensaje puede traer comentarios hechos sobre el borrador («Comentarios en el borrador»): cada uno dice el archivo, el lugar (un requisito, una sección o una línea), cita el texto y trae lo que se pide.
+
+- **Pedir un cambio:** cambia esa parte como dice.
+- **Pregunta:** respóndela; cambia el spec solo si la respuesta lo pide.
+- **Comentario:** tenlo en cuenta y di qué hiciste con él.
+
+Respóndelos todos en el mismo turno, uno por punto y en orden, y en «changed» las secciones que tocaste.
+
 ## El formato del spec
 
 Todo va en la carpeta que te da el primer mensaje (`docs/ronin/specs/<fecha>-<tema>/`):

@@ -60,13 +60,17 @@ export interface FilesCtx {
   deletePending(nodeId: string): Promise<void>;
   showMore(path: string, at: string, more: number): Promise<void>;
   suggest(): void;
+  // A draft's line numbers (#772): read only, they still open a menu for a
+  // comment to ronin; and what's pending under each line.
+  onLine?: (path: string, line: number, text: string, at: HTMLElement) => void;
+  notes?: (path: string, line: number) => ReactNode;
 }
 
 type ComposerT = ComponentType<{ ctx: FilesCtx; file: PrFile | null }>;
 
 // A row of the diff's table: a gap to open, a hunk's head, a line (on a
 // phone or unified), or a deletion next to its addition (side by side).
-type Under = { threads: SeenThread[]; comp: boolean };
+type Under = { threads: SeenThread[]; comp: boolean; notes?: ReactNode };
 type Row =
   | { kind: 'gap'; at: string; label: string }
   | { kind: 'hunk'; text: string }
@@ -86,7 +90,8 @@ export function diffRows(ctx: FilesCtx, file: PrFile, threads: SeenThread[]): { 
     const list = at.get(`${side}:${num}`) ?? [];
     for (const t of list) placed.add(t);
     const comp = Boolean(c && c.path === file.path && c.subject === 'line' && !c.reply && c.side === side && c.line === num);
-    return list.length || comp ? { threads: list, comp } : null;
+    const notes = side === 'RIGHT' ? ctx.notes?.(file.path, num) : null;
+    return list.length || comp || notes ? { threads: list, comp, ...(notes ? { notes } : {}) } : null;
   };
   const both = (a: Under | null, b: Under | null): Under | null =>
     a || b ? { threads: [...(a?.threads ?? []), ...(b?.threads ?? [])], comp: Boolean(a?.comp || b?.comp) } : null;
@@ -183,9 +188,13 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
     ctx.openComposer({ path: file.path, subject: 'line', side, hunk, anchor: line, line });
   };
   // A line number that opens the composer: its side and number, and its hunk (a range can't go past it).
-  const num = (cls: string, side: Side, n: number | undefined, hunk: number | null) =>
+  const num = (cls: string, side: Side, n: number | undefined, hunk: number | null, text = '') =>
     n === undefined ? (
       <td className={`n ${cls}`} />
+    ) : ctx.readOnly && ctx.onLine && side === 'RIGHT' ? (
+      <td className={`n ${cls} fl`} title="Comentar esta línea para ronin" onClick={(e) => ctx.onLine!(file.path, n, text, e.currentTarget)}>
+        {n}
+      </td>
     ) : hunk === null || ctx.readOnly ? (
       <td className={`n ${cls}`}>{n}</td>
     ) : (
@@ -201,6 +210,7 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
             <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />
           ))}
           {u.comp && <Composer ctx={ctx} file={file} />}
+          {u.notes}
         </td>
       </tr>
     );
@@ -215,7 +225,7 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
     const on = sel(side, n) ? ' sel' : '';
     return (
       <>
-        {num(`${l.t}${on}`, side, n, hunk)}
+        {num(`${l.t}${on}`, side, n, hunk, l.text)}
         <td className={`c ${l.t}${on}`}>
           <span className="m">{MARK[l.t]}</span>
           {code(l)}
@@ -257,7 +267,7 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
           <Fragment key={i}>
             <tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : ''}${lit}${uncov}`}>
               {num('', 'LEFT', r.l.o, r.hunk)}
-              {num('', 'RIGHT', r.l.n, r.hunk)}
+              {num('', 'RIGHT', r.l.n, r.hunk, r.l.text)}
               <td className="c">
                 <span className="m">{MARK[r.l.t]}</span>
                 {code(r.l)}

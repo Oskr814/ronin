@@ -227,3 +227,36 @@ describe("a spec's draft and its pull request", () => {
     expect(container.querySelector('.spec-composer .r > .m')?.textContent).toBe('Lo que cambie va al pull request #212 en un commit nuevo');
   });
 });
+
+describe("comments on a spec's draft (#772)", () => {
+  it('ask from a line of Código, and go to ronin together as one message', async () => {
+    // Arrange
+    const { container } = show(answered, { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] }, 'files');
+    await waitFor(() => expect(container.querySelectorAll('.fcard')).toHaveLength(2));
+    fireEvent.click(container.querySelector('.fcard[data-file$="design.md"] .md-mode button:nth-child(2)')!);
+
+    // Act
+    fireEvent.click(container.querySelector('.fcard[data-file$="design.md"] td.n.fl')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Hace falta un diagrama?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar comentario' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar a ronin' }));
+
+    // Assert
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/messages']));
+    expect((posted[0]![1] as FormData).get('text')).toBe(
+      'Comentarios en el borrador (1):\n\n**Pregunta** · `design.md` · línea 1\n> # Diseño\n\n¿Hace falta un diagrama?',
+    );
+  });
+
+  it("doesn't show the empty first message of a spec asked for without where to start", () => {
+    // Arrange
+    const empty = [message({ n: 1, author: 'ana-dev', text: '' }), ...answered.slice(1)];
+
+    // Act
+    const { container } = show(empty);
+
+    // Assert
+    expect([...container.querySelectorAll('.spec-thread .msg')].map((m) => m.classList.contains('mine'))).toEqual([false]);
+  });
+});
