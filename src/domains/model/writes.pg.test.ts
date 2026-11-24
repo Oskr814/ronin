@@ -438,6 +438,18 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect((await workRow()).state).toBe('in_review');
   });
 
+  it('the merge of the last slice leaves the work in review until it closes, so the tracker never sees it in progress again (#773)', async () => {
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.planTasks(12, [titles[0]!]);
+    await model.slicePr(12, 0, pr(40));
+
+    await model.sliceMerged(12, 0, 40);
+    await model.finishMerged(12);
+
+    const reflected = await db.selectFrom('outbox').select('payload').where('operation', '=', 'issues.reflectState').orderBy('id').execute();
+    expect(reflected.map((r) => (r.payload as { reflection: { state: string } }).reflection.state)).toEqual(['in_progress', 'in_review', 'done']);
+  });
+
   it('a merged slice merges its change and its task, and the done label finishes the work', async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
     await model.planTasks(12, [titles[0]!]);
