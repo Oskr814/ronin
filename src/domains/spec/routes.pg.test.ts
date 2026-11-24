@@ -98,6 +98,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(stranger.status).toBe(404);
   });
 
+  it("give the issue's page the last messages and how many came before, and all of them when asked", async () => {
+    // Arrange
+    const started = (await (await call('/', json({ item: `${REPO}#49`, text: 'Mensaje 1' }))).json()) as { session: { id: string } };
+    for (let i = 2; i <= 8; i++) await call(`/${started.session.id}/messages`, json({ text: `Mensaje ${i}` }));
+
+    // Act
+    const last = (await (await call(`/?item=${encodeURIComponent(`${REPO}#49`)}`, { method: 'GET' })).json()) as {
+      messages: Array<{ text: string }>;
+      earlier: number;
+    };
+    const all = (await (await call(`/?item=${encodeURIComponent(`${REPO}#49`)}&all=1`, { method: 'GET' })).json()) as {
+      messages: unknown[];
+      earlier: number;
+    };
+
+    // Assert
+    expect(last.earlier).toBe(2);
+    expect(last.messages.map((m) => m.text)).toEqual(['Mensaje 3', 'Mensaje 4', 'Mensaje 5', 'Mensaje 6', 'Mensaje 7', 'Mensaje 8']);
+    expect(all).toMatchObject({ earlier: 0 });
+    expect(all.messages).toHaveLength(8);
+  });
+
   it('take files as multipart, refuse a type it does not read, and never show where they are kept', async () => {
     // Arrange
     const started = (await (await call('/', json({ item: `${REPO}#44` }))).json()) as { session: { id: string } };

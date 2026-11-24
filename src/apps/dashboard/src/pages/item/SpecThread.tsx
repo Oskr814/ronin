@@ -12,6 +12,7 @@ import {
   MAX_FILES,
   requestSpecPr,
   sendSpecMessage,
+  showEarlier,
   size,
   specKey,
   useSpec,
@@ -37,20 +38,49 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
   const { data } = useSpec(item.id);
   const w = useWords()(item.repo);
   const session = data?.session;
+  const thread = useRef<HTMLDivElement>(null);
+  // Opening the tab while the spec goes on: at its last message, where the conversation is.
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jumped.current || !session) return;
+    jumped.current = true;
+    if (session.status === 'closed') return;
+    [...(thread.current?.querySelectorAll('.msg') ?? [])].at(-1)?.scrollIntoView({ block: 'end' });
+  }, [session]);
+  // The earlier ones come in above: what was being read stays where it was.
+  const [loading, setLoading] = useState(false);
+  const below = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const doc = document.getElementById('doc');
+    if (below.current === null || !doc || data?.earlier) return;
+    doc.scrollTop = doc.scrollHeight - below.current;
+    below.current = null;
+  }, [data?.earlier]);
   if (!session) return null;
   const messages = data.messages;
+  const earlier = async () => {
+    const doc = document.getElementById('doc');
+    below.current = doc ? doc.scrollHeight - doc.scrollTop : null;
+    setLoading(true);
+    await showEarlier(item.id).finally(() => setLoading(false));
+  };
 
   return (
     <section className="conv spec-conv" aria-label="Conversación del spec">
       <h3>
         Spec con ronin <span className="c">{status(session, messages, w.change.ref)}</span>
       </h3>
-      <div className="spec-thread">
+      <div className="spec-thread" ref={thread}>
         <div className="spec-mark">
           <span>
             <b>{session.requestedBy}</b> pidió un spec{session.appName ? ` · aplicación ${session.appName}` : ''} · {when(session.startedAt)}
           </span>
         </div>
+        {data.earlier > 0 && (
+          <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
+            {loading ? 'Cargando…' : data.earlier === 1 ? 'Ver el mensaje anterior' : `Ver ${data.earlier} mensajes anteriores`}
+          </button>
+        )}
         {messages.map((m, i) => (
           <Message key={m.n} m={m} session={session} item={item} last={i === lastAnswer(messages)} />
         ))}
