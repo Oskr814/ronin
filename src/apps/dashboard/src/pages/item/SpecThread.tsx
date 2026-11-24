@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { showDoc, type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { fileAnchor } from './files/diff.js';
 import { ApiError } from '@apps/dashboard/src/api.js';
@@ -206,6 +206,14 @@ function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSe
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  // The box grows with what's written, up to its max height in the CSS; past it, it scrolls.
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [text]);
   useEffect(() => setText(drafts.get(item.id) ?? ''), [item.id]);
   if (session.status === 'closed' || !me.can(item.repo, 'acciones')) return null;
 
@@ -240,6 +248,7 @@ function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSe
   return (
     <div className={`spec-composer${busy ? ' off' : ''}`}>
       <textarea
+        ref={box}
         id="spec-text"
         value={text}
         placeholder={busy ? 'Puedes escribirle cuando termine de responder' : 'Escríbele a ronin sobre el spec'}
