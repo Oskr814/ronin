@@ -24,7 +24,9 @@ import { PR_NOTE } from './pr.js';
 // to the agent, keeps what it wrote inside the spec's folder and throws
 // away the rest, and writes ronin's answer. When someone asks for the pull
 // request, it checks the spec first (coverage, and what a reader who'll
-// implement it found) and opens it only if nothing is left to decide; from
+// implement it found) and opens it only if nothing is left to decide; the
+// same check runs as soon as the agent says nothing is left, so «ready»
+// comes after it, and a request with the spec unchanged opens at once; from
 // then on each answer that changes the spec is a commit on it. daemon.ts
 // wires it to the agent, the checkout and the bus; this is the part a test
 // drives.
@@ -88,6 +90,10 @@ export class SpecConversation {
   private lastActive = Date.now();
   // The process is going (stopped, or the runner): the turn under way isn't an answer.
   private abandoned: 'stopped' | 'cut' | null = null;
+  // The last turn's agent said nothing is left to decide.
+  private saidReady = false;
+  // The last check that passed: the spec as it was then, and the pull request's title.
+  private reviewed: { tree: string; title: string } | null = null;
 
   constructor(private readonly init: ConversationInit) {
     this.costBase = init.session.costUsd;
@@ -133,27 +139,65 @@ export class SpecConversation {
       return 'quota';
     }
 
-    return ops.exclusive(async () => {
-      if (now.prState === 'open') await ops.sync();
-      const turn = await this.answer(taken, async (files) => {
-        const resumed = first && session.agentSession !== null;
+    return ops
+      .exclusive(async () => {
+        if (now.prState === 'open') await ops.sync();
+        const turn = await this.answer(taken, async (files) => {
+          const resumed = first && session.agentSession !== null;
 
-        return turnText({
-          messages: taken.map((m) => ({
-            author: m.author,
-            text: m.text,
-            attachments: m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path })),
-          })),
-          discarded: this.discarded,
-          ...(first && !resumed ? { intro: await this.init.intro() } : {}),
-          resumed,
-          ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
+          return turnText({
+            messages: taken.map((m) => ({
+              author: m.author,
+              text: m.text,
+              attachments: m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path })),
+            })),
+            discarded: this.discarded,
+            ...(first && !resumed ? { intro: await this.init.intro() } : {}),
+            resumed,
+            ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
+          });
         });
-      });
-      if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.push(now, turn.answer!);
+        if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.push(now, turn.answer!);
+        this.saidReady = turn.outcome === 'answered' && turn.answer?.ready === true && !now.prState;
 
-      return turn.outcome;
-    });
+        return turn.outcome;
+      })
+      .then(async (outcome) => {
+        // It thinks nothing is left to decide: before the team hears it's
+        // ready, the reader who'll implement it reads it, in an answer of its own.
+        if (outcome !== 'answered' || !this.saidReady) return outcome;
+        this.saidReady = false;
+        const later = await getSession(db, session.id);
+        if (later?.prState || this.reviewed?.tree === (await ops.snapshot())) return outcome;
+        await this.check('review', '');
+
+        return outcome;
+      });
+  }
+
+  // The spec read by whoever will implement it, and checked by the agent
+  // with what that reader found: `review`, after the agent said nothing is
+  // left to decide; `open`, when someone asked for the pull request and the
+  // spec changed since the last check that passed. Whether it can open.
+  private async check(mode: 'review' | 'open', by: string): Promise<{ outcome: TurnOutcome; ready: boolean }> {
+    const { session, ops } = this.init;
+    let findings = '';
+    const turn = await this.answer(
+      [],
+      async () => {
+        findings = await ops.review().catch((error: unknown) => {
+          log.error(`spec ${session.issueKey}: la lectura de quien lo implementa falló`, error);
+          return '';
+        });
+
+        return checkText({ mode, by, findings });
+      },
+      ['Lo lee alguien que lo va a implementar'],
+    );
+    const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
+    this.reviewed = ready ? { tree: await ops.snapshot(), title: turn.answer?.title ?? '' } : null;
+
+    return { outcome: turn.outcome, ready };
   }
 
   // The pull request someone asked for: the spec checked, then opened if
@@ -168,28 +212,18 @@ export class SpecConversation {
 
     await updateSession(db, session.id, { prState: 'opening' });
     const by = now.prRequestedBy ?? 'Alguien del equipo';
-    let findings = '';
-    const turn = await this.answer(
-      [],
-      async () => {
-        findings = await ops.review().catch((error: unknown) => {
-          log.error(`spec ${session.issueKey}: la lectura de quien lo implementa falló`, error);
-          return '';
-        });
-
-        return checkText(by, findings);
-      },
-      ['Lo lee alguien que lo va a implementar'],
-    );
-    const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
-    if (!ready) {
-      await updateSession(db, session.id, { prState: null, prRequestedBy: null });
-      return turn.outcome;
+    // Checked already, and nothing changed since: it opens right away.
+    if (this.reviewed?.tree !== (await ops.snapshot())) {
+      const checked = await this.check('open', by);
+      if (!checked.ready) {
+        await updateSession(db, session.id, { prState: null, prRequestedBy: null });
+        return checked.outcome;
+      }
     }
 
     try {
       const spec = await ops.read('spec.md');
-      const title = turn.answer?.title || firstHeading(spec) || `Spec de ${session.issueKey}`;
+      const title = this.reviewed?.title || firstHeading(spec) || `Spec de ${session.issueKey}`;
       const sha = await ops.publish(CONVENTIONAL.test(title) ? title : `docs(spec): ${title}`, null);
       const mockupUrl = await ops.mockup().catch((error: unknown) => {
         log.error(`spec ${session.issueKey}: no se pudo publicar el mockup`, error);
