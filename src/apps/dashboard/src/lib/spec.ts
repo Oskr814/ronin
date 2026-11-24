@@ -10,8 +10,9 @@ import { queryClient } from '@apps/dashboard/src/shell/state.js';
 type Read = InferResponseType<(typeof client.api.spec)[':id']['$get'], 200>;
 export type SpecSession = Read['session'];
 export type SpecMessage = Read['messages'][number];
-// The item's conversation: none until someone asks for its spec.
-export type SpecConversation = { session: SpecSession | null; messages: SpecMessage[] };
+// The item's conversation: none until someone asks for its spec. Its last
+// messages, and how many came before them, until someone asks for them all.
+export type SpecConversation = { session: SpecSession | null; messages: SpecMessage[]; earlier: number };
 
 // What can be attached: what helps to talk over a spec, and what the agent can read (the API checks it too).
 export const ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.pdf,.md,.txt,.csv,.json';
@@ -23,10 +24,19 @@ export const specKey = (item: string) => ['spec', item];
 // The routes also answer refusal()'s plain Response, which the client can't type.
 const raw = <T>(p: Promise<unknown>) => p as Promise<T>;
 
+// The items whose earlier messages someone asked to see, while the page lives.
+const whole = new Set<string>();
+
+export function showEarlier(item: string): Promise<void> {
+  whole.add(item);
+
+  return queryClient.refetchQueries({ queryKey: specKey(item) });
+}
+
 export function useSpec(item: string, enabled = true) {
   return useQuery({
     queryKey: specKey(item),
-    queryFn: () => raw<SpecConversation>(ok(client.api.spec.$get({ query: { item } }))),
+    queryFn: () => raw<SpecConversation>(ok(client.api.spec.$get({ query: { item, ...(whole.has(item) ? { all: '1' } : {}) } }))),
     enabled,
     // The bus says when it changes (shell/state.ts); this, in case a notice was lost.
     refetchInterval: (q) => (q.state.data?.session && q.state.data.session.status !== 'closed' ? 15_000 : false),

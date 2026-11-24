@@ -11166,7 +11166,28 @@ html.ws-change .bar-s {
   color: var(--ink-2);
   font-weight: 500;
 }
+.spec-earlier {
+  justify-self: center;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: var(--s-1) var(--s-4);
+  background: var(--panel);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.spec-earlier:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.spec-earlier:disabled {
+  color: var(--muted);
+  cursor: default;
+}
 .spec-thread .msg {
+  /* Clear of the box that sticks at the bottom, when it jumps to the last one. */
+  scroll-margin-bottom: 120px;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   gap: var(--s-3);

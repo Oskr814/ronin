@@ -79,8 +79,14 @@ function shown(session: SpecSession) {
 
 const shownMessage = (m: SpecMessage) => ({ ...m, attachments: m.attachments.map(({ path: _, ...a }) => a) });
 
-async function conversation(db: Db, session: SpecSession) {
-  return { session: shown(session), messages: (await listMessages(db, session.id)).map(shownMessage) };
+// The issue's page reads the last few at first; the rest, when asked for.
+export const LAST_SHOWN = 6;
+
+async function conversation(db: Db, session: SpecSession, last?: number) {
+  const all = await listMessages(db, session.id);
+  const earlier = last === undefined ? 0 : Math.max(0, all.length - last);
+
+  return { session: shown(session), messages: all.slice(earlier).map(shownMessage), earlier };
 }
 
 async function seen(c: Context<DashboardEnv>): Promise<{ db: Db; session: SpecSession } | null> {
@@ -163,12 +169,13 @@ export function specRoutes() {
     .get('/', async (c) => {
       const db = getDb();
       const found = db ? await issueOfItem(c.env.access, c.req.query('item') ?? '') : null;
-      if (!db || !found) return c.json({ session: null, messages: [] }, 200);
+      if (!db || !found) return c.json({ session: null, messages: [], earlier: 0 }, 200);
       const ref = found.ref;
       const issue = ref.kind === 'issue' ? String(ref.number) : branchIdOf(ref.kind === 'work' ? ref.key : '');
       const session = await lastSessionOf(db, found.entry.productRepo, issue);
+      const last = c.req.query('all') === '1' ? undefined : LAST_SHOWN;
 
-      return c.json(session ? await conversation(db, session) : { session: null, messages: [] }, 200);
+      return c.json(session ? await conversation(db, session, last) : { session: null, messages: [], earlier: 0 }, 200);
     })
     .get('/:id', async (c) => {
       const got = await seen(c);
