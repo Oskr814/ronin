@@ -10,7 +10,7 @@ const SHOWN_DONE = 3;
 // A step older than this is no longer what it's doing: it's thinking.
 const STEP_FRESH_MS = 8_000;
 const PHRASE_MS = 3_500;
-const PHRASES = ['Pensando', 'Relacionando lo que leyó', 'Revisando el spec', 'Ordenando las ideas', 'Buscando el mejor enfoque', 'Escribiendo la respuesta'];
+const PHRASES = ['Pensando', 'Revisando el spec', 'Ordenando las ideas', 'Buscando el mejor enfoque', 'Escribiendo la respuesta'];
 
 // «Leyó x» → «Leyendo x»: the step going on.
 const GOING: Array<[RegExp, string]> = [
