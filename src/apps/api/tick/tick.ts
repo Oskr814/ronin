@@ -12,6 +12,7 @@ import {
   listManagedIssues,
   listTrackingIssues,
   listAssignedSpecPrs,
+  handMergedSpecPr,
   listAssignedIssues,
   addIssueLabel,
   setPrState,
@@ -102,6 +103,7 @@ import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorat
 import { maybeLaunchNightlyExploration } from '@domains/explorations/index.js';
 import { sweepPreviews } from '@domains/previews/index.js';
 import { sweepSpecs } from '@domains/spec/lifecycle.js';
+import { sessionsWithPr } from '@domains/spec/store.js';
 import { followPortalIssues } from '@domains/portal/follow.js';
 import { followCiQuota } from '@domains/ci/quota.js';
 import { followDeploys } from '@domains/deploys/follow.js';
@@ -303,14 +305,20 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
 // tick's listTrackingIssues('in-progress') read can still miss the
 // just-created issue, delaying its first slice start by a whole tick for no
 // reason. See discoverAssignedIssues's doc comment.
-export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
+// A spec ronin wrote and a person merged by hand, without approving it
+// first (#772), starts the same way, already merged: `handMerged` are the
+// pull requests of the open spec conversations, to look at.
+export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<TrackingIssue[]> {
   const started: TrackingIssue[] = [];
-  const prs = await listAssignedSpecPrs(await getOwnApprovals());
+  const approved = await listAssignedSpecPrs(await getOwnApprovals());
+  const merged = (await Promise.all(handMerged.map((n) => handMergedSpecPr(n).catch(() => null)))).filter((pr) => pr !== null);
   // Without quota the spec isn't even merged: it waits as it is, ready,
-  // and starts once the plan can run (#508).
-  if (prs.length && (await quotaWait())) return started;
+  // and starts once the plan can run (#508). One merged by hand already
+  // is: its issue takes the spec, and the planner plans it when the quota is back.
+  const prs = [...(approved.length && (await quotaWait()) ? [] : approved), ...merged];
 
   for (const pr of prs) {
+    const byHand = merged.includes(pr);
     try {
       // Claimed on the spec PR itself before doing anything else, so a
       // failure partway through doesn't leave it silently re-picked-up
@@ -322,9 +330,11 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
       // Deliberately skips the approval gate mergePullRequest enforces for
       // implementation PRs — this is documentation, and the human already
       // signaled readiness: approving a spec ronin wrote, marking ready one
-      // they wrote. See docs/DESIGN.md §1.
-      if (pr.isDraft) await markPrReady(pr.number);
-      await mergeSpecPr(pr.number);
+      // they wrote, merging it. See docs/DESIGN.md §1.
+      if (!byHand) {
+        if (pr.isDraft) await markPrReady(pr.number);
+        await mergeSpecPr(pr.number);
+      } else log.info(`spec #${pr.number}: se mergeó a mano, arranca su trabajo`);
       await fetchOriginMain();
       const title = extractTitle(await readSpecFile(primaryPath), primaryPath);
 
@@ -362,6 +372,15 @@ export async function discoverAssignedSpecs(): Promise<TrackingIssue[]> {
     }
   }
   return started;
+}
+
+// The pull requests of the spec conversations still open: one merged by
+// hand starts its work before sweepSpecs closes its conversation.
+async function specPrNumbers(): Promise<number[]> {
+  const db = getDb();
+  if (!db) return [];
+
+  return (await sessionsWithPr(db, activeRepo().productRepo)).map((s) => s.prNumber!);
 }
 
 // The plan of a spec: leaves the work's tasks (its tasks.set action).
@@ -1652,7 +1671,10 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     scope,
     'assign',
     async () => {
-      justStarted = [...(personal ? [] : [...(await discoverAssignedSpecs()), ...(await discoverAssignedIssues())]), ...(await discoverDelegatedIssues())];
+      justStarted = [
+        ...(personal ? [] : [...(await discoverAssignedSpecs(await specPrNumbers())), ...(await discoverAssignedIssues())]),
+        ...(await discoverDelegatedIssues()),
+      ];
     },
     steps,
   );

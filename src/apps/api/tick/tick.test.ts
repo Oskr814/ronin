@@ -101,7 +101,13 @@ const listTrackingIssues = vi.fn();
 const listAssignedSpecPrs = vi.fn(async (): Promise<unknown[]> => []);
 const listAllOpenRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
 const setPrState = vi.fn();
+const handMergedSpecPr = vi.fn(async (..._args: unknown[]): Promise<unknown> => null);
+const getSpecPathsFromPr = vi.fn();
+const mergeSpecPr = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
+  handMergedSpecPr: (...args: unknown[]) => handMergedSpecPr(...args),
+  getSpecPathsFromPr: (...args: unknown[]) => getSpecPathsFromPr(...args),
+  mergeSpecPr: (...args: unknown[]) => mergeSpecPr(...args),
   listAssignedSpecPrs: (...args: unknown[]) => listAssignedSpecPrs(...(args as [])),
   listAllOpenRoninPrs: (...args: unknown[]) => listAllOpenRoninPrs(...(args as [])),
   setPrState: (...args: unknown[]) => setPrState(...args),
@@ -1264,6 +1270,23 @@ describe('without Claude quota', () => {
 
     expect(started).toEqual([]);
     expect(setPrState).not.toHaveBeenCalled();
+  });
+
+  it('takes a spec merged by hand even while the quota is out, without merging it again', async () => {
+    // Arrange
+    handMergedSpecPr.mockImplementation(async (n) => (n === 41 ? { number: 41, headRefName: 'ronin/9/spec', isDraft: false } : null));
+    getSpecPathsFromPr.mockRejectedValueOnce(new Error('cut here'));
+    setPrState.mockResolvedValue(undefined);
+    gate.wait = out();
+
+    // Act
+    await discoverAssignedSpecs([41, 42]);
+
+    // Assert
+    expect(setPrState).toHaveBeenNthCalledWith(1, 41, 'in-progress');
+    expect(getSpecPathsFromPr).toHaveBeenCalledWith(41);
+    expect(mergeSpecPr).not.toHaveBeenCalled();
+    handMergedSpecPr.mockReset();
   });
 });
 

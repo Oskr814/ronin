@@ -43,6 +43,7 @@ const {
   reviewBodyComments,
   rawReviewOf,
   specPrsToStart,
+  handMergedToStart,
   listIssuesWithLabel,
   listAssignedSpecPrs,
   listAssignedIssues,
@@ -312,6 +313,30 @@ describe('rawReviewOf (#370)', () => {
       user: { login: 'ronin' },
     });
     expect(rawReviewOf({ databaseId: null, state: 'COMMENTED', body: 'x', submittedAt: null, author: null })).toBeNull();
+  });
+});
+
+describe('handMergedToStart', () => {
+  const pr = (state: string, headRefName: string, labels: string[] = []) => ({ number: 7, state, headRefName, labels: labels.map((name) => ({ name })) });
+
+  it('starts a spec ronin wrote that a person merged by hand, once', () => {
+    // Arrange
+    const merged = pr('MERGED', 'ronin/9/spec');
+    const started = pr('MERGED', 'ronin/9/spec', ['ronin:done']);
+
+    // Act
+    const results = [handMergedToStart(merged), handMergedToStart(started)];
+
+    // Assert
+    expect(results).toEqual([{ number: 7, headRefName: 'ronin/9/spec', isDraft: false }, null]);
+  });
+
+  it("leaves an open or closed one, and a pull request that isn't a spec ronin wrote", () => {
+    // Act
+    const results = [pr('OPEN', 'ronin/9/spec'), pr('CLOSED', 'ronin/9/spec'), pr('MERGED', 'feat/x')].map(handMergedToStart);
+
+    // Assert
+    expect(results).toEqual([null, null, null]);
   });
 });
 
