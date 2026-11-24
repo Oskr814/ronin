@@ -335,6 +335,7 @@ const {
   finishClosedIssues,
   finishMergedWorks,
   adoptSpecOrigin,
+  primarySpecPath,
   agentTaskFor,
   needsMoreInfo,
   discoverAssignedIssues,
@@ -1169,6 +1170,18 @@ describe('runIssueStep', () => {
 
     expect(model.writes.filter((w) => !w.startsWith('release'))).toEqual(['countAttempt 350', 'countAttempt 350', 'state 350 blocked']);
     expect(notifyBlocker).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('primarySpecPath — which file is the spec', () => {
+  it("takes a spec folder's spec.md, whatever the order, and otherwise the file under specs/", () => {
+    // Act
+    const folder = primarySpecPath(['docs/ronin/specs/2026-11-24-descuentos/design.md', 'docs/ronin/specs/2026-11-24-descuentos/spec.md']);
+    const single = primarySpecPath(['docs/ronin/notas.md', 'docs/ronin/specs/2026-10-23-direcciones-design.md']);
+
+    // Assert
+    expect(folder).toBe('docs/ronin/specs/2026-11-24-descuentos/spec.md');
+    expect(single).toBe('docs/ronin/specs/2026-10-23-direcciones-design.md');
   });
 });
 

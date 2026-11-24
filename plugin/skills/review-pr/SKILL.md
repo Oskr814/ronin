@@ -25,6 +25,10 @@ Este checkout está exactamente en el commit que revisas, la cabeza del PR, con 
 
 5. **Escribe el JSON,** una sola vez, con la herramienta Write, en cuanto terminen el juicio y la verificación (abajo).
 
+## Los requisitos del spec
+
+Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisitos de un spec en carpeta (`docs/ronin/specs/<carpeta>/spec.md` en este checkout). Léelos y comprueba que cada uno se cumple con su criterio de aceptación y tiene una prueba que lo ejercita. Lo que falte es un hallazgo, con el requisito en el título («R3 no tiene una prueba», «R1 no cubre la lista vacía»). Un PR sin esa línea se revisa como siempre.
+
 ## Los hallazgos
 
 - **En español** cada campo que lee una persona —título, categoría, nota del origen, pasos del escenario, resultado y esperado, impacto, notas de la evidencia, arreglo, detalle y respuestas a menciones—, el mismo idioma de los criterios, sea cual sea el del código, el PR o los informes de los revisores, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». El código, los identificadores y las rutas quedan como están.

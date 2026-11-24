@@ -66,6 +66,11 @@ export async function sendSpecMessage(id: string, text: string, files: File[]): 
   await post(`/api/spec/${encodeURIComponent(id)}/messages`, body);
 }
 
+// Asks for its pull request: ronin checks the spec first, and opens it if nothing is left to decide.
+export async function requestSpecPr(id: string): Promise<void> {
+  await post(`/api/spec/${encodeURIComponent(id)}/pr`, '{}');
+}
+
 export async function stopSpec(id: string): Promise<void> {
   await ok(client.api.spec[':id'].stop.$post({ param: { id } }));
 }
@@ -88,4 +93,21 @@ export const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFi
 // Every conversation open on the page reads itself again: the bus said one changed.
 export function specChanged(): void {
   void queryClient.invalidateQueries({ queryKey: ['spec'] });
+}
+
+export type SpecFiles = InferResponseType<(typeof client.api.spec)[':id']['files']['$get'], 200>;
+export const specFilesKey = (id: string) => ['spec-files', id];
+
+// The draft with its patches (Archivos), read again when the conversation changes.
+export function useSpecFiles(id: string | undefined) {
+  return useQuery({
+    queryKey: specFilesKey(id ?? ''),
+    queryFn: () => raw<SpecFiles>(ok(client.api.spec[':id'].files.$get({ param: { id: id! } }))),
+    enabled: Boolean(id),
+  });
+}
+
+// The answer of ronin's that changed the draft last: what Archivos marks.
+export function lastAnswerN(messages: SpecMessage[]): number | null {
+  return messages.findLast((m) => m.author === 'ronin' && m.status === 'done' && m.changed.length > 0)?.n ?? null;
 }

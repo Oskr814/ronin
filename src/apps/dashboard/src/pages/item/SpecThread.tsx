@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { showDoc, type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { fileAnchor } from './files/diff.js';
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
@@ -9,6 +10,7 @@ import {
   answering,
   attachRefusal,
   MAX_FILES,
+  requestSpecPr,
   sendSpecMessage,
   size,
   specKey,
@@ -52,7 +54,7 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
           <Message key={m.n} m={m} session={session} item={item} last={i === lastAnswer(messages)} />
         ))}
         <End session={session} />
-        <Composer item={item} session={session} busy={answering(messages)} />
+        <Composer item={item} session={session} busy={answering(messages) || session.prState === 'requested' || session.prState === 'opening'} />
       </div>
     </section>
   );
@@ -60,6 +62,7 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
 
 function status(session: SpecSession, messages: SpecMessage[], ref: (n: number) => string): string {
   if (session.status === 'closed') return session.outcome === 'merged' ? 'mergeado' : session.outcome === 'failed' ? 'no se pudo' : 'detenido';
+  if (session.prState === 'requested' || session.prState === 'opening') return 'ronin lo revisa para abrirlo';
   if (answering(messages)) return 'ronin responde';
 
   return session.prNumber ? ref(session.prNumber) : 'borrador';
@@ -112,9 +115,9 @@ function Message({ m, session, item, last }: { m: SpecMessage; session: SpecSess
           <div className="changed">
             Cambió en el spec:{' '}
             {m.changed.map((c, i) => (
-              <span key={i} className="chip plain">
+              <button key={i} title="Verlo en Archivos" onClick={() => jump(item.id, `${session.specDir}/${c.file}`)}>
                 {c.section ? `${c.file} · ${c.section}` : c.file}
-              </span>
+              </button>
             ))}
           </div>
         )}
@@ -142,11 +145,23 @@ function Suggestions({ m, item, session }: { m: SpecMessage; item: SnapshotItem;
   );
 }
 
+// To the file in Archivos, once the tab is drawn.
+function jump(item: string, path: string): void {
+  showDoc(item, 'files');
+  let tries = 0;
+  const find = () => {
+    const card = document.getElementById(fileAnchor(path));
+    if (card) card.scrollIntoView({ block: 'start' });
+    else if (tries++ < 20) window.setTimeout(find, 100);
+  };
+  window.setTimeout(find, 0);
+}
+
 function End({ session }: { session: SpecSession }) {
   if (session.status !== 'closed') return null;
   const text =
     session.outcome === 'merged'
-      ? 'El spec se mergeó: la conversación queda aquí.'
+      ? 'El spec se mergeó: ronin sigue con sus slices en este issue. La conversación queda aquí.'
       : session.outcome === 'failed'
         ? `El spec no se pudo seguir${session.error ? `: ${session.error}` : ''}.`
         : `${session.stoppedBy ?? 'Alguien'} detuvo el spec ${when(session.endedAt ?? session.activeAt)}: el borrador se borró y la conversación queda aquí.`;
@@ -185,6 +200,7 @@ async function send(item: SnapshotItem, session: SpecSession, me: string, text: 
 
 function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSession; busy: boolean }) {
   const me = useSession();
+  const w = useWords()(item.repo);
   const shell = useShell();
   const [text, setText] = useState(() => drafts.get(item.id) ?? '');
   const [files, setFiles] = useState<File[]>([]);
@@ -194,6 +210,15 @@ function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSe
   if (session.status === 'closed' || !me.can(item.repo, 'acciones')) return null;
 
   const empty = !text.trim() && !files.length;
+  const openPr = async () => {
+    try {
+      await requestSpecPr(session.id);
+      void queryClient.invalidateQueries({ queryKey: specKey(item.id) });
+      shell.toast(`Listo: ronin revisa el spec y abre el ${w.change.one}. Si algo pide una decisión, te lo pregunta aquí.`);
+    } catch (e) {
+      shell.toast(`No se pudo pedir el ${w.change.one}: ${(e as Error).message}`);
+    }
+  };
   const submit = async () => {
     if (busy || empty) return;
     const sent = { text: text.trim(), files };
@@ -270,8 +295,19 @@ function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSe
           }}
         />
         <span className="m" title="Lo ven todos los del equipo con acciones en el repositorio">
-          <kbd>Ctrl</kbd> <kbd>Enter</kbd> para enviar
+          {session.prNumber ? (
+            `Lo que cambie va al ${w.change.one} ${w.change.ref(session.prNumber)} en un commit nuevo`
+          ) : (
+            <>
+              <kbd>Ctrl</kbd> <kbd>Enter</kbd> para enviar
+            </>
+          )}
         </span>
+        {!session.prNumber && !session.prState && session.files.length > 0 && (
+          <button className="btn-s" disabled={busy} onClick={() => void openPr()}>
+            Abrir el {w.change.one}
+          </button>
+        )}
         <button className="btn-s primary" disabled={busy || empty} onClick={() => void submit()}>
           Enviar
         </button>

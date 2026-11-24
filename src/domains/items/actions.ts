@@ -63,7 +63,8 @@ export type ActionId =
   | 'retry-writes'
   | 'discard-writes'
   | 'live-edit'
-  | 'spec-stop';
+  | 'spec-stop'
+  | 'spec-pr';
 
 export interface ActionView {
   id: ActionId;
@@ -95,7 +96,7 @@ export interface ActionView {
   // Opens a page instead of asking ronin anything: a live edit session
   // (#752), which the dashboard opens itself (POST /api/live).
   // A spec's conversation (#772): asked for (POST /api/spec) or stopped.
-  opens?: 'live' | 'spec' | 'spec-stop';
+  opens?: 'live' | 'spec' | 'spec-stop' | 'spec-pr';
 }
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -172,6 +173,22 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
     });
 
   const kept = actions.filter((a) => a.id !== 'spec' && a.id !== 'assign');
+  // Its pull request, once there's a draft and nobody asked for it yet; with
+  // it open, the issue is like any with its pull request, and its spec ends
+  // when it's merged.
+  const pr: ActionView[] =
+    open.prNumber === null && open.prState === null && open.drafted
+      ? [
+          {
+            id: 'spec-pr',
+            label: 'Abrir el pull request',
+            command: 'abrir el pull request',
+            opens: 'spec-pr',
+            help: 'ronin revisa el spec (que cada requisito lo cubra un pull request, y lo lee alguien que lo va a implementar) y abre un pull request draft con el spec como está. Si algo pide una decisión, te lo pregunta antes. La conversación sigue: lo que cambie después va en un commit nuevo.',
+            preview: '',
+          },
+        ]
+      : [];
   const stop: ActionView = {
     id: 'spec-stop',
     label: 'Detener el spec',
@@ -182,7 +199,9 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
   };
   const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
 
-  return closing < 0 ? [...kept, stop] : [...kept.slice(0, closing), stop, ...kept.slice(closing)];
+  const added = open.prNumber === null ? [...pr, stop] : [];
+
+  return closing < 0 ? [...kept, ...added] : [...kept.slice(0, closing), ...added, ...kept.slice(closing)];
 }
 
 const CLOSES_ITEM: ReadonlySet<ActionId> = new Set(['close-issue', 'finish-work', 'discard-work']);

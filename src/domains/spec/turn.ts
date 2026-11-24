@@ -15,6 +15,9 @@ export interface ReadAnswer {
   text: string;
   suggestions: SpecSuggestion[];
   changed: SpecChange[];
+  // The check before opening the pull request: whether it can open, and its title.
+  ready?: boolean;
+  title?: string;
 }
 
 export function readAnswer(reply: string): ReadAnswer {
@@ -43,7 +46,20 @@ export function readAnswer(reply: string): ReadAnswer {
     .slice(0, MAX_CHANGES)
     .map((c) => ({ file: String(c.file).trim(), section: typeof c.section === 'string' ? c.section.trim() : '' }));
 
-  return { text, suggestions, changed };
+  const title =
+    typeof (raw as { title?: unknown }).title === 'string'
+      ? String((raw as { title: string }).title)
+          .trim()
+          .slice(0, 120)
+      : '';
+
+  return {
+    text,
+    suggestions,
+    changed,
+    ...(typeof (raw as { ready?: unknown }).ready === 'boolean' ? { ready: (raw as { ready: boolean }).ready } : {}),
+    ...(title ? { title } : {}),
+  };
 }
 
 // Where the spec goes: its own folder, with today's date and a topic from
@@ -127,6 +143,8 @@ export interface TurnInput {
   intro?: string;
   // A process that took up the agent's session after the last one ended.
   resumed?: boolean;
+  // The spec's pull request, once it's open: what changes goes to it.
+  pr?: { number: number; change: string };
 }
 
 // The text of a turn: the team's messages since the last answer, each with
@@ -136,6 +154,10 @@ export function turnText(input: TurnInput): string {
   const parts: string[] = [];
   if (input.intro) parts.push(input.intro);
   if (input.resumed) parts.push('(Retomas la conversación donde quedó: los archivos del spec siguen como los dejaste.)');
+  if (input.pr)
+    parts.push(
+      `(El ${input.pr.change} del spec ya está abierto, #${input.pr.number}: lo que cambies va en un commit nuevo. No digas que falta abrirlo; termina cuando alguien lo apruebe y se mergee.)`,
+    );
   if (input.discarded.length)
     parts.push(`Se descartó lo que escribiste fuera de la carpeta del spec: ${input.discarded.join(', ')}. Escribe solo dentro de la carpeta del spec.`);
   if (input.messages.length > 1) parts.push(`Llegaron ${input.messages.length} mensajes desde tu última respuesta; respóndelos juntos.`);
@@ -151,4 +173,56 @@ export function turnText(input: TurnInput): string {
   }
 
   return parts.join('\n\n');
+}
+
+// The agent that reads the spec as whoever will implement it, before its
+// pull request opens: a run of its own, which didn't take part in the
+// conversation.
+export function readerPrompt(specDir: string): string {
+  return [
+    `Eres quien va a implementar un spec que escribió otra persona, y lo lees antes de que se apruebe. Está en la carpeta ${specDir}/ de este checkout: spec.md (el qué, con requisitos R1…) y design.md (el cómo, con los pull requests en que se parte). Lee los dos y el código que citan; solo lees.`,
+    'Busca lo que te impediría implementarlo sin preguntar: un requisito ambiguo o sin criterio de aceptación, algo que el diseño no dice cómo se hace, un pull request que no dice qué prueba, una contradicción entre los dos archivos o con el código.',
+    'Responde con una lista corta, un punto por problema, cada uno empezando por [menor] (se resuelve sin preguntarle a nadie: una redacción, un detalle que el código ya decide) o por [decisión] (alguien del equipo tiene que elegir). Si no encuentras nada, responde «Nada que objetar.». Sin introducción.',
+  ].join('\n\n');
+}
+
+// The turn that checks the spec before its pull request opens: coverage,
+// and what the reader found.
+export function checkText(by: string, findings: string): string {
+  return [
+    `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
+    '1. **Cobertura:** cada requisito de spec.md lo cubre algún pull request de design.md (su «Cubre: R…»), y cada pull request cubre algún requisito. Arregla lo que falte.',
+    '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: pregúntalo.',
+    fenced('LECTURA', findings || 'Nada que objetar.'),
+    'Responde corto: qué arreglaste y, si algo pide una decisión, la pregunta. En el bloque del final agrega `"ready": true` si el pull request puede abrirse ahora (no queda nada que decidir) o `"ready": false` si no, y `"title"`: el título del pull request, en español, como el de un commit.',
+  ].join('\n\n');
+}
+
+// A section of a Markdown file by its heading (## …), without the heading; '' when it isn't there.
+export function sectionOf(markdown: string, heading: RegExp): string {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((l) => /^##\s/.test(l) && heading.test(l.replace(/^##\s+/, '')));
+  if (start < 0) return '';
+  const end = lines.findIndex((l, i) => i > start && /^##?\s/.test(l));
+
+  return lines
+    .slice(start + 1, end < 0 ? undefined : end)
+    .join('\n')
+    .trim();
+}
+
+// The pull request's description, from the spec: what it is, its decisions,
+// what's still open, and the mockup when there's one.
+export function prBody(input: { summary: string; specDir: string; spec: string; mockupUrl?: string | null; note?: string }): string {
+  const decisions = sectionOf(input.spec, /^decisiones/i);
+  const open = sectionOf(input.spec, /^preguntas abiertas/i);
+
+  return [
+    input.summary.trim(),
+    `El spec está en \`${input.specDir}/\`: \`spec.md\` (el qué, con los requisitos) y \`design.md\` (el cómo, con los pull requests en que se parte).`,
+    ...(decisions ? [`## Decisiones\n\n${decisions}`] : []),
+    ...(open && !/^[-*\s]*(ninguna|nada)\.?$/i.test(open) ? [`## Preguntas abiertas\n\n${open}`] : []),
+    ...(input.mockupUrl ? [`## Mockup\n\n<img src="${input.mockupUrl}" alt="Mockup del spec" width="720">`] : []),
+    ...(input.note ? [input.note] : []),
+  ].join('\n\n');
 }

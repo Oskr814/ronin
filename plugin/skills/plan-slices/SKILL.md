@@ -15,6 +15,8 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 2. **Parte el trabajo en slices** chicas e independientes de revisar, en el orden en que se implementan: cada una se apila sobre la anterior y es un PR propio. Cada slice deja el repo funcionando y con sus tests; ninguna mezcla cosas que no hacen falta juntas. Un título por slice, corto y concreto, que diga qué queda hecho.
 
+   Si el spec es una carpeta con `spec.md` y `design.md`, las slices son los pull requests de `design.md`, uno por cada uno y en su orden; parte uno en dos solo si el código lo pide. Termina el título de cada slice con los requisitos que cubre, entre paréntesis, como dice su «Cubre:»: «La tarea pendiente más antigua (R1, R2)». Un spec de un solo archivo se parte como siempre.
+
 3. **Deja las slices** con `ronin-act tasks.set --json '{"slices":["<título de la 1>","<título de la 2>"]}'`, en el orden en que se implementan. ronin las guarda y las muestra en el issue: no edites la descripción del issue. Si la acción se rechaza, corrige lo que dice el mensaje y vuelve a llamarla; llamarla otra vez reemplaza las slices.
 
 4. **No implementes nada:** esta corrida solo planea. No hagas commits ni toques el código.

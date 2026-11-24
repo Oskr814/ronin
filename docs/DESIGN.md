@@ -66,6 +66,17 @@ cada tick. Ver
 (diseño original, desde entonces generalizado de "solo bugs" a cualquier issue asignado).
 
 
+#### 1.0 La conversación del spec (#772, `domains/spec/`)
+
+*Pedir un spec* en el tablero abre una conversación con ronin en la pestaña Issue, sin un número fijo de vueltas, mientras escribe el spec. El equipo decide cuándo abrir el PR, y termina al mergearlo.
+
+- **Modelo:** `spec_sessions` (una abierta por issue, por `repo` e `issue`, la clave de su rama) y `spec_messages` (del equipo: en cola, tomado, respondido; de ronin: respondiendo, respondida, fallida, aviso). 0051 agrega el estado del PR (`requested`, `opening`, `open`) y la cabeza de la rama como ronin la subió.
+- **Proceso:** `daemon.ts`, lanzado por `worker.ts` como proceso de aplicación (el drain del runner no lo espera). Tiene el agente persistente de la sesión en vivo (`platform/agents/live-claude.ts`) con `Read`, `Glob`, `Grep`, `Edit`, `Write` y la skill `write-spec`, en un clon de un usuario propio, en la rama `ronin/<issue>/spec`. Toma como un turno todos los mensajes en cola. Lo que el agente escribe fuera de `docs/ronin/specs/<fecha>-<tema>/` se descarta y se le dice en el turno siguiente. La API escribe el mensaje y avisa por el bus (`pg_notify`), y el proceso lo escucha, con un sondeo de 15 s por si se pierde un aviso. Tras una hora sin mensajes, o si el runner se va, el proceso termina y la sesión queda `idle`, con su checkout y la configuración de Claude guardada. El próximo mensaje lanza otro que la retoma con `--resume`. El paso `sweeps` del tick retoma lo que espera cuota y una sesión cuyo proceso se fue.
+- **Cada respuesta** termina con un bloque `<!-- ronin:turn {…} -->`: las respuestas sugeridas (una recomendada) y las secciones que cambió. El borrador (el diff contra la base) queda en la sesión, para *Archivos · borrador*.
+- **El PR:** pedirlo lo marca `requested`. El proceso corre otro agente, de solo lectura y sin la conversación, que lee el spec como quien lo va a implementar (`reader.ts`). Después, un turno revisa la cobertura requisito ↔ PR y lo que encontró esa lectura, y dice en el bloque `ready` y el título. Si no está listo, la conversación pregunta. Si está listo, hace el commit, el push (como el de un agente: un bundle del usuario del clon, con lease) y abre el PR draft como el cambio del trabajo, asignado a ronin, con las *Decisiones* en la descripción y la imagen del mockup.
+- **Con el PR abierto,** cada respuesta que cambia el spec es un commit nuevo. Antes de cada turno, el checkout toma lo que subió `revise-spec` (§1.1), y los dos se turnan con el lock del issue. El paso `sweeps` cierra la sesión cuando el PR se mergea o se cierra, y su proceso o un worker borran el checkout, el usuario, la configuración y los adjuntos.
+- **El formato:** una carpeta con `spec.md` (requisitos R1…, *Decisiones*), `design.md` (los PRs con `Cubre: R…`) y `assets/`. `primarySpecPath` elige `spec.md`. `plan-slices` toma los PRs de `design.md` como slices, con sus requisitos en el título. `implement` escribe `Cubre:` en el PR de la slice, y `review-pr` revisa esos requisitos. Los specs de un archivo se siguen leyendo igual.
+
 #### 1.1 Conversar un spec de ronin en su PR (#241, `domains/slices/spec-revise.ts`)
 
 Mientras el PR de un spec que escribió ronin con `/spec` está abierto y no arrancó, mencionarlo ahí abre una conversación sobre el spec, en un comentario general, en una línea del archivo o en el texto de una revisión. *Ajustar* (15.15) es una de esas menciones. En un repo sin órdenes por comentario (`"model": { "commentOrders": false }`), es la única: una mención en GitHub recibe la respuesta de que eso se pide desde el tablero.
@@ -523,7 +534,7 @@ Hasta el 2026-10-18, una tarea que terminaba en `RONIN_STATUS: needs-info` abrí
 2. ~~`/explore` a pedido (por mención): inventario, charters, hallazgos e ideas, antes/después en `ronin/evidence`, memoria en `docs/exploration/`~~ — hecho
 3. ~~Programación nocturna + PR de exploración~~ — hecho
 4. ~~Preguntas por Remote Control para `needs-info`~~ — hecho, y retirado el 2026-10-18 (§11.9)
-5. ~~`/spec`: de un pedido en bruto (o una propuesta aprobada) a un PR draft de spec~~ — hecho
+5. ~~`/spec`: de un pedido en bruto (o una propuesta aprobada) a un PR draft de spec~~ — hecho; desde #772, una conversación en el tablero (§1.0)
 
 Pendiente: calibrar la calidad de las propuestas con varias corridas a mano (ver "Estado actual").
 

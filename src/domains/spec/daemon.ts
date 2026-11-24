@@ -9,7 +9,7 @@
 // a message, or when the runner goes, it ends and the session is idle: its
 // checkout and the agent's session stay, and the next message starts a new
 // process that resumes it (--resume). Stopping the spec closes it.
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { config, agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
@@ -24,12 +24,19 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { issueResource, unlockResource, waitLockResource } from '@platform/locks/locks.js';
+import { repoVocabularies } from '../items/vocabulary.js';
+import { branchIdOf } from '../slices/stack.js';
+import { publishMockup } from '../slices/spec-flow.js';
 import { changedPaths, headSha, pendingFiles, restore, snapshot, type LiveCheckout } from '../live-edit/checkout.js';
 import { SpecConversation, type SpecOps } from './conversation.js';
 import { issueTextOf } from './issue.js';
 import { getSession, SPEC_EVENT, updateSession, type SpecFile, type SpecSession } from './store.js';
-import { introOf } from './turn.js';
+import { introOf, readerPrompt } from './turn.js';
 import { checkoutDirFor, homeDirFor, SPEC_TOOLS } from './paths.js';
+import { publish, remoteHead, takeRemote } from './branch.js';
+import { openSpecPr } from './pr.js';
+import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
 
 export interface SpecDaemonRequest {
@@ -94,11 +101,17 @@ async function main(): Promise<void> {
       return;
     }
 
+    const reader = (prompt: string) =>
+      readOnce(
+        { command: config.claudeCommand, cwd: checkout.dir, user: checkout.user, account, claudeConfigDir, label: `spec ${row.issueKey} (lectura)` },
+        prompt,
+      );
     const conversation = new SpecConversation({
       db,
       session: row,
       agent,
-      ops: opsOf(checkout, base, row, home),
+      change: await changeWord(db, request.repo),
+      ops: opsOf(db, checkout, base, row, home, reader),
       intro: () => introFor(db, row),
       quotaWait: async () => {
         const waiting = await quotaWait();
@@ -223,8 +236,36 @@ async function git(c: LiveCheckout, args: string[]): Promise<string> {
   return (await host().exec('git', args, c.user ? asAgent(c.user, opts) : opts)).stdout;
 }
 
-function opsOf(checkout: LiveCheckout, base: string, row: SpecSession, home: string): SpecOps {
+function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, home: string, reader: (prompt: string) => Promise<string>): SpecOps {
+  const lock = issueResource(row.issue);
+
   return {
+    read: (file) => readFile(join(checkout.dir, row.specDir, file), 'utf8').catch(() => ''),
+    // revise-spec (Ajustar) holds the issue while it writes to the branch: a turn waits for it, and it for the turn.
+    exclusive: async (fn) => {
+      await waitLockResource(lock);
+      try {
+        return await fn();
+      } finally {
+        await unlockResource(lock);
+      }
+    },
+    sync: async () => {
+      const remote = await remoteHead(checkout, row.branch);
+      if (remote) await takeRemote(checkout, remote);
+    },
+    publish: async (message, expected) =>
+      publish(checkout, { branch: row.branch, folder: row.specDir, message, expected: expected ?? (await remoteHead(checkout, row.branch)), base }),
+    review: () => reader(readerPrompt(row.specDir)),
+    mockup: async () => {
+      const html = join(checkout.dir, row.specDir, 'assets', 'mockup.html');
+      if (!(await host().fs.exists(html))) return null;
+      const out = join(home, 'mockup');
+      await mkdir(out, { recursive: true });
+
+      return publishMockup(branchIdOf(row.issueKey), html, out);
+    },
+    openPr: async (input) => openSpecPr(db, (await getSession(db, row.id)) ?? row, input),
     snapshot: () => snapshot(checkout),
     changedPaths: (from, to) => changedPaths(checkout, from, to),
     restore: (tree, paths) => restore(checkout, tree, paths),
@@ -266,3 +307,10 @@ async function introFor(db: Db, row: SpecSession): Promise<string> {
 }
 
 runWorker(`spec ${request.session}`, main);
+
+// What the repo's code integration calls a change, for the conversation (#611).
+async function changeWord(db: Db, repo: string): Promise<{ one: string }> {
+  const words = await repoVocabularies(db, [repo]).catch(() => null);
+
+  return { one: words?.[repo]?.change?.one ?? 'pull request' };
+}

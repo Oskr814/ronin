@@ -4,7 +4,8 @@ import { log } from '@platform/logger.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
-import { claimStart, getSession, hasQueued, openSessions, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
+import { getPrHead } from '@platform/github/github.js';
+import { claimStart, getSession, hasQueued, openSessions, sessionsWithPr, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
 
 // When a spec's conversation (#772) needs its process and when its things
 // go: the API after a message or a stop, the tick for what was left
@@ -36,12 +37,34 @@ export async function stop(db: Db, session: SpecSession, by: string): Promise<vo
   if (!pidAlive(session.pid)) launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
 }
 
-// The tick's pass over the active repo's: messages that wait on an idle
+// Its pull request merged or closed (#772): the spec ends there. Merged,
+// the tick already started its slices; closed, the issue can ask for
+// another. Its process (it hears the bus) or a worker takes its things down.
+export async function endWithPr(db: Db, session: SpecSession, merged: boolean): Promise<void> {
+  await updateSession(db, session.id, {
+    status: 'closed',
+    outcome: merged ? 'merged' : 'stopped',
+    pid: null,
+    ...(merged ? {} : { error: 'se cerró su pull request sin mergearlo' }),
+  });
+  if (!pidAlive(session.pid)) launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
+  log.info(`spec ${session.issueKey}: terminó, ${merged ? 'se mergeó' : 'se cerró'} su pull request #${session.prNumber}`);
+}
+
+// The tick's pass over the active repo's: a spec whose pull request was
+// merged or closed ends; messages that wait on an idle
 // session (the quota came back, the runner took its process) get one, as
 // does an open session whose process is gone. Not while the repo's account
 // is out.
 export async function sweepSpecs(db: Db): Promise<void> {
   const repo = activeRepo().productRepo;
+  for (const s of await sessionsWithPr(db, repo)) {
+    const state = await getPrHead(s.prNumber!)
+      .then((pr) => pr.state)
+      .catch(() => 'OPEN');
+    if (state !== 'OPEN') await endWithPr(db, s, state === 'MERGED');
+  }
+
   const sessions = (await openSessions(db, repo)).filter((s) => s.status === 'idle' || s.status === 'open');
   if (!sessions.length || (await repoQuotaOut(repo))) return;
 

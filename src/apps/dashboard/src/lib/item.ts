@@ -30,7 +30,10 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, p
   if (item.kind === 'issue')
     return d?.pr
       ? [['pr', `${capital(w.change.one)} ${w.change.ref(d.pr.number)}`], ['issue', 'Issue'], ['files', 'Archivos'], ...last]
-      : [['issue', 'Issue'], ...last];
+      : item.spec
+        ? // A spec being talked over (#772): its draft, before it has a pull request.
+          [['issue', 'Issue'], ['files', 'Archivos'], ...last]
+        : [['issue', 'Issue'], ...last];
   // An exploration PR opens on its findings, to review them (#93).
   const xpl: Array<[string, string]> =
     d?.exploration && app

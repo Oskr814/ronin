@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSession, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
-import { useLiveFiles, type LiveFile } from '@apps/dashboard/src/lib/live.js';
+import { useLiveFiles } from '@apps/dashboard/src/lib/live.js';
 import { diffRows, DiffTable, type FilesCtx } from './Diff.js';
 import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
 import type { PrFiles } from './model.js';
@@ -53,7 +53,7 @@ export function SourceSwitch({ item, prCount }: { item: SnapshotItem; prCount: n
   );
 }
 
-const asPrFile = (f: LiveFile): PrFile => ({
+const asPrFile = (f: DraftFile): PrFile => ({
   path: f.path,
   status: f.status,
   additions: f.additions,
@@ -66,17 +66,89 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
   const live = item.preview?.live;
   const w = useWords()(item.repo);
   const q = useLiveFiles(live?.id, true);
+  const base = q.data?.base ?? '';
+
+  return (
+    <DraftFiles
+      item={item}
+      anchor="files-live"
+      base={base}
+      loading={q.isLoading}
+      empty="La sesión no tiene cambios sin guardar."
+      files={(q.data?.files ?? []).map((f) => ({
+        ...f,
+        tag: f.requests.length ? `${f.requests.length === 1 ? 'pedido' : 'pedidos'} ${f.requests.join(', ')}` : undefined,
+        tagTitle: 'Los pedidos de la sesión que lo cambiaron',
+      }))}
+      tool={<SourceSwitch item={item} prCount={prCount} />}
+      band={
+        live && (
+          <div className="lv-band">
+            <Dot cls="warn" />
+            <span>
+              Sin guardar: lo que cambió la sesión en vivo de {live.owner}
+              {session.me && live.owner.toLowerCase() === session.me.toLowerCase() ? ' (tú)' : ''}
+              {base ? (
+                <>
+                  {' '}
+                  sobre <span className="mono">{base.slice(0, 7)}</span>
+                </>
+              ) : null}
+              . No está en {w.change.the}, así que aquí no se comenta ni se marca como visto. Se actualiza con cada pedido.
+            </span>
+          </div>
+        )
+      }
+    />
+  );
+}
+
+// A file of changes that aren't a commit yet: a live session's, a spec's draft (#772).
+export interface DraftFile {
+  path: string;
+  status: 'added' | 'modified' | 'removed';
+  additions: number;
+  deletions: number;
+  patch?: string;
+  // Next to its name: the requests that changed it, «última respuesta».
+  tag?: string;
+  tagTitle?: string;
+  // Changed by the last answer: marked.
+  recent?: boolean;
+}
+
+// The tree and the diffs of changes that aren't a commit yet, read only:
+// nothing to comment on or mark as viewed.
+export function DraftFiles({
+  item,
+  anchor,
+  base,
+  files: list,
+  loading,
+  empty,
+  tool,
+  band,
+}: {
+  item: SnapshotItem;
+  anchor: string;
+  base: string;
+  files: DraftFile[];
+  loading: boolean;
+  empty: string;
+  tool?: ReactNode;
+  band?: ReactNode;
+}) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const box = useRef<HTMLTextAreaElement | null>(null);
-  const files = useMemo(() => (q.data?.files ?? []).map((f) => ({ live: f, pr: asPrFile(f) })), [q.data]);
+  const files = useMemo(() => list.map((f) => ({ live: f, pr: asPrFile(f) })), [list]);
   const split = !isMobile() && mode === 'split';
 
   // What the diff's table needs of the tab: only what draws it.
   const ctx: FilesCtx = {
     item,
     readOnly: true,
-    data: { pr: item.number ?? 0, author: '', headSha: q.data?.base ?? '', files: [], threads: [] } as PrFiles,
+    data: { pr: item.number ?? 0, author: '', headSha: base, files: [], threads: [] } as PrFiles,
     ronin: undefined,
     review: null,
     comp: null,
@@ -105,7 +177,7 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
   const go = (path: string) => document.getElementById(fileAnchor(path))?.scrollIntoView({ block: 'start' });
 
   return (
-    <div className="doc files tree" id="doc" data-key={`${item.id}:files-live`}>
+    <div className="doc files tree" id="doc" data-key={`${item.id}:${anchor}`}>
       <div className="ftree">
         <div className="frows" id="ftrows">
           {[...byDir].map(([dir, list]) => (
@@ -116,7 +188,7 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
                 </div>
               )}
               {list.map((f) => (
-                <button key={f.live.path} className="ffile" data-path={f.live.path} onClick={() => go(f.live.path)}>
+                <button key={f.live.path} className={`ffile${f.live.recent ? ' recent' : ''}`} data-path={f.live.path} onClick={() => go(f.live.path)}>
                   <span className={`fst ${f.live.status}`} title={f.live.status}>
                     {FILE_STATUS[f.live.status] ?? '?'}
                   </span>
@@ -128,12 +200,12 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
               ))}
             </div>
           ))}
-          {!files.length && <p className="none">{q.isLoading ? 'Leyendo…' : 'La sesión no tiene cambios sin guardar.'}</p>}
+          {!files.length && <p className="none">{loading ? 'Leyendo…' : empty}</p>}
         </div>
       </div>
       <div className="fdiffs" id="fdiffs">
         <div className="ftool">
-          <SourceSwitch item={item} prCount={prCount} />
+          {tool}
           <span className="seg">
             <button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>
               Unificado
@@ -149,22 +221,7 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
             </span>
           </span>
         </div>
-        {live && (
-          <div className="lv-band">
-            <Dot cls="warn" />
-            <span>
-              Sin guardar: lo que cambió la sesión en vivo de {live.owner}
-              {session.me && live.owner.toLowerCase() === session.me.toLowerCase() ? ' (tú)' : ''}
-              {q.data?.base ? (
-                <>
-                  {' '}
-                  sobre <span className="mono">{q.data.base.slice(0, 7)}</span>
-                </>
-              ) : null}
-              . No está en {w.change.the}, así que aquí no se comenta ni se marca como visto. Se actualiza con cada pedido.
-            </span>
-          </div>
-        )}
+        {band}
         <div className="fcards">
           {files.map(({ live: f, pr }) => {
             const parts = f.path.split('/');
@@ -172,7 +229,7 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
             const fold = folded[f.path] ?? false;
             const body = pr.patch ? diffRows(ctx, pr, []) : null;
             return (
-              <section key={f.path} className={`fcard${fold ? ' folded' : ''}`} id={fileAnchor(f.path)} data-file={f.path}>
+              <section key={f.path} className={`fcard${fold ? ' folded' : ''}${f.recent ? ' recent' : ''}`} id={fileAnchor(f.path)} data-file={f.path}>
                 <header>
                   <button
                     className="fold"
@@ -186,9 +243,9 @@ export function LiveFiles({ item, prCount }: { item: SnapshotItem; prCount: numb
                     <span>{parts.length ? `${parts.join('/')}/` : ''}</span>
                     <b>{name}</b>
                   </span>
-                  {f.requests.length > 0 && (
-                    <span className="lv-req" title="Los pedidos de la sesión que lo cambiaron">
-                      {f.requests.length === 1 ? 'pedido' : 'pedidos'} {f.requests.join(', ')}
+                  {f.tag && (
+                    <span className="lv-req" title={f.tagTitle}>
+                      {f.tag}
                     </span>
                   )}
                   <span className="addel">

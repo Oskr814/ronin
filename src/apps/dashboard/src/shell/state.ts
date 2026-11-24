@@ -1216,6 +1216,7 @@ function listenLive() {
   let specRefresh = 0;
   stream.addEventListener('spec', () => {
     void queryClient.invalidateQueries({ queryKey: ['spec'] });
+    void queryClient.invalidateQueries({ queryKey: ['spec-files'] });
     if (specRefresh) return;
     specRefresh = window.setTimeout(() => {
       specRefresh = 0;

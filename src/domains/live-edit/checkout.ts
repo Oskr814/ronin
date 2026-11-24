@@ -249,7 +249,7 @@ export async function resume(c: LiveCheckout, sha: string): Promise<string[]> {
 
 // The checkout's HEAD into the shared repo through a bundle the agent's
 // user writes, as actions/executors.ts does: root only reads a file.
-async function takeHead(c: LiveCheckout, anchor: string | null): Promise<string> {
+export async function takeHead(c: LiveCheckout, anchor: string | null): Promise<string> {
   const bundle = join(await gitDir(c), 'ronin-live.bundle');
   await git(c, ['bundle', 'create', bundle, 'HEAD', ...(anchor ? [`^${anchor}`] : [])]);
   const ref = `refs/ronin/live/${randomBytes(6).toString('hex')}`;

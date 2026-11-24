@@ -1,5 +1,7 @@
 import { startLive } from '@apps/dashboard/src/lib/live.js';
 import { LiveFiles, useFilesSource } from './files/LiveFiles.js';
+import { SpecFiles } from './files/SpecFiles.js';
+import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -45,6 +47,7 @@ function DocBar({ v }: { v: ItemPage }) {
   const d = v.detail!.data!;
   const fichas = useExploration(v.item.id, Boolean(d.exploration)).data?.fichas.length ?? null;
   const { data: commands } = useQuery({ queryKey: commandsKey(v.item.id), queryFn: async () => itemCommands(v.item.id), enabled: false });
+  const { data: spec } = useSpec(v.item.id, Boolean(v.item.spec));
   const cur = v.doc;
   const count = (k: string) => {
     const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
@@ -61,6 +64,14 @@ function DocBar({ v }: { v: ItemPage }) {
       k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? d.pr?.changedFiles ?? null) : null;
     // What a live edit session has unsaved (#752), next to the PR's.
     const live = k === 'files' ? v.item.preview?.live?.files : undefined;
+    // A spec's draft (#772): its files aren't in a pull request yet.
+    if (k === 'files' && !d.pr && v.item.spec)
+      return (
+        <>
+          {spec?.session?.files.length ? <span className="c">{spec.session.files.length}</span> : null}
+          <span className="c drf">borrador</span>
+        </>
+      );
     return (
       <>
         {n !== null && <span className="c">{n}</span>}
@@ -76,6 +87,10 @@ function DocBar({ v }: { v: ItemPage }) {
     cur === 'fichas' ? (
       <>
         <kbd>j</kbd> <kbd>k</kbd> otra ficha
+      </>
+    ) : cur === 'files' && v.item.spec && !d.pr ? (
+      <>
+        <kbd>j</kbd> <kbd>k</kbd> otro archivo
       </>
     ) : cur === 'files' ? (
       <>
@@ -159,7 +174,8 @@ function Tab({
       <Skeleton kind="list" />
     </div>
   );
-  if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
+  if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
+  else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
   else if (cur === 'files')
     body = (
       <Suspense key={cur} fallback={loading}>
@@ -204,7 +220,9 @@ export function Item({ id }: { id: string }) {
   const session = useSession();
   const view = useItem(id);
   // Archivos is read when shown, or when the review panel or Ajustar ask.
-  const files = useFiles(id, view?.view === 'ficha' && view.doc === 'files');
+  // A spec's draft (#772) is its own Archivos: there's no pull request to read.
+  const draft = Boolean(view?.item.spec) && !view?.detail?.data?.pr;
+  const files = useFiles(id, view?.view === 'ficha' && view.doc === 'files' && !draft);
   const v: ItemPage | null = view && { ...view, files: files.view };
   const filesKeys = useRef<FilesKeys | null>(null);
   const [menu, setMenu] = useState(false);
