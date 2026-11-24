@@ -10,7 +10,7 @@ import {
   type LimitReset,
 } from '@platform/claude/claude-usage.js';
 import { claudeAccountToken } from '@platform/claude/claude-tokens.js';
-import { makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-config.js';
+import { keptConfigDir, makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-config.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import type { RunResult, RunSink, RunStep } from '@platform/agents/run-record.js';
 
@@ -35,7 +35,7 @@ const MAX_LOG_LINE = 2000;
 // Never the agent's own words: an agent that wrote about a "usage limit"
 // and then failed for another reason didn't run out of quota. A
 // rate_limit_event whose status is 'rejected' says it too, with the window.
-const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit/i;
+export const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit/i;
 
 // The window a notice names, and the reset it gives when it gives one as a
 // timestamp (the older "…limit reached|1760000000").
@@ -247,7 +247,9 @@ export function claudeEnv(base: NodeJS.ProcessEnv, vars: Record<string, string>,
 // Runs `fn` with the account's Claude config in `env`. As root, the
 // account's own directory, with its `claude login`. As an agent's user, an
 // empty one for the run and the account's token (run-config.ts), never the
-// account's directory; deleted however the run ends.
+// account's directory; deleted however the run ends. With `keep.dir`, that
+// one instead, the user's and kept when the run ends: a conversation that
+// resumes its agent's session in a later process (#772).
 export async function withClaudeConfig<T>(
   account: string,
   claudeConfigDir: string | undefined,
@@ -255,6 +257,7 @@ export async function withClaudeConfig<T>(
   env: NodeJS.ProcessEnv,
   label: string,
   fn: (env: NodeJS.ProcessEnv) => Promise<T>,
+  keep: { dir?: string } = {},
 ): Promise<T> {
   if (!runAs) return fn(claudeConfigDir ? { ...env, CLAUDE_CONFIG_DIR: claudeConfigDir } : env);
 
@@ -263,6 +266,11 @@ export async function withClaudeConfig<T>(
     throw new ClaudeTokenMissingError(
       `La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Workspaces → Claude, en la cuenta.`,
     );
+  }
+
+  if (keep.dir) {
+    await keptConfigDir(keep.dir, runAs);
+    return fn({ ...env, CLAUDE_CONFIG_DIR: keep.dir, CLAUDE_CODE_OAUTH_TOKEN: token });
   }
 
   const runDir = await makeRunConfigDir(runAs);

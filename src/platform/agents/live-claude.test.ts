@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedPath, liveEnv, stepLine } from './claude.js';
+import { editedPath, liveArgs, liveEnv, stepLine } from './live-claude.js';
 
 describe("the live agent's steps", () => {
   const cwd = '/work/preview-pr-128';
@@ -28,5 +28,28 @@ describe("the live agent's environment", () => {
     expect(env).toMatchObject({ PATH: '/bin', HOME: '/home/agent-3', RONIN_APP_PROCESS: '1' });
     expect(env.RONIN_GITHUB_TOKEN).toBeUndefined();
     expect(env.DATABASE_URL).toBeUndefined();
+  });
+});
+
+describe("the live agent's command line", () => {
+  it('has the tools it is given, and goes on with the session it resumes', () => {
+    // Arrange
+    const opts = { pluginDir: '/plugin', tools: ['Read', 'Write'], resume: 'a1b2' };
+
+    // Act
+    const args = liveArgs(opts);
+
+    // Assert
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Write,Skill');
+    expect(args.slice(-2)).toEqual(['--resume', 'a1b2']);
+  });
+
+  it('starts a new session without one to resume, with the live tools', () => {
+    // Act
+    const args = liveArgs({ pluginDir: '/plugin' });
+
+    // Assert
+    expect(args).not.toContain('--resume');
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill');
   });
 });

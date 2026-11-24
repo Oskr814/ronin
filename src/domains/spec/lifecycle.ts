@@ -1,0 +1,54 @@
+import type { Db } from '@platform/db/db.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { log } from '@platform/logger.js';
+import { repoQuotaOut } from '@platform/quotas/gate.js';
+import { pidAlive } from '@platform/workers/process.js';
+import { launchWorker } from '@platform/workers/worker-launch.js';
+import { claimStart, getSession, hasQueued, openSessions, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
+
+// When a spec's conversation (#772) needs its process and when its things
+// go: the API after a message or a stop, the tick for what was left
+// waiting (no quota, a process the runner took with it).
+
+// A new session's process, for its first message.
+export function start(session: Pick<SpecSession, 'repo' | 'id'>): void {
+  launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
+}
+
+// Its process, if it hasn't one: an idle session's, or an open one's whose
+// process is gone. One that has it hears the bus. Whether it launched one.
+export async function wake(db: Db, session: SpecSession): Promise<boolean> {
+  const claimed =
+    session.status === 'idle'
+      ? await claimStart(db, session.id, { status: 'idle' })
+      : session.status === 'open' && !pidAlive(session.pid)
+        ? await claimStart(db, session.id, { status: 'open', pid: session.pid })
+        : false;
+  if (claimed) launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
+
+  return claimed;
+}
+
+// Stopped by someone of the team: closed, and its process (it hears the
+// bus) or a worker takes its things down.
+export async function stop(db: Db, session: SpecSession, by: string): Promise<void> {
+  await updateSession(db, session.id, { status: 'closed', outcome: 'stopped', stoppedBy: by, pid: null });
+  if (!pidAlive(session.pid)) launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
+}
+
+// The tick's pass over the active repo's: messages that wait on an idle
+// session (the quota came back, the runner took its process) get one, as
+// does an open session whose process is gone. Not while the repo's account
+// is out.
+export async function sweepSpecs(db: Db): Promise<void> {
+  const repo = activeRepo().productRepo;
+  const sessions = (await openSessions(db, repo)).filter((s) => s.status === 'idle' || s.status === 'open');
+  if (!sessions.length || (await repoQuotaOut(repo))) return;
+
+  for (const s of sessions) {
+    const waiting = s.status === 'open' ? !pidAlive(s.pid) : await hasQueued(db, s.id);
+    if (!waiting) continue;
+    const now = await getSession(db, s.id);
+    if (now && (await wake(db, now))) log.info(`spec ${s.issueKey}: se retoma la conversación que esperaba`);
+  }
+}

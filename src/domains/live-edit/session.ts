@@ -1,6 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
-import type { TurnResult } from './claude.js';
+import type { TurnResult } from '@platform/agents/live-claude.js';
 import { discard, finish, FinishRefused, keep, pendingFiles, restore, snapshot, type LiveCheckout } from './checkout.js';
 import { addRequest, updateRequest, updateSession, type LiveFile, type LivePick, type LiveRequest, type LiveRole } from './store.js';
 

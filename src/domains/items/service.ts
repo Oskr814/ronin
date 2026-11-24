@@ -388,6 +388,19 @@ export async function filesContext(access: Access, id: string) {
   return { entry: ctx.entry, prNumber, files: await prFiles(ctx.entry, prNumber, ctx.changedSince) };
 }
 
+// The item's issue, for a spec's conversation (#772): a GitHub issue of the
+// repo, or a work of another tracker the model has, with its title and its
+// work. Null for a PR, or a tracker's issue not delegated yet.
+export async function issueOfItem(access: Access, id: string) {
+  const ctx = await itemRef(access, id);
+  if (!ctx || ctx.ref.kind === 'pr' || (ctx.ref.kind === 'work' && ctx.ref.pending)) return null;
+  const ref = ctx.ref;
+  const view = ref.kind === 'work' ? ctx.gh?.issues.find((w) => w.id === id) : ctx.gh?.issues.find((w) => w.number === ref.number);
+  const title = view?.title ?? (ref.kind === 'issue' ? (ctx.gh?.openIssues.find((i) => i.number === ref.number)?.title ?? '') : '');
+
+  return { entry: ctx.entry, ref, title, workId: view?.workId ?? null };
+}
+
 // The item's PR, without reading anything of it: a PR, or an issue's PR.
 export async function prOfItem(access: Access, id: string) {
   const ctx = await itemRef(access, id);

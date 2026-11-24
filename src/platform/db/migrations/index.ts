@@ -48,6 +48,7 @@ import * as m0046 from './0046_live_sessions.js';
 import * as m0047 from './0047_live_control.js';
 import * as m0048 from './0048_live_leftovers.js';
 import * as m0049 from './0049_workspace_slug_aliases.js';
+import * as m0050 from './0050_spec_sessions.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -103,4 +104,5 @@ export const migrations: Record<string, Migration> = {
   '0047_live_control': m0047,
   '0048_live_leftovers': m0048,
   '0049_workspace_slug_aliases': m0049,
+  '0050_spec_sessions': m0050,
 };

@@ -101,6 +101,7 @@ import { processSpecCandidate, processSpec, findWorkSpecs, findSpecRevisionCandi
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/index.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/index.js';
 import { sweepPreviews } from '@domains/previews/index.js';
+import { sweepSpecs } from '@domains/spec/lifecycle.js';
 import { followPortalIssues } from '@domains/portal/follow.js';
 import { followCiQuota } from '@domains/ci/quota.js';
 import { followDeploys } from '@domains/deploys/follow.js';
@@ -1631,6 +1632,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       });
       if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
+      const db = getDb();
+      if (db) await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));
       try {
         if (!open) return;
         await sweepOrphanedWorktrees(open);

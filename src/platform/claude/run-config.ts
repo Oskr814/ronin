@@ -54,3 +54,14 @@ async function sweepStaleRunDirs(now: number): Promise<void> {
     if (made && now - made > limit) await removeRunConfigDir(join(config.claudeRunsDir, name)).catch(() => {});
   }
 }
+
+// A config directory that outlives its run (#772): a spec's conversation
+// resumes its agent's session in a later process, so the session has to be
+// there. Its caller's, in its own place (next to the checkout); made the
+// user's, 700, every time, since the user may be a new lease after a
+// restart.
+export async function keptConfigDir(dir: string, user: AgentUser): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, dir]);
+  await host().exec('chmod', ['700', dir]);
+}
