@@ -9,6 +9,7 @@ import { requestsRoutes, portalAdminRoutes } from '@domains/portal/routes-dashbo
 import { evidenceRoutes, runsRoutes } from '@domains/runs/routes.js';
 import { eventsRoutes } from '@domains/commands/routes.js';
 import { liveRoutes } from '@domains/live-edit/routes.js';
+import { specRoutes } from '@domains/spec/routes.js';
 import type { DashboardEnv } from '@domains/access/http.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from './jobs/store.js';
@@ -39,6 +40,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/events', eventsRoutes())
   .route('/api/evidence', evidenceRoutes())
   .route('/api/live', liveRoutes())
+  .route('/api/spec', specRoutes())
   .route('/api/items', itemsRoutes({ wake }))
   .route('/api', boardRoutes({ wake }));
 

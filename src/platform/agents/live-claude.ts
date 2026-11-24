@@ -1,16 +1,17 @@
 import { relative } from 'node:path';
-import type { AgentUser } from '@platform/agents/agent-user.js';
-import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-import { claudeEnv, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from '@platform/integrations/claude/process.js';
+import type { AgentUser } from './agent-user.js';
+import { APP_PROCESS_ENV } from '../workers/process.js';
+import { claudeEnv, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from '../integrations/claude/process.js';
 
-// The agent of a live session (#752): one `claude -p` that stays up for the
-// whole session and takes each request as a new turn
-// (platform's spawnClaudeStream), so the second request doesn't pay for
-// starting it and reading the code again. Sealed, as the preview's
-// checkout's user, with ronin's plugin (its skill is live-edit) and tools to
-// read and edit, nothing else: no Bash, so it runs no command, makes no
-// commit and pushes nothing. What it changes is the checkout's files; the
-// dev server picks them up.
+// The agent of a conversation that lasts (#752, #772): one `claude -p` that
+// stays up for the whole session and takes each message as a new turn
+// (platform's spawnClaudeStream), so the second one doesn't pay for
+// starting it and reading the code again. Sealed, as the checkout's user,
+// with ronin's plugin and tools to read and edit, nothing else: no Bash, so
+// it runs no command, makes no commit and pushes nothing. What it changes is
+// the checkout's files. A live edit session on a preview uses it, and so
+// does a spec's conversation, which also picks up where an earlier process
+// left off (`resume`, with its config directory kept between them).
 
 export const LIVE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
 
@@ -25,6 +26,14 @@ export interface LiveClaudeOptions {
   // ronin's plugin, where its skills are.
   pluginDir: string;
   label: string;
+  // Its tools besides the skill: LIVE_TOOLS by default.
+  tools?: string[];
+  // The agent's session to go on with (--resume), from an earlier process.
+  resume?: string;
+  // A config directory of its own that outlives the process, where the
+  // agent keeps its sessions: without it, an empty one for the process,
+  // deleted when it ends, and nothing to resume.
+  configDir?: string;
 }
 
 export interface TurnResult {
@@ -79,6 +88,31 @@ export function editedPath(name: string, input: Record<string, unknown>, cwd: st
   return path && !path.startsWith('..') ? path : null;
 }
 
+// Its command line: stream-json both ways, the plugin's skills, the tools
+// it has and nothing else, and the agent's session to go on with.
+export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'tools' | 'resume'>): string[] {
+  return [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--permission-mode',
+    'bypassPermissions',
+    '--tools',
+    [...(opts.tools ?? LIVE_TOOLS), 'Skill'].join(','),
+    '--strict-mcp-config',
+    '--plugin-dir',
+    opts.pluginDir,
+    '--setting-sources',
+    'user',
+    ...(opts.model ? ['--model', opts.model] : []),
+    ...(opts.effort ? ['--effort', opts.effort] : []),
+    ...(opts.resume ? ['--resume', opts.resume] : []),
+  ];
+}
+
 type Turn = { resolve: (r: TurnResult) => void; onStep: (line: string) => void; onEdit: (path: string) => void; started: number; interrupted: boolean };
 
 export class LiveClaude {
@@ -86,8 +120,16 @@ export class LiveClaude {
   private ended: Promise<void> | null = null;
   private turn: Turn | null = null;
   private exitListeners: Array<(why: string) => void> = [];
+  private agentSession: string | null;
 
-  constructor(private readonly opts: LiveClaudeOptions) {}
+  constructor(private readonly opts: LiveClaudeOptions) {
+    this.agentSession = opts.resume ?? null;
+  }
+
+  // The agent's own session id, once it says it: what a later process resumes.
+  get sessionId(): string | null {
+    return this.agentSession;
+  }
 
   get busy(): boolean {
     return this.turn !== null;
@@ -97,56 +139,47 @@ export class LiveClaude {
   // as long as it does (withClaudeConfig).
   start(): Promise<void> {
     const { opts } = this;
-    const args = [
-      '-p',
-      '--input-format',
-      'stream-json',
-      '--output-format',
-      'stream-json',
-      '--verbose',
-      '--permission-mode',
-      'bypassPermissions',
-      '--tools',
-      [...LIVE_TOOLS, 'Skill'].join(','),
-      '--strict-mcp-config',
-      '--plugin-dir',
-      opts.pluginDir,
-      '--setting-sources',
-      'user',
-      ...(opts.model ? ['--model', opts.model] : []),
-      ...(opts.effort ? ['--effort', opts.effort] : []),
-    ];
+    const args = liveArgs(opts);
     const env = liveEnv(process.env, opts.user);
 
     return new Promise((resolveStart, rejectStart) => {
-      this.ended = withClaudeConfig(opts.account, opts.claudeConfigDir || undefined, opts.user ?? undefined, env, opts.label, async (runEnv) => {
-        let exited!: () => void;
-        const gone = new Promise<void>((done) => {
-          exited = done;
-        });
-        try {
-          this.stream = await spawnClaudeStream({
-            command: opts.command,
-            cwd: opts.cwd,
-            args,
-            env: runEnv,
-            label: opts.label,
-            ...(opts.user ? { runAs: opts.user } : {}),
-            onEvent: (event) => this.handle(event),
-            onExit: (why) => {
-              this.stream = null;
-              this.finishTurn({ ok: false, reply: why });
-              for (const listener of this.exitListeners) listener(why);
-              exited();
-            },
+      const keep = opts.configDir ? { dir: opts.configDir } : {};
+      this.ended = withClaudeConfig(
+        opts.account,
+        opts.claudeConfigDir || undefined,
+        opts.user ?? undefined,
+        env,
+        opts.label,
+        async (runEnv) => {
+          let exited!: () => void;
+          const gone = new Promise<void>((done) => {
+            exited = done;
           });
-        } catch (error) {
-          rejectStart(error);
-          return;
-        }
-        resolveStart();
-        await gone;
-      }).catch(rejectStart);
+          try {
+            this.stream = await spawnClaudeStream({
+              command: opts.command,
+              cwd: opts.cwd,
+              args,
+              env: runEnv,
+              label: opts.label,
+              ...(opts.user ? { runAs: opts.user } : {}),
+              onEvent: (event) => this.handle(event),
+              onExit: (why) => {
+                this.stream = null;
+                this.finishTurn({ ok: false, reply: why });
+                for (const listener of this.exitListeners) listener(why);
+                exited();
+              },
+            });
+          } catch (error) {
+            rejectStart(error);
+            return;
+          }
+          resolveStart();
+          await gone;
+        },
+        keep,
+      ).catch(rejectStart);
     });
   }
 
@@ -181,6 +214,7 @@ export class LiveClaude {
   }
 
   private handle(event: any): void {
+    if (typeof event.session_id === 'string' && event.session_id) this.agentSession = event.session_id;
     if (!this.turn) return;
     if (event.type === 'assistant') {
       for (const block of event.message?.content ?? []) {

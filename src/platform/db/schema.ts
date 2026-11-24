@@ -350,6 +350,49 @@ export interface LiveRequestsTable {
   ended_at: MaybeStamp;
 }
 
+export interface SpecSessionsTable {
+  id: string;
+  repo: string;
+  issue: string;
+  issue_number: number | null;
+  issue_key: string;
+  work_id: string | null;
+  item: string;
+  app_name: string | null;
+  requested_by: string;
+  status: ColumnType<string, string | undefined, string>;
+  outcome: string | null;
+  branch: string;
+  base_sha: string | null;
+  spec_dir: string;
+  checkout: string | null;
+  pid: number | null;
+  agent_session: string | null;
+  files: ColumnType<unknown, string | undefined, string>;
+  pr_number: number | null;
+  cost_usd: ColumnType<number, number | undefined, number>;
+  agent_ms: ColumnType<number, number | undefined, number>;
+  error: string | null;
+  stopped_by: string | null;
+  started_at: ColumnType<Date, string | undefined, string>;
+  active_at: ColumnType<Date, string | undefined, string>;
+  ended_at: MaybeStamp;
+}
+
+export interface SpecMessagesTable {
+  session_id: string;
+  n: number;
+  author: string;
+  text: string;
+  attachments: ColumnType<unknown, string | undefined, string>;
+  status: string;
+  steps: ColumnType<unknown, string | undefined, string>;
+  suggestions: ColumnType<unknown, string | undefined, string>;
+  changed: ColumnType<unknown, string | undefined, string>;
+  created_at: ColumnType<Date, string | undefined, string>;
+  ended_at: MaybeStamp;
+}
+
 export interface LiveTokensTable {
   hash: string;
   session_id: string;
@@ -727,6 +770,8 @@ export interface Database {
   live_sessions: LiveSessionsTable;
   live_requests: LiveRequestsTable;
   live_tokens: LiveTokensTable;
+  spec_sessions: SpecSessionsTable;
+  spec_messages: SpecMessagesTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;

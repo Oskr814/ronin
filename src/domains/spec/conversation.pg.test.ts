@@ -1,0 +1,254 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { Db } from '@platform/db/db.js';
+import type { TurnResult } from '@platform/agents/live-claude.js';
+import { SpecConversation, type SpecAgent, type SpecOps } from './conversation.js';
+import { addMessage, claimStart, createSession, getSession, listMessages, openSessionOf, SpecTaken, updateSession, type NewSession } from './store.js';
+
+const REPO = 'northwind/shoppingcart';
+const DIR = 'docs/ronin/specs/2026-11-24-descuentos';
+
+let next = 1;
+const newSession = (over: Partial<NewSession> = {}): NewSession => {
+  const n = next++;
+  return {
+    repo: REPO,
+    issue: String(n),
+    issueNumber: n,
+    issueKey: `${REPO}#${n}`,
+    workId: null,
+    item: `${REPO}#${n}`,
+    appName: 'webapp',
+    requestedBy: 'ana-dev',
+    branch: `ronin/${n}/spec`,
+    specDir: DIR,
+    ...over,
+  };
+};
+
+// An agent that answers what it's told to, and writes what it's told to
+// into a checkout of paths.
+class FakeAgent implements SpecAgent {
+  busy = false;
+  sessionId: string | null = 'agent-session-1';
+  asked: string[] = [];
+  constructor(
+    private readonly answers: Array<{ reply: string; ok?: boolean; writes?: string[] }>,
+    private readonly files: Set<string>,
+  ) {}
+
+  async ask(text: string, onStep: (line: string) => void): Promise<TurnResult> {
+    this.asked.push(text);
+    const a = this.answers.shift() ?? { reply: 'Listo.' };
+    onStep('Leyó src/cart.ts');
+    for (const path of a.writes ?? []) this.files.add(path);
+
+    return { ok: a.ok ?? true, reply: a.reply, costUsd: 0.25, durationMs: 1000, interrupted: false };
+  }
+}
+
+// The checkout as a set of paths: a photo is the list of them.
+function fakeOps(files: Set<string>): SpecOps & { restored: string[] } {
+  const restored: string[] = [];
+  return {
+    restored,
+    snapshot: async () => [...files].sort().join('|'),
+    changedPaths: async (from, to) => {
+      const a = new Set(from.split('|').filter(Boolean));
+      return to.split('|').filter((p) => p && !a.has(p));
+    },
+    restore: async (_tree, paths) => {
+      for (const p of paths) files.delete(p);
+      restored.push(...paths);
+    },
+    draft: async (_tree, changedIn) =>
+      [...files]
+        .filter((p) => p.startsWith(`${DIR}/`))
+        .map((path) => ({ path, status: 'added', additions: 1, deletions: 0, patch: '', changedIn: changedIn.get(path) ?? null })),
+    hand: async (messages) => new Map(messages.flatMap((m) => m.attachments.map((a) => [a.path, `/home/spec/${a.name}`] as const))),
+  };
+}
+
+describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ db, drop } = await testDb());
+  });
+
+  afterAll(async () => {
+    await drop();
+  });
+
+  it('allows one session per issue at a time, and a new one once it closes', async () => {
+    // Arrange
+    const s = newSession();
+    const first = await createSession(db, s);
+
+    // Act
+    const taken = createSession(db, { ...s, requestedBy: 'luis-qa' });
+
+    // Assert
+    await expect(taken).rejects.toEqual(new SpecTaken('ana-dev'));
+    await updateSession(db, first.id, { status: 'closed', outcome: 'stopped' });
+    const second = await createSession(db, { ...s, requestedBy: 'luis-qa' });
+    expect((await openSessionOf(db, REPO, s.issue))?.id).toBe(second.id);
+  });
+
+  it('answers every message queued since the last answer in one turn, with the intro the first time', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, {
+      author: 'ana-dev',
+      text: 'Empieza por el carrito',
+      status: 'queued',
+      attachments: [{ name: 'carrito.png', type: 'image/png', size: 3, path: '/data/x/ab-carrito.png' }],
+    });
+    await addMessage(db, session, { author: 'luis-qa', text: 'Y los cupones', status: 'queued' });
+    const files = new Set<string>();
+    const agent = new FakeAgent(
+      [
+        {
+          reply:
+            'Encontré el carrito.\n<!-- ronin:turn {"suggestions": [{"text": "Sí", "recommended": true}], "changed": [{"file": "spec.md", "section": "R1"}]} -->',
+          writes: [`${DIR}/spec.md`],
+        },
+      ],
+      files,
+    );
+    const conversation = new SpecConversation({ db, session, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    const outcome = await conversation.turn();
+
+    // Assert
+    expect(outcome).toBe('answered');
+    expect(agent.asked[0]).toMatch(/^INTRO/);
+    expect(agent.asked[0]).toContain('Llegaron 2 mensajes');
+    expect(agent.asked[0]).toContain('/home/spec/carrito.png');
+    const messages = await listMessages(db, session.id);
+    expect(messages.map((m) => [m.author, m.status])).toEqual([
+      ['ana-dev', 'done'],
+      ['luis-qa', 'done'],
+      ['ronin', 'done'],
+    ]);
+    expect(messages[2]).toMatchObject({
+      text: 'Encontré el carrito.',
+      steps: ['Leyó src/cart.ts'],
+      suggestions: [{ text: 'Sí', recommended: true }],
+      changed: [{ file: 'spec.md', section: 'R1' }],
+    });
+    const now = (await getSession(db, session.id))!;
+    expect(now.files).toEqual([expect.objectContaining({ path: `${DIR}/spec.md`, changedIn: 3 })]);
+    expect(now).toMatchObject({ agentSession: 'agent-session-1', costUsd: 0.25, agentMs: 1000 });
+  });
+
+  it('throws away what the agent writes outside the spec folder, and tells it with the next turn', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    const files = new Set<string>();
+    const ops = fakeOps(files);
+    const agent = new FakeAgent([{ reply: 'Cambié el carrito.', writes: [`${DIR}/spec.md`, 'src/cart.ts'] }, { reply: 'Entendido.' }], files);
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+    await addMessage(db, session, { author: 'ana-dev', text: 'Arregla el carrito', status: 'queued' });
+
+    // Act
+    await conversation.turn();
+    await addMessage(db, session, { author: 'ana-dev', text: '¿Y?', status: 'queued' });
+    await conversation.turn();
+
+    // Assert
+    expect(ops.restored).toEqual(['src/cart.ts']);
+    expect([...files]).toEqual([`${DIR}/spec.md`]);
+    expect(agent.asked[1]).toContain('Se descartó lo que escribiste fuera de la carpeta del spec: src/cart.ts.');
+  });
+
+  it('keeps the messages queued without quota, and says until when once', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Hola', status: 'queued' });
+    const files = new Set<string>();
+    const agent = new FakeAgent([], files);
+    const conversation = new SpecConversation({
+      db,
+      session,
+      agent,
+      ops: fakeOps(files),
+      intro: async () => 'INTRO',
+      quotaWait: async () => 'hoy a las 15:00',
+    });
+
+    // Act
+    const first = await conversation.turn();
+    const second = await conversation.turn();
+
+    // Assert
+    expect([first, second]).toEqual(['quota', 'quota']);
+    expect(agent.asked).toEqual([]);
+    const messages = await listMessages(db, session.id);
+    expect(messages.map((m) => [m.author, m.status])).toEqual([
+      ['ana-dev', 'queued'],
+      ['ronin', 'notice'],
+    ]);
+    expect(messages[1]!.text).toBe('Sin cuota de Claude: el mensaje espera y ronin responde hoy a las 15:00.');
+  });
+
+  it("resumes the agent's session in a new process: no intro, and what was left taken goes again", async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Sigue', status: 'taken' });
+    await addMessage(db, session, { author: 'ronin', text: '', status: 'working' });
+    await updateSession(db, session.id, { agentSession: 'agent-session-0' });
+    const resumed = (await getSession(db, session.id))!;
+    const files = new Set<string>();
+    const agent = new FakeAgent([{ reply: 'Sigo.' }], files);
+    const conversation = new SpecConversation({ db, session: resumed, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.recover();
+    const outcome = await conversation.turn();
+
+    // Assert
+    expect(outcome).toBe('answered');
+    expect(agent.asked[0]).not.toContain('INTRO');
+    expect(agent.asked[0]).toContain('Retomas la conversación');
+    expect((await listMessages(db, session.id)).map((m) => m.status)).toEqual(['done', 'failed', 'done']);
+  });
+
+  it('gives an answer that fails as failed, and leaves the messages answered', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Hola', status: 'queued' });
+    const files = new Set<string>();
+    const agent = new FakeAgent([{ reply: 'claude terminó (código 1)', ok: false }], files);
+    const conversation = new SpecConversation({ db, session, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    const outcome = await conversation.turn();
+
+    // Assert
+    expect(outcome).toBe('failed');
+    const [mine, ronin] = await listMessages(db, session.id);
+    expect(mine!.status).toBe('done');
+    expect(ronin).toMatchObject({ status: 'failed', text: expect.stringContaining('No se pudo responder: claude terminó (código 1).') });
+  });
+
+  it('lets one caller start the process of an idle session, or of an open one whose process is gone', async () => {
+    // Arrange
+    const idle = await createSession(db, newSession());
+    await updateSession(db, idle.id, { status: 'idle' });
+    const open = await createSession(db, newSession());
+    await updateSession(db, open.id, { status: 'open', pid: 999_999 });
+
+    // Act
+    const claims = await Promise.all([claimStart(db, idle.id, { status: 'idle' }), claimStart(db, idle.id, { status: 'idle' })]);
+    const gone = await claimStart(db, open.id, { status: 'open', pid: 999_999 });
+    const stale = await claimStart(db, open.id, { status: 'open', pid: 999_999 });
+
+    // Assert
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect([gone, stale]).toEqual([true, false]);
+    expect((await getSession(db, open.id))?.status).toBe('starting');
+  });
+});

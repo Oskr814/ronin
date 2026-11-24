@@ -182,6 +182,16 @@ export async function getIssueState(issueNumber: number): Promise<{ state: 'OPEN
 // Once per issue in a tick's run (#370): the steps of an issue used to read
 // it again each (its slices, its PRs, what's left). A write empties the
 // memo, so after setIssueBody it's read again (run-memo.ts).
+// Its title, description and page, as an agent reads it in its prompt (#772).
+export async function getIssueText(issueNumber: number): Promise<{ title: string; body: string; url: string }> {
+  const raw = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/issues/${issueNumber}`])) as {
+    title: string;
+    body?: string | null;
+    html_url: string;
+  };
+  return { title: raw.title, body: raw.body ?? '', url: raw.html_url };
+}
+
 export async function getIssueBody(issueNumber: number): Promise<string> {
   return memoized(`issue-body-${issueNumber}`, async () => {
     const stdout = await gh(['issue', 'view', String(issueNumber), '--json', 'body']);

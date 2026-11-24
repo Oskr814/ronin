@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { TurnResult } from './claude.js';
+import type { TurnResult } from '@platform/agents/live-claude.js';
 import { LiveRefused, LiveSession, prompt, type LiveAgent, type LiveOps } from './session.js';
 import type { LiveFile } from './store.js';
 

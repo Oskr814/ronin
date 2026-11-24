@@ -31,7 +31,7 @@ import {
   readPreviewOf,
   releasePreviewLock,
 } from '@domains/previews/index.js';
-import { LiveClaude } from './claude.js';
+import { LiveClaude } from '@platform/agents/live-claude.js';
 import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot, type LiveCheckout } from './checkout.js';
 import { host } from '@platform/host/host.js';
 import { createLiveProxy } from './proxy.js';

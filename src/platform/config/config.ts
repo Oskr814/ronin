@@ -67,6 +67,10 @@ export const config = {
   // Their leases: in ronin's data, which the API and the runner share and
   // agents can't read.
   agentLeasesDir: resolve(process.env.RONIN_DATA_DIR || '.', 'agent-leases'),
+  // What the team attaches to a spec's conversation (#772): in ronin's
+  // data, which the API (that receives it) and the runner (whose agent
+  // reads it) share.
+  specAttachmentsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'spec-attachments'),
   // The Claude config of each run as an agent's user (claude/run-config.ts):
   // made empty for the run, its user's while it lasts, gone when it ends.
   // Next to the agents' homes, in a directory of root's that only root
