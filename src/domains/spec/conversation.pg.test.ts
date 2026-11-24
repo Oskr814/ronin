@@ -371,7 +371,9 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
         { reply: `Listo.${ready}` },
         { reply: `Revisé que no falte nada para implementarlo.${ready}` },
         { reply: 'Agregué el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "spec.md", "section": "R3"}]} -->', writes: [`${DIR}/design.md`] },
-        { reply: 'No abrí el pull request porque falta decidir el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": false} -->' },
+        {
+          reply: 'Queda un punto abierto: el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": false, "title": "Descuentos por cliente"} -->',
+        },
       ],
       files,
     );
@@ -387,12 +389,12 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     // Assert
     expect(agent.asked).toHaveLength(4);
     expect(agent.asked[3]).toContain('luis-qa pidió abrir el pull request del spec');
-    expect(agent.asked[3]).toContain('No abrí el pull request porque');
-    expect(ops.opened).toEqual([]);
-    expect(await getSession(db, session.id)).toMatchObject({ prNumber: null, prState: null });
+    expect(agent.asked[3]).toContain('quede o no algo por decidir');
+    expect(ops.opened[0]!.title).toBe('Descuentos por cliente');
+    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open' });
   });
 
-  it('keeps the pull request closed while the check leaves something to decide, and asks it', async () => {
+  it('opens the pull request all the same when the check leaves something to decide, and asks it', async () => {
     // Arrange
     const session = await createSession(db, newSession());
     await requestPr(db, session.id, 'luis-qa');
@@ -408,10 +410,9 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     await conversation.turn();
 
     // Assert
-    expect(ops.opened).toEqual([]);
-    expect(ops.pushed).toEqual([]);
-    expect(await getSession(db, session.id)).toMatchObject({ prNumber: null, prState: null, prRequestedBy: null });
-    expect((await listMessages(db, session.id)).at(-1)).toMatchObject({
+    expect(ops.opened).toHaveLength(1);
+    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open' });
+    expect((await listMessages(db, session.id)).at(-2)).toMatchObject({
       text: '¿El descuento se acumula con los cupones?',
       suggestions: [{ text: 'Sí' }, { text: 'No' }],
     });

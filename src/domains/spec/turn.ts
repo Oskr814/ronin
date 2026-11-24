@@ -189,7 +189,8 @@ export function readerPrompt(specDir: string): string {
 
 // The turn that checks the spec before its pull request opens: coverage,
 // and what the reader found. `review` when the agent said nothing is left
-// to decide; `open` when someone asked for the pull request.
+// to decide; `open` when someone asked for the pull request, which opens
+// whatever it finds.
 export function checkText(input: { mode: 'review' | 'open'; by: string; findings: string }): string {
   const { mode, by, findings } = input;
 
@@ -198,11 +199,13 @@ export function checkText(input: { mode: 'review' | 'open'; by: string; findings
       ? 'Dijiste que no queda nada importante que decidir. Antes de que el equipo abra el pull request, revisa el spec:'
       : `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
     '1. **Cobertura:** cada requisito de spec.md lo cubre algún pull request de design.md (su «Cubre: R…»), y cada pull request cubre algún requisito. Arregla lo que falte.',
-    '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: pregúntalo, una por turno (la que más destraba), y deja las demás en las preguntas abiertas.',
+    mode === 'review'
+      ? '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: pregúntalo, una por turno (la que más destraba), y deja las demás en las preguntas abiertas.'
+      : '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: déjalo en las preguntas abiertas.',
     fenced('LECTURA', findings || 'Nada que objetar.'),
     mode === 'review'
       ? 'Responde corto: que revisaste si al spec le falta algo para implementarlo, qué arreglaste y, si algo pide una decisión, la pregunta. Si no queda nada que decidir, di que el spec está listo para abrir el pull request desde el tablero.'
-      : 'Responde corto. Si no queda nada que decidir, el pull request se abre después de tu respuesta: di qué arreglaste. Si algo pide una decisión, empieza con «No abrí el pull request porque…», haz la pregunta y di que, cuando se resuelva, se puede volver a pedir desde el tablero.',
+      : 'El pull request se abre después de tu respuesta, quede o no algo por decidir: no lo frenes. Lo que pida una decisión déjalo en las preguntas abiertas del spec, que van en la descripción del pull request. Responde corto: qué arreglaste y, si quedan puntos abiertos, cuáles son, cuál conviene cerrar antes de mergear y por qué, con la pregunta del más importante; la conversación sigue abierta hasta el merge.',
     'En el bloque del final agrega `"ready": true` si el pull request puede abrirse ahora (no queda nada que decidir) o `"ready": false` si no, y `"title"`: el título del pull request, en español, como el de un commit.',
   ].join('\n\n');
 }
