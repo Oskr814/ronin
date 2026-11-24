@@ -1476,7 +1476,8 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
 }
 
 // The works whose last change one of `prNumbers` merged, done in the
-// merge's own run: its issue still open or closed outside by that merge.
+// merge's own run: its issue still open or closed outside by that merge,
+// blocked or not.
 // The tracker closes its issue on "Fixes ENG-12" a few seconds after the
 // merge, and without this the work waited for the next pass's sweep
 // (finishClosedIssues), as the read of the close comes after this run's.
@@ -1497,12 +1498,8 @@ export async function finishMergedWorks(prNumbers: number[], openPrs: PullReques
   }
   if (merged.size === 0) return;
 
-  const repo = activeRepo().productRepo;
-  const works = [
-    ...(await workingWorks(db, repo)),
-    ...(await closedOutsideIssues(db, repo)).map((w) => ({ ...w, origin: 'assigned' as const, options: {}, attempts: 0 })),
-  ];
-  for (const work of works) {
+  // Blocked ones too: closed outside by that merge, or by a person (ronin:blocked) whose PR merged anyway.
+  for (const work of await workingWorks(db, activeRepo().productRepo, { blocked: true })) {
     const issue = trackingIssueOf(work);
     if (!merged.has(String(branchOf(issue)))) continue;
 

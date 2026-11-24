@@ -271,6 +271,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     ]);
   });
 
+  it('gives the blocked works in progress too when asked, for a merge that finishes one (#773)', async () => {
+    const free = await addWork('in_progress');
+    const blocked = await addWork('in_progress');
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id: blocked.id }, reason: 'closed_outside', detail: null, unblock: {} });
+
+    const unblockedOnly = await workingWorks(db, REPO);
+    const all = await workingWorks(db, REPO, { blocked: true });
+
+    expect(unblockedOnly.map((w) => w.workId)).toEqual([free.id]);
+    expect(all.map((w) => w.workId).sort()).toEqual([free.id, blocked.id].sort());
+  });
+
   it("gives the delegated works not started yet, oldest first, unless a block stops them (#503), and never a spec's tracking issue", async () => {
     const first = await addWork('ready');
     const second = await addWork('ready');

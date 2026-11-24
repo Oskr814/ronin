@@ -480,7 +480,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
   const slice = (index: number, checked: boolean, prNumber: number | null) => ({ index, title: `Slice ${index + 1}`, checked, prNumber });
 
   beforeEach(() => {
-    Object.assign(ingest, { db: {}, working: [workOf(228), workOf(240)], closedOutside: [250] });
+    Object.assign(ingest, { db: {}, working: [workOf(228), workOf(240), workOf(250)] });
     Object.assign(model, { finishedWork: 'w228' });
     outbox.dispatched = [];
     getSlices.mockResolvedValue([slice(0, false, 229)]);
@@ -488,7 +488,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
   });
 
   afterEach(() => {
-    Object.assign(ingest, { db: null, working: [], closedOutside: [] });
+    Object.assign(ingest, { db: null, working: [] });
     delete (model as { finishedWork?: string }).finishedWork;
   });
 
@@ -499,7 +499,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
     expect(outbox.dispatched).toEqual(['w228']);
   });
 
-  it('finishes one closed outside by that merge (a Linear issue its integration closed)', async () => {
+  it('finishes one with a block, as one closed outside by that merge (a Linear issue its integration closed)', async () => {
     getPullRequestStatus.mockResolvedValue(pr({ number: 251, state: 'MERGED', headRefName: 'ronin/250/slice-2', baseRefName: 'main' }));
     Object.assign(model, { finishedWork: 'w250' });
 
