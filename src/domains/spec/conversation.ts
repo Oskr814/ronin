@@ -80,6 +80,8 @@ export interface ConversationInit {
 export type TurnOutcome = 'answered' | 'nothing' | 'quota' | 'failed';
 
 const STEP_PERSIST_MS = 1000;
+// The first step of a check's answer: what tells it apart from a turn's.
+export const CHECK_STEP = 'Buscó decisiones pendientes';
 
 export class SpecConversation {
   private discarded: string[] = [];
@@ -94,6 +96,8 @@ export class SpecConversation {
   private saidReady = false;
   // The last check that passed: the spec as it was then, and the pull request's title.
   private reviewed: { tree: string; title: string } | null = null;
+  // A check an earlier process left cut, to run again.
+  private reviewDue = false;
 
   constructor(private readonly init: ConversationInit) {
     this.costBase = init.session.costUsd;
@@ -113,10 +117,20 @@ export class SpecConversation {
   // What an earlier process left half-way: its answer failed; the messages
   // it had taken go again with the next turn, and a pull request it was
   // opening is asked for again.
+  // A check cut half-way runs again; an answer, its messages go again with
+  // the next turn. Either way the cut one says so.
   async recover(): Promise<void> {
-    await failWorking(this.init.db, this.init.session.id);
-    const now = await getSession(this.init.db, this.init.session.id);
-    if (now?.prState === 'opening') await updateSession(this.init.db, now.id, { prState: 'requested' });
+    const { db, session } = this.init;
+    const cut = (await listMessages(db, session.id)).filter((m) => m.author === RONIN && m.status === 'working');
+    for (const m of cut)
+      await updateMessage(db, session, m.n, {
+        text:
+          m.steps[0] === CHECK_STEP ? 'La revisión se cortó porque ronin se reinició: vuelve a empezar.' : 'La respuesta se cortó porque ronin se reinició.',
+      });
+    await failWorking(db, session.id);
+    const now = await getSession(db, session.id);
+    if (now?.prState === 'opening') await updateSession(db, now.id, { prState: 'requested' });
+    else if (!now?.prState && cut.some((m) => m.steps[0] === CHECK_STEP)) this.reviewDue = true;
   }
 
   // Before stopping the agent: the turn under way, if any, ends as `why` says.
@@ -130,7 +144,14 @@ export class SpecConversation {
     const now = (await getSession(db, session.id)) ?? session;
     const first = this.turns === 0;
     const taken = await takeQueued(db, session.id, { retake: first });
-    if (!taken.length) return now.prState === 'requested' ? this.openPr(now) : 'nothing';
+    if (!taken.length) {
+      if (now.prState === 'requested') return this.openPr(now);
+      if (!this.reviewDue || now.prState) return 'nothing';
+      this.reviewDue = false;
+
+      return (await this.check('review', '')).outcome;
+    }
+    this.reviewDue = false;
 
     this.lastActive = Date.now();
     const waiting = await this.init.quotaWait();
@@ -192,7 +213,7 @@ export class SpecConversation {
 
         return checkText({ mode, by, findings });
       },
-      ['Buscó decisiones pendientes'],
+      [CHECK_STEP],
     );
     const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
     this.reviewed = ready ? { tree: await ops.snapshot(), title: turn.answer?.title ?? '' } : null;

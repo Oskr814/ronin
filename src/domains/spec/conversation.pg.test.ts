@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { TurnResult } from '@platform/agents/live-claude.js';
-import { SpecConversation, type SpecAgent, type SpecOps } from './conversation.js';
+import { CHECK_STEP, SpecConversation, type SpecAgent, type SpecOps } from './conversation.js';
 import {
   addMessage,
   claimStart,
@@ -12,6 +12,7 @@ import {
   openSessionOf,
   requestPr,
   SpecTaken,
+  updateMessage,
   updateSession,
   type NewSession,
 } from './store.js';
@@ -252,6 +253,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(agent.asked[0]).not.toContain('INTRO');
     expect(agent.asked[0]).toContain('Retomas la conversación');
     expect((await listMessages(db, session.id)).map((m) => m.status)).toEqual(['done', 'failed', 'done']);
+  });
+
+  it('runs again a check an earlier process left cut, and says the cut one was cut', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    const n = await addMessage(db, session, { author: 'ronin', text: '', status: 'working' });
+    await updateMessage(db, session, n, { steps: [CHECK_STEP] });
+    const files = new Set<string>();
+    const agent = new FakeAgent([{ reply: 'Revisado.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' }], files);
+    const conversation = new SpecConversation({ db, session, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.recover();
+    const outcome = await conversation.turn();
+
+    // Assert
+    expect(outcome).toBe('answered');
+    expect(agent.asked[0]).toContain('Dijiste que no queda nada importante que decidir');
+    expect((await listMessages(db, session.id)).map((m) => [m.status, m.text])).toEqual([
+      ['failed', 'La revisión se cortó porque ronin se reinició: vuelve a empezar.'],
+      ['done', 'Revisado.'],
+    ]);
   });
 
   it('gives an answer that fails as failed, and leaves the messages answered', async () => {
