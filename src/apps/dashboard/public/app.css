@@ -11138,3 +11138,257 @@ html.ws-change .bar-s {
   border-radius: 6px;
   margin: var(--s-2) 0;
 }
+
+/* A spec's conversation in the issue (#772): ronin on the left, the team on
+   the right, each with its avatar next to its bubble; the box below. */
+.spec-conv > h3 .c {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.spec-thread {
+  display: grid;
+  gap: var(--s-4);
+}
+.spec-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: 12px;
+  color: var(--muted);
+}
+.spec-mark::before,
+.spec-mark::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--rule);
+}
+.spec-mark b {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.spec-thread .msg {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: var(--s-3);
+}
+.spec-thread .msg > .av {
+  /* Level with the bubble, below the name line (17px + --s-1). */
+  position: relative;
+  top: 21px;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.spec-thread .msg > .av.ronin {
+  display: grid;
+  place-items: center;
+  background: var(--hanko);
+  color: #fff;
+  font-family: 'Shippori Mincho', serif;
+  font-size: 13px;
+}
+.spec-thread .msg .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin-bottom: var(--s-1);
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--muted);
+}
+.spec-thread .msg .who b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.spec-thread .bubble {
+  max-width: min(68ch, 88%);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 4px 12px 12px 12px;
+  background: var(--raise);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.spec-thread .bubble .md > :first-child {
+  margin-top: 0;
+}
+.spec-thread .bubble .md > :last-child {
+  margin-bottom: 0;
+}
+.spec-thread .msg.mine {
+  grid-template-columns: minmax(0, 1fr) 30px;
+}
+.spec-thread .msg.mine > .av {
+  grid-column: 2;
+  grid-row: 1;
+}
+.spec-thread .msg.mine > .body {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  justify-items: end;
+}
+.spec-thread .msg.mine .who {
+  justify-content: flex-end;
+}
+.spec-thread .msg.mine .bubble {
+  border-color: transparent;
+  border-radius: 12px 4px 12px 12px;
+  background: var(--run-bg);
+}
+.spec-thread .msg.failed .bubble {
+  border-color: var(--crit);
+}
+.spec-thread .typing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.spec-thread .typing .dot {
+  margin: 0;
+}
+.spec-thread .changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  margin-top: var(--s-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.spec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.spec-chips .btn-s {
+  border-radius: 999px;
+}
+.spec-chips .rec {
+  color: var(--ok);
+  font-size: 11px;
+}
+.spec-closed {
+  padding: var(--s-2) var(--s-3);
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.spec-composer {
+  position: sticky;
+  bottom: var(--s-2);
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 -8px 24px var(--bg);
+}
+.spec-composer.off {
+  opacity: 0.6;
+}
+.spec-composer textarea {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.spec-composer .r {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.spec-composer .r > .m {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
+}
+.spec-composer .btn-s.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--muted);
+}
+.spec-composer .btn-s.icon:hover {
+  color: var(--ink);
+}
+.spec-composer .btn-s.icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.spec-thread .att {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.spec-thread .att.in {
+  margin-top: var(--s-2);
+}
+.spec-thread .att-f {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: 260px;
+  padding: 2px var(--s-1) 2px var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.spec-thread .att-f .n {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.spec-thread .att-f .z {
+  flex: none;
+  color: var(--faint);
+}
+.spec-thread .att-f button {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+}
+.spec-thread .att-f button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.spec-thread .att-bad {
+  font-size: 12px;
+  color: var(--crit);
+}
+@media (max-width: 760px) {
+  .spec-composer .r > .m {
+    display: none;
+  }
+}

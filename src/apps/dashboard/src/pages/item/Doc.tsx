@@ -12,6 +12,7 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { Avatar, checksChip, Chips, itemParam, sameLogin, type Doc } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
+import { SpecThread } from './SpecThread.js';
 
 // An issue or a PR as its tab shows it (#85): its body, where a PR stands,
 // and its conversation as GitHub shows it. A portal request's Issue tab
@@ -438,6 +439,7 @@ function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
         </div>
         <Body body={work.body} repo={item.repo} />
       </div>
+      <SpecThread item={item} />
       <section className="conv">
         <h3>
           Comentarios en {work.tracker}
@@ -490,6 +492,7 @@ function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; t
         {tab === 'pr' && <PrState item={item} doc={doc} />}
         {tab === 'pr' && sameLogin(doc.author, d.ronin) ? <PrBody body={doc.body} repo={item.repo} /> : <Body body={doc.body} repo={item.repo} />}
       </div>
+      {tab === 'issue' && <SpecThread item={item} />}
       <section className="conv">
         <h3>
           Comentarios {tab === 'pr' ? w.change.of : w.issue.of}

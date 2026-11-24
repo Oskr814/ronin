@@ -412,3 +412,26 @@ describe('itemRunKeys', () => {
     expect(itemRunKeys('acme/product:write-update:v1', gh)).toEqual(['acme/product:write-update:v1']);
   });
 });
+
+describe('buildItems — a spec under way (#772)', () => {
+  it('lists the issue with where its spec stands, ronin answering or the draft waiting', () => {
+    // Arrange
+    const open = [
+      { number: 405, title: 'Exportar a Excel', url: 'u405', labels: [] },
+      { number: 406, title: 'Otro', url: 'u406', labels: [] },
+    ];
+    const specs = [
+      { id: 'sp1', issue: '405', requestedBy: 'ana-dev', working: true, prNumber: null },
+      { id: 'sp2', issue: '406', requestedBy: 'ana-dev', working: false, prNumber: null },
+    ];
+
+    // Act
+    const items = buildItems([REPO], [], [github({ openIssues: open, specs })]);
+
+    // Assert
+    expect(items.sort((a, b) => (a.number ?? 0) - (b.number ?? 0)).map((i) => [i.number, i.status, i.note, i.spec, i.listed])).toEqual([
+      [405, 'running', 'spec · ronin responde', { id: 'sp1', working: true }, true],
+      [406, 'waiting', 'spec · borrador', { id: 'sp2', working: false }, true],
+    ]);
+  });
+});

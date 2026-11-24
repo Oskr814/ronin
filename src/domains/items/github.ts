@@ -1,4 +1,5 @@
 import { keptOf, openSessions } from '../live-edit/store.js';
+import { specViews, type SpecView } from '../spec/store.js';
 import { config } from '@platform/config/config.js';
 import {
   listOpenIssues,
@@ -58,6 +59,8 @@ export interface PreviewView {
 export interface RepoGithub {
   repo: string;
   fetchedAt: string;
+  // The specs being talked over (#772), read again on every call like the previews.
+  specs?: SpecView[];
   // ronin's works of the repo, from the model (works.ts).
   issues: IssueView[];
   // Every open issue, ronin's included.
@@ -104,7 +107,7 @@ const lastClosed = new Map<string, RecentlyClosed>();
 
 // What's cached of a repo: GitHub's read, without the works and the PR links
 // that depend on them.
-export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue'> & {
+export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue' | 'specs'> & {
   // The open issues each open PR closes, by PR number.
   closing: Record<number, number[]>;
 };
@@ -215,15 +218,27 @@ const cache = new ReadCache<GithubRead>({
 // ms) — a read older than that is stale whatever its age.
 export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.now()): Promise<RepoGithub | undefined> {
   const key = entry.productRepo;
-  const [github, previews, issues] = await Promise.all([
+  const [github, previews, issues, specs] = await Promise.all([
     cache.get(key, () => fetchRepo(entry), { tags: [key], changedSince, now }),
     readPreviews(entry),
     readWorks(key),
+    readSpecs(key),
   ]);
   if (!github) return undefined;
   const { closing, ...read } = github;
   const open = new Set([...read.openIssues.map((i) => i.number), ...issues.flatMap((i) => (i.number !== undefined ? [i.number] : []))]);
-  return { ...read, repo: key, issues, prIssue: linkPrs(read.prs, closing, issues, open), previews };
+  return { ...read, repo: key, issues, prIssue: linkPrs(read.prs, closing, issues, open), previews, specs };
+}
+
+async function readSpecs(repo: string): Promise<SpecView[]> {
+  const db = getDb();
+  if (!db) return [];
+  try {
+    return await specViews(db, repo);
+  } catch (error) {
+    log.error(`tablero: no se pudieron leer los specs en curso de ${repo}`, error);
+    return [];
+  }
 }
 
 // After something changed the repo from the dashboard or GitHub said so (a

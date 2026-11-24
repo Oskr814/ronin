@@ -13,7 +13,8 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 |---|---|---|
 | **Delegar a ronin** | Asignar el issue a `ronin-agent` | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
 | **Investigar (spike)** | `/spike <aplicación> [qué]` | Igual que *Delegar*, en un repositorio con `ronin.app.json`. Se elige la aplicación. |
-| **Pedir un spec** | `/spec <aplicación> [qué]` | Igual que *Investigar*. Lo convierte en un spec y abre un pull request con él. Al aprobarlo, lo implementa en el mismo issue. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin). |
+| **Pedir un spec** | `/spec <aplicación> [qué]` | Igual que *Investigar*. Abre una conversación con ronin en la pestaña Issue, mientras escribe el spec. Se elige la aplicación y, si quieres, por dónde empezar. Ver [La conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec). |
+| **Detener el spec** | — | Un issue con un spec en curso, en lugar de *Pedir un spec* y *Delegar a ronin*. Borra el borrador; la conversación queda en el issue. |
 | **Prototipar** | `/prototype <aplicación> [qué mostrar]` | Igual que *Investigar*. Levanta la aplicación, aplica un cambio borrador y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. |
 | **Explorar** | `/explore <aplicación> [en qué fijarse]` | Igual que *Investigar*. Usa la aplicación con lo que pide el issue como foco y deja fichas en el pull request de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
 | **Destrabar** | Volver a `ronin:in-progress`, con tu respuesta si hace falta | Un issue con `ronin:blocked`, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |

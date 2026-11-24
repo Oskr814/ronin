@@ -1,3 +1,4 @@
+import { branchIdOf } from '../slices/stack.js';
 import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
@@ -64,6 +65,8 @@ export interface Item {
   // The PR that's moving: a PR item's own, or an issue's lowest open slice PR.
   pr?: PrView;
   preview?: PreviewView;
+  // A spec being talked over on the issue (#772): whether ronin is answering.
+  spec?: { id: string; working: boolean };
   block?: BlockRecord;
   // Shown in the sidebar without searching.
   listed: boolean;
@@ -210,8 +213,11 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const block = blocked && blockKey !== undefined ? gh.blocks[blockKey] : undefined;
       const nextSlice = slices.find((s) => s.status === 'pending');
       const preview = previewFor([...slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...linked]);
+      const specIssue = issue.number !== undefined ? String(issue.number) : own ? branchIdOf(own.key) : undefined;
+      const spec = gh.specs?.find((s) => s.issue === specIssue);
       let note: string | undefined;
-      if (!running && !blocked) {
+      if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
+      else if (!running && !blocked) {
         if (tracked) note = movingPr ? prNote(movingPr) : nextSlice ? `por arrancar la slice ${nextSlice.index + 1}` : 'en curso';
         else if (movingPr) note = prNote(movingPr);
       }
@@ -226,15 +232,16 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         url: issue.url,
         // Closed on GitHub before the model noted it: as GitHub says.
         github: (issue.number !== undefined ? gh.closed?.[issue.number] : undefined) ?? 'open',
-        status: running ? 'running' : blocked ? 'blocked' : tracked || movingPr ? 'waiting' : (itemRuns[0]?.state ?? 'open'),
+        status: running || spec?.working ? 'running' : blocked ? 'blocked' : tracked || movingPr || spec ? 'waiting' : (itemRuns[0]?.state ?? 'open'),
         ...(note ? { note } : {}),
         ...(itemRuns[0] ? { lastRun: itemRuns[0] } : {}),
         runs: itemRuns.length,
         ...(slices.length ? { slices } : {}),
         ...(movingPr ? { pr: prView(movingPr) } : {}),
         ...(preview ? { preview } : {}),
+        ...(spec ? { spec: { id: spec.id, working: spec.working } } : {}),
         ...(block ? { block } : {}),
-        listed: own !== undefined || itemRuns.length > 0,
+        listed: own !== undefined || itemRuns.length > 0 || spec !== undefined,
         ...(linked.length ? { prs: linked } : {}),
       });
     }
