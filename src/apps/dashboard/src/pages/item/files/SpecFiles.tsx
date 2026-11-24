@@ -15,6 +15,8 @@ export function SpecFiles({ item }: { item: SnapshotItem }) {
   const last = conversation ? lastAnswerN(conversation.messages) : null;
   const files = (q.data?.files ?? []).map((f) => ({
     ...f,
+    // Saved before Archivos rendered Markdown: a new file is its patch's lines.
+    ...(f.content === undefined && f.status === 'added' && f.patch ? { content: addedText(f.patch) } : {}),
     recent: last !== null && f.changedIn === last,
     ...(last !== null && f.changedIn === last ? { tag: 'última respuesta', tagTitle: 'Lo cambió la última respuesta de ronin' } : {}),
   }));
@@ -40,4 +42,13 @@ export function SpecFiles({ item }: { item: SnapshotItem }) {
       }
     />
   );
+}
+
+// A new file's text, from its patch: every line it adds.
+export function addedText(patch: string): string {
+  return patch
+    .split('\n')
+    .filter((l) => l.startsWith('+'))
+    .map((l) => l.slice(1))
+    .join('\n');
 }

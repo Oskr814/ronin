@@ -4,6 +4,7 @@ import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
 import { useLiveFiles } from '@apps/dashboard/src/lib/live.js';
 import { diffRows, DiffTable, type FilesCtx } from './Diff.js';
+import { isMarkdown, MdToggle, MdView } from './MdView.js';
 import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
 import type { PrFiles } from './model.js';
 
@@ -115,6 +116,8 @@ export interface DraftFile {
   tagTitle?: string;
   // Changed by the last answer: marked.
   recent?: boolean;
+  // The whole file, when it's Markdown: it's shown rendered (#772).
+  content?: string;
 }
 
 // The tree and the diffs of changes that aren't a commit yet, read only:
@@ -140,6 +143,7 @@ export function DraftFiles({
 }) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const [modes, setModes] = useState<Map<string, 'view' | 'code'>>(new Map());
   const box = useRef<HTMLTextAreaElement | null>(null);
   const files = useMemo(() => list.map((f) => ({ live: f, pr: asPrFile(f) })), [list]);
   const split = !isMobile() && mode === 'split';
@@ -228,6 +232,7 @@ export function DraftFiles({
             const name = parts.pop();
             const fold = folded[f.path] ?? false;
             const body = pr.patch ? diffRows(ctx, pr, []) : null;
+            const rendered = f.content !== undefined && isMarkdown(f.path) && (modes.get(f.path) ?? 'view') === 'view';
             return (
               <section key={f.path} className={`fcard${fold ? ' folded' : ''}${f.recent ? ' recent' : ''}`} id={fileAnchor(f.path)} data-file={f.path}>
                 <header>
@@ -248,11 +253,16 @@ export function DraftFiles({
                       {f.tag}
                     </span>
                   )}
+                  {f.content !== undefined && isMarkdown(f.path) && !fold && (
+                    <MdToggle mode={modes.get(f.path) ?? 'view'} set={(mode) => setModes(new Map(modes).set(f.path, mode))} />
+                  )}
                   <span className="addel">
                     <span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span>
                   </span>
                 </header>
-                {fold ? null : body ? (
+                {fold ? null : rendered ? (
+                  <MdView text={f.content!} repo={item.repo} />
+                ) : body ? (
                   <DiffTable ctx={ctx} file={pr} rows={body.rows} Composer={() => null} />
                 ) : (
                   <p className="nodiff">Sin diff para mostrar (binario o demasiado grande).</p>

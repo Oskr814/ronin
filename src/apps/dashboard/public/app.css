@@ -11281,16 +11281,21 @@ html.ws-change .bar-s {
   font-size: 12.5px;
   color: var(--muted);
 }
+/* Docked at the bottom while the conversation scrolls under it: flush with
+   the edge, on the page's own background, so nothing shows around it. */
 .spec-composer {
   position: sticky;
-  bottom: var(--s-2);
+  bottom: 0;
+  z-index: 2;
   display: grid;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--panel);
-  box-shadow: 0 -8px 24px var(--bg);
+  box-shadow:
+    0 var(--s-2) 0 var(--bg),
+    0 0 0 var(--s-2) var(--bg);
 }
 .spec-composer.off {
   opacity: 0.6;
@@ -11418,4 +11423,72 @@ html.ws-change .bar-s {
 /* A big request's «No hacerlo», at the end (#772). */
 .pd-dc .acts .end {
   margin-left: auto;
+}
+
+/* What ronin is doing while it answers (#772): the steps done, faded, and the one going on. */
+.spec-working {
+  display: grid;
+  gap: var(--s-1);
+}
+.spec-working .sw-done {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--faint);
+}
+.spec-working .sw-done li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.spec-working .sw-done li::before {
+  content: '✓ ';
+  color: var(--ok);
+}
+.spec-working .sw-now {
+  animation: sw-in 0.3s ease-out;
+}
+.spec-working .sw-time {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes sw-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spec-working .sw-now {
+    animation: none;
+  }
+}
+
+/* A Markdown file in Archivos, rendered (#772), with its Mermaid diagrams. */
+.fcard header .md-mode {
+  margin-left: auto;
+}
+.fcard header .md-mode + .addel {
+  margin-left: var(--s-2);
+}
+.md.md-file {
+  padding: var(--s-4) var(--s-5);
+  max-width: 96ch;
+}
+.md-file .mmd {
+  margin: var(--s-3) 0;
+  padding: var(--s-3);
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.md-file .mmd svg {
+  height: auto;
+}
+.md-file pre.mmd-bad {
+  border-left: 3px solid var(--crit);
 }

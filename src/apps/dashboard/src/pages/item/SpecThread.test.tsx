@@ -178,7 +178,8 @@ describe("a spec's conversation in the Issue tab", () => {
 
     // Assert
     expect(container.querySelectorAll('.typing')).toHaveLength(1);
-    expect(container.querySelector('.typing')?.textContent).toBe('Leyó web/src/Lista.tsx…');
+    expect(container.querySelector('.sw-now')?.textContent).toBe('Leyendo web/src/Lista.tsx…');
+    expect(container.querySelector('.sw-time')?.textContent).toMatch(/\d+ (s|min)/);
     expect(screen.getByRole('button', { name: 'Enviar' })).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: /Sí, en las dos/ })).toBeNull();
     expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin ronin responde');

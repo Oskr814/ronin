@@ -30,6 +30,9 @@ export interface LiveClaudeOptions {
   tools?: string[];
   // The agent's session to go on with (--resume), from an earlier process.
   resume?: string;
+  // Also what it says and thinks between steps, as steps: a spec's
+  // conversation shows it while it answers (#772).
+  textSteps?: boolean;
   // A config directory of its own that outlives the process, where the
   // agent keeps its sessions: without it, an empty one for the process,
   // deleted when it ends, and nothing to resume.
@@ -75,6 +78,18 @@ export function stepLine(name: string, input: Record<string, unknown>, cwd: stri
     default:
       return null;
   }
+}
+
+// What the agent says between steps, as a step: its first line, short.
+export function textStep(text: string): string | null {
+  const line = text
+    .trim()
+    .split('\n')[0]!
+    .replace(/[*_`#>]/g, '')
+    .trim();
+  if (!line) return null;
+
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line;
 }
 
 // The file a tool call writes, relative to the checkout; null for one that
@@ -218,6 +233,11 @@ export class LiveClaude {
     if (!this.turn) return;
     if (event.type === 'assistant') {
       for (const block of event.message?.content ?? []) {
+        if (this.opts.textSteps && block.type === 'thinking') this.turn.onStep('Pensando');
+        if (this.opts.textSteps && block.type === 'text') {
+          const said = textStep(String(block.text ?? ''));
+          if (said) this.turn.onStep(said);
+        }
         if (block.type !== 'tool_use') continue;
         const line = stepLine(block.name, block.input ?? {}, this.opts.cwd);
         if (line) this.turn.onStep(line);
