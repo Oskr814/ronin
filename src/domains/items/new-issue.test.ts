@@ -92,12 +92,20 @@ describe('createFromDashboard', () => {
     expect(delegate).toHaveBeenCalledWith(950);
   });
 
-  it('asks for /spike or /spec with a comment as the person', async () => {
-    const issue = { title: 't', body: '', after: 'spec' as const, app: 'backoffice', instruction: 'con permisos' };
-    await createFromDashboard(ENTRY, SESSION, issue, 'ronin-agent');
+  it('asks for a /spike with a comment as the person, and leaves a spec to the dashboard (#772)', async () => {
+    // Arrange
+    const spike = { title: 't', body: '', after: 'spike' as const, app: 'backoffice', instruction: 'con permisos' };
+    const spec = { ...spike, after: 'spec' as const };
+
+    // Act
+    await createFromDashboard(ENTRY, SESSION, spike, 'ronin-agent');
+    await createFromDashboard(ENTRY, SESSION, spec, 'ronin-agent');
+
+    // Assert
     expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: '' });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_x', 'acme/product', 950, '@ronin-agent /spec backoffice con permisos');
-    expect(commandComment('ronin-agent', { ...issue, after: 'spike', instruction: undefined })).toBe('@ronin-agent /spike backoffice');
+    expect(commentOnIssue).toHaveBeenCalledTimes(1);
+    expect(commentOnIssue).toHaveBeenCalledWith('gho_x', 'acme/product', 950, '@ronin-agent /spike backoffice con permisos');
+    expect(commandComment('ronin-agent', { ...spike, instruction: undefined })).toBe('@ronin-agent /spike backoffice');
   });
 });
 

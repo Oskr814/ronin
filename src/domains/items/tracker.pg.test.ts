@@ -13,11 +13,9 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => linear.issues, forget: () => {} }),
 }));
 
-const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, specTrackerIssue, trackerQueues } =
-  await import('./tracker.js');
+const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, trackerQueues } = await import('./tracker.js');
 const { findWorkExplores } = await import('@domains/commands/spike.js');
 const { adoptTrackerWork } = await import('@domains/model/tracker-work.js');
-const { findWorkSpecs } = await import('@domains/slices/spec-flow.js');
 
 // Delegating an issue of a Linear team from the dashboard (#501, B6d),
 // against a real Postgres and the simulated Linear: the team's open issues
@@ -126,32 +124,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     expect(closed).toMatch(/ENG-1 está cerrado/);
     expect(other).toMatch(/no es de ese workspace/);
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
-  });
-
-  // #501, B7c: a /spec on one of the team's issues, waiting as a command on its work, which the tick reads.
-  it('asks for the spec of an issue: its work, a spec not delegated, and the command the tick takes, once', async () => {
-    const total = sim.createIssue(team, { title: 'El total', description: 'Que sume el IVA' });
-
-    const asked = await specTrackerIssue(entry, 'default', total.id, 'ana', { app: 'tienda', text: 'En dos entregas' });
-    const again = await specTrackerIssue(entry, 'default', total.id, 'ana', { app: 'tienda' });
-    const specs = await findWorkSpecs(REPO);
-
-    expect(asked).toMatchObject({ key: 'ENG-1', existing: false });
-    expect(again).toMatchObject({ workId: asked.workId, existing: true });
-    expect(again.command.id).toBe(asked.command.id);
-    const work = await db.selectFrom('works').select(['origin', 'state']).executeTakeFirstOrThrow();
-    expect(work).toEqual({ origin: 'spec', state: 'new' });
-    expect(asked.command).toMatchObject({ repo: REPO, number: null, workId: asked.workId, kind: 'spec', status: 'queued' });
-    expect(specs).toEqual([
-      {
-        issue: { number: null, target: { connectionId: conn, kind: 'work', id: total.id }, branch: 'eng-1', key: 'ENG-1', workId: asked.workId },
-        url: 'https://linear.app/northwind/issue/ENG-1',
-        appName: 'tienda',
-        instruction: 'En dos entregas',
-        trigger: [expect.objectContaining({ id: Number(asked.command.id), kind: 'command', authorLogin: 'ana' })],
-      },
-    ]);
-    expect(await findWorkSpecs('contoso/contoso')).toEqual([]);
   });
 
   // #501, B7e: an /explore with one of the team's issues as its focus.

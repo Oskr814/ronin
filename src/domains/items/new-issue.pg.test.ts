@@ -18,7 +18,6 @@ vi.mock('@platform/github/github-as-user.js', () => github);
 
 const { createInTracker, creationKey, parseNewIssue } = await import('./new-issue.js');
 const { otherTracker } = await import('@domains/model/tracker-work.js');
-const { findWorkSpecs } = await import('@domains/slices/spec-flow.js');
 
 // The dashboard's «Nuevo issue» in a workspace whose issues are in Linear:
 // created there, and a work of the model right away, against a real
@@ -97,17 +96,17 @@ describe.skipIf(!TEST_DATABASE_URL)("a new issue in a workspace with Linear's is
     expect(github.createIssue).not.toHaveBeenCalled();
   });
 
-  it('asks for its /spec as a command of its work, which the tick takes', async () => {
+  it('makes a spec of it a work of origin spec, not delegated, and queues nothing: the dashboard asks for its spec next (#772)', async () => {
+    // Arrange
     const tracker = (await otherTracker(REPO))!;
     const issue = parseNewIssue({ title: 'El total', after: 'spec', app: 'tienda', instruction: 'En dos entregas' }, ['tienda'], { tracker: true });
 
-    const created = await createInTracker(entry, tracker, 'ana', issue, creationKey('ana', 'dialogo-3'));
-    const specs = await findWorkSpecs(REPO);
+    // Act
+    await createInTracker(entry, tracker, 'ana', issue, creationKey('ana', 'dialogo-3'));
 
+    // Assert
     expect(await db.selectFrom('works').select(['origin', 'state']).executeTakeFirstOrThrow()).toEqual({ origin: 'spec', state: 'new' });
-    expect(specs).toEqual([
-      expect.objectContaining({ appName: 'tienda', instruction: 'En dos entregas', issue: expect.objectContaining({ key: 'ENG-1', workId: created.workId }) }),
-    ]);
+    expect(await db.selectFrom('commands').select('id').execute()).toEqual([]);
     expect(github.commentOnIssue).not.toHaveBeenCalled();
   });
 

@@ -11415,3 +11415,7 @@ html.ws-change .bar-s {
   background: var(--hover);
   color: var(--ink);
 }
+/* A big request's «No hacerlo», at the end (#772). */
+.pd-dc .acts .end {
+  margin-left: auto;
+}

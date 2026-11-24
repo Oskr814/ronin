@@ -4,8 +4,8 @@ import { roninAssignable } from '@platform/github/assignable.js';
 import { addIssueAssignees, createPullRequest } from '@platform/github/github.js';
 import type { Db } from '@platform/db/db.js';
 import { modelWrites } from '../model/writes.js';
-import type { WorkTarget } from '../model/keys.js';
 import type { SpecSession } from './store.js';
+import { workTargetOf } from './milestones.js';
 
 // The spec's pull request (#772): a draft, from its branch to the repo's
 // base, opened as the work's change when the model has the issue (its
@@ -16,23 +16,9 @@ import type { SpecSession } from './store.js';
 export const PR_NOTE =
   'Para pedirle cambios a ronin, escríbele en la conversación del spec, en la pestaña Issue del tablero, o menciónalo aquí (o **Ajustar** en el tablero). Cuando esté listo, apruébalo: es la señal para que lo mergee y arranque las slices en el mismo issue.';
 
-async function targetOf(db: Db, session: SpecSession): Promise<WorkTarget | null> {
-  if (!session.workId) return null;
-  if (session.issueNumber !== null) return session.issueNumber;
-  const ref = await db
-    .selectFrom('external_refs')
-    .select(['connection_id', 'external_id'])
-    .where('entity_type', '=', 'work')
-    .where('kind', '=', 'work')
-    .where('entity_id', '=', session.workId)
-    .executeTakeFirst();
-
-  return ref ? { connectionId: ref.connection_id, kind: 'work', id: ref.external_id } : null;
-}
-
 export async function openSpecPr(db: Db, session: SpecSession, input: { title: string; body: string }): Promise<{ number: number; url: string }> {
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
-  const target = await targetOf(db, session);
+  const target = await workTargetOf(db, session);
   let opened: { number: number; url: string };
   if (target !== null) {
     opened = await modelWrites('spec').openWorkChange(target, { branch: session.branch, base, title: input.title, body: input.body, draft: true });

@@ -146,27 +146,20 @@ describe("a dev's decision on a request (#353)", () => {
     expect(r.devDecision).toMatchObject({ kind: 'review', answers: [{ question: '¿También en el reporte?', answer: 'Sí, en los dos.' }] });
   });
 
-  it("a big one in the team's GitHub issue: approved, the note goes on its issue and ronin is assigned it", async () => {
+  it("a big one in the team's issue isn't approved like a small one: its spec is asked for instead (#772)", async () => {
+    // Arrange
     const n = await waiting({ status: 'big', verdict: { kind: 'big', reason: 'Toca el servidor.', summary: 's', at: '' }, issue: { number: 109, url: '' } });
-    const launch = vi.fn(async () => {});
 
-    const r = await devDecide(n, { decision: 'deploy', note: 'Con el formato de fecha de siempre.', by: 'ana-dev', token: 'gho_inventado' }, launch);
+    // Act
+    const deploy = devDecide(n, { decision: 'deploy', note: 'Con el formato de siempre.', by: 'ana-dev', token: 'gho_inventado' });
+    const review = devDecide(n, { decision: 'review', by: 'ana-dev' });
 
-    expect(r).toMatchObject({ status: 'approved', devDecision: { kind: 'deploy', by: 'ana-dev' } });
-    expect(deciderToken(r)).toBe('gho_inventado');
-    expect(gh.commentOnIssue).toHaveBeenCalledWith(109, expect.stringContaining('Con el formato de fecha de siempre.'));
-    expect(gh.commentOnIssue.mock.invocationCallOrder[0]).toBeLessThan(gh.addIssueAssignees.mock.invocationCallOrder[0]);
-    expect(gh.addIssueAssignees).toHaveBeenCalledWith(109, ['ronin-agent']);
-    expect(launch).not.toHaveBeenCalled();
-  });
-
-  it('a big one without a note is assigned without a comment', async () => {
-    const n = await waiting({ status: 'big', verdict: { kind: 'big', reason: 'r', summary: 's', at: '' }, issue: { number: 110, url: '' } });
-
-    await devDecide(n, { decision: 'review', by: 'ana-dev' });
-
+    // Assert
+    await expect(deploy).rejects.toThrow('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
+    await expect(review).rejects.toThrow('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
     expect(gh.commentOnIssue).not.toHaveBeenCalled();
-    expect(gh.addIssueAssignees).toHaveBeenCalledWith(110, ['ronin-agent']);
+    expect(gh.addIssueAssignees).not.toHaveBeenCalled();
+    expect((await getRequest(n))?.status).toBe('big');
   });
 
   it('deploy needs the session of who decides', async () => {

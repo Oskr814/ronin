@@ -143,8 +143,8 @@ export async function createFromDashboard(
     ...(issue.after === 'assign' && !delegate ? { assignees: [roninLogin] } : {}),
   });
   if (issue.after === 'assign' && delegate) await delegate(created.number);
-  if (issue.after === 'spike' || issue.after === 'spec')
-    await commentOnIssue(session.token, entry.productRepo, created.number, commandComment(roninLogin, issue));
+  // A spec (#772) is asked for by the dashboard right after, as from the issue's Acciones.
+  if (issue.after === 'spike') await commentOnIssue(session.token, entry.productRepo, created.number, commandComment(roninLogin, issue));
   if (issue.projectId || issue.cycleId) {
     await withActiveRepo(entry, () =>
       queueLinearAssignment({
@@ -173,8 +173,8 @@ export function creationKey(login: string, given: unknown): string {
 
 // The new issue in the workspace's tracker (Linear), made a work of the
 // model: ronin's connection writes it, so its description says who asked
-// for it. Then, if asked, delegated or with a /spec waiting as a command of
-// its work, the way an issue of the tracker is from its page (tracker.ts).
+// for it. Then, if asked, delegated the way an issue of the tracker is from
+// its page (tracker.ts); a spec the dashboard asks for right after (#772).
 // `id` is the dashboard's (`<workspace>/ENG-12`).
 export async function createInTracker(
   entry: RepoEntry,
@@ -204,16 +204,6 @@ export async function createInTracker(
     const { state } = await tracker.db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
     if (state === 'new') await withActiveRepo(entry, () => modelWrites('dashboard').delegate(work.ref, login));
   }
-
-  if (issue.after === 'spec')
-    await createCommand(tracker.db, {
-      repo,
-      workId: id,
-      kind: 'spec',
-      args: { app: issue.app!, ...(issue.instruction ? { text: issue.instruction } : {}) },
-      requestedBy: login,
-      dedupeKey: `spec:work:${id}`,
-    });
 
   const { slug } = await tracker.db
     .selectFrom('projects')

@@ -459,6 +459,39 @@ export class ModelWrites {
     });
   }
 
+  // A spec's milestone (#772): the tracker shows `shown` (In Progress while
+  // it's talked over, In Review with its pull request) without moving the
+  // work, which waits for its spec as before, and ronin assigned to it or
+  // not, as delegate() does. Stopped, `shown` is null: the work's own state
+  // again, unassigned.
+  async specMilestone(target: WorkTarget, shown: WorkState | null, opts: { assign: boolean }): Promise<void> {
+    const work = await this.work(target);
+    if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo anotar el spec`);
+    const actor = this.deps.integrations
+      ? await this.deps.integrations
+          .issues(work.connectionId)
+          .then((i) => i.actor)
+          .catch(() => null)
+      : null;
+    const reflected = { id: work.id, connectionId: work.connectionId, externalId: work.externalId };
+
+    await this.deps.db.transaction().execute(async (trx) => {
+      await reflectWork(trx, reflected, shown ?? undefined);
+      if (actor?.profile !== 'service_account' || !actor.identity) return;
+
+      const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+      const who = opts.assign ? actor.identity : null;
+      await enqueueWrite(trx, {
+        connectionId: work.connectionId,
+        operation: 'issues.assign',
+        payload: { ref, who },
+        key: `spec-assign:${work.id}:${who ? 'ronin' : 'none'}:${Date.now()}`,
+        onBehalfOf: null,
+        concerns: { type: 'work', id: work.id },
+      });
+    });
+  }
+
   // Closed by a person from the dashboard (B5c): done or discarded, its
   // blocks resolved and its runner let go, as `by`. The tracker reflects it
   // (closed, as completed or not planned); its open changes stay open. A run

@@ -180,7 +180,9 @@ HTMLElement.prototype.scrollTo = () => {};
 
 const asked: string[] = [];
 let rows: unknown[] = ROWS;
+let spec: unknown = { session: null, messages: [] };
 beforeEach(() => {
+  spec = { session: null, messages: [] };
   rows = ROWS;
   asked.length = 0;
   decided.length = 0;
@@ -203,6 +205,11 @@ beforeEach(() => {
         decided.push(JSON.parse(String(init?.body)));
         return json({ ...LINEAR, status: 'declined', waitsOn: null });
       }
+      if (path === '/api/spec' && init?.method === 'POST') {
+        decided.push(JSON.parse(String(init.body)));
+        return json({ session: null, messages: [] });
+      }
+      if (path === '/api/spec') return json(spec);
       if (path === '/api/requests/9/decision') {
         decided.push(JSON.parse(String(init?.body)));
         return json({ ...TEAMS, status: 'approved', waitsOn: 'ronin' });
@@ -422,17 +429,36 @@ describe('Pedidos, in React', () => {
     expect(screen.queryByRole('button', { name: 'Cerrar pedido' })).toBeNull();
   });
 
-  it("a big one in the team's issue is decided like a prototype: approved, ronin takes its issue", async () => {
+  it("a big one in the team's issue asks for its spec, which opens in its issue (#772)", async () => {
+    // Arrange
     show(<Request n={9} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar con revisión' }));
-    const said = screen.getByText(/ronin toma el issue #109 y abre/);
 
-    fireEvent.change(screen.getByRole('textbox', { name: /Nota para el issue #109/ }), { target: { value: 'Primero el filtro.' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Aprobar con revisión' }).at(-1)!);
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Pedir un spec' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /Por dónde empezar/ }), { target: { value: 'Primero el filtro.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pedir el spec' }));
 
-    expect(said).toBeTruthy();
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Aprobar con revisión' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aprobar y desplegar' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Hacerlo de otra forma' })).toBeNull();
-    await waitFor(() => expect(decided).toEqual([{ decision: 'review', note: 'Primero el filtro.' }]));
+    await waitFor(() => expect(decided).toEqual([{ item: 'acme/tienda#109', app: 'web', text: 'Primero el filtro.' }]));
+    await waitFor(() => expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#109'));
+  });
+
+  it('a big one whose spec is going on says so, opens its issue, and can still not be done', async () => {
+    // Arrange
+    spec = { session: { id: 'sp1', status: 'open', requestedBy: 'beto-dev', prNumber: null, files: [] }, messages: [] };
+
+    // Act
+    show(<Request n={9} />);
+
+    // Assert
+    expect(await screen.findByText('ronin conversa el spec en #109')).toBeTruthy();
+    expect(screen.getByText(/pidió el spec beto-dev · borrador sin pull request/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pedir un spec' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Abrir #109' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'No hacerlo' })).toBeTruthy();
   });
 
   it('a big one in Linear opens its issue in the tablero, and the team decides not to do it', async () => {

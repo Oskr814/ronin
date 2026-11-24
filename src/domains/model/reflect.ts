@@ -50,7 +50,10 @@ export async function trackerRef(trx: Querier, work: ReflectedWork): Promise<Ref
 // Queues the work's reflection, on its workspace's tracker (trackerRef),
 // unless it's the one queued last: a write that didn't move its state or
 // its block queues nothing. Returns whether it queued one.
-export async function reflectWork(trx: Querier, given: ReflectedWork): Promise<boolean> {
+// `shown`: a state to show instead of the work's own, without moving it (a
+// spec's conversation, #772, shows In Progress and In Review while the
+// work waits for its spec).
+export async function reflectWork(trx: Querier, given: ReflectedWork, shown?: WorkReflection['state']): Promise<boolean> {
   const work = await trackerRef(trx, given);
   if (!work) return false;
 
@@ -75,7 +78,7 @@ export async function reflectWork(trx: Querier, given: ReflectedWork): Promise<b
     .where('reason', 'in', REFLECTED_BLOCK_REASONS)
     .where('resolved_at', 'is', null)
     .executeTakeFirst();
-  const reflection: WorkReflection = { state, blocked: block !== undefined };
+  const reflection: WorkReflection = { state: shown ?? state, blocked: block !== undefined };
 
   const last = await trx
     .selectFrom('outbox')

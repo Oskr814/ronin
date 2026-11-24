@@ -177,8 +177,8 @@ function afterOptions(w: Words, personal: boolean, tracker: string | null): Arra
   const takes = `ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre ${w.change.a}.`;
   const spec: [string, string, string] = [
     'spec',
-    'Pedir un /spec',
-    `ronin lo convierte en un spec, te pregunta lo que falte y abre ${w.change.a} en borrador con el spec.`,
+    'Pedir un spec',
+    `ronin conversa contigo en el issue mientras escribe el spec; abres ${w.change.a} cuando quieras.`,
   ];
   if (personal) return [none, ['assign', 'Delegar a ronin', `${takes} Un spike se pide después, desde Acciones del issue.`]];
   if (tracker) return [none, ['assign', 'Delegar a ronin', takes], spec];

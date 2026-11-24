@@ -278,21 +278,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect(asUser.closeIssue).not.toHaveBeenCalled();
   });
 
-  it('a dev approves the big one from the tablero: its work goes to ronin, with the note first, and the request is approved', async () => {
-    const n = await request('big');
-    await openPortalIssue(n);
-    const work = await workOf(n);
-
-    const decided = await devDecide(n, { decision: 'review', note: 'Primero el filtro por fecha.', by: 'ana' });
-
-    expect(decided.status).toBe('approved');
-    expect(decided.devDecision).toMatchObject({ kind: 'review', by: 'ana' });
-    expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('ready');
-    const [comment] = fake.world.comments(work.ref);
-    expect(comment.body).toContain('Primero el filtro por fecha.');
-    expect(comment.body).toContain('_A pedido de @ana._');
-  });
-
   it('a dev declines the big one: it closes as the team closes it, its work discarded', async () => {
     const n = await request('big');
     await openPortalIssue(n);

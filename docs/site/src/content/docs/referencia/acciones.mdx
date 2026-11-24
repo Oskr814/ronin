@@ -13,7 +13,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 |---|---|---|
 | **Delegar a ronin** | Asignar el issue a `ronin-agent` | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
 | **Investigar (spike)** | `/spike <aplicación> [qué]` | Igual que *Delegar*, en un repositorio con `ronin.app.json`. Se elige la aplicación. |
-| **Pedir un spec** | `/spec <aplicación> [qué]` | Igual que *Investigar*. Abre una conversación con ronin en la pestaña Issue, mientras escribe el spec. Se elige la aplicación y, si quieres, por dónde empezar. Ver [La conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec). |
+| **Pedir un spec** | — (`/spec` responde con el enlace) | Igual que *Investigar*. Abre una conversación con ronin en la pestaña Issue, mientras escribe el spec. Se elige la aplicación y, si quieres, por dónde empezar. Ver [La conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec). |
 | **Detener el spec** | — | Un issue con un spec en curso, en lugar de *Pedir un spec* y *Delegar a ronin*. Borra el borrador; la conversación queda en el issue. |
 | **Prototipar** | `/prototype <aplicación> [qué mostrar]` | Igual que *Investigar*. Levanta la aplicación, aplica un cambio borrador y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. |
 | **Explorar** | `/explore <aplicación> [en qué fijarse]` | Igual que *Investigar*. Usa la aplicación con lo que pide el issue como foco y deja fichas en el pull request de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
@@ -67,11 +67,12 @@ El botón **+** de cada repositorio, en la barra lateral, crea un issue en GitHu
 
 - solo crearlo;
 - delegárselo a ronin, que lo toma enseguida, como con **Delegar a ronin**;
-- pedirle `/spike <aplicación>`, `/spec <aplicación>` o `/prototype <aplicación>`, con una instrucción opcional.
+- pedirle `/spike <aplicación>` o `/prototype <aplicación>`, con una instrucción opcional;
+- pedir su spec: el tablero abre la conversación en el issue, como *Pedir un spec* en Acciones, con la instrucción como por dónde empezar.
 
 Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo: el issue se crea en GitHub y ronin se los pone apenas la sincronización lo lleva a Linear.
 
-Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y `/spec <aplicación>`, que se pide desde el tablero, sin comentario. No ofrece `/spike`, que un trabajo de otro tracker no admite. El proyecto y el ciclo elegidos se ponen al crearlo, si son del equipo del tracker.
+Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y *Pedir un spec*, que abre su conversación. No ofrece `/spike`, que un trabajo de otro tracker no admite. El proyecto y el ciclo elegidos se ponen al crearlo, si son del equipo del tracker.
 
 <Aside type="note">
 Lo demás (`/fix-comments`, los pedidos en palabras) se comenta en el cuadro al pie de la conversación o en GitHub. Ver [Comandos](/ronin/referencia/comandos/). En un pull request de ronin, los ajustes se piden con [**Ajustar**](/ronin/guias/decidir-un-pr/).

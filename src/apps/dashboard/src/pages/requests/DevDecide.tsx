@@ -2,6 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { S } from '@apps/dashboard/src/shell/state.js';
+import { startSpec, useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { ago, useNow } from '@ui/time.js';
 import { Patch } from './Docs.js';
 import { pairsOf } from '@ui/components/Compare.js';
@@ -18,15 +20,17 @@ import { firstName, imagePath, type Detail } from './model.js';
 // a reason the person gets. Approving it, the dev may answer each point of
 // «Antes de aprobar» (#413) and, confirming it, add a note: both go in its
 // issue, and ronin follows them.
-// A big one already in the team's issue, without its PR, is decided
-// here too: ronin takes that issue, or it closes with the reason.
+// A big one already in the team's issue, without its PR, is decided here
+// too (#772): its spec is asked for — a conversation with ronin in that
+// issue, which ends when its pull request is merged — or it closes with
+// the reason. While its spec goes on, this says so and opens the issue.
 
-type Kind = 'deploy' | 'review' | 'decline' | 'redirect';
+type Kind = 'deploy' | 'review' | 'decline' | 'redirect' | 'spec';
 
 // The scopes of #739, as a dev reads them.
 const SCOPE_NAME: Record<string, string> = { A1: 'menor', A2: 'acotado', A3: 'estructural', A4: 'del equipo' };
 
-const SENDING: Record<Kind, string> = { deploy: 'Aprobando…', review: 'Aprobando…', decline: 'Cerrando…', redirect: 'Enviando…' };
+const SENDING: Record<Kind, string> = { deploy: 'Aprobando…', review: 'Aprobando…', decline: 'Cerrando…', redirect: 'Enviando…', spec: 'Pidiendo…' };
 
 // An older prototype has only its free-text summary: one paragraph per
 // sentence or two reads better than a wall.
@@ -45,8 +49,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// `opens`: a button to open its issue, for a big one.
-export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
+// `opens`: a button to open its issue, for a big one; `item`, that issue's
+// item in the tablero, where its spec is talked over.
+export function DevDecide({ d, opens, item }: { d: Detail; opens?: ReactNode; item?: string | null }) {
   const shell = useShell();
   const session = useSession();
   const w = useWords()(d.repo);
@@ -61,6 +66,12 @@ export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const who = firstName(d.person);
   const big = d.status === 'big';
+  const spec = useSpec(item ?? '', big && Boolean(item)).data;
+  const talking = spec?.session && spec.session.status !== 'closed' ? spec.session : null;
+  const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[d.repo] ?? [];
+  // The request's own app, which the person picked, when the repo has it.
+  const [app, setApp] = useState(() => (d.app && (apps.includes(d.app) || !apps.length) ? d.app : (apps[0] ?? '')));
+  const [start, setStart] = useState('');
   const issue = d.issue ? `#${d.issue.number}` : (d.work?.key ?? 'su issue');
   const repro = d.bug?.reproductions.at(-1);
   // Approved in words only (#409): no prototype, nor its diff.
@@ -136,7 +147,67 @@ export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
     }
   };
 
+  // Its spec, asked for: the conversation opens in its issue.
+  const askSpec = async () => {
+    if (sending || !item) return;
+    setSending(true);
+    setError(null);
+    try {
+      await startSpec(item, { ...(app ? { app } : {}), ...(start.trim() ? { text: start.trim() } : {}) });
+      shell.toast(`Listo: ronin lee ${issue} y el código, y conversa el spec contigo ahí.`);
+      setSending(false);
+      setOpen(null);
+      shell.openItem(item);
+    } catch (e) {
+      setSending(false);
+      if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
+      setError(`No se pudo: ${(e as Error).message}`);
+    }
+  };
+
   const confirm = (kind: Kind): ReactNode => {
+    if (kind === 'spec') {
+      return (
+        <div className="pd-dd">
+          <p>
+            ronin analiza {issue} y el código, y conversa contigo en el issue mientras escribe el spec, que ves como borrador en Archivos. Abres {w.change.the}{' '}
+            cuando quieras; el pedido sigue cuando se mergea.
+          </p>
+          {apps.length > 1 && (
+            <label className="field">
+              <span>Aplicación</span>
+              <select value={app} disabled={sending} onChange={(e) => setApp(e.target.value)}>
+                {apps.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="field">
+            <span>Por dónde empezar (opcional)</span>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              autoFocus
+              value={start}
+              disabled={sending}
+              placeholder="Por ejemplo: me preocupa que la aplicación móvil calcula el total por su cuenta"
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <div className="acts">
+            <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
+              Volver
+            </button>
+            <button className="btn-s primary" disabled={sending} onClick={() => void askSpec()}>
+              {sending ? SENDING.spec : 'Pedir el spec'}
+            </button>
+          </div>
+        </div>
+      );
+    }
     if (kind === 'redirect') {
       return (
         <div className="pd-dd">
@@ -247,14 +318,18 @@ export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
 
   return (
     <div className="pd-now pd-dc">
-      <div className="k">{canAct ? 'Ahora · te toca decidir' : 'Ahora · espera la decisión de un dev'}</div>
-      <div className="t">{d.bug ? '¿Hace ronin este arreglo?' : '¿Hace ronin este cambio?'}</div>
+      <div className="k">{talking ? 'Ahora · con el equipo' : canAct ? 'Ahora · te toca decidir' : 'Ahora · espera la decisión de un dev'}</div>
+      <div className="t">
+        {talking ? `ronin conversa el spec en ${issue}` : big ? '¿Cómo sigue este pedido?' : d.bug ? '¿Hace ronin este arreglo?' : '¿Hace ronin este cambio?'}
+      </div>
       <div className="meta">
-        {big
-          ? `Pedido grande · pasó al equipo en el issue ${issue}`
-          : d.bug
-            ? 'Arreglo chico de un error reportado'
-            : `Ajuste chico · ${who} aprobó ${d.worded ? 'la propuesta, sin prototipo' : d.prototypes.length > 1 ? `el ${d.prototypes.length}.º prototipo` : 'el prototipo'}`}
+        {talking
+          ? `Pedido grande · ${talking.prNumber ? `${w.change.one} ${w.change.ref(talking.prNumber)}, espera que alguien del equipo lo apruebe` : `pidió el spec ${talking.requestedBy} · borrador sin ${w.change.one}`}`
+          : big
+            ? `Pedido grande · pasó al equipo en el issue ${issue}`
+            : d.bug
+              ? 'Arreglo chico de un error reportado'
+              : `Ajuste chico · ${who} aprobó ${d.worded ? 'la propuesta, sin prototipo' : d.prototypes.length > 1 ? `el ${d.prototypes.length}.º prototipo` : 'el prototipo'}`}
         {since ? ` · espera ${ago(since, now)}` : ''}
       </div>
 
@@ -409,6 +484,25 @@ export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
         <p className="m">Lo decide alguien con permiso para las acciones del tablero en este repositorio.</p>
       ) : open ? (
         confirm(open)
+      ) : big ? (
+        <div className="acts">
+          {!talking && (
+            <button className="btn-s primary" onClick={() => setOpen('spec')} disabled={!item}>
+              Pedir un spec
+            </button>
+          )}
+          {opens}
+          <button
+            className="btn-s danger end"
+            onClick={() => {
+              setOpen('decline');
+              setReason('');
+            }}
+          >
+            No hacerlo
+          </button>
+          {!talking && <span className="m">El pedido sigue cuando se mergea su spec: ronin lo implementa en slices en el mismo issue.</span>}
+        </div>
       ) : (
         <div className="acts">
           <button
@@ -422,18 +516,15 @@ export function DevDecide({ d, opens }: { d: Detail; opens?: ReactNode }) {
           <button className="btn-s primary" onClick={() => setOpen('review')}>
             Aprobar con revisión
           </button>
-          {/* A big one has no proposal to redo. */}
-          {!big && (
-            <button
-              className="btn-s"
-              onClick={() => {
-                setOpen('redirect');
-                setApproach('');
-              }}
-            >
-              Hacerlo de otra forma
-            </button>
-          )}
+          <button
+            className="btn-s"
+            onClick={() => {
+              setOpen('redirect');
+              setApproach('');
+            }}
+          >
+            Hacerlo de otra forma
+          </button>
           <button
             className="btn-s danger"
             onClick={() => {
