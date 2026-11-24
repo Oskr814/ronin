@@ -305,6 +305,70 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect((await listMessages(db, session.id)).at(-1)?.text).toContain('luis-qa abrió el pull request #212 (draft)');
   });
 
+  it('checks the spec as soon as the agent says nothing is left, and opens the pull request asked after it without checking again', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Por cliente.', status: 'queued' });
+    const files = new Set<string>([`${DIR}/spec.md`]);
+    const ops = fakeOps(files);
+    const agent = new FakeAgent(
+      [
+        { reply: 'Listo: por cliente. No queda nada importante que decidir.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' },
+        {
+          reply:
+            'Lo leyó alguien que lo va a implementar: agregué el redondeo a R2. El spec está listo para abrir el pull request.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true, "title": "Descuentos por cliente"} -->',
+        },
+      ],
+      files,
+    );
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.turn();
+    await requestPr(db, session.id, 'luis-qa');
+    await conversation.turn();
+
+    // Assert
+    expect(agent.asked).toHaveLength(2);
+    expect(agent.asked[1]).toContain('Dijiste que no queda nada importante que decidir');
+    expect(agent.asked[1]).toContain('[menor] R2 no dice el redondeo.');
+    expect(ops.opened[0]!.title).toBe('Descuentos por cliente');
+    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open' });
+  });
+
+  it('checks again a spec that changed since its last check, when the pull request is asked for', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Por cliente.', status: 'queued' });
+    const files = new Set<string>([`${DIR}/spec.md`]);
+    const ops = fakeOps(files);
+    const ready = '\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->';
+    const agent = new FakeAgent(
+      [
+        { reply: `Listo.${ready}` },
+        { reply: `Lo leyó alguien que lo va a implementar.${ready}` },
+        { reply: 'Agregué el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "spec.md", "section": "R3"}]} -->', writes: [`${DIR}/design.md`] },
+        { reply: 'No abrí el pull request porque falta decidir el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": false} -->' },
+      ],
+      files,
+    );
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+    await conversation.turn();
+    await addMessage(db, session, { author: 'ana-dev', text: 'Con un tope del 20 %.', status: 'queued' });
+    await conversation.turn();
+
+    // Act
+    await requestPr(db, session.id, 'luis-qa');
+    await conversation.turn();
+
+    // Assert
+    expect(agent.asked).toHaveLength(4);
+    expect(agent.asked[3]).toContain('luis-qa pidió abrir el pull request del spec');
+    expect(agent.asked[3]).toContain('No abrí el pull request porque');
+    expect(ops.opened).toEqual([]);
+    expect(await getSession(db, session.id)).toMatchObject({ prNumber: null, prState: null });
+  });
+
   it('keeps the pull request closed while the check leaves something to decide, and asks it', async () => {
     // Arrange
     const session = await createSession(db, newSession());
