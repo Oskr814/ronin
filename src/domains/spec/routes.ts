@@ -15,6 +15,9 @@ import { refKey } from '../model/keys.js';
 import { branchIdOf, specBranch } from '../slices/stack.js';
 import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf, type Upload } from './attachments.js';
 import { start, stop, wake } from './lifecycle.js';
+import { announce } from './milestones.js';
+import { withActiveRepo } from '@platform/agents/repo-context.js';
+import { withProductRepo } from '@platform/workers/run.js';
 import { addMessage, createSession, getSession, lastSessionOf, listMessages, requestPr, SpecTaken, type SpecMessage, type SpecSession } from './store.js';
 import { specDirFor } from './turn.js';
 
@@ -149,6 +152,7 @@ export function specRoutes() {
         throw error;
       }
       start(session);
+      void withActiveRepo(found.entry, () => announce(db, session, { kind: 'started', by: login }));
       // The sidebar shows it at once; a tracker's issue it took leaves that list.
       expireGithub(repo);
       forgetOpen();
@@ -238,6 +242,7 @@ export function specRoutes() {
       if (refused) return refused;
       if (session.status === 'closed') return c.json({ ok: true }, 200);
       await stop(db, session, c.env.session.login);
+      void withProductRepo(session.repo, () => announce(db, session, { kind: 'stopped', by: c.env.session.login })).catch(() => {});
       log.info(`tablero: ${c.env.session.login} detuvo el spec de ${session.issueKey}`);
 
       return c.json({ ok: true }, 200);

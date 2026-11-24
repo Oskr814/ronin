@@ -85,6 +85,24 @@ describe.skipIf(!TEST_DATABASE_URL)("a work's reflection, on its workspace's tra
     expect(await queued()).toEqual([{ connection: linear, operation: 'issues.reflectState', id: 'DEV-182', state: 'pending' }]);
   });
 
+  it("shows a state it's given instead of the work's own, without moving the work (a spec's milestone, #772)", async () => {
+    // Arrange
+    await ref(linear, 'DEV-182');
+    await db.updateTable('works').set({ state: 'new' }).where('id', '=', work).execute();
+    const given = { id: work, connectionId: linear, externalId: 'DEV-182' };
+
+    // Act
+    await db.transaction().execute((trx) => reflectWork(trx, given, 'in_review'));
+    await db.transaction().execute((trx) => reflectWork(trx, given));
+
+    // Assert
+    const states = (await db.selectFrom('outbox').select('payload').orderBy('id').execute()).map(
+      (o) => (o.payload as { reflection: { state: string } }).reflection.state,
+    );
+    expect(states).toEqual(['in_review', 'new']);
+    expect((await db.selectFrom('works').select('state').where('id', '=', work).executeTakeFirstOrThrow()).state).toBe('new');
+  });
+
   it("queues nothing when the work has no issue on the tracker, nor the GitHub issue's checklist", async () => {
     const given = { id: work, connectionId: github, externalId: `${REPO}#476` };
 

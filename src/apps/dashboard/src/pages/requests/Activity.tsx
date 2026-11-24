@@ -237,7 +237,7 @@ function Now({ d }: { d: Detail }) {
           </>,
         );
       // Nobody opened its PR yet: a dev decides whether ronin takes it.
-      if (issue) return <DevDecide d={d} opens={issue.open} />;
+      if (issue) return <DevDecide d={d} opens={issue.open} item={d.issue ? `${d.repo}#${d.issue.number}` : d.workItem} />;
       return card('running', k, 'ronin va a abrir el issue del equipo');
     default: {
       const [, label] = STATUS[d.status] ?? ['', d.status];

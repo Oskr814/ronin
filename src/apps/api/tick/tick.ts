@@ -97,7 +97,7 @@ import {
   type SpecCandidate,
   type SpikeCandidate,
 } from '@domains/commands/index.js';
-import { processSpecCandidate, processSpec, findWorkSpecs, findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/index.js';
+import { answerSpecCandidate, answerWorkSpecs, findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/index.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/index.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/index.js';
 import { sweepPreviews } from '@domains/previews/index.js';
@@ -1135,20 +1135,18 @@ export async function spikeJobs(only?: number[]): Promise<TickJob[]> {
     log.info(`tick: findIssueCommands falló, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   }
-  // A /spec asked from the tablero on a work of another tracker (#501, B7c):
-  // always read, a query to the base; an event's scope keeps the job of its work.
-  const workSpecs = await findWorkSpecs(activeRepo().productRepo).catch((error: unknown) => {
-    log.info(`tick: no se pudieron leer los spec pedidos en trabajos, reintentando en el próximo tick: ${(error as Error).message}`);
-    return [];
-  });
+  // A /spec the tablero queued on a work of another tracker before #772: answered with where to ask for it now.
+  await answerWorkSpecs(activeRepo().productRepo).catch((error: unknown) =>
+    log.info(`tick: no se pudieron responder los spec pedidos en trabajos, reintentando en el próximo tick: ${(error as Error).message}`),
+  );
   const workExplores = await findWorkExplores(activeRepo().productRepo).catch((error: unknown) => {
     log.info(`tick: no se pudieron leer los /explore pedidos en trabajos, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   });
   return [
     ...candidates.map((c) => issueJob('spike', c.issueNumber, () => processSpikeCandidate(c))),
-    ...specs.map((c) => issueJob('spec', c.issueNumber, () => processSpecCandidate(c))),
-    ...workSpecs.map((c) => issueJob('spec', c.issue.branch, () => processSpec(c), c.issue.key)),
+    // A /spec on GitHub (#772): it's a conversation in the tablero now, and the comment says so.
+    ...specs.map((c) => issueJob('spec', c.issueNumber, () => answerSpecCandidate(c))),
     ...[...explores, ...workExplores]
       .slice(0, 1)
       .map((c) => issueJob('explore-launch', c.work ? branchIdOf(c.work.key) : c.issueNumber!, () => launchExploreCandidate(c), c.work?.key)),

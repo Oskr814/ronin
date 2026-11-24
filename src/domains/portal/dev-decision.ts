@@ -1,20 +1,16 @@
 import { config } from '@platform/config/config.js';
-import { loadRepos } from '@platform/config/repos.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
-import { roninAssignable, roninAssignees } from '@platform/github/assignable.js';
-import { addIssueAssignees, commentOnIssue } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
-import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { getDb } from '@platform/db/db.js';
-import { delegateRepoIssue } from '@domains/model/tracker-work.js';
-import { modelWrites } from '@domains/model/writes.js';
+import { branchIdOf } from '@domains/slices/stack.js';
+import { stop as stopSpec } from '@domains/spec/lifecycle.js';
+import { openSessionOf } from '@domains/spec/store.js';
 import { getUser } from './accounts.js';
 import { closedReply } from './follow.js';
 import { launchPortalWorker } from './launch.js';
 import { closedMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { teamClose } from './team-close.js';
-import { askedBy, commentOnRequestWork, modelRequestId } from './tracker.js';
 import {
   addEvent,
   addRoninMessage,
@@ -151,60 +147,26 @@ export async function devDecide(n: number, input: DevDecisionInput, launch = lau
   return decided;
 }
 
+// A big one (#772) is decided by asking for its spec, from the dashboard
+// (POST /api/spec), or by not doing it. Not doing it stops a spec under way.
 async function decideBig(seen: PortalRequest, input: DevDecisionInput): Promise<PortalRequest> {
-  const n = seen.number;
   if (!decidableBig(seen)) throw new RequestError('Este pedido ya no espera la decisión del equipo.');
   if (input.decision === 'redirect') throw new RequestError('Un pedido grande no tiene una propuesta que rehacer.');
-  if (input.decision === 'decline') return teamClose(n, { reason: input.reason!, by: input.by, ...(input.token ? { token: input.token } : {}) });
+  if (input.decision !== 'decline') throw new RequestError('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
 
-  const entry = (await loadRepos()).find((e) => e.productRepo === seen.repo);
-  if (!entry) throw new RequestError('Este pedido ya no se puede decidir desde aquí.');
-  await withActiveRepo(entry, () => delegateBig(seen, input));
+  const closed = await teamClose(seen.number, { reason: input.reason!, by: input.by, ...(input.token ? { token: input.token } : {}) });
+  await stopSpecOf(seen, input.by).catch((error: unknown) => log.error(`portal: no se pudo detener el spec del pedido P-${seen.number}`, error));
 
-  const at = new Date();
-  const decided = await updateRequest(n, (r) => {
-    if (!decidableBig(r)) throw new RequestError('Este pedido ya no espera la decisión del equipo.');
-    r.devDecision = decisionOf(input, at);
-    addEvent(r, { kind: 'dev-decided', decision: input.decision, by: input.by }, at);
-    r.status = r.bug ? 'fixing' : 'approved';
-    return r;
-  });
-  log.info(`portal: ${input.by} decidió ${input.decision} el pedido grande P-${n}, en ${issueName(decided)}`);
-
-  return decided;
+  return closed;
 }
 
-// Its issue, handed to ronin: the note first, so ronin reads it when it
-// takes it. Once: one someone delegated already stays as it is.
-async function delegateBig(r: PortalRequest, input: DevDecisionInput): Promise<void> {
-  const note = noteOf(r, input);
-  if (r.work) {
-    const work = r.work;
-    if (note) await commentOnRequestWork(work, askedBy(note, input.by));
-    const db = getDb();
-    const state = db ? (await db.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirst())?.state : undefined;
-    if (state === 'new') await modelWrites('portal').delegate(work.ref, input.by);
-    return;
-  }
-
-  const number = r.issue!.number;
-  if (note) await commentOnIssue(number, askedBy(note, input.by));
-  if (roninAssignable()) await addIssueAssignees(number, roninAssignees());
-  else {
-    const db = getDb();
-    const requestId = db ? await modelRequestId(db, r.number) : null;
-    await delegateRepoIssue(r.repo, number, { origin: 'request', requestId, options: { portal: r.number }, by: input.by });
-  }
-}
-
-// What the dev wrote approving it, for its issue.
-function noteOf(r: PortalRequest, input: DevDecisionInput): string {
-  const answers = (input.answers ?? []).map((a) => `- ${a.question} → ${a.answer}`).join('\n');
-  const parts = [input.note ?? '', answers].filter(Boolean);
-
-  return parts.length
-    ? `Aprobado para ronin desde el pedido P-${r.number}${input.decision === 'deploy' ? ', para desplegarlo' : ''}:\n\n${parts.join('\n\n')}`
-    : '';
+// Its issue's spec, if one is going on: stopped, as «Detener el spec» does.
+async function stopSpecOf(r: PortalRequest, by: string): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  const issue = r.issue ? String(r.issue.number) : r.work ? branchIdOf(r.work.key) : null;
+  const open = issue ? await openSessionOf(db, r.repo, issue) : null;
+  if (open) await stopSpec(db, open, by);
 }
 
 // The token of the dev who chose to deploy it, while ronin still needs it;

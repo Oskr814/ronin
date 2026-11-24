@@ -46,7 +46,7 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 |---|---|---|---|
 | **Investigar** | Lee el código en solo lectura y agrega al issue una sección de contexto: archivos, hipótesis, preguntas abiertas. | *Acciones* → **Investigar (spike)**, eligiendo la aplicación | `@ronin-agent /spike <aplicación> [qué]` |
 | **Prototipar** | Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. | *Acciones* → **Prototipar**, eligiendo la aplicación | `@ronin-agent /prototype <aplicación> [qué mostrar]` |
-| **Un spec** | Conversa contigo en el issue mientras escribe el spec. Ver [La conversación del spec](#la-conversación-del-spec). | *Acciones* → **Pedir un spec**, eligiendo la aplicación | `@ronin-agent /spec <aplicación> [qué]` |
+| **Un spec** | Conversa contigo en el issue mientras escribe el spec. Ver [La conversación del spec](#la-conversación-del-spec). | *Acciones* → **Pedir un spec**, eligiendo la aplicación | — (`/spec` responde con el enlace al tablero) |
 
 ## Un spec
 
@@ -72,6 +72,7 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 - **Conversa cualquiera** que tenga las acciones del repositorio. Quien solo puede leer, ve la conversación.
 - **La barra lateral** marca el issue con `spec`: «spec · ronin responde» o «spec · borrador».
 - **Detener el spec,** en *Acciones*, borra el borrador. El issue vuelve a quedar sin tomar, y la conversación queda en la pestaña Issue.
+- **En el tracker** (GitHub Issues o Linear) solo se ven los hitos, por la cola de escrituras: al pedirlo, *In Progress*, asignado a ronin y con un comentario que enlaza la conversación; al abrir el pull request, *In Review*, con las decisiones; al detenerlo, vuelve a como estaba, sin asignar, y lo dice. La conversación en sí queda en ronin.
 
 Tras una hora sin mensajes, ronin deja de esperar; el próximo mensaje retoma la conversación donde quedó, también después de reiniciar ronin. Sin cuota de Claude, el mensaje espera y la conversación dice hasta cuándo.
 
@@ -89,7 +90,7 @@ El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
 
 ### Un spec que escribió ronin
 
-Con la conversación del spec, o con `/spec`, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, puedes conversarlo ahí: **Ajustar** (`P`) en el tablero, o menciona a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que envías tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
+Desde la conversación del spec, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, puedes conversarlo ahí: **Ajustar** (`P`) en el tablero, o menciona a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que envías tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
 
 - si le pides un cambio, edita el spec en un commit nuevo, sin reescribir lo anterior;
 - te contesta en el mismo hilo qué cambió, o responde la pregunta;
@@ -99,7 +100,7 @@ Mientras trabaja, el pull request muestra el estado `ronin/spec`.
 
 Cuando esté listo, **apruébalo**: **Aprobar** (`A`) en la ficha del issue o del pull request, o *Approve* en GitHub. Es la señal de arranque, y ningún comentario la reemplaza. ronin mergea el spec y sigue en **el mismo issue**: agrega al final de la descripción los enlaces al spec y el checklist de slices, sin tocar lo que escribió la persona, y abre un pull request por slice. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto.
 
-Si lo cierras con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar también el issue* viene desmarcada) y se puede volver a pedir el `/spec`. Un spec viejo que todavía esté en draft también se aprueba así: ronin lo saca de draft antes de mergearlo.
+Si lo cierras con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar también el issue* viene desmarcada), su conversación termina y se puede volver a pedir el spec. Un spec viejo que todavía esté en draft también se aprueba así: ronin lo saca de draft antes de mergearlo.
 
 Con un spec en carpeta, las slices son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
 

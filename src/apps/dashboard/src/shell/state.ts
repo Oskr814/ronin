@@ -468,9 +468,17 @@ export async function sendNewIssue() {
     });
     S.newIssue = null;
     changed();
+    // Its spec (#772): the conversation, asked for as from the issue's Acciones.
+    let specError: string | null = null;
+    if (n.after === 'spec') {
+      const { startSpec } = await import('../lib/spec.js');
+      await startSpec(created.id, { ...(n.app ? { app: n.app } : {}), ...(n.instruction ? { text: n.instruction } : {}) }).catch((error: unknown) => {
+        specError = (error as Error).message;
+      });
+    }
     const synced = (n.projectId || n.cycleId) && !created.key;
     toast(
-      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
+      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : n.after === 'spec' ? (specError ? `, pero no se pudo pedir el spec: ${specError}` : ' y pediste su spec: ronin te responde en el issue') : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
       created.url,
     );
     await refresh();

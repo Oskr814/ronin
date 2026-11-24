@@ -58,6 +58,8 @@ export interface SpecOps {
   // The mockup's image, published, when the spec has one.
   mockup(): Promise<string | null>;
   openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;
+  // The tracker's milestone once it's open (milestones.ts).
+  announce?(pr: { number: number; url: string; decisions: string }): Promise<void>;
 }
 
 export interface ConversationInit {
@@ -196,6 +198,7 @@ export class SpecConversation {
       const summary = firstParagraph(sectionOf(spec, /^(el )?problema|^contexto/i)) || `El spec de ${session.issueKey}.`;
       const opened = await ops.openPr({ title, body: prBody({ summary, specDir: session.specDir, spec, mockupUrl, note: PR_NOTE }) });
       await updateSession(db, session.id, { prNumber: opened.number, prState: 'open', ...(sha ? { headSha: sha } : {}) });
+      await ops.announce?.({ number: opened.number, url: opened.url, decisions: sectionOf(spec, /^decisiones/i) });
       await this.notice(`${by} abrió el ${this.change} #${opened.number} (draft). Lo que cambie desde ahora va en un commit nuevo; termina al mergearlo.`);
       log.info(`spec ${session.issueKey}: abrió el ${this.change} #${opened.number}`);
     } catch (error) {

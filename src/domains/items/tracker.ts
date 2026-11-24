@@ -69,11 +69,9 @@ export async function runPendingAction(
   const done =
     action.id === 'assign'
       ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login)
-      : action.id === 'spec' && ask.app
-        ? await specTrackerIssue(entry, workspace, ref.tracker.id, login, { app: ask.app, ...(ask.text ? { text: ask.text } : {}) })
-        : action.id === 'explore' && ask.app
-          ? await exploreTrackerIssue(entry, workspace, ref.tracker.id, login, { app: ask.app, ...(ask.text ? { text: ask.text } : {}) })
-          : null;
+      : action.id === 'explore' && ask.app
+        ? await exploreTrackerIssue(entry, workspace, ref.tracker.id, login, { app: ask.app, ...(ask.text ? { text: ask.text } : {}) })
+        : null;
   if (!done) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   return done;
 }
@@ -176,36 +174,6 @@ export async function delegateTrackerIssue(entry: RepoEntry, workspace: string, 
   log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}`);
 
   return { key: ext.key, workId: id };
-}
-
-// A /spec of one of the workspace's tracker issues, for `repo` (#501, B7c):
-// its work is made in that repo's project as a spec's (origin spec, not
-// delegated: the spec PR is what's approved), and the /spec waits as a
-// command on the work, which the tick takes like one on a GitHub issue.
-// Asking it again while it waits or runs gives the same command.
-export async function specTrackerIssue(
-  entry: RepoEntry,
-  workspace: string,
-  issueId: string,
-  login: string,
-  ask: { app: string; text?: string },
-): Promise<{ key: string; workId: string; command: Command; existing: boolean }> {
-  const db = getDb();
-  if (!db) throw new ActionError('Para pedir un spec hace falta la base de datos.');
-
-  const ext = await trackerIssue(entry, workspace, issueId);
-  const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login, { origin: 'spec' });
-  const { command, existing } = await createCommand(db, {
-    repo: entry.productRepo,
-    workId: id,
-    kind: 'spec',
-    args: { app: ask.app, ...(ask.text ? { text: ask.text } : {}) },
-    requestedBy: login,
-    dedupeKey: `spec:work:${id}`,
-  });
-  log.info(`tablero: ${login} pidió un spec de ${ext.key}, en ${entry.productRepo} (comando ${command.id})`);
-
-  return { key: ext.key, workId: id, command, existing };
 }
 
 // An /explore on one of the tracker's issues (#501, B7e), from the sidebar:

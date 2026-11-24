@@ -36,6 +36,7 @@ import { introOf, readerPrompt } from './turn.js';
 import { checkoutDirFor, homeDirFor, SPEC_TOOLS } from './paths.js';
 import { publish, remoteHead, takeRemote } from './branch.js';
 import { openSpecPr } from './pr.js';
+import { announce } from './milestones.js';
 import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
 
@@ -266,6 +267,7 @@ function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, h
       return publishMockup(branchIdOf(row.issueKey), html, out);
     },
     openPr: async (input) => openSpecPr(db, (await getSession(db, row.id)) ?? row, input),
+    announce: async (pr) => announce(db, (await getSession(db, row.id)) ?? row, { kind: 'pr', ...pr }),
     snapshot: () => snapshot(checkout),
     changedPaths: (from, to) => changedPaths(checkout, from, to),
     restore: (tree, paths) => restore(checkout, tree, paths),
