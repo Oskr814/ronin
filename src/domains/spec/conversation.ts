@@ -192,7 +192,7 @@ export class SpecConversation {
 
         return checkText({ mode, by, findings });
       },
-      ['Buscó lo que le falta al spec para implementarlo'],
+      ['Buscó decisiones pendientes'],
     );
     const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
     this.reviewed = ready ? { tree: await ops.snapshot(), title: turn.answer?.title ?? '' } : null;
