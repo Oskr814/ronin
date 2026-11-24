@@ -201,7 +201,7 @@ export function checkText(input: { mode: 'review' | 'open'; by: string; findings
     '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: pregúntalo, una por turno (la que más destraba), y deja las demás en las preguntas abiertas.',
     fenced('LECTURA', findings || 'Nada que objetar.'),
     mode === 'review'
-      ? 'Responde corto: que lo leyó alguien que lo va a implementar, qué arreglaste y, si algo pide una decisión, la pregunta. Si no queda nada que decidir, di que el spec está listo para abrir el pull request desde el tablero.'
+      ? 'Responde corto: que revisaste si al spec le falta algo para implementarlo, qué arreglaste y, si algo pide una decisión, la pregunta. Si no queda nada que decidir, di que el spec está listo para abrir el pull request desde el tablero.'
       : 'Responde corto. Si no queda nada que decidir, el pull request se abre después de tu respuesta: di qué arreglaste. Si algo pide una decisión, empieza con «No abrí el pull request porque…», haz la pregunta y di que, cuando se resuelva, se puede volver a pedir desde el tablero.',
     'En el bloque del final agrega `"ready": true` si el pull request puede abrirse ahora (no queda nada que decidir) o `"ready": false` si no, y `"title"`: el título del pull request, en español, como el de un commit.',
   ].join('\n\n');

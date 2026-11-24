@@ -316,7 +316,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
         { reply: 'Listo: por cliente. No queda nada importante que decidir.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' },
         {
           reply:
-            'Lo leyó alguien que lo va a implementar: agregué el redondeo a R2. El spec está listo para abrir el pull request.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true, "title": "Descuentos por cliente"} -->',
+            'Revisé que no falte nada para implementarlo: agregué el redondeo a R2. El spec está listo para abrir el pull request.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true, "title": "Descuentos por cliente"} -->',
         },
       ],
       files,
@@ -346,7 +346,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     const agent = new FakeAgent(
       [
         { reply: `Listo.${ready}` },
-        { reply: `Lo leyó alguien que lo va a implementar.${ready}` },
+        { reply: `Revisé que no falte nada para implementarlo.${ready}` },
         { reply: 'Agregué el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "spec.md", "section": "R3"}]} -->', writes: [`${DIR}/design.md`] },
         { reply: 'No abrí el pull request porque falta decidir el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": false} -->' },
       ],
