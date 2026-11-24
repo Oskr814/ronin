@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 // What ronin is doing while it answers a spec's message (#772), the way an
 // agent's terminal shows it: the step going on as an action in progress
 // («Leyendo …»), the last few done under it, and the time it's been at it.
-// Between steps (it thinks, it writes), a phrase that changes every few
+// Before the first step and between steps (it thinks, it writes), a phrase that changes every few
 // seconds, so it never looks stuck.
 
 const SHOWN_DONE = 3;
@@ -46,7 +46,7 @@ export function SpecWorking({ steps, since }: { steps: string[]; since: string }
 
   const last = steps.at(-1);
   const fresh = last !== undefined && now - changed.current.at < STEP_FRESH_MS;
-  const doing = fresh ? going(last) : steps.length ? phraseAt(now) : 'Leyendo el issue y el código';
+  const doing = fresh ? going(last) : phraseAt(now);
   const done = (fresh ? steps.slice(0, -1) : steps).slice(-SHOWN_DONE);
 
   return (
