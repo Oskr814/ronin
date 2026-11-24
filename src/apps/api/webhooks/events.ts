@@ -49,8 +49,9 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
     reopened: ['issues', 'review', 'exploration'],
     // A merge too: the merged slice is checked off, its stack retargeted,
     // its worktree and /preview taken down, and a PR stacked on it can
-    // auto-merge now. A portal request's merge tells the person.
-    closed: ['sweeps', 'issues', 'auto-merge', 'portal'],
+    // auto-merge now. A portal request's merge tells the person. A spec ronin
+    // wrote, merged by hand, starts its work (#772).
+    closed: ['assign', 'sweeps', 'issues', 'auto-merge', 'portal'],
     labeled: ['auto-merge'],
   },
   issue_comment: { created: PR_ACTIVITY },

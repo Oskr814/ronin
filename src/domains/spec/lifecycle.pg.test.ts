@@ -4,9 +4,13 @@ import type { Db } from '@platform/db/db.js';
 
 const REPO = 'northwind/shoppingcart';
 const states = new Map<number, string>();
+const notStarted = new Set<number>();
 const launched: unknown[] = [];
 
-vi.mock('@platform/github/github.js', () => ({ getPrHead: async (n: number) => ({ state: states.get(n) ?? 'OPEN' }) }));
+vi.mock('@platform/github/github.js', () => ({
+  getPrHead: async (n: number) => ({ state: states.get(n) ?? 'OPEN' }),
+  handMergedSpecPr: async (n: number) => (notStarted.has(n) ? { number: n } : null),
+}));
 vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: (_name: string, request: unknown) => launched.push(request) }));
 vi.mock('@platform/quotas/gate.js', () => ({ repoQuotaOut: async () => false }));
 
@@ -26,7 +30,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's end with its pull request", () => 
     await drop();
   });
 
-  it('ends merged or closed with its pull request, and leaves the open one alone', async () => {
+  it('ends merged or closed with its pull request, and leaves the open one and the one merged by hand not started yet alone', async () => {
     // Arrange
     const make = async (n: number, pr: number) => {
       const s = await createSession(db, {
@@ -47,8 +51,11 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's end with its pull request", () => 
     const merged = await make(1, 101);
     const closed = await make(2, 102);
     const open = await make(3, 103);
+    const byHand = await make(4, 104);
     states.set(101, 'MERGED');
     states.set(102, 'CLOSED');
+    states.set(104, 'MERGED');
+    notStarted.add(104);
 
     // Act
     await withActiveRepo({ productRepo: REPO, productRepoPath: '/tmp/x' } as never, () => sweepSpecs(db));
@@ -57,6 +64,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's end with its pull request", () => 
     expect(await getSession(db, merged)).toMatchObject({ status: 'closed', outcome: 'merged' });
     expect(await getSession(db, closed)).toMatchObject({ status: 'closed', outcome: 'stopped', error: 'se cerró su pull request sin mergearlo' });
     expect((await getSession(db, open))?.status).toBe('idle');
+    // Merged by hand, its work not started yet: open until the tick starts it.
+    expect((await getSession(db, byHand))?.status).toBe('idle');
     expect(launched).toEqual([
       { repo: REPO, session: merged },
       { repo: REPO, session: closed },

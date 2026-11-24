@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
-import { getPrHead } from '@platform/github/github.js';
+import { getPrHead, handMergedSpecPr } from '@platform/github/github.js';
 import { claimStart, getSession, hasQueued, openSessions, sessionsWithPr, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
 
 // When a spec's conversation (#772) needs its process and when its things
@@ -62,7 +62,10 @@ export async function sweepSpecs(db: Db): Promise<void> {
     const state = await getPrHead(s.prNumber!)
       .then((pr) => pr.state)
       .catch(() => 'OPEN');
-    if (state !== 'OPEN') await endWithPr(db, s, state === 'MERGED');
+    if (state === 'OPEN') continue;
+    // Merged by hand and not started yet: the tick's assignment starts its work first (discoverAssignedSpecs).
+    if (state === 'MERGED' && (await handMergedSpecPr(s.prNumber!).catch(() => null))) continue;
+    await endWithPr(db, s, state === 'MERGED');
   }
 
   const sessions = (await openSessions(db, repo)).filter((s) => s.status === 'idle' || s.status === 'open');

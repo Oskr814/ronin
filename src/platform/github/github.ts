@@ -1403,8 +1403,26 @@ export function specPrsToStart(raw: RawSpecPr[], approvals: Record<string, OwnAp
     (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') || (Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid);
   return raw
     .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? approved(pr) : !pr.isDraft))
-    .filter((pr) => !pr.labels.some((l) => l.name === LABEL_STATES['in-progress'] || l.name === LABEL_STATES.done || l.name === LABEL_STATES.blocked))
+    .filter((pr) => !taken(pr.labels))
     .map((pr) => ({ number: pr.number, headRefName: pr.headRefName, isDraft: pr.isDraft }));
+}
+
+// Already taken by the tick: started, done or blocked.
+const taken = (labels: Array<{ name: string }>) =>
+  labels.some((l) => l.name === LABEL_STATES['in-progress'] || l.name === LABEL_STATES.done || l.name === LABEL_STATES.blocked);
+
+// A spec ronin wrote that a person merged by hand, without approving it
+// first (#772): its work starts all the same, once. Exported for direct unit testing.
+export function handMergedToStart(pr: { number: number; state: string; headRefName: string; labels: Array<{ name: string }> }): SpecPr | null {
+  return pr.state === 'MERGED' && SPEC_PR_BRANCH_RE.test(pr.headRefName) && !taken(pr.labels)
+    ? { number: pr.number, headRefName: pr.headRefName, isDraft: false }
+    : null;
+}
+
+export async function handMergedSpecPr(prNumber: number): Promise<SpecPr | null> {
+  const pr = JSON.parse(await gh(['pr', 'view', String(prNumber), '--json', 'number,state,headRefName,labels']));
+
+  return handMergedToStart(pr);
 }
 
 // stack.ts's specBranch, repeated here: platform doesn't import domains.
