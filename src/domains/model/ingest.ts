@@ -76,7 +76,8 @@ export interface WorkingWork extends TickWork {
   attempts: number;
 }
 
-export async function workingWorks(db: Querier, repo: string): Promise<WorkingWork[]> {
+// `blocked`: also the ones a block stops (a merge finishing one, #773).
+export async function workingWorks(db: Querier, repo: string, opts: { blocked?: boolean } = {}): Promise<WorkingWork[]> {
   const rows = await trackerWorkRefs(db, repo)
     .select([
       'works.id as workId',
@@ -91,15 +92,17 @@ export async function workingWorks(db: Querier, repo: string): Promise<WorkingWo
       'works.attempts',
     ])
     .where('works.state', 'in', WORKING)
-    .where(({ not, exists, selectFrom }) =>
-      not(
-        exists(
-          selectFrom('blocks')
-            .select('blocks.id')
-            .whereRef('blocks.entity_id', '=', 'works.id')
-            .where('blocks.entity_type', '=', 'work')
-            .where('blocks.resolved_at', 'is', null)
-            .where('blocks.reason', 'not in', NON_STOPPING_BLOCK_REASONS),
+    .$if(!opts.blocked, (query) =>
+      query.where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('blocks')
+              .select('blocks.id')
+              .whereRef('blocks.entity_id', '=', 'works.id')
+              .where('blocks.entity_type', '=', 'work')
+              .where('blocks.resolved_at', 'is', null)
+              .where('blocks.reason', 'not in', NON_STOPPING_BLOCK_REASONS),
+          ),
         ),
       ),
     )

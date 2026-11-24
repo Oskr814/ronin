@@ -482,6 +482,37 @@ export class ModelWrites {
     });
   }
 
+  // Done once every task of the work is merged (or discarded), right when
+  // the merge of its last change is seen: with its issue still open, or
+  // closed outside by that merge (a Linear issue its integration closed
+  // on "Fixes ENG-12"), so it doesn't wait for the next pass's sweep. Its
+  // blocks resolve, its runner lets it go, and its reflection closes the
+  // issue if it's still open. Returns the work's id when it finished it.
+  async finishMerged(target: WorkTarget): Promise<string | null> {
+    return this.on(target, 'cierre por merge', async (trx, work) => {
+      const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
+      if (!WORKING.includes(state)) return null;
+
+      const tasks = await trx.selectFrom('tasks').select('state').where('work_id', '=', work.id).execute();
+      if (tasks.length === 0 || tasks.some((t) => t.state !== 'merged' && t.state !== 'discarded')) return null;
+
+      const open = await trx
+        .selectFrom('blocks')
+        .select('reason')
+        .distinct()
+        .where('entity_type', '=', 'work')
+        .where('entity_id', '=', work.id)
+        .where('resolved_at', 'is', null)
+        .execute();
+      for (const { reason } of open) await resolveBlock(trx, this.ctx, { type: 'work', id: work.id }, reason, { payload: { merged: true } });
+
+      await moveWork(trx, this.ctx, work.id, 'done', { payload: { merged: true } });
+      await trx.updateTable('works').set({ runner_id: null }).where('id', '=', work.id).where('runner_id', 'is not', null).execute();
+
+      return work.id;
+    });
+  }
+
   // The work's agent ran out of quota: the gate didn't let it start, or the
   // limit cut it halfway. prNumber: the PR whose run it was.
   async quotaWait(target: WorkTarget, error: AgentQuotaError, prNumber?: number): Promise<void> {

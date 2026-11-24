@@ -103,6 +103,9 @@ export interface DispatchOptions {
   batch?: number;
   // At most this many rows per call, so a job's pass ends.
   max?: number;
+  // Only the writes about this entity (a work a merge just finished, sent
+  // right then instead of on the scheduler's next pass).
+  concerns?: { type: 'work' | 'change'; id: string };
   // How long a claimed row is this dispatcher's: after it, a row still in
   // `sending` (its dispatcher died) is due again.
   leaseMs?: number;
@@ -166,6 +169,7 @@ async function claimDue(db: Db, limit: number, opts: DispatchOptions): Promise<O
     where id in (
       select o.id from outbox o
       where o.state in ('pending', 'sending') and o.next_attempt_at <= ${now}
+        and (${opts.concerns?.type ?? null}::text is null or (o.entity_type = ${opts.concerns?.type ?? null} and o.entity_id = ${opts.concerns?.id ?? null}))
         and not exists (
           select 1 from outbox older
           where older.state in ('pending', 'sending')

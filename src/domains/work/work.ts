@@ -77,18 +77,23 @@ export async function moveChange(trx: Querier, ctx: EventContext, changeId: stri
 // A work being worked on is in review when every task still to merge has
 // its change open and out of draft, waiting on people; otherwise in
 // progress (§3). Moves it if that changed; a work in any other state is
-// left alone. Returns the move, or null when it wasn't in progress or review.
+// left alone. With every task merged or discarded it stays as it is: what
+// closes it comes next, and an in progress in between would go out to the
+// tracker and open its issue again for a moment (a Linear issue its merge
+// had closed, #773). Returns the move, or null when it didn't move.
 export async function settleProgress(trx: Querier, ctx: EventContext, workId: string, opts: MoveOptions = {}): Promise<Moved<WorkState> | null> {
   const work = await trx.selectFrom('works').select('state').where('id', '=', workId).executeTakeFirst();
   if (work?.state !== 'in_progress' && work?.state !== 'in_review') return null;
 
-  const left = await trx
+  const tasks = await trx
     .selectFrom('tasks')
     .leftJoin('changes', 'changes.id', 'tasks.change_id')
-    .select(['changes.state as changeState', 'changes.draft as draft'])
+    .select(['tasks.state as state', 'changes.state as changeState', 'changes.draft as draft'])
     .where('tasks.work_id', '=', workId)
-    .where('tasks.state', 'not in', ['merged', 'discarded'])
     .execute();
+  const left = tasks.filter((t) => t.state !== 'merged' && t.state !== 'discarded');
+  if (tasks.length > 0 && left.length === 0) return null;
+
   const waiting = left.length > 0 && left.every((t) => t.changeState === 'open' && t.draft === false);
 
   return moveWork(trx, ctx, workId, waiting ? 'in_review' : 'in_progress', opts);

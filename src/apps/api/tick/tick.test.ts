@@ -243,6 +243,8 @@ vi.mock('@domains/model/writes.js', () => ({
                 model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
                 if (name === 'claim') return model.claimed;
                 if (name === 'countAttempt') return model.attempts;
+                // The work a merge finished (finishMerged), when a test says.
+                if (name === 'finishMerged') return (model as { finishedWork?: string }).finishedWork ?? null;
                 if (name === 'countChangeAttempt') return Math.max(0, args[2] as number);
                 return undefined;
               },
@@ -296,6 +298,15 @@ vi.mock('@domains/model/ingest.js', () => ({
   workingIssues: async () => new Set(ingest.working.map((w) => w.number)),
   workingWorks: async () => ingest.working,
 }));
+// The outbox's writes sent right then (finishMergedWorks): the works they were about.
+const outbox = vi.hoisted(() => ({ dispatched: [] as string[] }));
+vi.mock('@domains/outbox/outbox.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  dispatchOutbox: async (_db: unknown, opts: { concerns?: { id: string } }) => {
+    outbox.dispatched.push(opts.concerns?.id ?? '*');
+    return { sent: 1, retried: 0, failed: 0, expired: 0, lost: 0 };
+  },
+}));
 vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({
     resolve: async () => ({
@@ -322,6 +333,7 @@ const {
   idleCommandJobs,
   specRevisionJobs,
   finishClosedIssues,
+  finishMergedWorks,
   adoptSpecOrigin,
   agentTaskFor,
   needsMoreInfo,
@@ -461,6 +473,58 @@ describe('finishClosedIssues — the works whose issue was closed outside', () =
     await finishClosedIssues([]);
 
     expect(ingest.finished).toEqual([]);
+  });
+});
+
+describe('finishMergedWorks — the works a merge just finished', () => {
+  const slice = (index: number, checked: boolean, prNumber: number | null) => ({ index, title: `Slice ${index + 1}`, checked, prNumber });
+
+  beforeEach(() => {
+    Object.assign(ingest, { db: {}, working: [workOf(228), workOf(240), workOf(250)] });
+    Object.assign(model, { finishedWork: 'w228' });
+    outbox.dispatched = [];
+    getSlices.mockResolvedValue([slice(0, false, 229)]);
+    getPullRequestStatus.mockResolvedValue(pr({ number: 229, state: 'MERGED', headRefName: 'ronin/228/slice-1', baseRefName: 'main' }));
+  });
+
+  afterEach(() => {
+    Object.assign(ingest, { db: null, working: [] });
+    delete (model as { finishedWork?: string }).finishedWork;
+  });
+
+  it("finishes the merged PR's work right then and sends what the tracker shows of it", async () => {
+    await finishMergedWorks([229], []);
+
+    expect(model.writes).toEqual(['sliceMerged 228 0 229', 'finishMerged 228']);
+    expect(outbox.dispatched).toEqual(['w228']);
+  });
+
+  it('finishes one with a block, as one closed outside by that merge (a Linear issue its integration closed)', async () => {
+    getPullRequestStatus.mockResolvedValue(pr({ number: 251, state: 'MERGED', headRefName: 'ronin/250/slice-2', baseRefName: 'main' }));
+    Object.assign(model, { finishedWork: 'w250' });
+
+    await finishMergedWorks([251], []);
+
+    expect(model.writes).toContain('finishMerged 250');
+    expect(outbox.dispatched).toEqual(['w250']);
+  });
+
+  it('sends nothing when the work still has a task to merge', async () => {
+    Object.assign(model, { finishedWork: null });
+
+    await finishMergedWorks([229], []);
+
+    expect(model.writes).toContain('finishMerged 228');
+    expect(outbox.dispatched).toEqual([]);
+  });
+
+  it('leaves a PR that was closed without merging to the planner', async () => {
+    getPullRequestStatus.mockResolvedValue(pr({ number: 229, state: 'CLOSED', headRefName: 'ronin/228/slice-1' }));
+
+    await finishMergedWorks([229], []);
+
+    expect(model.writes).toEqual([]);
+    expect(outbox.dispatched).toEqual([]);
   });
 });
 
