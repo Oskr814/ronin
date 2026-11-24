@@ -11480,14 +11480,63 @@ html.ws-change .bar-s {
 }
 .md-file .mmd {
   margin: var(--s-3) 0;
-  padding: var(--s-3);
-  overflow-x: auto;
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--panel);
+  overflow: hidden;
 }
-.md-file .mmd svg {
-  height: auto;
+/* Its tools on top; the diagram moves under them (mermaid-view.ts). */
+.mmd .mmd-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2);
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+  color: var(--muted);
+}
+.mmd .mmd-tools .btn-s {
+  padding: 2px var(--s-2);
+  font-size: 12px;
+}
+.mmd .mmd-tools .btn-s:nth-of-type(3) {
+  margin-left: var(--s-2);
+}
+.mmd .mmd-tools .btn-s:last-child {
+  margin-left: auto;
+}
+.mmd .mmd-level {
+  min-width: 5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.mmd .mmd-view {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+}
+.mmd .mmd-view.grabbing {
+  cursor: grabbing;
+}
+.mmd .mmd-view:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--run);
+}
+.mmd .mmd-pane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.mmd:fullscreen {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+}
+.mmd:fullscreen .mmd-view {
+  flex: 1;
 }
 .md-file pre.mmd-bad {
   border-left: 3px solid var(--crit);
