@@ -24,7 +24,8 @@ import { PR_NOTE } from './pr.js';
 // to the agent, keeps what it wrote inside the spec's folder and throws
 // away the rest, and writes ronin's answer. When someone asks for the pull
 // request, it checks the spec first (coverage, and what a reader who'll
-// implement it found) and opens it only if nothing is left to decide; the
+// implement it found) and opens it, with what's left to decide as open
+// questions; the
 // same check runs as soon as the agent says nothing is left, so «ready»
 // comes after it, and a request with the spec unchanged opens at once; from
 // then on each answer that changes the spec is a commit on it. daemon.ts
@@ -199,8 +200,8 @@ export class SpecConversation {
   // The spec read by whoever will implement it, and checked by the agent
   // with what that reader found: `review`, after the agent said nothing is
   // left to decide; `open`, when someone asked for the pull request and the
-  // spec changed since the last check that passed. Whether it can open.
-  private async check(mode: 'review' | 'open', by: string): Promise<{ outcome: TurnOutcome; ready: boolean }> {
+  // spec changed since the last check that passed. Whether nothing is left.
+  private async check(mode: 'review' | 'open', by: string): Promise<{ outcome: TurnOutcome; ready: boolean; title: string }> {
     const { session, ops } = this.init;
     let findings = '';
     const turn = await this.answer(
@@ -218,7 +219,7 @@ export class SpecConversation {
     const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
     this.reviewed = ready ? { tree: await ops.snapshot(), title: turn.answer?.title ?? '' } : null;
 
-    return { outcome: turn.outcome, ready };
+    return { outcome: turn.outcome, ready, title: turn.answer?.title ?? '' };
   }
 
   // The pull request someone asked for: the spec checked, then opened if
@@ -234,17 +235,21 @@ export class SpecConversation {
     await updateSession(db, session.id, { prState: 'opening' });
     const by = now.prRequestedBy ?? 'Alguien del equipo';
     // Checked already, and nothing changed since: it opens right away.
+    // Otherwise it's checked, and opens all the same: what's left to decide
+    // goes as open questions, and the conversation goes on until the merge.
+    let named = this.reviewed?.title ?? '';
     if (this.reviewed?.tree !== (await ops.snapshot())) {
       const checked = await this.check('open', by);
-      if (!checked.ready) {
+      if (checked.outcome !== 'answered') {
         await updateSession(db, session.id, { prState: null, prRequestedBy: null });
         return checked.outcome;
       }
+      named = checked.title;
     }
 
     try {
       const spec = await ops.read('spec.md');
-      const title = this.reviewed?.title || firstHeading(spec) || `Spec de ${session.issueKey}`;
+      const title = named || firstHeading(spec) || `Spec de ${session.issueKey}`;
       const sha = await ops.publish(CONVENTIONAL.test(title) ? title : `docs(spec): ${title}`, null);
       const mockupUrl = await ops.mockup().catch((error: unknown) => {
         log.error(`spec ${session.issueKey}: no se pudo publicar el mockup`, error);
