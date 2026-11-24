@@ -98,7 +98,7 @@ function Message({ m, session, item, last }: { m: SpecMessage; session: SpecSess
           ) : m.text ? (
             <Md text={m.text} repo={item.repo} />
           ) : (
-            <span className="m">(sin texto)</span>
+            <span className="m">{mine ? '(sin texto)' : 'La respuesta se cortó antes de terminar.'}</span>
           )}
         </div>
         {m.attachments.length > 0 && (
