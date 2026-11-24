@@ -11541,3 +11541,207 @@ html.ws-change .bar-s {
 .md-file pre.mmd-bad {
   border-left: 3px solid var(--crit);
 }
+
+/* Comments on a spec's draft (#772): the menu over a selection or a line,
+   each one where it was made, and the bar that sends them. */
+.files .fcard:has(.dc-menu) {
+  position: relative;
+}
+.dc-menu {
+  position: absolute;
+  z-index: 20;
+  display: inline-flex;
+  gap: 2px;
+  padding: var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--raise);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -100%);
+}
+.dc-menu button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.dc-menu button:hover,
+.dc-menu button:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+  outline: none;
+}
+.dc-menu button.sep {
+  margin-left: var(--s-1);
+}
+.dc-menu button.sep::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: 6px;
+  bottom: 6px;
+  border-left: 1px solid var(--rule);
+}
+.dc-menu svg,
+.dc-card .kind svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dc-menu button[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--ink);
+  font-size: 12px;
+  pointer-events: none;
+}
+.md-slot {
+  margin: var(--s-2) 0;
+}
+.dc-card {
+  margin: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  background: var(--raise);
+  font: 13px/1.5 var(--sans, inherit);
+  color: var(--ink);
+  white-space: normal;
+}
+.md-slot .dc-card {
+  margin: 0;
+}
+/* One line of 16px for all of it, the icon included: label, place and state level. */
+.dc-card .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-1);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.dc-card .top > * {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+}
+.dc-card .kind {
+  gap: var(--s-1);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.dc-card .kind svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.dc-card .pend {
+  color: var(--warn);
+}
+.dc-card .acts {
+  display: flex;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+.dc-card .acts button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.dc-card .acts button:hover {
+  color: var(--ink);
+}
+.dc-card blockquote {
+  margin: 0 0 var(--s-1);
+  padding: 2px var(--s-2);
+  border-left: 2px solid var(--rule);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+.dc-card textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: var(--s-1) var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+.dc-card .row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.dc-card .row .m {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dc-card .txt {
+  white-space: pre-wrap;
+}
+.fcard header .dc-count {
+  padding: 0 var(--s-2);
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 11.5px;
+}
+.dc-bar {
+  position: sticky;
+  bottom: var(--s-3);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-3) 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--raise);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+}
+.dc-bar .dot {
+  margin: 0;
+}
+.dc-bar .end {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+.dc-bar .end .m {
+  font-size: 12px;
+  color: var(--muted);
+}

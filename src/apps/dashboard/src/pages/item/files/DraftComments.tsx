@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { showDoc, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { queryClient } from '@apps/dashboard/src/shell/state.js';
+import { sendSpecMessage, specKey } from '@apps/dashboard/src/lib/spec.js';
+import {
+  clearComments,
+  commentsMessage,
+  KIND_HINT,
+  KIND_LABEL,
+  readyComments,
+  removeComment,
+  updateComment,
+  useDraftComments,
+  type CommentKind,
+  type DraftComment,
+} from '@apps/dashboard/src/lib/draft-comments.js';
+
+// Comments on a spec's draft (#772): the menu over a selection or a line,
+// each comment where it was made, and the bar that sends them together.
+
+const ICON: Record<CommentKind | 'copy', ReactElement> = {
+  comment: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z" />
+    </svg>
+  ),
+  change: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 20l4-1 11-11-3-3L5 16z" />
+      <path d="M14 6l3 3" />
+    </svg>
+  ),
+  ask: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" />
+      <path d="M12 17.5h.01" />
+    </svg>
+  ),
+  copy: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </svg>
+  ),
+};
+
+export const KindIcon = ({ kind }: { kind: CommentKind }) => ICON[kind];
+
+// Where the menu shows, relative to the card, and what it's about.
+export interface MenuAt {
+  x: number;
+  y: number;
+  quote: string;
+  start: (kind: CommentKind) => void;
+}
+
+export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
+  const shell = useShell();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: MouseEvent) => {
+      if (box.current?.contains(e.target as Node)) return;
+      // The click that ends a selection isn't one away from it.
+      if (window.getSelection()?.toString().trim()) return;
+      close();
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [close]);
+  const pick = (kind: CommentKind) => {
+    window.getSelection()?.removeAllRanges();
+    at.start(kind);
+    close();
+  };
+
+  return (
+    <div ref={box} className="dc-menu" role="toolbar" aria-label="Sobre lo seleccionado" style={{ left: at.x, top: at.y }}>
+      {(['comment', 'change', 'ask'] as const).map((k) => (
+        <button
+          key={k}
+          type="button"
+          data-tip={k === 'comment' ? 'Comentar' : KIND_LABEL[k]}
+          aria-label={k === 'comment' ? 'Comentar' : KIND_LABEL[k]}
+          onClick={() => pick(k)}
+        >
+          {ICON[k]}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="sep"
+        data-tip="Copiar"
+        aria-label="Copiar"
+        onClick={() => {
+          void navigator.clipboard?.writeText(at.quote).then(
+            () => shell.toast('Copiado.'),
+            () => shell.toast('No se pudo copiar.'),
+          );
+          close();
+        }}
+      >
+        {ICON.copy}
+      </button>
+    </div>
+  );
+}
+
+export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
+  const [text, setText] = useState(c.text);
+  const save = () => {
+    if (!text.trim()) return;
+    updateComment(item, c.id, { text: text.trim(), editing: false });
+  };
+  const head = (
+    <div className="top">
+      <span className="kind">
+        {ICON[c.kind]}
+        {KIND_LABEL[c.kind]}
+      </span>
+      <span>{c.where}</span>
+      {!c.editing && <span className="pend">· pendiente</span>}
+      {!c.editing && (
+        <span className="acts">
+          <button type="button" onClick={() => updateComment(item, c.id, { editing: true })}>
+            Editar
+          </button>
+          <button type="button" onClick={() => removeComment(item, c.id)}>
+            Borrar
+          </button>
+        </span>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="dc-card" data-comment={c.id}>
+      {head}
+      {c.quote && <blockquote>{c.quote}</blockquote>}
+      {c.editing ? (
+        <>
+          <textarea
+            autoFocus
+            value={text}
+            aria-label={KIND_LABEL[c.kind]}
+            placeholder={KIND_HINT[c.kind]}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                save();
+              }
+              if (e.key === 'Escape') c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id);
+            }}
+          />
+          <div className="row">
+            <span className="m">Queda pendiente hasta que lo envíes con los demás</span>
+            <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
+              Cancelar
+            </button>
+            <button type="button" className="btn-s primary" disabled={!text.trim()} onClick={save}>
+              {c.text ? 'Guardar' : 'Agregar comentario'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="txt">{c.text}</div>
+      )}
+    </div>
+  );
+}
+
+// The comments ready to go, sent together as one message of the conversation.
+// While ronin answers they still go: they wait for its next turn, like any message.
+export function CommentsBar({ item, session }: { item: string; session: string }) {
+  const shell = useShell();
+  const all = useDraftComments(item);
+  const ready = readyComments(all);
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!ready.length || sending) return;
+    setSending(true);
+    try {
+      await sendSpecMessage(session, commentsMessage(ready), []);
+      clearComments(item);
+      void queryClient.invalidateQueries({ queryKey: specKey(item) });
+      shell.toast(`Listo: ronin responde ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} en la pestaña Issue.`);
+      showDoc(item, 'issue');
+    } catch (e) {
+      shell.toast(`No se pudieron enviar los comentarios: ${(e as Error).message}`);
+    } finally {
+      setSending(false);
+    }
+  };
+  useEffect(() => {
+    if (!ready.length) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('textarea')) return;
+      e.preventDefault();
+      void send();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  });
+  if (!ready.length) return null;
+  const files = new Set(ready.map((c) => c.file.split('/').pop()));
+
+  return (
+    <div className="dc-bar" role="region" aria-label="Comentarios para ronin">
+      <span className="dot warn" />
+      <span>
+        <b>
+          {ready.length} {ready.length === 1 ? 'comentario' : 'comentarios'}
+        </b>{' '}
+        para ronin, en {files.size === 1 ? [...files][0] : 'el borrador'}
+      </span>
+      <span className="end">
+        <span className="m">
+          <kbd>Ctrl</kbd> <kbd>Enter</kbd>
+        </span>
+        <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
+          Descartar
+        </button>
+        <button type="button" className="btn-s primary" disabled={sending} onClick={() => void send()}>
+          {sending ? 'Enviando…' : 'Enviar a ronin'}
+        </button>
+      </span>
+    </div>
+  );
+}

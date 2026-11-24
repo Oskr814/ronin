@@ -1,10 +1,12 @@
-import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSession, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
 import { useLiveFiles } from '@apps/dashboard/src/lib/live.js';
 import { diffRows, DiffTable, type FilesCtx } from './Diff.js';
-import { isMarkdown, MdToggle, MdView } from './MdView.js';
+import { isMarkdown, MdToggle, MdView, type MdSelection } from './MdView.js';
+import { CommentCard, CommentMenu, CommentsBar, type MenuAt } from './DraftComments.js';
+import { startComment, useDraftComments, whereInView, type DraftComment } from '@apps/dashboard/src/lib/draft-comments.js';
 import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
 import type { PrFiles } from './model.js';
 
@@ -131,6 +133,7 @@ export function DraftFiles({
   empty,
   tool,
   band,
+  annotate,
 }: {
   item: SnapshotItem;
   anchor: string;
@@ -140,12 +143,27 @@ export function DraftFiles({
   empty: string;
   tool?: ReactNode;
   band?: ReactNode;
+  // A spec's draft (#772): comments to ronin on its files, sent together to its conversation.
+  annotate?: { session: string };
 }) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [modes, setModes] = useState<Map<string, 'view' | 'code'>>(new Map());
   const box = useRef<HTMLTextAreaElement | null>(null);
   const files = useMemo(() => list.map((f) => ({ live: f, pr: asPrFile(f) })), [list]);
+  const comments = useDraftComments(item.id);
+  const [menu, setMenu] = useState<(MenuAt & { file: string }) | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  // The menu over what was picked, relative to its card.
+  const openMenu = (file: string, card: Element | null, rect: DOMRect, quote: string, start: MenuAt['start']) => {
+    const c = card?.getBoundingClientRect();
+    if (!c) return;
+    setMenu({ file, x: rect.left + rect.width / 2 - c.left, y: rect.top - c.top - 8, quote, start });
+  };
+  const notesAt = (file: string, match: (c: DraftComment) => boolean) => {
+    const here = comments.filter((c) => c.file === file && match(c));
+    return here.length ? here.map((c) => <CommentCard key={c.id} item={item.id} c={c} />) : null;
+  };
   const split = !isMobile() && mode === 'split';
 
   // What the diff's table needs of the tab: only what draws it.
@@ -170,6 +188,15 @@ export function DraftFiles({
     deletePending: async () => {},
     showMore: async () => {},
     suggest: () => {},
+    ...(annotate
+      ? {
+          onLine: (path: string, line: number, text: string, at: HTMLElement) =>
+            openMenu(path, at.closest('.fcard'), at.getBoundingClientRect(), text, (kind) =>
+              startComment(item.id, { file: path, at: { mode: 'code', line }, where: `línea ${line}`, quote: text.trim(), kind }),
+            ),
+          notes: (path: string, line: number) => notesAt(path, (c) => c.at.mode === 'code' && c.at.line === line),
+        }
+      : {}),
   };
   const add = files.reduce((n, f) => n + f.live.additions, 0);
   const del = files.reduce((n, f) => n + f.live.deletions, 0);
@@ -253,6 +280,11 @@ export function DraftFiles({
                       {f.tag}
                     </span>
                   )}
+                  {annotate && comments.some((c) => c.file === f.path) && (
+                    <span className="dc-count">
+                      {comments.filter((c) => c.file === f.path).length} {comments.filter((c) => c.file === f.path).length === 1 ? 'comentario' : 'comentarios'}
+                    </span>
+                  )}
                   {f.content !== undefined && isMarkdown(f.path) && !fold && (
                     <MdToggle mode={modes.get(f.path) ?? 'view'} set={(mode) => setModes(new Map(modes).set(f.path, mode))} />
                   )}
@@ -261,16 +293,37 @@ export function DraftFiles({
                   </span>
                 </header>
                 {fold ? null : rendered ? (
-                  <MdView text={f.content!} repo={item.repo} />
+                  <MdView
+                    text={f.content!}
+                    repo={item.repo}
+                    {...(annotate
+                      ? {
+                          onSelect: (s: MdSelection) =>
+                            openMenu(f.path, s.el.closest('.fcard'), s.rect, s.quote, (kind) =>
+                              startComment(item.id, { file: f.path, at: { mode: 'view', block: s.block }, where: whereInView(s.el), quote: s.quote, kind }),
+                            ),
+                          slots: new Map(
+                            comments
+                              .filter((c) => c.file === f.path && c.at.mode === 'view')
+                              .map((c) => [
+                                (c.at as { block: number }).block,
+                                notesAt(f.path, (x) => x.at.mode === 'view' && x.at.block === (c.at as { block: number }).block),
+                              ]),
+                          ),
+                        }
+                      : {})}
+                  />
                 ) : body ? (
                   <DiffTable ctx={ctx} file={pr} rows={body.rows} Composer={() => null} />
                 ) : (
                   <p className="nodiff">Sin diff para mostrar (binario o demasiado grande).</p>
                 )}
+                {menu && menu.file === f.path && <CommentMenu at={menu} close={closeMenu} />}
               </section>
             );
           })}
         </div>
+        {annotate && <CommentsBar item={item.id} session={annotate.session} />}
       </div>
     </div>
   );
