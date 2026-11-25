@@ -90,3 +90,14 @@ export async function publish(
     }
   }
 }
+
+// The branch as origin has it only when this session pushed it (its
+// checkout went, the pull request is open); otherwise from the repo's base,
+// even if the branch is there: an older spec of the issue (one stopped, the
+// /spec from before #772) left it, and its push replaces it. Exported for
+// direct unit testing.
+export function startRef(input: { branch: string; onOrigin: boolean; published: boolean; baseRef: string }): string {
+  if (input.onOrigin && input.published) return `origin/${input.branch}`;
+
+  return input.baseRef.startsWith('origin/') ? input.baseRef : `origin/${input.baseRef}`;
+}

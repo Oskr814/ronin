@@ -34,7 +34,7 @@ import { issueTextOf } from './issue.js';
 import { getSession, SPEC_EVENT, updateSession, type SpecFile, type SpecSession } from './store.js';
 import { introOf, readerPrompt } from './turn.js';
 import { checkoutDirFor, homeDirFor, SPEC_TOOLS } from './paths.js';
-import { publish, remoteHead, takeRemote } from './branch.js';
+import { publish, remoteHead, startRef, takeRemote } from './branch.js';
 import { openSpecPr } from './pr.js';
 import { announce } from './milestones.js';
 import { readOnce } from './reader.js';
@@ -199,8 +199,7 @@ async function serve(db: Db, row: SpecSession, conversation: SpecConversation, a
 
 // The spec's branch, in a clone of a user of its own that lives as long as
 // the session: made the first time, the same one after (a restart keeps
-// it, with its lease). The branch as origin has it if it's there (a spec
-// pull request opened before), otherwise new from the repo's base.
+// it, with its lease). Where it starts: startRef.
 async function readyCheckout(db: Db, row: SpecSession): Promise<{ checkout: LiveCheckout; base: string }> {
   const dir = checkoutDirFor(row.id);
   const repo = activeRepo().productRepoPath;
@@ -219,8 +218,7 @@ async function readyCheckout(db: Db, row: SpecSession): Promise<{ checkout: Live
       () => true,
       () => false,
     );
-  const baseRef = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
-  const ref = onOrigin ? `origin/${row.branch}` : baseRef.startsWith('origin/') ? baseRef : `origin/${baseRef}`;
+  const ref = startRef({ branch: row.branch, onOrigin, published: row.headSha !== null, baseRef: activeRepo().worktreeBaseRef ?? config.worktreeBaseRef });
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
   // Without agents' users (a runner installed by hand), a worktree of ronin's own.
   let user: AgentUser | null = null;
