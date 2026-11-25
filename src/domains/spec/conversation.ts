@@ -56,8 +56,9 @@ export interface SpecOps {
   sync(): Promise<void>;
   // The folder's changes as a commit, pushed: its SHA, or null when nothing changed.
   publish(message: string, expected: string | null): Promise<string | null>;
-  // What a reader who'll implement the spec finds in it.
-  review(): Promise<string>;
+  // What a reader who'll implement the spec finds in it; `earlier`, the
+  // answers to the earlier reads.
+  review(earlier: string[]): Promise<string>;
   // The mockup's image, published, when the spec has one.
   mockup(): Promise<string | null>;
   openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;
@@ -160,6 +161,7 @@ export class SpecConversation {
       await this.waitForQuota(taken, waiting);
       return 'quota';
     }
+    let wrote = false;
 
     return ops
       .exclusive(async () => {
@@ -181,17 +183,25 @@ export class SpecConversation {
         });
         if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.push(now, turn.answer!);
         this.saidReady = turn.outcome === 'answered' && turn.answer?.ready === true && !now.prState;
+        wrote = turn.outcome === 'answered' && turn.wrote === true;
 
         return turn.outcome;
       })
       .then(async (outcome) => {
-        // It thinks nothing is left to decide: before the team hears it's
-        // ready, the reader who'll implement it reads it, in an answer of its own.
-        if (outcome !== 'answered' || !this.saidReady) return outcome;
+        if (outcome !== 'answered') return outcome;
+        const ready = this.saidReady;
         this.saidReady = false;
         const later = await getSession(db, session.id);
-        if (later?.prState || this.reviewed?.tree === (await ops.snapshot())) return outcome;
-        await this.check('review', '');
+        if (later?.prState) return outcome;
+        // It thinks nothing is left to decide: before the team hears it's
+        // ready, the reader who'll implement it reads it, in an answer of its own.
+        if (ready) {
+          if (this.reviewed?.tree !== (await ops.snapshot())) await this.check('review', '');
+          return outcome;
+        }
+        // Its first draft: the reader reads it right away, so what the team
+        // has to decide comes up while it's talking, not when it closes.
+        if (wrote && (await this.earlierChecks()).length === 0) await this.check('draft', '');
 
         return outcome;
       });
@@ -201,13 +211,14 @@ export class SpecConversation {
   // with what that reader found: `review`, after the agent said nothing is
   // left to decide; `open`, when someone asked for the pull request and the
   // spec changed since the last check that passed. Whether nothing is left.
-  private async check(mode: 'review' | 'open', by: string): Promise<{ outcome: TurnOutcome; ready: boolean; title: string }> {
+  private async check(mode: 'draft' | 'review' | 'open', by: string): Promise<{ outcome: TurnOutcome; ready: boolean; title: string }> {
     const { session, ops } = this.init;
+    const earlier = await this.earlierChecks();
     let findings = '';
     const turn = await this.answer(
       [],
       async () => {
-        findings = await ops.review().catch((error: unknown) => {
+        findings = await ops.review(earlier).catch((error: unknown) => {
           log.error(`spec ${session.issueKey}: la lectura de quien lo implementa falló`, error);
           return '';
         });
@@ -220,6 +231,14 @@ export class SpecConversation {
     this.reviewed = ready ? { tree: await ops.snapshot(), title: turn.answer?.title ?? '' } : null;
 
     return { outcome: turn.outcome, ready, title: turn.answer?.title ?? '' };
+  }
+
+  // What the earlier checks answered, oldest first: the reader doesn't open
+  // again what they settled. From the messages, so a new process has them too.
+  private async earlierChecks(): Promise<string[]> {
+    const { db, session } = this.init;
+
+    return (await listMessages(db, session.id)).filter((m) => m.author === RONIN && m.status === 'done' && m.steps[0] === CHECK_STEP).map((m) => m.text);
   }
 
   // The pull request someone asked for: the spec checked, then opened if
@@ -352,7 +371,8 @@ export class SpecConversation {
     const after = await ops.snapshot();
     const { inside, outside } = splitWrites(await ops.changedPaths(before, after), session.specDir);
     if (outside.length) await ops.restore(before, outside);
-    this.discarded = outside;
+    // A turn told the agent what went before; a check (no messages) didn't, and keeps it for the next turn.
+    this.discarded = taken.length ? outside : [...this.discarded, ...outside];
     for (const path of inside) this.changedIn.set(path, n);
     const files = await ops.draft(outside.length ? await ops.snapshot() : after, this.changedIn);
 
