@@ -1361,6 +1361,13 @@ describe('the issues in progress, from the model', () => {
     expect(direct.labels).toEqual(['ronin', 'ronin:in-progress', 'ronin:issue-fix', 'ronin:attempts-2']);
     expect(spec).toMatchObject({ url: expect.stringContaining('/issues/230'), labels: ['ronin', 'ronin:in-progress', 'ronin:stack-prs'] });
   });
+
+  it('takes a planned request as a spec, not as a direct issue', () => {
+    const planned = trackingIssueOf(workOf(231, { origin: 'request', options: { planned: true } }));
+
+    expect(planned.labels).toEqual(['ronin', 'ronin:in-progress']);
+    expect(agentTaskFor(planned, 0, 'API').type).toBe('implement-slice');
+  });
 });
 
 describe('the order of the pool', () => {

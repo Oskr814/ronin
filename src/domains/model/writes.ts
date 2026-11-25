@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { sql } from 'kysely';
 import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -140,8 +141,19 @@ export class ModelWrites {
   // The plan's tasks, in order: one per slice, by position. A task already
   // there keeps its state and its change, and its title follows; one past
   // the plan's that never had a change goes.
+  //
+  // A planned work isn't a direct issue anymore, whatever its origin: a
+  // portal request or an assigned issue that went through a /spec has its
+  // slices, and each one is an implement-slice, not one fix-issue that
+  // closes it all. The work keeps it in its options (`planned`).
   async planTasks(target: WorkTarget, titles: string[]): Promise<void> {
     await this.on(target, 'tareas', async (trx, work) => {
+      await trx
+        .updateTable('works')
+        .set({ options: sql`options || '{"planned": true}'::jsonb` })
+        .where('id', '=', work.id)
+        .execute();
+
       const have = await trx.selectFrom('tasks').select(['id', 'position', 'title', 'change_id', 'state']).where('work_id', '=', work.id).execute();
 
       for (const [i, title] of titles.entries()) {

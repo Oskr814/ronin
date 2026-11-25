@@ -1414,7 +1414,9 @@ async function inProgressIssues(): Promise<TrackingIssue[]> {
 
 // What the tick reads of an issue, from its work: the labels it used to
 // read from GitHub are what the work says (#501, plan B, B2b). A work that
-// didn't come from a spec is a direct issue (fix-issue, its one slice);
+// didn't come from a spec and was never planned is a direct issue
+// (fix-issue, its one slice): one that went through a /spec has the plan's
+// slices, whatever its origin (a portal request, an assigned issue);
 // its attempts and whether its slices stack are the work's.
 export function trackingIssueOf(
   work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'> & Partial<Pick<WorkingWork, 'ref' | 'key' | 'workId'>>,
@@ -1429,7 +1431,7 @@ export function trackingIssueOf(
     labels: [
       LABEL_MANAGED,
       LABEL_STATES['in-progress'],
-      ...(work.origin !== 'spec' ? [LABEL_DIRECT_ISSUE] : []),
+      ...(work.origin !== 'spec' && work.options.planned !== true ? [LABEL_DIRECT_ISSUE] : []),
       ...(work.options.stackPrs ? [LABEL_STACK_PRS] : []),
       ...(work.attempts > 0 ? [`ronin:attempts-${work.attempts}`] : []),
     ],
@@ -1764,8 +1766,12 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // moments earlier by discoverAssignedSpecs/discoverAssignedIssues above,
       // so a freshly-assigned issue could otherwise sit unstarted until the
       // *next* tick noticed it. See both functions' own doc comments.
+      // By its branch: a work of another tracker (Linear, its issue synced
+      // to GitHub) comes from the model without a number, and the spec that
+      // just started it has its number. Both were one issue and two jobs
+      // started the same slice at once.
       for (const issue of justStarted) {
-        if (!inProgress.some((i) => i.number === issue.number)) inProgress.push(issue);
+        if (!inProgress.some((i) => String(branchOf(i)) === String(branchOf(issue)))) inProgress.push(issue);
       }
       if (!scope) {
         inProgress = await cycleFirst(inProgress);
