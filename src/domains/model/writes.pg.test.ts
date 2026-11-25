@@ -129,6 +129,13 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ]);
   });
 
+  it('marks a planned work, so the tick no longer takes it as a direct issue', async () => {
+    await model.planTasks(12, titles);
+
+    const { options } = await db.selectFrom('works').select('options').where('id', '=', work).executeTakeFirstOrThrow();
+    expect(options).toMatchObject({ planned: true });
+  });
+
   it("seeds a direct issue's one task, only when it has none", async () => {
     await model.seedTask(12, 'Fix — El total');
     await model.seedTask(12, 'Fix — Otro título');
