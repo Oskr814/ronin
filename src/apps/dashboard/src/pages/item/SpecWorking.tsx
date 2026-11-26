@@ -54,13 +54,15 @@ export function SpecWorking({ steps, since }: { steps: string[]; since: string }
       {done.length > 0 && (
         <ul className="sw-done">
           {done.map((s, i) => (
-            <li key={`${steps.length}-${i}`}>{s}</li>
+            <li key={`${steps.length}-${i}`} title={s}>
+              {s}
+            </li>
           ))}
         </ul>
       )}
       <span className="typing">
         <span className="dot live" />
-        <span key={doing} className="sw-now">
+        <span key={doing} className="sw-now" title={`${doing}…`}>
           {doing}…
         </span>
         <span className="sw-time">{elapsed(now - Date.parse(since))}</span>

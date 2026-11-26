@@ -11470,10 +11470,21 @@ html.ws-change .bar-s {
   content: '✓ ';
   color: var(--ok);
 }
+/* A long step (a spec's path) is cut with an ellipsis, as the done ones: the time stays on one line beside it. */
+.spec-working .typing {
+  max-width: 100%;
+  min-width: 0;
+}
 .spec-working .sw-now {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   animation: sw-in 0.3s ease-out;
 }
 .spec-working .sw-time {
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
