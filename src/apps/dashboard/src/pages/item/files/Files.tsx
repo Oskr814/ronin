@@ -10,6 +10,8 @@ import { keepView, useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { itemParam, oneOr, type ItemPage } from '../model.js';
 import { showCommand } from '../Commands.js';
 import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
+import { useSpec } from '@apps/dashboard/src/lib/spec.js';
+import { CommentsBar } from './DraftComments.js';
 import { ReviewPanel, type Review } from '../Review.js';
 import { BIG_DIFF_LINES, FILE_STATUS, fileAnchor, linesForSuggestion, pendingOf, SENDING, threadsSeen, type PrFile } from './diff.js';
 import { isMarkdown, MdToggle, PrMdView, useMdMode } from './MdView.js';
@@ -91,6 +93,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const w = useWords()(v.item.repo);
   const qc = useQueryClient();
   const key = v.item.id;
+  // A spec's PR while its conversation goes on: its Markdown takes comments to ronin (#772).
+  const spec = useSpec(v.item.id, Boolean(v.item.spec)).data?.session;
+  const specOpen = spec && spec.status !== 'closed' && spec.prState === 'open' && canDo(v.item.repo, 'acciones') ? spec.id : null;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [cur, setCur] = useViewState<string | null>(`files:${key}:cur`, null);
   const [fold, setFold] = useViewState<Record<string, boolean>>(`files:${key}:fold`, {});
@@ -714,7 +719,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     toggle: (f) => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) })),
     setViewed: (path, on) => void setViewed(path, on),
   };
-  const ctx: FilesCtx = { ...live, ...calls, askRonin: live.askRonin ? calls.askRonin : null };
+  const ctx: FilesCtx = { ...live, ...calls, askRonin: live.askRonin ? calls.askRonin : null, ...(specOpen ? { specSession: specOpen } : {}) };
   // The file in view is the one marked in the tree: read once a frame, as
   // scrolling sends many events in one.
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -897,6 +902,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             </div>
           )}
         </div>
+        {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
       </div>
       {talk && tourMode === 'panel' && (
         <aside className="tour-narr" aria-live="polite">
@@ -1070,7 +1076,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
         </div>
       )}
       {markdown && mode === 'view' ? (
-        <PrMdView item={ctx.item.id} path={file.path} repo={ctx.item.repo} />
+        <PrMdView item={ctx.item.id} path={file.path} repo={ctx.item.repo} spec={Boolean(ctx.specSession)} />
       ) : body ? (
         <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
       ) : (

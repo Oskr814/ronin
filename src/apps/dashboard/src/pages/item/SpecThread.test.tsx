@@ -61,8 +61,11 @@ const answered = [
 ];
 
 let posted: Array<[string, FormData | unknown]> = [];
+// What the server says of the session, over the one above.
+let served: Record<string, unknown> = {};
 beforeEach(() => {
   posted = [];
+  served = {};
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal(
@@ -71,7 +74,7 @@ beforeEach(() => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       const url = String(input);
       if (!init?.method || init.method === 'GET') {
-        if (url.startsWith('/api/spec?')) return json({ session, messages: answered });
+        if (url.startsWith('/api/spec?')) return json({ session: { ...session, ...served }, messages: answered });
         if (url.endsWith('/api/spec/sp1/files'))
           return json({
             base: 'a41c9e2f0',
@@ -82,6 +85,25 @@ beforeEach(() => {
             ],
           });
         if (url.endsWith('/detail')) return json(detail());
+        if (url.endsWith('/files/mine')) return json({ viewed: [], review: null });
+        if (url.includes('/files/presentation')) return json({ headSha: 'b2', presentation: null, questions: [], reviewed: [] });
+        if (url.includes('/files/content')) return json({ sha: 'b2', text: '# Teléfono\n\nEl teléfono se muestra en la ficha.' });
+        if (url.endsWith('/files'))
+          return json({
+            pr: 212,
+            author: 'ronin-bot',
+            headSha: 'b2',
+            files: [
+              {
+                path: `${session.specDir}/spec.md`,
+                status: 'added',
+                additions: 3,
+                deletions: 0,
+                patch: '@@ -0,0 +1,3 @@\n+# Teléfono\n+\n+El teléfono se muestra en la ficha.',
+              },
+            ],
+            threads: [],
+          });
         return json({});
       }
       posted.push([url, init.body instanceof FormData ? init.body : JSON.parse(String(init.body ?? 'null'))]);
@@ -247,6 +269,49 @@ describe("comments on a spec's draft (#772)", () => {
     expect((posted[0]![1] as FormData).get('text')).toBe(
       'Comentarios en el borrador (1):\n\n**Pregunta** · `design.md` · línea 1\n> # Diseño\n\n¿Hace falta un diagrama?',
     );
+  });
+
+  it('asks from the formatted Markdown of its pull request while the conversation goes on', async () => {
+    // Arrange
+    served = { prNumber: 212, prState: 'open' };
+    const shown = itemRead({
+      doc: 'files',
+      item: {
+        spec: { id: 'sp1', working: false },
+        pr: { number: 212, title: 'docs(spec): Teléfono', url: '', author: 'ronin-bot', isDraft: true, reviewDecision: '', checks: [] },
+      },
+      detail: detail({
+        ref: { kind: 'issue', number: 41, pr: 212 },
+        pr: { ...detail().pr!, number: 212, headRefName: 'ronin/41/spec', isDraft: true },
+      } as never),
+    });
+    const { container } = showPage(<Item id={shown.id} />, {
+      shell: testShell(),
+      snap: shown.snap,
+      data: [...shown.data, [specKey(shown.id), { session: { ...session, prNumber: 212, prState: 'open' }, messages: answered }]],
+    });
+    const p = await waitFor(() => {
+      const el = container.querySelector('.fcard .md-file p');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    // jsdom doesn't measure: where the menu goes doesn't matter here.
+    range.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    // Act
+    fireEvent.mouseUp(p);
+    fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Y en la lista?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar comentario' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar a ronin' }));
+
+    // Assert
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/messages']));
+    expect((posted[0]![1] as FormData).get('text')).toContain('¿Y en la lista?');
   });
 
   it("doesn't show the empty first message of a spec asked for without where to start", () => {
