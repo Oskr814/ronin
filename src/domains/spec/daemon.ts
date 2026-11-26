@@ -258,7 +258,7 @@ function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, h
     },
     publish: async (message, expected) =>
       publish(checkout, { branch: row.branch, folder: row.specDir, message, expected: expected ?? (await remoteHead(checkout, row.branch)), base }),
-    review: () => reader(readerPrompt(row.specDir)),
+    review: (earlier) => reader(readerPrompt(row.specDir, earlier)),
     mockup: async () => {
       const html = join(checkout.dir, row.specDir, 'assets', 'mockup.html');
       if (!(await host().fs.exists(html))) return null;

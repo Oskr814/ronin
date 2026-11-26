@@ -176,36 +176,58 @@ export function turnText(input: TurnInput): string {
   return parts.join('\n\n');
 }
 
-// The agent that reads the spec as whoever will implement it, before its
-// pull request opens: a run of its own, which didn't take part in the
-// conversation.
-export function readerPrompt(specDir: string): string {
+// What a reader who'll implement the spec finds in it, read by another
+// agent. Only what the team has to choose or what's wrong in the spec: the
+// detail the code decides (a file, a test, a line) is the implementer's,
+// and writing it down only gave the next read more to find. `earlier`: the
+// answers to the earlier reads, so a read doesn't open again what they
+// settled and only says what's new; without them, every read found another
+// layer and the spec never came out ready.
+export function readerPrompt(specDir: string, earlier: string[] = []): string {
   return [
     `Eres quien va a implementar un spec que escribió otra persona, y lo lees antes de que se apruebe. Está en la carpeta ${specDir}/ de este checkout: spec.md (el qué, con requisitos R1…) y design.md (el cómo, con los pull requests en que se parte). Lee los dos y el código que citan; solo lees.`,
-    'Busca lo que te impediría implementarlo sin preguntar: un requisito ambiguo o sin criterio de aceptación, algo que el diseño no dice cómo se hace, un pull request que no dice qué prueba, una contradicción entre los dos archivos o con el código.',
-    'Responde con una lista corta, un punto por problema, cada uno empezando por [menor] (se resuelve sin preguntarle a nadie: una redacción, un detalle que el código ya decide) o por [decisión] (alguien del equipo tiene que elegir). Si no encuentras nada, responde «Nada que objetar.». Sin introducción.',
+    'Busca solo lo que te impediría implementarlo sin preguntarle al equipo: un requisito ambiguo o sin criterio de aceptación, un comportamiento que nadie decidió, una contradicción entre los dos archivos o con el código.',
+    'No reportes lo que decides tú al escribir el código: nombres de archivos, de pruebas o de mocks, números de línea, en qué archivo va algo, cómo se arma una prueba, la redacción. El spec dice el qué y el cómo a grandes rasgos; ese detalle lo pone el pull request. Si dudas de si algo bloquea, no lo reportes.',
+    ...(earlier.length
+      ? [
+          `El spec ya se leyó ${earlier.length === 1 ? 'una vez' : `${earlier.length} veces`}, y lo que se encontró ya se atendió (abajo, las respuestas). Lo que está en Decisiones está decidido: no lo vuelvas a abrir ni lo repitas. Reporta solo lo nuevo, y solo si bloquea.`,
+          fenced('LECTURAS ANTERIORES', earlier.join('\n\n---\n\n')),
+        ]
+      : []),
+    'Responde con una lista corta, un punto por problema, cada uno empezando por [menor] (un error del spec que se arregla sin preguntarle a nadie: una contradicción, un requisito que ningún pull request cubre) o por [decisión] (alguien del equipo tiene que elegir). Si no encuentras nada, responde «Nada que objetar.». Sin introducción.',
   ].join('\n\n');
 }
 
-// The turn that checks the spec before its pull request opens: coverage,
-// and what the reader found. `review` when the agent said nothing is left
-// to decide; `open` when someone asked for the pull request, which opens
-// whatever it finds.
-export function checkText(input: { mode: 'review' | 'open'; by: string; findings: string }): string {
+// The turn that checks the spec with what the reader found: `draft` right
+// after the first draft, so what the team has to decide comes up while
+// it's talking, not when it closes; `review` when the agent said nothing
+// is left to decide; `open` when someone asked for the pull request, which
+// opens whatever it finds.
+export function checkText(input: { mode: 'draft' | 'review' | 'open'; by: string; findings: string }): string {
   const { mode, by, findings } = input;
+  const intro = {
+    draft: 'Terminaste el primer borrador. Antes de seguir la conversación, quien lo va a implementar lo leyó. Revisa el spec:',
+    review: 'Dijiste que no queda nada importante que decidir. Antes de que el equipo abra el pull request, revisa el spec:',
+    open: `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
+  }[mode];
+  const decisions =
+    mode === 'open'
+      ? 'lo que pida una [decisión] no lo decidas: déjalo en las preguntas abiertas.'
+      : 'lo que pida una [decisión] no lo decidas: pregúntalas todas juntas en esta respuesta, numeradas y la que más destraba primero, y déjalas en las preguntas abiertas. Así el equipo las ve de una vez y no aparecen de a una al cerrar.';
+  const reply = {
+    draft:
+      'Responde corto: qué arreglaste y las preguntas, si hay. No digas que el spec está listo: la conversación recién empieza.',
+    review:
+      'Responde corto: que revisaste si al spec le falta algo para implementarlo, qué arreglaste y, si algo pide una decisión, las preguntas. Si no queda nada que decidir, di que el spec está listo para abrir el pull request desde el tablero.',
+    open: 'El pull request se abre después de tu respuesta, quede o no algo por decidir: no lo frenes. Lo que pida una decisión déjalo en las preguntas abiertas del spec, que van en la descripción del pull request. Responde corto: qué arreglaste y, si quedan puntos abiertos, cuáles son, cuál conviene cerrar antes de mergear y por qué, con la pregunta del más importante; la conversación sigue abierta hasta el merge.',
+  }[mode];
 
   return [
-    mode === 'review'
-      ? 'Dijiste que no queda nada importante que decidir. Antes de que el equipo abra el pull request, revisa el spec:'
-      : `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
+    intro,
     '1. **Cobertura:** cada requisito de spec.md lo cubre algún pull request de design.md (su «Cubre: R…»), y cada pull request cubre algún requisito. Arregla lo que falte.',
-    mode === 'review'
-      ? '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: pregúntalo, una por turno (la que más destraba), y deja las demás en las preguntas abiertas.'
-      : '2. **Lo que encontró quien lo va a implementar,** entre marcas: resuelve en los archivos lo [menor] y regístralo en Decisiones como decidido por ronin; lo que pida una [decisión] no lo decidas: déjalo en las preguntas abiertas.',
+    `2. **Lo que encontró quien lo va a implementar,** entre marcas: arregla en los archivos lo [menor], y anótalo en Decisiones solo si cambia lo que hace la aplicación (no el detalle de implementación); ${decisions}`,
     fenced('LECTURA', findings || 'Nada que objetar.'),
-    mode === 'review'
-      ? 'Responde corto: que revisaste si al spec le falta algo para implementarlo, qué arreglaste y, si algo pide una decisión, la pregunta. Si no queda nada que decidir, di que el spec está listo para abrir el pull request desde el tablero.'
-      : 'El pull request se abre después de tu respuesta, quede o no algo por decidir: no lo frenes. Lo que pida una decisión déjalo en las preguntas abiertas del spec, que van en la descripción del pull request. Responde corto: qué arreglaste y, si quedan puntos abiertos, cuáles son, cuál conviene cerrar antes de mergear y por qué, con la pregunta del más importante; la conversación sigue abierta hasta el merge.',
+    reply,
     'En el bloque del final agrega `"ready": true` si el pull request puede abrirse ahora (no queda nada que decidir) o `"ready": false` si no, y `"title"`: el título del pull request, en español, como el de un commit.',
   ].join('\n\n');
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { introOf, readAnswer, specDirFor, splitWrites, turnText } from './turn.js';
+import { checkText, introOf, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from './turn.js';
 
 describe('what ronin reads of an answer', () => {
   it('takes the suggestions and the changed sections out of the block, which the text loses', () => {
@@ -133,5 +133,36 @@ describe('the text of a turn', () => {
     expect(intro).toContain('Ojo con los cupones');
     expect(intro).toContain('docs/ronin/specs/2026-11-24-descuentos/');
     expect(intro).toContain('los specs anteriores están en docs/ronin/specs/');
+  });
+});
+
+describe("the reader's read", () => {
+  it('leaves the detail the code decides to whoever implements it', () => {
+    // Act
+    const prompt = readerPrompt('docs/ronin/specs/descuentos');
+
+    // Assert
+    expect(prompt).toContain('No reportes lo que decides tú al escribir el código');
+    expect(prompt).not.toContain('LECTURAS ANTERIORES');
+  });
+
+  it('gets the earlier reads, and only says what is new', () => {
+    // Act
+    const prompt = readerPrompt('docs/ronin/specs/descuentos', ['Arreglé el redondeo de R2.', 'Pregunté por el tope.']);
+
+    // Assert
+    expect(prompt).toContain('El spec ya se leyó 2 veces');
+    expect(prompt).toContain('Arreglé el redondeo de R2.');
+    expect(prompt).toContain('Reporta solo lo nuevo, y solo si bloquea.');
+  });
+
+  it('asks every decision of the first draft at once, without saying it is ready', () => {
+    // Act
+    const text = checkText({ mode: 'draft', by: '', findings: '[decisión] ¿Se acumula con los cupones?' });
+
+    // Assert
+    expect(text).toMatch(/^Terminaste el primer borrador/);
+    expect(text).toContain('pregúntalas todas juntas');
+    expect(text).toContain('No digas que el spec está listo');
   });
 });
