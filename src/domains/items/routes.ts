@@ -480,7 +480,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         },
       )
 
-      // { decision: approve | adjust | adjust-line | close | answer, text?, closeIssue?, path?, subject?, side?, line?, startLine? }
+      // { decision: approve | adjust | adjust-line | close | answer | notes, text?, closeIssue?, path?, subject?, side?, line?, startLine?, notes? }
       .post('/:id/decision', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const given = c.req.valid('json');
         const id = c.req.param('id');

@@ -44,6 +44,9 @@ export interface FilesCtx {
   // A spec's PR while its conversation goes on (#772): the conversation's
   // id, and its Markdown takes the draft's comments, sent to it.
   specSession?: string;
+  // A PR the person can comment on from what they select (#796): the
+  // draft's menu, and its comments sent together as their review.
+  notesOn?: boolean;
   data: PrFiles;
   ronin: string | undefined;
   review: PendingReview | null;

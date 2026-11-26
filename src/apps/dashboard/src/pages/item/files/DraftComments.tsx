@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { showDoc, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { queryClient } from '@apps/dashboard/src/shell/state.js';
 import { sendSpecMessage, specKey } from '@apps/dashboard/src/lib/spec.js';
+import { client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
+import { itemParam } from '../model.js';
+import { showCommand } from '../Commands.js';
+import { rereadFiles } from './model.js';
 import {
   clearComments,
   commentsMessage,
@@ -228,6 +232,79 @@ export function CommentsBar({ item, session }: { item: string; session: string }
         </button>
         <button type="button" className="btn-s primary" disabled={sending} onClick={() => void send()}>
           {sending ? 'Enviando…' : 'Enviar a ronin'}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+// On a PR (#796): the comments ready to go, sent together as the person's
+// review on GitHub. ronin answers the questions and does the changes, each
+// in its thread, in one run.
+export function PrCommentsBar({ item }: { item: string }) {
+  const shell = useShell();
+  const all = useDraftComments(item);
+  const ready = readyComments(all);
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!ready.length || sending) return;
+    setSending(true);
+    try {
+      const notes = ready.map((c) => {
+        const line = c.at.line;
+        return { kind: c.kind, path: c.file, quote: c.quote, text: c.text.trim(), ...(line !== undefined ? { line, side: 'RIGHT' } : {}) };
+      });
+      const sent = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(item), json: { decision: 'notes', notes } }))) as {
+        url?: string;
+        command?: ItemCommand;
+      };
+      clearComments(item);
+      if (sent.command) showCommand(item, sent.command);
+      const toRonin = ready.filter((c) => c.kind !== 'comment').length;
+      shell.toast(
+        toRonin
+          ? `Listo: tus comentarios están en tu review, y ronin responde ${toRonin === 1 ? 'el pedido' : `los ${toRonin} pedidos`} en sus hilos.`
+          : 'Listo: tus comentarios están en tu review.',
+        sent.url,
+      );
+      void rereadFiles(queryClient, shell, item);
+    } catch (e) {
+      shell.toast(`No se pudieron enviar los comentarios: ${(e as Error).message}`);
+    } finally {
+      setSending(false);
+    }
+  };
+  useEffect(() => {
+    if (!ready.length) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('textarea')) return;
+      e.preventDefault();
+      void send();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  });
+  if (!ready.length) return null;
+  const toRonin = ready.filter((c) => c.kind !== 'comment').length;
+
+  return (
+    <div className="dc-bar" role="region" aria-label="Comentarios para enviar">
+      <span className="dot warn" />
+      <span>
+        <b>
+          {ready.length} {ready.length === 1 ? 'comentario' : 'comentarios'}
+        </b>{' '}
+        para tu review{toRonin ? `, ${toRonin === 1 ? 'uno' : toRonin} para ronin` : ''}
+      </span>
+      <span className="end">
+        <span className="m">
+          <kbd>Ctrl</kbd> <kbd>Enter</kbd>
+        </span>
+        <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
+          Descartar
+        </button>
+        <button type="button" className="btn-s primary" disabled={sending} onClick={() => void send()}>
+          {sending ? 'Enviando…' : 'Enviar'}
         </button>
       </span>
     </div>
