@@ -41,6 +41,9 @@ export interface FilesCtx {
   item: SnapshotItem;
   // Changes with nothing to comment on: a live session's (#752), not yet a commit.
   readOnly?: boolean;
+  // A spec's PR while its conversation goes on (#772): the conversation's
+  // id, and its Markdown takes the draft's comments, sent to it.
+  specSession?: string;
   data: PrFiles;
   ronin: string | undefined;
   review: PendingReview | null;

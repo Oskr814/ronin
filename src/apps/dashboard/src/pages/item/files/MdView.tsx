@@ -5,6 +5,8 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from '../model.js';
 import { panZoomFigure } from './mermaid-view.js';
+import { CommentCard, CommentMenu, type MenuAt } from './DraftComments.js';
+import { startComment, useDraftComments, whereInView } from '@apps/dashboard/src/lib/draft-comments.js';
 
 // A Markdown file in Archivos, rendered (#772): its text as the page shows
 // it, Mermaid diagrams drawn, as GitHub's rich diff does. Unlike GitHub,
@@ -151,14 +153,44 @@ export function MdView({ text, repo, onSelect, slots }: { text: string; repo: st
   );
 }
 
-// A file of a PR, read whole at its head.
-export function PrMdView({ item, path, repo }: { item: string; path: string; repo: string }) {
+// A file of a PR, read whole at its head. A spec's PR while its
+// conversation goes on (`spec`): a selection gets the draft's menu, and its
+// comments go to the conversation, as on the draft before the PR opened.
+export function PrMdView({ item, path, repo, spec }: { item: string; path: string; repo: string; spec?: boolean }) {
   const q = useQuery({
     queryKey: ['item-file-content', item, path],
     queryFn: async () => (await ok(client.api.items[':id'].files.content.$get({ param: itemParam(item), query: { path } }))) as { sha: string; text: string },
   });
+  const comments = useDraftComments(item);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   if (q.error) return <p className="nodiff">No se pudo leer el archivo: {q.error.message}</p>;
   if (!q.data) return <p className="nodiff">Leyendo…</p>;
+  if (!spec) return <MdView text={q.data.text} repo={repo} />;
 
-  return <MdView text={q.data.text} repo={repo} />;
+  const here = comments.filter((c) => c.file === path && c.at.mode === 'view');
+  const select = (s: MdSelection) => {
+    const card = s.el.closest('.fcard')?.getBoundingClientRect();
+    if (!card) return;
+    setMenu({
+      x: s.rect.left + s.rect.width / 2 - card.left,
+      y: s.rect.top - card.top - 8,
+      quote: s.quote,
+      start: (kind) => startComment(item, { file: path, at: { mode: 'view', block: s.block }, where: whereInView(s.el), quote: s.quote, kind }),
+    });
+  };
+  const slots = new Map(
+    here.map((c) => {
+      const block = (c.at as { block: number }).block;
+      const notes = here.filter((x) => (x.at as { block: number }).block === block).map((x) => <CommentCard key={x.id} item={item} c={x} />);
+
+      return [block, <>{notes}</>] as const;
+    }),
+  );
+
+  return (
+    <>
+      <MdView text={q.data.text} repo={repo} onSelect={select} slots={slots} />
+      {menu && <CommentMenu at={menu} close={() => setMenu(null)} />}
+    </>
+  );
 }
