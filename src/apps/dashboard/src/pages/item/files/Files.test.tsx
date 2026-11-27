@@ -254,6 +254,37 @@ describe('Archivos', () => {
     expect(shell.toast).toHaveBeenCalled();
   });
 
+  it("asks ronin about what is selected in Código, and sends it with the rest as the person's review (#796)", async () => {
+    // Arrange
+    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
+    show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
+    await screen.findByText('0 de 2 vistos');
+    const code = document.querySelector('.fcard tr[data-k="n3"] td.c')!;
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    // jsdom doesn't measure: where the menu goes doesn't matter here.
+    range.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    // Act
+    fireEvent.mouseUp(code);
+    fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Por qué 4?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar comentario' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    // Assert
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual([
+      '/api/items/acme%2Ftienda%2350/decision',
+      {
+        decision: 'notes',
+        notes: [{ kind: 'ask', path: 'web/src/Lista.tsx', quote: expect.stringContaining('const c = 4;'), text: '¿Por qué 4?', line: 3, side: 'RIGHT' }],
+      },
+    ]);
+  });
+
   it('starts a review on the whole file with Ctrl+Enter', async () => {
     const shell = show(person());
     await screen.findByText('0 de 2 vistos');

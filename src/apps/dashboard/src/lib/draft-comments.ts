@@ -2,19 +2,23 @@ import { useSyncExternalStore } from 'react';
 
 // What the team writes on a spec's draft before sending it to ronin (#772):
 // comments on a piece of a file, pending until they all go together as one
-// message of the conversation. Kept in the page, per issue.
+// message of the conversation. Kept in the page, per issue. On a PR's
+// Archivos (#796) they go together too: as the person's review, and the
+// questions and changes to ronin as well.
 
 export type CommentKind = 'comment' | 'change' | 'ask';
 
 export const KIND_LABEL: Record<CommentKind, string> = { comment: 'Comentario', change: 'Pedir un cambio', ask: 'Pregunta' };
 export const KIND_HINT: Record<CommentKind, string> = {
-  comment: 'Lo que quieras decirle a ronin sobre esta parte',
+  comment: 'Tu comentario sobre esta parte',
   change: 'Cómo debería quedar esta parte',
-  ask: 'Qué quieres saber de esta parte: ronin responde sin cambiar el spec si no hace falta',
+  ask: 'Qué quieres saber de esta parte: ronin responde sin cambiar nada si no hace falta',
 };
 
 // Where it is: a block of the rendered file (Vista), or a line (Código).
-export type CommentAt = { mode: 'view'; block: number } | { mode: 'code'; line: number };
+// On a PR, `line`: the line of the diff its comment goes on, when it's one
+// (a block found in the file, a line picked in Código); without it, the whole file.
+export type CommentAt = { mode: 'view'; block: number; line?: number } | { mode: 'code'; line: number };
 
 export interface DraftComment {
   id: number;
@@ -103,4 +107,54 @@ export function whereInView(block: Element): string {
   if (/^H[1-6]$/.test(block.tagName)) return block.textContent?.trim() ?? 'el título';
 
   return req ? `${req}${section ? `, en ${section}` : ''}` : section || 'el principio';
+}
+
+// The lines of one side of a diff a comment can go on: the ones its hunks
+// show (GitHub takes no other), from the patch.
+export function diffLines(patch: string | undefined, side: 'LEFT' | 'RIGHT' = 'RIGHT'): Set<number> {
+  const lines = new Set<number>();
+  let left = 0;
+  let right = 0;
+  for (const l of (patch ?? '').split('\n')) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    if (hunk) {
+      left = Number(hunk[1]);
+      right = Number(hunk[2]);
+      continue;
+    }
+    if (l.startsWith('\\')) continue;
+    if (l.startsWith('-')) {
+      if (side === 'LEFT') lines.add(left);
+      left++;
+    } else if (l.startsWith('+')) {
+      if (side === 'RIGHT') lines.add(right);
+      right++;
+    } else {
+      lines.add(side === 'LEFT' ? left : right);
+      left++;
+      right++;
+    }
+  }
+
+  return lines;
+}
+
+// Text without what Markdown adds around it: to find a rendered selection in the file.
+const plain = (s: string) =>
+  s
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~#>|]/g, '')
+    .replace(/^\s*(?:[-+]|\d+\.)\s+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+// The line of the file a selection of its rendered view starts on, when it can be told.
+export function lineOfQuote(text: string, quote: string): number | null {
+  const first = plain(quote.split('\n').find((l) => l.trim()) ?? '');
+  if (first.length < 3) return null;
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => plain(l).includes(first) || (first.length > 40 && plain(l).includes(first.slice(0, 40))));
+
+  return at < 0 ? null : at + 1;
 }

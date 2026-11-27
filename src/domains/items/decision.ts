@@ -3,7 +3,18 @@ import type { Discussion } from '@platform/github/github.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '../access/http.js';
 import type { PrFiles } from './files.js';
-import { closeIssue, closePr, commentOnIssue, discardReview, pendingReview, submitReview, type PendingReview } from '@platform/github/github-as-user.js';
+import {
+  addReviewThread,
+  closeIssue,
+  closePr,
+  commentOnIssue,
+  discardReview,
+  pendingReview,
+  startReview,
+  submitReview,
+  type DiffSpot,
+  type PendingReview,
+} from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
@@ -43,7 +54,70 @@ export class DecisionError extends DomainError {}
 // `adjust-line`: an adjustment asked from a line, a range or a file of
 // Archivos (#491), straight to ronin with where it is, without the pending
 // comments.
-export type Decision = 'approve' | 'adjust' | 'adjust-line' | 'close' | 'answer';
+// `notes`: what was picked in Archivos and written about it, sent together:
+// every one is a comment of the person's review on GitHub; the questions and
+// the changes also go to ronin in one request, which answers each in its
+// thread.
+export type Decision = 'approve' | 'adjust' | 'adjust-line' | 'close' | 'answer' | 'notes';
+
+export type NoteKind = 'comment' | 'change' | 'ask';
+interface Note {
+  kind: NoteKind;
+  spot: Omit<DiffSpot, 'commitId'>;
+  quote: string;
+  text: string;
+}
+const NOTE_LABEL: Record<NoteKind, string> = { comment: '', change: 'Cambio para ronin', ask: 'Pregunta para ronin' };
+const MAX_NOTES = 30;
+
+// The notes as the dashboard sends them, checked: on a file of the PR, a
+// line of its diff or the whole file, with something written.
+export function notesOf(raw: unknown, files: PrFiles): Note[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new DecisionError('no hay comentarios para enviar');
+  if (raw.length > MAX_NOTES) throw new DecisionError(`son demasiados comentarios juntos: hasta ${MAX_NOTES}`);
+
+  return raw.map((n: Record<string, unknown>) => {
+    const kind = n.kind;
+    if (kind !== 'comment' && kind !== 'change' && kind !== 'ask') throw new DecisionError('un comentario no tiene un tipo válido');
+    const text = typeof n.text === 'string' ? n.text.trim() : '';
+    if (!text) throw new DecisionError('falta el texto de un comentario');
+    if (text.length > 8_000) throw new DecisionError('un comentario es demasiado largo');
+    const path = typeof n.path === 'string' ? n.path : '';
+    if (!files.files.some((f) => f.path === path)) throw new DecisionError('el pull request no cambia ese archivo');
+    const quote = typeof n.quote === 'string' ? n.quote.trim().slice(0, 300) : '';
+    const line = Number.isInteger(n.line) && (n.line as number) > 0 ? (n.line as number) : 0;
+    const spot: Note['spot'] = line ? { path, subject: 'line', side: n.side === 'LEFT' ? 'LEFT' : 'RIGHT', line } : { path, subject: 'file' };
+
+    return { kind, spot, quote, text };
+  });
+}
+
+// A note's comment on GitHub: what it quotes, what kind it is, and what was written.
+export function noteBody(note: Note): string {
+  const quote = note.quote
+    ? `${note.quote
+        .split('\n')
+        .map((l) => `> ${l}`)
+        .join('\n')}\n\n`
+    : '';
+  const label = NOTE_LABEL[note.kind];
+
+  return `${quote}${label ? `**${label}:** ` : ''}${note.text}`;
+}
+
+// What ronin is asked: each question and change with the id of its
+// comment, to answer it in its thread.
+export function notesRequest(login: string, asked: Array<Note & { commentId: number }>): string {
+  const items = asked.map((n, i) => {
+    const where = n.spot.subject === 'line' ? `línea ${n.spot.line}` : 'el archivo';
+    return `${i + 1}. ${n.kind === 'ask' ? 'Pregunta' : 'Cambio'} · \`${n.spot.path}\` · ${where} · comentario ${n.commentId}\n${n.text}`;
+  });
+
+  return [
+    `${login} dejó en Archivos, en su review de GitHub, ${asked.length === 1 ? 'este pedido' : 'estos pedidos'} para ronin. Responde cada uno en su hilo, con pr.reply y el id de su comentario: una pregunta, con la respuesta, sin cambiar código si no hace falta; un cambio, hazlo y di en el hilo qué cambiaste.`,
+    ...items,
+  ].join('\n\n');
+}
 
 // GitHub's own limit on a comment's body.
 const MAX_TEXT = 65_536;
@@ -115,7 +189,7 @@ export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefNam
   return pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
 }
 
-const PENDING_DECISIONS = ['approve', 'adjust', 'close'];
+const PENDING_DECISIONS = ['approve', 'adjust', 'close', 'notes'];
 
 export async function runDecision(
   entry: RepoEntry,
@@ -225,6 +299,33 @@ export async function runDecision(
         if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
         if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
         return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
+      }
+      case 'notes': {
+        const notes = notesOf(body.notes, files);
+        // Their own review on GitHub would go along, unseen: sent or discarded first.
+        if (pending) throw new DecisionError('tienes una review pendiente en Archivos: envíala o descártala, y vuelve a enviar estos comentarios');
+        const review = await wrote(startReview(session.token, repo, files.prId, files.headSha));
+        const posted: Array<Note & { commentId: number | null }> = [];
+        try {
+          for (const note of notes) {
+            const { commentId } = await wrote(addReviewThread(session.token, repo, review, { ...note.spot, commitId: files.headSha }, noteBody(note)));
+            posted.push({ ...note, commentId });
+          }
+        } catch (error) {
+          // Half a review would stay pending, theirs to find: it goes.
+          await discardReview(session.token, repo, review).catch(() => {});
+          throw error;
+        }
+        const sent = await wrote(
+          submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: review, event: 'COMMENT', body: '' }),
+        );
+        const asked = posted.filter((n): n is Note & { commentId: number } => n.kind !== 'comment' && n.commentId !== null);
+        if (!asked.length) return sent;
+
+        const text = notesRequest(session.login, asked);
+        if (wake && getDb() && !isSpecPr(pr)) return { ...sent, ...(await askRonin(repo, target, session.login, 'adjust', text, wake, botLogin)) };
+        const mention = await commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
+        return { url: mention.url ?? sent.url };
       }
       case 'close': {
         const reason = textOf(body);

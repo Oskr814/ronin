@@ -353,7 +353,8 @@ export async function startReview(token: string, repo: string, prId: string, com
   return data.addPullRequestReview.pullRequestReview.id;
 }
 
-export async function addReviewThread(token: string, repo: string, reviewId: string, spot: DiffSpot, body: string): Promise<void> {
+// The new thread's first comment, by its id: what ronin replies to (#795's notes).
+export async function addReviewThread(token: string, repo: string, reviewId: string, spot: DiffSpot, body: string): Promise<{ commentId: number | null }> {
   const where =
     spot.subject === 'file'
       ? { subjectType: 'FILE' }
@@ -363,13 +364,18 @@ export async function addReviewThread(token: string, repo: string, reviewId: str
           side: spot.side,
           ...(spot.startLine !== undefined && spot.startLine !== spot.line ? { startLine: spot.startLine, startSide: spot.side } : {}),
         };
-  await graphql(
+  const data = await graphql<{ addPullRequestReviewThread: { thread: { comments: { nodes: Array<{ databaseId: number | null }> } } | null } }>(
     token,
     `
       mutation ($input: AddPullRequestReviewThreadInput!) {
         addPullRequestReviewThread(input: $input) {
           thread {
             id
+            comments(first: 1) {
+              nodes {
+                databaseId
+              }
+            }
           }
         }
       }
@@ -377,6 +383,8 @@ export async function addReviewThread(token: string, repo: string, reviewId: str
     { input: { pullRequestReviewId: reviewId, path: spot.path, body, ...where } },
     repo,
   );
+
+  return { commentId: data?.addPullRequestReviewThread?.thread?.comments.nodes[0]?.databaseId ?? null };
 }
 
 export async function addReviewReply(token: string, repo: string, reviewId: string, threadId: string, body: string): Promise<void> {

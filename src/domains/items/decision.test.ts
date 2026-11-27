@@ -6,7 +6,11 @@ const commentOnIssue = vi.fn();
 const discardReview = vi.fn();
 const closePr = vi.fn();
 const closeIssue = vi.fn();
+const startReview = vi.fn();
+const addReviewThread = vi.fn();
 vi.mock('@platform/github/github-as-user.js', () => ({
+  startReview: (...args: unknown[]) => startReview(...args),
+  addReviewThread: (...args: unknown[]) => addReviewThread(...args),
   pendingReview: (...args: unknown[]) => pendingReview(...args),
   submitReview: (...args: unknown[]) => submitReview(...args),
   commentOnIssue: (...args: unknown[]) => commentOnIssue(...args),
@@ -52,6 +56,9 @@ beforeEach(() => {
   discardReview.mockReset().mockResolvedValue(undefined);
   closePr.mockReset().mockResolvedValue({ url: 'pr' });
   closeIssue.mockReset().mockResolvedValue({ url: 'issue' });
+  startReview.mockReset().mockResolvedValue('PRR_9');
+  let comment = 500;
+  addReviewThread.mockReset().mockImplementation(async () => ({ commentId: ++comment }));
   recordOwnApproval.mockReset().mockResolvedValue(undefined);
   sweepOwnApproved.mockReset().mockResolvedValue(undefined);
 });
@@ -228,5 +235,69 @@ describe("runDecision on one's own PR, with ronin working as oneself (#658)", ()
 
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ event: 'APPROVE' }));
     expect(recordOwnApproval).not.toHaveBeenCalled();
+  });
+});
+
+describe('the notes of Archivos (#796)', () => {
+  const files = { ...FILES, files: [{ path: 'web/src/Lista.tsx', status: 'modified', additions: 2, deletions: 1 }] };
+  const notesRun = (notes: unknown[]) => runDecision(ENTRY, { ...target(), files: files as never }, SESSION, { decision: 'notes', notes }, 'ronin-agent');
+
+  it('puts every one in a review of the person, and asks ronin for the questions and changes with their comments', async () => {
+    // Arrange
+    const notes = [
+      { kind: 'comment', path: 'web/src/Lista.tsx', line: 3, side: 'RIGHT', quote: 'const b = 3;', text: 'Bien.' },
+      { kind: 'ask', path: 'web/src/Lista.tsx', line: 4, side: 'RIGHT', quote: 'const c = 4;', text: '¿Por qué 4?' },
+      { kind: 'change', path: 'web/src/Lista.tsx', quote: '', text: 'Que tenga un test.' },
+    ];
+
+    // Act
+    await notesRun(notes);
+
+    // Assert
+    expect(startReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PR_1', SHA);
+    expect(addReviewThread.mock.calls.map((c) => [c[3], c[4]])).toEqual([
+      [{ path: 'web/src/Lista.tsx', subject: 'line', side: 'RIGHT', line: 3, commitId: SHA }, '> const b = 3;\n\nBien.'],
+      [{ path: 'web/src/Lista.tsx', subject: 'line', side: 'RIGHT', line: 4, commitId: SHA }, '> const c = 4;\n\n**Pregunta para ronin:** ¿Por qué 4?'],
+      [{ path: 'web/src/Lista.tsx', subject: 'file', commitId: SHA }, '**Cambio para ronin:** Que tenga un test.'],
+    ]);
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_9', event: 'COMMENT', body: '' });
+    const asked = commentOnIssue.mock.calls[0]![3] as string;
+    expect(asked).toMatch(/^@ronin-agent oskr814 dejó en Archivos/);
+    expect(asked).toContain('1. Pregunta · `web/src/Lista.tsx` · línea 4 · comentario 502\n¿Por qué 4?');
+    expect(asked).toContain('2. Cambio · `web/src/Lista.tsx` · el archivo · comentario 503\nQue tenga un test.');
+  });
+
+  it('leaves ronin out when they are only comments', async () => {
+    // Act
+    const sent = await notesRun([{ kind: 'comment', path: 'web/src/Lista.tsx', line: 3, text: 'Bien.' }]);
+
+    // Assert
+    expect(sent).toEqual({ url: 'review' });
+    expect(commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it('refuses them on a file the PR does not change, and with a pending review', async () => {
+    // Act
+    const elsewhere = notesRun([{ kind: 'ask', path: 'otro.ts', text: '¿Y?' }]);
+    await expect(elsewhere).rejects.toThrow('el pull request no cambia ese archivo');
+    pendingReview.mockResolvedValue(PENDING);
+    const pending = notesRun([{ kind: 'ask', path: 'web/src/Lista.tsx', text: '¿Y?' }]);
+
+    // Assert
+    await expect(pending).rejects.toThrow('tienes una review pendiente');
+    expect(startReview).not.toHaveBeenCalled();
+  });
+
+  it('drops the review it started when GitHub refuses one of them', async () => {
+    // Arrange
+    addReviewThread.mockRejectedValueOnce(new Error('line must be part of the diff'));
+
+    // Act
+    const sent = notesRun([{ kind: 'ask', path: 'web/src/Lista.tsx', line: 99, text: '¿Y?' }]);
+
+    // Assert
+    await expect(sent).rejects.toThrow('line must be part of the diff');
+    expect(discardReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_9');
+    expect(submitReview).not.toHaveBeenCalled();
   });
 });

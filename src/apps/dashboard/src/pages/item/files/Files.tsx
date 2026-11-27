@@ -11,7 +11,8 @@ import { itemParam, oneOr, type ItemPage } from '../model.js';
 import { showCommand } from '../Commands.js';
 import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
-import { CommentsBar } from './DraftComments.js';
+import { CommentCard, CommentMenu, CommentsBar, PrCommentsBar, type MenuAt } from './DraftComments.js';
+import { diffLines, startComment, useDraftComments } from '@apps/dashboard/src/lib/draft-comments.js';
 import { ReviewPanel, type Review } from '../Review.js';
 import { BIG_DIFF_LINES, FILE_STATUS, fileAnchor, linesForSuggestion, pendingOf, SENDING, threadsSeen, type PrFile } from './diff.js';
 import { isMarkdown, MdToggle, PrMdView, useMdMode } from './MdView.js';
@@ -719,7 +720,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     toggle: (f) => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) })),
     setViewed: (path, on) => void setViewed(path, on),
   };
-  const ctx: FilesCtx = { ...live, ...calls, askRonin: live.askRonin ? calls.askRonin : null, ...(specOpen ? { specSession: specOpen } : {}) };
+  // Any other PR the person can comment on: what they select gets the same menu (#796).
+  const notesOn = !specOpen && Boolean(live.askRonin);
+  const ctx: FilesCtx = {
+    ...live,
+    ...calls,
+    askRonin: live.askRonin ? calls.askRonin : null,
+    ...(specOpen ? { specSession: specOpen } : {}),
+    ...(notesOn ? { notesOn } : {}),
+  };
   // The file in view is the one marked in the tree: read once a frame, as
   // scrolling sends many events in one.
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -903,6 +912,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           )}
         </div>
         {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
+        {notesOn && <PrCommentsBar item={v.item.id} />}
       </div>
       {talk && tourMode === 'panel' && (
         <aside className="tour-narr" aria-live="polite">
@@ -973,6 +983,8 @@ const FileCard = memo(FileCardView, (prev, next) => {
     p.ronin === n.ronin &&
     p.split === n.split &&
     Boolean(p.askRonin) === Boolean(n.askRonin) &&
+    p.specSession === n.specSession &&
+    p.notesOn === n.notesOn &&
     p.exp[path] === n.exp[path] &&
     [...p.busy].join() === [...n.busy].join() &&
     sameComposer(p.comp, n.comp, path)
@@ -998,6 +1010,43 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
   // A Markdown file, rendered unless asked for its code (#772).
   const markdown = isMarkdown(file.path) && file.status !== 'removed';
   const [mode, setMode] = useMdMode(`${ctx.item.id}|${file.path}`);
+  // What's selected in Código gets the draft's menu (#796): on a line of the new side its diff shows.
+  const notes = useDraftComments(ctx.item.id);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const onCode = (e: React.MouseEvent<HTMLElement>) => {
+    if (!ctx.notesOn) return;
+    const sel = window.getSelection();
+    const quote = sel?.toString().trim();
+    if (!sel || !quote || !sel.rangeCount) return;
+    const rowOf = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>('tr[data-k]');
+    const first = rowOf(sel.anchorNode);
+    const last = rowOf(sel.focusNode);
+    const card = e.currentTarget.closest('.fcard')?.getBoundingClientRect();
+    if (!first || !last || !card || !e.currentTarget.contains(first)) return;
+    const lines = [first, last]
+      .map((r) => r.dataset.k ?? '')
+      .filter((k) => k.startsWith('n'))
+      .map((k) => Number(k.slice(1)));
+    if (!lines.length) return;
+    const line = Math.max(...lines);
+    if (!diffLines(file.patch).has(line)) return;
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    setMenu({
+      x: rect.left + rect.width / 2 - card.left,
+      y: rect.top - card.top - 8,
+      quote: quote.slice(0, 300),
+      start: (kind) => startComment(ctx.item.id, { file: file.path, at: { mode: 'code', line }, where: `línea ${line}`, quote: quote.slice(0, 300), kind }),
+    });
+  };
+  const cctx: FilesCtx = ctx.notesOn
+    ? {
+        ...ctx,
+        notes: (path, line) => {
+          const here = notes.filter((n) => n.file === path && n.at.mode === 'code' && n.at.line === line);
+          return here.length ? here.map((n) => <CommentCard key={n.id} item={ctx.item.id} c={n} />) : null;
+        },
+      }
+    : ctx;
   const header = (
     <header>
       <button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}>
@@ -1054,7 +1103,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
         <div className="fpend" style={{ height: estimatedHeight(file) }} aria-hidden="true" />
       </section>
     );
-  const body = file.patch ? diffRows(ctx, file, own) : null;
+  const body = file.patch ? diffRows(cctx, file, own) : null;
   // On top: what's about the whole file, and what's on lines no longer in the diff.
   const top = own.filter((t) => !body?.placed.has(t));
   const above = top.length > 0 || comp;
@@ -1076,15 +1125,23 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
         </div>
       )}
       {markdown && mode === 'view' ? (
-        <PrMdView item={ctx.item.id} path={file.path} repo={ctx.item.repo} spec={Boolean(ctx.specSession)} />
+        <PrMdView
+          item={ctx.item.id}
+          path={file.path}
+          repo={ctx.item.repo}
+          {...(ctx.specSession ? { notes: 'spec' as const } : ctx.notesOn ? { notes: 'pr' as const, ...(file.patch ? { patch: file.patch } : {}) } : {})}
+        />
       ) : body ? (
-        <DiffTable ctx={ctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
+        <div onMouseUp={onCode}>
+          <DiffTable ctx={cctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
+        </div>
       ) : (
         <p className="nodiff">
           GitHub no muestra el diff de este archivo
           {file.status === 'renamed' && !file.additions && !file.deletions ? ': solo se renombró' : ' (binario o demasiado grande)'}.
         </p>
       )}
+      {menu && <CommentMenu at={menu} close={() => setMenu(null)} />}
     </section>
   );
 }
