@@ -5896,6 +5896,10 @@ button.brow:hover {
   margin-right: var(--s-1);
   color: var(--ink-2);
 }
+.search.pd-search {
+  margin: 0 0 var(--s-3);
+  max-width: 480px;
+}
 .pd-filters {
   display: flex;
   flex-wrap: wrap;
@@ -11777,4 +11781,61 @@ html.ws-change .bar-s {
 .dc-bar .end .m {
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Seguir y Siguiendo */
+button.chip.follow {
+  cursor: pointer;
+  border: 1px solid var(--rule);
+}
+button.chip.follow:hover {
+  color: var(--ink);
+}
+button.chip.follow svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+button.chip.follow.on {
+  color: var(--ink);
+  border-color: var(--faint);
+}
+button.chip.follow.on svg {
+  fill: currentColor;
+}
+.follow-row {
+  position: relative;
+}
+.follow-row .unfollow {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
+  display: none;
+  color: var(--muted);
+  border-radius: 4px;
+  padding: 2px;
+}
+.follow-row .unfollow svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.follow-row:hover .unfollow,
+.follow-row .unfollow:focus-visible {
+  display: block;
+}
+.follow-row .unfollow:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+@media (hover: none) {
+  .follow-row .unfollow {
+    display: block;
+  }
 }

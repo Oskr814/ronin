@@ -29,6 +29,38 @@ const FILTERS: Array<[Filter, string] | null> = [
 type Filter = 'pend' | 'prio' | 'person' | 'ronin' | 'team' | 'cerrados' | 'todos';
 const PAGE = 25;
 
+// Searching: its number (P-12 or 12), its title, who asked, its app,
+// its issue and its PR. Every word has to be there, in any order.
+export function matchesRequest(p: Row, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = [
+    `p-${p.number}`,
+    p.title,
+    p.person,
+    p.appName,
+    repoShort(p.repo),
+    p.issue ? `#${p.issue}` : '',
+    p.work?.key ?? '',
+    p.pr ? `#${p.pr} ${p.pr}` : '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return words.every((w) => {
+    // P-12, only the request; #12, its issue or PR; 12, any of them.
+    const num = /^(p-|#)?(\d+)$/.exec(w);
+    if (num) {
+      const n = Number(num[2]);
+      const request = p.number === n;
+      const linked = p.issue === n || p.pr === n;
+      return num[1] === 'p-' ? request : num[1] === '#' ? linked : request || linked;
+    }
+
+    return text.includes(w);
+  });
+}
+
 // The Pedidos | Usuarios tabs atop the portal's page; Usuarios, only for admins.
 function PortalTabs() {
   const shell = useShell();
@@ -87,6 +119,7 @@ export function Requests() {
   const now = useNow();
   const [filter, setFilter] = useViewState<Filter>('requests.filter', 'pend');
   const [page, setPage] = useViewState('requests.page', 1);
+  const [q, setQ] = useViewState('requests.q', '');
   const scroller = useRef<HTMLDivElement>(null);
   const query = useQuery({
     queryKey: ['requests'],
@@ -106,8 +139,8 @@ export function Requests() {
       <PortalTabs />
     </>
   );
-  const list = query.data;
-  if (!list) {
+  const loaded = query.data;
+  if (!loaded) {
     const error = query.error && !(query.error instanceof ApiError && query.error.status === 401) ? query.error.message : null;
     return (
       <div className="today pd">
@@ -116,6 +149,7 @@ export function Requests() {
       </div>
     );
   }
+  const list = q.trim() ? loaded.filter((p) => matchesRequest(p, q)) : loaded;
   const groups: Record<Filter, Row[]> = {
     pend: list.filter((p) => !CLOSED.includes(p.status)),
     todos: list,
@@ -144,6 +178,22 @@ export function Requests() {
   return (
     <div className="today pd" ref={scroller}>
       {head}
+      <label className="search pd-search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          type="search"
+          placeholder={`Buscar un pedido (número, título, persona, issue o ${common.change.one})`}
+          aria-label="Buscar un pedido"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
+        />
+      </label>
       <div className="pd-filters">
         {FILTERS.map((f, i) =>
           f ? (
@@ -215,8 +265,23 @@ export function Requests() {
         </table>
       ) : (
         <p className="note">
-          {!list.length ? (
+          {!loaded.length ? (
             'Todavía nadie pidió nada por el portal.'
+          ) : !list.length ? (
+            <>
+              Ningún pedido coincide con «{q.trim()}».{' '}
+              <button className="link" onClick={() => setQ('')}>
+                Borrar la búsqueda
+              </button>
+            </>
+          ) : filter === 'pend' && q.trim() && groups.todos.length ? (
+            <>
+              Ningún pedido pendiente coincide. Hay {groups.todos.length} en{' '}
+              <button className="link" onClick={() => pick('todos')}>
+                Todos
+              </button>
+              .
+            </>
           ) : filter === 'pend' ? (
             <>
               Nada pendiente: todos los pedidos están cerrados. Los anteriores están en{' '}

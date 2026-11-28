@@ -350,6 +350,15 @@ export interface LiveRequestsTable {
   ended_at: MaybeStamp;
 }
 
+export interface FollowsTable {
+  login: string;
+  item: string;
+  kind: string;
+  repo: string;
+  title: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface SpecSessionsTable {
   id: string;
   repo: string;
@@ -774,6 +783,7 @@ export interface Database {
   live_requests: LiveRequestsTable;
   live_tokens: LiveTokensTable;
   spec_sessions: SpecSessionsTable;
+  follows: FollowsTable;
   spec_messages: SpecMessagesTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;

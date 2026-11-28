@@ -152,3 +152,32 @@ export async function requestWorkChange(db: Db, work: RequestWork, repo: string)
   }
   return null;
 }
+
+// requestWorkChange for many works at once, for the list of requests: each
+// work's first open or merged PR in its repo.
+export async function requestWorkChanges(db: Db, works: Array<{ work: RequestWork; repo: string }>): Promise<Map<string, number>> {
+  const found = new Map<string, number>();
+  if (!works.length) return found;
+
+  const rows = await db
+    .selectFrom('changes')
+    .innerJoin('external_refs', (join) =>
+      join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
+    )
+    .select(['changes.work_id', 'external_refs.external_id'])
+    .where(
+      'changes.work_id',
+      'in',
+      works.map((w) => w.work.id),
+    )
+    .where('changes.state', 'in', ['open', 'merged'])
+    .orderBy('changes.created_at')
+    .execute();
+  for (const { work, repo } of works) {
+    const prefix = refKey(repo, 0).slice(0, -1);
+    const row = rows.find((r) => r.work_id === work.id && r.external_id.startsWith(prefix));
+    if (row) found.set(work.id, Number(row.external_id.slice(prefix.length)));
+  }
+
+  return found;
+}

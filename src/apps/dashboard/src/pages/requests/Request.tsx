@@ -11,6 +11,7 @@ import { ago, useNow } from '@ui/time.js';
 import { Activity } from './Activity.js';
 import { ActionsContext, Chat, Repro, Team, useActions, type Actions } from './Docs.js';
 import { GitHub } from './GitHub.js';
+import { FollowButton, requestFollowId } from '@apps/dashboard/src/lib/follows.js';
 import { BugTag, EVERY_MS, PriorityTag, imagePath, issueUrl, prUrl, repoShort, REPRODUCTIONS, StatusChip, Stepper, type Detail } from './model.js';
 
 // A portal request's page (#132): its activity, its conversation, what goes
@@ -97,6 +98,14 @@ function Side({ d }: { d: Detail }) {
                 <a href={d.work.url} target="_blank" rel="noopener">
                   {d.work.key}
                 </a>
+                {d.workItem && (
+                  <>
+                    {' '}
+                    <button className="link" onClick={() => shell.openItem(d.workItem!)}>
+                      en el tablero
+                    </button>
+                  </>
+                )}
               </dd>
             </>
           )}
@@ -268,8 +277,9 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
     zoom: setZoom,
   };
   const counts: Partial<Record<Tab, number>> = { chat: d.messages.length, runs: d.runs.length, repro: d.bug?.reproductions.length };
-  // Reproducción, only for a reported error; Issue, once it has one, and its PR with it.
-  const tabs = TABS.filter(([k]) => (k !== 'repro' || d.bug) && (k !== 'gh' || d.issue)).map(([k, label]): [Tab, string] => [
+  // Reproducción, only for a reported error; Issue, once it has one (GitHub's
+  // or another tracker's, #501), and its PR with it.
+  const tabs = TABS.filter(([k]) => (k !== 'repro' || d.bug) && (k !== 'gh' || d.issue || d.workItem)).map(([k, label]): [Tab, string] => [
     k,
     k === 'gh' && d.pr ? `${capital(w.issue.one)} y ${w.change.one}` : label,
   ]);
@@ -334,6 +344,7 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
               {capital(w.change.one)} {w.change.ref(d.pr)}
             </button>
           )}
+          <FollowButton entry={{ item: requestFollowId(d.number), kind: 'request', repo: d.repo, title: d.title }} />
         </div>
         <Stepper p={d} />
       </div>

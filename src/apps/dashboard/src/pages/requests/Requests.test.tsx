@@ -194,6 +194,11 @@ beforeEach(() => {
       asked.push(path);
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/requests') return json({ requests: rows });
+      if (path === '/api/follows' && init?.method === 'PUT') {
+        decided.push(JSON.parse(String(init.body)));
+        return json({ ok: true });
+      }
+      if (path === '/api/follows') return json({ follows: [] });
       if (path === '/api/requests/7') return json(DETAIL);
       if (path === '/api/requests/7/reproduction/1') return json({ patch: PATCH });
       if (path === '/api/runs/r1') return json({ summary: DETAIL.runs[0], lines: [{ type: 'text', text: 'Reproduzco el error.' }] });
@@ -485,5 +490,53 @@ describe('Pedidos, in React', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enviar a Ana' }));
     await waitFor(() => expect(decided).toEqual([{ text: '¿Por sucursal o en total?', images: [] }]));
     expect(await screen.findByText('ana-dev, del equipo', { exact: false })).toBeTruthy();
+  });
+
+  it('searches by number, title, person, issue or PR, every word, and says when nothing matches', async () => {
+    rows = [
+      row(14, 'big', { waitsOn: 'team', issue: 109, title: 'Filtro por sucursal' }),
+      row(13, 'done', { work: { key: 'RED-12', url: 'https://linear.app/northwind/issue/RED-12' }, pr: 220, person: 'Luis Gómez' }),
+      row(12, 'asking', { title: 'Exportar a Excel' }),
+    ];
+    const { container } = show(<Requests />);
+    await waitFor(() => expect(container.querySelector('.pd-t')).not.toBeNull());
+    const shown = () => [...container.querySelectorAll('.pd-t tbody .pn')].map((e) => e.textContent);
+    const search = screen.getByRole('searchbox', { name: 'Buscar un pedido' });
+    fireEvent.click(screen.getByRole('button', { name: /^Todos/ }));
+
+    fireEvent.change(search, { target: { value: 'sucursal' } });
+    const byTitle = shown();
+    fireEvent.change(search, { target: { value: 'red-12' } });
+    const byIssue = shown();
+    fireEvent.change(search, { target: { value: '#220' } });
+    const byPr = shown();
+    fireEvent.change(search, { target: { value: 'P-12' } });
+    const byNumber = shown();
+    fireEvent.change(search, { target: { value: 'luis 220' } });
+    const twoWords = shown();
+    fireEvent.change(search, { target: { value: 'nada de esto' } });
+
+    expect([byTitle, byIssue, byPr, byNumber, twoWords]).toEqual([['P-14'], ['P-13'], ['P-13'], ['P-12'], ['P-13']]);
+    expect(screen.getByText(/Ningún pedido coincide con «nada de esto»/)).toBeTruthy();
+  });
+
+  it('a request in Linear has its Issue tab, and opens its issue and its PR in the tablero', async () => {
+    show(<Request n={12} />);
+
+    const tab = await screen.findByRole('tab', { name: /^Issue/ });
+    fireEvent.click(tab);
+    fireEvent.click(screen.getByRole('button', { name: 'en el tablero' }));
+
+    expect(screen.getByRole('button', { name: 'RED-12', pressed: true })).toBeTruthy();
+    expect(shell.openItem).toHaveBeenCalledWith('default/RED-12');
+  });
+
+  it('follows a request, to see to it later from the sidebar', async () => {
+    show(<Request n={12} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Seguir' }));
+
+    expect(await screen.findByRole('button', { name: 'Siguiendo' })).toBeTruthy();
+    await waitFor(() => expect(decided).toEqual([{ item: 'P-12', kind: 'request', repo: 'acme/tienda', title: 'Pedido 12' }]));
   });
 });

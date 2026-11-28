@@ -12,7 +12,7 @@ import { createAccount, editAccount, portalAdminView, sendAccountLink, type Port
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { missingPortalConfig } from './http.js';
 import { listUsers } from './accounts.js';
-import { requestWorkItem } from './tracker.js';
+import { requestWorkChanges, requestWorkItem } from './tracker.js';
 import { getDb } from '@platform/db/db.js';
 import { devDecide, parseDevDecision } from './dev-decision.js';
 import { seenByTeam, writeToPerson } from './team-conversation.js';
@@ -52,8 +52,22 @@ async function prLinks(entries: RepoEntry[]): Promise<(repo: string) => Record<n
   return (repo) => github.find((gh) => gh?.repo === repo)?.prIssue;
 }
 
+// With another tracker (#501), the PR ronin opened for a request's work,
+// as the model has it, when the request doesn't keep one (a big one's):
+// read on every visit, as withTeamPr.
+async function withWorkPrs(requests: PortalRequest[]): Promise<PortalRequest[]> {
+  const db = getDb();
+  const asked = requests.filter((r) => r.work && !r.pr).map((r) => ({ work: r.work!, repo: r.repo }));
+  if (!db || !asked.length) return requests;
+
+  const prs = await requestWorkChanges(db, asked);
+
+  return requests.map((r) => (r.work && !r.pr && prs.has(r.work.id) ? { ...r, pr: prs.get(r.work.id)! } : r));
+}
+
 // A request as the dashboard shows it, with its big one's PR.
-async function detailOf(access: Access, request: PortalRequest) {
+async function detailOf(access: Access, given: PortalRequest) {
+  const [request] = await withWorkPrs([given]);
   const users = new Map((await listUsers()).map((u) => [u.id, u]));
   const entries = await visibleRepos(access);
   const prIssue = await prLinks(entries.filter((e) => e.productRepo === request.repo));
@@ -78,7 +92,7 @@ export function requestsRoutes() {
       .onError(onError)
       .get('/', async (c) => {
         const access = c.env.access;
-        const requests = (await listRequests()).filter((r) => sees(access, r.repo));
+        const requests = await withWorkPrs((await listRequests()).filter((r) => sees(access, r.repo)));
         const users = new Map(requests.length ? (await listUsers()).map((u) => [u.id, u]) : []);
         const [entries, runs] = await Promise.all([visibleRepos(access), visibleRuns(access, HISTORY_DAYS)]);
         const prIssue = await prLinks(entries);

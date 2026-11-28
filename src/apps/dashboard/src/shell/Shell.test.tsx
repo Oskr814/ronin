@@ -103,10 +103,12 @@ const SNAP = {
 };
 
 let snap: Record<string, unknown>;
+let follows: unknown[] = [];
 const posts: Array<{ path: string; body: string | undefined }> = [];
 beforeEach(() => {
   vi.resetModules();
   snap = SNAP;
+  follows = [];
   posts.length = 0;
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -127,7 +129,12 @@ beforeEach(() => {
         posts.push({ path, body: init.body as string | undefined });
         return json({ id: 'acme/tienda#9', number: 9, url: 'https://github.com/acme/tienda/issues/9' });
       }
+      if (init?.method === 'DELETE') {
+        posts.push({ path, body: undefined });
+        return json({ ok: true });
+      }
       if (path === '/api/snapshot') return json(snap);
+      if (path === '/api/follows') return json({ follows });
       if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
       return json({});
     }),
@@ -325,6 +332,24 @@ describe('the shell, in React', () => {
     fireEvent.click(container.querySelectorAll('.open-n')[1]);
     await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/77'));
     expect(page()).toBe('item');
+  });
+
+  it('lists what the person follows atop the sidebar, opens it and stops following it', async () => {
+    follows = [
+      { item: 'P-4', kind: 'request', repo: 'acme/tienda', title: 'Exportar a Excel', at: iso(10) },
+      { item: 'acme/web#77', kind: 'issue', repo: 'acme/web', title: 'Un issue cerrado', at: iso(20) },
+    ];
+    const { container } = await open('/');
+    await waitFor(() => expect(container.querySelectorAll('.follow-row')).toHaveLength(2));
+
+    const group = container.querySelector('.tree .grp')?.textContent;
+    fireEvent.click(screen.getByText('Exportar a Excel'));
+    await waitFor(() => expect(page()).toBe('request'));
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar de seguir Un issue cerrado' }));
+
+    expect(group).toBe('Siguiendo2');
+    await waitFor(() => expect(container.querySelectorAll('.follow-row')).toHaveLength(1));
+    expect(posts).toContainEqual({ path: '/api/follows/acme%2Fweb%2377', body: undefined });
   });
 
   it('marks one thing at a time in the sidebar: a filter leaves a page for Hoy, and a page drops the filter (#655)', async () => {
