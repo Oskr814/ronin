@@ -51,7 +51,7 @@ const { followPortalIssues } = await import('./follow.js');
 const { cancelRequest, TAKEN } = await import('./cancel.js');
 const { teamClose } = await import('./team-close.js');
 const { writeToPerson } = await import('./team-conversation.js');
-const { requestWorkItem } = await import('./tracker.js');
+const { requestWorkChanges, requestWorkItem } = await import('./tracker.js');
 const { devDecide } = await import('./dev-decision.js');
 
 // A portal request in a repo whose issues are in Linear (#501, B7d): its
@@ -219,6 +219,34 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect((await getRequest(n))!.pr).toBe(77);
     expect(gh.addIssueLabel).toHaveBeenCalledWith(77, LABEL_AUTO_MERGE);
     expect(gh.listPrClosingIssues).not.toHaveBeenCalled();
+  });
+
+  it("a big one's PR is its work's open slice, else its last merged one", async () => {
+    const n = await request('big');
+    await openPortalIssue(n);
+    const work = await workOf(n);
+    const slice = async (pr: number, state: 'open' | 'merged') => {
+      const change = (
+        await db
+          .insertInto('changes')
+          .values({ project_id: project, work_id: work.id, branch: `ronin/eng-1/slice-${pr}`, state })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      await db
+        .insertInto('external_refs')
+        .values({ entity_type: 'change', entity_id: change, connection_id: code, kind: 'change', external_id: `${REPO}#${pr}` })
+        .execute();
+    };
+
+    await slice(80, 'merged');
+    await slice(81, 'merged');
+    const merged = await requestWorkChanges(db, [{ work, repo: REPO }]);
+    await slice(82, 'open');
+    const open = await requestWorkChanges(db, [{ work, repo: REPO }]);
+
+    expect(merged.get(work.id)).toBe(81);
+    expect(open.get(work.id)).toBe(82);
   });
 
   it("the team's isn't delegated; closed in Linear as not planned, the request is declined", async () => {

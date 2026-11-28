@@ -153,8 +153,9 @@ export async function requestWorkChange(db: Db, work: RequestWork, repo: string)
   return null;
 }
 
-// requestWorkChange for many works at once, for the list of requests: each
-// work's first open or merged PR in its repo.
+// The PR of many requests' works at once (a big one's, which the request
+// doesn't keep): each work's first open PR in its repo, as withTeamPr reads
+// a GitHub issue's; with none open, its last merged one.
 export async function requestWorkChanges(db: Db, works: Array<{ work: RequestWork; repo: string }>): Promise<Map<string, number>> {
   const found = new Map<string, number>();
   if (!works.length) return found;
@@ -164,7 +165,7 @@ export async function requestWorkChanges(db: Db, works: Array<{ work: RequestWor
     .innerJoin('external_refs', (join) =>
       join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
     )
-    .select(['changes.work_id', 'external_refs.external_id'])
+    .select(['changes.work_id', 'changes.state', 'external_refs.external_id'])
     .where(
       'changes.work_id',
       'in',
@@ -175,7 +176,8 @@ export async function requestWorkChanges(db: Db, works: Array<{ work: RequestWor
     .execute();
   for (const { work, repo } of works) {
     const prefix = refKey(repo, 0).slice(0, -1);
-    const row = rows.find((r) => r.work_id === work.id && r.external_id.startsWith(prefix));
+    const own = rows.filter((r) => r.work_id === work.id && r.external_id.startsWith(prefix));
+    const row = own.find((r) => r.state === 'open') ?? own.at(-1);
     if (row) found.set(work.id, Number(row.external_id.slice(prefix.length)));
   }
 

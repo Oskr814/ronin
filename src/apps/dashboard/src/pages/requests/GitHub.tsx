@@ -17,7 +17,7 @@ export function GitHub({ d, show, setShow }: { d: Detail; show: 'issue' | 'pr'; 
   const issueRef = d.issue ? `${capital(w.issue.one)} ${w.issue.ref(d.issue.number)}` : d.work!.key;
   const isPr = Boolean(show === 'pr' && d.pr);
   const key = isPr ? `${d.repo}#${d.pr}` : issueKey;
-  const v = useWatchedItem(key, isPr ? 'pr' : 'issue');
+  const v = useWatchedItem(key, isPr ? 'pr' : 'issue', d.repo);
   // The PR's checks and review, from the sidebar's issue or PR when it's there.
   const issueItem = useKnownItem(issueKey);
   const prItem = useKnownItem(d.pr ? `${d.repo}#${d.pr}` : '');
