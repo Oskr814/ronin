@@ -2,6 +2,7 @@ import type { ColumnType, Generated } from 'kysely';
 
 // The tables, as Kysely sees them (#235, stage 2): one interface per table,
 // named as in Postgres. Created by the migrations in ./migrations.
+// size: keep — declarativo: un tipo por tabla, en el orden de las migraciones.
 
 // A jsonb column: read as the value, written as its JSON text (pg would send
 // a plain string as text, which isn't valid jsonb).

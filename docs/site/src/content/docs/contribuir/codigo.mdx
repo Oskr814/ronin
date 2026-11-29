@@ -1,0 +1,50 @@
+---
+title: "Ordenar el código"
+description: "Dónde va cada archivo del tablero, del portal y del servidor, y el tamaño máximo de un archivo."
+---
+
+La estructura completa del código, con sus capas (`apps` → `domains` → `platform`), está en `docs/ARCHITECTURE.md`, en «Estructura del código». Esta página cuenta lo que se aplica al escribir un cambio.
+
+## Un archivo, una cosa
+
+Un archivo hace una cosa. Cuando crece, **se parte en una carpeta con su mismo nombre**, no se hace más largo. Mientras se migran los imports, un archivo índice puede reexportar lo que había.
+
+| Archivo | Límite |
+| --- | --- |
+| `.tsx` | 400 líneas |
+| `.ts` | 500 líneas |
+
+`test/style/size.test.ts` hace fallar el CI cuando un archivo de `src/` pasa su límite. Los archivos que ya lo pasaban antes de la regla están en `test/style/size-baseline.json`, cada uno con las líneas que tenía: ninguno puede crecer, y cada uno sale de la lista cuando se parte.
+
+Quedan fuera:
+
+- los tests y sus ayudantes (`*.test.ts`, `test-*.ts`);
+- `vendor/` y lo generado;
+- las migraciones, que no se editan una vez mergeadas;
+- lo declarativo, como los tipos de las tablas en `schema.ts`, marcado con `// size: keep` y el motivo en sus primeras líneas.
+
+## Las páginas del tablero y del portal
+
+**La página solo compone.** Lee los datos, guarda el estado de la vista y arma la pantalla con sus partes. Sus partes van junto a ella, un componente exportado por archivo:
+
+```
+pages/requests/
+  Requests.tsx  Request.tsx       ← las páginas
+  model.tsx                       ← tipos y lógica sin React
+  components/
+    Requests/  Search.tsx  Pager.tsx
+    Request/   Side.tsx  Runs.tsx  Activity.tsx
+    StatusChip.tsx                ← de las dos páginas
+```
+
+- Lo que comparten las páginas de un dominio va en `pages/<dominio>/components/`.
+- Lo que comparten varios dominios va en `src/apps/<app>/src/components/`.
+- Lo que comparten el tablero y el portal va en `src/ui/components/`.
+- Un componente enorme primero reparte su estado en hooks (`useX.ts`) junto a él.
+- La lógica sin React va en `model.ts`, con su test.
+
+## El servidor
+
+- Un módulo grande pasa a ser una carpeta por tema: `platform/github/` con `issues.ts`, `pulls.ts`, `checks.ts`…
+- Las rutas de un dominio con muchas van en un archivo por subrecurso, montados en su `routes.ts`.
+- La lógica sin efectos va aparte, con su test.
