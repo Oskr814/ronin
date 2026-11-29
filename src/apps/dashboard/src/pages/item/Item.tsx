@@ -1,36 +1,20 @@
 import { startLive } from '@apps/dashboard/src/lib/live.js';
-import { LiveFiles, useFilesSource } from './files/LiveFiles.js';
-import { SpecFiles } from './files/SpecFiles.js';
-import { useSpec } from '@apps/dashboard/src/lib/spec.js';
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { short } from '@ui/time.js';
-import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
-import { previewDot } from '@apps/dashboard/src/lib/item.js';
-import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
-import { ExplorationInventory } from '../explorations/Inventory.js';
-import { ExplorationRuns } from '../explorations/Runs.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
 import { decideKey, useDecide, type DecideKind } from './Decide.js';
-import { DocPage, workDoc } from './Doc.js';
 import type { FilesKeys } from './files/Files.js';
-import { useFiles, type FilesRead } from './files/model.js';
+import { useFiles } from './files/model.js';
 import { FichaDialog } from './FichaDialog.js';
 import type { FichaKeys } from './Fichas.js';
-import { useExploration, type FichaAsked } from './fichas.js';
+import type { FichaAsked } from './fichas.js';
 import { Head } from './Head.js';
 import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';
 import { Questions } from './Questions.js';
-import { useReview, type Review } from './Review.js';
+import { useReview } from './Review.js';
 import { Activity, History, RunsLink, Transcript } from './Runs.js';
-import { Preview } from './Preview.js';
-import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
-
-// Archivos and the fichas, each when it's first shown (#504).
-const Files = lazyNamed(() => import('./files/Files.js'), 'Files');
-const Fichas = lazyNamed(() => import('./Fichas.js'), 'Fichas');
+import { Tab } from './components/Item/Tab.js';
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
 // and its tabs (the issue, the PR, Archivos; an exploration PR's Fichas,
@@ -40,180 +24,6 @@ const Fichas = lazyNamed(() => import('./Fichas.js'), 'Fichas');
 
 // Where j/k is, per tab of an item: kept while the person is elsewhere.
 let kunit: { key: string; i: number } | null = null;
-
-function DocBar({ v }: { v: ItemPage }) {
-  const shell = useShell();
-  const session = useSession();
-  const d = v.detail!.data!;
-  const fichas = useExploration(v.item.id, Boolean(d.exploration)).data?.fichas.length ?? null;
-  const { data: commands } = useQuery({ queryKey: commandsKey(v.item.id), queryFn: async () => itemCommands(v.item.id), enabled: false });
-  const { data: spec } = useSpec(v.item.id, Boolean(v.item.spec));
-  const cur = v.doc;
-  const count = (k: string) => {
-    const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
-    return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
-  };
-  // The conversation's size, how many findings or files (the PR says how
-  // many before they're read), and whether the preview is up (#656).
-  const counter = (k: string) => {
-    if (k === 'preview') {
-      const dot = previewDot(v.item, commands ?? []);
-      return <span className={`dot ${dot.cls}`} aria-hidden="true" title={`Preview ${dot.label}`} />;
-    }
-    const n =
-      k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? d.pr?.changedFiles ?? null) : null;
-    // What a live edit session has unsaved (#752), next to the PR's.
-    const live = k === 'files' ? v.item.preview?.live?.files : undefined;
-    // A spec's draft (#772): its files aren't in a pull request yet.
-    if (k === 'files' && !d.pr && v.item.spec)
-      return (
-        <>
-          {spec?.session?.files.length ? <span className="c">{spec.session.files.length}</span> : null}
-          <span className="c drf">borrador</span>
-        </>
-      );
-    return (
-      <>
-        {n !== null && <span className="c">{n}</span>}
-        {live ? (
-          <span className="c lv-c" title="Sin guardar en la sesión en vivo">
-            +{live}
-          </span>
-        ) : null}
-      </>
-    );
-  };
-  const hint =
-    cur === 'fichas' ? (
-      <>
-        <kbd>j</kbd> <kbd>k</kbd> otra ficha
-      </>
-    ) : cur === 'files' && v.item.spec && !d.pr ? (
-      <>
-        <kbd>j</kbd> <kbd>k</kbd> otro archivo
-      </>
-    ) : cur === 'files' ? (
-      <>
-        <kbd>j</kbd> <kbd>k</kbd> otro archivo · <kbd>v</kbd> visto
-        {v.decidable ? (
-          ''
-        ) : (
-          <>
-            {' '}
-            · <kbd>r</kbd> revisión
-          </>
-        )}
-      </>
-    ) : (
-      <>
-        <kbd>j</kbd> <kbd>k</kbd> sección o comentario
-        {session.can(v.item.repo, 'acciones') && (
-          <>
-            {' '}
-            · <kbd>c</kbd> comentar
-          </>
-        )}
-      </>
-    );
-  return (
-    <div className="doctabs" role="tablist">
-      {v.tabs.map(([k, label]) => (
-        <button key={k} className="doctab" role="tab" aria-selected={k === cur} onClick={() => showDoc(v.item.id, k)}>
-          {label}
-          {counter(k)}
-        </button>
-      ))}
-      <span className="keys">
-        <kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint}{' '}
-        <button className="kh" title="Atajos (?)" aria-label="Atajos" onClick={() => shell.keysHelp()}>
-          ?
-        </button>
-      </span>
-      <span className="src">
-        {d.error && (
-          <>
-            <span className="bad">GitHub no respondió: {d.error}</span>,{' '}
-          </>
-        )}
-        {d.fetchedAt ? `leído hace ${short(Date.now() - Date.parse(d.fetchedAt))}` : ''}
-      </span>
-    </div>
-  );
-}
-
-function Tab({
-  v,
-  files,
-  review,
-  keys,
-  ask,
-  fichaKeys,
-  pick,
-}: {
-  v: ItemPage;
-  files: UseQueryResult<FilesRead>;
-  review: Review;
-  keys: MutableRefObject<FilesKeys | null>;
-  ask: (asked: FichaAsked) => void;
-  fichaKeys: FichaKeys;
-  pick: (action: Action) => void;
-}) {
-  const d = v.detail?.data;
-  // A live edit session's changes (#752), or the PR's.
-  const source = useFilesSource(v.item);
-  if (!d)
-    return (
-      <div className="doc" id="doc">
-        {v.detail?.error ? <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div> : <Skeleton kind="ficha" label="Cargando de GitHub…" />}
-      </div>
-    );
-  const cur = v.doc!;
-  let body;
-  const loading = (
-    <div className="doc" id="doc">
-      <Skeleton kind="list" />
-    </div>
-  );
-  if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
-  else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
-  else if (cur === 'files')
-    body = (
-      <Suspense key={cur} fallback={loading}>
-        <Files v={v} q={files} review={review} keys={keys} />
-      </Suspense>
-    );
-  else if (cur === 'fichas')
-    body = (
-      <Suspense key={cur} fallback={loading}>
-        <Fichas v={v} ask={ask} keys={fichaKeys} />
-      </Suspense>
-    );
-  else if (cur === 'preview')
-    body = (
-      <div className="doc" id="doc" key={cur}>
-        <Preview v={v} pick={pick} />
-      </div>
-    );
-  else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {
-    const { repo, app } = v.exploration;
-    body = (
-      <div className="doc" id="doc" key={cur}>
-        <div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div>
-      </div>
-    );
-  } else
-    body = (
-      <div className="doc" id="doc" key={cur}>
-        <DocPage item={v.item} d={d} tab={cur === 'issue' ? 'issue' : 'pr'} />
-      </div>
-    );
-  return (
-    <>
-      <DocBar v={v} />
-      {body}
-    </>
-  );
-}
 
 export function Item({ id }: { id: string }) {
   const shell = useShell();

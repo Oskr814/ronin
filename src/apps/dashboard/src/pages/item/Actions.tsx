@@ -3,117 +3,31 @@ import { createPortal } from 'react-dom';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
 import { requestSpecPr, specKey, startSpec, stopSpec, type SpecConversation } from '@apps/dashboard/src/lib/spec.js';
 import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { itemParam, type Action } from './model.js';
+import { itemParam } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 import { addPending, dropPending, sentPending } from '@apps/dashboard/src/shell/pending.js';
 import { commandsKey, loadRuns, queryClient, repoShort, TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
 import { commandName } from './Commands.js';
+import {
+  ACTION_TIMEOUT_MS,
+  CLOSES,
+  confirmLabel,
+  FROM_TRACKER,
+  hintVerb,
+  previewText,
+  saidText,
+  SILENT,
+  typedText,
+  type Asked,
+} from './components/Actions/model.js';
+
+export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
+export type { Asked } from './components/Actions/model.js';
 
 // The item's actions (#85): each one a command that exists on GitHub,
 // commented as whoever is logged in (#93), the same comment they'd write
 // there. The menu opens with M; in it a digit picks one, j/k or the arrows
 // move, Enter asks for it.
-
-export function ActionsMenu({
-  actions,
-  open,
-  setOpen,
-  pick,
-}: {
-  actions: Action[];
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  pick: (action: Action) => void;
-}) {
-  return (
-    <div className="actions">
-      <button
-        className="act-btn"
-        id="act"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Acciones (M)"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(!open);
-        }}
-      >
-        Acciones <kbd>M</kbd> ▾
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          {actions.map((a, i) => (
-            <button
-              key={a.id}
-              role="menuitem"
-              data-action={a.id}
-              className={a.primary ? 'primary' : ''}
-              onClick={(e) => {
-                e.stopPropagation();
-                pick(a);
-              }}
-            >
-              <b>
-                {i < 9 && (
-                  <>
-                    <kbd>{i + 1}</kbd>{' '}
-                  </>
-                )}
-                {a.label}
-              </b>
-              <span className="k">{a.command}</span>
-              <small>{a.help}</small>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// The menu's keys while it's open. True when the key was its.
-export function menuKey(event: KeyboardEvent, pick: (id: string) => void, toggle: () => void): boolean {
-  const all = [...document.querySelectorAll<HTMLButtonElement>('.menu [data-action]')];
-  if (!all.length) return false;
-  if (/^[1-9]$/.test(event.key) && all[Number(event.key) - 1]) {
-    event.preventDefault();
-    pick(all[Number(event.key) - 1].dataset.action!);
-    return true;
-  }
-  const step = ({ j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 } as Record<string, number>)[event.key];
-  if (step) {
-    event.preventDefault();
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
-    all[at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length].focus();
-    return true;
-  }
-  if (event.key.toLowerCase() === 'm') {
-    event.preventDefault();
-    toggle();
-    return true;
-  }
-  return false;
-}
-
-// How long an action waits for the server's answer. The comment is usually
-// out within a few seconds; past this, the answer was lost on the way (a
-// phone whose connection to the tailnet dropped), and waiting longer would
-// leave the dialog on "Comentando…" for good.
-const ACTION_TIMEOUT_MS = 30_000;
-
-// The ones that close the issue; and the ones that leave a comment only
-// when something was written.
-const CLOSES = new Set(['close-issue', 'finish-work', 'discard-work']);
-const SILENT = new Set(['assign', 'rerun-checks', ...CLOSES]);
-// What's done to an issue of another tracker ronin doesn't have yet (#699): no comment, to the model.
-const FROM_TRACKER = new Set(['assign', 'spec', 'explore']);
-
-export interface Asked {
-  item: string;
-  action: Action;
-  // Asked again after it failed: what was written, and why it didn't go.
-  retry?: { text: string; app: string; error: string };
-}
 
 // `busy`: what the page's Escape waits on; this dialog closes as it sends, so it never holds it.
 // `reopen`: back with what was written and the error, if the page is still
@@ -147,59 +61,11 @@ export function ActionDialog({
   busy.current = false;
   useEffect(() => first.current?.focus(), []);
 
-  // `…` stands for the text: filled as it's typed, left out when the text is optional and empty.
-  // `{app}`, for the app picked. On one line, as the server writes it.
-  const typed = action.apps && action.id !== 'preview' ? text.trim().replace(/\s+/g, ' ') : text.trim();
-  const preview = (
-    !action.text
-      ? action.preview
-      : typed
-        ? action.preview.replace('…', typed)
-        : action.text.required
-          ? action.preview
-          : action.preview.replace(/(\n\n| )?…$/, '')
-  ).replace('{app}', app);
+  const typed = typedText(action, text);
+  const preview = previewText(action, typed, app);
   const me = session.me;
   const tracker = v.detail?.data?.work?.tracker ?? 'GitHub';
-  const done = (action.id === 'finish-work' ? 'lo marcas como hecho' : 'lo descartas') + ': ronin deja de trabajarlo';
-  // Delegating and closing comment only when there's something to say; on a
-  // work of another tracker (no number), never.
-  const said =
-    action.opens === 'spec'
-      ? `Conversas con ronin aquí, en la pestaña Issue, como ${me}: no se escribe nada en ${tracker}`
-      : action.opens === 'spec-stop'
-        ? `Lo detienes como ${me}: la conversación queda en el issue`
-        : action.opens === 'spec-pr'
-          ? `Se lo pides a ronin como ${me}: el ${pr} lo abre ronin, como draft`
-          : action.target === undefined
-            ? action.id === 'unblock'
-              ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
-              : action.id === 'assign'
-                ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
-                : FROM_TRACKER.has(action.id)
-                  ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
-                  : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
-            : action.id === 'assign'
-              ? typed
-                ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
-                : `Se lo delegas a ronin como ${me}, sin comentario`
-              : action.id === 'close-issue'
-                ? typed
-                  ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
-                  : `Lo cierras como no planeado, como ${me}, sin comentario`
-                : action.id === 'finish-work' || action.id === 'discard-work'
-                  ? typed
-                    ? `Comentas en #${action.target} como ${me} y ${done}`
-                    : `Como ${me}, sin comentario, ${done}`
-                  : action.id === 'rerun-checks'
-                    ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
-                    : action.id === 'retry-writes'
-                      ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
-                      : action.id === 'discard-writes'
-                        ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
-                        : action.direct
-                          ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
-                          : `Comentas en #${action.target} como ${me}`;
+  const said = saidText(action, { me, tracker, pr, repo, typed });
   const disabled = Boolean(action.text?.required && !text.trim());
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
@@ -481,16 +347,7 @@ export function ActionDialog({
           </p>
           <div className="foot-d">
             <span className="kbd-hint">
-              <kbd>Ctrl</kbd> <kbd>Enter</kbd> para{' '}
-              {action.id === 'assign'
-                ? 'delegar'
-                : CLOSES.has(action.id)
-                  ? 'cerrar'
-                  : action.id === 'rerun-checks'
-                    ? 'relanzar'
-                    : action.direct || action.target === undefined
-                      ? 'pedir'
-                      : 'comentar'}
+              <kbd>Ctrl</kbd> <kbd>Enter</kbd> para {hintVerb(action)}
             </span>
             <button className="btn-s" id="dlg-no" onClick={cancel}>
               Cancelar
@@ -502,27 +359,7 @@ export function ActionDialog({
               disabled={disabled}
               onClick={() => void send()}
             >
-              {action.id === 'assign'
-                ? 'Delegar a ronin'
-                : action.id === 'close-issue'
-                  ? 'Cerrar el issue'
-                  : action.id === 'finish-work'
-                    ? 'Marcar como hecho'
-                    : action.id === 'discard-work'
-                      ? 'Descartar'
-                      : action.id === 'rerun-checks'
-                        ? 'Relanzar'
-                        : action.id === 'unblock'
-                          ? action.direct
-                            ? 'Destrabar'
-                            : 'Comentar y destrabar'
-                          : action.id === 'retry-writes'
-                            ? 'Reintentar'
-                            : action.id === 'discard-writes'
-                              ? 'Descartar'
-                              : action.direct
-                                ? 'Pedir'
-                                : 'Comentar'}
+              {confirmLabel(action)}
             </button>
           </div>
         </div>

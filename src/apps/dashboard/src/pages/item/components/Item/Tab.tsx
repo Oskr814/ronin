@@ -1,0 +1,96 @@
+import { Suspense, type MutableRefObject } from 'react';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
+import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
+import { ExplorationInventory } from '@apps/dashboard/src/pages/explorations/Inventory.js';
+import { ExplorationRuns } from '@apps/dashboard/src/pages/explorations/Runs.js';
+import { DocPage } from '@apps/dashboard/src/pages/item/Doc.js';
+import type { FichaKeys } from '@apps/dashboard/src/pages/item/Fichas.js';
+import type { FichaAsked } from '@apps/dashboard/src/pages/item/fichas.js';
+import type { FilesKeys } from '@apps/dashboard/src/pages/item/files/Files.js';
+import { LiveFiles, useFilesSource } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
+import type { FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
+import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
+import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
+import { Preview } from '@apps/dashboard/src/pages/item/Preview.js';
+import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
+import { DocBar } from './DocBar.js';
+
+// Archivos and the fichas, each when it's first shown (#504).
+const Files = lazyNamed(() => import('@apps/dashboard/src/pages/item/files/Files.js'), 'Files');
+const Fichas = lazyNamed(() => import('@apps/dashboard/src/pages/item/Fichas.js'), 'Fichas');
+
+// The tab shown, under its row.
+export function Tab({
+  v,
+  files,
+  review,
+  keys,
+  ask,
+  fichaKeys,
+  pick,
+}: {
+  v: ItemPage;
+  files: UseQueryResult<FilesRead>;
+  review: Review;
+  keys: MutableRefObject<FilesKeys | null>;
+  ask: (asked: FichaAsked) => void;
+  fichaKeys: FichaKeys;
+  pick: (action: Action) => void;
+}) {
+  const d = v.detail?.data;
+  // A live edit session's changes (#752), or the PR's.
+  const source = useFilesSource(v.item);
+  if (!d)
+    return (
+      <div className="doc" id="doc">
+        {v.detail?.error ? <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div> : <Skeleton kind="ficha" label="Cargando de GitHub…" />}
+      </div>
+    );
+  const cur = v.doc!;
+  let body;
+  const loading = (
+    <div className="doc" id="doc">
+      <Skeleton kind="list" />
+    </div>
+  );
+  if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
+  else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
+  else if (cur === 'files')
+    body = (
+      <Suspense key={cur} fallback={loading}>
+        <Files v={v} q={files} review={review} keys={keys} />
+      </Suspense>
+    );
+  else if (cur === 'fichas')
+    body = (
+      <Suspense key={cur} fallback={loading}>
+        <Fichas v={v} ask={ask} keys={fichaKeys} />
+      </Suspense>
+    );
+  else if (cur === 'preview')
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        <Preview v={v} pick={pick} />
+      </div>
+    );
+  else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {
+    const { repo, app } = v.exploration;
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        <div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div>
+      </div>
+    );
+  } else
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        <DocPage item={v.item} d={d} tab={cur === 'issue' ? 'issue' : 'pr'} />
+      </div>
+    );
+  return (
+    <>
+      <DocBar v={v} />
+      {body}
+    </>
+  );
+}
