@@ -116,7 +116,7 @@ describe('a portal request by the autonomy of its app and scope (#739)', () => {
       vi.fn(async () => {}),
     );
 
-    expect((await getRequest(shadow))?.shadow).toMatchObject({ wouldRelease: false });
+    expect((await getRequest(shadow))?.shadow).toMatchObject({ wouldRelease: false, points: 1 });
     expect(alone).toBe(false);
     expect((await getRequest(free))?.status).toBe('awaiting-dev');
     expect((await getRequest(free))?.events?.at(-1)).toMatchObject({

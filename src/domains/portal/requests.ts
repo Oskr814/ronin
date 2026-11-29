@@ -440,7 +440,9 @@ export interface PortalRequest {
   autonomy?: { gatedSha?: string; reasons?: string[]; until?: string; approvedSha?: string; stopped?: string };
   // In shadow (#739): whether ronin would have let it go, and, once a dev
   // decided, whether they agreed.
-  shadow?: { scope: string; wouldRelease: boolean; at: string; agreed?: boolean };
+  // `points`: what ronin left for the dev to answer before approving; with
+  // any, it wouldn't go alone, and a dev approving it agrees, answered or not.
+  shadow?: { scope: string; wouldRelease: boolean; at: string; agreed?: boolean; points?: number };
   // What ronin plans to touch, from its last reading (#739), with the scope
   // the rules gave it: shown to the dev who decides, and compared with the
   // diff once there is one.

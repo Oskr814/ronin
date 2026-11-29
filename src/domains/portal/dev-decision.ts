@@ -122,9 +122,13 @@ export async function devDecide(n: number, input: DevDecisionInput, launch = lau
   const decided = await updateRequest(n, (r) => {
     if (r.status !== 'awaiting-dev') throw new RequestError('Este pedido ya no espera la decisión del equipo.');
     r.devDecision = decisionOf(input, at);
-    // In shadow (#739): did the dev decide what ronin would have?
-    if (r.shadow && input.by !== 'ronin')
-      r.shadow.agreed = r.shadow.wouldRelease === ((input.decision === 'deploy' || input.decision === 'review') && !input.note && !input.answers?.length);
+    // In shadow (#739): did the dev decide what ronin would have? With
+    // points left for the dev, ronin would have handed it over to answer
+    // them: approving it without a note agrees, answered or not.
+    if (r.shadow && input.by !== 'ronin') {
+      const approves = (input.decision === 'deploy' || input.decision === 'review') && !input.note;
+      r.shadow.agreed = r.shadow.points ? approves : r.shadow.wouldRelease === (approves && !input.answers?.length);
+    }
     addEvent(r, { kind: 'dev-decided', decision: input.decision, by: input.by, ...(input.approach ? { approach: input.approach } : {}) }, at);
     if (input.decision === 'redirect') {
       // Back to ronin, which reads it again from the dev's approach: the
