@@ -1,10 +1,10 @@
 import { showDoc, useKnownItem, useShell, useWatchedItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { RunDot } from '@apps/dashboard/src/lib/runs.js';
-import { Body, Comments, conversation, workDoc } from '../item/Doc.js';
-import { Avatar, checksChip, Chips, GhPill } from '../item/model.js';
+import { Body, Comments, conversation, workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
+import { Avatar, checksChip, Chips, GhPill } from '@apps/dashboard/src/pages/item/model.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
-import type { Detail } from './model.js';
+import type { Detail } from '@apps/dashboard/src/pages/requests/model.js';
 
 // The request's issue and its PR (#158), read as on their page, without
 // leaving the request (useWatchedItem), again as GitHub's copy gets old.

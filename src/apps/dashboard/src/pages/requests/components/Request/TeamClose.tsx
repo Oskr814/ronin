@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { firstName, type Detail } from './model.js';
+import { firstName, type Detail } from '@apps/dashboard/src/pages/requests/model.js';
 
 // Cerrar pedido (#404): while the request has no issue and waits on the
 // person, ronin answered it, or ronin reads it, someone with the repo's

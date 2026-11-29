@@ -14,8 +14,6 @@
   "src/apps/dashboard/src/pages/metrics/Requests.tsx": 448,
   "src/apps/dashboard/src/pages/metrics/Subscription.tsx": 535,
   "src/apps/dashboard/src/pages/metrics/Work.tsx": 686,
-  "src/apps/dashboard/src/pages/requests/Activity.tsx": 581,
-  "src/apps/dashboard/src/pages/requests/DevDecide.tsx": 546,
   "src/apps/dashboard/src/pages/settings/Integrations.tsx": 860,
   "src/apps/dashboard/src/pages/settings/Repos.tsx": 598,
   "src/apps/dashboard/src/pages/settings/Users.tsx": 590,

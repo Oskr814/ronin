@@ -24,7 +24,7 @@ import {
 import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
 import { ago, useNow } from '@ui/time.js';
 import type { Pair } from '@ui/components/Compare.js';
-import { Pairs } from '../requests/Pairs.js';
+import { Pairs } from '@apps/dashboard/src/pages/requests/components/Pairs.js';
 import { Avatar } from './model.js';
 import { SpecWorking } from './SpecWorking.js';
 
