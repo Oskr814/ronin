@@ -32,7 +32,7 @@ export async function autonomyOnApproval(n: number, launch: (n: number) => Promi
   if (level === 'shadow') {
     const at = new Date();
     await updateRequest(n, (r) => {
-      r.shadow = { scope: estimate.scope, wouldRelease: estimate.scope !== 'A4' && !open, at: at.toISOString() };
+      r.shadow = { scope: estimate.scope, wouldRelease: estimate.scope !== 'A4' && !open, at: at.toISOString(), ...(open ? { points: open } : {}) };
       addEvent(
         r,
         {

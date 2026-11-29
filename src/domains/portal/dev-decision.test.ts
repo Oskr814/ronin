@@ -109,6 +109,33 @@ describe("a dev's decision on a request (#353)", () => {
     expect((await getRequest(not))?.shadow?.agreed).toBe(false);
   });
 
+  it('in shadow, with points left for the dev, approving it agrees whether they answered them or not (#739)', async () => {
+    const shadow = { scope: 'A1', wouldRelease: false, at: '', points: 1 };
+    const answered = await waiting({ shadow });
+    const unanswered = await waiting({ shadow });
+    const noted = await waiting({ shadow });
+
+    await devDecide(
+      answered,
+      { decision: 'review', by: 'ana-dev', answers: [{ question: '¿También en Surtidos?', answer: 'Sí' }] },
+      vi.fn(async () => {}),
+    );
+    await devDecide(
+      unanswered,
+      { decision: 'review', by: 'ana-dev' },
+      vi.fn(async () => {}),
+    );
+    await devDecide(
+      noted,
+      { decision: 'review', by: 'ana-dev', note: 'Con el gris del encabezado.' },
+      vi.fn(async () => {}),
+    );
+
+    expect((await getRequest(answered))?.shadow?.agreed).toBe(true);
+    expect((await getRequest(unanswered))?.shadow?.agreed).toBe(true);
+    expect((await getRequest(noted))?.shadow?.agreed).toBe(false);
+  });
+
   it('decline: closes it with the reason, which the person gets in those words, without an issue', async () => {
     const n = await waiting();
     const launch = vi.fn(async () => {});
