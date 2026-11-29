@@ -40,9 +40,7 @@ export async function autonomyView(slug: string) {
         ...levels.filter((l) => l.repo === repo).map((l) => l.app),
         ...byRepo.find((r) => r.repo === repo)!.readiness.map((x) => x.app),
       ]),
-    ]
-      .filter((app) => app !== '(sin aplicación)')
-      .sort();
+    ].sort();
   };
 
   return {
