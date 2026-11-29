@@ -58,6 +58,10 @@ Antes de subir, corre `pnpm format`: formatea con Prettier los archivos que camb
 
 Prettier no separa el código en pasos, y eso lo pones tú. Va una línea en blanco entre los bloques lógicos de una función: después de las declaraciones que preparan algo, antes y después de un `if` o un `for` de varias líneas, después de un `return` o `continue` temprano, y antes del `return` final. En los tests, separa Arrange, Act y Assert con una línea en blanco cada uno.
 
+## Un archivo, una cosa
+
+Un `.tsx` llega hasta 400 líneas y un `.ts` hasta 500: lo que crece se parte en una carpeta con su mismo nombre. Las partes de una página del tablero o del portal van junto a ella, en `pages/<dominio>/components/<Página>/`, una por archivo, y la página solo compone. `test/style/size.test.ts` lo prueba; los archivos que ya se pasaban están en `test/style/size-baseline.json`, no pueden crecer y salen de la lista al partirse. Ver [Ordenar el código](https://oskr814.github.io/ronin/contribuir/codigo/).
+
 ## La documentación va en el mismo pull request
 
 Si un pull request cambia algo que se ve (un comando, una acción del tablero, la UI, el portal, la configuración, la instalación), actualiza en ese mismo pull request la página que lo cuenta en `docs/site/src/content/docs/`. Si cambia el diseño, actualiza `docs/DESIGN.md`. Si cambia cuándo se bloquea, actualiza `docs/BLOCKING.md`. No dejes la documentación para un pull request aparte: quien hace el cambio es quien mejor sabe qué cambió.
