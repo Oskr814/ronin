@@ -1,0 +1,180 @@
+import { sql } from 'kysely';
+import type { Db } from '@platform/db/db.js';
+import { resolveBlock } from '@domains/work/blocks.js';
+import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
+import { moveWork } from '@domains/work/work.js';
+import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
+import { createTask } from './writes-rows.js';
+import { WORKING, type ClosedAs, type ModelSlice, type WorkRef } from './writes-types.js';
+
+// The steps of the model's writes that are more than a line (writes.ts):
+// each runs inside the write's transaction, on the work it found.
+
+// planTasks(): the work planned, and its tasks as the plan's titles.
+export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, titles: string[]): Promise<void> {
+  await trx
+    .updateTable('works')
+    .set({ options: sql`options || '{"planned": true}'::jsonb` })
+    .where('id', '=', work.id)
+    .execute();
+
+  const have = await trx.selectFrom('tasks').select(['id', 'position', 'title', 'change_id', 'state']).where('work_id', '=', work.id).execute();
+
+  for (const [i, title] of titles.entries()) {
+    const position = i + 1;
+    const current = have.find((t) => t.position === position);
+    if (!current) {
+      await createTask(trx, ctx, work, position, title);
+      continue;
+    }
+    if (current.title === title) continue;
+
+    await trx.updateTable('tasks').set({ title, updated_at: new Date().toISOString() }).where('id', '=', current.id).execute();
+    await recordEvent(trx, ctx, { entity: { type: 'task', id: current.id }, kind: 'task.updated', payload: { work: work.id, position } });
+  }
+
+  for (const extra of have.filter((t) => t.position > titles.length && t.change_id === null && t.state === 'pending')) {
+    await trx.deleteFrom('tasks').where('id', '=', extra.id).execute();
+    await recordEvent(trx, ctx, {
+      entity: { type: 'task', id: extra.id },
+      kind: 'task.removed',
+      payload: { work: work.id, position: extra.position },
+    });
+  }
+}
+
+export async function readSlices(db: Db, workId: string): Promise<ModelSlice[]> {
+  const rows = await db
+    .selectFrom('tasks')
+    .leftJoin('external_refs as ref', (join) =>
+      join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+    )
+    .select(['tasks.position', 'tasks.title', 'tasks.state', 'ref.external_id'])
+    .where('tasks.work_id', '=', workId)
+    .orderBy('tasks.position')
+    .execute();
+
+  return rows.map((r) => ({
+    index: r.position - 1,
+    title: r.title,
+    checked: r.state === 'merged',
+    prNumber: r.external_id ? Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)) : null,
+  }));
+}
+
+export async function incrementWorkAttempts(trx: Querier, ctx: EventContext, work: WorkRef): Promise<number> {
+  const { attempts } = await trx
+    .updateTable('works')
+    .set((eb) => ({ attempts: eb('attempts', '+', 1), updated_at: new Date().toISOString() }))
+    .where('id', '=', work.id)
+    .returning('attempts')
+    .executeTakeFirstOrThrow();
+  await recordEvent(trx, ctx, { entity: { type: 'work', id: work.id }, kind: 'work.attempts', payload: { attempts } });
+  return attempts;
+}
+
+export async function resetWorkAttempts(trx: Querier, ctx: EventContext, work: WorkRef): Promise<void> {
+  const updated = await trx
+    .updateTable('works')
+    .set({ attempts: 0, updated_at: new Date().toISOString() })
+    .where('id', '=', work.id)
+    .where('attempts', '!=', 0)
+    .executeTakeFirst();
+  if (updated.numUpdatedRows > 0n) await recordEvent(trx, ctx, { entity: { type: 'work', id: work.id }, kind: 'work.attempts', payload: { attempts: 0 } });
+}
+
+export async function addChangeAttempts(trx: Querier, ctx: EventContext, changeId: string, delta: 1 | -1): Promise<number> {
+  const row = await trx
+    .updateTable('changes')
+    .set((eb) => ({ attempts: eb.fn('greatest', [eb('attempts', '+', delta), eb.lit(0)]), updated_at: new Date().toISOString() }))
+    .where('id', '=', changeId)
+    .returning('attempts')
+    .executeTakeFirstOrThrow();
+  await recordEvent(trx, ctx, { entity: { type: 'change', id: changeId }, kind: 'change.attempts', payload: { attempts: row.attempts } });
+  return row.attempts;
+}
+
+export async function claimRunner(trx: Querier, ctx: EventContext, work: WorkRef, runnerId: string): Promise<boolean> {
+  const row = await trx.selectFrom('works').select('runner_id').where('id', '=', work.id).forUpdate().executeTakeFirstOrThrow();
+  if (row.runner_id === runnerId) return true;
+  if (row.runner_id !== null) return false;
+
+  await trx.updateTable('works').set({ runner_id: runnerId, updated_at: new Date().toISOString() }).where('id', '=', work.id).execute();
+  await recordEvent(trx, ctx, { entity: { type: 'work', id: work.id }, kind: 'work.runner', payload: { runner: runnerId } });
+  return true;
+}
+
+export async function releaseRunner(trx: Querier, ctx: EventContext, work: WorkRef, runnerId: string): Promise<void> {
+  const updated = await trx
+    .updateTable('works')
+    .set({ runner_id: null, updated_at: new Date().toISOString() })
+    .where('id', '=', work.id)
+    .where('runner_id', '=', runnerId)
+    .where(({ or, eb, exists, selectFrom }) =>
+      or([
+        eb('state', 'not in', WORKING),
+        exists(
+          selectFrom('blocks')
+            .select('blocks.id')
+            .whereRef('blocks.entity_id', '=', 'works.id')
+            .where('blocks.entity_type', '=', 'work')
+            .where('blocks.resolved_at', 'is', null)
+            .where('blocks.reason', 'not in', NON_STOPPING_BLOCK_REASONS),
+        ),
+      ]),
+    )
+    .executeTakeFirst();
+  if (updated.numUpdatedRows > 0n) await recordEvent(trx, ctx, { entity: { type: 'work', id: work.id }, kind: 'work.runner', payload: { runner: null } });
+}
+
+// close(): its blocks resolved, closed as `as`, and its runner let go.
+export async function closeWork(trx: Querier, ctx: EventContext, work: WorkRef, as: ClosedAs, by: string | null, user: string | null): Promise<void> {
+  const open = await trx
+    .selectFrom('blocks')
+    .select('reason')
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('resolved_at', 'is', null)
+    .execute();
+  for (const { reason } of open) await resolveBlock(trx, ctx, { type: 'work', id: work.id }, reason, { by: user, payload: { closed: as } });
+
+  await moveWork(trx, ctx, work.id, as, { payload: { by } });
+  await trx.updateTable('works').set({ runner_id: null }).where('id', '=', work.id).where('runner_id', 'is not', null).execute();
+}
+
+// finishMerged(): done when every task is merged or discarded.
+export async function finishIfMerged(trx: Querier, ctx: EventContext, work: WorkRef): Promise<string | null> {
+  const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
+  if (!WORKING.includes(state)) return null;
+
+  const tasks = await trx.selectFrom('tasks').select('state').where('work_id', '=', work.id).execute();
+  if (tasks.length === 0 || tasks.some((t) => t.state !== 'merged' && t.state !== 'discarded')) return null;
+
+  const open = await trx
+    .selectFrom('blocks')
+    .select('reason')
+    .distinct()
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', work.id)
+    .where('resolved_at', 'is', null)
+    .execute();
+  for (const { reason } of open) await resolveBlock(trx, ctx, { type: 'work', id: work.id }, reason, { payload: { merged: true } });
+
+  await moveWork(trx, ctx, work.id, 'done', { payload: { merged: true } });
+  await trx.updateTable('works').set({ runner_id: null }).where('id', '=', work.id).where('runner_id', 'is not', null).execute();
+
+  return work.id;
+}
+
+export async function stoppingBlock(db: Db, workId: string): Promise<string | null> {
+  const block = await db
+    .selectFrom('blocks')
+    .select('reason')
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', workId)
+    .where('resolved_at', 'is', null)
+    .where('reason', 'not in', NON_STOPPING_BLOCK_REASONS)
+    .executeTakeFirst();
+
+  return block?.reason ?? null;
+}
