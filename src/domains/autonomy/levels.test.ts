@@ -93,7 +93,7 @@ describe('readinessOf', () => {
 
   it('is ready with enough clean cases of its own, and from shadow, a dev who agreed', () => {
     const fifteen = Array.from({ length: 15 }, (_, i) => outcome(i));
-    const shadows = Array.from({ length: 15 }, (_, i) => ({ app: 'backoffice', scope: 'A1' as const, agreed: i > 0 }));
+    const shadows = Array.from({ length: 15 }, (_, i) => ({ app: 'backoffice', scope: 'A1' as const, request: 100 + i, agreed: i > 0 }));
 
     const fromReview = readinessOf(fifteen, [], []).find((r) => r.scope === 'A1')!;
     const fromShadow = readinessOf(fifteen, [{ app: 'backoffice', scope: 'A1', level: 'shadow' }], shadows).find((r) => r.scope === 'A1')!;
@@ -112,6 +112,22 @@ describe('readinessOf', () => {
     expect(fromShadow).toMatchObject({ shadowCases: 15, shadowAgreed: 14, ready: true });
     expect(fewer.ready).toBe(false);
     expect(dirty).toMatchObject({ clean: 13, ready: false });
+  });
+
+  it('lists the cases that keep it from being ready, and counts apart the shadow ones still waiting', () => {
+    const outcomes = [outcome(1), outcome(2, { requestNumber: 7, actual: 'A1', deviation: { files: ['apps/backoffice/src/Orders.tsx'], zones: [] } })];
+    const shadows = [
+      { app: 'backoffice', scope: 'A1' as const, request: 8, agreed: false },
+      { app: 'backoffice', scope: 'A1' as const, request: 9 },
+    ];
+
+    const r = readinessOf(outcomes, [{ app: 'backoffice', scope: 'A1', level: 'shadow' }], shadows).find((x) => x.scope === 'A1')!;
+
+    expect(r).toMatchObject({ cases: 2, clean: 1, shadowCases: 1, shadowAgreed: 0, shadowPending: 1 });
+    expect(r.misses).toEqual([
+      { pr: 2, request: 7, why: 'tocó lo que la propuesta no nombraba: Orders.tsx' },
+      { request: 8, why: 'el dev decidió distinto de lo que ronin habría hecho' },
+    ]);
   });
 
   it('never says the team’s scope is ready', () => {

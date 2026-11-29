@@ -7,7 +7,7 @@ import { readZones } from '@platform/agents/zones.js';
 import { gateOf } from '../autonomy/gate.js';
 import { autonomyDb, goesAlone, LEVEL_NAME, levelOf, lowerLevel, TACIT_WINDOW_MS } from '../autonomy/levels.js';
 import { devDecide } from './dev-decision.js';
-import { addEvent, getRequest, updateRequest, type PortalRequest } from './requests.js';
+import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest } from './requests.js';
 
 // A portal request by the autonomy of its app and scope (#739), from the
 // moment the person approves the proposal. Review: a dev decides, as
@@ -26,13 +26,21 @@ export async function autonomyOnApproval(n: number, launch: (n: number) => Promi
   const estimate = request?.technical?.estimate;
   if (!db || !request || request.status !== 'awaiting-dev' || request.bug || !estimate) return false;
   const level = await levelOf(db, { repo: request.repo, app: request.app, scope: estimate.scope });
+  // What ronin left for the dev to decide before approving: with any, it
+  // can't go on by itself, whatever the level.
+  const open = openPoints(request);
   if (level === 'shadow') {
     const at = new Date();
     await updateRequest(n, (r) => {
-      r.shadow = { scope: estimate.scope, wouldRelease: estimate.scope !== 'A4', at: at.toISOString() };
+      r.shadow = { scope: estimate.scope, wouldRelease: estimate.scope !== 'A4' && !open, at: at.toISOString() };
       addEvent(
         r,
-        { kind: 'autonomy', step: 'shadow', level, text: r.shadow.wouldRelease ? 'ronin lo habría hecho solo' : 'ronin lo habría dejado al equipo' },
+        {
+          kind: 'autonomy',
+          step: 'shadow',
+          level,
+          text: r.shadow.wouldRelease ? 'ronin lo habría hecho solo' : `ronin lo habría dejado al equipo${open ? `: ${pointsText(open)}` : ''}`,
+        },
         at,
       );
     });
@@ -40,12 +48,22 @@ export async function autonomyOnApproval(n: number, launch: (n: number) => Promi
     return false;
   }
   if (!goesAlone(level) || estimate.scope === 'A4') return false;
+  if (open) {
+    await updateRequest(n, (r) => addEvent(r, { kind: 'autonomy', step: 'fallback', level, text: `queda para un dev: ${pointsText(open)}` }));
+
+    return false;
+  }
   await updateRequest(n, (r) => addEvent(r, { kind: 'autonomy', step: 'alone', level, text: `${estimate.scope}, ${LEVEL_NAME[level]}` }));
   await devDecide(n, { decision: 'review', by: 'ronin', autonomy: level as 'tacit' | 'free' }, launch);
   log.info(`portal: P-${n} sigue sin un dev (${estimate.scope}, ${level})`);
 
   return true;
 }
+
+// How many points of «Antes de aprobar» the prototype or the reproduction
+// left for the dev (team.decide, #413); 0 when none.
+const openPoints = (r: PortalRequest): number => (r.bug ? r.bug.reproductions.at(-1) : shownPrototype(r))?.team?.decide.length ?? 0;
+const pointsText = (n: number) => (n === 1 ? 'hay un punto para decidir antes de aprobar' : `hay ${n} puntos para decidir antes de aprobar`);
 
 // Each pass over a request ronin decided itself whose PR is open: the gates
 // on its head, the tacit window, the approval in ronin, or a person who

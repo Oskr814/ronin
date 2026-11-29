@@ -1,4 +1,5 @@
 import { WorkspaceSkills } from './Skills.js';
+import { WorkspaceAutonomy } from './Autonomy.js';
 import { useEffect, useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -140,12 +141,14 @@ export function WorkspaceList({ data }: { data: Data }) {
 }
 
 // A workspace's tabs (#713): General, its integrations (its repos are its
-// code's), its name and Borrar; and Acceso, who works in it. At
+// code's), its name and Borrar; Acceso, who works in it; Skills; and
+// Autonomía, how much review each scope of its apps needs (#739). At
 // /ajustes/workspaces/<slug>[/acceso]; an old /general is General.
 export const TABS = [
   ['', 'General'],
   ['acceso', 'Acceso'],
   ['skills', 'Skills'],
+  ['autonomia', 'Autonomía'],
 ] as const;
 const TAB_IDS: readonly string[] = [...TABS.map(([id]) => id), 'general'];
 
@@ -160,7 +163,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
     if (moved) shell.openSettings('workspaces', page ? `${moved.slug}/${page}` : moved.slug);
   }, [moved, page, shell]);
   const name = w?.name ?? slug;
-  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' || page === 'skills' ? page : '') : null;
+  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' || page === 'skills' || page === 'autonomia' ? page : '') : null;
   const integration = page && tab === null ? PAGES[page] : null;
   const crumbs = (
     <div className="aj-crumbs">
@@ -261,6 +264,8 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
         <WorkspaceAccess data={data} slug={slug} />
       ) : tab === 'skills' ? (
         <WorkspaceSkills slug={slug} />
+      ) : tab === 'autonomia' ? (
+        <WorkspaceAutonomy slug={slug} />
       ) : (
         <>
           <p className="lead">

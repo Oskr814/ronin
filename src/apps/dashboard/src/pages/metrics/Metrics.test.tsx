@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell, testSnapshot } from '@apps/dashboard/src/test-shell.js';
@@ -59,13 +59,29 @@ const AUTONOMY = {
   byRepo: [
     {
       repo: 'acme/tienda',
+      workspace: 'tienda',
       readiness: [
-        { app: 'backoffice', scope: 'A1', level: 'shadow', cases: 15, clean: 15, shadowCases: 15, shadowAgreed: 15, ready: true },
-        { app: 'backoffice', scope: 'A3', level: 'review', cases: 2, clean: 2, shadowCases: 0, shadowAgreed: 0, ready: false },
-        { app: 'backoffice', scope: 'A4', level: 'review', cases: 0, clean: 0, shadowCases: 0, shadowAgreed: 0, ready: false },
+        {
+          app: 'backoffice',
+          scope: 'A1',
+          level: 'shadow',
+          cases: 14,
+          clean: 12,
+          shadowCases: 5,
+          shadowAgreed: 4,
+          shadowPending: 6,
+          misses: [
+            { pr: 40, request: 7, why: 'tocó lo que la propuesta no nombraba: Table.tsx' },
+            { request: 8, why: 'el dev decidió distinto de lo que ronin habría hecho' },
+          ],
+          ready: false,
+        },
+        { app: 'backoffice', scope: 'A3', level: 'review', cases: 15, clean: 15, shadowCases: 0, shadowAgreed: 0, shadowPending: 0, misses: [], ready: true },
+        { app: 'backoffice', scope: 'A4', level: 'review', cases: 0, clean: 0, shadowCases: 0, shadowAgreed: 0, shadowPending: 0, misses: [], ready: false },
       ],
     },
   ],
+  titles: { '1': 'Botón azul en la tienda', '4': 'Otro botón azul', '7': 'El total en negrita', '8': 'Una columna más' },
   recent: [
     {
       repo: 'acme/tienda',
@@ -95,10 +111,6 @@ beforeEach(() => {
       asked.push(url.pathname + url.search);
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/metrics/subscription') return json(DATA.subscription);
-      if (url.pathname === '/api/metrics/autonomy/level') {
-        levelsSet.push(JSON.parse(String(init?.body)));
-        return json({ levels: [] });
-      }
       if (url.pathname === '/api/metrics/autonomy/proposals/3') {
         levelsSet.push({ proposal: JSON.parse(String(init?.body)) });
         return json({ proposal: { ...AUTONOMY.proposals[0], status: 'applied', result: 'https://github.com/acme/tienda/issues/9' } });
@@ -181,25 +193,34 @@ describe('Métricas → Pedidos, in React (#428)', () => {
 });
 
 describe('Métricas → Autonomía, in React (#739)', () => {
-  it('draws each app by scope, the estimate against the diff and the last ones', async () => {
+  it('says per scope how far it is from being ready, with the cases that fail it, each one opening its request or change', async () => {
     const { container } = show(<Autonomy />);
 
-    await waitFor(() => expect(screen.getByText('Estimado contra real')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('¿Listo para menos revisión?')).toBeTruthy());
 
-    const firstRow = [...container.querySelectorAll('.mt-plain tbody tr')][0];
-    expect([...firstRow.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['backoffice', '2', '1', '—', '—', '2', '1 de 2', '1 de 2']);
-    expect(screen.getByText('tienda#40 · P-7')).toBeTruthy();
+    const a1 = container.querySelector('[data-ready="backoffice A1"]')!;
+    expect(a1.textContent).toContain('14 de 15');
+    expect(a1.textContent).toContain('12 de 14 · 86 %');
+    expect(a1.textContent).toContain('4 de 5 · 80 %');
+    expect(a1.textContent).toContain('6 esperan la decisión de un dev');
+    expect(a1.textContent).toContain('El total en negrita');
+    expect(container.querySelector('[data-ready="backoffice A4"]')).toBeNull();
+    expect(screen.getByText('Listo para subir')).toBeTruthy();
+    // Only numbers here: the level is set in the workspace's settings.
+    expect(screen.queryByRole('combobox', { name: /Nivel de/ })).toBeNull();
+    fireEvent.click(within(a1 as HTMLElement).getByText('Cambiar el nivel en Ajustes ›'));
+    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'tienda/autonomia');
+    fireEvent.click(within(a1 as HTMLElement).getByText('P-8'));
+    expect(shell.openRequest).toHaveBeenCalledWith(8);
+    // The estimate against the diff, and what merged, each opening its change.
+    expect(screen.getByText('¿ronin estima bien el tamaño?')).toBeTruthy();
+    expect(screen.getAllByText('El total en negrita').length).toBeGreaterThan(1);
+    fireEvent.click(screen.getAllByText('#40')[0]);
+    expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#40');
     expect(screen.getByText('zona compartida: packages/ui/** · fuera de la propuesta: packages/ui/**, packages/ui/Table.tsx')).toBeTruthy();
     expect(asked).toContain('/api/metrics/autonomy?days=30');
-    // Each scope's level, up to its ceiling, and whether it's ready to go up.
-    const a1 = screen.getByRole('combobox', { name: 'Nivel de backoffice, Menor' }) as HTMLSelectElement;
-    const a3 = screen.getByRole('combobox', { name: 'Nivel de backoffice, Estructural' }) as HTMLSelectElement;
-    expect([...a3.options].map((o) => o.value)).toEqual(['review', 'shadow', 'tacit']);
-    expect(screen.getByText('Listo para subir')).toBeTruthy();
-    expect(screen.getByText('Faltan 13 casos')).toBeTruthy();
-    expect(screen.queryByRole('combobox', { name: 'Nivel de backoffice, Del equipo' })).toBeNull();
-    fireEvent.change(a1, { target: { value: 'tacit' } });
-    await waitFor(() => expect(levelsSet).toEqual([{ repo: 'acme/tienda', app: 'backoffice', scope: 'A1', level: 'tacit' }]));
+    // The proposal's cases, by their titles.
+    expect(screen.getByText('Botón azul en la tienda')).toBeTruthy();
     // What the periodic review proposed: a guideline becomes an issue.
     expect(screen.getByText('Tres rechazos por color.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir un issue' }));

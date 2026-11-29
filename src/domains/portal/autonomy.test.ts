@@ -99,6 +99,33 @@ describe('a portal request by the autonomy of its app and scope (#739)', () => {
     expect((await getRequest(n))?.shadow).toMatchObject({ scope: 'A1', wouldRelease: true });
   });
 
+  it('with points left for the dev to decide, ronin wouldn’t go alone, in shadow or free', async () => {
+    const team = { changes: [], tests: [], decide: ['¿También en la pestaña Surtidos?'], risks: [] };
+    const prototypes = [{ round: 1, summary: 's', team, messageId: 1, at: '' }];
+    const shadow = await approved({ prototypes });
+    const free = await approved({ prototypes });
+
+    level.now = 'shadow';
+    await autonomyOnApproval(
+      shadow,
+      vi.fn(async () => {}),
+    );
+    level.now = 'free';
+    const alone = await autonomyOnApproval(
+      free,
+      vi.fn(async () => {}),
+    );
+
+    expect((await getRequest(shadow))?.shadow).toMatchObject({ wouldRelease: false });
+    expect(alone).toBe(false);
+    expect((await getRequest(free))?.status).toBe('awaiting-dev');
+    expect((await getRequest(free))?.events?.at(-1)).toMatchObject({
+      kind: 'autonomy',
+      step: 'fallback',
+      text: 'queda para un dev: hay un punto para decidir antes de aprobar',
+    });
+  });
+
   it('free: ronin decides it, and approves its PR in ronin when the diff passes the gates', async () => {
     level.now = 'free';
     const n = await approved();

@@ -99,6 +99,16 @@ export async function recordOutcome(db: Db, o: Outcome): Promise<void> {
     .execute();
 }
 
+// A deviation recorded before a file stopped counting (a generated one,
+// ronin's own spec): read again with today's rules, so the history doesn't
+// keep failing a case for what no longer counts.
+function stillDeviates(d: Deviation | null): Deviation | null {
+  if (!d) return null;
+  const files = (d.files ?? []).filter(countsAsCode);
+
+  return files.length || d.zones?.length ? { files, zones: d.zones ?? [] } : null;
+}
+
 export async function listOutcomes(db: Db, opts: { repos: string[]; since?: Date }): Promise<Outcome[]> {
   if (!opts.repos.length) return [];
   let q = db.selectFrom('work_outcomes').selectAll().where('repo', 'in', opts.repos);
@@ -115,7 +125,7 @@ export async function listOutcomes(db: Db, opts: { repos: string[]; since?: Date
     estimated: SCOPES.includes(r.estimated_scope as Scope) ? (r.estimated_scope as Scope) : null,
     actual: SCOPES.includes(r.actual_scope as Scope) ? (r.actual_scope as Scope) : 'A4',
     reasons: Array.isArray(r.reasons) ? (r.reasons as string[]) : [],
-    deviation: (r.deviation as Deviation | null) ?? null,
+    deviation: stillDeviates(r.deviation as Deviation | null),
     files: r.files,
     mergedAt: new Date(r.merged_at).toISOString(),
   }));
