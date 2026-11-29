@@ -1,0 +1,132 @@
+import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { Logo } from '@apps/dashboard/src/lib/logos.js';
+import type { Words } from '@apps/dashboard/src/lib/words.js';
+import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
+import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
+import { Chip, type Tone } from './Chip.js';
+
+type RoleKey = 'issues' | 'code' | 'agent';
+interface Card {
+  id: string;
+  name: string;
+  logo: string;
+  // The integration's page; without it, it comes later.
+  page?: string;
+}
+
+// The integrations each role can have, today and coming. GitHub is two:
+// the code and the issues, with one page.
+const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: string; cards: Card[] }> => [
+  {
+    role: 'issues',
+    title: 'Issues',
+    lead: 'Una, obligatoria: de dónde salen los issues que ronin trabaja. Se elige a mano, también en una instalación que ya existía.',
+    cards: [
+      { id: 'github', name: 'GitHub Issues', logo: 'github', page: 'github' },
+      { id: 'linear', name: 'Linear', logo: 'linear', page: 'linear' },
+      { id: 'jira', name: 'JIRA', logo: 'jira' },
+    ],
+  },
+  {
+    role: 'code',
+    title: 'Código',
+    lead: `Una, obligatoria: los repositorios, las ramas y los ${words.change.many}.`,
+    cards: [
+      { id: 'github', name: 'GitHub', logo: 'github', page: 'github' },
+      { id: 'gitlab', name: 'GitLab', logo: 'gitlab' },
+    ],
+  },
+  {
+    role: 'agent',
+    title: 'Agentes',
+    lead: 'Al menos uno, obligatorio: quienes corren las tareas.',
+    cards: [
+      { id: 'claude', name: 'Claude', logo: 'claude', page: 'claude' },
+      { id: 'codex', name: 'Codex', logo: 'openai' },
+    ],
+  },
+];
+
+const connected = (n: number) => `${n} conectada${n === 1 ? '' : 's'}`;
+
+// Each role with its cards: whether it's set up, and each integration's state for it.
+export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
+  const shell = useShell();
+  const words = useCommonWords(x.code?.repos);
+  // The workspace's own agents with their token, not every account of the
+  // installation: another workspace's isn't connected here.
+  const mine = new Set(data.workspaces?.workspaces.find((w) => w.slug === slug)?.agents.map((a) => a.account) ?? []);
+  const agents = data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0;
+  const github = x.code?.github ?? null;
+
+  const role = (r: RoleKey): [Tone, string] => {
+    const done = r === 'issues' ? Boolean(x.issues) : !x.missing.includes(r);
+    return done ? [true, '● Configurado'] : [false, '○ Pendiente'];
+  };
+  const card = (r: RoleKey, id: string): [Tone, string] => {
+    if (r === 'issues' && id === 'github')
+      return x.issues?.integration === 'github' ? [true, '● En uso'] : x.options.github ? [null, 'Disponible'] : [null, 'Hace falta GitHub en Código'];
+    if (r === 'code' && id === 'github') {
+      if (!x.code?.credential) return [false, '○ Falta el token'];
+      return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
+    }
+    if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
+    if (r === 'issues' && id === 'linear') {
+      const scope = x.linear?.scope;
+      if (x.issues?.integration === 'linear') return [true, `● En uso · ${scope?.teamKey ?? ''}`];
+      if (scope) return [true, `● Conectado · ${scope.teamKey}`];
+      return x.linear?.connections.some((c) => c.check?.ok) ? [null, 'Falta el equipo'] : [null, 'Disponible'];
+    }
+    return [null, 'Próximamente'];
+  };
+
+  return (
+    <>
+      {catalog(words).map((section) => {
+        const [good, label] = role(section.role);
+        return (
+          <section key={section.role} className="aj-sec int-role" data-role={section.title}>
+            <h2>
+              {section.title} <Chip good={good}>{label}</Chip>
+            </h2>
+            <p className="aj-d">{section.lead}</p>
+            <div className="int-cards">
+              {section.cards.map((c) => {
+                const [tone, state] = card(section.role, c.id);
+                const inner = (
+                  <>
+                    <span className="int-logo-box">
+                      <Logo name={c.logo} title={c.name} />
+                    </span>
+                    <span className="int-card-t">
+                      <b>{c.name}</b>
+                      <Chip good={tone}>{state}</Chip>
+                    </span>
+                  </>
+                );
+                return c.page ? (
+                  <a
+                    key={c.id}
+                    className="int-card"
+                    href={`/ajustes/workspaces/${slug}/${c.page}`}
+                    data-intcard={`${section.role}:${c.id}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      shell.openSettings('workspaces', `${slug}/${c.page}`);
+                    }}
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <div key={c.id} className="int-card soon" aria-disabled="true" data-intcard={`${section.role}:${c.id}`}>
+                    {inner}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}

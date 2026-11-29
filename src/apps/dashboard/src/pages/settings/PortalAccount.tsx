@@ -5,8 +5,7 @@ import { useRepoColor, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import type { Link } from './AddPerson.js';
 import { onCommit, Row, Sec, SectionLink, useChange } from './parts.js';
-import { appKey, appLabel, portalStatus, type Portal, type PortalChange } from './model.js';
-import { since } from './Users.js';
+import { appKey, appLabel, portalStatus, since, type Portal, type PortalChange } from './model.js';
 import type { Data } from './Settings.js';
 
 // One of the portal's accounts (#174, stage 3), as Pedidos del portal →
