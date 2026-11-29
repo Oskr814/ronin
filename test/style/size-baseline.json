@@ -1,6 +1,5 @@
 {
   "src/apps/api/tick/tick.ts": 1919,
-  "src/apps/dashboard/src/shell/state.ts": 1263,
   "src/domains/explorations/flow.ts": 909,
   "src/domains/explorations/run.ts": 644,
   "src/domains/items/actions.ts": 917,
