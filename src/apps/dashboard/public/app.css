@@ -11789,28 +11789,6 @@ html.ws-change .bar-s {
 }
 
 /* Seguir y Siguiendo */
-button.chip.follow {
-  cursor: pointer;
-  border: 1px solid var(--rule);
-}
-button.chip.follow:hover {
-  color: var(--ink);
-}
-button.chip.follow svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-button.chip.follow.on {
-  color: var(--ink);
-  border-color: var(--faint);
-}
-button.chip.follow.on svg {
-  fill: currentColor;
-}
 .head .crumb .follow-icon {
   display: inline-flex;
   align-items: center;

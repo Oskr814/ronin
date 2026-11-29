@@ -307,6 +307,7 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
           </button>{' '}
           / <i style={{ background: repoColor(d.repo) }} />
           {repoShort(d.repo)} · {d.appName}
+          <FollowButton entry={{ item: requestFollowId(d.number), kind: 'request', repo: d.repo, title: d.title }} />
         </div>
         <div className="row">
           <h1>
@@ -344,7 +345,6 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
               {capital(w.change.one)} {w.change.ref(d.pr)}
             </button>
           )}
-          <FollowButton entry={{ item: requestFollowId(d.number), kind: 'request', repo: d.repo, title: d.title }} />
         </div>
         <Stepper p={d} />
       </div>

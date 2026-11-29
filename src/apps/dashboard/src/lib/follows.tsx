@@ -46,17 +46,15 @@ export function unfollowIt(item: string) {
   );
 }
 
-// The button on an item's or a request's page: on an item's, only its icon,
-// after the breadcrumb.
-export function FollowButton({ entry, iconOnly = false }: { entry: Omit<Follow, 'at'>; iconOnly?: boolean }) {
+// The button on an item's or a request's page: its icon, after the breadcrumb.
+export function FollowButton({ entry }: { entry: Omit<Follow, 'at'> }) {
   const follows = useFollows();
   const on = follows.some((f) => f.item === entry.item);
-  const label = on ? 'Siguiendo' : 'Seguir';
   return (
     <button
-      className={`${iconOnly ? 'follow-icon' : 'chip plain follow'}${on ? ' on' : ''}`}
+      className={`follow-icon${on ? ' on' : ''}`}
       aria-pressed={on}
-      aria-label={iconOnly ? label : undefined}
+      aria-label={on ? 'Siguiendo' : 'Seguir'}
       title={
         on ? 'Está en Siguiendo, arriba en la barra lateral. Clic para dejar de seguirlo.' : 'Seguir: guardarlo en Siguiendo, para volver a verlo más tarde'
       }
@@ -65,7 +63,6 @@ export function FollowButton({ entry, iconOnly = false }: { entry: Omit<Follow, 
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 4h12v16l-6-4-6 4z" />
       </svg>
-      {iconOnly ? null : label}
     </button>
   );
 }
