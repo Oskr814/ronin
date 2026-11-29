@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { RequestDetail, RequestRow } from '@apps/dashboard/src/api.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
+import { repoShort } from '@apps/dashboard/src/lib/format.js';
 
 // What the list and a request's page share: the states, the steps a request
 // goes through and who it waits on, written as the portal's people and the
@@ -291,4 +292,36 @@ export function impactLine(p: { impact: string; deadline?: string }): string {
   if (p.impact !== 'deadline' || !p.deadline) return IMPACT[p.impact] ?? p.impact;
   const [y, m, d] = p.deadline.split('-');
   return `${IMPACT.deadline}: ${d}/${m}/${y}`;
+}
+
+// Searching: its number (P-12 or 12), its title, who asked, its app,
+// its issue and its PR. Every word has to be there, in any order.
+export function matchesRequest(p: Row, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = [
+    `p-${p.number}`,
+    p.title,
+    p.person,
+    p.appName,
+    repoShort(p.repo),
+    p.issue ? `#${p.issue}` : '',
+    p.work?.key ?? '',
+    p.pr ? `#${p.pr} ${p.pr}` : '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return words.every((w) => {
+    // P-12, only the request; #12, its issue or PR; 12, any of them.
+    const num = /^(p-|#)?(\d+)$/.exec(w);
+    if (num) {
+      const n = Number(num[2]);
+      const request = p.number === n;
+      const linked = p.issue === n || p.pr === n;
+      return num[1] === 'p-' ? request : num[1] === '#' ? linked : request || linked;
+    }
+
+    return text.includes(w);
+  });
 }

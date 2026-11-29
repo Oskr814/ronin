@@ -1,18 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
-import { hhmm, when } from '@apps/dashboard/src/lib/format.js';
-import { Ending, money, RunCard, Skeleton, Steps, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
-import { ago, useNow } from '@ui/time.js';
-import { Activity } from './Activity.js';
-import { ActionsContext, Chat, Repro, Team, useActions, type Actions } from './Docs.js';
-import { GitHub } from './GitHub.js';
-import { FollowButton, requestFollowId } from '@apps/dashboard/src/lib/follows.js';
-import { BugTag, EVERY_MS, PriorityTag, imagePath, issueUrl, prUrl, repoShort, REPRODUCTIONS, StatusChip, Stepper, type Detail } from './model.js';
+import { ActionsContext, type Actions } from './components/Request/actions.js';
+import { Activity } from './components/Request/Activity.js';
+import { Chat } from './components/Request/Chat.js';
+import { GitHub } from './components/Request/GitHub.js';
+import { Head } from './components/Request/Head.js';
+import { Lightbox } from './components/Request/Lightbox.js';
+import { Repro } from './components/Request/Repro.js';
+import { Runs } from './components/Request/Runs.js';
+import { Side } from './components/Request/Side.js';
+import { Tabs } from './components/Request/Tabs.js';
+import { Team } from './components/Request/Team.js';
+import { EVERY_MS } from './model.js';
 
 // A portal request's page (#132): its activity, its conversation, what goes
 // to the team, a reported error's reproduction, its issue and PR, and its
@@ -37,211 +40,9 @@ interface View {
   run: string | null;
 }
 
-function Side({ d }: { d: Detail }) {
-  const shell = useShell();
-  const w = useWords()(d.repo);
-  const mails = d.activity.entries.flatMap((e) => (e.type === 'event' && e.event.kind === 'mail' ? [{ at: e.at, event: e.event }] : []));
-  const gh = (number: number, url: string, label: string) => (
-    <>
-      <a href={url} target="_blank" rel="noopener">
-        {label}
-      </a>{' '}
-      <button className="link" onClick={() => shell.openItem(`${d.repo}#${number}`)}>
-        en el tablero
-      </button>
-    </>
-  );
-  return (
-    <div className="pd-side">
-      <div className="pd-card">
-        <h3>Pedido</h3>
-        <dl className="kv">
-          <dt>Quién</dt>
-          <dd>
-            {d.person}
-            {d.email && <small>{d.email}</small>}
-          </dd>
-          <dt>Aplicación</dt>
-          <dd>
-            {d.appName} <small>{d.repo}</small>
-          </dd>
-          <dt>Abierto</dt>
-          <dd>{when(d.createdAt)}</dd>
-          <dt>Preguntas</dt>
-          <dd>{d.questions} de 3</dd>
-          {d.bug ? (
-            <>
-              <dt>Reproducciones</dt>
-              <dd>
-                {d.bug.reproductions.length} de {REPRODUCTIONS}
-              </dd>
-            </>
-          ) : (
-            <>
-              <dt>Propuestas</dt>
-              <dd>
-                {d.prototypes.length + d.proposals} de 3
-                {d.proposals > 0 && <small>{d.proposals === 1 ? '1 sin prototipo' : `${d.proposals} sin prototipo`}</small>}
-              </dd>
-            </>
-          )}
-          {d.issue && (
-            <>
-              <dt>Issue</dt>
-              <dd>{gh(d.issue.number, issueUrl(d.repo, d.issue.number) ?? '#', `#${d.issue.number}`)}</dd>
-            </>
-          )}
-          {d.work && (
-            <>
-              <dt>Issue</dt>
-              <dd>
-                <a href={d.work.url} target="_blank" rel="noopener">
-                  {d.work.key}
-                </a>
-                {d.workItem && (
-                  <>
-                    {' '}
-                    <button className="link" onClick={() => shell.openItem(d.workItem!)}>
-                      en el tablero
-                    </button>
-                  </>
-                )}
-              </dd>
-            </>
-          )}
-          {d.pr && (
-            <>
-              <dt>{capital(w.change.one)}</dt>
-              <dd>{gh(d.pr, prUrl(d.repo, d.pr) ?? '#', w.change.ref(d.pr))}</dd>
-            </>
-          )}
-        </dl>
-      </div>
-      <div className="pd-card">
-        <h3>Corridas</h3>
-        {d.runs.length ? (
-          <div className="pd-costs">
-            {d.runs
-              .slice()
-              .reverse()
-              .map((run) => (
-                <div key={run.runId}>
-                  <span>{typeName(run.taskType)}</span>
-                  <span>{run.costUsd !== undefined ? money(run.costUsd) : run.state === 'running' ? 'en curso' : '—'}</span>
-                </div>
-              ))}
-            <div className="tot">
-              <span>
-                {d.runs.length} {d.runs.length === 1 ? 'corrida' : 'corridas'}
-              </span>
-              <span>{money(d.costUsd)}</span>
-            </div>
-          </div>
-        ) : (
-          <p className="m">Ninguna en los últimos 14 días.</p>
-        )}
-      </div>
-      {mails.length > 0 && (
-        <div className="pd-card">
-          <h3>Correos</h3>
-          <div className="pd-mails">
-            {mails.map((e, i) => (
-              <div key={i} className={e.event.ok ? '' : 'bad'}>
-                <span className="tm">{hhmm(e.at)}</span>
-                <span>
-                  {e.event.muted ? 'apagado · ' : e.event.ok ? '' : 'no salió · '}a {e.event.to === 'team' ? 'el equipo' : d.person}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Its runs, and the one open with its transcript, read again while it goes.
-function Runs({ d, open, close }: { d: Detail; open: string | null; close: () => void }) {
-  const shell = useShell();
-  const actions = useActions();
-  const query = useQuery({
-    queryKey: ['run', open],
-    queryFn: () => ok(client.api.runs[':runId'].$get({ param: { runId: open! } })),
-    enabled: Boolean(open),
-    refetchInterval: (q) => (q.state.data && q.state.data.summary.state !== 'running' ? false : EVERY_MS),
-  });
-  useEffect(() => {
-    if (query.error instanceof ApiError && query.error.status === 401) shell.unauthorized(query.error.message);
-  }, [query.error, shell]);
-  if (!d.runs.length) return <p className="note">Sin corridas en los últimos 14 días.</p>;
-  const list = d.runs.map((run) => (
-    <div key={run.runId} className={`pd-runrow ${open === run.runId ? 'cur' : ''}`}>
-      <span className="tm">{when(run.startedAt)}</span>
-      <RunCard run={run} onOpen={actions.run} />
-    </div>
-  ));
-  if (!open) return <>{list}</>;
-  const data = query.data;
-  return (
-    <>
-      <div className="pd-runview">
-        <div className="pd-runbar">
-          <b>{typeName(data?.summary.taskType ?? '')}</b>
-          <span className="m">{data ? when(data.summary.startedAt) : ''}</span>
-          <button className="btn-s" onClick={close}>
-            Cerrar
-          </button>
-        </div>
-        {data ? (
-          <div className="tx pd-tx">
-            <Steps lines={data.lines} />
-            <Ending summary={data.summary} />
-          </div>
-        ) : query.error ? (
-          <div className="empty">{query.error.message}</div>
-        ) : (
-          <Skeleton kind="tx" label="Cargando la corrida…" />
-        )}
-      </div>
-      {list}
-    </>
-  );
-}
-
-function Lightbox({ n, file, close }: { n: number; file: string; close: () => void }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  });
-  return createPortal(
-    <div id="lightbox" className="lightbox">
-      <div className="lt">
-        <b>P-{n}</b>
-        <span className="m">{file}</span>
-        <button id="lb-x" onClick={close}>
-          Cerrar ✕
-        </button>
-      </div>
-      <div className="lb">
-        <figure>
-          <div>
-            <img src={imagePath(n, file)} alt="" />
-          </div>
-        </figure>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
 export function Request({ n, run }: { n: number; run?: string | null }) {
   const shell = useShell();
-  const repoColor = useRepoColor();
   const words = useWords();
-  const now = useNow();
   const fresh: View = { n, tab: 'act', show: 'issue', run: null };
   const [kept, setView] = useViewState<View>('request', fresh);
   const view = kept.n === n ? kept : fresh;
@@ -300,67 +101,8 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
     );
   return (
     <ActionsContext.Provider value={actions}>
-      <div className="head pd-head">
-        <div className="crumb">
-          <button className="link" onClick={() => shell.openRequests()}>
-            Portal de pedidos
-          </button>{' '}
-          / <i style={{ background: repoColor(d.repo) }} />
-          {repoShort(d.repo)} · {d.appName}
-          <FollowButton entry={{ item: requestFollowId(d.number), kind: 'request', repo: d.repo, title: d.title }} />
-        </div>
-        <div className="row">
-          <h1>
-            {d.title} <span className="n">P-{d.number}</span>
-          </h1>
-        </div>
-        <div className="state">
-          <StatusChip p={d} />
-          <PriorityTag p={d} />
-          <BugTag p={d} />
-          {d.deployed && (
-            <span className="chip ok" title={when(d.deployed.at)}>
-              en la aplicación desde {d.deployed.tag}
-            </span>
-          )}
-          <span>{d.person}</span>
-          <span className="m">abierto {ago(d.createdAt, now)}</span>
-          {d.issue && (
-            <button className="link" onClick={() => shell.openItem(`${d.repo}#${d.issue!.number}`)}>
-              #{d.issue.number}
-            </button>
-          )}
-          {d.work &&
-            (d.workItem ? (
-              <button className="link" onClick={() => shell.openItem(d.workItem!)}>
-                {d.work.key}
-              </button>
-            ) : (
-              <a className="link" href={d.work.url} target="_blank" rel="noopener">
-                {d.work.key}
-              </a>
-            ))}
-          {d.pr && (
-            <button className="link" onClick={() => shell.openItem(`${d.repo}#${d.pr}`)}>
-              {capital(w.change.one)} {w.change.ref(d.pr)}
-            </button>
-          )}
-        </div>
-        <Stepper p={d} />
-      </div>
-      <div className="doctabs" role="tablist">
-        {tabs.map(([k, label]) => (
-          <button key={k} className="doctab" role="tab" aria-selected={tab === k} onClick={() => set({ tab: k })}>
-            {label}
-            {counts[k] ? (
-              <>
-                {' '}
-                <span className="c">{counts[k]}</span>
-              </>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <Head d={d} />
+      <Tabs tabs={tabs} tab={tab} counts={counts} pick={(k) => set({ tab: k })} />
       <div className="pd-body" ref={body}>
         <div className="pd-cols">
           <div className="pd-main">{main}</div>
