@@ -1,0 +1,99 @@
+import { normalize } from 'node:path';
+import { APP_MANIFEST_FILE } from '@domains/product-app/index.js';
+import { personal } from './publish.js';
+import type { PreviewData, PreviewResult } from './state.js';
+import type { PreviewUpdate } from './update.js';
+
+export function describeTtl(minutes: number): string {
+  if (minutes % 60 === 0) return minutes === 60 ? '1 hora' : `${minutes / 60} horas`;
+  return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
+}
+
+export function renderPreviewExpired(ttlMinutes: number, login: string): string {
+  return `⌛ Bajé la preview de este pull request: llevaba ${describeTtl(ttlMinutes)} arriba. Pide \`@${login} /preview\` para levantarla de nuevo.`;
+}
+
+export function renderPreviewStarting(sha: string, withData: boolean): string {
+  const data = withData ? ', y después preparo los datos para probar este pull request' : '';
+  return `⏳ Levantando la aplicación con el código de \`${sha.slice(0, 7)}\` (dependencias, base y seeds${data}). Te aviso aquí cuando esté.`;
+}
+
+function renderData(data: PreviewData | undefined): string[] {
+  if (!data) return [];
+  if ('error' in data) return [`⚠️ No pude preparar los datos para probar el pull request (${data.error}): la aplicación tiene solo los seeds base.`, ''];
+  if (data.preparado.length === 0 && data.noPreparado.length === 0) {
+    const base = data.base ?? [];
+    return ['No hizo falta preparar datos: se prueba con los seeds base.', ...(base.length > 0 ? ['', ...base.map((l) => `- ${l}`)] : []), ''];
+  }
+  return [
+    ...(data.preparado.length > 0 ? ['**Datos para probarlo**', ...data.preparado.map((l) => `- ${l}`), ''] : []),
+    ...(data.noPreparado.length > 0 ? ['**Lo que no pude preparar**', ...data.noPreparado.map((l) => `- ${l}`), ''] : []),
+  ];
+}
+
+// The manifest's only app came up, but the PR changes nothing in its folder:
+// a backend-only change shown through it is fine, a change to an app the
+// manifest doesn't declare isn't, and only the person can tell.
+export function untouchedAppNote(appName: string, path: string): string {
+  const folder = normalize(path)
+    .replace(/^\.\/?/, '')
+    .replace(/\/+$/, '');
+  return `Este pull request no cambia \`${folder}/\`: levanté \`${appName}\` porque es la única aplicación del ${APP_MANIFEST_FILE}. Si el cambio es de otra aplicación, hay que declararla en el manifiesto.`;
+}
+
+// What's seen when it's up (#678): the address and how long it lives in
+// one line, what was prepared and the users to enter with. How to take it
+// down, update it or ask for more data is in /help and the docs, not here
+// every time.
+export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
+  const lifetime = ttlMinutes > 0 ? `se baja sola en ${describeTtl(ttlMinutes)}` : 'se baja sola al mergear o cerrar el pull request';
+  const where = personal() ? 'se abre en este equipo' : 'solo desde la tailnet';
+  const stop = personal() ? '' : ` \`@${login} /preview stop\` la baja antes.`;
+  const users = result.users.map((u) => `| ${u.role} | \`${u.username}\` | \`${u.password}\` |`);
+  return [
+    `🚀 Preview de \`${result.appName}\` lista: **${result.url}** (commit \`${result.sha.slice(0, 7)}\`, ${where}; ${lifetime}).${stop}`,
+    '',
+    ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
+    ...renderData(result.data),
+    ...(users.length ? ['| Rol | Usuario | Contraseña |', '|---|---|---|', ...users] : []),
+  ]
+    .join('\n')
+    .trim();
+}
+
+export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'current' }>): string {
+  const commits = `\`${update.from.slice(0, 7)}\` → \`${(update.kind === 'in-place' ? update.sha : update.result.sha).slice(0, 7)}\``;
+  if (update.kind === 'rebuilt') {
+    return [
+      `🔄 Actualicé la preview de este pull request (${commits}) levantándola de cero, porque ${update.reason}: **${update.result.url}**`,
+      '',
+      ...renderData(update.result.data),
+    ]
+      .join('\n')
+      .trim();
+  }
+  const rerun =
+    update.rerun.length > 0
+      ? `Volví a correr: ${update.rerun.map((s) => `*${s}*`).join(', ')}.`
+      : 'No hizo falta volver a correr ningún paso: los dev servers tomaron el cambio solos.';
+  return [
+    `🔄 Actualicé la preview de este pull request (${commits}), en la misma URL y con los mismos datos. ${rerun}`,
+    ...(update.dataKept ? ['', `Los datos que ya había siguen sirviendo: ${update.dataKept}`] : []),
+    ...(update.data ? ['', ...renderData(update.data)] : []),
+  ]
+    .join('\n')
+    .trim();
+}
+
+export function renderPreviewUpdateFailed(error: Error): string {
+  return renderPreviewFailed(error).replace('❌ No pude levantar la aplicación:', '❌ No pude actualizar la preview con el commit nuevo, y quedó abajo:');
+}
+
+export function renderPreviewFailed(error: Error): string {
+  const [first, ...rest] = error.message.split('\n');
+  const detail = rest.join('\n').trim();
+  return [
+    `❌ No pude levantar la aplicación: ${first.slice(0, 300)}`,
+    ...(detail ? ['', '<details><summary>Últimas líneas del log</summary>', '', '```', detail.slice(-3000), '```', '</details>'] : []),
+  ].join('\n');
+}

@@ -1,0 +1,153 @@
+import { join } from 'node:path';
+import { getFreePort } from '@platform/git/worktree.js';
+import { log } from '@platform/logger.js';
+import { host } from '@platform/host/host.js';
+import { loadAppDefinition, renderTemplate, type AppDefinition, type AppStep, type TemplateContext } from '../manifest.js';
+import { confineCompose } from '../confine.js';
+import { appEnv, appProjectName, rewriteComposeConfig } from './env.js';
+import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState, type AppSession, type AppState, type AppUpOptions } from './state.js';
+import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
+
+// Brings the app up in `dir` (any checkout of the product repo: an
+// exploration worktree today, a slice's own worktree later). On failure it
+// tears down whatever it already started before rethrowing.
+export async function appUp(dir: string, appName: string, options: AppUpOptions = {}): Promise<AppSession> {
+  const app = await loadAppDefinition(dir, appName, options.manifest);
+  const stateDir = options.as ? outsideStateDir(dir) : join(dir, APP_STATE_DIR);
+  await host().fs.mkdir(stateDir, { recursive: true, ...(options.as ? { mode: 0o700 } : {}) });
+  // Never committed by accident: a task that runs `git add -A` in this
+  // checkout must not pick up the app's logs and state. info/exclude is
+  // shared by every worktree of the repo, which is what we want here. An
+  // agent's checkout has neither (and ronin runs no git in it).
+  if (!options.as) await excludeFromGit(dir);
+  if (await readState(dir)) await appDown(dir);
+
+  const state: AppState = {
+    appName,
+    project: appProjectName(appName, options.instance),
+    ...(options.instance ? { instance: options.instance } : {}),
+    processes: [],
+    ...(options.as ? { as: options.as } : {}),
+  };
+  const ctx: TemplateContext = {
+    ports: {},
+    port: {},
+    compose: '',
+    dir,
+    ...(options.publicHost ? { publicHost: options.publicHost } : {}),
+    ...(options.publicScheme ? { publicScheme: options.publicScheme } : {}),
+  };
+  const logFile = join(stateDir, 'up.log');
+  await host().fs.writeFile(logFile, '');
+  await writeState(dir, state);
+
+  try {
+    if (app.compose) {
+      // Env files stay as paths (--no-env-resolution), for confineCompose to
+      // see where they point; `up` reads them.
+      const args = ['compose', ...app.compose.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution'];
+      const { stdout } = await host().exec('docker', args, { cwd: dir, env: appEnv(), maxBuffer: 16 * 1024 * 1024 });
+      const resolved = JSON.parse(stdout);
+      if (options.as) confineCompose(resolved, dir);
+      const { config: rewritten, ports } = await rewriteComposeConfig(resolved, getFreePort);
+      state.composeFile = join(stateDir, 'compose.json');
+      await host().fs.writeFile(state.composeFile, JSON.stringify(rewritten, null, 2));
+      await writeState(dir, state);
+      ctx.ports = ports;
+    }
+    ctx.compose = ['docker', ...composeArgs(state)].join(' ');
+
+    for (const step of app.steps) await runStep(step, { appName, dir, state, ctx, options, logFile });
+
+    await reservePorts([app.baseUrl], ctx, options);
+    const baseUrl = renderTemplate(app.baseUrl, ctx).replace(/\/$/, '');
+    await waitForUrl(baseUrl, 120_000);
+    await writeState(dir, { ...state, baseUrl, ctx });
+    log.info(`aplicación ${appName}: arriba en ${baseUrl}`);
+    return { appName, app, dir, baseUrl, ctx, stateDir };
+  } catch (error) {
+    log.error(`aplicación ${appName}: no levantó, bajando lo que alcanzó a arrancar`, error);
+    await appDown(dir);
+    throw error;
+  }
+}
+
+// Runs `steps` of `app` again on the app appUp left running in `dir`, after
+// its checkout moved to another commit: same compose stack, same ports, same
+// data (see domains/product-app/manifest.ts's stepsToRerun for which steps). Then waits for
+// the app to answer again. Unlike appUp, a failure tears nothing down —
+// the caller decides (a preview brings the app up from scratch instead).
+// The log of this run is <stateDir>/rerun.log.
+export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]): Promise<AppSession> {
+  const state = await readState(dir);
+  if (!state?.baseUrl || !state.ctx) throw new Error(`no hay una aplicación arriba en ${dir}`);
+  const { ctx, baseUrl } = state;
+  const logFile = join(await stateDirOf(dir), 'rerun.log');
+  await host().fs.writeFile(logFile, '');
+  for (const step of steps) {
+    try {
+      await runStep(step, { appName: state.appName, dir, state, ctx, options: {}, logFile });
+    } catch (error) {
+      throw new Error(`falló "${stepLabel(step)}": ${(error as Error).message}`);
+    }
+  }
+  await waitForUrl(baseUrl, 120_000);
+  await writeState(dir, state);
+  log.info(`aplicación ${state.appName}: actualizada en ${baseUrl} (${steps.length === 0 ? 'sin pasos' : steps.map(stepLabel).join(', ')})`);
+  return { appName: state.appName, app, dir, baseUrl, ctx, stateDir: await stateDirOf(dir) };
+}
+
+// The compose stack appUp left running in `dir`, from its state — never
+// from the checkout: the arguments that follow `docker`, and its services.
+// Null when the app has none. What app.exec runs in (services.ts).
+export async function appCompose(dir: string): Promise<{ args: string[]; services: string[] } | null> {
+  const state = await readState(dir);
+  if (!state?.composeFile) return null;
+  const resolved = JSON.parse(await host().fs.readFile(state.composeFile, 'utf8')) as { services?: Record<string, unknown> };
+  return { args: composeArgs(state), services: Object.keys(resolved.services ?? {}) };
+}
+
+// An app another process brought up with appUp and left running (the CLI's
+// `app up`), or null if nothing is fully up in `dir`.
+export async function attachApp(dir: string): Promise<AppSession | null> {
+  const state = await readState(dir);
+  if (!state?.baseUrl || !state.ctx) return null;
+  const app = await loadAppDefinition(dir, state.appName);
+  return { appName: state.appName, app, dir, baseUrl: state.baseUrl, ctx: state.ctx, stateDir: await stateDirOf(dir) };
+}
+
+// Stops every process appUp started and takes the compose stack down with
+// its volumes. Never throws: like removeWorktree, a cleanup failure is
+// logged, not allowed to mask the error that led here.
+export async function appDown(dir: string): Promise<void> {
+  const state = await readState(dir);
+  if (!state) return;
+  for (const p of state.processes) await host().stopGroup(p.pid);
+  if (state.composeFile && (await host().fs.exists(state.composeFile))) {
+    // An instance's images (a /preview's pr-N, a prototype's) are its own and
+    // go with it (#730); the app's default project keeps its, for the next
+    // run to start from cache.
+    const own = state.instance ? ['--rmi', 'local'] : [];
+    await host()
+      .exec('docker', [...composeArgs(state), 'down', '--volumes', '--remove-orphans', ...own], { cwd: dir, env: appEnv() })
+      .catch((error) => log.error(`appDown: 'docker compose down' falló para ${state.project}`, error));
+  }
+  await host().fs.rm(join(await stateDirOf(dir), 'state.json'), { force: true });
+}
+
+async function excludeFromGit(dir: string): Promise<void> {
+  try {
+    const { stdout } = await host().exec('git', ['rev-parse', '--git-common-dir'], { cwd: dir });
+    const commonDir = stdout.trim();
+    const excludeFile = join(commonDir.startsWith('/') ? commonDir : join(dir, commonDir), 'info', 'exclude');
+    const current = await host()
+      .fs.readFile(excludeFile, 'utf8')
+      .catch(() => '');
+    if (!current.split('\n').includes(`${APP_STATE_DIR}/`)) {
+      await host().fs.mkdir(join(excludeFile, '..'), { recursive: true });
+      await host().fs.appendFile(excludeFile, `${current.endsWith('\n') || current === '' ? '' : '\n'}${APP_STATE_DIR}/\n`);
+    }
+  } catch (error) {
+    log.error(`no se pudo excluir ${APP_STATE_DIR}/ de git en ${dir}`, error);
+  }
+}

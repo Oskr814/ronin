@@ -10,7 +10,7 @@ export const APP_MANIFEST_FILE = 'ronin.app.json';
 
 // One step of bringing an app up, run in order:
 // - compose: start the manifest's compose files, with every published port
-//   remapped to a free one (see domains/product-app/runtime.ts's rewriteComposeConfig).
+//   remapped to a free one (see domains/product-app/runtime/env.ts's rewriteComposeConfig).
 // - run: a command that has to finish (install, seed, migrate).
 // - start: a long-running process (a dev server), stopped by appDown.
 // - wait: poll a URL until it answers, e.g. an API that migrates on startup.
