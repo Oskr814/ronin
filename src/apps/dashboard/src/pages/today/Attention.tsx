@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { itemRef } from '@apps/dashboard/src/shell/Sidebar.js';
+import { itemRef } from '@apps/dashboard/src/shell/sidebar/itemText.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { repoShort } from '@apps/dashboard/src/lib/format.js';
 import { GhIcon } from '@apps/dashboard/src/lib/github.js';
