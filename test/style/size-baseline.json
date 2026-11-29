@@ -4,8 +4,6 @@
   "src/domains/explorations/run.ts": 644,
   "src/domains/model/writes.ts": 876,
   "src/domains/portal/requests.ts": 664,
-  "src/domains/previews/preview.ts": 1249,
-  "src/domains/product-app/runtime.ts": 533,
   "src/domains/spec/store.ts": 542,
   "src/platform/agents/agent-task.ts": 585,
   "src/platform/config/config.ts": 501,
