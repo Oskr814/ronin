@@ -130,6 +130,15 @@ describe('readinessOf', () => {
     ]);
   });
 
+  it('leaves out the changes outside every app, which can’t have a level', () => {
+    const outcomes = [outcome(1), outcome(2, { app: null })];
+
+    const apps = readinessOf(outcomes, [], []).map((r) => r.app);
+
+    expect(new Set(apps)).toEqual(new Set(['backoffice']));
+    expect(readinessOf(outcomes, [], []).find((r) => r.scope === 'A1')?.cases).toBe(1);
+  });
+
   it('never says the team’s scope is ready', () => {
     const many = Array.from({ length: 20 }, (_, i) => outcome(i, { actual: 'A4', estimated: 'A4' }));
 

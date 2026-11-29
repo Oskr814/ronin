@@ -118,12 +118,16 @@ function missOf(o: Outcome): Miss | null {
   return { pr: o.pr, ...(o.requestNumber ? { request: o.requestNumber } : {}), why };
 }
 
-export function readinessOf(outcomes: Outcome[], levels: Array<{ app: string; scope: Scope; level: string }>, shadows: Shadowed[]): Readiness[] {
-  const apps = [...new Set([...outcomes.map((o) => o.app ?? '(sin aplicación)'), ...levels.map((l) => l.app)])].sort();
+// A change outside every app of ronin.app.json (only the API, say) can't
+// have a level: levels are per app. It's left out here; Métricas still
+// lists it among what merged.
+export function readinessOf(all: Outcome[], levels: Array<{ app: string; scope: Scope; level: string }>, shadows: Shadowed[]): Readiness[] {
+  const outcomes = all.filter((o) => o.app !== null);
+  const apps = [...new Set([...outcomes.map((o) => o.app!), ...levels.map((l) => l.app)])].sort();
 
   return apps.flatMap((app) =>
     SCOPES.map((scope) => {
-      const mine = outcomes.filter((o) => (o.app ?? '(sin aplicación)') === app && o.actual === scope);
+      const mine = outcomes.filter((o) => o.app === app && o.actual === scope);
       const misses = mine.map(missOf).filter((m): m is Miss => m !== null);
       const clean = mine.length - misses.length;
       const shadow = shadows.filter((s) => s.app === app && s.scope === scope);
