@@ -3,7 +3,7 @@ import { Item } from '../pages/item/Item.js';
 import { Today } from '../pages/today/Today.js';
 import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
-import { ItemCtx } from './Context.js';
+import { ItemCtx } from './context/ItemCtx.js';
 import { IntegrationsNotice } from './IntegrationsNotice.js';
 import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, S, select, viewOf } from './state.js';
 

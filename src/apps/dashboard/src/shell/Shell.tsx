@@ -4,12 +4,12 @@ import { onAnnounce } from '../lib/motion.js';
 import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
 import { preloadPages } from './lazy.js';
-import { Context } from './Context.js';
+import { Context } from './context/Context.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
 import { Login } from './Login.js';
 import { ShellContext, useShellVersion } from './hooks.js';
-import { Sidebar } from './Sidebar.js';
+import { Sidebar } from './sidebar/Sidebar.js';
 import { StatusBar } from './StatusBar.js';
 import {
   boot,
