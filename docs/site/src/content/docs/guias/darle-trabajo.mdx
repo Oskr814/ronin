@@ -84,6 +84,8 @@ Mientras ronin responde, la conversación muestra qué está haciendo: el paso e
 
 **Comentar el borrador:** selecciona un texto en la vista formateada, o un número de línea en *Código*, y elige en el menú *Comentar*, *Pedir un cambio* o *Preguntar* (o *Copiar*). Los comentarios quedan pendientes donde los hiciste, con su tipo, y se editan o se borran. La barra de abajo los envía juntos (*Enviar a ronin*, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>) como un mensaje tuyo en la conversación, con cada parte citada, y ronin los responde en el mismo turno. Se pueden enviar mientras ronin responde: esperan su turno siguiente. Aquí no se comenta: se le escribe en la pestaña Issue. «Cambió en el spec» bajo cada respuesta lleva al archivo.
 
+**Pedir un prototipo:** escríbelo en la conversación («muéstrame cómo quedaría la lista»). ronin no lo dibuja: levanta la aplicación del spec desde la rama base, hace el cambio en el código y saca el antes y el después, como el prototipo de un pedido del portal. Tarda unos minutos, y la conversación sigue mientras tanto. Sale después de la respuesta que lo pidió, con los pares para comparar y **Ver el cambio en borrador**. Para ajustarlo, pídelo igual («agrégale el total»): el prototipo nuevo arranca con el cambio del anterior y solo agrega el ajuste. Se arma uno a la vez. Las capturas y el cambio quedan en la rama `ronin/evidence` del repositorio, no en la carpeta del spec; ronin los enlaza en el spec si sirven para implementarlo, y el último va en la descripción del pull request. Hace falta que el spec tenga una aplicación.
+
 Otro agente, que no participó de la conversación, lee el spec como quien lo va a implementar:
 
 - **Después del primer borrador,** para que lo que el equipo tiene que decidir salga al empezar y no al cerrar. ronin hace todas esas preguntas juntas, numeradas y con la más importante primero.
@@ -91,7 +93,7 @@ Otro agente, que no participó de la conversación, lee el spec como quien lo va
 
 Esa lectura busca lo que el equipo tiene que decidir y los errores del spec, no el detalle que se decide al escribir el código (nombres de archivos o de pruebas, en qué archivo va algo): eso queda para el pull request. Cada lectura recibe lo que encontraron las anteriores y no vuelve a abrir lo que está en *Decisiones*: solo dice lo nuevo. Lo menor, ronin lo arregla en el spec, y lo anota en *Decisiones* solo si cambia lo que hace la aplicación.
 
-**Abrir el pull request**, junto a la caja o en *Acciones*, cuando quieras. Si el spec no cambió desde la última revisión que pasó, se abre en el momento. Si cambió, o nunca se revisó, ronin lo revisa antes igual, pero la revisión no lo frena: lo que pida una decisión queda en las preguntas abiertas, y la respuesta dice cuáles conviene cerrar antes de mergear. Tú decides si las cierras: la conversación sigue hasta el merge. ronin hace el commit y abre el pull request **draft**, con las decisiones y las preguntas abiertas en la descripción, y el mockup si hay uno.
+**Abrir el pull request**, junto a la caja o en *Acciones*, cuando quieras. Si el spec no cambió desde la última revisión que pasó, se abre en el momento. Si cambió, o nunca se revisó, ronin lo revisa antes igual, pero la revisión no lo frena: lo que pida una decisión queda en las preguntas abiertas, y la respuesta dice cuáles conviene cerrar antes de mergear. Tú decides si las cierras: la conversación sigue hasta el merge. ronin hace el commit y abre el pull request **draft**, con las decisiones y las preguntas abiertas en la descripción, y el último prototipo si hay uno.
 
 Con el pull request abierto, la conversación sigue en el mismo lugar: cada respuesta que cambia el spec es un commit nuevo en el pull request. En *Archivos*, que ahora muestra el pull request, la vista formateada de un Markdown tiene el mismo menú que el borrador: seleccionas un texto, eliges *Comentar*, *Pedir un cambio* o *Preguntar*, y la barra de abajo los envía a la conversación. Los comentarios sobre una línea en *Código* son del pull request, y **Ajustar** con ellos sigue funcionando, en la misma rama. El spec termina **al mergear el pull request**: aprobarlo es la señal de siempre (ver abajo). Si se cierra sin mergear, el spec también termina, y el issue puede pedir otro.
 
@@ -99,7 +101,7 @@ El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
 
 - `spec.md`, el qué y el porqué: los requisitos numerados (R1, R2…) con su criterio de aceptación, y las *Decisiones* de la conversación;
 - `design.md`, el cómo, con los pull requests en que se parte y los requisitos que cubre cada uno;
-- `assets/`, si hace falta: el mockup.
+- `assets/`, si hace falta: los adjuntos de la conversación que el spec cita.
 
 ### Un spec que escribió ronin
 

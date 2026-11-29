@@ -28,6 +28,7 @@ export const TASK_SKILL: Record<string, string> = {
   'internal-review': 'review-pr',
   spike: 'spike',
   'issue-prototype': 'prototype',
+  'spec-prototype': 'prototype',
   'resolve-conflicts': 'resolve-conflicts',
   'explore-inventory': 'explore',
   'explore-focus': 'explore',

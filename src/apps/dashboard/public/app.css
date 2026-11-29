@@ -12014,3 +12014,62 @@ html.ws-change .bar-s {
     display: block;
   }
 }
+
+/* A prototype in a spec's conversation (#801): under ronin's answers, by
+   when it was asked for. */
+.spec-proto {
+  /* Level with the bubbles: the avatar (30px) and its gap. */
+  margin-left: calc(var(--s-5) + var(--s-4) + 2px);
+  max-width: min(76ch, 92%);
+  padding: var(--s-3);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--hanko);
+  border-radius: 6px;
+  background: var(--panel);
+  display: grid;
+  gap: var(--s-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.spec-proto .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.spec-proto .who b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.spec-proto p {
+  margin: 0;
+}
+.spec-proto .m .dot {
+  display: inline-block;
+  vertical-align: -1px;
+  margin: 0 var(--s-1) 0 0;
+}
+.spec-proto .md > :first-child {
+  margin-top: 0;
+}
+.spec-proto .md > :last-child {
+  margin-bottom: 0;
+}
+.spec-proto .pd-pairs {
+  margin-top: 0;
+}
+.spec-proto .link {
+  justify-self: start;
+  font-size: 12.5px;
+}
+.spec-proto.failed {
+  border-left-color: var(--crit);
+}
+@media (max-width: 720px) {
+  .spec-proto {
+    margin-left: 0;
+    max-width: none;
+  }
+}

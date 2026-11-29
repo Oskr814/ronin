@@ -405,6 +405,24 @@ export interface SpecMessagesTable {
   ended_at: MaybeStamp;
 }
 
+export interface SpecPrototypesTable {
+  session_id: string;
+  n: number;
+  from_n: number | null;
+  instruction: string;
+  requested_by: string;
+  status: ColumnType<string, string | undefined, string>;
+  message: string | null;
+  summary: string | null;
+  shots: ColumnType<unknown, string | undefined, string>;
+  patch: string | null;
+  patch_url: string | null;
+  error: string | null;
+  told: ColumnType<boolean, boolean | undefined, boolean>;
+  created_at: ColumnType<Date, string | undefined, string>;
+  ended_at: MaybeStamp;
+}
+
 export interface LiveTokensTable {
   hash: string;
   session_id: string;
@@ -785,6 +803,7 @@ export interface Database {
   spec_sessions: SpecSessionsTable;
   follows: FollowsTable;
   spec_messages: SpecMessagesTable;
+  spec_prototypes: SpecPrototypesTable;
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;

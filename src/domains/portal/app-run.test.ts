@@ -33,11 +33,14 @@ describe('prototypeBrowsers', () => {
 
 describe('parsePrototypeResult', () => {
   it('keeps images inside the run dir, at most three of each', () => {
-    const result = parsePrototypeResult(JSON.stringify({
-      resumen: 'Guarda los filtros en la URL.',
-      antes: [{ imagen: 'admin-desktop/antes-1.png', nota: 'hoy' }, { imagen: '../../.env' }],
-      despues: [1, 2, 3, 4].map((n) => ({ imagen: `admin-desktop/despues-${n}.png` })),
-    }), OUT);
+    const result = parsePrototypeResult(
+      JSON.stringify({
+        resumen: 'Guarda los filtros en la URL.',
+        antes: [{ imagen: 'admin-desktop/antes-1.png', nota: 'hoy' }, { imagen: '../../.env' }],
+        despues: [1, 2, 3, 4].map((n) => ({ imagen: `admin-desktop/despues-${n}.png` })),
+      }),
+      OUT,
+    );
     expect(result).toEqual({
       resumen: 'Guarda los filtros en la URL.',
       antes: [{ imagen: `${OUT}/admin-desktop/antes-1.png`, nota: 'hoy' }],
@@ -46,16 +49,36 @@ describe('parsePrototypeResult', () => {
   });
 
   it('keeps what the agent wrote for the dev who decides, in parts (#406)', () => {
-    const result = parsePrototypeResult(JSON.stringify({
-      resumen: 'Guarda los filtros en la URL.',
-      equipo: { cambios: ['Backoffice: los filtros van a la URL.', 3], pruebas: [{ ok: true, texto: '20 tests, en verde' }, { texto: 'El e2e no se corrió' }, 'x'], decidir: [], riesgos: ['  '] },
-      despues: [{ imagen: 'admin-desktop/despues-1.png' }],
-    }), OUT);
-    expect(result).toMatchObject({ equipo: { changes: ['Backoffice: los filtros van a la URL.'], tests: [{ ok: true, text: '20 tests, en verde' }, { ok: false, text: 'El e2e no se corrió' }], decide: [], risks: [] } });
-    expect(parsePrototypeResult(JSON.stringify({ resumen: 'x', equipo: { cambios: [] }, despues: [{ imagen: 'a/despues-1.png' }] }), OUT)).not.toHaveProperty('equipo');
+    const result = parsePrototypeResult(
+      JSON.stringify({
+        resumen: 'Guarda los filtros en la URL.',
+        equipo: {
+          cambios: ['Backoffice: los filtros van a la URL.', 3],
+          pruebas: [{ ok: true, texto: '20 tests, en verde' }, { texto: 'El e2e no se corrió' }, 'x'],
+          decidir: [],
+          riesgos: ['  '],
+        },
+        despues: [{ imagen: 'admin-desktop/despues-1.png' }],
+      }),
+      OUT,
+    );
+    expect(result).toMatchObject({
+      equipo: {
+        changes: ['Backoffice: los filtros van a la URL.'],
+        tests: [
+          { ok: true, text: '20 tests, en verde' },
+          { ok: false, text: 'El e2e no se corrió' },
+        ],
+        decide: [],
+        risks: [],
+      },
+    });
+    expect(parsePrototypeResult(JSON.stringify({ resumen: 'x', equipo: { cambios: [] }, despues: [{ imagen: 'a/despues-1.png' }] }), OUT)).not.toHaveProperty(
+      'equipo',
+    );
   });
 
-  it('passes the agent\'s reason through when it could not make one', () => {
+  it("passes the agent's reason through when it could not make one", () => {
     expect(parsePrototypeResult('{"error": "el issue no dice qué cambiar"}', OUT)).toEqual({ error: 'el issue no dice qué cambiar' });
   });
 
@@ -83,6 +106,27 @@ describe('draftDiff', () => {
     expect(patch).toContain('+total en negrita');
     expect(patch).toContain('nuevo.ts');
     expect(patch).not.toMatch(/api\.xml|build\.log/);
+  });
+
+  it('from an earlier diff committed on the base, gives the whole change from the base (#801)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ronin-draft-'));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir });
+    git('init', '-q');
+    writeFileSync(join(dir, 'page.tsx'), 'total\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir }).toString().trim();
+    writeFileSync(join(dir, 'page.tsx'), 'total en negrita\n');
+    git('commit', '-qam', 'prototipo anterior');
+    writeFileSync(join(dir, 'api.xml'), '<doc/>\n');
+    const generated = await changedFiles(dir);
+
+    writeFileSync(join(dir, 'filtro.tsx'), 'export {};\n');
+    const patch = await draftDiff(dir, generated, null, base);
+
+    expect(patch).toContain('+total en negrita');
+    expect(patch).toContain('filtro.tsx');
+    expect(patch).not.toContain('api.xml');
   });
 
   it('copes with a startup that leaves thousands of files, more than fit in argv', async () => {

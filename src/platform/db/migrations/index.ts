@@ -51,6 +51,7 @@ import * as m0049 from './0049_workspace_slug_aliases.js';
 import * as m0050 from './0050_spec_sessions.js';
 import * as m0051 from './0051_spec_pull_request.js';
 import * as m0052 from './0052_follows.js';
+import * as m0053 from './0053_spec_prototypes.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -109,4 +110,5 @@ export const migrations: Record<string, Migration> = {
   '0050_spec_sessions': m0050,
   '0051_spec_pull_request': m0051,
   '0052_follows': m0052,
+  '0053_spec_prototypes': m0053,
 };

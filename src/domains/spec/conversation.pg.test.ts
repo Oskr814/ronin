@@ -16,6 +16,7 @@ import {
   updateSession,
   type NewSession,
 } from './store.js';
+import type { SpecPrototype } from './prototypes.js';
 
 const REPO = 'northwind/shoppingcart';
 const DIR = 'docs/ronin/specs/2026-11-24-descuentos';
@@ -61,7 +62,19 @@ class FakeAgent implements SpecAgent {
 
 // The checkout as a set of paths: a photo is the list of them. What it
 // pushed and opened, kept to look at.
-function fakeOps(files: Set<string>): SpecOps & { restored: string[]; pushed: string[]; opened: Array<{ title: string; body: string }>; synced: number } {
+type FakeOps = SpecOps & {
+  restored: string[];
+  pushed: string[];
+  opened: Array<{ title: string; body: string }>;
+  synced: number;
+  // The prototypes asked for, what asking answers, the ones to tell and the last one out (#801).
+  asked: Array<{ instruction: string; by: string }>;
+  launch: { n: number } | { busy: number } | { noApp: true };
+  ended: SpecPrototype[];
+  last: SpecPrototype | null;
+};
+
+function fakeOps(files: Set<string>): FakeOps {
   const restored: string[] = [];
   const pushed: string[] = [];
   const opened: Array<{ title: string; body: string }> = [];
@@ -70,6 +83,16 @@ function fakeOps(files: Set<string>): SpecOps & { restored: string[]; pushed: st
     pushed,
     opened,
     synced: 0,
+    asked: [] as Array<{ instruction: string; by: string }>,
+    launch: { n: 1 } as FakeOps['launch'],
+    ended: [] as SpecPrototype[],
+    last: null as SpecPrototype | null,
+    prototype: async (input: { instruction: string; by: string }) => {
+      ops.asked.push(input);
+      return ops.launch;
+    },
+    untold: async () => ops.ended.splice(0),
+    lastPrototype: async () => ops.last,
     read: async (file: string) =>
       file === 'spec.md'
         ? '# Descuentos por volumen\n\n## El problema\n\nHoy no hay descuentos.\n\nMás texto.\n\n## Decisiones\n\n- ¿Por cliente? → Sí. — ana-dev\n\n## Preguntas abiertas\n\nNinguna.'
@@ -83,7 +106,6 @@ function fakeOps(files: Set<string>): SpecOps & { restored: string[]; pushed: st
       return `sha${pushed.length}`;
     },
     review: async () => '[menor] R2 no dice el redondeo.',
-    mockup: async () => null,
     openPr: async (input: { title: string; body: string }) => {
       opened.push(input);
       return { number: 212, url: 'https://github.com/northwind/shoppingcart/pull/212' };
@@ -105,8 +127,28 @@ function fakeOps(files: Set<string>): SpecOps & { restored: string[]; pushed: st
       new Map(messages.flatMap((m) => m.attachments.map((a) => [a.path, `/home/spec/${a.name}`] as const))),
   };
 
-  return ops as typeof ops & SpecOps;
+  return ops as FakeOps;
 }
+
+const PROTOTYPE: SpecPrototype = {
+  n: 1,
+  fromN: null,
+  instruction: 'La pestaña Por cliente con el total de catálogos',
+  requestedBy: 'ana-dev',
+  status: 'done',
+  message: 'El total va junto al filtro.',
+  summary: 'Agrega el total en CustomersTab.tsx.',
+  shots: [
+    { kind: 'antes', url: 'https://github.com/northwind/shoppingcart/blob/abc/specs/1/antes-1.png?raw=true', viewport: 'desktop' },
+    { kind: 'despues', url: 'https://github.com/northwind/shoppingcart/blob/abc/specs/1/despues-1.png?raw=true', note: 'El total', viewport: 'desktop' },
+  ],
+  patch: 'diff --git a/x b/x',
+  patchUrl: 'https://github.com/northwind/shoppingcart/blob/abc/specs/1/cambio.patch',
+  error: null,
+  told: false,
+  createdAt: new Date().toISOString(),
+  endedAt: new Date().toISOString(),
+};
 
 describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
   let db: Db;
@@ -118,6 +160,56 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
 
   afterAll(async () => {
     await drop();
+  });
+
+  it('asks for the prototype the agent wrote in its block, and tells the agent how it went in the next turn (#801)', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Muéstrame cómo quedaría', status: 'queued' });
+    const files = new Set<string>();
+    const ops = fakeOps(files);
+    const agent = new FakeAgent(
+      [
+        { reply: 'Pedí el prototipo.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": "La pestaña Por cliente"}} -->' },
+        { reply: 'Lo enlacé.\n<!-- ronin:turn {"suggestions": [], "changed": []} -->' },
+      ],
+      files,
+    );
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.turn();
+    ops.ended.push(PROTOTYPE);
+    await addMessage(db, session, { author: 'luis-qa', text: 'Se ve bien', status: 'queued' });
+    await conversation.turn();
+
+    // Assert
+    expect(ops.asked).toEqual([{ instruction: 'La pestaña Por cliente', by: 'ana-dev' }]);
+    expect(agent.asked[0]).not.toContain('El prototipo');
+    expect(agent.asked[1]).toContain('El prototipo 1 quedó listo');
+    expect(agent.asked[1]).toContain('despues-1.png');
+    expect(agent.asked[1]).toContain('cambio.patch');
+  });
+
+  it('says so when another prototype is still being made, or the spec has no app (#801)', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Otro prototipo', status: 'queued' });
+    const files = new Set<string>();
+    const ops = fakeOps(files);
+    ops.launch = { busy: 2 };
+    const agent = new FakeAgent([{ reply: 'Lo pido.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": "x"}} -->' }], files);
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.turn();
+
+    // Assert
+    expect((await listMessages(db, session.id)).at(-1)).toMatchObject({
+      author: 'ronin',
+      status: 'notice',
+      text: 'El prototipo 2 todavía se está armando: el siguiente se puede pedir cuando termine.',
+    });
   });
 
   it('allows one session per issue at a time, and a new one once it closes', async () => {
@@ -394,6 +486,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(ops.opened[0]!.body).toContain('Hoy no hay descuentos.');
     expect(ops.opened[0]!.body).toContain('## Decisiones\n\n- ¿Por cliente? → Sí. — ana-dev');
     expect(ops.opened[0]!.body).not.toContain('Preguntas abiertas');
+    expect(ops.opened[0]!.body).not.toContain('## Prototipo');
     expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open', headSha: 'sha1' });
     expect((await listMessages(db, session.id)).at(-1)?.text).toContain('luis-qa abrió el pull request #212 (draft)');
   });

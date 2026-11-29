@@ -18,7 +18,6 @@ import { requestImagePath, type PortalRequest } from './requests.js';
 import { parseTeamNotes, type TeamNotes } from './team-notes.js';
 import { parseLearned, type Learned } from '../knowledge/knowledge.js';
 
-
 // A run of an agent on the app, brought up from the base branch in a
 // checkout of its own with one logged-in browser per role and viewport: a
 // portal request's prototype (prototype.ts) or its reproduction
@@ -59,7 +58,13 @@ export function releasePrototypeLock(): Promise<void> {
 
 // "Admin" → "admin", "Bodega Central" → "bodega-central": an MCP server name.
 export function serverName(role: string, viewport: 'desktop' | 'mobile'): string {
-  const slug = role.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'rol';
+  const slug =
+    role
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'rol';
   return `${slug}-${viewport}`;
 }
 
@@ -83,7 +88,8 @@ export interface PrototypeImage {
   nota?: string;
 }
 
-export type PrototypeOutput = { resumen: string; mensaje?: string; equipo?: TeamNotes; bitacora?: Learned; antes: PrototypeImage[]; despues: PrototypeImage[] } | { error: string };
+export type PrototypeOutput =
+  { resumen: string; mensaje?: string; equipo?: TeamNotes; bitacora?: Learned; antes: PrototypeImage[]; despues: PrototypeImage[] } | { error: string };
 
 const MAX_IMAGES = 3;
 
@@ -111,7 +117,14 @@ export function parsePrototypeResult(raw: string, outDir: string): PrototypeOutp
   const mensaje = typeof obj.mensaje === 'string' && obj.mensaje.trim() ? obj.mensaje.trim().slice(0, 2_000) : undefined;
   const equipo = parseTeamNotes(obj.equipo);
   const bitacora = parseLearned(obj.bitacora);
-  return { resumen: summary, ...(mensaje ? { mensaje } : {}), ...(equipo ? { equipo } : {}), ...(bitacora ? { bitacora } : {}), antes: images(obj.antes, outDir), despues: after };
+  return {
+    resumen: summary,
+    ...(mensaje ? { mensaje } : {}),
+    ...(equipo ? { equipo } : {}),
+    ...(bitacora ? { bitacora } : {}),
+    antes: images(obj.antes, outDir),
+    despues: after,
+  };
 }
 
 // A shot ready to deliver: always an image file (an HTML after is rendered),
@@ -146,6 +159,9 @@ export class PrototypeDeclined extends Error {}
 // What every task run on the app gets, from runOnApp.
 export interface PrototypeTaskBase extends RunningApp {
   checkoutDir: string;
+  // With a diff to start from: whether it applied (false: the base moved
+  // and it no longer does, so the run starts from the base).
+  startedFrom?: { applied: boolean };
   outputPath: string;
   mcpConfigPath: string;
   // The captures from a script (#411): the command that runs one, to which
@@ -167,6 +183,10 @@ export interface PrototypeTarget {
   // agent has to read (a request's image, in ronin's data) into the output
   // dir, and gives the copy's path.
   task: (base: PrototypeTaskBase, extra: { app: RunApp; stage: (path: string) => Promise<string> }) => AgentTask | Promise<AgentTask>;
+  // A diff to start from (a spec's earlier prototype, #801): applied before
+  // the app comes up, and part of the draft's diff, which then is the whole
+  // change from the base, not only what this run added.
+  startFrom?: string;
 }
 
 // The request's conversation for the agent, each image staged where it
@@ -201,7 +221,7 @@ export interface AppRun {
 // Detached at the base branch, fresh every time: a prototype starts from
 // what's on main today, never from a previous prototype's leftovers. In the
 // image, a clone of a user of its own, which goes with it (removeAppCheckout).
-async function freshCheckout(key: string): Promise<{ dir: string; user: AgentUser | null }> {
+async function freshCheckout(key: string): Promise<{ dir: string; user: AgentUser | null; base: string }> {
   const dir = prototypeDir(key);
   const repo = activeRepo().productRepoPath;
   const base = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
@@ -211,9 +231,36 @@ async function freshCheckout(key: string): Promise<{ dir: string; user: AgentUse
   }
   await host().exec('git', ['fetch', 'origin'], { cwd: repo });
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
-  if (agentUsersOn()) return { dir, user: await leasedCloneAt(dir, base, `prototipo ${key}`) };
-  await host().exec('git', ['worktree', 'add', '--detach', dir, base], { cwd: repo });
-  return { dir, user: null };
+  const user = agentUsersOn() ? await leasedCloneAt(dir, base, `prototipo ${key}`) : null;
+  if (!user) await host().exec('git', ['worktree', 'add', '--detach', dir, base], { cwd: repo });
+  const { stdout } = await gitIn(dir, user, ['rev-parse', 'HEAD']);
+
+  return { dir, user, base: stdout.trim() };
+}
+
+// The diff to start from, applied and committed in the checkout (only
+// there: nothing is pushed), so what the app's startup changes is told
+// apart from it. False when it doesn't apply.
+async function startFrom(dir: string, user: AgentUser | null, patch: string): Promise<boolean> {
+  // In the checkout, which its user reads; gone before anything is added.
+  const file = join(dir, '.ronin-start.patch');
+  await host().fs.writeFile(file, patch.endsWith('\n') ? patch : `${patch}\n`);
+  try {
+    if (user) await host().exec('chown', [`${user.uid}:${user.gid}`, file]);
+    await gitIn(dir, user, ['apply', '--whitespace=nowarn', file]);
+    await host().fs.rm(file, { force: true });
+    await gitIn(dir, user, ['add', '-A']);
+    await gitIn(dir, user, ['-c', 'user.name=ronin', '-c', 'user.email=ronin@localhost', 'commit', '--quiet', '--no-verify', '-m', 'prototipo anterior']);
+    return true;
+  } catch {
+    await gitIn(dir, user, ['reset', '--quiet', '--hard']).catch(() => {});
+    await gitIn(dir, user, ['clean', '-fdq']).catch(() => {});
+    return false;
+  } finally {
+    await host()
+      .fs.rm(file, { force: true })
+      .catch(() => {});
+  }
 }
 
 // git in the checkout: as the agent's user when it is its clone.
@@ -243,27 +290,30 @@ const DIFF_BATCH = 200;
 // leaving out what the app's own startup had already changed. The startup
 // can leave thousands of files (a build's output): they're filtered here,
 // never passed to git as pathspecs, which overflowed argv (spawn E2BIG).
-export async function draftDiff(dir: string, generated: string[] = [], user: AgentUser | null = null): Promise<string> {
+// `since`: a commit to diff from (the base, when the run started from an
+// earlier diff), instead of the checkout's HEAD.
+export async function draftDiff(dir: string, generated: string[] = [], user: AgentUser | null = null, since?: string): Promise<string> {
   await gitIn(dir, user, ['add', '-A', '-N']).catch(() => {});
   const skip = new Set(generated);
-  const { stdout: names } = await gitIn(dir, user, ['diff', '--name-only', '--no-renames', '-z']);
+  const from = since ? [since] : [];
+  const { stdout: names } = await gitIn(dir, user, ['diff', '--name-only', '--no-renames', '-z', ...from]);
   const draft = names.split('\0').filter((file) => file && !skip.has(file));
   const parts: string[] = [];
   for (let i = 0; i < draft.length; i += DIFF_BATCH) {
     const paths = draft.slice(i, i + DIFF_BATCH).map((file) => `:(literal)${file}`);
-    const { stdout } = await gitIn(dir, user, ['diff', '--no-renames', '--', ...paths]);
+    const { stdout } = await gitIn(dir, user, ['diff', '--no-renames', ...from, '--', ...paths]);
     if (stdout.trim()) parts.push(stdout.trim());
   }
   return parts.join('\n');
 }
-
 
 // Brings the app up from a fresh checkout, with one logged-in browser per
 // role and viewport, runs the agent on it and hands what it left to
 // `collect`: everything is thrown away right after.
 export async function runOnApp<T>(target: PrototypeTarget, collect: (run: AppRun) => Promise<T>): Promise<T> {
   const { key, appName } = target;
-  const { dir, user } = await freshCheckout(key);
+  const { dir, user, base } = await freshCheckout(key);
+  const started = target.startFrom ? await startFrom(dir, user, target.startFrom) : null;
   const outDir = join(activeRepo().worktreeBasePath, 'prototype-out', `${key}-${Date.now()}`);
   try {
     const app = await loadAppDefinition(dir, appName);
@@ -284,7 +334,13 @@ export async function runOnApp<T>(target: PrototypeTarget, collect: (run: AppRun
       await host().fs.writeFile(login, await host().fs.readFile(authStates[b.role]));
       servers[b.server] = mcpServer(app, b.viewport, login, join(outDir, b.server), origins);
       const vp = app.viewports[b.viewport];
-      shotBrowsers[b.server] = { storageState: login, viewport: { width: vp.width, height: vp.height }, mobile: Boolean(vp.isMobile), outputDir: join(outDir, b.server), origins };
+      shotBrowsers[b.server] = {
+        storageState: login,
+        viewport: { width: vp.width, height: vp.height },
+        mobile: Boolean(vp.isMobile),
+        outputDir: join(outDir, b.server),
+        origins,
+      };
     }
     const mcpConfigPath = join(outDir, 'mcp.json');
     await host().fs.writeFile(mcpConfigPath, JSON.stringify({ mcpServers: servers }, null, 2));
@@ -299,18 +355,24 @@ export async function runOnApp<T>(target: PrototypeTarget, collect: (run: AppRun
       await host().fs.writeFile(copy, await host().fs.readFile(path));
       return copy;
     };
-    await runAgentTask(await target.task({
-      appName,
-      appPath: app.path,
-      checkoutDir: dir,
-      outDir,
-      outputPath,
-      mcpConfigPath,
-      baseUrl: session.baseUrl,
-      homePath: app.homePath ?? '/',
-      browsers,
-      shots: { command: `node ${SHOTS_BIN} ${shotsConfigPath}`, scriptPath: join(outDir, 'guion.json') },
-    }, { app: appStack(dir, user), stage }));
+    await runAgentTask(
+      await target.task(
+        {
+          appName,
+          appPath: app.path,
+          checkoutDir: dir,
+          ...(started !== null ? { startedFrom: { applied: started } } : {}),
+          outDir,
+          outputPath,
+          mcpConfigPath,
+          baseUrl: session.baseUrl,
+          homePath: app.homePath ?? '/',
+          browsers,
+          shots: { command: `node ${SHOTS_BIN} ${shotsConfigPath}`, scriptPath: join(outDir, 'guion.json') },
+        },
+        { app: appStack(dir, user), stage },
+      ),
+    );
     // A screenshot lands in the folder of the browser that took it; an HTML
     // file sits at the top of outDir and renders at desktop size.
     const shot = async (path: string, name: string) => {
@@ -321,12 +383,22 @@ export async function runOnApp<T>(target: PrototypeTarget, collect: (run: AppRun
       await renderHtmlToPng(path, png, app.viewports[viewport]);
       return { path: png, viewport };
     };
-    const script = () => host().fs.readFile(join(outDir, 'guion.json'), 'utf8').then((raw) => raw.trim() || undefined, () => undefined);
-    return await collect({ appName, dir, outDir, outputPath, generated, diff: () => draftDiff(dir, generated, user), shot, script });
+    const script = () =>
+      host()
+        .fs.readFile(join(outDir, 'guion.json'), 'utf8')
+        .then(
+          (raw) => raw.trim() || undefined,
+          () => undefined,
+        );
+    // Started from an earlier diff: the whole change from the base.
+    const since = started ? base : undefined;
+    return await collect({ appName, dir, outDir, outputPath, generated, diff: () => draftDiff(dir, generated, user, since), shot, script });
   } finally {
     await appDown(dir);
     await removeAppCheckout(dir, 'prototype');
-    await host().fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await host()
+      .fs.rm(outDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 }
 

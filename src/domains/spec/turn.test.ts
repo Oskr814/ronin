@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkText, introOf, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from './turn.js';
+import { checkText, introOf, prBody, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from './turn.js';
+import type { SpecPrototype } from './prototypes.js';
 
 describe('what ronin reads of an answer', () => {
   it('takes the suggestions and the changed sections out of the block, which the text loses', () => {
@@ -164,5 +165,56 @@ describe("the reader's read", () => {
     expect(text).toMatch(/^Terminaste el primer borrador/);
     expect(text).toContain('pregúntalas todas juntas');
     expect(text).toContain('No digas que el spec está listo');
+  });
+});
+
+describe('a prototype in a spec (#801)', () => {
+  const prototype: SpecPrototype = {
+    n: 2,
+    fromN: 1,
+    instruction: 'x',
+    requestedBy: 'ana-dev',
+    status: 'done',
+    message: 'El total va junto al filtro.',
+    summary: 'Agrega el total.',
+    shots: [
+      { kind: 'antes', url: 'https://img/antes-1.png', viewport: 'desktop' },
+      { kind: 'despues', url: 'https://img/despues-1.png', note: 'Con el total', viewport: 'mobile' },
+    ],
+    patch: 'diff',
+    patchUrl: 'https://img/cambio.patch',
+    error: null,
+    told: false,
+    createdAt: '2026-11-29T10:00:00Z',
+    endedAt: '2026-11-29T10:05:00Z',
+  };
+
+  it('reads the prototype the agent asks for, and nothing when its instruction is empty', () => {
+    const asked = readAnswer('Lo pido.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": "  La pestaña Por cliente  "}} -->');
+    const empty = readAnswer('Nada.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": ""}} -->');
+
+    expect(asked.prototype).toEqual({ instruction: 'La pestaña Por cliente' });
+    expect(empty.prototype).toBeUndefined();
+  });
+
+  it('tells the agent how one went, by its links, or why it did not come out', () => {
+    const done = turnText({ messages: [], discarded: [], prototypes: [prototype] });
+    const failed = turnText({ messages: [], discarded: [], prototypes: [{ ...prototype, n: 3, status: 'failed', error: 'la pantalla no existe' }] });
+
+    expect(done).toContain('El prototipo 2 quedó listo');
+    expect(done).toContain('(ajusta el 1)');
+    expect(done).toContain('- Después (Con el total): https://img/despues-1.png');
+    expect(done).toContain('https://img/cambio.patch');
+    expect(failed).toBe('El prototipo 3 no salió: la pantalla no existe.');
+  });
+
+  it("puts the last prototype in the pull request's description, its pairs and its diff", () => {
+    const body = prBody({ summary: 'Resumen.', specDir: 'docs/ronin/specs/x', spec: '', prototype });
+
+    expect(body).toContain('## Prototipo\n\nEl total va junto al filtro.');
+    expect(body).toContain('<img src="https://img/antes-1.png" alt="Antes" width="720">');
+    expect(body).toContain('<img src="https://img/despues-1.png" alt="Con el total" width="320">');
+    expect(body).toContain('[El cambio en borrador](https://img/cambio.patch)');
+    expect(body).not.toContain('Mockup');
   });
 });

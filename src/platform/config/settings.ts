@@ -132,6 +132,7 @@ export const TASK_TYPES = [
   'portal-prototype',
   'portal-reproduce',
   'issue-prototype',
+  'spec-prototype',
   'meeting-read',
   'present-pr',
   'present-answer',

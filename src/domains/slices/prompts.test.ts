@@ -253,11 +253,11 @@ describe('sliceTask — revise-spec (#241, #257)', () => {
     expect(task.prompt).toContain('spec del PR #1027');
     expect(task.prompt).toContain('(id 77, kind "review")');
     expect(task.prompt).toContain('sumá al alcance separar los clientes');
-    expect(task.prompt).toContain('/tmp/out/mockup.html');
+    expect(task.prompt).not.toContain('mockup');
     expect(task.prompt).toContain(COMMIT_STYLE_RULE);
   });
 
-  it('only adds commits on top, answers each mention, and leaves the mockup in its output directory', async () => {
+  it('only adds commits on top, answers each mention, and writes its result in its output directory', async () => {
     const task = await buildTask({ type: 'revise-spec', spec: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
     expect(task.actions).toMatchObject({
       prNumber: 1027,

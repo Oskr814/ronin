@@ -69,6 +69,7 @@ const TYPE: Record<string, string> = {
   'portal-interview': 'Respuestas de la entrevista',
   'portal-prototype': 'Prototipo del portal',
   'issue-prototype': 'Prototipo',
+  'spec-prototype': 'Prototipo del spec',
   'portal-reproduce': 'Reproducción del portal',
   'meeting-read': 'Lectura de reunión',
   'present-pr': 'Presentar el cambio',
