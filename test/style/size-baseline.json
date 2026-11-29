@@ -1,11 +1,5 @@
 {
   "src/apps/api/tick/tick.ts": 1919,
-  "src/apps/dashboard/src/pages/item/Actions.tsx": 533,
-  "src/apps/dashboard/src/pages/item/Doc.tsx": 511,
-  "src/apps/dashboard/src/pages/item/Fichas.tsx": 1004,
-  "src/apps/dashboard/src/pages/item/Item.tsx": 537,
-  "src/apps/dashboard/src/pages/item/Runs.tsx": 472,
-  "src/apps/dashboard/src/pages/item/SpecThread.tsx": 421,
   "src/apps/dashboard/src/pages/item/files/Diff.tsx": 471,
   "src/apps/dashboard/src/pages/item/files/Files.tsx": 1291,
   "src/apps/dashboard/src/pages/item/files/Present.tsx": 421,
