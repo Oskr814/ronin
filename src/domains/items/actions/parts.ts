@@ -1,0 +1,142 @@
+import type { ItemDetail } from '../detail.js';
+import type { ActionView } from './view.js';
+
+// The actions that several kinds of item share: the writes that didn't go
+// out, Destrabar, closing a work, and an issue nobody delegated yet.
+
+// Destrabar: with the person's answer where the dashboard comments (an
+// issue of the repo, by its number); on a work of another tracker, without.
+// Writes about it that didn't go out (#501, §7): nothing after them goes
+// until a person decides. `where`: « a GitHub» for a GitHub issue or PR;
+// a work of another tracker may have them on its tracker, or on its PR.
+export function stuckActions(detail: ItemDetail | undefined, target: number | undefined, where: string): Array<Omit<ActionView, 'preview'>> {
+  const stuck = detail?.stuckWrites?.flatMap((s) => s.writes) ?? [];
+  if (!stuck.length) return [];
+  const them = stuck.length === 1 ? 'la escritura' : `las ${stuck.length} escrituras`;
+  const at = target !== undefined ? { target } : {};
+
+  return [
+    {
+      id: 'retry-writes',
+      label: `Reintentar ${them}${where}`,
+      command: 'outbox retry',
+      ...at,
+      primary: true,
+      help: 'ronin las vuelve a mandar ya, y después las que esperaban detrás. Para cuando lo que falló ya se arregló: un permiso, un token, un label borrado.',
+    },
+    {
+      id: 'discard-writes',
+      label: `Descartar ${them}${where}`,
+      command: 'outbox discard',
+      ...at,
+      help: `No se mandan: ${where ? 'GitHub' : 'el tracker'} queda como está. Las que esperaban detrás salen. Para cuando ya no hace falta, o alguien lo hizo a mano.`,
+    },
+  ];
+}
+
+export const stuckNote = (handled: number, retry: boolean) => {
+  const them = handled === 1 ? 'La escritura' : `Las ${handled} escrituras`;
+  return retry ? `${them} vuelve${handled === 1 ? '' : 'n'} a salir ya.` : `${them} no se manda${handled === 1 ? '' : 'n'}.`;
+};
+
+export function unblockAction(target: number | undefined): Omit<ActionView, 'preview'> {
+  return {
+    id: 'unblock',
+    label: 'Destrabar',
+    command: 'destrabar',
+    ...(target !== undefined ? { target } : {}),
+    primary: true,
+    help: 'ronin lo retoma enseguida, con tu respuesta si hacía falta una.',
+    ...(target !== undefined
+      ? {
+          text: {
+            required: false,
+            label: 'Tu respuesta (opcional: no hace falta si ya se resolvió, por ejemplo si volvió la cuota)',
+            placeholder: 'Lo que hacía falta decidir o resolver',
+          },
+        }
+      : {}),
+  };
+}
+
+// Closing one of ronin's works (B5c): done, once it started, or discarded.
+// `target`, the issue's number where the dashboard comments the reason.
+export function closeWorkActions(
+  work: { status: string },
+  target: number | undefined,
+  tracker: string,
+  pr: number | undefined,
+): Array<Omit<ActionView, 'preview'>> {
+  const prs = pr !== undefined ? ` El pull request #${pr} queda abierto: para cerrarlo también, usa Cerrar en el pull request.` : '';
+  const why =
+    target !== undefined
+      ? {
+          text: {
+            required: false,
+            label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo',
+            placeholder: 'Por ejemplo: ya no hace falta, lo cubre otro issue',
+          },
+        }
+      : {};
+  return [
+    // One that didn't start yet can only be discarded.
+    ...(work.status !== 'other'
+      ? [
+          {
+            id: 'finish-work' as const,
+            label: 'Marcar como hecho',
+            command: 'hecho',
+            ...(target !== undefined ? { target } : {}),
+            help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como completado.${prs}`,
+            ...why,
+          },
+        ]
+      : []),
+    {
+      id: 'discard-work',
+      label: 'Descartar',
+      command: 'descartar',
+      ...(target !== undefined ? { target } : {}),
+      help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como no planeado.${prs}`,
+      ...why,
+    },
+  ];
+}
+
+// An issue of another tracker that ronin doesn't have yet (#699), as a
+// GitHub issue nobody took: delegated, or a spec or an exploration asked,
+// in the model and without a comment. `repos`: its workspace's, where it'd
+// be delegated (the first one, its page's); `apps`, that one's.
+export function pendingActions(repos: string[], tracker: string, apps: string[]): Array<Omit<ActionView, 'preview'>> {
+  const actions: Array<Omit<ActionView, 'preview'>> = [
+    {
+      id: 'assign',
+      label: 'Delegar a ronin',
+      command: 'delegar',
+      primary: true,
+      ...(repos.length > 1 ? { repos } : {}),
+      help: `Lo toma enseguida: lee el issue con sus últimos comentarios de ${tracker} y, si no queda claro qué hacer, pregunta ahí antes de tocar código. Si queda claro, abre un pull request.`,
+    },
+  ];
+  if (apps.length) {
+    actions.push(
+      {
+        id: 'spec',
+        label: 'Pedir un spec',
+        command: '/spec',
+        apps,
+        help: `Lo convierte en un spec: investiga, pregunta en ${tracker} lo que falte y abre un pull request con el spec. Lo implementa cuando apruebas el pull request.`,
+        text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
+      },
+      {
+        id: 'explore',
+        label: 'Explorar',
+        command: '/explore',
+        apps,
+        help: 'Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el pull request de exploración. No lo toma ni cambia el código.',
+        text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
+      },
+    );
+  }
+  return actions;
+}

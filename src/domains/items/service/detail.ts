@@ -1,0 +1,65 @@
+import { config } from '@platform/config/config.js';
+import type { Access } from '@domains/access/access.js';
+import { getDb } from '@platform/db/db.js';
+import { listRequests } from '@domains/portal/requests.js';
+import { requestBehind } from '@domains/portal/follow.js';
+import { isExplorationPr } from '@domains/explorations/review.js';
+import { askReasonForRequest, listActions } from '../actions.js';
+import { refIssue, type ItemRef } from '../detail.js';
+import { repoAppPaths } from '../new-issue.js';
+import { workOfChange } from '../works.js';
+import { itemContext } from './context.js';
+
+// An item's page: what it is, what can be asked of it, and its portal request.
+
+// What closing the item closes, to find the portal request behind it.
+export function closingRef(ref: ItemRef): { issue?: number; work?: string } {
+  if (ref.kind === 'work') return { work: ref.tracker.id };
+
+  return ref.kind === 'pr' ? {} : { issue: ref.number };
+}
+
+// The item's actions, with the repo's apps and where each one lives.
+export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>, login: string) {
+  const [paths, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
+  const actions = listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+
+  return request ? askReasonForRequest(actions) : actions;
+}
+
+export async function detail(access: Access, id: string, login: string) {
+  const ctx = await itemContext(access, id);
+  if (!ctx) return null;
+  // `ronin`: its login, so the page can tell its comments apart. `exploration`:
+  // an exploration PR, whose page has its findings to review (#93).
+  const ref = ctx.ref;
+  const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
+  return {
+    ref: ctx.ref,
+    ronin: config.githubLogin,
+    ...ctx.detail,
+    exploration: Boolean(pr && isExplorationPr(pr)),
+    actions: await actionsOf(ctx, login),
+    pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
+  };
+}
+
+// The portal request an issue or PR came from (#132), to link its page.
+// With another tracker (#501), its work: the work itself, or the one a PR
+// of it (any of its slices) belongs to in the model.
+async function requestOf(repo: string, ref: ItemRef) {
+  const issue = refIssue(ref);
+  const pr = ref.kind === 'pr' ? ref.number : ref.pr;
+  const requests = (await listRequests()).filter((r) => r.repo === repo);
+  const db = getDb();
+  const prWork = pr !== undefined && db && requests.some((r) => r.work) ? await workOfChange(db, repo, pr) : null;
+  const request = requests.find(
+    (r) =>
+      (issue !== undefined && r.issue?.number === issue) ||
+      (pr !== undefined && r.pr === pr) ||
+      (ref.kind === 'work' && r.work?.key === ref.key) ||
+      (prWork !== null && r.work?.id === prWork),
+  );
+
+  return request ? { number: request.number, title: request.title } : null;
+}
