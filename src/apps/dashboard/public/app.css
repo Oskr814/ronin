@@ -4177,7 +4177,7 @@ table.fdiff td.sel {
   gap: var(--s-2);
   padding: var(--s-2) var(--s-2) var(--s-2);
 }
-/* Who comments, or what failed: a line of its own, over the buttons. */
+/* What failed: a line of its own, over the buttons. */
 .dfoot > span {
   flex-basis: 100%;
   min-width: 0;
