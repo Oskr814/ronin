@@ -111,6 +111,16 @@ describe('an item’s page', () => {
     expect(tab()).toBe('Issue');
   });
 
+  it('offers following it as an icon after the breadcrumb, not among the actions', () => {
+    const { container } = show();
+
+    const follow = container.querySelector('.head .crumb button.follow-icon');
+
+    expect(follow?.getAttribute('aria-label')).toBe('Seguir');
+    expect(follow?.textContent).toBe('');
+    expect(container.querySelector('.head .state .follow')).toBeNull();
+  });
+
   // #194: what ronin's internal review asks a person stands out too.
   it('shows the questions of ronin’s PR as a section of their own, standing out', () => {
     const body = '## Qué se pidió\nEl teléfono.\n\n## Preguntas\n1. ¿Va también en el listado?';

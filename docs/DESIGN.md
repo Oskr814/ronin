@@ -1221,7 +1221,7 @@ Cada persona del equipo guarda lo que quiere volver a ver más tarde: un issue, 
 
 - **Dónde se guarda** (tabla `follows`, migración `0052`): una fila por persona e ítem (`login`, `item`), con el tipo (`issue`, `pr`, `request`), el repositorio y el título de cuando se siguió, para mostrarlo aunque la barra lateral ya no lo tenga. El id es el del tablero: `owner/repo#12`, `<workspace>/ENG-12`, o `P-12` para un pedido. Seguir otra vez actualiza el título.
 - **Servidor:** `GET /api/follows` da la lista de la sesión, solo de los repositorios que ve, la última primero. `PUT /api/follows` (`{ item, kind, repo, title }`) sigue uno de un repositorio que ve; `DELETE /api/follows/<id>` (el id codificado) lo deja de seguir.
-- **El tablero** (`lib/follows.tsx`): **Seguir** al final del estado de un issue, un pull request y un pedido; **Siguiendo**, el primer grupo de la barra lateral, con la **×** para sacarlo. Un ítem que la barra lateral conoce muestra su punto y su título de ahora; uno que no, el título guardado. El cambio se ve al instante y vuelve atrás si el servidor falla.
+- **El tablero** (`lib/follows.tsx`): **Seguir**: en un issue o un pull request, solo el ícono, después de la ruta de arriba del título; en un pedido, con su texto, al final del estado; **Siguiendo**, el primer grupo de la barra lateral, con la **×** para sacarlo. Un ítem que la barra lateral conoce muestra su punto y su título de ahora; uno que no, el título guardado. El cambio se ve al instante y vuelve atrás si el servidor falla.
 
 ### 16. Portal de pedidos (#114)
 

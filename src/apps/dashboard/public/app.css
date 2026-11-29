@@ -11806,6 +11806,31 @@ button.chip.follow.on {
 button.chip.follow.on svg {
   fill: currentColor;
 }
+.head .crumb .follow-icon {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.head .crumb .follow-icon:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.head .crumb .follow-icon.on {
+  color: var(--ink);
+}
+.head .crumb .follow-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.head .crumb .follow-icon.on svg {
+  fill: currentColor;
+}
 .follow-row {
   position: relative;
 }

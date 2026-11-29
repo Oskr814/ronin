@@ -230,6 +230,7 @@ export function Head({
       <div className="crumb">
         <i style={{ background: repoColor(item.repo) }} />
         {item.repo} · {item.kind === 'pr' ? capital(w.change.one) : item.kind === 'issue' ? capital(w.issue.one) : 'Tarea'}
+        {(item.kind === 'issue' || item.kind === 'pr') && <FollowButton entry={{ item: item.id, kind: item.kind, repo: item.repo, title }} iconOnly />}
       </div>
       <div className="row">
         <h1>
@@ -272,7 +273,6 @@ export function Head({
           <span key={i}>{f}</span>
         ))}
         {run ? <span className="runs-l">{run}</span> : null}
-        {(item.kind === 'issue' || item.kind === 'pr') && <FollowButton entry={{ item: item.id, kind: item.kind, repo: item.repo, title }} />}
       </div>
       <DecidedNote id={item.id} repo={item.repo} />
     </div>
