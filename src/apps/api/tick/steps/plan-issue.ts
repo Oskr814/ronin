@@ -1,0 +1,282 @@
+// The issue's pass with the planner deciding, and its error handling.
+import {
+  getIssueBody,
+  attemptCountFromLabels,
+  isTransientGhError,
+  getPullRequestStatus,
+  listExternalOpenReviewThreads,
+  type TrackingIssue,
+  type PullRequestStatus,
+} from '@platform/github/github.js';
+import { notifyBlocker } from '@platform/notify/notifier.js';
+import { runAgentTask } from '@platform/agents/agent-task.js';
+import { sliceTask, toStackedPrs, prsForIssue, sliceIndexFromBranch, type StackedPr } from '@domains/slices/index.js';
+import { reviewTask, runInternalReview } from '@domains/review/index.js';
+import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
+import { answerPrMentions, commentOrders, sweepAutoMerge, sweepOwnApproved } from '@domains/commands/index.js';
+import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
+import { modelWrites } from '@domains/model/writes.js';
+import type { WorkTarget } from '@domains/model/keys.js';
+import { plannerDeps } from '../planner-deps.js';
+import { describeAction, type BlockReason } from '@domains/planner/decide.js';
+import { execute, type Effects } from '@domains/planner/execute.js';
+import { planWork } from '@domains/planner/planner.js';
+import { log } from '@platform/logger.js';
+import { install } from '@platform/config/reach.js';
+import {
+  targetOf,
+  branchOf,
+  nameOf,
+  keyOf,
+  taskIssueOf,
+  reviewIssueOf,
+  prUrl,
+  setState,
+  finish,
+  countAttempt,
+  uncountAttempt,
+  getSlices,
+  issueUrl,
+  rootBranchName,
+} from '../work.js';
+import { runPlan, specPathsOf } from './specs.js';
+import { startSlice } from './assign.js';
+import { recordSlice, answerMentions, syncMergedSlices } from './slice-pr.js';
+
+// Whether the issue comes from a spec whose plan can run again: a direct
+// issue has none.
+function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
+  // A spec's tracking issue is one of the repo's on GitHub (B7 brings the rest).
+  const number = issue.number;
+  return async () => number !== null && !issue.labels.includes(LABEL_DIRECT_ISSUE) && specPathsOf(await getIssueBody(number)).length > 0;
+}
+
+// Why the planner blocks, in the words the tick uses for each case
+// (docs/BLOCKING.md).
+function blockReason(reason: BlockReason, pr: StackedPr | null): string {
+  switch (reason) {
+    case 'empty_checklist':
+      return 'El trabajo no tiene slices: el plan nunca llegó a dejarlas';
+    case 'orphan_task':
+      return 'Hay slices sin pull request abierto ni mergeado: probablemente se cerró uno sin mergear';
+    case 'base_not_root':
+      return `Base del pull request del fondo del stack es "${pr?.baseRefName ?? '?'}", no "${rootBranchName()}" — el retarget automático nunca corrió`;
+    case 'review_not_converging':
+      return 'Feedback de review sin converger tras el límite de intentos';
+    case 'checks_never_reported':
+      return 'CI nunca reportó resultados tras el límite de reintentos';
+    case 'checks_failing':
+      return 'E2E fallando persistentemente tras el límite de reintentos';
+    case 'same_failure':
+      return 'La misma falla de CI se repite: fix-e2e no la está cambiando';
+    case 'not_converging':
+      return 'E2E sin converger: cada intento falla distinto, pero se agotó el tope de intentos';
+  }
+}
+
+// The issue's pass with the planner deciding (#501, S3 step 3). First what
+// happened outside: merged slices and the stack's PRs in the checklist and
+// the model. With orders in comments, their mentions too, which the tick
+// answers. Then the planner reads the model and decides, and
+// domains/planner/execute.ts carries it out: the model is written (B2c),
+// and the labels go out from it by the outbox.
+//
+// Without orders in comments (§8 step 4) what's asked on a PR comes only
+// from the tablero, and the planner sees it: it answers that first, and
+// then reads and decides again, as the tick reads the PR again after
+// answering. A mention on GitHub only gets its answer, here.
+export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus[]): Promise<void> {
+  const stopped = await modelWrites().stopped(targetOf(issue));
+  if (stopped) {
+    log.info(`${nameOf(issue)}: tiene un bloqueo abierto (${stopped}), el planificador no lo toca`);
+    return;
+  }
+  const orders = commentOrders();
+  const allPrs = await syncMergedSlices(issue, openPrs);
+  const prs = new Map<number, StackedPr>();
+  for (const stacked of toStackedPrs(prsForIssue(allPrs, branchOf(issue)))) {
+    await recordSlice(issue, stacked);
+    if (!orders && !stacked.isDraft)
+      await answerPrMentions(stacked.number).catch((error) => log.error(`pull request #${stacked.number}: no se pudieron contestar las menciones`, error));
+    prs.set(stacked.number, stacked.isDraft || !orders ? stacked : await answerMentions(issue, stacked));
+  }
+
+  let planned = await planWork(plannerDeps(hasSpec(issue), { requests: !orders }), targetOf(issue));
+  if (!planned) {
+    log.info(`${nameOf(issue)}: el modelo todavía no lo tiene; el planificador lo toma en la próxima pasada`);
+    return;
+  }
+  log.info(`${nameOf(issue)}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
+
+  const numberOf = (change: string) => {
+    const number = planned!.numbers.get(change);
+    if (number === undefined) throw new Error(`el planificador nombró ${change}, que no está entre los cambios abiertos de ${nameOf(issue)}`);
+    return number;
+  };
+  const prOf = async (change: string): Promise<StackedPr> => {
+    const number = numberOf(change);
+    const known = prs.get(number);
+    if (known) return known;
+    const status = await getPullRequestStatus(number);
+    return { ...status, sliceIndex: sliceIndexFromBranch(status.headRefName) ?? 0 };
+  };
+
+  const effects: Effects = {
+    startTask: async (position) => {
+      const slice = (await getSlices(targetOf(issue))).find((s) => s.index === position - 1);
+      if (!slice) throw new Error(`${nameOf(issue)}: el checklist no tiene la slice ${position}`);
+      log.info(`${nameOf(issue)}: arrancando slice ${position} (${slice.title})`);
+      await startSlice(issue, slice.index, slice.title);
+    },
+    plan: async () => {
+      log.info(`${nameOf(issue)}: sin slices y con spec, vuelvo a correr su plan`);
+      // The spec's files, from the links its issue got when it started (adoptSpecOrigin, addSpecLinks).
+      const body = issue.number !== null ? await getIssueBody(issue.number) : (await modelWrites().conversation(targetOf(issue), 1)).work.body;
+      await runPlan(taskIssueOf(issue), specPathsOf(body));
+    },
+    finish: async () => {
+      log.info(`${nameOf(issue)}: todas las slices mergeadas, done`);
+      await finish(targetOf(issue));
+    },
+    block: async (reason, change) => {
+      const pr = change ? await prOf(change) : null;
+      await notifyBlocker({
+        issueUrl: issue.url,
+        ...(pr ? { prUrl: prUrl(pr.number), excerpt: `Pull request #${pr.number}` } : {}),
+        reason: blockReason(reason, pr),
+      });
+      await setState(targetOf(issue), 'blocked');
+    },
+    internalReview: async (change) => {
+      const pr = await prOf(change);
+      try {
+        await runInternalReview({ number: issue.number, key: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) }, pr);
+      } catch (error) {
+        if (isQuotaWait(error)) {
+          await modelWrites().quotaWait(targetOf(issue), error, pr.number);
+          logQuotaWait(`review interna del pull request #${pr.number}`, error);
+        } else log.error(`review interna del pull request #${pr.number}: falló`, error);
+        return;
+      }
+      // With the dev's own account there's no auto-merge (#592, #617): the
+      // sweep would go over every PR of the repo, a team ronin's too. Only
+      // what the dev approved in ronin (#658).
+      if (!install().ownAccount) {
+        await sweepAutoMerge().catch((error) => log.error(`auto-merge: no se pudo revisar después de la review interna de #${pr.number}`, error));
+      } else {
+        await sweepOwnApproved().catch((error) => log.error(`aprobado en ronin: no se pudo revisar después de la review interna de #${pr.number}`, error));
+      }
+    },
+    fixReview: async (change) => {
+      const number = numberOf(change);
+      const openThreads = await listExternalOpenReviewThreads(number, config.githubLogin);
+      await onPr(targetOf(issue), number, () => runAgentTask(reviewTask({ type: 'fix-review', ...reviewIssueOf(issue), prNumber: number, openThreads })));
+    },
+    fixChecks: async (change) => {
+      const number = numberOf(change);
+      await onPr(targetOf(issue), number, () => runAgentTask(sliceTask({ type: 'fix-e2e', issue: taskIssueOf(issue), prNumber: number })));
+    },
+    // As the tick answers them: its status on the PR, the run, and the PR read again.
+    answer: async (change) => {
+      const pr = await prOf(change);
+      prs.set(pr.number, await answerMentions(issue, pr));
+    },
+    count: async (change, what) => {
+      if (what === 'attempts') await countAttempt(targetOf(issue), numberOf(change));
+      else await incrementChecksPendingCount(numberOf(change));
+    },
+    uncount: async (change) => {
+      await uncountAttempt(targetOf(issue), numberOf(change)).catch((e) =>
+        log.info(`${change}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
+      );
+    },
+    recordFailure: async (change, signature) => void (await recordFailureSignature(numberOf(change), signature)),
+    forgetFailure: (change, signature) => forgetFailureSignature(numberOf(change), signature),
+    resetChecksPending: (change) => resetChecksPendingCount(numberOf(change)),
+    waitQuota: async (change) => {
+      const waiting = await quotaWait();
+      if (waiting) await modelWrites().quotaWait(targetOf(issue), waiting, change ? numberOf(change) : undefined);
+    },
+    isQuotaCut: isQuotaWait,
+  };
+  await execute(planned.snapshot, planned.actions, effects);
+  if (!planned.actions.some((a) => a.kind === 'answer')) return;
+
+  // Answered: the rest, with the PRs as they are now.
+  planned = await planWork(plannerDeps(hasSpec(issue), { requests: false }), targetOf(issue));
+  if (!planned) return;
+  log.info(`${nameOf(issue)}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
+  await execute(planned.snapshot, planned.actions, effects);
+}
+
+// An agent's run on a PR of the issue: cut by the quota, the work's block
+// in the model names the PR. The error goes on to the caller.
+async function onPr(work: WorkTarget, prNumber: number, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    if (isQuotaWait(error)) await modelWrites().quotaWait(work, error, prNumber);
+    throw error;
+  }
+}
+
+// Shared error handling for a unit of per-issue work: transient Claude quota
+// retries forever, any other unhandled exception counts against
+// issueErrorRetryLimit before escalating to a human block. Used by both
+// passes in tick() below so neither has to duplicate this policy.
+//
+// The limit counts errors in a row: a step that goes through resets the
+// counter, so errors days apart never add up to a block.
+export async function runIssueStep(issue: TrackingIssue, step: () => Promise<void>): Promise<void> {
+  try {
+    await step();
+    // Its attempts come from the work (trackingIssueOf).
+    if (attemptCountFromLabels(issue.labels) > 0) {
+      await modelWrites()
+        .resetAttempts(targetOf(issue))
+        .catch((error) => log.info(`${nameOf(issue)}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
+    }
+  } catch (error) {
+    // A monthly spend/usage cap is transient and resolves on its own —
+    // skip this issue for this tick instead of blocking it on a human;
+    // quota comes back and a later tick picks up where this left off.
+    if (isQuotaWait(error)) {
+      await modelWrites().quotaWait(targetOf(issue), error);
+      logQuotaWait(`${nameOf(issue)}`, error);
+    } else if (isTransientGhError(error)) {
+      // Same for GitHub or the network failing for a moment: not counted.
+      log.info(
+        `${nameOf(issue)}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,
+      );
+    } else {
+      const reason = `Excepción no manejada procesando el issue: ${(error as Error).message}`;
+      // This escalation path itself writes (the attempts, the block) and
+      // calls gh (notifyBlocker), and gh can fail transiently too (e.g.
+      // a bare HTTP 499 from `gh issue view` — a client-closed-request-style
+      // network blip, not a real API error). Without this try/catch, that
+      // second failure went unhandled here, escaped this function, and
+      // escaped the uncaught `for` loop in tick() below — aborting the
+      // entire tick (every other in-progress issue skipped that cycle) over
+      // one transient network hiccup. Discovered live. Same treatment as
+      // AgentQuotaError above: log and let the next tick retry: it'll
+      // re-run step() from scratch, so this issue isn't stuck either way.
+      try {
+        const attempts = await modelWrites().countAttempt(targetOf(issue));
+        if (attempts <= config.issueErrorRetryLimit) {
+          log.info(`${nameOf(issue)}: ${reason} (intento ${attempts}/${config.issueErrorRetryLimit}, reintentando en un tick posterior)`);
+        } else {
+          await notifyBlocker({ issueUrl: issue.url, reason });
+          await setState(targetOf(issue), 'blocked');
+        }
+      } catch (escalationError) {
+        log.info(
+          `${nameOf(issue)}: ${reason} (además falló el manejo de la excepción: ${(escalationError as Error).message}; reintentando en un tick posterior)`,
+        );
+      }
+    }
+  }
+  await modelWrites()
+    .release(targetOf(issue), config.runnerId)
+    .catch((error) => log.error(`${nameOf(issue)}: no se pudo soltar el trabajo`, error));
+}
