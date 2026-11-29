@@ -1,0 +1,231 @@
+import type { Discussion } from '@platform/github/github.js';
+import { itemKindOf } from '@platform/github/github.js';
+import { approvedHere, getInternalReviews, getOwnApprovals, type OwnApproval } from '@platform/state/local-state.js';
+import { log } from '@platform/logger.js';
+import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { getDb } from '@platform/db/db.js';
+import type { Access } from '@domains/access/access.js';
+import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
+import { HISTORY_DAYS, itemKey } from '@domains/runs/data.js';
+import { stuckWritesOf, type StuckWrites } from '@domains/model/stuck-writes.js';
+import { readPreviewOf } from '@domains/previews/index.js';
+import { itemDetail, previewPrOf, refNumbers, resolveItem, stuckScope, type ItemRef, type PreviewDetail } from '../detail.js';
+import { prFiles, warmPrFiles } from '../files.js';
+import { repoGithub, type RepoGithub } from '../github.js';
+import { itemRunKeys } from '../list.js';
+import { pendingTrackerIssue } from '../tracker.js';
+import { closedWork } from '../works.js';
+
+// An item by its dashboard id, with what GitHub and ronin have on it.
+
+// An issue or PR of a repo in repos.json: what it is, and when one of its
+// runs last started or ended. Null for an item that isn't one (a release's entry in Novedades).
+async function itemRef(access: Access, id: string) {
+  const match = /^(.+)#(\d+)$/.exec(id);
+  if (!match) return workRef(access, id);
+  const entry = (await visibleRepos(access)).find((repo) => repo.productRepo === match[1]);
+  if (!entry) return null;
+  const gh = await repoGithub(entry);
+  const keys = itemRunKeys(id, gh);
+  const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
+  const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+  const runKind = runs[0] ? (runs[0].issueNumber !== undefined ? 'issue' : 'pr') : undefined;
+  // Neither listed nor run on lately (opened by its number): GitHub says what it is.
+  const number = Number(match[2]);
+  const ref = resolveItem(number, gh, runKind) ?? resolveItem(number, undefined, (await withActiveRepo(entry, () => itemKindOf(number))) ?? undefined);
+  return ref && { entry, ref, gh, changedSince };
+}
+
+// A work of another tracker by its dashboard id (`<workspace>/ENG-12`;
+// #501, B5b): found among the open works of the repos the person sees,
+// with its moving PR (its lowest open slice's, as the sidebar shows it).
+export async function workRef(access: Access, id: string) {
+  for (const entry of await visibleRepos(access)) {
+    const gh = await repoGithub(entry);
+    const work = gh?.issues.find((w) => w.id === id);
+    if (!gh || !work?.tracker) continue;
+    const open = new Set(gh.prs.map((p) => p.number));
+    const pr = work.slices.map((s) => s.prNumber).find((n): n is number => n !== null && open.has(n));
+    // Its runs record its work (B6b).
+    const keys = [...itemRunKeys(id, gh), ...(pr !== undefined ? [`${entry.productRepo}#${pr}`] : [])];
+    const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
+    const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+    const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(pr !== undefined ? { pr } : {}) };
+    return { entry, ref, gh, changedSince };
+  }
+
+  return (await closedWorkRef(access, id)) ?? pendingWorkRef(access, id);
+}
+
+// A work that's done or discarded: its page still opens from a link (its
+// portal request's, the person's followed ones), with its last PR.
+async function closedWorkRef(access: Access, id: string) {
+  const db = getDb();
+  const repos = await visibleRepos(access);
+  const work = db
+    ? await closedWork(
+        db,
+        id,
+        repos.map((r) => r.productRepo),
+      )
+    : null;
+  const entry = work && repos.find((r) => r.productRepo === work.repo);
+  if (!work || !entry) return null;
+
+  const gh = await repoGithub(entry);
+  const keys = [...itemRunKeys(id, gh), ...(work.pr !== undefined ? [`${entry.productRepo}#${work.pr}`] : [])];
+  const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
+  const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+  const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(work.pr !== undefined ? { pr: work.pr } : {}) };
+
+  return { entry, ref, gh, changedSince };
+}
+
+// `<workspace>/ENG-12`: a tracker's key, after its workspace.
+const PENDING_ID = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/;
+
+// An open issue of a workspace's tracker the model doesn't have yet (#699):
+// its page, with the id it'll keep once delegated, in its workspace's first
+// repo the person sees.
+async function pendingWorkRef(access: Access, id: string) {
+  const match = PENDING_ID.exec(id);
+  if (!match) return null;
+  const repos = await visibleRepos(access);
+  const found = await pendingTrackerIssue(repos, match[1], match[2]);
+  const entry = found && repos.find((r) => r.productRepo === found.repos[0]);
+  if (!found || !entry) return null;
+  const ref: ItemRef = { kind: 'work', id, key: found.key, tracker: found.tracker, pending: { workspace: match[1], repos: found.repos } };
+  return { entry, ref, gh: await repoGithub(entry), changedSince: 0 };
+}
+
+// The item, with what GitHub has on it.
+export async function itemContext(access: Access, id: string) {
+  const ctx = await itemRef(access, id);
+  if (!ctx) return ctx;
+  const [read, internalReviewFailed, preview, stuckWrites, own] = await Promise.all([
+    itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
+    internalReviewFailedOn(ctx),
+    previewOn(ctx),
+    stuckWritesOn(ctx),
+    ownApprovalOn(ctx),
+  ]);
+  return {
+    ...ctx,
+    detail: {
+      ...read,
+      ...(own && read.pr ? { pr: approvedIn(read.pr, own) } : {}),
+      ...(internalReviewFailed ? { internalReviewFailed } : {}),
+      ...(preview ? { preview } : {}),
+      ...(stuckWrites.length ? { stuckWrites } : {}),
+    },
+  };
+}
+
+// The issue's and its PR's (or the PR's and its issue's) writes that didn't
+// go out, from the model (#501, §7).
+async function stuckWritesOn(ctx: { entry: RepoEntry; ref: ItemRef }): Promise<StuckWrites[]> {
+  const db = getDb();
+  if (!db) return [];
+  const numbers = refNumbers(ctx.ref);
+  try {
+    return await stuckWritesOf(db, ctx.entry.productRepo, stuckScope(ctx.ref));
+  } catch (error) {
+    log.error(`tablero: no se pudieron leer las escrituras trabadas de ${ctx.entry.productRepo} (${numbers.map((n) => `#${n}`).join(', ')})`, error);
+    return [];
+  }
+}
+
+// The preview of the item's PR (#518), with who to log in as and what was
+// prepared.
+async function previewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<PreviewDetail | null> {
+  const prNumber = previewPrOf(ctx.ref, ctx.gh);
+  if (prNumber === undefined) return null;
+  try {
+    const state = await withActiveRepo(ctx.entry, () => readPreviewOf(prNumber));
+    if (!state) return null;
+    return { prNumber, users: state.users ?? [], ...(state.data ? { data: state.data } : {}), ...(state.args ? { args: state.args } : {}) };
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la preview de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return null;
+  }
+}
+
+// The files of the item's PR: a PR's own, an issue's moving PR's. Null for
+// an item with no PR.
+export async function filesContext(access: Access, id: string) {
+  const ctx = await itemRef(access, id);
+  if (!ctx) return null;
+  const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
+  if (prNumber === undefined) return null;
+  return { entry: ctx.entry, prNumber, files: await prFiles(ctx.entry, prNumber, ctx.changedSince) };
+}
+
+// The item's issue, for a spec's conversation (#772): a GitHub issue of the
+// repo, or a work of another tracker, with its title and its work (none yet
+// for a tracker's issue the model doesn't have: `ref.pending`). Null for a PR.
+export async function issueOfItem(access: Access, id: string) {
+  const ctx = await itemRef(access, id);
+  if (!ctx || ctx.ref.kind === 'pr') return null;
+  const ref = ctx.ref;
+  const view = ref.kind === 'work' ? ctx.gh?.issues.find((w) => w.id === id) : ctx.gh?.issues.find((w) => w.number === ref.number);
+  const title = view?.title ?? (ref.kind === 'issue' ? (ctx.gh?.openIssues.find((i) => i.number === ref.number)?.title ?? '') : '');
+
+  return { entry: ctx.entry, ref, title, workId: view?.workId ?? null };
+}
+
+// The item's PR, without reading anything of it: a PR, or an issue's PR.
+export async function prOfItem(access: Access, id: string) {
+  const ctx = await itemRef(access, id);
+  const prNumber = ctx ? (ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr) : undefined;
+  return ctx && prNumber !== undefined ? { entry: ctx.entry, prNumber } : null;
+}
+
+// Opening a PR's page starts reading what Archivos and the decision bar
+// will ask for (#504): its files and threads, with ronin's token, and the
+// person's own (viewed files, pending review), with theirs, into the same
+// caches. The first open of Archivos waited for GitHub, 1 to 1.6 s, and a
+// decision now skips asking for the pending review (knownPending). In the
+// background: the page doesn't wait, and a failure is the next request's
+// to see.
+export function warmFiles(access: Access, id: string, session: { token: string; login: string }): void {
+  void (async () => {
+    const ctx = await itemRef(access, id);
+    const prNumber = ctx?.ref.kind === 'pr' ? ctx.ref.number : ctx?.ref.pr;
+    if (ctx && prNumber !== undefined) await warmPrFiles(ctx.entry, prNumber, session);
+  })().catch(() => undefined);
+}
+
+// The approval given in ronin to the item's PR (#658), while it's on that
+// head: its page says it's approved, and by whom, as with GitHub's.
+async function ownApprovalOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<OwnApproval | null> {
+  const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
+  const head = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber)?.headRefOid : undefined;
+  if (prNumber === undefined || !head) return null;
+  try {
+    const own = await withActiveRepo(ctx.entry, () => getOwnApprovals());
+    return approvedHere(own, { number: prNumber, headRefOid: head }) ? own[prNumber]! : null;
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la aprobación en ronin de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return null;
+  }
+}
+
+function approvedIn(pr: Discussion, own: OwnApproval): Discussion {
+  if (pr.reviewDecision === 'CHANGES_REQUESTED') return pr;
+  const decisions = (pr.decisions ?? []).filter((d) => d.author.toLowerCase() !== own.by.toLowerCase());
+  return { ...pr, reviewDecision: 'APPROVED', decisions: [...decisions, { author: own.by, state: 'APPROVED' }] };
+}
+
+// Whether ronin's internal review failed on the head of the item's PR
+// (#491): the page says so, and offers asking for it again.
+async function internalReviewFailedOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<boolean> {
+  const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
+  const head = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber)?.headRefOid : undefined;
+  if (prNumber === undefined || !head) return false;
+  try {
+    return (await withActiveRepo(ctx.entry, () => getInternalReviews())).failed[prNumber] === head;
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la review interna de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return false;
+  }
+}

@@ -1,0 +1,78 @@
+import { zValidator } from '@hono/zod-validator';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { config } from '@platform/config/config.js';
+import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
+import type { DashboardEnv } from '@domains/access/http.js';
+import { refusal } from '@domains/access/visible.js';
+import { expirePersonFiles, fileContent, knownPending, personFiles } from '../files.js';
+import { runFilesAction } from '../files-actions.js';
+import { expireItem } from '../freshness.js';
+import { expireGithub } from '../github.js';
+import { filesContext } from '../service.js';
+import { MAX_BODY, NO_PR } from './shared.js';
+
+// A PR's changed files and review threads, as "Files changed" (#111), and
+// what's done on them as the person.
+export function filesRoutes() {
+  return (
+    new Hono<DashboardEnv>()
+      .onError(onError)
+      .get('/:id/files', async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        return ctx ? c.json({ pr: ctx.prNumber, ...ctx.files }, 200) : c.json(NO_PR, 404);
+      })
+      // Only a file the PR changes, so the endpoint can't read just anything from the repo.
+      // The query typed, for the client: the path is checked below.
+      .get('/:id/files/content', zValidator('query', z.object({ path: z.string().optional() })), async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const path = c.req.valid('query').path ?? '';
+        const file = ctx.files.files.find((f) => f.path === path);
+        if (!file || file.status === 'removed' || !ctx.files.headSha) return c.json({ error: 'el pull request no cambia ese archivo' }, 404);
+        try {
+          const text = await fileContent(ctx.entry, ctx.files.headSha, path);
+          if (text === null) return c.json({ error: 'el archivo es demasiado grande para mostrarlo entero' }, 413);
+          return c.json({ sha: ctx.files.headSha, text }, 200);
+        } catch (error) {
+          return c.json({ error: `GitHub no respondió: ${(error as Error).message.split('\n')[0]}` }, 502);
+        }
+      })
+      // Each person's own: read with their token, cached per person (files.ts).
+      .get('/:id/files/mine', async (c) => {
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const { token, login } = c.env.session;
+        const { viewed, review } = await personFiles(token, login, ctx.entry.productRepo, ctx.prNumber);
+        return c.json({ viewed, review }, 200);
+      })
+
+      // { action: comment | reply | resolve | viewed | pending-… | submit, … }
+      .post('/:id/files/actions', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await filesContext(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        // Marking a file as looked at is only the person's own.
+        if (given.action !== 'viewed') {
+          const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+          if (refused) return refused;
+        }
+        const done = await runFilesAction(
+          ctx.entry,
+          ctx.prNumber,
+          ctx.files,
+          c.env.session,
+          given,
+          config.githubLogin,
+          await knownPending(c.env.session, ctx.entry.productRepo, ctx.prNumber),
+        );
+        // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
+        expirePersonFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
+        // A viewed mark and a pending review are only the person's; the rest changes what everyone reads.
+        if (!(given.action === 'viewed' || given.review || String(given.action).startsWith('pending-'))) expireItem(ctx.entry.productRepo, [ctx.prNumber]);
+        // An approval or a request for changes is on the PR's chips.
+        if (given.action === 'submit') expireGithub(ctx.entry.productRepo);
+        return c.json(done, 200);
+      })
+  );
+}

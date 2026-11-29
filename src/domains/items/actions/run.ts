@@ -1,0 +1,144 @@
+import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
+import { log } from '@platform/logger.js';
+import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import type { Session } from '@domains/access/http.js';
+import { closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
+import { getDb } from '@platform/db/db.js';
+import { createCommand, finishCommand, noteCommand, type Command } from '@platform/commands/store.js';
+import { issueResource } from '@platform/locks/locks.js';
+import { stuckScope, type ItemDetail, type ItemRef } from '../detail.js';
+import type { RepoGithub } from '../github.js';
+import type { Wake } from '../decision.js';
+import { askRonin } from './ask.js';
+import { listActions } from './list.js';
+import { closeWork, delegateIssue, unblockIssue } from './model.js';
+import { ActionError, actionComment, MAX_TEXT } from './view.js';
+
+export async function runAction(
+  entry: RepoEntry,
+  ref: ItemRef,
+  gh: RepoGithub | undefined,
+  detail: ItemDetail | undefined,
+  session: Session,
+  id: string,
+  rawText?: unknown,
+  post: (token: string, repo: string, number: number, body: string) => Promise<Posted> = commentOnIssue,
+  apps: string[] = [],
+  rawApp?: unknown,
+  close: (token: string, repo: string, number: number) => Promise<{ url: string }> = closeIssue,
+  wake?: Wake,
+  rerun: (token: string, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunFailedChecks,
+): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
+  const action = listActions(ref, gh, detail, session.login, apps).find((a) => a.id === id);
+  if (!action || action.opens) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+  let text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
+  if (action.text?.required && !text) throw new ActionError('Falta el texto.');
+  if (!action.text && text) throw new ActionError('Esta acción no lleva texto.');
+  const app = typeof rawApp === 'string' ? rawApp : '';
+  if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
+  if (action.apps && action.id !== 'preview') text = text.replace(/\s+/g, ' ');
+
+  // A work of another tracker without a PR (#501, §7): its writes, decided right here.
+  if ((action.id === 'retry-writes' || action.id === 'discard-writes') && action.target === undefined) {
+    const db = getDb();
+    if (!db || ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    const handled = await unblockStuckWrites(db, entry.productRepo, stuckScope(ref), action.id === 'retry-writes' ? 'retry' : 'discard', session.login);
+    await (wake ?? (async () => {}))(entry.productRepo, [], ['issues']).catch((error) => log.error(`tablero: no se pudo despertar ${ref.id}`, error));
+    log.info(`tablero: ${session.login} ${action.id === 'retry-writes' ? 'reintentó' : 'descartó'} ${handled} escritura(s) de ${ref.id}`);
+    return {};
+  }
+  if (action.direct && action.target !== undefined) return askRonin(entry, { ...action, target: action.target }, session.login, text, app, wake, ref);
+  // What's done to a work of another tracker (B5c): no number, no comment.
+  if (action.target === undefined) {
+    if (ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    if (action.id === 'unblock') {
+      await withActiveRepo(entry, () => unblockIssue(ref.tracker, session.login, ref.key));
+      log.info(`tablero: ${session.login} destrabó ${ref.id}`);
+    } else if (action.id === 'finish-work' || action.id === 'discard-work') {
+      await withActiveRepo(entry, () => closeWork(ref.tracker, action.id === 'finish-work' ? 'done' : 'discarded', session.login, ref.key));
+      log.info(`tablero: ${session.login} cerró ${ref.id} (${action.id})`);
+    } else throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    await (wake ?? (async () => {}))(entry.productRepo, [], ['issues']).catch((error) => log.error(`tablero: no se pudo despertar ${ref.id}`, error));
+    return {};
+  }
+  const target = action.target;
+  if (action.id === 'assign') {
+    // The context alongside: it's on the issue before the wake, when ronin reads it.
+    await Promise.all([text ? post(session.token, entry.productRepo, target, text) : null, delegateIssue(entry, target, session.login)]);
+    await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['assign', 'issues']).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${target}; lo toma el próximo tick`, error),
+    );
+    return {};
+  }
+  if (action.id === 'finish-work' || action.id === 'discard-work') {
+    // The reason first, so it's on the issue when it closes.
+    const posted = text ? await post(session.token, entry.productRepo, target, text) : undefined;
+    await withActiveRepo(entry, () => closeWork(target, action.id === 'finish-work' ? 'done' : 'discarded', session.login, `#${target}`));
+    await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['issues']).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${target}`, error),
+    );
+    log.info(`tablero: ${session.login} cerró ${entry.productRepo}#${target} (${action.id})`);
+    return posted ? { url: posted.url } : {};
+  }
+  if (action.id === 'rerun-checks') {
+    const { runs, url } = await rerun(session.token, entry.productRepo, target);
+    if (runs === 0) throw new ActionError('GitHub no tiene corridas fallidas de Actions en el último commit: el check que falla no es de Actions.');
+    log.info(`tablero: ${session.login} relanzó ${runs} ${runs === 1 ? 'corrida' : 'corridas'} de ${entry.productRepo}#${target}`);
+    return { url, runs };
+  }
+  if (action.id === 'close-issue') {
+    // The reason first, so it's on the issue when it closes.
+    if (text) await post(session.token, entry.productRepo, target, text);
+    const closed = await close(session.token, entry.productRepo, target);
+    log.info(`tablero: ${session.login} cerró ${entry.productRepo}#${target}`);
+    return closed;
+  }
+  if (action.id === 'unblock' && !text) {
+    await withActiveRepo(entry, () => unblockIssue(target, session.login));
+    log.info(`tablero: ${session.login} destrabó ${entry.productRepo}#${target}, sin respuesta`);
+    return {};
+  }
+  const posted = await post(session.token, entry.productRepo, target, actionComment(action, text || undefined, app || undefined));
+  log.info(`tablero: ${session.login} pidió ${action.id} en ${entry.productRepo}#${target} (${posted.url})`);
+  // The answer is all the person writes; putting the issue back in the
+  // pipeline is ronin's, as when someone moves the label by hand.
+  if (action.id === 'unblock') await withActiveRepo(entry, () => unblockIssue(target, session.login));
+  return { url: posted.url };
+}
+
+// The answers to the questions ronin left on an issue that isn't blocked
+// (#661: a spike's, in its body): kept in ronin, never on GitHub, as a
+// request already answered, so the next run on the issue reads them with
+// what else was asked from the tablero (agent-task.ts's tableroContext). A
+// blocked issue's go with Destrabar instead, which takes it up again.
+export async function recordIssueAnswers(entry: RepoEntry, issueNumber: number, login: string, rawText: unknown): Promise<{ command: Command }> {
+  const db = getDb();
+  if (!db) throw new ActionError('Sin base de datos, responde en el issue.');
+  const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
+  if (!text) throw new ActionError('Elige o escribe al menos una respuesta.');
+  const { command } = await createCommand(db, { repo: entry.productRepo, number: issueNumber, kind: 'issue-answers', args: { text }, requestedBy: login });
+  await noteCommand(db, command.id, 'Guardé tus respuestas: las lee la próxima corrida de este issue.');
+  log.info(`tablero: ${login} respondió las preguntas de ${entry.productRepo}#${issueNumber} (comando ${command.id})`);
+  return { command: (await finishCommand(db, command.id))! };
+}
+
+// A comment on the item's issue or PR (its tab's), as the person, from the
+// box under its conversation: the same comment they'd leave on GitHub, and
+// ronin reads it as such, when it takes the issue or when it's mentioned.
+export async function runComment(
+  entry: RepoEntry,
+  detail: ItemDetail | undefined,
+  session: Session,
+  on: 'issue' | 'pr',
+  rawText: unknown,
+  post: (token: string, repo: string, number: number, body: string) => Promise<Posted> = commentOnIssue,
+): Promise<{ url: string; number: number; comment: { author: string; body: string; createdAt: string; url: string } }> {
+  const doc = on === 'issue' ? detail?.issue : detail?.pr;
+  if (!doc) throw new ActionError(on === 'issue' ? 'Este ítem no tiene un issue.' : 'Este ítem no tiene un pull request.');
+  const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
+  if (!text) throw new ActionError('Falta el texto.');
+  const posted = await post(session.token, entry.productRepo, doc.number, text);
+  log.info(`tablero: ${session.login} comentó en ${entry.productRepo}#${doc.number} (${posted.url})`);
+  // As the item's page shows it, for the dashboard's cache (items/routes.ts).
+  return { url: posted.url, number: doc.number, comment: { author: session.login, body: text, createdAt: new Date().toISOString(), url: posted.url } };
+}

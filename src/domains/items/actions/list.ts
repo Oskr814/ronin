@@ -1,0 +1,332 @@
+import { branchIdOf } from '@domains/slices/stack.js';
+import { appsTouched } from '@domains/product-app/manifest.js';
+import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
+import { install } from '@platform/config/reach.js';
+import type { ItemDetail, ItemRef } from '../detail.js';
+import type { RepoGithub } from '../github.js';
+import { closeWorkActions, pendingActions, stuckActions, unblockAction } from './parts.js';
+import { actionComment, type ActionId, type ActionView } from './view.js';
+
+// The actions that go straight to ronin, with a database to keep them.
+const DIRECT: ReadonlySet<ActionId> = new Set([
+  'preview',
+  'preview-stop',
+  'resolve-conflicts',
+  'auto-merge-on',
+  'auto-merge-off',
+  'unblock',
+  'spike',
+  'spec',
+  'prototype',
+  'explore',
+  'internal-review',
+  'retry-writes',
+  'discard-writes',
+]);
+const isDirect = (id: ActionId) => DIRECT.has(id) && getDb() !== null;
+
+// What personal mode (#503) doesn't offer: what needs a server
+// (explorations, prototypes), a spec, which goes on in comments and by
+// assignment, and auto-merge, which waits for an approval the dev can't give
+// their own PR. Previews it does offer since #596, on the dev's 127.0.0.1.
+const ONLY_EVERYTHING: ReadonlySet<ActionId> = new Set(['spec', 'prototype', 'explore']);
+const NOT_OWN_ACCOUNT: ReadonlySet<ActionId> = new Set(['auto-merge-on', 'auto-merge-off']);
+// What the installation doesn't offer (#617): taking only what's delegated,
+// a spec, a prototype or an exploration; with the dev's own account, auto-merge.
+const offered = (id: ActionId) => !(install().takes === 'delegated' && ONLY_EVERYTHING.has(id)) && !(install().ownAccount && NOT_OWN_ACCOUNT.has(id));
+
+// `paths`: each app's folder, to tell which one a PR changes.
+export function listActions(
+  ref: ItemRef,
+  gh: RepoGithub | undefined,
+  detail: ItemDetail | undefined,
+  login: string,
+  apps: string[] = [],
+  paths: Record<string, string> = {},
+): ActionView[] {
+  return withSpec(baseActions(ref, gh, detail, login, apps, paths), ref, gh);
+}
+
+// The issue as its spec is named (#772): a GitHub issue's number, or a work's key in lowercase.
+export function specIssueOf(ref: ItemRef): string | null {
+  if (ref.kind === 'issue') return String(ref.number);
+
+  return ref.kind === 'work' ? branchIdOf(ref.key) : null;
+}
+
+// «Pedir un spec» opens its conversation in the issue (#772), and while
+// one is going on the issue offers to stop it instead: neither asking for
+// another nor delegating it.
+function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefined): ActionView[] {
+  const issue = specIssueOf(ref);
+  const open = issue !== null ? gh?.specs?.find((s) => s.issue === issue) : undefined;
+  if (!open)
+    return actions.map((a) => {
+      if (a.id !== 'spec') return a;
+      const { direct: _, command: _c, ...rest } = a;
+
+      return {
+        ...rest,
+        command: 'pedir un spec',
+        opens: 'spec' as const,
+        help: 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Abres el pull request cuando quieras; termina al mergearlo.',
+        text: {
+          required: false,
+          label: 'Por dónde empezar (opcional)',
+          placeholder: 'Por ejemplo: me preocupa que la aplicación móvil calcula el total por su cuenta',
+        },
+      };
+    });
+
+  const kept = actions.filter((a) => a.id !== 'spec' && a.id !== 'assign');
+  // Its pull request, once there's a draft and nobody asked for it yet; with
+  // it open, the issue is like any with its pull request, and its spec ends
+  // when it's merged.
+  const pr: ActionView[] =
+    open.prNumber === null && open.prState === null && open.drafted
+      ? [
+          {
+            id: 'spec-pr',
+            label: 'Abrir el pull request',
+            command: 'abrir el pull request',
+            opens: 'spec-pr',
+            help: 'ronin revisa el spec (que cada requisito lo cubra un pull request, y lo lee alguien que lo va a implementar) y abre un pull request draft con el spec como está. Si algo pide una decisión, te lo pregunta antes. La conversación sigue: lo que cambie después va en un commit nuevo.',
+            preview: '',
+          },
+        ]
+      : [];
+  const stop: ActionView = {
+    id: 'spec-stop',
+    label: 'Detener el spec',
+    command: 'detener el spec',
+    opens: 'spec-stop',
+    help: `Borra el borrador y el issue vuelve a quedar sin tomar. La conversación que pidió ${open.requestedBy} queda en el issue.`,
+    preview: '',
+  };
+  const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
+
+  const added = open.prNumber === null ? [...pr, stop] : [];
+
+  return closing < 0 ? [...kept, ...added] : [...kept.slice(0, closing), ...added, ...kept.slice(closing)];
+}
+
+const CLOSES_ITEM: ReadonlySet<ActionId> = new Set(['close-issue', 'finish-work', 'discard-work']);
+
+function baseActions(
+  ref: ItemRef,
+  gh: RepoGithub | undefined,
+  detail: ItemDetail | undefined,
+  login: string,
+  apps: string[] = [],
+  paths: Record<string, string> = {},
+): ActionView[] {
+  const actions: Array<Omit<ActionView, 'preview'>> = [];
+  const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
+  const pr = prNumber !== undefined ? gh?.prs.find((p) => p.number === prNumber) : undefined;
+  const prDoc = detail?.pr;
+  if (pr && prNumber !== undefined) {
+    const on = ref.kind !== 'pr' ? ` en #${prNumber}` : '';
+    const conflicting = prDoc?.mergeable === 'CONFLICTING';
+    actions.push({
+      id: 'resolve-conflicts',
+      label: `Resolver conflictos${on}`,
+      command: '/resolve-conflicts',
+      target: prNumber,
+      primary: conflicting,
+      help: conflicting
+        ? `Trae ${pr.baseRefName} al pull request y resuelve lo que git no pudo.`
+        : `No tiene conflictos con ${pr.baseRefName}: solo lo pone al día.`,
+    });
+    // CI that failed for something outside the code (the Actions minutes, a flaky runner): run it again.
+    const failed = pr.checks.filter((c) => c.outcome === 'failed').length;
+    if (failed > 0) {
+      actions.push({
+        id: 'rerun-checks',
+        label: `Relanzar los checks fallidos${on}`,
+        command: 'Re-run failed jobs',
+        target: prNumber,
+        help: `GitHub vuelve a correr ${failed === 1 ? 'el job que falló' : 'los jobs que fallaron'}, sin cambiar el código. Para cuando el CI falló por algo de afuera: los minutos de Actions, un runner caído.`,
+      });
+    }
+    if (detail?.internalReviewFailed) {
+      actions.push({
+        id: 'internal-review',
+        label: `Pedir la review interna${on}`,
+        command: 'review interna',
+        target: prNumber,
+        primary: true,
+        help: 'No corrió en el último commit: falló. ronin la vuelve a correr en cuanto retoma el issue, y arregla lo que encuentre antes del merge.',
+      });
+    }
+    const preview = gh?.previews.find((p) => p.prNumber === prNumber);
+    // With several apps, which one: the one up now, or the only one the PR changes.
+    const touched = apps.length > 1 && prDoc?.files ? appsTouched(Object.fromEntries(apps.map((a) => [a, { path: paths[a] ?? '' }])), prDoc.files) : [];
+    const up = preview && apps.includes(preview.appName) ? preview.appName : undefined;
+    const pick = up ? { app: up, appNote: 'arriba ahora' } : touched.length === 1 ? { app: touched[0], appNote: 'la que cambia el pull request' } : {};
+    actions.push({
+      id: 'preview',
+      label: `${preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`,
+      command: '/preview',
+      target: prNumber,
+      ...(apps.length > 1 ? { apps, ...pick } : {}),
+      help: preview ? 'La vuelve a levantar con el código de ahora.' : 'Con los datos que piden los pasos de prueba del pull request.',
+      text: {
+        required: false,
+        label: 'Qué preparar, además de los pasos de prueba (opcional)',
+        placeholder: 'Por ejemplo: un cliente con más de 10 pedidos creados',
+      },
+    });
+    // A live edit session on it (#752), once it's up and ready, and if
+    // nobody has one open.
+    if (preview && !preview.preparing && !preview.updating && !preview.live && getDb())
+      actions.push({
+        id: 'live-edit',
+        label: `Editar en vivo${on}`,
+        command: 'editar en vivo',
+        target: prNumber,
+        opens: 'live',
+        help: 'Abre la preview con el chat de ronin: pides cambios y los ves enseguida; se aplican juntos al finalizar.',
+      });
+    if (preview)
+      actions.push({
+        id: 'preview-stop',
+        label: `Bajar la preview${on}`,
+        command: '/preview stop',
+        target: prNumber,
+        help: `${preview.appName}, arriba ahora.`,
+      });
+    const autoMerge = prDoc?.labels.includes(LABEL_AUTO_MERGE);
+    actions.push(
+      autoMerge
+        ? {
+            id: 'auto-merge-off',
+            label: `Desactivar el auto-merge${on}`,
+            command: '/auto-merge off',
+            target: prNumber,
+            help: 'Saca el label: el pull request espera a que alguien lo mergee.',
+          }
+        : {
+            id: 'auto-merge-on',
+            label: `Activar el auto-merge${on}`,
+            command: '/auto-merge',
+            target: prNumber,
+            help: 'Se mergea solo cuando esté aprobado y con los checks en verde.',
+          },
+    );
+  }
+  // A work of another tracker (#501, B5b): its PR's, and what the model
+  // does with it (B5c). Without a comment: the dashboard doesn't comment
+  // there until each person connects their account (#617).
+  if (ref.kind === 'work') {
+    if (ref.pending) return finished(pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps));
+    const work = gh?.issues.find((i) => i.id === ref.id);
+    if (!work) return finished(actions);
+    const tracker = detail?.work?.tracker ?? 'el tracker';
+    // Nobody delegated it yet: as one the model doesn't have (#699), in its repo.
+    if (work.undelegated && ref.pr === undefined) actions.push(...pendingActions([], tracker, apps));
+    actions.unshift(...stuckActions(detail, ref.pr, ''));
+    if (work.status === 'blocked')
+      actions.unshift({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' });
+    actions.push(...closeWorkActions(work, undefined, tracker, ref.pr));
+    return finished(actions);
+  }
+  const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
+  const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
+  if (open && !issue && !open.labels.includes(LABEL_MANAGED)) {
+    const before: Array<Omit<ActionView, 'preview'>> = [
+      {
+        id: 'assign',
+        // Delegated in the model (B5c), in every mode: the tracker shows it.
+        label: 'Delegar a ronin',
+        command: 'delegar',
+        target: ref.number,
+        primary: true,
+        help: 'Lo toma enseguida: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un pull request.',
+        text: {
+          required: false,
+          label: 'Contexto para ronin (opcional): queda como comentario tuyo antes de delegarlo',
+          placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
+        },
+      },
+    ];
+    if (apps.length) {
+      before.push({
+        id: 'spike',
+        label: 'Investigar (spike)',
+        command: '/spike',
+        target: ref.number,
+        apps,
+        help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un pull request.',
+        text: { required: false, label: 'Qué investigar (opcional)', placeholder: 'Por ejemplo: de dónde sale el total del checkout' },
+      });
+      before.push({
+        id: 'spec',
+        label: 'Pedir un spec',
+        command: '/spec',
+        target: ref.number,
+        apps,
+        help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un pull request draft con el spec. Lo implementa cuando marcas el pull request ready for review.',
+        text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
+      });
+      before.push({
+        id: 'prototype',
+        label: 'Prototipar',
+        command: '/prototype',
+        target: ref.number,
+        apps,
+        help: 'Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No lo toma ni abre rama ni pull request.',
+        text: {
+          required: false,
+          label: 'Qué mostrar, además de lo que dice el issue (opcional)',
+          placeholder: 'Por ejemplo: el botón arriba a la derecha, en el teléfono',
+        },
+      });
+      before.push({
+        id: 'explore',
+        label: 'Explorar',
+        command: '/explore',
+        target: ref.number,
+        apps,
+        help: 'Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el pull request de exploración. No lo toma ni cambia el código.',
+        text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
+      });
+    }
+    actions.unshift(...before);
+  }
+  // Writes about it that didn't go out (#501, §7): nothing after them goes
+  // until a person decides.
+  actions.unshift(...stuckActions(detail, ref.number, ' a GitHub'));
+  if (issue?.status === 'blocked') actions.unshift(unblockAction(ref.number));
+  // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
+  if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber));
+  else if (open) {
+    actions.push({
+      id: 'close-issue',
+      label: 'Cerrar el issue',
+      command: 'close',
+      target: ref.number,
+      help:
+        prNumber !== undefined
+          ? `Lo cierra como no planeado. El pull request #${prNumber} queda abierto: para cerrarlo también, usa Cerrar en el pull request.`
+          : 'Lo cierra como no planeado. ronin deja de trabajarlo.',
+      text: {
+        required: false,
+        label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo',
+        placeholder: 'Por ejemplo: ya no hace falta, lo cubre otro issue',
+      },
+    });
+  }
+  return finished(actions);
+}
+
+function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {
+  return actions
+    .filter((a) => offered(a.id))
+    .map((a) => ({
+      ...a,
+      preview: actionComment(a, a.text ? '…' : undefined, a.apps ? '{app}' : undefined),
+      // What's done to a work of another tracker goes to the model right away.
+      ...(isDirect(a.id) && a.target !== undefined ? { direct: true } : {}),
+    }));
+}
