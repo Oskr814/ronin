@@ -1,14 +1,18 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
-import { ApiError, client, ok, type RequestMetrics as Data } from '@apps/dashboard/src/api.js';
+import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Sparkline } from '@apps/dashboard/src/lib/format.js';
-import { tip } from '@apps/dashboard/src/lib/tip.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { ago, useNow } from '@ui/time.js';
-import { bucketLabel, duration, num, percent } from './format.js';
+import { Delta } from './components/Delta.js';
+import { Fact } from './components/Fact.js';
+import { Movement } from './components/Requests/Movement.js';
+import { Times } from './components/Requests/Times.js';
+import { WHOSE } from './components/Requests/whose.js';
+import { Table } from './components/Table.js';
+import { duration, num, percent } from './format.js';
 import { Head } from './Head.js';
-import { Delta, Fact } from './Work.js';
 
 // Métricas → Pedidos (#428): how the portal's requests are attended to —
 // what comes in and goes out, how long each stretch takes and whose wait it
@@ -17,118 +21,6 @@ import { Delta, Fact } from './Work.js';
 // It shares Trabajo's period and repo.
 
 const EVERY_MS = 5 * 60_000;
-const WHOSE: Record<string, [string, string]> = {
-  ronin: ['ronin', 'var(--hanko)'],
-  persona: ['La persona', 'var(--warn)'],
-  equipo: ['El equipo', 'var(--run)'],
-  entrega: ['Entrega', 'var(--ok)'],
-};
-
-function Movement({ m }: { m: Data }) {
-  const rows = m.series;
-  const W = 640,
-    H = 170,
-    pad = { l: 28, r: 8, t: 8, b: 20 };
-  const max = Math.max(...rows.flatMap((r) => [r.opened, r.delivered]), 1);
-  const cw = (W - pad.l - pad.r) / rows.length,
-    bw = Math.min(14, cw / 3);
-  const y = (v: number) => pad.t + (H - pad.t - pad.b) * (1 - v / max);
-  const cx = (i: number) => pad.l + cw * i + cw / 2;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Pedidos nuevos y entregados por ${m.days === 7 ? 'día' : 'semana'}`}>
-      {[0, 1, 2, 3, 4].map((k) => {
-        const v = Math.round((max * k) / 4);
-        return [
-          <line key={`l${k}`} x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="var(--rule)" strokeDasharray={k ? '2 3' : undefined} />,
-          <text key={`t${k}`} x={pad.l - 6} y={y(v) + 3} textAnchor="end">
-            {v}
-          </text>,
-        ];
-      })}
-      {rows.map((r, i) => [
-        <g key={`g${i}`} className="mt-hit" {...tip(`${bucketLabel(r, m.days)}: ${r.opened} nuevos, ${r.delivered} entregados`)}>
-          <rect x={cx(i) - cw / 2} y={pad.t} width={cw} height={H - pad.t - pad.b} fill="transparent" />
-          <rect x={cx(i) - bw - 1} y={y(r.opened)} width={bw} height={y(0) - y(r.opened)} rx="2" fill="var(--faint)" />
-          <rect x={cx(i) + 1} y={y(r.delivered)} width={bw} height={y(0) - y(r.delivered)} rx="2" fill="var(--ok)" />
-        </g>,
-        <text key={`x${i}`} x={cx(i)} y={H - 5} textAnchor="middle">
-          {bucketLabel(r, m.days)}
-        </text>,
-      ])}
-    </svg>
-  );
-}
-
-// Each stretch with its median and its p90. Minutes and weeks share the
-// bars, so their length goes by the square root: a short one still shows.
-function Times({ m }: { m: Data }) {
-  const shown = m.times.filter((x) => x.count);
-  const max = Math.sqrt(Math.max(...shown.map((x) => x.p90 ?? 0), 1));
-  const w = (v: number | null) => (Math.sqrt(v ?? 0) / max) * 100;
-  if (!shown.length) return <p className="m">Ningún pedido avanzó en este período.</p>;
-  return (
-    <>
-      {shown.map((x) => (
-        <div
-          key={x.key}
-          className="mt-hbar mt-tramo"
-          {...tip(
-            `${x.label}: ${x.count} ${x.count === 1 ? 'pedido' : 'pedidos'}\nmediana ${duration(x.median)} · 9 de cada 10 en menos de ${duration(x.p90)}`,
-          )}
-        >
-          <span className="t">
-            <i style={{ background: WHOSE[x.whose][1] }} />
-            {x.label}
-          </span>
-          <span className="b">
-            <i style={{ width: `${w(x.median)}%`, background: WHOSE[x.whose][1] }} />
-            <i className="p90" style={{ width: `${w(x.p90) - w(x.median)}%`, background: WHOSE[x.whose][1] }} />
-          </span>
-          <span className="n">
-            {duration(x.median)} · {duration(x.p90)}
-          </span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-export function Table({ head, rows, empty }: { head: Array<[string, string?]>; rows: ReactNode[][]; empty: string }) {
-  return (
-    <div className="mt-scroll">
-      <table className="mt-ppl mt-plain">
-        <thead>
-          <tr>
-            {head.map(([label, cls]) => (
-              <th key={label} className={cls ?? ''}>
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length ? (
-            rows.map((r, i) => (
-              <tr key={i}>
-                {r.map((c, k) => (
-                  <td key={k} className={head[k][1] ?? ''}>
-                    {c}
-                  </td>
-                ))}
-              </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan={head.length} className="m">
-                {empty}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 export function RequestMetrics() {
   const shell = useShell();
