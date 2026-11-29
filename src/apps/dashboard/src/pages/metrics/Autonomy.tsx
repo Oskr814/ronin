@@ -7,7 +7,7 @@ import { capital } from '@apps/dashboard/src/lib/words.js';
 import { ago, useNow } from '@ui/time.js';
 import { LEVEL_NAME, SCOPE_NAME, SCOPES } from '@apps/dashboard/src/lib/autonomy.js';
 import { Head } from './Head.js';
-import { Table } from './Requests.js';
+import { Table } from './components/Table.js';
 
 // Métricas → Autonomía (#739): whether ronin can work with less review, per
 // app and scope, in three questions a dev answers before raising a level —
