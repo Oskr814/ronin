@@ -1280,13 +1280,7 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
         />
       )}
       <div className="dfoot">
-        {c.error ? (
-          <span className="bad">{c.error}</span>
-        ) : (
-          <span className="m">
-            {c.reply ? '' : c.subject === 'line' ? 'Shift+clic en otro número para elegir varias líneas. ' : ''}Comentas como {session.me}.
-          </span>
-        )}
+        {c.error ? <span className="bad">{c.error}</span> : <span className="m">Comentas como {session.me}.</span>}
         <button className="btn-s" onClick={() => ctx.setComp(null)}>
           Cancelar
         </button>
