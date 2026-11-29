@@ -263,12 +263,12 @@ export function useItem(key: string): ItemView | null {
 // An item shown outside of its page (a request's issue or PR, #158): what
 // the sidebar has of it, and its detail, read again once old. One the
 // sidebar doesn't have is known by its number.
-export function useWatchedItem(key: string, kind: 'issue' | 'pr') {
+export function useWatchedItem(key: string, kind: 'issue' | 'pr', repo?: string) {
   useShellVersion();
   const snap = useSnapshot();
   useEffect(() => {
     if (itemOf(snap, key)) return;
-    knowItem(key, kind);
+    knowItem(key, kind, repo);
     changed();
   }, [key, kind]);
   const item = itemOf(snap, key);

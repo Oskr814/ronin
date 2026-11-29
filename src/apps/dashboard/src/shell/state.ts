@@ -223,10 +223,20 @@ export const itemOf = (snap: Snapshot | null | undefined, id: string | null): It
   id ? (snap?.items.find((item) => item.id === id) ?? S.extra[id]) : undefined;
 export const itemById = (id: string | null): Item | undefined => itemOf(S.snap, id);
 // Not in the sidebar (a team issue nobody took, a closed one): known by its number.
-export function knowItem(id: string, kind: 'issue' | 'pr') {
+// Another tracker's work the sidebar doesn't have (a done one, opened from
+// its request or from Siguiendo): by its id, in `repo` when it's known, or
+// in its workspace's first repo; the server finds it by the id anyway.
+export function knowItem(id: string, kind: 'issue' | 'pr', repo?: string) {
+  if (itemById(id)) return;
   const n = /^(.+)#(\d+)$/.exec(id);
-  if (!itemById(id) && n)
+  if (n) {
     S.extra[id] = { id, repo: n[1], number: Number(n[2]), kind, title: `#${n[2]}`, status: 'open', runs: 0, listed: false } as unknown as Item;
+    return;
+  }
+  const work = /^([a-z0-9-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id);
+  const home = work && S.snap?.workspaces?.list.find((w) => w.slug === work[1] || w.aliases?.includes(work[1]));
+  const where = repo ?? home?.repos[0] ?? S.snap?.repos[0];
+  if (work && where) S.extra[id] = { id, repo: where, key: work[2], kind: 'issue', title: work[2], status: 'open', runs: 0, listed: false } as unknown as Item;
 }
 // The open issues of a workspace's other tracker that ronin doesn't have
 // yet (#501, B6d), for the sidebar. Each is an item too (#699), known as

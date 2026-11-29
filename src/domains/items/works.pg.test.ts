@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { WorkState } from '@platform/db/schema.js';
-import { modelWorks } from './works.js';
+import { closedWork, modelWorks, workOfChange } from './works.js';
 
 // ronin's works for the dashboard (#501, B5), against a real Postgres: the
 // sidebar lists what the model has, not what the tracker's labels say.
@@ -171,5 +171,44 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     await addWork(`${REPO}#12`, 'in_progress');
 
     expect(await modelWorks(db, 'northwind/shoppingcart')).toEqual([]);
+  });
+
+  it('finds a done work of another tracker by its dashboard id, with its last PR, so a link to it still opens', async () => {
+    const work = await addWork('ENG-7', 'done', { connection: linear, url: 'https://linear.app/x/issue/ENG-7' });
+    await addTask(work, 1, 'merged', `${REPO}#30`);
+    await addTask(work, 2, 'merged', `${REPO}#31`);
+
+    const found = await closedWork(db, 'tienda/ENG-7', [REPO]);
+
+    expect(found).toEqual({
+      repo: REPO,
+      key: 'ENG-7',
+      workId: work,
+      tracker: { connectionId: linear, kind: 'work', id: 'ENG-7', url: 'https://linear.app/x/issue/ENG-7' },
+      pr: 31,
+    });
+  });
+
+  it('finds no closed work for an open one, another workspace or a repo the person does not see', async () => {
+    await addWork('ENG-8', 'in_progress', { connection: linear });
+    await addWork('ENG-9', 'done', { connection: linear });
+
+    const open = await closedWork(db, 'tienda/ENG-8', [REPO]);
+    const otherWorkspace = await closedWork(db, 'otro/ENG-9', [REPO]);
+    const unseen = await closedWork(db, 'tienda/ENG-9', ['northwind/shoppingcart']);
+
+    expect([open, otherWorkspace, unseen]).toEqual([null, null, null]);
+  });
+
+  it('tells the work a PR belongs to, by any of its slices', async () => {
+    const work = await addWork('ENG-10', 'in_progress', { connection: linear });
+    await addTask(work, 1, 'merged', `${REPO}#40`);
+    await addTask(work, 2, 'in_review', `${REPO}#41`);
+
+    const first = await workOfChange(db, REPO, 40);
+    const second = await workOfChange(db, REPO, 41);
+    const none = await workOfChange(db, REPO, 42);
+
+    expect([first, second, none]).toEqual([work, work, null]);
   });
 });

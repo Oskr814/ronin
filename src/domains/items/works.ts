@@ -1,7 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import type { Slice } from '@platform/integrations/github/checklist.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { REFLECTED_BLOCK_REASONS } from '@domains/model/keys.js';
+import { REFLECTED_BLOCK_REASONS, refKey } from '@domains/model/keys.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
 // model, not from the tracker's labels and checklist. A work's state, its
@@ -115,4 +115,78 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       },
     ];
   });
+}
+
+// A work the sidebar no longer lists (done or discarded) by its dashboard
+// id (`<workspace>/ENG-12`), so a link to it (a portal request's, a
+// followed one's) still opens its page: its issue in the tracker and its
+// last PR in `repo`, open or merged. Null when the model doesn't have it
+// in one of `repos`.
+export async function closedWork(
+  db: Db,
+  id: string,
+  repos: string[],
+): Promise<{ repo: string; key: string; workId: string; tracker: ExternalRef; pr?: number } | null> {
+  const match = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id);
+  if (!match || !repos.length) return null;
+  const [, slug, key] = match;
+
+  const work = await db
+    .selectFrom('works')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
+    .leftJoin('workspace_slug_aliases as alias', 'alias.workspace_id', 'workspaces.id')
+    .select(['works.id', 'works.key', 'projects.repo', 'workspaces.issues_connection_id'])
+    .where('works.key', '=', key)
+    .where('works.state', 'in', ['done', 'discarded'])
+    .where('projects.repo', 'in', repos)
+    .where((eb) => eb.or([eb('workspaces.slug', '=', slug), eb('alias.slug', '=', slug)]))
+    .executeTakeFirst();
+  if (!work?.key) return null;
+
+  const [refs, changes] = await Promise.all([
+    db
+      .selectFrom('external_refs')
+      .select(['connection_id', 'external_id', 'url'])
+      .where('entity_type', '=', 'work')
+      .where('kind', '=', 'work')
+      .where('entity_id', '=', work.id)
+      .execute(),
+    db
+      .selectFrom('changes')
+      .innerJoin('external_refs as ref', (join) =>
+        join.onRef('ref.entity_id', '=', 'changes.id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+      )
+      .select('ref.external_id')
+      .where('changes.work_id', '=', work.id)
+      .where('changes.state', 'in', ['open', 'merged'])
+      .orderBy('changes.created_at', 'desc')
+      .execute(),
+  ]);
+  const ref = refs.find((r) => r.connection_id === work.issues_connection_id) ?? refs.find((r) => r.external_id === work.key) ?? refs[0];
+  if (!ref) return null;
+  const pr = changes.map((c) => prNumberIn(work.repo, c.external_id)).find((n): n is number => n !== null);
+
+  return {
+    repo: work.repo,
+    key: work.key,
+    workId: work.id,
+    tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) },
+    ...(pr !== undefined ? { pr } : {}),
+  };
+}
+
+// The model's work a PR of `repo` belongs to (any of its slices), or null.
+export async function workOfChange(db: Db, repo: string, pr: number): Promise<string | null> {
+  const row = await db
+    .selectFrom('changes')
+    .innerJoin('external_refs as ref', (join) =>
+      join.onRef('ref.entity_id', '=', 'changes.id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+    )
+    .select('changes.work_id')
+    .where('ref.external_id', '=', refKey(repo, pr))
+    .where('changes.work_id', 'is not', null)
+    .executeTakeFirst();
+
+  return row?.work_id ?? null;
 }

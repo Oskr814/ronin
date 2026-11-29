@@ -23,6 +23,7 @@ import { sees, type Access } from '../access/access.js';
 import { askReasonForRequest, listActions } from './actions.js';
 import { requestBehind } from '../portal/follow.js';
 import { pendingTrackerIssue } from './tracker.js';
+import { closedWork, workOfChange } from './works.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
 import { HISTORY_DAYS, hostLoad, itemKey, readQueue, readTickInfo, slotsInUse } from '../runs/data.js';
@@ -306,7 +307,32 @@ export async function workRef(access: Access, id: string) {
     const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(pr !== undefined ? { pr } : {}) };
     return { entry, ref, gh, changedSince };
   }
-  return pendingWorkRef(access, id);
+
+  return (await closedWorkRef(access, id)) ?? pendingWorkRef(access, id);
+}
+
+// A work that's done or discarded: its page still opens from a link (its
+// portal request's, the person's followed ones), with its last PR.
+async function closedWorkRef(access: Access, id: string) {
+  const db = getDb();
+  const repos = await visibleRepos(access);
+  const work = db
+    ? await closedWork(
+        db,
+        id,
+        repos.map((r) => r.productRepo),
+      )
+    : null;
+  const entry = work && repos.find((r) => r.productRepo === work.repo);
+  if (!work || !entry) return null;
+
+  const gh = await repoGithub(entry);
+  const keys = [...itemRunKeys(id, gh), ...(work.pr !== undefined ? [`${entry.productRepo}#${work.pr}`] : [])];
+  const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
+  const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+  const ref: ItemRef = { kind: 'work', id, key: work.key, tracker: work.tracker, ...(work.pr !== undefined ? { pr: work.pr } : {}) };
+
+  return { entry, ref, gh, changedSince };
 }
 
 // `<workspace>/ENG-12`: a tracker's key, after its workspace.
@@ -491,12 +517,22 @@ export async function detail(access: Access, id: string, login: string) {
 }
 
 // The portal request an issue or PR came from (#132), to link its page.
+// With another tracker (#501), its work: the work itself, or the one a PR
+// of it (any of its slices) belongs to in the model.
 async function requestOf(repo: string, ref: ItemRef) {
   const issue = refIssue(ref);
   const pr = ref.kind === 'pr' ? ref.number : ref.pr;
-  const request = (await listRequests()).find(
-    (r) => r.repo === repo && ((issue !== undefined && r.issue?.number === issue) || (pr !== undefined && r.pr === pr)),
+  const requests = (await listRequests()).filter((r) => r.repo === repo);
+  const db = getDb();
+  const prWork = pr !== undefined && db && requests.some((r) => r.work) ? await workOfChange(db, repo, pr) : null;
+  const request = requests.find(
+    (r) =>
+      (issue !== undefined && r.issue?.number === issue) ||
+      (pr !== undefined && r.pr === pr) ||
+      (ref.kind === 'work' && r.work?.key === ref.key) ||
+      (prWork !== null && r.work?.id === prWork),
   );
+
   return request ? { number: request.number, title: request.title } : null;
 }
 

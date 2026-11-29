@@ -5,6 +5,7 @@ import { XplHead } from '../explorations/model.js';
 import { DecideBar, DecidedNote, type Decide } from './Decide.js';
 import { checksChip, Chips, GhPill, itemRef, runNames, type ItemPage } from './model.js';
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
+import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding a PR
 // of ronin's, reviewing anyone's, the actions), and where it stands. An
@@ -271,6 +272,7 @@ export function Head({
           <span key={i}>{f}</span>
         ))}
         {run ? <span className="runs-l">{run}</span> : null}
+        {(item.kind === 'issue' || item.kind === 'pr') && <FollowButton entry={{ item: item.id, kind: item.kind, repo: item.repo, title }} />}
       </div>
       <DecidedNote id={item.id} repo={item.repo} />
     </div>
