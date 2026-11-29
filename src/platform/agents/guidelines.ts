@@ -37,6 +37,7 @@ const FOLLOW = new Set([
   'write-spec',
   'revise-spec',
   'issue-prototype',
+  'spec-prototype',
   'portal-request',
   'portal-prototype',
   'portal-reproduce',

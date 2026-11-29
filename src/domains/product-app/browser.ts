@@ -100,7 +100,9 @@ export async function smokeScreenshots(session: AppSession, authStates: Record<s
         const context = await browser.newContext({ ...contextOptions(session.app.viewports[viewport]), storageState: authStates[role] });
         const page = await context.newPage();
         const consoleErrors: string[] = [];
-        page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') consoleErrors.push(msg.text());
+        });
         page.on('pageerror', (error) => consoleErrors.push(error.message));
         await page.goto(absoluteUrl(session.baseUrl, session.app.homePath ?? '/'));
         await page.waitForLoadState('networkidle').catch(() => {});
@@ -126,7 +128,7 @@ export async function renderHtmlToPng(htmlPath: string, pngPath: string, viewpor
     // a phone would lay it out 980px wide.
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.isMobile ? 2 : 1 });
     // The page itself and what it carries inline, nothing else: the HTML is
-    // an agent's (a spec's mockup), and this browser runs as ronin — another
+    // an agent's (a prototype's after), and this browser runs as ronin — another
     // file: URL would put a file the agent can't read into the image ronin
     // publishes (#257).
     const pageUrl = pathToFileURL(htmlPath).href;

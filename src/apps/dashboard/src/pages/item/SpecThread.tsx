@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { showDoc, type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { fileAnchor } from './files/diff.js';
 import { ApiError } from '@apps/dashboard/src/api.js';
@@ -18,8 +18,13 @@ import {
   useSpec,
   type SpecConversation,
   type SpecMessage,
+  type SpecPrototype,
   type SpecSession,
 } from '@apps/dashboard/src/lib/spec.js';
+import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
+import { ago, useNow } from '@ui/time.js';
+import type { Pair } from '@ui/components/Compare.js';
+import { Pairs } from '../requests/Pairs.js';
 import { Avatar } from './model.js';
 import { SpecWorking } from './SpecWorking.js';
 
@@ -58,6 +63,7 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
   }, [data?.earlier]);
   if (!session) return null;
   const messages = data.messages;
+  const prototypes = data.prototypes ?? [];
   const earlier = async () => {
     const doc = document.getElementById('doc');
     below.current = doc ? doc.scrollHeight - doc.scrollTop : null;
@@ -82,8 +88,20 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
           </button>
         )}
         {messages.map((m, i) => (
-          <Message key={m.n} m={m} session={session} item={item} last={i === lastAnswer(messages)} />
+          <Fragment key={m.n}>
+            {prototypes
+              .filter((p) => p.createdAt <= m.createdAt && (i === 0 || p.createdAt > messages[i - 1]!.createdAt))
+              .map((p) => (
+                <PrototypeCard key={`p${p.n}`} p={p} session={session} />
+              ))}
+            <Message m={m} session={session} item={item} last={i === lastAnswer(messages)} />
+          </Fragment>
         ))}
+        {prototypes
+          .filter((p) => !messages.length || p.createdAt > messages.at(-1)!.createdAt)
+          .map((p) => (
+            <PrototypeCard key={`p${p.n}`} p={p} session={session} />
+          ))}
         <End session={session} />
         <Composer item={item} session={session} busy={answering(messages) || session.prState === 'requested' || session.prState === 'opening'} />
       </div>
@@ -153,6 +171,53 @@ function Message({ m, session, item, last }: { m: SpecMessage; session: SpecSess
         )}
         {last && session.status !== 'closed' && m.suggestions.length > 0 && <Suggestions m={m} item={item} session={session} />}
       </div>
+    </div>
+  );
+}
+
+// A prototype asked for in the conversation (#801): while it's made, that
+// it is; then its pairs, to compare, and its draft change; or why it didn't
+// come out.
+function PrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSession }) {
+  const me = useSession();
+  const now = useNow();
+  const src = (url: string) => evidenceSrc(me.repos, url) ?? url;
+  const before = p.shots.filter((s) => s.kind === 'antes');
+  const after = p.shots.filter((s) => s.kind === 'despues');
+  const pairs: Pair[] = Array.from({ length: Math.max(before.length, after.length) }, (_, i) => ({
+    ...(before[i] ? { before: { src: src(before[i]!.url), caption: before[i]!.note ?? '' } } : {}),
+    ...(after[i] ? { after: { src: src(after[i]!.url), caption: after[i]!.note ?? '' } } : {}),
+  }));
+  const going = p.status === 'queued' || p.status === 'running';
+
+  return (
+    <div className={`spec-proto ${p.status}`} data-prototype={p.n}>
+      <div className="who">
+        <b>Prototipo {p.n}</b>
+        {p.fromN !== null && <span>· ajusta el {p.fromN}</span>}
+        <span>
+          · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
+        </span>
+      </div>
+      {going ? (
+        <p className="m">
+          <span className="dot live" aria-hidden="true" />{' '}
+          {p.status === 'queued' ? 'Espera su turno para levantar la aplicación…' : 'ronin levanta la aplicación y arma el prototipo…'} Tarda unos minutos; la
+          conversación sigue mientras tanto.
+        </p>
+      ) : p.status === 'failed' ? (
+        <p className="bad">No salió: {p.error ?? 'no se pudo armar'}. Se puede volver a pedir en la conversación.</p>
+      ) : (
+        <>
+          {p.message && <Md text={p.message} repo={session.repo} />}
+          {pairs.length > 0 && <Pairs pairs={pairs} />}
+          {p.patchUrl && (
+            <a className="link" href={`/api/spec/${encodeURIComponent(session.id)}/prototypes/${p.n}/patch`} target="_blank" rel="noopener">
+              Ver el cambio en borrador ↗
+            </a>
+          )}
+        </>
+      )}
     </div>
   );
 }

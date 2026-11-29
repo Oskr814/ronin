@@ -1,13 +1,12 @@
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import { commentOnIssue, setReviewStatus, type Comment, type PullRequestStatus } from '@platform/github/github.js';
+import { setReviewStatus, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { findUnprocessedMentions } from '../commands/mentions.js';
 import { sliceTask } from './prompts.js';
-import { publishMockup } from './spec-flow.js';
 import { specIdFromBranch, type BranchId } from './stack.js';
 import { host } from '@platform/host/host.js';
 
@@ -74,14 +73,6 @@ export async function processSpecRevision(candidate: SpecRevisionCandidate): Pro
     await host().fs.mkdir(outDir, { recursive: true });
     await setReviewStatus(prNumber, 'pending', 'ronin está leyendo los comentarios del spec…', { context: SPEC_STATUS_CONTEXT });
     await runAgentTask(sliceTask({ type: 'revise-spec', spec: issue, prNumber, mentions: candidate.mentions, outDir }));
-    const mockup = join(outDir, 'mockup.html');
-    if (await host().fs.exists(mockup)) {
-      const url = await publishMockup(issue, mockup, outDir).catch((error: unknown) => {
-        log.error(`pull request de spec #${prNumber}: no se pudo publicar el mockup`, error);
-        return undefined;
-      });
-      if (url) await commentOnIssue(prNumber, `Mockup actualizado:\n\n<img src="${url}" alt="Mockup del spec" width="720">`);
-    }
     await setReviewStatus(prNumber, 'success', 'Comentarios del spec atendidos', { context: SPEC_STATUS_CONTEXT });
     for (const m of candidate.mentions) await markProcessed(m);
   } catch (error) {

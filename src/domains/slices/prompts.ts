@@ -228,8 +228,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         branch,
         checkout: { kind: 'pr-branch' },
         // New commits on top, never rewriting what people review; replies
-        // where each mention was left (#257). The mockup, in its output
-        // directory.
+        // where each mention was left (#257).
         actions: {
           prNumber: task.prNumber,
           headRef: branch,
@@ -242,7 +241,6 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         prompt: [
           `Usa la skill ronin:revise-spec. Eres ronin. Escribiste el spec del PR #${task.prNumber} de ${repoUrl()}, para el issue ${typeof task.spec === 'number' ? `#${task.spec}` : task.spec.toUpperCase()}, y te mencionaron en él. Sus archivos están bajo ${config.specDir}. Este checkout es su rama, "${branch}", en detached HEAD.`,
           `Las menciones:\n${mentionList}`,
-          `El mockup, si lo haces: ${task.outDir}/mockup.html.`,
           `Reglas de los commits:\n${COMMIT_STYLE_RULE}`,
         ].join('\n\n'),
       };

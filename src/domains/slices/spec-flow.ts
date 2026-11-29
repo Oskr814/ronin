@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
@@ -7,9 +6,6 @@ import { asIssueCommand, claimTableroMentions, isTableroMention, replyToAsker, s
 import { waitingWorkCommands } from '@platform/commands/store.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { renderHtmlToPng } from '../product-app/index.js';
-import { evidenceUrl, publishEvidence } from '../product-app/index.js';
-import type { BranchId } from './stack.js';
 import type { SpecCandidate } from '../commands/index.js';
 import { conversationUrl } from '../spec/milestones.js';
 
@@ -17,16 +13,6 @@ import { conversationUrl } from '../spec/milestones.js';
 // conversation with ronin in the issue's page, asked for from the tablero
 // (domains/spec). A /spec written on GitHub, or one the tablero queued
 // before, is answered with where to ask for it now.
-
-// The mockup the agent drew, as a PNG in the evidence branch (the same one
-// the exploration's screenshots go to), so the spec PR can show it.
-export async function publishMockup(issue: BranchId, htmlPath: string, outDir: string): Promise<string> {
-  const png = join(outDir, 'mockup.png');
-  await renderHtmlToPng(htmlPath, png, { width: 1440, height: 900 });
-  const path = `specs/${issue}/mockup-${Date.now()}.png`;
-  const sha = await publishEvidence(activeRepo().productRepoPath, [{ src: png, path }], `mockup del spec ${typeof issue === 'number' ? `#${issue}` : issue}`);
-  return evidenceUrl(sha, path);
-}
 
 export function specMovedText(item: string): string {
   const url = conversationUrl({ item });

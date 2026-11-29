@@ -20,8 +20,6 @@ vi.mock('@platform/state/processed-comments.js', () => ({ markProcessed: (...a: 
 vi.mock('@platform/git/worktree.js', () => ({ ensureWorktree: vi.fn() }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('./prompts.js', () => ({ sliceTask: (task: unknown) => task }));
-const publishMockup = vi.fn();
-vi.mock('./spec-flow.js', () => ({ publishMockup: (...a: unknown[]) => publishMockup(...a) }));
 
 const { openSpecPrs, findSpecRevisionCandidates, processSpecRevision } = await import('./spec-revise.js');
 
@@ -30,7 +28,7 @@ const mention = (id: number, authorLogin = 'persona') => ({ id, kind: 'review' a
 
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'ronin-spec-revise-'));
-  for (const m of [runAgentTask, setReviewStatus, commentOnIssue, findUnprocessedMentions, markProcessed, publishMockup]) m.mockReset();
+  for (const m of [runAgentTask, setReviewStatus, commentOnIssue, findUnprocessedMentions, markProcessed]) m.mockReset();
   setReviewStatus.mockResolvedValue(undefined);
   markProcessed.mockResolvedValue(undefined);
   return () => rm(base, { recursive: true, force: true });
@@ -90,15 +88,15 @@ describe('processSpecRevision', () => {
     expect(commentOnIssue).not.toHaveBeenCalled();
   });
 
-  it('shows a new mockup on the PR when the agent drew one', async () => {
+  it('never draws a mockup: an HTML the agent left is not published (#801)', async () => {
     runAgentTask.mockImplementation(async (task: { outDir: string }) => {
       await mkdir(task.outDir, { recursive: true });
       await writeFile(join(task.outDir, 'mockup.html'), '<html></html>');
     });
-    publishMockup.mockResolvedValue('https://img');
+
     await processSpecRevision(candidate);
-    expect(publishMockup.mock.calls[0][0]).toBe(9);
-    expect(commentOnIssue).toHaveBeenCalledWith(10, expect.stringContaining('<img src="https://img"'));
+
+    expect(commentOnIssue).not.toHaveBeenCalled();
   });
 
   it('leaves the mentions unprocessed when the run fails, so the next tick tries again', async () => {

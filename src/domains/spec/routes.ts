@@ -20,6 +20,7 @@ import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { withProductRepo } from '@platform/workers/run.js';
 import { addMessage, createSession, getSession, lastSessionOf, listMessages, requestPr, SpecTaken, type SpecMessage, type SpecSession } from './store.js';
 import { specDirFor } from './turn.js';
+import { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
@@ -31,6 +32,7 @@ import { specDirFor } from './turn.js';
 //   GET  /api/spec/<id>/attachments/<n>/<i>  a file attached to a message
 //   POST /api/spec/<id>/pr       asks for its pull request: the process checks the spec first
 //   POST /api/spec/<id>/stop     stops it
+//   GET  /api/spec/<id>/prototypes/<n>/patch  a prototype's draft change (#801)
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
 // are multipart when they carry files, JSON otherwise.
 
@@ -82,11 +84,19 @@ const shownMessage = (m: SpecMessage) => ({ ...m, attachments: m.attachments.map
 // The issue's page reads the last few at first; the rest, when asked for.
 export const LAST_SHOWN = 6;
 
+// With its prototypes (#801), the ones from the first message shown on: the
+// page puts each in the conversation by when it was asked for.
 async function conversation(db: Db, session: SpecSession, last?: number) {
-  const all = await listMessages(db, session.id);
+  const [all, prototypes] = await Promise.all([listMessages(db, session.id), listPrototypes(db, session.id)]);
   const earlier = last === undefined ? 0 : Math.max(0, all.length - last);
+  const since = earlier ? (all[earlier]?.createdAt ?? '') : '';
 
-  return { session: shown(session), messages: all.slice(earlier).map(shownMessage), earlier };
+  return {
+    session: shown(session),
+    messages: all.slice(earlier).map(shownMessage),
+    prototypes: prototypes.filter((p) => p.createdAt >= since).map(viewOf),
+    earlier,
+  };
 }
 
 async function seen(c: Context<DashboardEnv>): Promise<{ db: Db; session: SpecSession } | null> {
@@ -97,163 +107,178 @@ async function seen(c: Context<DashboardEnv>): Promise<{ db: Db; session: SpecSe
 }
 
 export function specRoutes() {
-  return new Hono<DashboardEnv>()
-    .post('/', limited, async (c) => {
-      const db = getDb();
-      if (!db) return c.json({ error: 'el spec necesita la base de datos de ronin' }, 409);
-      const { fields, files } = await readForm(c);
-      const item = fields.item ?? '';
-      const found = await issueOfItem(c.env.access, item);
-      if (!found) return c.json({ error: 'el spec se pide desde un issue' }, 404);
-      const repo = found.entry.productRepo;
-      const refused = refusal(c, c.env.access, repo, 'acciones');
-      if (refused) return refused;
-      const text = (fields.text ?? '').trim();
-      if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
-      const tooMany = refusalOf(files);
-      if (tooMany) return c.json({ error: tooMany }, 400);
+  return (
+    new Hono<DashboardEnv>()
+      .post('/', limited, async (c) => {
+        const db = getDb();
+        if (!db) return c.json({ error: 'el spec necesita la base de datos de ronin' }, 409);
+        const { fields, files } = await readForm(c);
+        const item = fields.item ?? '';
+        const found = await issueOfItem(c.env.access, item);
+        if (!found) return c.json({ error: 'el spec se pide desde un issue' }, 404);
+        const repo = found.entry.productRepo;
+        const refused = refusal(c, c.env.access, repo, 'acciones');
+        if (refused) return refused;
+        const text = (fields.text ?? '').trim();
+        if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
+        const tooMany = refusalOf(files);
+        if (tooMany) return c.json({ error: tooMany }, 400);
 
-      const login = c.env.session.login;
-      const ref = found.ref;
-      // A tracker's issue the model doesn't have yet (#699): it enters it, not delegated, as the old /spec did.
-      if (ref.kind === 'work' && ref.pending) {
-        const ext = await trackerIssue(found.entry, ref.pending.workspace, ref.tracker.id);
-        found.workId = (await adoptTrackerWork(db, repo, ext, login, { origin: 'spec' })).id;
-        found.title = ext.title;
-      }
-      const issueNumber = ref.kind === 'issue' ? ref.number : null;
-      const issue = issueNumber !== null ? String(issueNumber) : branchIdOf(ref.kind === 'work' ? ref.key : '');
-      // A GitHub issue of a repo whose issues are GitHub's goes into the model, as the old /spec did.
-      let workId = found.workId;
-      if (issueNumber !== null && !workId) {
-        const adopted = await adoptRepoIssue(db, repo, issueNumber, { origin: 'spec', by: login }).catch((error) => {
-          log.error(`spec ${repo}#${issueNumber}: no se pudo tener el issue en el modelo`, error);
-          return false;
+        const login = c.env.session.login;
+        const ref = found.ref;
+        // A tracker's issue the model doesn't have yet (#699): it enters it, not delegated, as the old /spec did.
+        if (ref.kind === 'work' && ref.pending) {
+          const ext = await trackerIssue(found.entry, ref.pending.workspace, ref.tracker.id);
+          found.workId = (await adoptTrackerWork(db, repo, ext, login, { origin: 'spec' })).id;
+          found.title = ext.title;
+        }
+        const issueNumber = ref.kind === 'issue' ? ref.number : null;
+        const issue = issueNumber !== null ? String(issueNumber) : branchIdOf(ref.kind === 'work' ? ref.key : '');
+        // A GitHub issue of a repo whose issues are GitHub's goes into the model, as the old /spec did.
+        let workId = found.workId;
+        if (issueNumber !== null && !workId) {
+          const adopted = await adoptRepoIssue(db, repo, issueNumber, { origin: 'spec', by: login }).catch((error) => {
+            log.error(`spec ${repo}#${issueNumber}: no se pudo tener el issue en el modelo`, error);
+            return false;
+          });
+          if (adopted) workId = await workIdOf(db, repo, issueNumber);
+        }
+        let session: SpecSession;
+        try {
+          session = await createSession(db, {
+            repo,
+            issue,
+            issueNumber,
+            issueKey: ref.kind === 'work' ? ref.key : `${repo}#${issueNumber}`,
+            workId: workId ?? null,
+            item,
+            appName: (fields.app ?? '').trim() || null,
+            requestedBy: login,
+            branch: specBranch(issue),
+            specDir: specDirFor(config.specDir, found.title),
+          });
+        } catch (error) {
+          if (error instanceof SpecTaken) return c.json({ error: error.message }, 409);
+          throw error;
+        }
+        // The first message: what the person said to start with, or nothing (ronin analyzes the issue).
+        try {
+          await addMessage(db, session, { author: login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
+        } catch (error) {
+          if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
+          throw error;
+        }
+        start(session);
+        void withActiveRepo(found.entry, () => announce(db, session, { kind: 'started', by: login }));
+        // The sidebar shows it at once; a tracker's issue it took leaves that list.
+        expireGithub(repo);
+        forgetOpen();
+        log.info(`tablero: ${login} pidió el spec de ${session.issueKey}`);
+
+        return c.json(await conversation(db, (await getSession(db, session.id))!), 200);
+      })
+      .get('/', async (c) => {
+        const db = getDb();
+        const found = db ? await issueOfItem(c.env.access, c.req.query('item') ?? '') : null;
+        if (!db || !found) return c.json({ session: null, messages: [], prototypes: [], earlier: 0 }, 200);
+        const ref = found.ref;
+        const issue = ref.kind === 'issue' ? String(ref.number) : branchIdOf(ref.kind === 'work' ? ref.key : '');
+        const session = await lastSessionOf(db, found.entry.productRepo, issue);
+        const last = c.req.query('all') === '1' ? undefined : LAST_SHOWN;
+
+        return c.json(session ? await conversation(db, session, last) : { session: null, messages: [], prototypes: [], earlier: 0 }, 200);
+      })
+      .get('/:id', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+
+        return c.json(await conversation(got.db, got.session), 200);
+      })
+      .post('/:id/messages', limited, async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const { db, session } = got;
+        const refused = refusal(c, c.env.access, session.repo, 'acciones');
+        if (refused) return refused;
+        if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
+        const { fields, files } = await readForm(c);
+        const text = (fields.text ?? '').trim();
+        if (!text && !files.length) return c.json({ error: 'Falta el mensaje.' }, 400);
+        if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
+        let n: number;
+        try {
+          n = await addMessage(db, session, { author: c.env.session.login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
+        } catch (error) {
+          if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
+          throw error;
+        }
+        await wake(db, session);
+
+        return c.json({ n }, 200);
+      })
+      .get('/:id/files', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+
+        return c.json({ base: got.session.baseSha, specDir: got.session.specDir, files: got.session.files }, 200);
+      })
+      // A prototype's draft change (#801), as text: the whole change from the base.
+      .get('/:id/prototypes/:n/patch', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const prototype = await getPrototype(got.db, got.session.id, Number(c.req.param('n')));
+        if (!prototype?.patch) return c.json({ error: 'ese prototipo no tiene un cambio' }, 404);
+
+        return c.body(prototype.patch, 200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Disposition': `inline; filename="prototipo-${prototype.n}.patch"`,
+          'X-Content-Type-Options': 'nosniff',
         });
-        if (adopted) workId = await workIdOf(db, repo, issueNumber);
-      }
-      let session: SpecSession;
-      try {
-        session = await createSession(db, {
-          repo,
-          issue,
-          issueNumber,
-          issueKey: ref.kind === 'work' ? ref.key : `${repo}#${issueNumber}`,
-          workId: workId ?? null,
-          item,
-          appName: (fields.app ?? '').trim() || null,
-          requestedBy: login,
-          branch: specBranch(issue),
-          specDir: specDirFor(config.specDir, found.title),
+      })
+      .get('/:id/attachments/:n/:i', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const message = (await listMessages(got.db, got.session.id)).find((m) => m.n === Number(c.req.param('n')));
+        const file = message?.attachments[Number(c.req.param('i'))];
+        if (!file) return c.json({ error: 'no existe ese archivo' }, 404);
+        const bytes = await readFile(file.path).catch(() => null);
+        if (!bytes) return c.json({ error: 'ese archivo ya no está' }, 404);
+
+        return c.body(bytes, 200, {
+          'Content-Type': file.type,
+          'Content-Disposition': `inline; filename="${file.name}"`,
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'",
         });
-      } catch (error) {
-        if (error instanceof SpecTaken) return c.json({ error: error.message }, 409);
-        throw error;
-      }
-      // The first message: what the person said to start with, or nothing (ronin analyzes the issue).
-      try {
-        await addMessage(db, session, { author: login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
-      } catch (error) {
-        if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
-        throw error;
-      }
-      start(session);
-      void withActiveRepo(found.entry, () => announce(db, session, { kind: 'started', by: login }));
-      // The sidebar shows it at once; a tracker's issue it took leaves that list.
-      expireGithub(repo);
-      forgetOpen();
-      log.info(`tablero: ${login} pidió el spec de ${session.issueKey}`);
+      })
+      .post('/:id/pr', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const { db, session } = got;
+        const refused = refusal(c, c.env.access, session.repo, 'acciones');
+        if (refused) return refused;
+        if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
+        if (!session.files.length) return c.json({ error: 'ronin todavía no escribió el spec' }, 409);
+        if (!(await requestPr(db, session.id, c.env.session.login))) return c.json({ error: 'ya se pidió' }, 409);
+        await wake(db, session);
+        log.info(`tablero: ${c.env.session.login} pidió abrir el pull request del spec de ${session.issueKey}`);
 
-      return c.json(await conversation(db, (await getSession(db, session.id))!), 200);
-    })
-    .get('/', async (c) => {
-      const db = getDb();
-      const found = db ? await issueOfItem(c.env.access, c.req.query('item') ?? '') : null;
-      if (!db || !found) return c.json({ session: null, messages: [], earlier: 0 }, 200);
-      const ref = found.ref;
-      const issue = ref.kind === 'issue' ? String(ref.number) : branchIdOf(ref.kind === 'work' ? ref.key : '');
-      const session = await lastSessionOf(db, found.entry.productRepo, issue);
-      const last = c.req.query('all') === '1' ? undefined : LAST_SHOWN;
+        return c.json({ ok: true }, 200);
+      })
+      .post('/:id/stop', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const { db, session } = got;
+        const refused = refusal(c, c.env.access, session.repo, 'acciones');
+        if (refused) return refused;
+        if (session.status === 'closed') return c.json({ ok: true }, 200);
+        await stop(db, session, c.env.session.login);
+        void withProductRepo(session.repo, () => announce(db, session, { kind: 'stopped', by: c.env.session.login })).catch(() => {});
+        log.info(`tablero: ${c.env.session.login} detuvo el spec de ${session.issueKey}`);
 
-      return c.json(session ? await conversation(db, session, last) : { session: null, messages: [], earlier: 0 }, 200);
-    })
-    .get('/:id', async (c) => {
-      const got = await seen(c);
-      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-
-      return c.json(await conversation(got.db, got.session), 200);
-    })
-    .post('/:id/messages', limited, async (c) => {
-      const got = await seen(c);
-      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-      const { db, session } = got;
-      const refused = refusal(c, c.env.access, session.repo, 'acciones');
-      if (refused) return refused;
-      if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
-      const { fields, files } = await readForm(c);
-      const text = (fields.text ?? '').trim();
-      if (!text && !files.length) return c.json({ error: 'Falta el mensaje.' }, 400);
-      if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
-      let n: number;
-      try {
-        n = await addMessage(db, session, { author: c.env.session.login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
-      } catch (error) {
-        if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
-        throw error;
-      }
-      await wake(db, session);
-
-      return c.json({ n }, 200);
-    })
-    .get('/:id/files', async (c) => {
-      const got = await seen(c);
-      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-
-      return c.json({ base: got.session.baseSha, specDir: got.session.specDir, files: got.session.files }, 200);
-    })
-    .get('/:id/attachments/:n/:i', async (c) => {
-      const got = await seen(c);
-      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-      const message = (await listMessages(got.db, got.session.id)).find((m) => m.n === Number(c.req.param('n')));
-      const file = message?.attachments[Number(c.req.param('i'))];
-      if (!file) return c.json({ error: 'no existe ese archivo' }, 404);
-      const bytes = await readFile(file.path).catch(() => null);
-      if (!bytes) return c.json({ error: 'ese archivo ya no está' }, 404);
-
-      return c.body(bytes, 200, {
-        'Content-Type': file.type,
-        'Content-Disposition': `inline; filename="${file.name}"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'",
-      });
-    })
-    .post('/:id/pr', async (c) => {
-      const got = await seen(c);
-      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-      const { db, session } = got;
-      const refused = refusal(c, c.env.access, session.repo, 'acciones');
-      if (refused) return refused;
-      if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
-      if (!session.files.length) return c.json({ error: 'ronin todavía no escribió el spec' }, 409);
-      if (!(await requestPr(db, session.id, c.env.session.login))) return c.json({ error: 'ya se pidió' }, 409);
-      await wake(db, session);
-      log.info(`tablero: ${c.env.session.login} pidió abrir el pull request del spec de ${session.issueKey}`);
-
-      return c.json({ ok: true }, 200);
-    })
-    .post('/:id/stop', async (c) => {
-      const got = await seen(c);
-      if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-      const { db, session } = got;
-      const refused = refusal(c, c.env.access, session.repo, 'acciones');
-      if (refused) return refused;
-      if (session.status === 'closed') return c.json({ ok: true }, 200);
-      await stop(db, session, c.env.session.login);
-      void withProductRepo(session.repo, () => announce(db, session, { kind: 'stopped', by: c.env.session.login })).catch(() => {});
-      log.info(`tablero: ${c.env.session.login} detuvo el spec de ${session.issueKey}`);
-
-      return c.json({ ok: true }, 200);
-    });
+        return c.json({ ok: true }, 200);
+      })
+  );
 }
 
 async function workIdOf(db: Db, repo: string, number: number): Promise<string | null> {

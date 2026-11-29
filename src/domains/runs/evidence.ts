@@ -3,8 +3,7 @@ import { EVIDENCE_BRANCH } from '../product-app/evidence-store.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { host } from '@platform/host/host.js';
 
-
-// The screenshots ronin publishes (exploration, prototypes, /spec mockups)
+// The screenshots ronin publishes (exploration, prototypes, a spec's prototypes)
 // as the dashboard shows them. Their GitHub links only load with a GitHub
 // session, which an <img> on this page never carries, so they're read from
 // the product repo's own clone instead: publishEvidence commits them there
@@ -42,7 +41,9 @@ async function onEvidenceBranch(dir: string, sha: string): Promise<boolean> {
 async function fetchEvidence(dir: string): Promise<void> {
   if (Date.now() - (lastFetch.get(dir) ?? 0) < FETCH_EVERY_MS) return;
   lastFetch.set(dir, Date.now());
-  await host().exec('git', ['fetch', '-q', 'origin', `+refs/heads/${EVIDENCE_BRANCH}:${REMOTE_REF}`], { cwd: dir }).catch(() => {});
+  await host()
+    .exec('git', ['fetch', '-q', 'origin', `+refs/heads/${EVIDENCE_BRANCH}:${REMOTE_REF}`], { cwd: dir })
+    .catch(() => {});
 }
 
 // Null for anything that isn't an image of the evidence branch.

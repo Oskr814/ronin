@@ -26,8 +26,6 @@ import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { issueResource, unlockResource, waitLockResource } from '@platform/locks/locks.js';
 import { repoVocabularies } from '../items/vocabulary.js';
-import { branchIdOf } from '../slices/stack.js';
-import { publishMockup } from '../slices/spec-flow.js';
 import { changedPaths, headSha, pendingFiles, restore, snapshot, type LiveCheckout } from '../live-edit/checkout.js';
 import { SpecConversation, type SpecOps } from './conversation.js';
 import { issueTextOf } from './issue.js';
@@ -39,6 +37,9 @@ import { openSpecPr } from './pr.js';
 import { announce } from './milestones.js';
 import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
+import { createPrototype, listPrototypes, PROTOTYPE_WORKER, PrototypeBusy, takeUntold } from './prototypes.js';
+import type { SpecPrototypeRequest } from './prototype-worker.js';
+import { launchWorker } from '@platform/workers/worker-launch.js';
 
 export interface SpecDaemonRequest {
   repo: string;
@@ -259,14 +260,20 @@ function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, h
     publish: async (message, expected) =>
       publish(checkout, { branch: row.branch, folder: row.specDir, message, expected: expected ?? (await remoteHead(checkout, row.branch)), base }),
     review: (earlier) => reader(readerPrompt(row.specDir, earlier)),
-    mockup: async () => {
-      const html = join(checkout.dir, row.specDir, 'assets', 'mockup.html');
-      if (!(await host().fs.exists(html))) return null;
-      const out = join(home, 'mockup');
-      await mkdir(out, { recursive: true });
+    prototype: async ({ instruction, by }) => {
+      if (!row.appName) return { noApp: true as const };
+      try {
+        const made = await createPrototype(db, row, { instruction, requestedBy: by });
+        launchWorker(PROTOTYPE_WORKER, { repo: row.repo, session: row.id, n: made.n } satisfies SpecPrototypeRequest);
 
-      return publishMockup(branchIdOf(row.issueKey), html, out);
+        return { n: made.n };
+      } catch (error) {
+        if (error instanceof PrototypeBusy) return { busy: error.n };
+        throw error;
+      }
     },
+    untold: () => takeUntold(db, row.id),
+    lastPrototype: async () => (await listPrototypes(db, row.id)).filter((p) => p.status === 'done').at(-1) ?? null,
     openPr: async (input) => openSpecPr(db, (await getSession(db, row.id)) ?? row, input),
     announce: async (pr) => announce(db, (await getSession(db, row.id)) ?? row, { kind: 'pr', ...pr }),
     snapshot: () => snapshot(checkout),

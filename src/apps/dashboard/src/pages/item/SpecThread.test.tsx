@@ -117,7 +117,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue') {
+function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = []) {
   const shown = itemRead({
     doc,
     item: { spec: { id: 'sp1', working: false }, pr: undefined },
@@ -127,7 +127,7 @@ function show(messages = answered, over: Record<string, unknown> = {}, doc = 'is
   return showPage(<Item id={shown.id} />, {
     shell: testShell(),
     snap: shown.snap,
-    data: [...shown.data, [specKey(shown.id), { session: { ...session, ...over }, messages }]],
+    data: [...shown.data, [specKey(shown.id), { session: { ...session, ...over }, messages, prototypes }]],
   });
 }
 
@@ -205,6 +205,44 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(screen.getByRole('button', { name: 'Enviar' })).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: /Sí, en las dos/ })).toBeNull();
     expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin ronin responde');
+  });
+
+  it('shows each prototype after the answer that asked for it: while it is made, and then its pairs and its draft change (#801)', () => {
+    // Arrange
+    const prototype = (over: Record<string, unknown>) => ({
+      n: 1,
+      fromN: null,
+      instruction: 'La lista con el teléfono',
+      requestedBy: 'ana-dev',
+      status: 'done',
+      message: 'El teléfono va en una columna nueva.',
+      summary: 'Agrega la columna.',
+      shots: [
+        { kind: 'antes', url: 'https://github.com/acme/tienda/blob/abc123/specs/41/antes-1.png?raw=true', viewport: 'desktop' },
+        { kind: 'despues', url: 'https://github.com/acme/tienda/blob/abc123/specs/41/despues-1.png?raw=true', note: 'La columna', viewport: 'desktop' },
+      ],
+      patchUrl: 'https://github.com/acme/tienda/blob/abc123/specs/41/cambio.patch',
+      error: null,
+      createdAt: iso(5),
+      endedAt: iso(1),
+      ...over,
+    });
+    const later = [...answered, message({ n: 3, author: 'ana-dev', text: 'Se ve bien', createdAt: iso(1) })];
+
+    // Act
+    const { container } = show(later, {}, 'issue', [prototype({}), prototype({ n: 2, fromN: 1, status: 'running', createdAt: iso(0) })]);
+
+    // Assert
+    const order = [...container.querySelectorAll('.spec-thread .msg, .spec-thread .spec-proto')].map(
+      (e) => e.getAttribute('data-n') ?? `p${e.getAttribute('data-prototype')}`,
+    );
+    expect(order).toEqual(['1', '2', 'p1', '3', 'p2']);
+    const done = container.querySelector('[data-prototype="1"]')!;
+    expect(done.textContent).toContain('El teléfono va en una columna nueva.');
+    expect(done.querySelectorAll('.pd-pair img')).toHaveLength(2);
+    expect(done.querySelector('a.link')?.getAttribute('href')).toBe('/api/spec/sp1/prototypes/1/patch');
+    expect(container.querySelector('[data-prototype="2"]')?.textContent).toContain('ajusta el 1');
+    expect(container.querySelector('[data-prototype="2"]')?.textContent).toContain('arma el prototipo');
   });
 
   it('closes the box once stopped, and says who stopped it', () => {
