@@ -46,21 +46,26 @@ export function unfollowIt(item: string) {
   );
 }
 
-// The button on an item's or a request's page.
-export function FollowButton({ entry }: { entry: Omit<Follow, 'at'> }) {
+// The button on an item's or a request's page: on an item's, only its icon,
+// after the breadcrumb.
+export function FollowButton({ entry, iconOnly = false }: { entry: Omit<Follow, 'at'>; iconOnly?: boolean }) {
   const follows = useFollows();
   const on = follows.some((f) => f.item === entry.item);
+  const label = on ? 'Siguiendo' : 'Seguir';
   return (
     <button
-      className={`chip plain follow${on ? ' on' : ''}`}
+      className={`${iconOnly ? 'follow-icon' : 'chip plain follow'}${on ? ' on' : ''}`}
       aria-pressed={on}
-      title={on ? 'Está en Siguiendo, arriba en la barra lateral. Clic para dejar de seguirlo.' : 'Guardarlo en Siguiendo, para volver a verlo más tarde'}
+      aria-label={iconOnly ? label : undefined}
+      title={
+        on ? 'Está en Siguiendo, arriba en la barra lateral. Clic para dejar de seguirlo.' : 'Seguir: guardarlo en Siguiendo, para volver a verlo más tarde'
+      }
       onClick={() => void (on ? unfollowIt(entry.item) : followIt(entry))}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 4h12v16l-6-4-6 4z" />
       </svg>
-      {on ? 'Siguiendo' : 'Seguir'}
+      {iconOnly ? null : label}
     </button>
   );
 }

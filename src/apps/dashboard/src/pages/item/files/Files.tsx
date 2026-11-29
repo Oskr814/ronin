@@ -1267,7 +1267,7 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
           id="fcbox"
           ref={ctx.box}
           rows={4}
-          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} (markdown). Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : 'empieza una revisión'}.`}
+          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} como ${session.me}. Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : 'empieza una revisión'}.`}
           value={c.text}
           onChange={(e) => ctx.setComp({ ...c, text: e.target.value })}
           onKeyDown={(e) => {
@@ -1280,13 +1280,7 @@ function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
         />
       )}
       <div className="dfoot">
-        {c.error ? (
-          <span className="bad">{c.error}</span>
-        ) : (
-          <span className="m">
-            {c.reply ? '' : c.subject === 'line' ? 'Shift+clic en otro número para elegir varias líneas. ' : ''}Comentas como {session.me}.
-          </span>
-        )}
+        {c.error && <span className="bad">{c.error}</span>}
         <button className="btn-s" onClick={() => ctx.setComp(null)}>
           Cancelar
         </button>
