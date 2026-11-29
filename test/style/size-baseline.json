@@ -1,7 +1,5 @@
 {
   "src/apps/api/tick/tick.ts": 1919,
-  "src/domains/explorations/flow.ts": 909,
-  "src/domains/explorations/run.ts": 644,
   "src/domains/model/writes.ts": 876,
   "src/domains/portal/requests.ts": 664,
   "src/domains/spec/store.ts": 542,
