@@ -1,4 +1,3 @@
-import { commitIdentity } from '@platform/integrations/registry/identities.js';
 import { basename, join } from 'node:path';
 import { config } from '../config/config.js';
 import { activeRepo } from '../agents/repo-context.js';
@@ -6,7 +5,25 @@ import { log } from '../logger.js';
 import { issueResource, withResourceLock } from '../locks/locks.js';
 import type { PullRequestStatus } from '../github/github.js';
 import { host } from '../host/host.js';
-import { asAgent, leaseAgentUser, releaseAgentUser, type AgentLease, type AgentUser } from '../agents/agent-user.js';
+import { fetchPrHead } from './product-git.js';
+import { branchFromWorktreeDirName, externalReviewWorktreeDirFor, worktreeDirFor } from './worktree-dirs.js';
+
+// The naming of the checkouts is in worktree-dirs.ts, the product repo's
+// commits and pins in product-git.ts, and the agent's user's clones in
+// agent-clones.ts.
+export { branchFromWorktreeDirName, externalReviewWorktreeDirFor, worktreeDirFor } from './worktree-dirs.js';
+export { fetchCommit, fetchPrHead, isCommitAvailable, pinReviewedSha, pruneReviewedPins } from './product-git.js';
+export {
+  agentCloneAt,
+  agentCloneDirFor,
+  agentPrCloneDirFor,
+  ensureAgentBranchClone,
+  ensureAgentClone,
+  ensureAgentPrClone,
+  leasedCloneAt,
+  removeAgentClone,
+  removeAgentPrClone,
+} from './agent-clones.js';
 
 // Asks the OS for a free ephemeral port (bind to 0, read back what it
 // assigned, release it) instead of guessing one — same trick most dev
@@ -16,12 +33,6 @@ import { asAgent, leaseAgentUser, releaseAgentUser, type AgentLease, type AgentU
 // task) where another process could grab the same port first; acceptable
 // given the alternative was a guaranteed collision on a literal :5432.
 export const getFreePort = (): Promise<number> => host().freePort();
-
-// Exported so callers that need to find an already-created worktree's files
-// can derive the same path without duplicating the naming scheme.
-export function worktreeDirFor(branch: string): string {
-  return join(activeRepo().worktreeBasePath, branch.replaceAll('/', '-'));
-}
 
 async function branchExists(branch: string): Promise<boolean> {
   return host()
@@ -198,16 +209,6 @@ async function forceRemoveOrphanedDir(dir: string, label: string): Promise<void>
     });
 }
 
-// External PRs are reviewed by commit SHA, not by branch name: a fork's head
-// branch can collide with any local ref (including ronin's own in-flight
-// branches, or the primary worktree's own checked-out `main`), and a
-// re-review must always see the PR's *current* head, not whatever was
-// checked out for a previous review of the same PR — see final review Fix 1,
-// docs/superpowers/specs/2026-08-20-external-pr-review-design.md.
-export function externalReviewWorktreeDirFor(prNumber: number): string {
-  return join(activeRepo().worktreeBasePath, `external-pr-${prNumber}`);
-}
-
 // Unlike ensureWorktree, this ALWAYS resyncs to headSha even when the
 // directory already exists — a stale reuse here is exactly the bug this
 // function exists to prevent.
@@ -248,68 +249,6 @@ export async function removeExternalReviewWorktree(prNumber: number): Promise<vo
   const dir = externalReviewWorktreeDirFor(prNumber);
   await removeDockerStack(dir);
   await removeWorktreeDir(dir, 'removeExternalReviewWorktree');
-}
-
-// The external review's incremental mode diffs the head against the SHA it
-// last reviewed, so that commit has to stay in the product repo's object
-// store even after an amend or a force-push leaves it unreachable. A ref
-// under refs/ronin/reviewed/ keeps it from `git gc`; normally the object is
-// still there anyway, the pin is insurance. See
-// docs/DESIGN.md §4.1.
-const REVIEWED_PIN_PREFIX = 'refs/ronin/reviewed/';
-
-function productGit(args: string[]) {
-  return host().exec('git', args, { cwd: activeRepo().productRepoPath });
-}
-
-export async function isCommitAvailable(sha: string): Promise<boolean> {
-  return productGit(['cat-file', '-e', `${sha}^{commit}`]).then(
-    () => true,
-    () => false,
-  );
-}
-
-// Best effort: GitHub serves an unreachable commit by SHA for a while, not
-// forever.
-export async function fetchCommit(sha: string): Promise<void> {
-  await productGit(['fetch', 'origin', sha]).catch(() => {});
-}
-
-// A PR's head, through refs/pull/<n>/head (see ensureExternalReviewWorktree).
-// GitHub sometimes never creates that ref for a PR, though its merge ref and
-// its branch are there (Contoso#564): then its head commit, by SHA, which
-// GitHub serves while it's reachable.
-export async function fetchPrHead(prNumber: number, sha: string): Promise<void> {
-  try {
-    await productGit(['fetch', 'origin', `pull/${prNumber}/head`]);
-  } catch (error) {
-    log.info(`pull request #${prNumber}: no pude traer refs/pull/${prNumber}/head; traigo ${sha.slice(0, 7)} por su SHA`);
-    await productGit(['fetch', 'origin', sha]).catch(() => {
-      throw error;
-    });
-  }
-}
-
-export async function pinReviewedSha(prNumber: number, sha: string): Promise<void> {
-  await productGit(['update-ref', `${REVIEWED_PIN_PREFIX}${prNumber}`, sha]);
-}
-
-// Drops the pins of PRs that are no longer open. Never throws: a stale pin
-// only costs disk.
-export async function pruneReviewedPins(openPrNumbers: number[]): Promise<void> {
-  try {
-    const { stdout } = await productGit(['for-each-ref', '--format=%(refname)', REVIEWED_PIN_PREFIX]);
-    const open = new Set(openPrNumbers.map(String));
-    for (const ref of stdout
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)) {
-      if (open.has(ref.slice(REVIEWED_PIN_PREFIX.length))) continue;
-      await productGit(['update-ref', '-d', ref]).catch((error) => log.error(`pruneReviewedPins: no se pudo borrar ${ref}`, error));
-    }
-  } catch (error) {
-    log.error('pruneReviewedPins falló', error);
-  }
 }
 
 // fix-comments-external operates on a trusted human collaborator's own
@@ -358,116 +297,6 @@ export async function ensureTrustedFixWorktree(branch: string): Promise<string> 
   return dir;
 }
 
-// A run as the agent's user (#257, agent-user.ts) on a PR's branch: a
-// clone of its own instead of a worktree of the shared repo, owned by that
-// user. A worktree would write its commits into the shared repo's .git,
-// whose config and hooks root then runs with; the clone shares the repo's
-// objects read-only (--shared) and keeps its own. From here on ronin never
-// runs git as root inside it: the agent controls its config. Its origin is
-// GitHub, fetched with the agent's read token.
-export function agentCloneDirFor(branch: string): string {
-  return join(activeRepo().worktreeBasePath, `agent-${basename(worktreeDirFor(branch))}`);
-}
-
-export async function ensureAgentClone(branch: string, user: AgentUser): Promise<string> {
-  await host().exec('git', ['fetch', 'origin'], { cwd: activeRepo().productRepoPath });
-  return agentCloneAt(agentCloneDirFor(branch), `origin/${branch}`, user);
-}
-
-// A branch of ronin's own work (a slice, a spec), as ensureWorktree makes
-// it but in a clone of the agent's user: the branch as origin has it when it
-// exists there — never a new one of the same name, which a later push would
-// put over it — and otherwise new, from baseRef.
-export async function ensureAgentBranchClone(branch: string, baseRef: string, user: AgentUser): Promise<string> {
-  const repo = activeRepo().productRepoPath;
-  await host().exec('git', ['fetch', 'origin'], { cwd: repo });
-  const onOrigin = await host()
-    .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: repo })
-    .then(
-      () => true,
-      () => false,
-    );
-  const base = baseRef.startsWith('origin/') ? baseRef : `origin/${baseRef}`;
-  const dir = await agentCloneAt(agentCloneDirFor(branch), onOrigin ? `origin/${branch}` : base, user);
-  await host().exec('git', ['checkout', '--quiet', '-B', branch], asAgent(user, { cwd: dir }));
-  return dir;
-}
-
-// The head of someone else's PR, by SHA (see ensureExternalReviewWorktree),
-// in a clone of the agent's user: a review that runs the PR's code runs it
-// as that user, in a checkout of its own.
-export function agentPrCloneDirFor(prNumber: number): string {
-  return join(activeRepo().worktreeBasePath, `agent-external-pr-${prNumber}`);
-}
-
-export async function ensureAgentPrClone(prNumber: number, headSha: string, user: AgentUser, dir = agentPrCloneDirFor(prNumber)): Promise<string> {
-  await fetchPrHead(prNumber, headSha);
-  return agentCloneAt(dir, headSha, user);
-}
-
-// A clone of the agent's user at `ref`, in `dir`: what the helpers above
-// make, for a caller that names its own directory (resolve-conflicts).
-export async function agentCloneAt(dir: string, ref: string, user: AgentUser): Promise<string> {
-  const repo = activeRepo().productRepoPath;
-  await host().fs.rm(dir, { recursive: true, force: true });
-  await host().fs.mkdir(dir, { recursive: true });
-  await host().exec('chown', [`${user.uid}:${user.gid}`, dir]);
-  // Nothing for its group, which every run of the repo has (agent-user.ts):
-  // another run can't open it. The rest can read it, as root's worktrees:
-  // the app's containers, which mount it with users of their own.
-  await host().exec('chmod', ['705', dir]);
-
-  // The shared repo is root's: the agent's user marks it safe in its own
-  // global config (agent-user.ts). --shared reads every object of it, so a
-  // SHA only it has (a PR head, a previous review's) is there too.
-  const git = (args: string[]) => host().exec('git', args, asAgent(user, { cwd: dir }));
-  await git(['clone', '--quiet', '--shared', '--no-checkout', repo, '.']);
-  await git(['fetch', '--quiet', '--no-tags', repo, '+refs/remotes/origin/*:refs/remotes/origin/*']);
-  await git(['remote', 'set-url', 'origin', `https://github.com/${activeRepo().productRepo}.git`]);
-  await git(['config', 'credential.https://github.com.helper', '!gh auth git-credential']);
-  for (const key of ['user.name', 'user.email']) {
-    const value = (
-      await host()
-        .exec('git', ['config', key], { cwd: repo })
-        .catch(() => ({ stdout: '' }))
-    ).stdout.trim();
-    if (value) await git(['config', key, value]);
-  }
-  // With a GitHub App, its workspace's or the default one (#610, #688): the commits go as its bot.
-  const bot = commitIdentity(activeRepo().productRepo);
-  if (bot) {
-    await git(['config', 'user.name', bot.name]);
-    await git(['config', 'user.email', bot.email]);
-  }
-  await git(['checkout', '--quiet', '--detach', ref]);
-  return dir;
-}
-
-// A clone at `ref`, in `dir`, of a user of its own for as long as the
-// checkout lives (a preview's, an app's, a conflict's): its lease, released
-// with the checkout (releaseCheckout), or here if the clone fails.
-export async function leasedCloneAt(dir: string, ref: string, purpose: string): Promise<AgentLease> {
-  const lease = (await leaseAgentUser(purpose, { checkout: dir }))!;
-  try {
-    await agentCloneAt(dir, ref, lease);
-    return lease;
-  } catch (error) {
-    await host()
-      .fs.rm(dir, { recursive: true, force: true })
-      .catch(() => {});
-    await releaseAgentUser(lease).catch(() => {});
-    throw error;
-  }
-}
-
-export async function removeAgentClone(branch: string): Promise<void> {
-  await host().fs.rm(agentCloneDirFor(branch), { recursive: true, force: true });
-}
-
-export async function removeAgentPrClone(prNumber: number, dir = agentPrCloneDirFor(prNumber)): Promise<void> {
-  await host().fs.rm(dir, { recursive: true, force: true });
-}
-
 // Counterpart cleanup — mirrors removeExternalReviewWorktree. Not picked up
 // by sweepOrphanedWorktrees (branchesToSweep only recognizes ronin's own
 // `ronin-<issue>-<slice>` directory naming, never a human branch name), so
@@ -476,19 +305,6 @@ export async function removeTrustedFixWorktree(branch: string): Promise<void> {
   const dir = worktreeDirFor(branch);
   await removeDockerStack(dir);
   await removeWorktreeDir(dir, 'removeTrustedFixWorktree');
-}
-
-const WORKTREE_DIR_RE = /^ronin-(\d+|[a-z][a-z0-9]*-\d+)-(.+)$/;
-
-// Reconstructs the branch name from a worktree directory name — the exact
-// inverse of worktreeDirFor's `branch.replaceAll('/', '-')`. Safe because
-// every ronin branch has exactly this shape (ronin/<id>/<rest>, see
-// stack.ts's sliceBranch/planBranch): the id is a GitHub issue's number or
-// a tracker's key in lowercase, letters and its number (eng-12, #501 B1),
-// so there's no ambiguity to resolve. Exported for direct unit testing.
-export function branchFromWorktreeDirName(name: string): string | null {
-  const match = name.match(WORKTREE_DIR_RE);
-  return match ? `ronin/${match[1]}/${match[2]}` : null;
 }
 
 // Pure decision logic behind sweepOrphanedWorktrees below, split out so it's
