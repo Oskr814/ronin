@@ -47,6 +47,13 @@ describe('scopeOf (#739)', () => {
     expect(scopeOf(facts({ files: [...noise, ...noise, 'apps/web/a.ts'] }), zones).scope).toBe('A1');
   });
 
+  it('doesn’t count what’s generated or ronin’s own specs', () => {
+    const generated = ['apps/api/shop-api/shop-api.xml', 'docs/ronin/specs/2026-11-26-algo/spec.md'];
+
+    expect(generated.filter(countsAsCode)).toEqual([]);
+    expect(countsAsCode('apps/api/shop-api/Config/settings.xml')).toBe(true);
+  });
+
   it('is A3 for the schema, a dependency, an integration or a careful zone', () => {
     expect(scopeOf(facts({ schema: true }), zones).reasons).toEqual(['cambia el esquema de la base']);
     expect(scopeOf(facts({ dependencies: true, creates: true }), zones).scope).toBe('A3');

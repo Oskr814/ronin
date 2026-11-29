@@ -73,7 +73,18 @@ export const READY_SHARE = 0.9;
 export interface Shadowed {
   app: string;
   scope: Scope;
-  agreed: boolean;
+  request: number;
+  // Undefined while it waits for a dev's decision.
+  agreed?: boolean;
+}
+
+// A case that keeps a scope from being ready, to open and look at: a merged
+// change that came out bigger than estimated or went past its proposal, or a
+// request in shadow where the dev decided otherwise.
+export interface Miss {
+  pr?: number;
+  request?: number;
+  why: string;
 }
 
 export interface Readiness {
@@ -84,7 +95,27 @@ export interface Readiness {
   clean: number;
   shadowCases: number;
   shadowAgreed: number;
+  // In shadow, still waiting for a dev.
+  shadowPending: number;
+  misses: Miss[];
   ready: boolean;
+}
+
+const short = (files: string[]) =>
+  files
+    .map((f) => f.split('/').at(-1))
+    .slice(0, 3)
+    .join(', ') + (files.length > 3 ? ` y ${files.length - 3} más` : '');
+
+function missOf(o: Outcome): Miss | null {
+  const bigger = o.estimated && SCOPES.indexOf(o.estimated) < SCOPES.indexOf(o.actual);
+  if (!bigger && !o.deviation) return null;
+  const why = [
+    ...(bigger ? [`salió ${o.actual} y se estimó ${o.estimated}`] : []),
+    ...(o.deviation ? [`tocó lo que la propuesta no nombraba: ${short([...o.deviation.zones, ...o.deviation.files])}`] : []),
+  ].join('; ');
+
+  return { pr: o.pr, ...(o.requestNumber ? { request: o.requestNumber } : {}), why };
 }
 
 export function readinessOf(outcomes: Outcome[], levels: Array<{ app: string; scope: Scope; level: string }>, shadows: Shadowed[]): Readiness[] {
@@ -93,12 +124,15 @@ export function readinessOf(outcomes: Outcome[], levels: Array<{ app: string; sc
   return apps.flatMap((app) =>
     SCOPES.map((scope) => {
       const mine = outcomes.filter((o) => (o.app ?? '(sin aplicación)') === app && o.actual === scope);
-      const clean = mine.filter((o) => !o.deviation && !(o.estimated && SCOPES.indexOf(o.estimated) < SCOPES.indexOf(o.actual))).length;
+      const misses = mine.map(missOf).filter((m): m is Miss => m !== null);
+      const clean = mine.length - misses.length;
       const shadow = shadows.filter((s) => s.app === app && s.scope === scope);
+      const decided = shadow.filter((s) => s.agreed !== undefined);
       const level = levels.find((l) => l.app === app && l.scope === scope)?.level ?? 'review';
       const enough = mine.length >= READY_CASES && clean >= READY_SHARE * mine.length;
-      const agreed = shadow.filter((s) => s.agreed).length;
-      const shadowOk = level !== 'shadow' || (shadow.length >= READY_CASES && agreed >= READY_SHARE * shadow.length);
+      const agreed = decided.filter((s) => s.agreed).length;
+      const shadowOk = level !== 'shadow' || (decided.length >= READY_CASES && agreed >= READY_SHARE * decided.length);
+      const disagreed = decided.filter((s) => !s.agreed).map((s) => ({ request: s.request, why: 'el dev decidió distinto de lo que ronin habría hecho' }));
 
       return {
         app,
@@ -106,8 +140,10 @@ export function readinessOf(outcomes: Outcome[], levels: Array<{ app: string; sc
         level,
         cases: mine.length,
         clean,
-        shadowCases: shadow.length,
+        shadowCases: decided.length,
         shadowAgreed: agreed,
+        shadowPending: shadow.length - decided.length,
+        misses: [...misses, ...disagreed],
         ready: enough && shadowOk && scope !== 'A4' && level !== 'free',
       };
     }),

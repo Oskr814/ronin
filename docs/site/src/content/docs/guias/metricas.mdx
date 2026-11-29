@@ -9,7 +9,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 - **Trabajo** (`/metricas`): cómo se mueve el trabajo en los repositorios: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
 - **[Pedidos](#pedidos)** (`/metricas/pedidos`): cómo se atienden los pedidos del portal: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan.
-- **[Autonomía](#autonomía)** (`/metricas/autonomia`): qué salió de los cambios de ronin que se mergearon, por aplicación y alcance.
+- **[Autonomía](#autonomía)** (`/metricas/autonomia`): si ronin puede trabajar con menos revisión en cada alcance de cada aplicación, con los casos que lo respaldan.
 - **[Suscripción](#suscripción)** (`/metricas/suscripcion`): cuánto se aprovecha cada cuenta de Claude con la que corre ronin.
 
 ![La página Métricas: los seis números del período, el gráfico de issues nuevos y resueltos por semana con la línea del backlog, y cuánto tardan en resolverse](../../../assets/capturas/metricas.png)
@@ -124,16 +124,24 @@ Usa el mismo período y el mismo repositorio que *Trabajo*. Los datos salen de c
 
 ## Autonomía
 
-Lo que salió de cada cambio de ronin que se mergeó, para decidir cuándo un tipo de trabajo necesita menos revisión (ver [#739](https://github.com/Oskr814/ronin/issues/739)). Se anota uno por pull request: los de los pedidos del portal, al verlos mergeados, y los de los issues que se le delegaron, al mergearlos ronin. Hace falta la base de datos.
+Si ronin puede trabajar con menos revisión en cada tipo de trabajo, con los casos que lo respaldan (ver [#739](https://github.com/Oskr814/ronin/issues/739)). Aquí solo se lee: el nivel de cada alcance se cambia en [Ajustes → Workspaces → Autonomía](/ronin/operar/ajustes/#autonomía). Se anota un caso por pull request: los de los pedidos del portal, al verlos mergeados, y los de los issues que se le delegaron, al mergearlos ronin. Hace falta la base de datos.
 
-- **El alcance según el diff:** menor, acotado, estructural o del equipo. Sale de reglas sobre los archivos que cambió el pull request y las [zonas](/ronin/referencia/lineamientos/#las-zonas) de `ARCHITECTURE.md`. Una migración o una dependencia nueva lo vuelven estructural; una pantalla o un endpoint nuevo, un componente compartido o más de 10 archivos de código, acotado. Los tests, las stories y los assets no cuentan.
-- **Por aplicación:** cuántos hubo de cada alcance, cuántos tenían una estimación de antes del código (la [propuesta técnica](/ronin/guias/pedidos-del-portal/#cómo-avanza-un-pedido) de un pedido), cuántos se **subestimaron** (la estimación fue menor que el diff, el error que cuesta) y cuántos quedaron **fuera de la propuesta** (el diff tocó archivos o zonas que la propuesta no nombraba).
-- **Estimado contra real:** por aplicación, cuántos de cada alcance estimado terminaron en cada alcance real.
-- **Los últimos:** cada pull request, con su alcance, la estimación cuando era distinta, y por qué.
+El **alcance** de un cambio es menor, acotado, estructural o del equipo. Sale de reglas sobre los archivos que cambió el diff y las [zonas](/ronin/referencia/lineamientos/#las-zonas) de `ARCHITECTURE.md`. Una migración o una dependencia nueva lo vuelven estructural; una pantalla o un endpoint nuevo, un componente compartido o más de 10 archivos de código, acotado. No cuentan los tests, las stories, los assets, los archivos generados (como el `.xml` de documentación de un proyecto .NET) ni los specs de ronin en `docs/ronin/`.
+
+La página responde tres preguntas:
+
+- **¿Listo para menos revisión?** Una tarjeta por aplicación y alcance con su nivel y lo que le falta, de todo el historial y no solo del período:
+  - **Casos:** cuántos cambios de ese alcance se mergearon. Hacen falta 15.
+  - **Salieron como se propuso:** cuántos no salieron más grandes que lo estimado ni tocaron archivos o zonas que la [propuesta técnica](/ronin/guias/pedidos-del-portal/#cómo-avanza-un-pedido) no nombraba. Hace falta 90 %.
+  - **El dev decidió lo que ronin habría hecho:** solo en sombra, cuántas decisiones coincidieron y cuántas esperan todavía a un dev. Hacen falta 15 y 90 %.
+  - **Los casos que no cuentan a favor,** cada uno con un enlace a su pedido o a su cambio y el motivo.
+  - **Cambiar el nivel en Ajustes ›** lleva a la página donde se cambia.
+- **¿ronin estima bien el tamaño?** Por aplicación, en el período: cuántos pedidos tenían una estimación, cuántos salieron más grandes (el error que cuesta, porque se habría revisado menos) y cuántos se salieron de la propuesta, con la tabla de lo estimado contra lo que salió.
+- **Lo que se mergeó:** cada cambio con su pedido, qué era, su alcance, la estimación cuando era distinta, y por qué. Un clic en el número abre el cambio o el pedido.
 
 ### Cuánta revisión necesita cada alcance
 
-Cada alcance de cada aplicación tiene su nivel, que se cambia desde esta pestaña:
+Cada alcance de cada aplicación tiene su nivel, que se cambia en [Ajustes → Workspaces → Autonomía](/ronin/operar/ajustes/#autonomía):
 
 | Nivel | Qué pasa con un pedido del portal |
 | --- | --- |
@@ -144,7 +152,7 @@ Cada alcance de cada aplicación tiene su nivel, que se cambia desde esta pesta�
 
 - **Los controles, sobre el diff del pull request:** su alcance no pasa del estimado, no toca archivos ni zonas que la propuesta técnica no nombraba, y el nivel vale para ese alcance. Si no los pasa, vuelve a la revisión de un dev, como antes, y la actividad del pedido dice por qué. La review interna y el CI siguen igual.
 - **Los techos:** un cambio estructural llega como mucho a aprobación tácita, y uno del equipo nunca sale de la revisión.
-- **Subir lo decide una persona.** ronin marca **Listo para subir** cuando el alcance tiene 15 casos propios, 9 de cada 10 limpios (el diff no pasó del alcance estimado ni de la propuesta) y, si está en sombra, 9 de cada 10 decisiones que coinciden con lo que habría hecho. Cada cambio de nivel queda en Ajustes → Registro.
+- **Subir lo decide una persona.** ronin marca **Listo para subir** cuando el alcance tiene 15 casos propios, 9 de cada 10 limpios (el diff no pasó del alcance estimado ni de la propuesta) y, si está en sombra, 15 decisiones del dev, 9 de cada 10 iguales a lo que habría hecho. Si ronin dejó puntos para que el dev decida antes de aprobar, no lo habría hecho solo, y en aprobación tácita o libre el pedido queda para un dev. Cada cambio de nivel queda en Ajustes → Registro.
 - **Bajar lo hace ronin, un paso y enseguida,** cuando alguien pide cambios en un pull request que iba solo.
 - **Para mergear sin un dev,** ronin aprueba el pull request dentro de ronin. Si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que [mergear como administrador](/ronin/referencia/repositorio/); si no, el merge falla y el pull request espera a un dev.
 

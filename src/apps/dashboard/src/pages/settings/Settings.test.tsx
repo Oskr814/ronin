@@ -159,6 +159,27 @@ const SKILLS = {
   ],
 };
 
+// Ajustes → Workspaces → Autonomía (#739): one app, its four scopes.
+const scope = (scope: string, level: string, ceiling: string, extra = {}) => ({ scope, level, ceiling, cases: 0, ready: false, ...extra });
+const AUTONOMY = {
+  repos: [
+    {
+      repo: 'contoso/contoso',
+      apps: [
+        {
+          app: 'backoffice',
+          scopes: [
+            scope('A1', 'shadow', 'free', { cases: 15, ready: true, since: new Date().toISOString(), by: 'ana-dev', why: 'para medir' }),
+            scope('A2', 'review', 'free'),
+            scope('A3', 'review', 'tacit'),
+            scope('A4', 'review', 'review'),
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 let who: 'admin' | 'member' = 'admin';
 const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
@@ -184,6 +205,7 @@ beforeEach(() => {
           body ? { ...SKILLS, all: { skill: '*', versions: [{ ...SKILLS.all.versions[0], version: 2, text: body.text }, ...SKILLS.all.versions] } } : SKILLS,
         );
       if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      if (path === '/api/settings/workspaces/contoso/autonomy') return json(AUTONOMY);
       if (path === '/api/settings/workspaces/contoso/repos/add')
         return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
       if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
@@ -440,6 +462,28 @@ describe('Ajustes, in React', () => {
       await waitFor(() => expect(document.querySelector('.aj-skill-hist summary')?.textContent).toMatch(/^2 versiones · la última de ana-dev/));
     });
 
+    it('sets each scope’s level up to its ceiling, next to whether Métricas says it’s ready (#739)', async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'autonomia' });
+
+      const a1 = (await screen.findByLabelText('Nivel de backoffice, Menor')) as HTMLSelectElement;
+      const a3 = screen.getByLabelText('Nivel de backoffice, Estructural') as HTMLSelectElement;
+      const a4 = screen.getByLabelText('Nivel de backoffice, Del equipo') as HTMLSelectElement;
+      expect(a1.value).toBe('shadow');
+      expect([...a3.options].map((o) => o.value)).toEqual(['review', 'shadow', 'tacit']);
+      expect(a4.disabled).toBe(true);
+      expect(screen.getByText('Listo para subir')).toBeTruthy();
+      fireEvent.change(a1, { target: { value: 'tacit' } });
+
+      await waitFor(() =>
+        expect(calls).toEqual([
+          { path: '/api/settings/workspaces/contoso/autonomy', body: { repo: 'contoso/contoso', app: 'backoffice', scope: 'A1', level: 'tacit' } },
+        ]),
+      );
+      fireEvent.click(screen.getByText('Métricas → Autonomía'));
+      expect(shell.openMetrics).toHaveBeenCalledWith('autonomia');
+    });
+
     // #713: who works in the workspace, a role each for all its repos, and a repo's own.
     it("shows its tabs, and in Acceso each one's role, the repos they see and, opened, a repo's own", async () => {
       who = 'admin';
@@ -450,6 +494,7 @@ describe('Ajustes, in React', () => {
         ['General', 'false'],
         ['Acceso', 'true'],
         ['Skills', 'false'],
+        ['Autonomía', 'false'],
       ]);
       expect(screen.queryByLabelText('Rol de ana-dev')).toBeNull();
       expect((screen.getByLabelText('Rol de carla-pm') as HTMLSelectElement).value).toBe('');

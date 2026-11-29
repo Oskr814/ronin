@@ -43,10 +43,11 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 - **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
 - **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
 - **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
-- **Su página** (`/ajustes/workspaces/<slug>`) tiene tres pestañas:
+- **Su página** (`/ajustes/workspaces/<slug>`) tiene cuatro pestañas:
   - **General:** sus [integraciones](#integraciones), con lo que le falta; debajo, el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
   - **Acceso** (`…/acceso`): quién trabaja en él y qué puede hacer. Ver [Acceso](#acceso).
   - **Skills** (`…/skills`): qué hace ronin en cada tarea y lo que el workspace le suma. Ver [Skills](#skills).
+  - **Autonomía** (`…/autonomia`): cuánta revisión necesita cada alcance de cada aplicación de sus repositorios. Ver [Autonomía](#autonomía).
 - **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
 - **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Entra con lo mínimo: lo demás se configura en su página.
 - **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve con ellos. El último no se puede quitar.
@@ -64,6 +65,15 @@ Lo que hace ronin en cada tarea lo dice su skill: leer un pedido, planear un iss
 - **Lineamientos o indicaciones:** cómo es el producto (la UI, la arquitectura, las zonas) va en los [lineamientos del repositorio](/ronin/referencia/lineamientos/). Cómo trabaja ronin en ese workspace (cuándo preguntar, qué incluir en una propuesta) va aquí.
 
 Hace falta la base de datos, y cada cambio queda en el Registro.
+
+### Autonomía
+
+En **Workspaces → (el workspace) → Autonomía** se elige, para cada aplicación de sus repositorios y cada alcance (menor, acotado, estructural, del equipo), cuánta revisión necesitan sus pedidos menores del portal: **con revisión**, **en sombra**, **aprobación tácita** o **libre**. La página explica qué hace cada nivel y los techos: un cambio estructural llega como mucho a aprobación tácita y uno del equipo no sale de la revisión.
+
+- **Junto a cada alcance:** desde cuándo tiene su nivel, quién lo puso y por qué, cuántos casos tiene y si está **Listo para subir**.
+- **Si conviene subirlo** se decide en [Métricas → Autonomía](/ronin/guias/metricas/#autonomía), que muestra qué le falta a cada alcance y los casos, cada uno con un enlace a su pedido o a su cambio.
+
+Las aplicaciones salen del `ronin.app.json` de cada repositorio. Hace falta la base de datos, y cada cambio queda en el Registro.
 
 ## Acceso
 

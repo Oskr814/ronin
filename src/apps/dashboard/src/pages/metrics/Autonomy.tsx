@@ -1,30 +1,165 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, client, ok, type AutonomyMetrics as Data } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { ago, useNow } from '@ui/time.js';
+import { LEVEL_NAME, SCOPE_NAME, SCOPES } from '@apps/dashboard/src/lib/autonomy.js';
 import { Head } from './Head.js';
 import { Table } from './Requests.js';
 
-// Métricas → Autonomía (#739): what came of ronin's merged changes, per app
-// and scope, as the diff shows it, and how the estimate before the code
-// compared with it. What a dev reads to decide whether a scope is ready to
-// need less review.
+// Métricas → Autonomía (#739): whether ronin can work with less review, per
+// app and scope, in three questions a dev answers before raising a level —
+// does it have enough cases, did they come out as proposed, and (in shadow)
+// did the dev decide what ronin would have — with the cases that fail
+// them, each one opening its request or its change. Only numbers: the level
+// is set in Ajustes → Workspaces → Autonomía.
 
 const EVERY_MS = 5 * 60_000;
 const READY_CASES = 15;
-const SCOPES = ['A1', 'A2', 'A3', 'A4'] as const;
-const LEVELS = ['review', 'shadow', 'tacit', 'free'] as const;
-type Level = (typeof LEVELS)[number];
-const LEVEL_NAME: Record<Level, string> = { review: 'Con revisión', shadow: 'En sombra', tacit: 'Aprobación tácita', free: 'Libre' };
-// The ceilings of #739: what's structural gets to tacit at most, and the team's never leaves review.
-const CEILING: Record<(typeof SCOPES)[number], Level> = { A1: 'free', A2: 'free', A3: 'tacit', A4: 'review' };
-
+const READY_SHARE = 0.9;
 const PROPOSAL_KIND: Record<string, string> = { guideline: 'Lineamiento', instruction: 'Indicación para una skill', ronin: 'Cambio a ronin' };
 
-export const SCOPE_NAME: Record<(typeof SCOPES)[number], string> = { A1: 'Menor', A2: 'Acotado', A3: 'Estructural', A4: 'Del equipo' };
+type Readiness = Data['byRepo'][number]['readiness'][number];
+type Miss = Readiness['misses'][number];
+
+const pct = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0);
+
+// A request (P-n) or a change (repo#n), opening its page in the dashboard.
+function CaseLink({ repo, request, pr }: { repo: string; request?: number; pr?: number }) {
+  const shell = useShell();
+  if (request)
+    return (
+      <a
+        className="link"
+        href={`/pedidos/${request}`}
+        onClick={(event) => {
+          event.preventDefault();
+          shell.openRequest(request);
+        }}
+      >
+        P-{request}
+      </a>
+    );
+  if (pr)
+    return (
+      <a
+        className="link"
+        href={`/${repo}/pull/${pr}`}
+        onClick={(event) => {
+          event.preventDefault();
+          shell.openItem(`${repo}#${pr}`);
+        }}
+      >
+        #{pr}
+      </a>
+    );
+
+  return null;
+}
+
+// One of the conditions to be ready: how far it is, against what it needs.
+function Check({ label, desc, met, value, bar, goal }: { label: string; desc: string; met: boolean; value: ReactNode; bar: number; goal: number }) {
+  return (
+    <div className={`mt-check${met ? ' met' : ''}`}>
+      <div className="mt-check-h">
+        <span className="mt-check-i" aria-hidden="true">
+          {met ? '✓' : '○'}
+        </span>
+        <b>{label}</b>
+        <span className="mt-check-v">{value}</span>
+      </div>
+      <div className="mt-check-b" role="presentation">
+        <i style={{ width: `${Math.min(100, bar)}%` }} />
+        <s style={{ left: `${goal}%` }} />
+      </div>
+      <div className="mt-check-d">{desc}</div>
+    </div>
+  );
+}
+
+function ReadyCard({ repo, x, titles, workspace }: { repo: string; x: Readiness; titles: Record<string, string>; workspace: string | null }) {
+  const shell = useShell();
+  const enough = x.cases >= READY_CASES;
+  const cleanOk = x.cases > 0 && x.clean >= READY_SHARE * x.cases;
+  const shadow = x.level === 'shadow';
+  const shadowOk = x.shadowCases >= READY_CASES && x.shadowAgreed >= READY_SHARE * x.shadowCases;
+  const titleOf = (m: Miss) => (m.request ? titles[String(m.request)] : undefined);
+
+  return (
+    <section className="pd-card mt-card mt-ready" data-ready={`${x.app} ${x.scope}`}>
+      <h3>
+        {x.app} · {SCOPE_NAME[x.scope]} <span className="m">{x.scope}</span>
+        <span className="int-chip">{LEVEL_NAME[x.level] ?? x.level}</span>
+        {x.ready ? <span className="int-chip ok">Listo para subir</span> : null}
+      </h3>
+      <Check
+        label="Casos"
+        desc={`Cambios de este alcance ya mergeados. Hacen falta ${READY_CASES} para juzgar.`}
+        met={enough}
+        value={`${x.cases} de ${READY_CASES}`}
+        bar={pct(x.cases, READY_CASES)}
+        goal={100}
+      />
+      <Check
+        label="Salieron como se propuso"
+        desc="El diff no salió más grande que lo estimado ni tocó archivos que la propuesta técnica no nombraba. Hace falta 90 %."
+        met={cleanOk}
+        value={x.cases ? `${x.clean} de ${x.cases} · ${pct(x.clean, x.cases)} %` : '—'}
+        bar={pct(x.clean, x.cases)}
+        goal={90}
+      />
+      {shadow ? (
+        <Check
+          label="El dev decidió lo que ronin habría hecho"
+          desc={`En sombra, ronin anota si lo habría hecho solo y lo compara con lo que decidió el dev. Hacen falta ${READY_CASES} decisiones y 90 %.${
+            x.shadowPending ? ` ${x.shadowPending === 1 ? 'Uno espera' : `${x.shadowPending} esperan`} la decisión de un dev.` : ''
+          }`}
+          met={shadowOk}
+          value={x.shadowCases ? `${x.shadowAgreed} de ${x.shadowCases} · ${pct(x.shadowAgreed, x.shadowCases)} %` : 'Sin decisiones'}
+          bar={pct(x.shadowAgreed, x.shadowCases)}
+          goal={90}
+        />
+      ) : null}
+      {x.misses.length ? (
+        <>
+          <div className="mt-ready-sub">Los casos que no cuentan a favor</div>
+          <ul className="mt-misses">
+            {x.misses.map((m, i) => (
+              <li key={i}>
+                <CaseLink repo={repo} request={m.request} pr={m.request ? undefined : m.pr} />
+                <span className="t">
+                  {titleOf(m) ?? (m.pr ? `${repo.split('/')[1]}#${m.pr}` : '')}
+                  {m.request && m.pr ? (
+                    <>
+                      {' '}
+                      <CaseLink repo={repo} pr={m.pr} />
+                    </>
+                  ) : null}
+                </span>
+                <span className="mt-miss-why">{m.why}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {workspace ? (
+        <div className="mt-ready-go">
+          <a
+            href={`/ajustes/workspaces/${workspace}/autonomia`}
+            onClick={(event) => {
+              event.preventDefault();
+              shell.openSettings('workspaces', `${workspace}/autonomia`);
+            }}
+          >
+            Cambiar el nivel en Ajustes ›
+          </a>
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
 export function Autonomy() {
   const shell = useShell();
@@ -43,22 +178,7 @@ export function Autonomy() {
   }, [query.error, shell]);
 
   const queryClient = useQueryClient();
-  const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const setLevel = async (r: { repo: string; app: string; scope: string }, level: Level) => {
-    const key = `${r.repo} ${r.app} ${r.scope}`;
-    setSaving(key);
-    setError(null);
-    try {
-      await ok(client.api.metrics.autonomy.level.$post({ json: { ...r, level } }));
-      await queryClient.invalidateQueries({ queryKey: ['metrics-autonomy'] });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
-      setError(`No se pudo cambiar el nivel: ${(e as Error).message}`);
-    } finally {
-      setSaving(null);
-    }
-  };
   const [deciding, setDeciding] = useState<string | null>(null);
   const decide = async (id: string, action: 'apply' | 'dismiss') => {
     setDeciding(id);
@@ -107,7 +227,7 @@ export function Autonomy() {
   const head = (
     <Head
       tab="autonomia"
-      lead={`Qué salió de los cambios de ronin que se mergearon: su alcance según el diff, por aplicación, cuánto acertó la estimación de antes del código y cuántas veces el ${w.change.one} tocó lo que la propuesta técnica no nombraba.`}
+      lead="Si ronin puede trabajar con menos revisión en cada alcance de cada aplicación: cuántos casos tiene, si salieron como se propuso y si el equipo decidió lo que ronin habría hecho. El nivel se cambia en los ajustes de cada workspace."
       filters={filters}
     />
   );
@@ -129,98 +249,77 @@ export function Autonomy() {
     );
   }
 
+  const titles = m.titles;
+  const shown = m.byRepo.map((r) => ({
+    ...r,
+    readiness: r.readiness.filter((x) => x.cases > 0 || x.level !== 'review' || x.shadowCases + x.shadowPending > 0),
+  }));
+  const estimated = m.apps.filter((a) => a.estimated > 0);
+
   return (
     <div className="today mt">
       {head}
-      <h2 className="mt-sect">Por aplicación</h2>
-      <section className="pd-card mt-card">
-        <Table
-          head={[
-            ['Aplicación'],
-            ...SCOPES.map((s): [string, string] => [SCOPE_NAME[s], 'num']),
-            ['Estimados', 'num'],
-            ['Subestimados', 'num'],
-            ['Fuera de la propuesta', 'num'],
-          ]}
-          rows={m.apps.map((a) => [
-            a.app,
-            ...SCOPES.map((s) => a.byScope[s] || '—'),
-            a.estimated || '—',
-            a.estimated ? `${a.under} de ${a.estimated}` : '—',
-            a.estimated ? `${a.deviations} de ${a.estimated}` : '—',
-          ])}
-          empty={`Todavía no hay ${w.change.many} de ronin mergeados en este período.`}
-        />
-        <div className="mt-sub">
-          El alcance lo dan reglas sobre los archivos del diff y las zonas de <code>ARCHITECTURE.md</code>. «Subestimados»: la estimación de antes del código
-          fue menor que el diff. «Fuera de la propuesta»: el diff tocó archivos o zonas que la propuesta técnica no nombraba.
-        </div>
-      </section>
 
-      {m.apps.some((a) => a.estimated > 0) && (
-        <>
-          <h2 className="mt-sect">Estimado contra real</h2>
-          <div className="mt-g2">
-            {m.apps
-              .filter((a) => a.estimated > 0)
-              .map((a) => (
-                <section key={a.app} className="pd-card mt-card">
-                  <h3>{a.app}</h3>
-                  <Table
-                    head={[['Estimado \\ real'], ...SCOPES.map((s): [string, string] => [SCOPE_NAME[s], 'num'])]}
-                    rows={SCOPES.filter((e) => SCOPES.some((r) => a.matrix[e][r] > 0)).map((e) => [SCOPE_NAME[e], ...SCOPES.map((r) => a.matrix[e][r] || '—')])}
-                    empty="Sin estimaciones."
-                  />
-                </section>
-              ))}
-          </div>
-        </>
+      <h2 className="mt-sect">¿Listo para menos revisión?</h2>
+      <p className="mt-sub mt-sect-lead">
+        Cada alcance se juzga con sus propios casos, de todo el historial y no solo del período. ronin marca «Listo para subir» cuando se cumple todo; el nivel
+        lo sube una persona.
+      </p>
+      {shown.every((r) => !r.readiness.length) ? (
+        <div className="empty">Todavía no hay casos: cada {w.change.one} de ronin que se mergea suma uno a su alcance.</div>
+      ) : (
+        shown
+          .filter((r) => r.readiness.length)
+          .map((r) => (
+            <div key={r.repo}>
+              {shown.length > 1 ? <h3 className="mt-repo">{r.repo}</h3> : null}
+              <div className="mt-g2">
+                {r.readiness.map((x) => (
+                  <ReadyCard key={`${x.app} ${x.scope}`} repo={r.repo} x={x} titles={titles} workspace={r.workspace} />
+                ))}
+              </div>
+            </div>
+          ))
       )}
 
-      <h2 className="mt-sect">Cuánta revisión necesita cada alcance</h2>
-      {m.byRepo.map((r) => (
-        <section key={r.repo} className="pd-card mt-card">
-          <h3>{r.repo}</h3>
-          <Table
-            head={[['Aplicación'], ['Alcance'], ['Nivel'], ['Casos', 'num'], ['Limpios', 'num'], ['En sombra', 'num'], ['']]}
-            rows={r.readiness
-              .filter((x) => x.cases > 0 || x.level !== 'review' || x.shadowCases > 0)
-              .map((x) => [
-                x.app,
-                SCOPE_NAME[x.scope],
-                <select
-                  key="level"
-                  aria-label={`Nivel de ${x.app}, ${SCOPE_NAME[x.scope]}`}
-                  value={x.level}
-                  disabled={saving !== null || x.scope === 'A4'}
-                  onChange={(e) => void setLevel({ repo: r.repo, app: x.app, scope: x.scope }, e.target.value as Level)}
-                >
-                  {LEVELS.slice(0, LEVELS.indexOf(CEILING[x.scope]) + 1).map((l) => (
-                    <option key={l} value={l}>
-                      {LEVEL_NAME[l]}
-                    </option>
-                  ))}
-                </select>,
-                x.cases || '—',
-                x.cases ? `${x.clean} de ${x.cases}` : '—',
-                x.shadowCases ? `${x.shadowAgreed} de ${x.shadowCases} coinciden` : '—',
-                x.ready ? (
-                  <span className="okc">Listo para subir</span>
-                ) : (
-                  <span className="m">{x.cases < READY_CASES ? `Faltan ${READY_CASES - x.cases} casos` : ''}</span>
-                ),
-              ])}
-            empty="Todavía no hay casos: cada cambio de ronin que se mergea suma uno a su alcance."
-          />
-        </section>
-      ))}
-      {error && <p className="bad">{error}</p>}
-      <div className="mt-sub">
-        Un alcance está listo para subir con {READY_CASES} casos propios, 9 de cada 10 limpios (el diff no pasó del alcance estimado ni tocó lo que la propuesta
-        no nombraba) y, desde la sombra, 9 de cada 10 decisiones que coinciden con lo que ronin habría hecho. ronin solo lo avisa: el nivel lo sube una persona.
-        Lo baja ronin, un paso, cuando alguien frena un cambio. Con «aprobación tácita» o «libre», ronin aprueba el {w.change.one} dentro de ronin cuando pasa
-        los controles; si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que mergear como administrador.
-      </div>
+      {estimated.length ? (
+        <>
+          <h2 className="mt-sect">¿ronin estima bien el tamaño?</h2>
+          <p className="mt-sub mt-sect-lead">
+            Antes de escribir el código, ronin estima el alcance de cada pedido del portal. Aquí se compara con lo que salió en el diff, en el período. Lo que
+            importa es lo que salió más grande: ahí se habría revisado menos de lo necesario.
+          </p>
+          <div className="mt-g2">
+            {estimated.map((a) => (
+              <section key={a.app} className="pd-card mt-card">
+                <h3>{a.app}</h3>
+                <div className="mt-facts">
+                  <div className="mt-fact">
+                    <div className="l">Con estimación</div>
+                    <div className="v">{a.estimated}</div>
+                  </div>
+                  <div className="mt-fact">
+                    <div className="l">Salieron más grandes</div>
+                    <div className={`v${a.under ? ' mt-warn' : ''}`}>{a.under}</div>
+                  </div>
+                  <div className="mt-fact">
+                    <div className="l">Se salieron de la propuesta</div>
+                    <div className={`v${a.deviations ? ' mt-warn' : ''}`}>{a.deviations}</div>
+                  </div>
+                </div>
+                <Table
+                  head={[['Estimado → salió'], ...SCOPES.map((s): [string, string] => [SCOPE_NAME[s], 'num'])]}
+                  rows={SCOPES.filter((e) => SCOPES.some((r) => a.matrix[e][r] > 0)).map((e) => [SCOPE_NAME[e], ...SCOPES.map((r) => a.matrix[e][r] || '—')])}
+                  empty="Sin estimaciones."
+                />
+                <div className="mt-sub">
+                  Cada fila es lo que ronin estimó; cada columna, lo que salió. Lo que queda a la derecha de la diagonal salió más grande.
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
+      ) : null}
 
       <h2 className="mt-sect">Propuestas de mejora</h2>
       <section className="pd-card mt-card">
@@ -233,7 +332,22 @@ export function Autonomy() {
                 </div>
                 <pre>{p.change}</pre>
                 <p>{p.why}</p>
-                {p.cases.length ? <p className="m">Los casos: {p.cases.join(', ')}</p> : null}
+                {p.cases.length ? (
+                  <>
+                    <div className="mt-ready-sub">Los casos</div>
+                    <ul className="mt-list">
+                      {p.cases.map((c) => {
+                        const n = /^P-(\d+)$/.exec(c)?.[1];
+                        return (
+                          <li key={c}>
+                            {n ? <CaseLink repo={p.repo} request={Number(n)} /> : <span className="link">{c}</span>}
+                            <span className="t">{n ? (titles[n] ?? '') : ''}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                ) : null}
                 <div className="acts">
                   <button className="btn-s primary" disabled={deciding !== null} onClick={() => void decide(p.id, 'apply')}>
                     {p.kind === 'guideline' ? 'Abrir un issue' : p.kind === 'instruction' ? 'Sumar a la skill' : 'Marcar como aplicada'}
@@ -252,13 +366,18 @@ export function Autonomy() {
           </div>
         )}
       </section>
+      {error && <p className="bad">{error}</p>}
 
-      <h2 className="mt-sect">Los últimos</h2>
+      <h2 className="mt-sect">Lo que se mergeó</h2>
       <section className="pd-card mt-card">
         <Table
-          head={[[capital(w.change.one)], ['Aplicación'], ['Alcance'], ['Por qué'], ['Mergeado']]}
+          head={[[capital(w.change.one)], ['Qué era'], ['Aplicación'], ['Alcance'], ['Por qué'], ['Mergeado']]}
           rows={m.recent.map((o) => [
-            `${o.repo.split('/')[1]}#${o.pr}${o.requestNumber ? ` · P-${o.requestNumber}` : ''}`,
+            <span key="ids" className="mt-ids">
+              <CaseLink repo={o.repo} pr={o.pr} />
+              {o.requestNumber ? <CaseLink repo={o.repo} request={o.requestNumber} /> : null}
+            </span>,
+            (o.requestNumber && titles[String(o.requestNumber)]) || (o.issueNumber ? `issue #${o.issueNumber}` : '—'),
             o.app ?? '—',
             <>
               {SCOPE_NAME[o.actual]}
@@ -271,6 +390,7 @@ export function Autonomy() {
           ])}
           empty={`Todavía no hay ${w.change.many} de ronin mergeados en este período.`}
         />
+        <div className="mt-sub">El alcance lo dan reglas sobre los archivos del diff y las zonas de ARCHITECTURE.md del producto.</div>
       </section>
     </div>
   );

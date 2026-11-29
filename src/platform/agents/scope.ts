@@ -1,3 +1,4 @@
+import { config } from '@platform/config/config.js';
 import { zonesTouched, type Zone, type ZoneLevel } from './zones.js';
 
 // The scope of a change (#739): what ronin may take without handing it to
@@ -55,8 +56,12 @@ export const MAX_SMALL_FILES = 10;
 // and lockfiles. A dependency is read from its manifest, not its lockfile.
 const NOT_CODE =
   /(^|\/)(__tests__|tests?|e2e|[^/]*\.Tests?)\/|\.(test|spec|stories)\.[^/]+$|Tests?\.cs$|\.(svg|png|jpe?g|gif|ico|webp|snap)$|(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$/;
+// Nor what's generated or ronin's own: a .NET project's documentation file
+// (<Project>/<Project>.xml, rebuilt with any comment of the API), and the
+// specs ronin writes under its folder.
+const GENERATED = /(^|\/)([^/]+)\/\2\.xml$/;
 
-export const countsAsCode = (path: string): boolean => !NOT_CODE.test(path);
+export const countsAsCode = (path: string): boolean => !NOT_CODE.test(path) && !GENERATED.test(path) && !path.startsWith(`${config.specDir}/`);
 
 const LEVEL_WORD: Record<ZoneLevel, string> = { team: 'zona del equipo', careful: 'zona de cuidado', shared: 'zona compartida' };
 
