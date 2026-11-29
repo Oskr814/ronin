@@ -13,7 +13,6 @@
   "src/platform/agents/agent-task.ts": 585,
   "src/platform/config/config.ts": 501,
   "src/platform/git/worktree.ts": 537,
-  "src/platform/github/github.ts": 2396,
   "src/platform/integrations/github/code.ts": 605,
   "src/platform/integrations/github/simulator/state.ts": 795,
   "src/platform/state/local-state.ts": 511

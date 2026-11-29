@@ -52,7 +52,7 @@ describe('the layers of src/', () => {
   // directly — `claude -p`, its workers, and `gh`, which talks to GitHub
   // from the central node.
   it("only platform/host and ronin's own launchers start processes", () => {
-    const allowed = ['platform/host/host.ts', 'platform/integrations/claude/process.ts', 'platform/workers/worker-launch.ts', 'platform/github/github.ts'];
+    const allowed = ['platform/host/host.ts', 'platform/integrations/claude/process.ts', 'platform/workers/worker-launch.ts', 'platform/github/gh-call.ts'];
     const starting = files(SRC)
       .filter((file) => !/\.test\.tsx?$/.test(file) && /from 'node:child_process'/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file))
