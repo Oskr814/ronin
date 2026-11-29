@@ -1,9 +1,3 @@
 {
-  "src/apps/api/tick/tick.ts": 1919,
-  "src/platform/agents/agent-task.ts": 585,
-  "src/platform/config/config.ts": 501,
-  "src/platform/git/worktree.ts": 537,
-  "src/platform/integrations/github/code.ts": 605,
-  "src/platform/integrations/github/simulator/state.ts": 795,
-  "src/platform/state/local-state.ts": 511
+  "src/apps/api/tick/tick.ts": 1919
 }
