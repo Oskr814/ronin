@@ -948,7 +948,7 @@ Todo el tablero la sigue: `test/style/spacing.test.ts` falla si un `margin`, `pa
 - **Un comando que terminó** (`command` en `done` o `failed`): la ficha, los archivos y la exploración de su número, como después de escribir (el siguiente pedido espera la lectura), y el repo en segundo plano. Antes, la primera lectura después de la corrida devolvía lo de antes (los conflictos que la corrida acababa de resolver).
 - **Lo que vio la sonda** (`github`, con el repo y los números que pudo saber: el issue o PR de arriba de la primera página y los PRs de ronin cuya línea cambió): lo mismo para esos números. Un PR que GitHub termina de calcular si se puede mergear después de un push cambia su línea, así que también llega.
 
-El tablero escucha los mismos eventos (`listenLive` en `shell/state.ts`) y, si el ítem abierto es de ese repo, vuelve a leer su ficha y, si Archivos está abierto, sus archivos.
+El tablero escucha los mismos eventos (`listenLive` en `shell/state/routes.ts`) y, si el ítem abierto es de ese repo, vuelve a leer su ficha y, si Archivos está abierto, sus archivos.
 
 **Optimista en el tablero (#368).** Lo que se hace desde el tablero se ve en el momento, como algo en camino, y se deshace si GitHub no lo toma:
 - **Comentar**, en la conversación o en una ficha, y **una acción** que comenta: el comentario aparece al final, con *enviando…*, y queda hasta que una lectura del ítem lo trae (por su URL, o por quién escribió qué; `shell/pending.ts`). Si falla, sale de la conversación y el texto vuelve al cuadro o al diálogo, con el motivo.
