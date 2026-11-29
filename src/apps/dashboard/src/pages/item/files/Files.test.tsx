@@ -5,7 +5,7 @@ import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '../Item.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
 import { wordsOf } from '@apps/dashboard/src/lib/words.js';
-import { threadIssue } from './Diff.js';
+import { threadIssue } from './model.js';
 import { detail, doc, itemRead } from '../test-view.js';
 
 // Archivos of a person's PR, on what the shell read of it, and a server that answers with invented files: what's sent when
