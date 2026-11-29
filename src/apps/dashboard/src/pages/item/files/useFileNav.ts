@@ -1,0 +1,82 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { landOn } from '@apps/dashboard/src/lib/motion.js';
+import { keepView } from '@apps/dashboard/src/lib/view-state.js';
+import { fileAnchor, type PrFile } from './diff.js';
+import { takeJump, type PrFiles } from './model.js';
+
+interface Args {
+  key: string;
+  data: PrFiles | undefined;
+  files: PrFile[];
+  cur: string | null;
+  setCur(path: string): void;
+  setTree(on: boolean): void;
+  fold: Record<string, boolean>;
+  setFold(f: Record<string, boolean>): void;
+  viewed: Set<string>;
+  isFolded(file: PrFile): boolean;
+  redraw(): void;
+}
+
+// Going through the files: to one (the tree, j/k, a comment), and the file
+// in view as the list scrolls, marked in the tree.
+export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw }: Args) {
+  const scrollTo = useRef<{ path: string; comment?: string } | null>(null);
+  // The file in view as the list scrolls (#504): marked in the tree on the
+  // page itself, not by drawing everything again on every file that goes by.
+  const inView = useRef<string | null>(null);
+  const scrollFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
+  const markInView = (path: string | null) => {
+    for (const row of document.querySelectorAll<HTMLElement>('#ftrows .ffile')) row.setAttribute('aria-current', String(row.dataset.path === path));
+  };
+  const go = (path: string, comment?: string) => {
+    inView.current = path;
+    setCur(path);
+    setTree(false);
+    const file = data?.files.find((f) => f.path === path);
+    if (file && isFolded(file) && !viewed.has(path)) setFold({ ...fold, [path]: false });
+    scrollTo.current = { path, comment };
+    redraw();
+  };
+  const jump = data && takeJump(key);
+  if (jump) go(jump.path, jump.comment);
+  useLayoutEffect(() => {
+    const to = scrollTo.current;
+    if (!to) return;
+    scrollTo.current = null;
+    const file = document.getElementById(fileAnchor(to.path));
+    file?.scrollIntoView({ block: 'start' });
+    const comment = to.comment ? document.getElementById(`p-${to.comment}`) : null;
+    comment?.scrollIntoView({ block: 'center' });
+    landOn(comment ?? file);
+  });
+
+  const drawnAt = cur ?? files[0]?.path;
+  // Where it is now: scrolled to, or gone to.
+  const shown = inView.current ?? drawnAt;
+  // The same, when a key is pressed: the list may have scrolled since this was drawn.
+  const now = () => inView.current ?? drawnAt;
+
+  // The file in view is the one marked in the tree: read once a frame, as
+  // scrolling sends many events in one.
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const diffs = e.currentTarget;
+    if (scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0;
+      followView(diffs);
+    });
+  };
+  const followView = (diffs: HTMLElement) => {
+    const top = diffs.getBoundingClientRect().top + 48;
+    let at: string | null = null;
+    for (const card of diffs.querySelectorAll<HTMLElement>('.fcard')) if (card.getBoundingClientRect().top <= top) at = card.dataset.file ?? null;
+    if (!at || at === inView.current) return;
+    inView.current = at;
+    keepView(`files:${key}:cur`, at);
+    markInView(at);
+  };
+
+  return { go, markInView, shown, now, onScroll };
+}

@@ -1,0 +1,91 @@
+import type { ComponentType, ReactNode, RefObject } from 'react';
+import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
+import type { PendingReview, PrFile, Side } from './diff.js';
+import type { PrFiles } from './model.js';
+
+// A comment being written: where, and what.
+export interface Composing {
+  path?: string;
+  subject?: 'line' | 'file';
+  side?: Side;
+  // The hunk a range can't go past, and the line it started on.
+  hunk?: number;
+  anchor?: number;
+  line?: number;
+  startLine?: number;
+  // A reply to a thread (to its last comment), or a pending comment edited.
+  reply?: string;
+  commentId?: number;
+  edit?: string;
+  text: string;
+  preview: boolean;
+  sending?: 'now' | 'review' | 'edit' | 'ronin' | false;
+  error?: string | null;
+}
+
+// The files read whole for "show more lines", by item and path, at the head they were read at.
+export interface Content {
+  sha?: string;
+  lines?: string[];
+  loading?: boolean;
+  error?: string | null;
+}
+
+// What a file's card needs from the tab.
+export interface FilesCtx {
+  item: SnapshotItem;
+  // Changes with nothing to comment on: a live session's (#752), not yet a commit.
+  readOnly?: boolean;
+  // A spec's PR while its conversation goes on (#772): the conversation's
+  // id, and its Markdown takes the draft's comments, sent to it.
+  specSession?: string;
+  // A PR the person can comment on from what they select (#796): the
+  // draft's menu, and its comments sent together as their review.
+  notesOn?: boolean;
+  data: PrFiles;
+  ronin: string | undefined;
+  review: PendingReview | null;
+  comp: Composing | null;
+  box: RefObject<HTMLTextAreaElement | null>;
+  busy: Set<string>;
+  split: boolean;
+  contents: Map<string, Content>;
+  exp: Record<string, Record<string, number>>;
+  setComp(c: Composing | null): void;
+  openComposer(spot: Omit<Composing, 'text' | 'preview'> & { text?: string }): void;
+  focus(): void;
+  send(how?: 'now' | 'review' | 'edit'): Promise<void>;
+  // Asking ronin for a change on the spot (#491); null when it can't be asked here.
+  askRonin: (() => Promise<void>) | null;
+  resolve(threadId: string, resolved: boolean): Promise<void>;
+  deletePending(nodeId: string): Promise<void>;
+  showMore(path: string, at: string, more: number): Promise<void>;
+  suggest(): void;
+  // A draft's line numbers (#772): read only, they still open a menu for a
+  // comment to ronin; and what's pending under each line.
+  onLine?: (path: string, line: number, text: string, at: HTMLElement) => void;
+  notes?: (path: string, line: number) => ReactNode;
+}
+
+export type ComposerT = ComponentType<{ ctx: FilesCtx; file: PrFile | null }>;
+
+// Presenting (#479): whether it's the file of the stop, its lines lit, and what no part explains.
+export interface CardTour {
+  here: boolean;
+  lit: Set<string> | null;
+  uncovered: Set<string>;
+}
+
+// What a card calls: the tab's, plus its own fold and "viewed".
+export type CardCalls = Pick<FilesCtx, 'setComp' | 'openComposer' | 'focus' | 'send' | 'resolve' | 'deletePending' | 'showMore' | 'suggest'> & {
+  askRonin: () => Promise<void>;
+  toggle(file: PrFile): void;
+  setViewed(path: string, on: boolean): void;
+};
+
+// What's true now for the cards' calls (#504).
+export interface Latest {
+  ctx: FilesCtx;
+  toggle(file: PrFile): void;
+  setViewed(path: string, on: boolean): void;
+}

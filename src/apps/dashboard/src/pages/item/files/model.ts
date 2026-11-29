@@ -3,7 +3,8 @@ import { useReducer } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { reread, type ShellActions, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from '../model.js';
-import { pendingOf, type DiffThread, type PendingReview, type PrFile } from './diff.js';
+import type { Words } from '@apps/dashboard/src/lib/words.js';
+import { pendingOf, type DiffThread, type PendingReview, type PrFile, type SeenThread } from './diff.js';
 
 // A PR's "Files changed" (#111), as an item's page reads it: the files with
 // their patches and threads, read with ronin's token, and what's only the
@@ -67,7 +68,7 @@ async function read(qc: QueryClient, shell: ShellActions, key: string): Promise<
       ok(client.api.items[':id'].files.mine.$get({ param })).catch((e) => (e instanceof ApiError && e.status === 401 ? Promise.reject(e) : null)),
     ]);
     const before = qc.getQueryData<FilesRead>(filesKey(key));
-    return { data, viewed: mine ? mine.viewed : before?.viewed ?? [], review: mine ? (mine.review as PendingReview | null) : before?.review ?? null };
+    return { data, viewed: mine ? mine.viewed : (before?.viewed ?? []), review: mine ? (mine.review as PendingReview | null) : (before?.review ?? null) };
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) shell.unauthorized(e.message);
     throw e;
@@ -92,7 +93,14 @@ export function useFiles(key: string, shown: boolean) {
     data: files ? { pr: files.data.pr, author: files.data.author, headSha: files.data.headSha, count: files.data.files.length } : null,
     error: q.error ? q.error.message : null,
     review: Boolean(files?.review),
-    pending: pendingOf(files?.review ?? null).map(({ t, c }) => ({ path: t.path, subject: t.subject, line: t.line, isNew: t.isNew, nodeId: c.nodeId, body: c.body })),
+    pending: pendingOf(files?.review ?? null).map(({ t, c }) => ({
+      path: t.path,
+      subject: t.subject,
+      line: t.line,
+      isNew: t.isNew,
+      nodeId: c.nodeId,
+      body: c.body,
+    })),
     load() {
       if (asked.has(key)) return;
       asked.add(key);
@@ -118,4 +126,34 @@ export function takeJump(key: string) {
   const to = jump?.key === key ? jump : null;
   if (to) jump = null;
   return to;
+}
+
+// A thread as a new issue (#458): its first comment's first line as the
+// title, the conversation quoted, and where it came from. A mention in it
+// goes in backticks: quoting it shouldn't ping anyone again, nor ask ronin.
+export function threadIssue(t: Pick<SeenThread, 'comments' | 'path' | 'line' | 'url'>, w: Words): { title: string; body: string } {
+  const quiet = (s: string) => s.replace(/(^|[^\w`])@([A-Za-z0-9][\w-]*)/g, '$1`@$2`');
+  const firstLine =
+    (t.comments[0]?.body ?? '')
+      .split('\n')
+      .map((l) =>
+        l
+          .replace(/[#>*_`]/g, '')
+          .replace(/@[\w-]+/g, '')
+          .trim(),
+      )
+      .find(Boolean) ?? '';
+  const title = firstLine ? (firstLine.length > 90 ? `${firstLine.slice(0, 89)}…` : firstLine) : `Sobre ${t.path}`;
+  const quoted = t.comments
+    .map(
+      (x) =>
+        `> **${x.author || 'alguien'}:**\n${quiet(x.body)
+          .split('\n')
+          .map((l) => `> ${l}`)
+          .join('\n')}`,
+    )
+    .join('\n>\n');
+  const pr = /\/pull\/(\d+)/.exec(t.url)?.[1];
+  const where = `\`${t.path}\`${t.line !== null ? ` (línea ${t.line})` : ''}`;
+  return { title, body: `${quoted}\n\n---\nSurgió en ${pr ? w.change.ref(pr) : w.change.a}, en [este hilo](${t.comments[0]?.url ?? t.url}) sobre ${where}.` };
 }
