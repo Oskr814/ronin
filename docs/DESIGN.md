@@ -1234,6 +1234,8 @@ src/domains/portal/    el dominio: cuentas, pedidos, la conversación, el protot
   password.ts          scrypt, y el chequeo de mentira que iguala los tiempos
   session.ts           la cookie firmada del portal
   requests.ts          los pedidos: tabla portal_requests (o requests/<n>/request.json), y img/ y proto/
+  requests-types.ts    la forma de un pedido: su estado, sus mensajes, sus prototipos y su actividad
+  requests-rules.ts    qué deja hacer cada estado, los prioritarios y las rondas
   classify.ts          ronin lee el pedido: preguntar, responder, menor, error, grande o entrevistar
   prototype.ts         el prototipo de un ajuste chico, y aprobar o "No me sirve"
   interview.ts         la entrevista de un pedido grande: las respuestas, el resumen y saltarla (#225)

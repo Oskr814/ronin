@@ -1,0 +1,133 @@
+import type { Db } from '@platform/db/db.js';
+import type { WorkState } from '@platform/db/schema.js';
+import { withWorkReference } from '@platform/github/pr-body.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { Querier } from '@domains/work/events.js';
+import { enqueueWrite } from '@domains/outbox/outbox.js';
+import { reflectWork, trackerRef } from './reflect.js';
+import { codeConnection } from './writes-rows.js';
+import type { ModelWritesDeps, OpenTaskChange, WorkRef } from './writes-types.js';
+
+// What the model's writes ask of a work's tracker and its code (writes.ts):
+// opening its change, linking it, the spec's assignment and its links, and
+// the issue a comment goes to.
+
+type Integrations = NonNullable<ModelWritesDeps['integrations']>;
+
+type Actor = IssuesIntegration['actor'] | null;
+
+export async function openThroughCode(
+  integrations: Integrations,
+  db: Db,
+  repo: string,
+  work: WorkRef,
+  input: OpenTaskChange,
+): Promise<{ number: number; url: string }> {
+  const project = { repo };
+  const issues = await integrations.issues(work.connectionId);
+  const reference = await issues.changeReference({ connectionId: work.connectionId, kind: 'work', id: work.externalId }, { closes: input.closes, project });
+  const code = await integrations.code(await codeConnection(db, work));
+  const ref = await code.openChange({
+    project,
+    branch: input.branch,
+    base: input.base,
+    title: input.title,
+    body: withWorkReference(reference, input.body),
+    draft: input.draft,
+  });
+
+  return { number: Number(ref.id.slice(ref.id.lastIndexOf('#') + 1)), url: ref.url ?? '' };
+}
+
+// Linear's attachment of an opened change (B6d).
+export async function enqueueLinkChange(trx: Querier, work: WorkRef, opened: { number: number; url: string }, title: string): Promise<void> {
+  await enqueueWrite(trx, {
+    connectionId: work.connectionId,
+    operation: 'issues.linkChange',
+    payload: { ref: { connectionId: work.connectionId, kind: 'work' as const, id: work.externalId }, url: opened.url, title },
+    key: `link:${work.id}:${opened.number}`,
+    onBehalfOf: null,
+    concerns: { type: 'work', id: work.id },
+  });
+}
+
+// The work assigned to ronin's own account, when it's one that can be
+// (a service account's token), as delegate() does.
+export async function enqueueDelegatedAssign(trx: Querier, work: WorkRef, actor: Actor, user: string | null): Promise<void> {
+  if (actor?.profile !== 'service_account' || !actor.identity) return;
+
+  const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+  await enqueueWrite(trx, {
+    connectionId: work.connectionId,
+    operation: 'issues.assign',
+    payload: { ref, who: actor.identity },
+    key: `assign:${work.id}:${actor.identity.id}`,
+    onBehalfOf: user,
+    concerns: { type: 'work', id: work.id },
+  });
+}
+
+// What specMilestone() writes: the state the tracker shows and the
+// assignment, in one transaction.
+export async function writeSpecMilestone(db: Db, work: WorkRef, shown: WorkState | null, opts: { assign: boolean }, actor: Actor): Promise<void> {
+  const reflected = { id: work.id, connectionId: work.connectionId, externalId: work.externalId };
+
+  await db.transaction().execute(async (trx) => {
+    await reflectWork(trx, reflected, shown ?? undefined);
+    if (actor?.profile !== 'service_account' || !actor.identity) return;
+
+    const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+    const who = opts.assign ? actor.identity : null;
+    await enqueueWrite(trx, {
+      connectionId: work.connectionId,
+      operation: 'issues.assign',
+      payload: { ref, who },
+      key: `spec-assign:${work.id}:${who ? 'ronin' : 'none'}:${Date.now()}`,
+      onBehalfOf: null,
+      concerns: { type: 'work', id: work.id },
+    });
+  });
+}
+
+// A merged spec's links at the end of the issue, under "## Spec", once.
+export async function appendSpecLinks(issues: IssuesIntegration, ref: ExternalRef, links: string): Promise<string> {
+  const body = (await issues.get(ref)).body.trimEnd();
+  if (body.includes(links.trim())) return body;
+
+  const next = `${body ? `${body}\n\n` : ''}## Spec\n\n${links.trim()}\n`;
+  await issues.updateBody(ref, next);
+  return next;
+}
+
+// Its issue on the workspace's tracker (#713): the GitHub issue of a
+// workspace on Linear isn't the tracker's. Without one there, the one
+// it was asked for.
+export async function onTracker(integrations: Integrations, db: Db, found: WorkRef): Promise<{ work: WorkRef; issues: IssuesIntegration }> {
+  const tracker = await trackerRef(db, { id: found.id, connectionId: found.connectionId, externalId: found.externalId });
+  const work = tracker ? { ...found, connectionId: tracker.connectionId, externalId: tracker.externalId } : found;
+
+  return { work, issues: await integrations.issues(work.connectionId) };
+}
+
+// Loaded only when used: the registry reads the whole configuration.
+export async function registry() {
+  return (await import('@platform/integrations/registry/registry.js')).connectionRegistry();
+}
+
+// Whether a connection's tracker shows tasks, once per connection and process.
+const shown = new Map<string, Promise<boolean>>();
+
+export function showsTasks(connectionId: string): Promise<boolean> {
+  let known = shown.get(connectionId);
+  if (!known) {
+    known = registry()
+      .then((r) => r.resolve(connectionId, 'issues'))
+      .then((issues) => issues.capabilities.tasks !== 'none');
+    // A connection that can't be built now is asked again next time.
+    known.catch(() => shown.delete(connectionId));
+    shown.set(connectionId, known);
+  }
+
+  return known;
+}
