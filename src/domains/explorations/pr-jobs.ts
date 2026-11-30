@@ -11,7 +11,7 @@ import {
   tableroFichaComments,
   tableroGeneralComments,
 } from '@platform/commands/mentions.js';
-import { ensureAppWorktree } from '../product-app/index.js';
+import { ensureAppWorktree } from '@domains/product-app/runtime.js';
 import { loadMemory, memoryDirFor } from './memory.js';
 import { batchOfBranch, commitAndPush, ensureBatchWorktree, explorationBranch, EXPLORATION_BRANCH_PREFIX, upsertExplorationPr } from './pr.js';
 import { redoAfterImages } from './redo.js';

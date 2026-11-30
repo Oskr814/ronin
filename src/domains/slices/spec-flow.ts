@@ -6,7 +6,7 @@ import { asIssueCommand, claimTableroMentions, isTableroMention, replyToAsker, s
 import { waitingWorkCommands } from '@platform/commands/store.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import type { SpecCandidate } from '../commands/index.js';
+import type { SpecCandidate } from '@domains/commands/types.js';
 import { conversationUrl } from '../spec/milestones.js';
 
 // A spec isn't written in the background any more (#772): it's a

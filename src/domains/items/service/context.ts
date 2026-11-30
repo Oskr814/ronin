@@ -9,7 +9,7 @@ import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { HISTORY_DAYS, itemKey } from '@domains/runs/data.js';
 import { stuckWritesOf } from '@domains/model/stuck-writes.js';
 import type { StuckWrites } from '@domains/model/types.js';
-import { readPreviewOf } from '@domains/previews/index.js';
+import { readPreviewOf } from '@domains/previews/preview.js';
 import { itemDetail, previewPrOf, refNumbers, resolveItem, stuckScope } from '../detail.js';
 import type { ItemRef, PreviewDetail, RepoGithub } from '../types.js';
 import { prFiles, warmPrFiles } from '../files.js';

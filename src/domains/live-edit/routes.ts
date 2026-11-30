@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
-import { readPreviewOf } from '../previews/index.js';
+import { readPreviewOf } from '@domains/previews/preview.js';
 import { prOfItem } from '../items/service.js';
 import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';

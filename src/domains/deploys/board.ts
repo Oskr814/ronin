@@ -4,22 +4,10 @@ import { withResourceLock } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { getAutoDeploy } from '@platform/state/local-state.js';
-import {
-  DeployError,
-  followDeploys,
-  listDeploys,
-  pendingChanges,
-  planRelease,
-  problemText,
-  publishRelease,
-  readRepo,
-  type DeployRecord,
-  type RepoRead,
-  type Pending,
-  type PendingChange,
-  type Plan,
-  type ReleaseRequest,
-} from './index.js';
+import { DeployError, pendingChanges, planRelease, problemText, publishRelease, readRepo } from './deploy.js';
+import { followDeploys } from './follow.js';
+import { listDeploys } from './store.js';
+import type { DeployRecord, RepoRead, Pending, PendingChange, Plan, ReleaseRequest } from './types.js';
 import { DomainError } from '@platform/errors.js';
 import { followSoon } from './follow.js';
 

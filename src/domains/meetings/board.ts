@@ -1,6 +1,8 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { RunSummary } from '../runs/data.js';
-import { ExtractError, extractFile, extractPasted, MAX_FILE_BYTES, ORIGINAL_EXT, readNotes, readOriginal, type Meeting, type NewMeeting } from './index.js';
+import { ExtractError, extractFile, extractPasted, MAX_FILE_BYTES } from './extract.js';
+import { ORIGINAL_EXT, readNotes, readOriginal } from './meetings.js';
+import type { Meeting, NewMeeting } from './types.js';
 import { DomainError } from '@platform/errors.js';
 
 // The meetings on the dashboard (#62): anyone who sees a repo uploads the

@@ -92,8 +92,8 @@ vi.mock('@domains/meetings/launch.js', async (importOriginal) => ({
 }));
 
 const metricsView = vi.fn(async (repos: string[], days: number, repo: string | null) => ({ repos, days, repo }));
-vi.mock('@domains/metrics/index.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/metrics/index.js')>()),
+vi.mock('@domains/metrics/view.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/metrics/view.js')>()),
   metricsView: (...args: [string[], number, string | null]) => metricsView(...args),
 }));
 
@@ -264,7 +264,8 @@ describe('a session that sees only some repos', () => {
       status: 409,
       body: { error: `Esas notas ya se subieron: R-${up.body.number}.`, number: up.body.number },
     });
-    const { createMeeting, extractPasted } = await import('@domains/meetings/index.js');
+    const { createMeeting } = await import('@domains/meetings/meetings.js');
+    const { extractPasted } = await import('@domains/meetings/extract.js');
     const bm = await createMeeting({ repo: BM, by: 'otra', notes: extractPasted(`De Contoso. ${notes}`) });
     expect((await call('/api/meetings')).body.meetings.map((m: { number: number }) => m.number)).toEqual([up.body.number]);
     expect((await call('/api/snapshot')).body.reunionesPorRevisar).toBe(0);
@@ -276,7 +277,7 @@ describe('a session that sees only some repos', () => {
     expect(launchMeetingWorker).toHaveBeenCalledWith(up.body.number);
     // Asking again: only after a failed reading, and only for its repos.
     expect((await call(`/api/meetings/${up.body.number}/retry`, 'POST', {})).status).toBe(409);
-    const { updateMeeting } = await import('@domains/meetings/index.js');
+    const { updateMeeting } = await import('@domains/meetings/meetings.js');
     await updateMeeting(up.body.number, (m) => {
       m.status = 'failed';
     });

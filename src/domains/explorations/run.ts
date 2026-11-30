@@ -15,10 +15,10 @@ import type {
   RunSummary,
   FunctionOutcome,
 } from './types.js';
-import { appDown, appUp, checkoutAgent } from '../product-app/index.js';
+import { appDown, appUp, checkoutAgent } from '@domains/product-app/runtime.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
-import { loginAllUsers } from '../product-app/index.js';
-import { loadAppDefinition } from '../product-app/index.js';
+import { loginAllUsers } from '@domains/product-app/browser.js';
+import { loadAppDefinition } from '@domains/product-app/manifest.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { addFunctions, ensureMemoryDir, findDuplicate, loadMemory, nextFindingId, recordCoverage, saveInventory, VIEWPORTS, writeFinding } from './memory.js';

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { createMeeting, type Meeting } from '../index.js';
+import { createMeeting } from '../meetings.js';
+import type { Meeting } from '../types.js';
 import { meetingOriginal, parseUpload } from '../board.js';
 
 const SC = 'northwind/shoppingcart';

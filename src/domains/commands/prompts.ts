@@ -4,7 +4,7 @@ import { config } from '@platform/config/config.js';
 import type { Comment } from '@platform/github/github.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { spikeBranch } from '../slices/index.js';
+import { spikeBranch } from '@domains/slices/stack.js';
 import { knowledgeLine, runningApp } from '../portal/prompts.js';
 import type { RunningApp } from '@domains/portal/types.js';
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';

@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import type { AppDefinition } from '../product-app/index.js';
+import type { AppDefinition } from '@domains/product-app/types.js';
 import { explorationTask } from './prompts.js';
 import type { ExplorationMemory, Inventory, ExploreFocus } from './types.js';
 import { parseFocusPlan } from './plan.js';

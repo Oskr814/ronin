@@ -20,7 +20,7 @@ import { parseArgs, promisify } from 'node:util';
 import { config, agentModelFor, agentEffortFor } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { reviewTask } from '@domains/review/index.js';
+import { reviewTask } from '@domains/review/prompts.js';
 import { claudeArgs } from '@platform/integrations/claude/process.js';
 
 const execFileAsync = promisify(execFile);

@@ -1,5 +1,6 @@
 import type { PortalUser, PortalApp } from '@domains/portal/types.js';
-import { listRequests, type PortalRequest } from '../portal/requests.js';
+import { listRequests } from '@domains/portal/requests.js';
+import type { PortalRequest } from '@domains/portal/types.js';
 import { listDeploys } from '../deploys/store.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
 import { listUpdates, SECTIONS } from './store.js';

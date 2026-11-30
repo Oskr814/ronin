@@ -1,5 +1,6 @@
 import { keptOf, openSessions } from '../live-edit/store.js';
-import { specViews, type SpecView } from '../spec/store.js';
+import { specViews } from '@domains/spec/store.js';
+import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
 import { listOpenIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type RecentlyClosed, type OpenPr } from '@platform/github/github.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
@@ -7,7 +8,7 @@ import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
-import { listPreviewStates } from '../previews/index.js';
+import { listPreviewStates } from '@domains/previews/preview.js';
 import { modelWorks } from './works.js';
 import type { IssueView, RepoGithub, PreviewView } from './types.js';
 

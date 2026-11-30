@@ -5,17 +5,9 @@ import { fetchPrHead } from '@platform/git/worktree.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import {
-  APP_MANIFEST_FILE,
-  appRerun,
-  checkoutAgent,
-  parseAppManifest,
-  stepLabel,
-  stepsToRerun,
-  type AppDefinition,
-  type AppSession,
-  type AppStep,
-} from '@domains/product-app/index.js';
+import { APP_MANIFEST_FILE, parseAppManifest, stepsToRerun } from '@domains/product-app/manifest.js';
+import { appRerun, checkoutAgent, stepLabel } from '@domains/product-app/runtime.js';
+import type { AppDefinition, AppSession, AppStep } from '@domains/product-app/types.js';
 import { resetCheckout } from './checkout.js';
 import { completeData } from './data.js';
 import { previewDirFor } from './dirs.js';

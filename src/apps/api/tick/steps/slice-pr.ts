@@ -15,10 +15,11 @@ import {
   type Comment,
 } from '@platform/github/github.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { reviewTask } from '@domains/review/index.js';
+import { reviewTask } from '@domains/review/prompts.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import type { StackedPr } from '@domains/slices/index.js';
-import { commentOrders, findUnprocessedMentions, isFixCommentsCommand, withHelpFooter } from '@domains/commands/index.js';
+import type { StackedPr } from '@domains/slices/types.js';
+import { commentOrders, findUnprocessedMentions, isFixCommentsCommand } from '@domains/commands/mentions.js';
+import { withHelpFooter } from '@domains/commands/help.js';
 import { config } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { activeRepo } from '@platform/agents/repo-context.js';

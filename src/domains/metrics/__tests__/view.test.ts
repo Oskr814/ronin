@@ -8,7 +8,7 @@ vi.mock('../collect.js', async (importOriginal) => ({
   syncRepo: (repo: string) => syncRepo(repo),
 }));
 
-const { metricsView, parsePeriod, resetMetricsCache } = await import('../index.js');
+const { metricsView, parsePeriod, resetMetricsCache } = await import('../view.js');
 
 const data = (repo: string, syncedAt: string): RepoData => ({ repo, syncedAt, issues: {}, prs: {}, releases: [] });
 

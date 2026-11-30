@@ -1,4 +1,4 @@
-import type { PortalRequest, RequestEvent } from '../portal/requests.js';
+import type { PortalRequest, RequestEvent } from '@domains/portal/types.js';
 import { buckets, median, percentile } from './compute.js';
 import type { Period } from './types.js';
 

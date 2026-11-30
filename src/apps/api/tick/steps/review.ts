@@ -7,18 +7,14 @@ import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import {
-  reviewTask,
-  runExternalReview,
-  findPrsNeedingReview,
-  type ReviewCandidate,
-  type ThreadMentionCandidate,
-  type TrustedFixCandidate,
-} from '@domains/review/index.js';
+import { reviewTask } from '@domains/review/prompts.js';
+import { runExternalReview } from '@domains/review/publish.js';
+import { findPrsNeedingReview } from '@domains/review/external.js';
+import type { ReviewCandidate, ThreadMentionCandidate, TrustedFixCandidate } from '@domains/review/types.js';
 import { getDb } from '@platform/db/db.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { setLastReviewedSha } from '@platform/state/local-state.js';
-import { findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/index.js';
+import { findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/spec-revise.js';
 import { concurrencyFor } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';

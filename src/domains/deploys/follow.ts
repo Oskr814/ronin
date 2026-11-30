@@ -2,7 +2,8 @@ import { getPullRequestStatus, listTagRuns, type WorkflowRun } from '@platform/g
 import { closingRefs } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
-import { addEvent, listRequests, updateRequest, type PortalRequest } from '../portal/requests.js';
+import { addEvent, listRequests, updateRequest } from '@domains/portal/requests.js';
+import type { PortalRequest } from '@domains/portal/types.js';
 import { recordFoundReleases } from './deploy.js';
 import { announceUpdate } from '../updates/announce.js';
 import { listDeploys, updateDeploy } from './store.js';

@@ -1,7 +1,7 @@
 import { listAllOpenExternalPrs, listBotReviewThreads, listAllOpenReviewThreads, getLastReviewedShaFromGitHub } from '@platform/github/github.js';
 import { isCommitAvailable, fetchCommit, pruneReviewedPins } from '@platform/git/worktree.js';
 import { getLastReviewedSha, pruneLastReviewedSha } from '@platform/state/local-state.js';
-import { findUnprocessedMentions, trustedFixCommands, trustedThreadMentions } from '../commands/index.js';
+import { findUnprocessedMentions, trustedFixCommands, trustedThreadMentions } from '@domains/commands/mentions.js';
 import { isTableroMention, refuseTableroMention } from '@platform/commands/mentions.js';
 import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import { config } from '@platform/config/config.js';
