@@ -1,0 +1,246 @@
+import { describe, expect, it } from 'vitest';
+import { decide, type Action, type ChangeView, type Limits, type TaskView, type WorkSnapshot } from '../decide.js';
+
+const LIMITS: Limits = { slice: 3, e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 };
+const KEY = 'contoso/contoso#40';
+const ABOVE = 'contoso/contoso#41';
+
+function task(position: number, over: Partial<TaskView> = {}): TaskView {
+  return { position, state: 'pending', changeState: null, ...over };
+}
+
+function change(over: Partial<ChangeView> = {}): ChangeView {
+  return {
+    key: KEY,
+    position: 1,
+    base: 'main',
+    draft: false,
+    checks: 'passing',
+    reviewDecision: 'review_required',
+    changesOnHead: false,
+    attempts: 0,
+    checksPendingCount: 0,
+    internalReviewDue: false,
+    requests: 0,
+    ...over,
+  };
+}
+
+function work(over: Partial<WorkSnapshot> = {}): WorkSnapshot {
+  return { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes: [], rootBranch: 'main', quota: true, ...over };
+}
+
+const inReview = task(1, { state: 'in_review', changeState: 'open' });
+
+describe('decide, with no change open', () => {
+  it.each<[string, Partial<WorkSnapshot>, Action]>([
+    [
+      'starts the first task that never had a change',
+      { tasks: [task(1, { state: 'merged', changeState: 'merged' }), task(2), task(3)] },
+      { kind: 'start_task', position: 2 },
+    ],
+    ['waits for the quota to start it', { tasks: [task(1)], quota: false }, { kind: 'wait', reason: 'quota' }],
+    ["plans again a spec's work whose plan never wrote its tasks", { hasSpec: true }, { kind: 'plan' }],
+    ['blocks a work with no tasks and nothing to plan from', {}, { kind: 'block', reason: 'empty_checklist' }],
+    [
+      'blocks when a task is left whose change was closed without merging',
+      { tasks: [task(1, { state: 'merged', changeState: 'merged' }), task(2, { state: 'in_review', changeState: 'closed' })] },
+      { kind: 'block', reason: 'orphan_task' },
+    ],
+    [
+      'finishes when every task is merged or discarded',
+      { tasks: [task(1, { state: 'merged', changeState: 'merged' }), task(2, { state: 'discarded' })] },
+      { kind: 'finish' },
+    ],
+  ])('%s', (_, snapshot, expected) => {
+    const actions = decide(work(snapshot), LIMITS);
+
+    expect(actions).toEqual([expected]);
+  });
+});
+
+describe('decide, on the bottom change', () => {
+  it.each<[string, Partial<ChangeView>, Partial<WorkSnapshot>, Action]>([
+    [
+      'waits while it is a draft',
+      { draft: true, reviewDecision: 'changes_requested', changesOnHead: true },
+      {},
+      { kind: 'wait', reason: 'draft', change: KEY },
+    ],
+    ['waits for the retarget, counting an attempt', { base: 'ronin/12/slice-1' }, {}, { kind: 'wait', reason: 'base', change: KEY, count: 'attempts' }],
+    [
+      'blocks when the retarget never comes',
+      { base: 'ronin/12/slice-1', attempts: 3 },
+      {},
+      { kind: 'block', reason: 'base_not_root', change: KEY, count: 'attempts' },
+    ],
+    [
+      'runs the internal review once CI is green on the head',
+      { internalReviewDue: true, reviewDecision: 'approved' },
+      {},
+      { kind: 'internal_review', change: KEY },
+    ],
+    ['waits for the quota to run the internal review', { internalReviewDue: true }, { quota: false }, { kind: 'wait', reason: 'quota', change: KEY }],
+    ['waits for a person to merge it, approved and green', { reviewDecision: 'approved' }, {}, { kind: 'wait', reason: 'approved', change: KEY }],
+    [
+      'waits for the person to look again at a request for changes on an older commit',
+      { reviewDecision: 'changes_requested', internalReviewDue: true },
+      {},
+      { kind: 'wait', reason: 'old_review', change: KEY },
+    ],
+    [
+      'runs fix-review for changes requested on the head',
+      { reviewDecision: 'changes_requested', changesOnHead: true },
+      {},
+      { kind: 'fix_review', change: KEY },
+    ],
+    [
+      'waits for the quota before counting a fix-review',
+      { reviewDecision: 'changes_requested', changesOnHead: true, attempts: 3 },
+      { quota: false },
+      { kind: 'wait', reason: 'quota', change: KEY },
+    ],
+    [
+      'blocks when the review feedback does not converge',
+      { reviewDecision: 'changes_requested', changesOnHead: true, attempts: 3 },
+      {},
+      { kind: 'block', reason: 'review_not_converging', change: KEY, count: 'attempts' },
+    ],
+    [
+      'waits while the checks run, counting the pass',
+      { checks: 'pending' },
+      {},
+      { kind: 'wait', reason: 'checks_running', change: KEY, count: 'checks_pending' },
+    ],
+    [
+      'blocks when the checks never report',
+      { checks: 'pending', checksPendingCount: 30 },
+      {},
+      { kind: 'block', reason: 'checks_never_reported', change: KEY, count: 'checks_pending' },
+    ],
+    ['waits for a review, green and not approved yet', {}, {}, { kind: 'wait', reason: 'review', change: KEY }],
+  ])('%s', (_, over, snapshot, expected) => {
+    const actions = decide(work({ tasks: [inReview], changes: [change(over)], ...snapshot }), LIMITS);
+
+    expect(actions).toEqual([expected]);
+  });
+});
+
+describe('decide, with failing checks', () => {
+  const failing = (failure?: ChangeView['failure'], attempts = 0) => work({ tasks: [inReview], changes: [change({ checks: 'failing', attempts, failure })] });
+
+  it.each<[string, WorkSnapshot, Action]>([
+    ['asks for why they fail first', failing(), { kind: 'read_failure', change: KEY }],
+    ['waits for the quota without reading why', { ...failing(), quota: false }, { kind: 'wait', reason: 'quota', change: KEY }],
+    [
+      'waits for the Actions minutes, not the code',
+      failing({ outOfMinutes: true, signature: null, seen: 0 }),
+      { kind: 'wait', reason: 'actions_minutes', change: KEY },
+    ],
+    [
+      'runs fix-e2e with the failure it saw',
+      failing({ outOfMinutes: false, signature: 'abc', seen: 1 }, 1),
+      { kind: 'fix_checks', change: KEY, signature: 'abc' },
+    ],
+    [
+      'blocks when the same failure comes back',
+      failing({ outOfMinutes: false, signature: 'abc', seen: 2 }, 2),
+      { kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' },
+    ],
+    [
+      'blocks when every attempt fails differently past the hard limit',
+      failing({ outOfMinutes: false, signature: 'xyz', seen: 0 }, 5),
+      { kind: 'block', reason: 'not_converging', change: KEY, count: 'attempts', signature: 'xyz' },
+    ],
+    [
+      'counts attempts alone when the checks cannot say why',
+      failing({ outOfMinutes: false, signature: null, seen: 0 }, 1),
+      { kind: 'fix_checks', change: KEY, signature: null },
+    ],
+    [
+      'blocks on attempts alone when the checks cannot say why',
+      failing({ outOfMinutes: false, signature: null, seen: 0 }, 2),
+      { kind: 'block', reason: 'checks_failing', change: KEY, count: 'attempts' },
+    ],
+  ])('%s', (_, snapshot, expected) => {
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([expected]);
+  });
+});
+
+describe('decide, on a stack', () => {
+  const tasks = [inReview, task(2, { state: 'in_review', changeState: 'open' }), task(3)];
+
+  it('lets the changes above the bottom wait their turn, failing CI and all', () => {
+    const snapshot = work({ tasks, changes: [change(), change({ key: ABOVE, position: 2, base: 'ronin/12/slice-1', checks: 'failing' })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([
+      { kind: 'wait', reason: 'review', change: KEY },
+      { kind: 'wait', reason: 'turn', change: ABOVE },
+    ]);
+  });
+
+  it('answers a request for changes above the bottom too', () => {
+    const above = change({ key: ABOVE, position: 2, base: 'ronin/12/slice-1', reviewDecision: 'changes_requested', changesOnHead: true });
+
+    const actions = decide(work({ tasks, changes: [change(), above] }), LIMITS);
+
+    expect(actions).toEqual([
+      { kind: 'wait', reason: 'review', change: KEY },
+      { kind: 'fix_review', change: ABOVE },
+    ]);
+  });
+
+  it('stops at a block, and starts nothing after it', () => {
+    const snapshot = work({ tasks, stackPrs: true, changes: [change({ checks: 'pending', checksPendingCount: 30 }), change({ key: ABOVE, position: 2 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([{ kind: 'block', reason: 'checks_never_reported', change: KEY, count: 'checks_pending' }]);
+  });
+
+  it('answers what was asked from the tablero first, bottom up, and decides nothing else (§8 step 4)', () => {
+    const snapshot = work({ tasks, changes: [change({ checks: 'failing', requests: 1 }), change({ key: ABOVE, position: 2, requests: 2 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([
+      { kind: 'answer', change: KEY },
+      { kind: 'answer', change: ABOVE },
+    ]);
+  });
+
+  it("doesn't answer on a draft, as the tick", () => {
+    const snapshot = work({ tasks, changes: [change(), change({ key: ABOVE, position: 2, draft: true, requests: 1 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([
+      { kind: 'wait', reason: 'review', change: KEY },
+      { kind: 'wait', reason: 'draft', change: ABOVE },
+    ]);
+  });
+
+  it('leaves them in line without quota, and decides the rest as if they were not there', () => {
+    const snapshot = work({ tasks, quota: false, changes: [change({ requests: 1 })] });
+
+    const actions = decide(snapshot, LIMITS);
+
+    expect(actions).toEqual([{ kind: 'wait', reason: 'review', change: KEY }]);
+  });
+
+  it('starts the next task while the stack is open only with stackPrs', () => {
+    const sequential = decide(work({ tasks, changes: [change()] }), LIMITS);
+
+    const stacked = decide(work({ tasks, changes: [change()], stackPrs: true }), LIMITS);
+
+    expect(sequential).toEqual([{ kind: 'wait', reason: 'review', change: KEY }]);
+    expect(stacked).toEqual([
+      { kind: 'wait', reason: 'review', change: KEY },
+      { kind: 'start_task', position: 3 },
+    ]);
+  });
+});

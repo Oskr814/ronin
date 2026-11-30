@@ -81,4 +81,14 @@ describe('the layers of src/', () => {
     });
     expect(far).toEqual([]);
   });
+
+  // A domain's tests go in a __tests__ folder next to the code they test
+  // (#824), so a folder shows only the code.
+  it("domains' tests go in __tests__", () => {
+    const loose = files(join(SRC, 'domains'))
+      .filter((file) => /\.test\.tsx?$/.test(file) && !file.split('/').includes('__tests__'))
+      .map((file) => relative(SRC, file));
+
+    expect(loose).toEqual([]);
+  });
 });

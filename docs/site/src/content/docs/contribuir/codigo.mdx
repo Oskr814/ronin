@@ -48,3 +48,15 @@ pages/requests/
 - Un módulo grande pasa a ser una carpeta por tema: `platform/github/` con `issues.ts`, `pulls.ts`, `checks.ts`…
 - Las rutas de un dominio con muchas van en un archivo por subrecurso, montados en su `routes.ts`.
 - La lógica sin efectos va aparte, con su test.
+- Los tests de un dominio van en una carpeta `__tests__/` dentro de la carpeta del código que prueban, con el mismo nombre que su archivo:
+
+  ```
+  src/domains/portal/
+  ├── accounts.ts
+  ├── mail.ts
+  └── __tests__/
+      ├── accounts.test.ts
+      └── mail.test.ts
+  ```
+
+  Las que cruzan capas, como el HTTP del tablero a través de la API entera, van en `test/`, con la misma estructura que `src/`. `test/structure.test.ts` falla si un test de un dominio queda fuera de `__tests__/`.
