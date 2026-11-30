@@ -4,17 +4,19 @@ import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ago, useNow } from '@ui/time.js';
 import { LEVEL_NAME, LEVELS, scopeName, type Level } from '@apps/dashboard/src/lib/autonomy.js';
-import { Row, Sec } from './parts.js';
+import { onCommit, Row, Sec } from './parts.js';
 
 // Ajustes → Workspaces → <workspace> → Autonomía (#739): how much review
-// each scope of each app of its repos needs. The level is set here; whether
+// each scope of each app of its repos needs, and at tacit, how many hours a
+// change waits for someone to stop it. The level is set here; whether
 // a scope is ready to raise it is read in Métricas → Autonomía, with its
 // cases.
 
 const LEVEL_DESC: Record<Level, string> = {
   review: 'Un dev decide en la tarjeta del pedido, como siempre.',
   shadow: 'Igual que con revisión, pero ronin anota si lo habría hecho solo y lo compara con lo que decidió el dev.',
-  tacit: 'ronin lo hace sin preguntar. Si el diff pasa los controles, espera 24 horas a que alguien lo frene y después se mergea.',
+  tacit:
+    'ronin lo hace sin preguntar. Si el diff pasa los controles, espera las horas que diga su alcance (24 si no se cambian) a que alguien lo frene y después se mergea.',
   free: 'ronin lo hace y, si el diff pasa los controles, se mergea.',
 };
 
@@ -32,20 +34,32 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
   if (query.error) return <p className="bad">{(query.error as Error).message}</p>;
   if (!query.data) return <div className="empty">Cargando…</div>;
 
-  const save = async (at: { repo: string; app: string; scope: string }, level: Level) => {
+  type At = { repo: string; app: string; scope: string };
+  const post = async (at: At, change: { level: Level } | { tacitHours: number }, done: string, fail: string) => {
     setSaving(`${at.repo} ${at.app} ${at.scope}`);
     setError(null);
     try {
-      queryClient.setQueryData(key(slug), await ok(client.api.settings.workspaces[':slug'].autonomy.$post({ param: { slug }, json: { ...at, level } })));
+      queryClient.setQueryData(key(slug), await ok(client.api.settings.workspaces[':slug'].autonomy.$post({ param: { slug }, json: { ...at, ...change } })));
       await queryClient.invalidateQueries({ queryKey: ['metrics-autonomy'] });
-      shell.toast(`Guardado: ${at.app}, ${scopeName(at.scope).toLowerCase()}, queda «${LEVEL_NAME[level]}».`);
+      shell.toast(done);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
-      setError(`No se pudo cambiar el nivel: ${(e as Error).message}`);
+      setError(`${fail}: ${(e as Error).message}`);
+      await queryClient.invalidateQueries({ queryKey: key(slug) });
     } finally {
       setSaving(null);
     }
   };
+  const save = (at: At, level: Level) =>
+    post(at, { level }, `Guardado: ${at.app}, ${scopeName(at.scope).toLowerCase()}, queda «${LEVEL_NAME[level]}».`, 'No se pudo cambiar el nivel');
+  const saveHours = (at: At, hours: number) =>
+    post(
+      at,
+      { tacitHours: hours },
+      `Guardado: ${at.app}, ${scopeName(at.scope).toLowerCase()}, espera ${hours === 1 ? '1 hora' : `${hours} horas`}.`,
+      'No se pudo cambiar la espera',
+    );
+  const limits = query.data.tacitHours;
   const metrics = (
     <a
       href="/metricas/autonomia"
@@ -106,19 +120,42 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
                       </>
                     }
                     ctl={
-                      <select
-                        className="aj-in"
-                        aria-label={`Nivel de ${a.app}, ${scopeName(x.scope)}`}
-                        value={x.level}
-                        disabled={saving !== null || allowed.length === 1}
-                        onChange={(e) => void save(at, e.target.value as Level)}
-                      >
-                        {allowed.map((l) => (
-                          <option key={l} value={l}>
-                            {LEVEL_NAME[l]}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="aj-ctl-row">
+                        <select
+                          className="aj-in"
+                          aria-label={`Nivel de ${a.app}, ${scopeName(x.scope)}`}
+                          value={x.level}
+                          disabled={saving !== null || allowed.length === 1}
+                          onChange={(e) => void save(at, e.target.value as Level)}
+                        >
+                          {allowed.map((l) => (
+                            <option key={l} value={l}>
+                              {LEVEL_NAME[l]}
+                            </option>
+                          ))}
+                        </select>
+                        {x.level === 'tacit' ? (
+                          <>
+                            <span className="aj-unit pre">espera</span>
+                            <input
+                              key={x.tacitHours}
+                              className="aj-num"
+                              type="number"
+                              min={limits.min}
+                              max={limits.max}
+                              step="1"
+                              aria-label={`Horas de espera de ${a.app}, ${scopeName(x.scope)}`}
+                              defaultValue={String(x.tacitHours)}
+                              disabled={saving !== null}
+                              ref={onCommit((el) => {
+                                const hours = Number(el.value);
+                                if (hours !== x.tacitHours) void saveHours(at, hours);
+                              })}
+                            />
+                            <span className="aj-unit">horas</span>
+                          </>
+                        ) : null}
+                      </div>
                     }
                   />
                 );

@@ -5,7 +5,7 @@ import { log } from '@platform/logger.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { readZones } from '@platform/agents/zones.js';
 import { gateOf } from '../autonomy/gate.js';
-import { autonomyDb, goesAlone, LEVEL_NAME, levelOf, lowerLevel, TACIT_WINDOW_MS } from '../autonomy/levels.js';
+import { autonomyDb, goesAlone, LEVEL_NAME, levelOf, lowerLevel, tacitWindowOf } from '../autonomy/levels.js';
 import { devDecide } from './dev-decision.js';
 import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest } from './requests.js';
 
@@ -14,8 +14,9 @@ import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest
 // before. Shadow: as before, noting whether ronin would have let it go.
 // Tacit or free: ronin decides it itself; once its PR is there, the gates
 // on the diff (autonomy/gate.ts) say whether it goes on alone or back to a
-// dev's review. Free approves it in ronin when they pass; tacit waits a
-// window first, and someone stopping it in that time lowers the level.
+// dev's review. Free approves it in ronin when they pass; tacit waits its
+// scope's window first (fixed when it starts), and someone stopping it in
+// that time lowers the level.
 // Without a database, everything is as before.
 
 // Right after the person approved: true when ronin decided it itself (no
@@ -113,9 +114,10 @@ export async function autonomyStep(
   }
   const until = request.autonomy?.until ? new Date(request.autonomy.until) : null;
   if (kind === 'tacit' && (!until || now < until)) {
+    const waitMs = until ? 0 : await tacitWindowOf(db, at);
     if (!until || !gated)
       await updateRequest(request.number, (r) => {
-        const ends = r.autonomy?.until ?? new Date(now.getTime() + TACIT_WINDOW_MS).toISOString();
+        const ends = r.autonomy?.until ?? new Date(now.getTime() + waitMs).toISOString();
         r.autonomy = { ...r.autonomy, gatedSha: pr.headRefOid, reasons: [], until: ends };
         addEvent(r, { kind: 'autonomy', step: 'window', text: `se mergea solo desde ${ends} si nadie lo frena` }, now);
       });

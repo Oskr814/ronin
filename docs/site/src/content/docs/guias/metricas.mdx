@@ -147,7 +147,7 @@ Cada alcance de cada aplicación tiene su nivel, que se cambia en [Ajustes → W
 | --- | --- |
 | **Con revisión** | Como siempre: un dev decide en la tarjeta del pedido. Es el nivel de partida. |
 | **En sombra** | Igual, pero ronin anota si lo habría hecho solo, y después si el dev decidió lo mismo. |
-| **Aprobación tácita** | ronin lo hace sin preguntar. Si el diff pasa los controles, el pull request espera 24 horas a que alguien lo frene y después se mergea. |
+| **Aprobación tácita** | ronin lo hace sin preguntar. Si el diff pasa los controles, el pull request espera a que alguien lo frene y después se mergea. La espera es de 24 horas, y se cambia por alcance en Ajustes. |
 | **Libre** | ronin lo hace y, si el diff pasa los controles, se mergea. |
 
 - **Los controles, sobre el diff del pull request:** su alcance no pasa del estimado, no toca archivos ni zonas que la propuesta técnica no nombraba, y el nivel vale para ese alcance. Si no los pasa, vuelve a la revisión de un dev, como antes, y la actividad del pedido dice por qué. La review interna y el CI siguen igual.

@@ -160,8 +160,9 @@ const SKILLS = {
 };
 
 // Ajustes → Workspaces → Autonomía (#739): one app, its four scopes.
-const scope = (scope: string, level: string, ceiling: string, extra = {}) => ({ scope, level, ceiling, cases: 0, ready: false, ...extra });
+const scope = (scope: string, level: string, ceiling: string, extra = {}) => ({ scope, level, ceiling, tacitHours: 24, cases: 0, ready: false, ...extra });
 const AUTONOMY = {
+  tacitHours: { default: 24, min: 1, max: 168 },
   repos: [
     {
       repo: 'contoso/contoso',
@@ -171,7 +172,7 @@ const AUTONOMY = {
           scopes: [
             scope('A1', 'shadow', 'free', { cases: 15, ready: true, since: new Date().toISOString(), by: 'ana-dev', why: 'para medir' }),
             scope('A2', 'review', 'free'),
-            scope('A3', 'review', 'tacit'),
+            scope('A3', 'tacit', 'tacit'),
             scope('A4', 'review', 'review'),
           ],
         },
@@ -473,11 +474,23 @@ describe('Ajustes, in React', () => {
       expect([...a3.options].map((o) => o.value)).toEqual(['review', 'shadow', 'tacit']);
       expect(a4.disabled).toBe(true);
       expect(screen.getByText('Listo para subir')).toBeTruthy();
+      expect(screen.queryByLabelText('Horas de espera de backoffice, Menor')).toBeNull();
+      const hours = screen.getByLabelText('Horas de espera de backoffice, Estructural') as HTMLInputElement;
+      expect(hours.value).toBe('24');
       fireEvent.change(a1, { target: { value: 'tacit' } });
 
       await waitFor(() =>
         expect(calls).toEqual([
           { path: '/api/settings/workspaces/contoso/autonomy', body: { repo: 'contoso/contoso', app: 'backoffice', scope: 'A1', level: 'tacit' } },
+        ]),
+      );
+      await waitFor(() => expect((screen.getByLabelText('Horas de espera de backoffice, Estructural') as HTMLInputElement).disabled).toBe(false));
+      calls.length = 0;
+      fireEvent.change(screen.getByLabelText('Horas de espera de backoffice, Estructural'), { target: { value: '6' } });
+
+      await waitFor(() =>
+        expect(calls).toEqual([
+          { path: '/api/settings/workspaces/contoso/autonomy', body: { repo: 'contoso/contoso', app: 'backoffice', scope: 'A3', tacitHours: 6 } },
         ]),
       );
       fireEvent.click(screen.getByText('Métricas → Autonomía'));

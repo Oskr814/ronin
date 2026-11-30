@@ -10,7 +10,8 @@ import { SCOPES, type Scope } from '@platform/agents/scope.js';
 //   shadow: as before, and ronin notes whether it would have let it go,
 //           to compare with what the dev decided.
 //   tacit:  ronin goes on by itself; if the diff passes the gates, the PR
-//           waits a window for someone to stop it, then merges.
+//           waits a window for someone to stop it, then merges. The window
+//           is set per app and scope; without one, 24 hours.
 //   free:   ronin goes on and, if the diff passes the gates, it merges.
 //
 // A person raises a level, never ronin. ronin lowers it one step at once
@@ -21,7 +22,8 @@ import { SCOPES, type Scope } from '@platform/agents/scope.js';
 export type ReviewLevel = 'review' | 'shadow' | 'tacit' | 'free';
 export const LEVELS: readonly ReviewLevel[] = ['review', 'shadow', 'tacit', 'free'];
 export const CEILING: Record<Scope, ReviewLevel> = { A1: 'free', A2: 'free', A3: 'tacit', A4: 'review' };
-export const TACIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const TACIT_HOURS = { default: 24, min: 1, max: 168 } as const;
+const HOUR_MS = 60 * 60 * 1000;
 
 export const LEVEL_NAME: Record<ReviewLevel, string> = { review: 'con revisión', shadow: 'en sombra', tacit: 'aprobación tácita', free: 'libre' };
 
@@ -33,6 +35,7 @@ export interface LevelRow {
   since: string;
   by: string;
   why?: string;
+  tacitHours?: number;
 }
 
 // The database the levels live in: none, and everything is as before.
@@ -57,6 +60,19 @@ export async function levelOf(db: Db, at: { repo: string; app: string; scope: Sc
   return level && LEVELS.includes(level) && allowed(at.scope, level) ? level : 'review';
 }
 
+// How long a tacit change of this app and scope waits for someone to stop it.
+export async function tacitWindowOf(db: Db, at: { repo: string; app: string; scope: Scope }): Promise<number> {
+  const row = await db
+    .selectFrom('autonomy_levels')
+    .select('tacit_hours')
+    .where('repo', '=', at.repo)
+    .where('app', '=', at.app)
+    .where('scope', '=', at.scope)
+    .executeTakeFirst();
+
+  return (row?.tacit_hours ?? TACIT_HOURS.default) * HOUR_MS;
+}
+
 export async function listLevels(db: Db, repos: string[]): Promise<LevelRow[]> {
   if (!repos.length) return [];
   const rows = await db.selectFrom('autonomy_levels').selectAll().where('repo', 'in', repos).orderBy('app').orderBy('scope').execute();
@@ -72,6 +88,7 @@ export async function listLevels(db: Db, repos: string[]): Promise<LevelRow[]> {
             since: new Date(r.since).toISOString(),
             by: r.by,
             ...(r.why ? { why: r.why } : {}),
+            ...(r.tacit_hours ? { tacitHours: r.tacit_hours } : {}),
           },
         ]
       : [],
@@ -88,6 +105,24 @@ export async function setLevel(db: Db, row: { repo: string; app: string; scope: 
     .values(values)
     .onConflict((oc) => oc.columns(['repo', 'app', 'scope']).doUpdateSet({ ...values, since: sql`now()` }))
     .execute();
+}
+
+export const validTacitHours = (hours: unknown): hours is number =>
+  Number.isInteger(hours) && (hours as number) >= TACIT_HOURS.min && (hours as number) <= TACIT_HOURS.max;
+
+// The tacit window of a scope that already has its level. Changing it
+// doesn't move a window that already started.
+export async function setTacitHours(db: Db, at: { repo: string; app: string; scope: Scope }, hours: number): Promise<void> {
+  if (!validTacitHours(hours)) throw new LevelError(`La espera va de ${TACIT_HOURS.min} a ${TACIT_HOURS.max} horas, en horas enteras.`);
+  const done = await db
+    .updateTable('autonomy_levels')
+    .set({ tacit_hours: hours })
+    .where('repo', '=', at.repo)
+    .where('app', '=', at.app)
+    .where('scope', '=', at.scope)
+    .where('level', '=', 'tacit')
+    .executeTakeFirst();
+  if (!done.numUpdatedRows) throw new LevelError(`El alcance ${at.scope} no está en «${LEVEL_NAME.tacit}».`);
 }
 
 // One step down, by ronin, with why. Already at review: nothing to lower.
