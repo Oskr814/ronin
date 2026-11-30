@@ -6,12 +6,13 @@ import { createRequest, getRequest, updateRequest, type PortalRequest } from './
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {}) }));
-const level = { now: 'review' as string };
+const level = { now: 'review' as string, windowMs: 24 * 60 * 60 * 1000 };
 const lowerLevel = vi.fn(async () => 'tacit');
 vi.mock('../autonomy/levels.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../autonomy/levels.js')>()),
   autonomyDb: () => ({}),
   levelOf: async () => level.now,
+  tacitWindowOf: async () => level.windowMs,
   lowerLevel: (...args: unknown[]) => lowerLevel(...(args as [])),
 }));
 const pr = { state: 'OPEN', reviewDecision: '', headRefOid: 'sha1' };
@@ -168,5 +169,22 @@ describe('a portal request by the autonomy of its app and scope (#739)', () => {
     expect(await autonomyStep((await getRequest(other))!, t0)).toBe('stopped');
     expect(lowerLevel).toHaveBeenCalledOnce();
     expect(await autonomyStep((await getRequest(other))!, t0)).toBe('none');
+  });
+
+  it('tacit: waits the window of its scope, fixed when it starts', async () => {
+    pr.reviewDecision = '';
+    level.windowMs = 2 * 60 * 60 * 1000;
+    const n = await approved({ status: 'approved', devDecision: { kind: 'review', by: 'ronin', at: '', autonomy: 'tacit' }, pr: 42 });
+    const t0 = new Date('2026-11-23T10:00:00Z');
+
+    expect(await autonomyStep((await getRequest(n))!, t0)).toBe('window');
+    level.windowMs = 48 * 60 * 60 * 1000;
+    const atOneHour = await autonomyStep((await getRequest(n))!, new Date('2026-11-23T11:00:00Z'));
+    const atTwoHours = await autonomyStep((await getRequest(n))!, new Date('2026-11-23T12:00:01Z'));
+
+    expect(atOneHour).toBe('window');
+    expect(atTwoHours).toBe('approved');
+    expect((await getRequest(n))!.autonomy?.until).toBe('2026-11-23T12:00:00.000Z');
+    level.windowMs = 24 * 60 * 60 * 1000;
   });
 });

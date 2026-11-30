@@ -78,7 +78,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
-//   GET  /workspaces/<slug>/autonomy        how much review each scope of each app of its repos needs (#739); POST { repo, app, scope, level } sets one
+//   GET  /workspaces/<slug>/autonomy        how much review each scope of each app of its repos needs (#739); POST { repo, app, scope, level } sets one, { repo, app, scope, tacitHours } its tacit window
 //   GET  /workspaces/<slug>/access          its Acceso (#713, settings/access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks

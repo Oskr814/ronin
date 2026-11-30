@@ -279,6 +279,7 @@ export interface AutonomyLevelsTable {
   since: ColumnType<Date, string | undefined, string>;
   by: string;
   why: string | null;
+  tacit_hours: ColumnType<number | null, number | null | undefined, number | null>;
 }
 
 // A workspace's instructions for a skill, every version (platform/agents/skills.ts, #739).
