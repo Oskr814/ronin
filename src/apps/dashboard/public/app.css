@@ -8433,6 +8433,13 @@ select.aj-in {
 .aj-unit.pre {
   min-width: 0;
 }
+/* At tacit, «espera [n] horas» next to the level: one piece, never split. */
+.aj-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  white-space: nowrap;
+}
 .aj-pill {
   font-size: 11.5px;
   padding: 1px var(--s-2);

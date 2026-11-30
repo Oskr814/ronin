@@ -135,7 +135,7 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
                           ))}
                         </select>
                         {x.level === 'tacit' ? (
-                          <>
+                          <span className="aj-wait">
                             <span className="aj-unit pre">espera</span>
                             <input
                               key={x.tacitHours}
@@ -152,8 +152,8 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
                                 if (hours !== x.tacitHours) void saveHours(at, hours);
                               })}
                             />
-                            <span className="aj-unit">horas</span>
-                          </>
+                            <span className="aj-unit">{x.tacitHours === 1 ? 'hora' : 'horas'}</span>
+                          </span>
                         ) : null}
                       </div>
                     }
