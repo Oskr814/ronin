@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { listOutcomes, recordOutcome, type Outcome } from '../outcomes.js';
+import { listOutcomes, recordOutcome } from '../outcomes.js';
+import type { Outcome } from '../types.js';
 
 describe.skipIf(!TEST_DATABASE_URL)('work_outcomes (#739)', () => {
   let db: Db;

@@ -3,7 +3,7 @@ import { parseZones } from '@platform/agents/zones.js';
 import { allowed, goesAlone } from '../levels.js';
 import { gateOf } from '../gate.js';
 import { readinessOf } from '../view.js';
-import type { Outcome } from '../outcomes.js';
+import type { Outcome } from '../types.js';
 
 describe('levels (#739)', () => {
   it('keeps each scope under its ceiling', () => {

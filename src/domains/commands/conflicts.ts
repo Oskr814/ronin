@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { removeWorktreeDir } from '@platform/git/worktree.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { commandTask } from './prompts.js';
-import type { CommentKind, PrHead } from '@platform/github/github.js';
+import type { PrHead } from '@platform/github/github.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { log } from '@platform/logger.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
@@ -12,6 +12,7 @@ import { agentUsersOn, releaseCheckout } from '@platform/agents/agent-user.js';
 import { agentCheckout, executeAction, rootCheckout, type RunCheckout } from '@platform/actions/executors.js';
 import { ActionRefused } from '@platform/actions/catalog.js';
 import { leasedCloneAt } from '@platform/git/worktree.js';
+import type { ConflictsWorkerRequest } from './types.js';
 
 // `/resolve-conflicts` on a PR: ronin merges the PR's base into its branch —
 // the same commit GitHub's "Update branch" makes, never a rebase, so nobody's
@@ -22,15 +23,6 @@ import { leasedCloneAt } from '@platform/git/worktree.js';
 // the agent's user: git runs there as that user (never as root in a
 // checkout the agent controls), and the merge commit goes up the way
 // git.push takes it, in fast-forward.
-
-export interface ConflictsWorkerRequest {
-  repo: string;
-  prNumber: number;
-  // The /resolve-conflicts comment, to answer in its own place; or the
-  // command asked from the tablero (#446), to answer there.
-  comment?: { id: number; kind: CommentKind };
-  command?: string;
-}
 
 export function launchConflictsWorker(request: ConflictsWorkerRequest): void {
   const pid = launchWorker('domains/commands/conflicts-worker', request);

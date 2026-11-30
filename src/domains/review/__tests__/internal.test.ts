@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { PullRequestStatus } from '@platform/github/github.js';
-import type { ReviewFinding } from '../output.js';
+import type { ReviewFinding } from '../types.js';
 
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));

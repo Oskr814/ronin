@@ -19,7 +19,8 @@ import {
   renderRunReply,
   type ExploreWorkerRequest,
 } from './flow.js';
-import { finishRunRecord, startRunRecord, type ExplorationRunRecord, type ExplorationTrigger } from './run-log.js';
+import { finishRunRecord, startRunRecord } from './run-log.js';
+import type { ExplorationRunRecord, ExplorationTrigger } from './types.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 
 const request = workerRequest<ExploreWorkerRequest>();

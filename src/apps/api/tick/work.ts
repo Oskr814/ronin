@@ -4,8 +4,7 @@ import type { TrackingIssue } from '@platform/github/github.js';
 import { type TaskIssue, branchIdOf, type BranchId } from '@domains/slices/index.js';
 import { config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
 import { modelWrites, type ModelSlice } from '@domains/model/writes.js';
-import type { WorkTarget } from '@domains/model/keys.js';
-import type { WorkingWork } from '@domains/model/ingest.js';
+import type { WorkTarget, WorkingWork } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 
 // How the model, the branches and the logs name a work (#501, B6a): its

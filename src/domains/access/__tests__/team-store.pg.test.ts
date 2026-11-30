@@ -6,7 +6,8 @@ import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { recipientsFor } from '@platform/notify/notifications.js';
 import { importPeopleFile, readTeamDb } from '../team-store.js';
-import { permsFor, readTeam, withTeam, type TeamFile } from '../team.js';
+import { permsFor, readTeam, withTeam } from '../team.js';
+import type { TeamFile } from '../types.js';
 
 // The team in the database (#663): imported from people.json once, read
 // and written there after, the same TeamFile as before. Invented people.

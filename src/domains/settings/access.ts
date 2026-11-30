@@ -3,21 +3,8 @@ import { getDb } from '@platform/db/db.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { SettingsError, record } from './settings.js';
 import { githubRole } from './users.js';
-import {
-  applyTeam,
-  envAdmins,
-  isAdmin,
-  isRole,
-  readTeam,
-  repoRoleOf,
-  roleIn,
-  withTeam,
-  workspaceDefault,
-  type Member,
-  type RepoGrant,
-  type Role,
-  type TeamFile,
-} from '../access/team.js';
+import { applyTeam, envAdmins, isAdmin, isRole, readTeam, repoRoleOf, roleIn, withTeam, workspaceDefault, type Role } from '../access/team.js';
+import type { Member, RepoGrant, TeamFile } from '@domains/access/types.js';
 import { listWorkspaces } from '../model/workspaces.js';
 
 // A workspace's Acceso (#713), admins only: who works in it and what they

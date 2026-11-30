@@ -14,8 +14,8 @@ import {
   renderConflictsOutcome,
   renderConflictsStarting,
   resolveConflicts,
-  type ConflictsWorkerRequest,
 } from './conflicts.js';
+import type { ConflictsWorkerRequest } from './types.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { answerer } from '@platform/commands/answer.js';
 

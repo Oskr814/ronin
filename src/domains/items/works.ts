@@ -1,36 +1,11 @@
 import type { Db } from '@platform/db/db.js';
-import type { Slice } from '@platform/integrations/github/checklist.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { REFLECTED_BLOCK_REASONS, refKey } from '@domains/model/keys.js';
+import type { IssueView } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
 // model, not from the tracker's labels and checklist. A work's state, its
 // block and its tasks are the model's; the tracker only reflects them.
-
-// A work as the sidebar lists it. `id` is the dashboard's: the key itself in
-// GitHub Issues (owner/repo#552, so its URL and its runs stay as they were),
-// the workspace and the key in any other tracker (`<workspace>/ENG-12`, as
-// two workspaces can each have an ENG-12). `number` only when it's an issue
-// of the repo itself, the one its runs and PRs name.
-export interface IssueView {
-  id: string;
-  key: string;
-  number?: number;
-  title: string;
-  url: string;
-  // As the tracker shows it: in progress while ronin is on it or its PR is
-  // in review, blocked while a person has to act; 'other' while it waits
-  // to be taken.
-  status: 'in-progress' | 'blocked' | 'other';
-  slices: Slice[];
-  // Its issue in the tracker, to read it and write to it by the contract.
-  tracker?: ExternalRef;
-  // Its id in the model: what its runs record (#501, B6b).
-  workId?: string;
-  // In the model and nobody delegated it yet: the team's, like a portal
-  // request's big one. Its page offers to delegate it.
-  undelegated?: true;
-}
 
 const GITHUB_KEY = /^([^/\s#]+\/[^/\s#]+)#(\d+)$/;
 

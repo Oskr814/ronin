@@ -1,3 +1,4 @@
+export type * from './types.js';
 export * from './criteria.js';
 export * from './external.js';
 export * from './internal.js';

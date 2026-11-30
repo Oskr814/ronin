@@ -7,6 +7,7 @@ import { log } from '@platform/logger.js';
 import { countsAsCode, scopeOf, SCOPES, type ChangeFacts, type Scope, type TechnicalProposal } from '@platform/agents/scope.js';
 import { readZones, zonesTouched, type Zone } from '@platform/agents/zones.js';
 import { repoAppPaths } from '../items/new-issue.js';
+import type { Deviation, Outcome } from './types.js';
 
 // What came of each change ronin made (#739). The scope that counts is the
 // diff's, with the same rules and zones as the estimate: a technical
@@ -14,26 +15,6 @@ import { repoAppPaths } from '../items/new-issue.js';
 // didn't name is its deviation, which raises the review and tells how well
 // ronin estimates. One row per merged PR, per app and scope: what autonomy
 // is earned from.
-
-export interface Outcome {
-  repo: string;
-  pr: number;
-  app: string | null;
-  source: 'portal' | 'issue';
-  requestNumber?: number;
-  issueNumber?: number;
-  estimated: Scope | null;
-  actual: Scope;
-  reasons: string[];
-  deviation: Deviation | null;
-  files: number;
-  mergedAt: string;
-}
-
-export interface Deviation {
-  files: string[];
-  zones: string[];
-}
 
 // What a diff is, in the facts the scope rules read. Without patches, from
 // the paths: a migration's folder or a .sql is the schema; a manifest, a

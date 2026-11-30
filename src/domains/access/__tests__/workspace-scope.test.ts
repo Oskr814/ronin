@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Access } from '../access.js';
-import { askedWorkspace, scopeOf, type WorkspaceOption } from '../workspace-scope.js';
+import type { Access, WorkspaceOption } from '../types.js';
+import { askedWorkspace, scopeOf } from '../workspace-scope.js';
 
 const ALL: WorkspaceOption[] = [
   { slug: 'default', name: 'ronin', repos: ['northwind/shoppingcart', 'northwind/backoffice'], aliases: [] },

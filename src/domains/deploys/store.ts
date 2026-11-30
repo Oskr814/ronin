@@ -4,6 +4,7 @@ import { config } from '@platform/config/config.js';
 import { onStore, requireDb } from '@platform/store/backend.js';
 import type { DeploysTable } from '@platform/db/schema.js';
 import { readJson, withJson } from '@platform/fs/atomic-json.js';
+import type { DeployRecord } from './types.js';
 
 // The deploys ronin published (#158): GitHub has the releases, but only this
 // says what each one carried (which PRs, which portal requests), who
@@ -11,35 +12,6 @@ import { readJson, withJson } from '@platform/fs/atomic-json.js';
 //
 // In Postgres with DATABASE_URL (#235, stage 2: table deploys), else in
 // <DEPLOYS_DATA_DIR>/deploys.json as before.
-
-export interface DeployRecord {
-  repo: string;
-  tag: string;
-  prerelease: boolean;
-  // Everything on the branch, or only the PRs someone picked (cherry-picked
-  // onto the last release).
-  mode: 'all' | 'pick';
-  // The release it was compared with: what it adds is what came after.
-  base: string | null;
-  sha: string;
-  url: string;
-  changes: Array<{ pr: number | null; subject: string }>;
-  pedidos: number[];
-  // A GitHub login, or FOUND_BY: a release made on GitHub, outside ronin,
-  // that the tick found (#462).
-  by: string;
-  at: string;
-  // Its workflow runs: still going, all ended well, one failed, or none
-  // showed up in time (the repo's workflow doesn't run on this tag).
-  state: 'running' | 'deployed' | 'failed' | 'unknown';
-  runs?: Array<{ name: string; conclusion: string; url: string }>;
-  endedAt?: string;
-  // The tag went up but the release couldn't be created.
-  releaseError?: string;
-  // When its people were told it's live (#462): set once, by whoever
-  // followed it to the end first (the dashboard's follower or the tick).
-  notifiedAt?: string;
-}
 
 export const FOUND_BY = 'GitHub';
 
@@ -112,10 +84,11 @@ export function addDeploy(record: DeployRecord): Promise<void> {
     db: async (db) => {
       await db.insertInto('deploys').values(toRow(record)).execute();
     },
-    files: () => withJson(path(), empty, (file) => {
-      file.deploys.push(record);
-      if (file.deploys.length > MAX_DEPLOYS) file.deploys.splice(0, file.deploys.length - MAX_DEPLOYS);
-    }),
+    files: () =>
+      withJson(path(), empty, (file) => {
+        file.deploys.push(record);
+        if (file.deploys.length > MAX_DEPLOYS) file.deploys.splice(0, file.deploys.length - MAX_DEPLOYS);
+      }),
   });
 }
 
@@ -123,20 +96,22 @@ export function addDeploy(record: DeployRecord): Promise<void> {
 // tick and the dashboard both follow a running deploy).
 export function updateDeploy(repo: string, tag: string, fn: (record: DeployRecord) => void): Promise<DeployRecord | undefined> {
   return onStore({
-    db: (db) => db.transaction().execute(async (trx) => {
-      const row = await trx.selectFrom('deploys').selectAll().where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
-      if (!row) return undefined;
-      const record = fromRow(row);
-      fn(record);
-      const { repo: _r, tag: _t, ...rest } = toRow(record);
-      await trx.updateTable('deploys').set(rest).where('repo', '=', repo).where('tag', '=', tag).execute();
-      return record;
-    }),
-    files: () => withJson(path(), empty, (file) => {
-      const record = file.deploys.find((d) => d.repo === repo && d.tag === tag);
-      if (record) fn(record);
-      return record;
-    }),
+    db: (db) =>
+      db.transaction().execute(async (trx) => {
+        const row = await trx.selectFrom('deploys').selectAll().where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
+        if (!row) return undefined;
+        const record = fromRow(row);
+        fn(record);
+        const { repo: _r, tag: _t, ...rest } = toRow(record);
+        await trx.updateTable('deploys').set(rest).where('repo', '=', repo).where('tag', '=', tag).execute();
+        return record;
+      }),
+    files: () =>
+      withJson(path(), empty, (file) => {
+        const record = file.deploys.find((d) => d.repo === repo && d.tag === tag);
+        if (record) fn(record);
+        return record;
+      }),
   });
 }
 
@@ -165,6 +140,9 @@ export async function fileDeploys(dataDir = config.deploys.dataDir): Promise<Dep
 export async function putDeploy(record: DeployRecord): Promise<void> {
   const row = toRow(record);
   const { repo: _r, tag: _t, ...rest } = row;
-  await requireDb().insertInto('deploys').values(row).onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet(rest)).execute();
+  await requireDb()
+    .insertInto('deploys')
+    .values(row)
+    .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet(rest))
+    .execute();
 }
-

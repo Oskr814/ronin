@@ -17,10 +17,11 @@ import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSign
 import { answerPrMentions, commentOrders, sweepAutoMerge, sweepOwnApproved } from '@domains/commands/index.js';
 import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
-import type { WorkTarget } from '@domains/model/keys.js';
+import type { WorkTarget } from '@domains/model/types.js';
 import { plannerDeps } from '../planner-deps.js';
-import { describeAction, type BlockReason } from '@domains/planner/decide.js';
-import { execute, type Effects } from '@domains/planner/execute.js';
+import { describeAction } from '@domains/planner/decide.js';
+import type { BlockReason, Effects } from '@domains/planner/types.js';
+import { execute } from '@domains/planner/execute.js';
 import { planWork } from '@domains/planner/planner.js';
 import { log } from '@platform/logger.js';
 import { install } from '@platform/config/reach.js';

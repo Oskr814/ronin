@@ -1,3 +1,4 @@
+export type * from './types.js';
 export * from './flow.js';
 export * from './inventory.js';
 export * from './memory.js';

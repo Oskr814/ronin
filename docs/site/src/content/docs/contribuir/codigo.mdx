@@ -48,6 +48,7 @@ pages/requests/
 - Un módulo grande pasa a ser una carpeta por tema: `platform/github/` con `issues.ts`, `pulls.ts`, `checks.ts`…
 - Las rutas de un dominio con muchas van en un archivo por subrecurso, montados en su `routes.ts`.
 - La lógica sin efectos va aparte, con su test.
+- Los tipos que usan varios archivos de un dominio, u otro dominio, van en su `types.ts`. Un tipo que usa un solo archivo se queda en ese archivo, y uno que sale de un valor (`typeof`, `z.infer`) se queda junto al valor. `types.ts` lleva solo tipos.
 - Los tests de un dominio van en una carpeta `__tests__/` dentro de la carpeta del código que prueban, con el mismo nombre que su archivo:
 
   ```

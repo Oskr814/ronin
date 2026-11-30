@@ -6,7 +6,8 @@ import { log } from '@platform/logger.js';
 import type { PullRequestStatus } from '@platform/github/github.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
-import { findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding, type IssueId } from './memory.js';
+import { findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';
+import type { IssueId, FichaComment } from './types.js';
 import {
   commitAndPush,
   ensureBatchWorktree,
@@ -18,7 +19,7 @@ import {
 } from './pr.js';
 import { readBranchFile } from './review.js';
 import { developCommitChange } from './commit-changes.js';
-import { askerOf, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand, type FichaComment } from './comments.js';
+import { askerOf, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand } from './comments.js';
 
 // Sends the findings asked for to development before the PR is approved
 // (#379): each one gets its own issue now, assigned to ronin, with the key

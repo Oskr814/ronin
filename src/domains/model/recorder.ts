@@ -1,5 +1,6 @@
 import type { Transaction } from 'kysely';
 import type { Database } from '@platform/db/schema.js';
+import type { Counts } from './types.js';
 
 // What every write of the import shares: the transaction, how many rows of
 // each table it created, changed or left as they were, and the event each
@@ -7,13 +8,6 @@ import type { Database } from '@platform/db/schema.js';
 // nothing new writes nothing, events included.
 
 export type Trx = Transaction<Database>;
-
-export interface Counts {
-  created: number;
-  updated: number;
-  unchanged: number;
-  removed: number;
-}
 
 export class Recorder {
   readonly counts: Record<string, Counts> = {};

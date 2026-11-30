@@ -9,8 +9,9 @@ import { prOfItem } from '../items/service.js';
 import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';
 import { sameLogin } from '@platform/github/login.js';
-import type { DashboardEnv } from '../access/http.js';
-import { createSession, getSession, issueToken, LIVE_WORKER, listRequests, openSessionOf, SessionTaken, updateSession, type LiveSession } from './store.js';
+import type { DashboardEnv } from '@domains/access/types.js';
+import { createSession, getSession, issueToken, LIVE_WORKER, listRequests, openSessionOf, SessionTaken, updateSession } from './store.js';
+import type { LiveSession } from './types.js';
 import { applyKept, discardKept, KeptRefused } from './kept.js';
 import { toSession } from './control.js';
 

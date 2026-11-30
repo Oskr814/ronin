@@ -1,21 +1,10 @@
-import type { ReviewFinding, FindingType, FindingSeverity, FindingOrigin, CodeLocation } from './output.js';
+import type { ReviewFinding, FindingType, FindingSeverity, FindingOrigin, CodeLocation, RenderContext, ClosingState } from './types.js';
 
 // Every comment the external review publishes is rendered here from the
 // validated findings.json fields — never free-form text from the model — so
 // the format is the same on every run and the emoji always matches the
 // severity. See docs/DESIGN.md §4.1
 // ("Formato del comentario").
-
-export interface RenderContext {
-  repo: string;
-  headSha: string;
-  criteriaHash: string;
-  mode: 'full' | 'incremental';
-  // Stage 1 has no incremental scope yet: every finding is on changed code.
-  scopeOf?: (finding: ReviewFinding) => 'changed' | 'reviewed';
-}
-
-export type ClosingState = 'lgtm' | 'confirmed' | { open: Array<{ url: string; title: string }> };
 
 // A decision's title is already a yes/no question ("¿…?"), so a ❓ in front
 // of it says nothing new.

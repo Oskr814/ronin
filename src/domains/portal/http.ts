@@ -1,21 +1,10 @@
 import type { IncomingMessage } from 'node:http';
-import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { getUser, type PortalUser } from './accounts.js';
-import type { Send } from './send-link.js';
+import { getUser } from './accounts.js';
+import type { PortalUser, Send, PortalConfig } from './types.js';
 import { readPortalSession } from './session.js';
 
 // What the portal's routes (routes.ts, routes-requests.ts) share: how it's
 // set up, and who's asking.
-
-export interface PortalConfig {
-  url: string;
-  sessionSecret: string;
-  sessionDays: number;
-  // Requests per person per day, unless their account sets its own.
-  dailyLimit: number;
-  // Of those, the ones they may approve as prioritario per day.
-  priorityDailyLimit: number;
-}
 
 // What's missing for the portal to run; empty means it can.
 export function missingPortalConfig(config: PortalConfig): string[] {
@@ -23,13 +12,6 @@ export function missingPortalConfig(config: PortalConfig): string[] {
   if (!config.url) missing.push('PORTAL_URL');
   if (config.sessionSecret.length < 32) missing.push('PORTAL_SESSION_SECRET (32+ caracteres)');
   return missing;
-}
-
-export interface PortalDeps {
-  entries: () => Promise<RepoEntry[]>;
-  send?: Send;
-  // Starts the worker that reads a request (domains/portal/launch.ts).
-  launch?: (n: number) => Promise<void>;
 }
 
 // Behind Cloudflare's tunnel and nginx-proxy-manager the socket is the

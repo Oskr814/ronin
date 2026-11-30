@@ -1,13 +1,15 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { listBlockEvents } from './blocks.js';
-import { readRepoData, syncRepo, type RepoData } from './collect.js';
-import { computeMetrics, PERIODS, type Period } from './compute.js';
+import { readRepoData, syncRepo } from './collect.js';
+import type { RepoData, Period } from './types.js';
+import { computeMetrics, PERIODS } from './compute.js';
 import { computeRequestMetrics } from './requests.js';
 import { listUsers } from '../portal/accounts.js';
 import { listRequests } from '../portal/requests.js';
 
-export { PERIODS, type Period } from './compute.js';
+export { PERIODS } from './compute.js';
+export type { Period } from './types.js';
 export { recordBlockEvent } from './blocks.js';
 
 // The dashboard's Métricas (#222): each repo read from GitHub at most every
@@ -15,7 +17,12 @@ export { recordBlockEvent } from './blocks.js';
 // served, and a read that fails leaves the previous one with its error.
 const FRESH_MS = 10 * 60_000;
 
-interface Entry { data: RepoData | null; readAt: number; error?: string; reading?: Promise<void> }
+interface Entry {
+  data: RepoData | null;
+  readAt: number;
+  error?: string;
+  reading?: Promise<void>;
+}
 const cache = new Map<string, Entry>();
 
 async function repoData(repo: string, now: number): Promise<{ data: RepoData | null; error?: string }> {
@@ -27,12 +34,18 @@ async function repoData(repo: string, now: number): Promise<{ data: RepoData | n
   const current = entry;
   if (now - current.readAt >= FRESH_MS && !current.reading) {
     current.reading = syncRepo(repo)
-      .then((data) => { current.data = data; current.error = undefined; })
+      .then((data) => {
+        current.data = data;
+        current.error = undefined;
+      })
       .catch((error) => {
         log.error(`métricas: no se pudo leer GitHub para ${repo}`, error);
         current.error = (error as Error).message.split('\n')[0];
       })
-      .finally(() => { current.readAt = Date.now(); current.reading = undefined; });
+      .finally(() => {
+        current.readAt = Date.now();
+        current.reading = undefined;
+      });
   }
   // The first read ever is waited for; after that, the previous one is served.
   if (!current.data && current.reading) await current.reading;

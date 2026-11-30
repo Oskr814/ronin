@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkText, introOf, prBody, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from '../turn.js';
-import type { SpecPrototype } from '../prototypes.js';
+import type { SpecPrototype } from '../types.js';
 
 describe('what ronin reads of an answer', () => {
   it('takes the suggestions and the changed sections out of the block, which the text loses', () => {

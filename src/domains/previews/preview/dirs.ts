@@ -1,27 +1,10 @@
 import { join } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import type { CommentKind } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
-
-// `update` moves a preview that's up to its PR's new head (updatePreview):
-// nobody asked for it in a comment, so it answers on the PR.
-export type PreviewWorkerRequest =
-  | {
-      repo: string;
-      prNumber: number;
-      action: 'up' | 'stop';
-      // What followed the command: an app and/or what the data should look
-      // like — see resolvePreviewArgs.
-      args?: string;
-      // The /preview comment, to answer in its own place; or the command
-      // asked from the tablero (#446), to answer there.
-      comment?: { id: number; kind: CommentKind };
-      command?: string;
-    }
-  | { repo: string; prNumber: number; action: 'update' };
+import type { PreviewWorkerRequest } from '../types.js';
 
 export function launchPreviewWorker(request: PreviewWorkerRequest): void {
   const pid = launchWorker('domains/previews/worker', request);

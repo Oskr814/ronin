@@ -1,7 +1,7 @@
 import { sameLogin } from '@platform/github/login.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { Session } from '../access/http.js';
-import type { PrFiles } from './files.js';
+import type { Session } from '@domains/access/types.js';
+import type { PrFiles } from './types.js';
 import {
   addReviewReply,
   addReviewThread,

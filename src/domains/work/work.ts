@@ -1,5 +1,6 @@
 import type { ChangeState, TaskState, WorkState } from '@platform/db/schema.js';
-import { recordEvent, type EventContext, type Querier } from './events.js';
+import { recordEvent } from './events.js';
+import type { EventContext, Querier } from './types.js';
 import { InvalidMoveError, canMoveChange, canMoveTask, canMoveWork, isClosedWork } from './states.js';
 
 // The core's moves of the own model (#501, §3): only it changes the state of

@@ -1,0 +1,34 @@
+import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
+import type { WorkReflection, TaskView, IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { OpenChange, ChangePatch, LineRef, ChangeStatus, CodeIntegration } from '@platform/integrations/contract/code.js';
+import type { Notification, NotifyIntegration } from '@platform/integrations/contract/notify.js';
+
+// The types of the domain that more than one of its files uses, or that
+// other domains use (#824). The ones a single file uses stay in it.
+
+export interface OperationPayloads {
+  'issues.comment': { ref: ExternalRef; body: string };
+  'issues.reflectState': { ref: ExternalRef; reflection: WorkReflection };
+  'issues.assign': { ref: ExternalRef; who: IdentityRef | null };
+  // Unless capabilities.tasks is 'none'.
+  'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
+  // The work's change as a link in the tracker (#501, B6d); nothing where it sees it on its own.
+  'issues.linkChange': { ref: ExternalRef; url: string; title: string };
+  'code.openChange': OpenChange;
+  'code.updateChange': { ref: ExternalRef; patch: ChangePatch };
+  'code.comment': { ref: ExternalRef; body: string; line?: LineRef };
+  'code.setStatus': { ref: ExternalRef; status: ChangeStatus };
+  'notify.send': { to: IdentityRef; message: Notification };
+}
+
+export type OperationName = keyof OperationPayloads;
+
+export interface Roles {
+  issues: IssuesIntegration;
+  code: CodeIntegration;
+  notify: NotifyIntegration;
+}
+
+export type WriteRole = keyof Roles;
+
+export type UnblockAction = 'retry' | 'discard';

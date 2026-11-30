@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ACCOUNT_REFUSED, GithubUserError } from '@platform/github/github-as-user.js';
-import type { Perms } from './team.js';
+import type { Perms, Permission, Access } from './types.js';
 import { githubFetch } from '@platform/github/rest.js';
 
 // Which repos of repos.json a dashboard session sees (#106). Administrators
@@ -17,16 +17,6 @@ import { githubFetch } from '@platform/github/rest.js';
 // Cached per person and account for a few minutes, so someone taken off a
 // repo on GitHub stops seeing it here soon after. If GitHub fails, the last
 // answer stands; with none, nothing is seen (fails closed).
-
-export type Permission = 'admin' | 'maintain' | 'push' | 'triage' | 'pull';
-
-export interface Access {
-  admin: boolean;
-  // The productRepo of each repo the session sees, and the permission that lets it.
-  // `perms`: what it can do there (#174, access/team.ts), once worked out.
-  // 'dado-en-ronin': given in Ajustes → Usuarios, to someone without their GitHub account connected.
-  repos: Array<{ repo: string; permission: Permission | 'admin-del-tablero' | 'dado-en-ronin'; perms?: Perms }>;
-}
 
 const RANK: Permission[] = ['pull', 'triage', 'push', 'maintain', 'admin'];
 export const MIN_PERMISSION: Permission = 'triage';

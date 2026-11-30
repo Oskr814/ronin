@@ -1,8 +1,9 @@
 import { config } from '@platform/config/config.js';
-import { getDiffThreads, getFileAt, getPrFiles, type DiffThread, type PrFile } from '@platform/github/github.js';
+import { getDiffThreads, getFileAt, getPrFiles } from '@platform/github/github.js';
 import { pendingReview, viewedFiles, type PendingReview } from '@platform/github/github-as-user.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
+import type { PrFiles } from './types.js';
 
 // A PR's "Files changed" on the dashboard (#111): its files with their
 // patches, and its review threads where the diff puts them. Read with
@@ -10,18 +11,6 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 // cached like an item's page (items/detail.ts): DASHBOARD_GITHUB_TTL_SECONDS,
 // or sooner when one of the item's runs started or ended since, or a write or
 // a webhook changed it (expireFiles).
-
-export interface PrFiles {
-  fetchedAt: string;
-  prId: string;
-  // Who opened the PR: they can't approve it or ask for changes on it.
-  author: string;
-  headSha: string;
-  baseSha: string;
-  files: PrFile[];
-  threads: DiffThread[];
-  error?: string;
-}
 
 async function fetchFiles(entry: RepoEntry, prNumber: number): Promise<PrFiles> {
   return withActiveRepo(entry, async () => {

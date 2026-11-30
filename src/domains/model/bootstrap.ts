@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import { changedFields, type Recorder } from './recorder.js';
+import type { ClaudeAccount } from './types.js';
 
 // What the model needs before any work (#501, §3–§5), from what the
 // installation has: its connections — GitHub for code (and, once chosen,
@@ -16,13 +17,6 @@ import { changedFields, type Recorder } from './recorder.js';
 // before (an env var, a Claude account), and migrateCredentials
 // (platform/integrations/registry/credentials.ts) seals it into the
 // connection once.
-
-export interface ClaudeAccount {
-  name: string;
-  claudeConfigDir: string;
-  // The repos that use it.
-  repos?: string[];
-}
 
 export interface BootstrapInput {
   repos: RepoEntry[];

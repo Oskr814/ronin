@@ -12,8 +12,8 @@ const { saveUpdate } = await import('../store.js');
 const { addDeploy, listDeploys } = await import('@domains/deploys/store.js');
 const { createUser, issueLink, redeemLink, setMailPrefs, updateUser } = await import('@domains/portal/accounts.js');
 const { createRequest, getRequest, updateRequest } = await import('@domains/portal/requests.js');
-import type { DeployRecord } from '@domains/deploys/store.js';
-import type { PortalGrant } from '@domains/portal/accounts.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
+import type { PortalGrant } from '@domains/portal/types.js';
 
 const entry: RepoEntry = {
   productRepo: 'acme/app',

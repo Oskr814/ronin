@@ -11,7 +11,7 @@ import { eventsRoutes } from '@domains/commands/routes.js';
 import { liveRoutes } from '@domains/live-edit/routes.js';
 import { specRoutes } from '@domains/spec/routes.js';
 import { followsRoutes } from '@domains/follows/routes.js';
-import type { DashboardEnv } from '@domains/access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from './jobs/store.js';
 

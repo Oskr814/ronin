@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseZones } from '@platform/agents/zones.js';
 import { appOf, deviationOf, diffFacts } from '../outcomes.js';
 import { computeAutonomy } from '../view.js';
-import type { Outcome } from '../outcomes.js';
+import type { Outcome } from '../types.js';
 
 const zones = parseZones('## Zonas\n### De cuidado\n- `apps/api/Erp/**`: el ERP\n### Compartidas\n- `packages/ui/**`: componentes\n');
 

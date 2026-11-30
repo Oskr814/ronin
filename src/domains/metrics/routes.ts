@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
 import { subscriptionView } from './subscription-view.js';
 import { visibleRepos } from '../access/visible.js';
-import type { DashboardEnv } from '../access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 import { adminsOnly, anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
 import { metricsView, parsePeriod, requestMetricsView } from './index.js';
 import { getDb } from '@platform/db/db.js';

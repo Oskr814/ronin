@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { evidenceUrl, publishEvidence, renderHtmlToPng, type AppDefinition, type EvidenceFile } from '../product-app/index.js';
-import type { Candidate, FindingImage } from './output.js';
+import type { Candidate, FindingImage } from './types.js';
 
 // At most this many "before" screenshots per finding reach the team.
 const MAX_BEFORE = 3;

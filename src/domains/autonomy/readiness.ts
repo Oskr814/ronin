@@ -1,9 +1,10 @@
 import type { Db } from '@platform/db/db.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { listRequests, type PortalRequest } from '../portal/requests.js';
-import { listLevels, type LevelRow } from './levels.js';
+import { listLevels } from './levels.js';
+import type { LevelRow, Readiness, Shadowed } from './types.js';
 import { listOutcomes } from './outcomes.js';
-import { readinessOf, type Readiness, type Shadowed } from './view.js';
+import { readinessOf } from './view.js';
 
 // How ready each scope of each app of these repos is to need less review
 // (#739), from all its cases, not only a period's: what Métricas →

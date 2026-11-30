@@ -1,7 +1,8 @@
 import { sql } from 'kysely';
 import type { WorkOrigin, WorkState } from '@platform/db/schema.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
-import { BLOCK_LABELED, IMPORT_BLOCK_REASONS, type MappedBlock, type MappedRepo } from './mapping.js';
+import { BLOCK_LABELED, IMPORT_BLOCK_REASONS } from './mapping.js';
+import type { MappedBlock, MappedRepo, Diff, DiffClass } from './types.js';
 import { canonical, changedFields, same, type Recorder } from './recorder.js';
 
 // The comparison and the import of one project (#501, §8 step 1): what
@@ -9,23 +10,6 @@ import { canonical, changedFields, same, type Recorder } from './recorder.js';
 // noted, and the model made to say the same. Works, changes and their
 // issue and PR are found by their external ref, so a second pass finds
 // what the first one wrote and, with nothing new, writes nothing.
-
-// `drift`: GitHub moved since the last pass (the model catches up, as
-// expected while only the import writes it). `mismatch`: GitHub didn't move
-// and the model says otherwise, or the model can't say what GitHub does
-// (an unknown label, a slice's PR that doesn't exist).
-export type DiffClass = 'drift' | 'mismatch';
-
-export interface Diff {
-  what: string;
-  ref: string;
-  class: DiffClass;
-  expected?: unknown;
-  found?: unknown;
-  detail?: string;
-  entityType?: 'work' | 'change';
-  entityId?: string;
-}
 
 export interface ApplyContext {
   rec: Recorder;

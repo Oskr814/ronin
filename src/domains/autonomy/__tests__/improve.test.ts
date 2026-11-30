@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { casesIn, evidenceOf, parseProposals } from '../improve.js';
 import type { PortalRequest } from '@domains/portal/requests.js';
-import type { Outcome } from '../outcomes.js';
+import type { Outcome } from '../types.js';
 
 const since = new Date('2026-11-16T00:00:00Z');
 const request = (n: number, over: Partial<PortalRequest>): PortalRequest =>

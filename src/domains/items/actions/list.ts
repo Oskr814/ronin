@@ -3,10 +3,9 @@ import { appsTouched } from '@domains/product-app/manifest.js';
 import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
-import type { ItemDetail, ItemRef } from '../detail.js';
-import type { RepoGithub } from '../github.js';
+import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
 import { closeWorkActions, pendingActions, stuckActions, unblockAction } from './parts.js';
-import { actionComment, type ActionId, type ActionView } from './view.js';
+import { actionComment } from './view.js';
 
 // The actions that go straight to ronin, with a database to keep them.
 const DIRECT: ReadonlySet<ActionId> = new Set([

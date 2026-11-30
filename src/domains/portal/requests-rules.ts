@@ -1,4 +1,4 @@
-import type { PortalRequest, Priority, PriorityImpact, RequestStatus } from './requests-types.js';
+import type { PortalRequest, Priority, PriorityImpact, RequestStatus } from './types.js';
 
 // The rules of a portal request (requests.ts): what each status lets the
 // person and the team do, the prioritarios, and how many rounds it gets.

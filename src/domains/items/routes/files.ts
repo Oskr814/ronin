@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { config } from '@platform/config/config.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
-import type { DashboardEnv } from '@domains/access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { expirePersonFiles, fileContent, knownPending, personFiles } from '../files.js';
 import { runFilesAction } from '../files-actions.js';

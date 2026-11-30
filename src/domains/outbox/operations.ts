@@ -1,10 +1,9 @@
-import type { ExternalRef, IdempotencyKey, IdentityRef, WriteAttempt } from '@platform/integrations/contract/common.js';
+import type { ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { signature, withFooter } from '@platform/integrations/contract/signature.js';
-import type { ChangePatch, ChangeStatus, CodeIntegration, LineRef, OpenChange } from '@platform/integrations/contract/code.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { log } from '@platform/logger.js';
-import type { IssuesIntegration, TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
-import type { Notification, NotifyIntegration } from '@platform/integrations/contract/notify.js';
+import type { Notification } from '@platform/integrations/contract/notify.js';
+import type { WriteRole, Roles, OperationName, OperationPayloads } from './types.js';
 
 // The writes the outbox sends (#501, §7), one entry per operation: the role
 // whose contract it runs on, its payload, whether its text gets the visible
@@ -14,31 +13,6 @@ import type { Notification, NotifyIntegration } from '@platform/integrations/con
 // merge and setAutoMerge are not here: they're a person's act from the
 // dashboard, with that person's identity and right then (the approval gate,
 // §4), not a write the core queues to go out later.
-
-export interface OperationPayloads {
-  'issues.comment': { ref: ExternalRef; body: string };
-  'issues.reflectState': { ref: ExternalRef; reflection: WorkReflection };
-  'issues.assign': { ref: ExternalRef; who: IdentityRef | null };
-  // Unless capabilities.tasks is 'none'.
-  'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
-  // The work's change as a link in the tracker (#501, B6d); nothing where it sees it on its own.
-  'issues.linkChange': { ref: ExternalRef; url: string; title: string };
-  'code.openChange': OpenChange;
-  'code.updateChange': { ref: ExternalRef; patch: ChangePatch };
-  'code.comment': { ref: ExternalRef; body: string; line?: LineRef };
-  'code.setStatus': { ref: ExternalRef; status: ChangeStatus };
-  'notify.send': { to: IdentityRef; message: Notification };
-}
-
-export type OperationName = keyof OperationPayloads;
-
-export interface Roles {
-  issues: IssuesIntegration;
-  code: CodeIntegration;
-  notify: NotifyIntegration;
-}
-
-export type WriteRole = keyof Roles;
 
 interface Operation<R extends WriteRole, P> {
   role: R;

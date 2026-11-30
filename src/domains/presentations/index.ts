@@ -1,12 +1,13 @@
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { log } from '@platform/logger.js';
-import type { PresentRequest } from './present.js';
-import type { AnswerRequest } from './answer.js';
+import type { PresentRequest, AnswerRequest } from './types.js';
 
 export { codeRuns } from './transcript.js';
-export { latestPresentation, requestPresentation, type PresentationRow } from './store.js';
-export type { PresentRequest } from './present.js';
-export { askQuestion, listQuestions, listReviewed, MAX_QUESTION, setReviewed, type AskedQuestion } from './questions.js';
+export { latestPresentation, requestPresentation } from './store.js';
+export type { PresentationRow } from './types.js';
+export type { PresentRequest } from './types.js';
+export { askQuestion, listQuestions, listReviewed, MAX_QUESTION, setReviewed } from './questions.js';
+export type { AskedQuestion } from './types.js';
 export { getPresentation } from './store.js';
 
 export function launchPresentWorker(request: PresentRequest): void {

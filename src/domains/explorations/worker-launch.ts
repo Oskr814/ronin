@@ -2,34 +2,11 @@ import { markProcessed } from '@platform/state/processed-comments.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { log } from '@platform/logger.js';
-import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { settleTableroMention } from '@platform/commands/mentions.js';
-import type { ExploreFocus } from './plan.js';
-import type { RedoItem } from './feedback.js';
+import type { ExploreFocus, RedoItem, ExploreWorkerRequest } from './types.js';
 
 // --- the worker process and its lock ---
-
-export interface ExploreWorkerRequest {
-  repo: string;
-  appName: string;
-  maxFunctions?: number;
-  // Where to look, from Explorar ahora (#376). An /explore's is its issue's
-  // request, read by the worker when it starts (issueFocus).
-  focus?: ExploreFocus;
-  // The /explore comment that asked for it, to answer and react to.
-  // `commands`: the ones asked from the tablero (#446), answered there. On
-  // a work of another tracker (#501, B7e), only from the tablero: no
-  // number, and the work its focus comes from.
-  trigger?: { issueNumber: number | null; work?: { key: string; ref: ExternalRef; text?: string }; commentIds: number[]; commands?: number[] };
-  // Nightly runs stop starting new functions once the window closes; one
-  // from the dashboard, once its time cap is up.
-  until?: string;
-  // Who started it from the dashboard (#155), for the run's record.
-  by?: string;
-  // Instead of a run: redo the after images reviewers asked for.
-  redo?: { prNumber: number; batch: string; items: RedoItem[] };
-}
 
 const lock = () => worktreeLock(`explore-${activeRepo().productRepo.replaceAll('/', '-')}`);
 

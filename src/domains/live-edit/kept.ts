@@ -2,7 +2,7 @@ import { host } from '@platform/host/host.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { getPrHead } from '@platform/github/github.js';
 import { withProductRepo } from '@platform/workers/run.js';
-import type { LiveSession } from './store.js';
+import type { LiveSession } from './types.js';
 
 // What a live session kept on its branch apart when it closed without
 // finishing (#752), decided from the dashboard without a session: applied to

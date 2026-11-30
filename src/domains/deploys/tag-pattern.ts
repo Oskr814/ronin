@@ -1,3 +1,4 @@
+import type { TagProblem } from './types.js';
 // The tag of an automatic batch (#353), from the repo's pattern in
 // repos.json (deploy.auto.tag): {major}, {minor} and {patch} come from the
 // last release's tag, each with a +k to add to it ({patch+1}); {yyyy}, {mm}
@@ -6,8 +7,6 @@
 //   {yyyy}.{mm}.{dd}-{n}         the second batch of the day → 2026.10.22-2
 
 const MARKER = /\{(major|minor|patch)(?:\+(\d+))?\}|\{(yyyy|mm|dd|n)\}/g;
-
-export type TagProblem = 'pattern-invalid' | 'no-base' | 'base-mismatch';
 
 // What's wrong with a pattern written in Ajustes, or null.
 export function patternProblem(pattern: string): string | null {
@@ -65,10 +64,11 @@ export function nextTag({ pattern, lastTag, day, tags }: NextTagInput): { tag: s
     });
   }
   const [yyyy, mm, dd] = day.split('-');
-  const write = (n: number) => pattern.replace(MARKER, (_, part: string | undefined, plus: string | undefined, other: string | undefined) => {
-    if (part) return String(version[part] + Number(plus ?? 0));
-    return other === 'yyyy' ? yyyy : other === 'mm' ? mm : other === 'dd' ? dd : String(n);
-  });
+  const write = (n: number) =>
+    pattern.replace(MARKER, (_, part: string | undefined, plus: string | undefined, other: string | undefined) => {
+      if (part) return String(version[part] + Number(plus ?? 0));
+      return other === 'yyyy' ? yyyy : other === 'mm' ? mm : other === 'dd' ? dd : String(n);
+    });
   if (!pattern.includes('{n}')) return { tag: write(1) };
   // The day's next batch: one more than the highest that day.
   for (let n = 1; n < 1000; n++) if (!tags.has(write(n))) return { tag: write(n) };

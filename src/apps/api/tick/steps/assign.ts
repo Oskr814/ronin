@@ -6,7 +6,8 @@ import { sliceTask } from '@domains/slices/index.js';
 import { getDb } from '@platform/db/db.js';
 import { LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { delegatedIssues, type TickWork } from '@domains/model/ingest.js';
+import { delegatedIssues } from '@domains/model/ingest.js';
+import type { TickWork } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { targetOf, taskIssueOf, setState, issueUrl, trackingIssueOf } from '../work.js';
 

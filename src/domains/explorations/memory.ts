@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { host } from '@platform/host/host.js';
+import type { IssueId, InventoryFunction, Inventory, Finding, FindingMeta, DiscoveredFunction, ExplorationMemory } from './types.js';
 
 // Exploration's memory, kept in the product repo itself (docs/exploration/
 // <app>/) so it's versioned and reviewed in the weekly PR like anything else
@@ -43,80 +44,10 @@ export type Severity = (typeof SEVERITIES)[number];
 export const FINDING_STATES = ['propuesto', 'aprobado', 'rechazado', 'resuelto'] as const;
 export type FindingState = (typeof FINDING_STATES)[number];
 
-export type Priority = 'normal' | 'alta' | 'excluida';
-
-export interface InventoryFunction {
-  id: string;
-  nombre: string;
-  rutas: string[];
-  roles: string[];
-  archivos: string[];
-  // Written by the team; a refresh never overwrites these two.
-  notas?: string;
-  prioridad: Priority;
-  // charter → last date it was explored with, per viewport.
-  cobertura: Record<ViewportName, Partial<Record<Charter, string>>>;
-  hallazgos: string[];
-  // Date the function stopped showing up in the app; kept so its history
-  // and findings aren't lost.
-  retirada?: string;
-}
-
-export interface Inventory {
-  // Last time the function list was refreshed from the app's code, and at
-  // which commit — a refresh is skipped while the app's path hasn't changed.
-  actualizado?: { fecha: string; sha: string };
-  funciones: InventoryFunction[];
-}
-
-// An issue as a finding names it: a GitHub issue's number, or a work's key
-// in another tracker (ENG-12).
-export type IssueId = number | string;
-
 const isIssueId = (value: unknown): value is IssueId => (typeof value === 'number' && value > 0) || (typeof value === 'string' && value.trim() !== '');
 
 // How people read it: #12, or ENG-12.
 export const issueRef = (id: IssueId) => (typeof id === 'number' ? `#${id}` : id);
-
-export interface FindingMeta {
-  id: string;
-  tipo: 'hallazgo' | 'idea';
-  titulo: string;
-  funcion: string;
-  senal: Signal | 'idea';
-  gravedad: Severity;
-  charter: Charter;
-  viewport: ViewportName;
-  rol: string;
-  semilla: number;
-  fecha: string;
-  estado: FindingState;
-  huella: string;
-  // Its issue: the number of a GitHub issue of the repo, or the key of a
-  // work of another tracker (ENG-12, #501 B7e).
-  issue?: IssueId;
-  // The issue whose request the run that found it was focused on (#376).
-  origen?: IssueId;
-  // A problem of the dev environment ronin ran (seed data, stubs), not of
-  // the app: recorded and reviewed, but never an issue before the review.
-  entorno?: boolean;
-  motivo?: string;
-  // Who decided its state in the review (the GitHub login of whoever
-  // rejected, edited or approved it), and when.
-  revisor?: string;
-  revisado?: string;
-}
-
-export interface Finding extends FindingMeta {
-  body: string;
-}
-
-export interface ExplorationMemory {
-  dir: string;
-  inventory: Inventory;
-  findings: FindingMeta[];
-  knowledge: string;
-}
 
 export function memoryDirFor(checkoutDir: string, appName: string): string {
   return join(checkoutDir, EXPLORATION_DIR, appName);
@@ -278,14 +209,6 @@ export function findDuplicate(
     if (union > 0 && common / union >= HUELLA_SIMILARITY) return finding.id;
   }
   return undefined;
-}
-
-export interface DiscoveredFunction {
-  id: string;
-  nombre: string;
-  rutas: string[];
-  roles: string[];
-  archivos: string[];
 }
 
 // Folds a fresh list of the app's functions (from reading its code) into

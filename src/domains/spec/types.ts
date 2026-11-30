@@ -1,0 +1,228 @@
+// What a spec's conversation keeps (store.ts): its session, its messages
+// and its files, as the dashboard and the process read them.
+
+export type SpecStatus = 'starting' | 'open' | 'idle' | 'closed';
+export type SpecOutcome = 'merged' | 'stopped' | 'failed';
+// Its pull request: asked for, being opened (the spec checked first), open.
+export type PrState = 'requested' | 'opening' | 'open';
+
+// A file of the draft, as Archivos shows it.
+export interface SpecFile {
+  path: string;
+  status: 'added' | 'modified' | 'removed';
+  additions: number;
+  deletions: number;
+  patch: string;
+  // The answer that last changed it, by its number.
+  changedIn: number | null;
+  // The whole file, when it's Markdown and not too big: Archivos shows it rendered.
+  content?: string;
+}
+
+export interface SpecAttachment {
+  name: string;
+  type: string;
+  size: number;
+  // Where it's kept, in ronin's data: never shown to the dashboard.
+  path: string;
+}
+
+export interface SpecSuggestion {
+  text: string;
+  recommended: boolean;
+}
+
+export interface SpecChange {
+  file: string;
+  section: string;
+}
+
+export type MessageStatus = 'queued' | 'taken' | 'done' | 'working' | 'failed' | 'notice';
+
+export interface SpecMessage {
+  n: number;
+  author: string;
+  text: string;
+  attachments: SpecAttachment[];
+  status: MessageStatus;
+  steps: string[];
+  suggestions: SpecSuggestion[];
+  changed: SpecChange[];
+  createdAt: string;
+  endedAt: string | null;
+}
+
+export interface SpecSession {
+  id: string;
+  repo: string;
+  // The issue as its branch names it: a GitHub issue's number, or a work's key in lowercase.
+  issue: string;
+  issueNumber: number | null;
+  issueKey: string;
+  workId: string | null;
+  item: string;
+  appName: string | null;
+  requestedBy: string;
+  status: SpecStatus;
+  outcome: SpecOutcome | null;
+  branch: string;
+  baseSha: string | null;
+  specDir: string;
+  checkout: string | null;
+  pid: number | null;
+  agentSession: string | null;
+  files: SpecFile[];
+  prNumber: number | null;
+  prState: PrState | null;
+  prRequestedBy: string | null;
+  headSha: string | null;
+  costUsd: number;
+  agentMs: number;
+  error: string | null;
+  stoppedBy: string | null;
+  startedAt: string;
+  activeAt: string;
+  endedAt: string | null;
+}
+
+// A spec under way, as the sidebar and the item's actions read it.
+export interface SpecView {
+  id: string;
+  issue: string;
+  requestedBy: string;
+  // ronin is answering, or has messages to answer.
+  working: boolean;
+  prNumber: number | null;
+  prState: PrState | null;
+  // Whether ronin wrote anything yet: the pull request opens on something.
+  drafted: boolean;
+}
+
+export interface Upload {
+  name: string;
+  size: number;
+  bytes: () => Promise<ArrayBuffer>;
+}
+
+// The checkout, as the conversation works on it (live-edit's checkout.ts
+// and branch.ts, as its user), and the pull request.
+export interface SpecOps {
+  snapshot(): Promise<string>;
+  changedPaths(from: string, to: string): Promise<string[]>;
+  restore(tree: string, paths: string[]): Promise<void>;
+  // The draft against the base: the spec folder's files.
+  draft(tree: string, changedIn: Map<string, number>): Promise<SpecFile[]>;
+  // The attachments of these messages, where the agent can read them.
+  hand(messages: SpecMessage[]): Promise<Map<string, string>>;
+  // A file of the spec's folder, '' when it isn't there.
+  read(file: string): Promise<string>;
+  // With the pull request open, a turn holds the branch (revise-spec writes
+  // to it too) and starts from what's on GitHub.
+  exclusive<T>(fn: () => Promise<T>): Promise<T>;
+  sync(): Promise<void>;
+  // The folder's changes as a commit, pushed: its SHA, or null when nothing changed.
+  publish(message: string, expected: string | null): Promise<string | null>;
+  // What a reader who'll implement the spec finds in it; `earlier`, the
+  // answers to the earlier reads.
+  review(earlier: string[]): Promise<string>;
+  // A prototype the agent asked for (#801): launched, or why not — another
+  // is still being made, or the spec has no app to make it in.
+  prototype(input: { instruction: string; by: string }): Promise<{ n: number } | { busy: number } | { noApp: true }>;
+  // The prototypes that ended since the agent last heard, now told.
+  untold(): Promise<SpecPrototype[]>;
+  // The last prototype that came out, for the pull request's description.
+  lastPrototype(): Promise<SpecPrototype | null>;
+  openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;
+  // The tracker's milestone once it's open (milestones.ts).
+  announce?(pr: { number: number; url: string; decisions: string }): Promise<void>;
+}
+
+export interface SpecDaemonRequest {
+  repo: string;
+  session: string;
+}
+
+export interface SpecPrototypeRequest {
+  repo: string;
+  session: string;
+  n: number;
+}
+
+export type PrototypeStatus = 'queued' | 'running' | 'done' | 'failed';
+
+export interface PrototypeShot {
+  kind: 'antes' | 'despues';
+  url: string;
+  note?: string;
+  viewport: 'desktop' | 'mobile';
+}
+
+export interface SpecPrototype {
+  n: number;
+  fromN: number | null;
+  instruction: string;
+  requestedBy: string;
+  status: PrototypeStatus;
+  // For whoever asked, and for the team.
+  message: string | null;
+  summary: string | null;
+  shots: PrototypeShot[];
+  patch: string | null;
+  patchUrl: string | null;
+  error: string | null;
+  told: boolean;
+  createdAt: string;
+  endedAt: string | null;
+}
+
+export interface NewSession {
+  repo: string;
+  issue: string;
+  issueNumber: number | null;
+  issueKey: string;
+  workId: string | null;
+  item: string;
+  appName: string | null;
+  requestedBy: string;
+  branch: string;
+  specDir: string;
+}
+
+export interface SessionPatch {
+  status?: SpecStatus;
+  outcome?: SpecOutcome;
+  baseSha?: string;
+  checkout?: string | null;
+  pid?: number | null;
+  agentSession?: string;
+  files?: SpecFile[];
+  prNumber?: number;
+  prState?: PrState | null;
+  prRequestedBy?: string | null;
+  headSha?: string;
+  costUsd?: number;
+  agentMs?: number;
+  error?: string | null;
+  stoppedBy?: string;
+  active?: boolean;
+}
+
+export interface ReadAnswer {
+  text: string;
+  suggestions: SpecSuggestion[];
+  changed: SpecChange[];
+  // A turn's: nothing important is left to decide. The check's: the pull
+  // request can open, and its title.
+  ready?: boolean;
+  title?: string;
+  // A prototype someone asked for (#801): what it has to show.
+  prototype?: { instruction: string };
+}
+
+export interface IssueText {
+  key: string;
+  url: string | null;
+  title: string;
+  body: string;
+  comments: Array<{ author: string | null; at: string; body: string }>;
+}

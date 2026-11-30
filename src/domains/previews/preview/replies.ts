@@ -1,8 +1,7 @@
 import { normalize } from 'node:path';
 import { APP_MANIFEST_FILE } from '@domains/product-app/index.js';
 import { personal } from './publish.js';
-import type { PreviewData, PreviewResult } from './state.js';
-import type { PreviewUpdate } from './update.js';
+import type { PreviewData, PreviewResult, PreviewUpdate } from '../types.js';
 
 export function describeTtl(minutes: number): string {
   if (minutes % 60 === 0) return minutes === 60 ? '1 hora' : `${minutes / 60} horas`;

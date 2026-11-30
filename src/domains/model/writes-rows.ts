@@ -1,10 +1,11 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
+import { recordEvent } from '@domains/work/events.js';
+import type { EventContext, Querier } from '@domains/work/types.js';
 import { isClosedWork } from '@domains/work/states.js';
-import { refKey, refOfTarget, type WorkTarget } from './keys.js';
-import type { SlicePr, WorkRef } from './writes-types.js';
+import { refKey, refOfTarget } from './keys.js';
+import type { WorkTarget, SlicePr, WorkRef } from './types.js';
 
 // The rows the model's writes read and write of a work (writes.ts): the
 // work by its issue, its changes by their PR, its tasks, and who a login is.

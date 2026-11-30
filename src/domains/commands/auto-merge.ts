@@ -25,6 +25,7 @@ import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { sliceIndexFromBranch, workBranchOf } from '../slices/stack.js';
 import { noteMergedChange } from '../autonomy/outcomes.js';
+import type { AutoMergeAction } from './types.js';
 
 // `@ronin-agent /auto-merge` on a PR, ronin's take on GitHub's auto-merge
 // (an Enterprise/paid-plan feature): the PR is merged as soon as it's
@@ -41,8 +42,6 @@ import { noteMergedChange } from '../autonomy/outcomes.js';
 // repos.json, on unless set to false): an approval is then all it takes. Spec and
 // exploration PRs are left out, since each has its own merge — see
 // labelNewSlicePrs.
-
-export type AutoMergeAction = 'on' | 'off';
 
 export interface AutoMergeBlockers {
   // Why it has to be turned off, if it does.

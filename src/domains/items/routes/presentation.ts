@@ -4,7 +4,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
-import type { DashboardEnv } from '@domains/access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal, visibleRuns } from '@domains/access/visible.js';
 import { HISTORY_DAYS, itemKey } from '@domains/runs/data.js';
 import {

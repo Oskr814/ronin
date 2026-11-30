@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiveSession } from '../store.js';
+import type { LiveSession } from '../types.js';
 
 // What a closed session kept (#752), applied to the PR or discarded from
 // the dashboard: against a GitHub of its own (a bare repo) and the shared clone.

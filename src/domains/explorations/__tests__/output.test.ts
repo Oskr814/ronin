@@ -11,8 +11,8 @@ import {
   replaceAfterImage,
   replaceDraftPatch,
   replaceProposal,
-  type Candidate,
 } from '../output.js';
+import type { Candidate } from '../types.js';
 
 const out = '/w/exploration-out/run-1/pedidos.confirmar';
 

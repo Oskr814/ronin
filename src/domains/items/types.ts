@@ -1,0 +1,227 @@
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { Discussion, PrFile, DiffThread, OpenIssue, OpenPr, GithubState } from '@platform/github/github.js';
+import type { LinearRef } from '@platform/linear/linear.js';
+import type { PrQuestion } from '@platform/github/pr-body.js';
+import type { StuckWrites } from '@domains/model/types.js';
+import type { PreviewUser, PreviewData } from '@domains/previews/types.js';
+import type { SpecView } from '@domains/spec/types.js';
+import type { BlockRecord } from '@platform/state/local-state.js';
+import type { Slice } from '@platform/integrations/github/checklist.js';
+
+// The types of the domain that more than one of its files uses, or that
+// other domains use (#824). The ones a single file uses stay in it.
+
+export type ActionId =
+  | 'resolve-conflicts'
+  | 'preview'
+  | 'preview-stop'
+  | 'auto-merge-on'
+  | 'auto-merge-off'
+  | 'unblock'
+  | 'assign'
+  | 'spike'
+  | 'spec'
+  | 'prototype'
+  | 'explore'
+  | 'close-issue'
+  | 'finish-work'
+  | 'discard-work'
+  | 'rerun-checks'
+  | 'internal-review'
+  | 'retry-writes'
+  | 'discard-writes'
+  | 'live-edit'
+  | 'spec-stop'
+  | 'spec-pr';
+
+export interface ActionView {
+  id: ActionId;
+  label: string;
+  // How it's written on GitHub, to recognize it.
+  command: string;
+  help: string;
+  // The issue or PR it acts on and comments on: an issue's actions on its PR
+  // go to the PR. None for what's done to a work of another tracker (B5c),
+  // which has no number.
+  target?: number;
+  // Whether it takes words: what to prepare for a preview, the answer that unblocks an issue.
+  text?: { required: boolean; label: string; placeholder: string };
+  // The app it runs on, one of the repo's ronin.app.json: `{app}` in the preview stands for it.
+  apps?: string[];
+  // The repo it's done in, when there's a choice: an issue of another
+  // tracker whose workspace has several (#699). The first, the item's.
+  repos?: string[];
+  // The one picked to start with, and why, next to it in the list: for a
+  // preview, the one up now or the only app the PR changes.
+  app?: string;
+  appNote?: string;
+  // The one that fits what the item is waiting for.
+  primary?: boolean;
+  // The comment that will be left, shown before it's sent; with text, `…` stands for it.
+  preview: string;
+  // Asked straight to ronin, without a comment on GitHub (#446).
+  direct?: boolean;
+  // Opens a page instead of asking ronin anything: a live edit session
+  // (#752), which the dashboard opens itself (POST /api/live).
+  // A spec's conversation (#772): asked for (POST /api/spec) or stopped.
+  opens?: 'live' | 'spec' | 'spec-stop' | 'spec-pr';
+}
+
+// Whether a PR's page offers the decisions: open and not a draft, whoever opened it —
+// but for a spec, which an older one may still be: approving it is what
+// starts it, and ronin takes it out of draft then.
+// Starts the run that takes a PR's mentions now (apps/api/routes.ts hands it the job queue).
+// `flows`: which of the run's flows, the issues' by default.
+export type Wake = (repo: string, resources: string[], flows?: string[]) => Promise<void>;
+
+export type ItemRef = GithubItemRef | WorkItemRef;
+
+export interface GithubItemRef {
+  kind: 'issue' | 'pr';
+  number: number;
+  // The other half: an issue's moving PR, a slice PR's issue.
+  issue?: number;
+  pr?: number;
+}
+
+// A work of a tracker other than GitHub Issues (#501, B5b): its dashboard id
+// (`<workspace>/ENG-12`), its key, its issue in the tracker, and its moving PR.
+export interface WorkItemRef {
+  kind: 'work';
+  id: string;
+  key: string;
+  tracker: ExternalRef;
+  pr?: number;
+  // One the model doesn't have yet (#699): an open issue of the workspace's
+  // tracker, its page offering to delegate it, in one of `repos`.
+  pending?: { workspace: string; repos: string[] };
+}
+
+// A work of another tracker as its page shows it (#501, B5b): read by the
+// issues contract, the last comments only.
+export interface WorkDoc {
+  // The tracker's name, as people say it: 'Linear'.
+  tracker: string;
+  key: string;
+  title: string;
+  body: string;
+  url: string;
+  status: 'open' | 'closed';
+  // The tracker's name for its state: 'In Progress'.
+  stateName: string;
+  comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
+}
+
+export interface ItemDetail {
+  fetchedAt: string;
+  issue?: Discussion;
+  // In place of `issue`, a work of a tracker other than GitHub Issues.
+  work?: WorkDoc;
+  pr?: Discussion;
+  // The issue's Linear issue, from the Linear bot's comment on it (#101).
+  linear?: LinearRef;
+  // The questions ronin's internal review left in its PR's description
+  // (#194), with their suggested answers: the page asks them.
+  questions?: PrQuestion[];
+  // The ones ronin left on the issue (#660), in its body (a spike) or in
+  // the comment where it stopped to ask, with their suggested answers.
+  issueQuestions?: PrQuestion[];
+  // ronin's internal review didn't run on the PR's head (#491): the page
+  // says so and offers asking for it again. Read apart (service.ts), not cached.
+  internalReviewFailed?: boolean;
+  // The preview of its PR (#518): who to log in as and what was prepared to
+  // try it. Read apart (service.ts), with the item, to whoever can see it:
+  // never in the snapshot everyone gets.
+  preview?: PreviewDetail;
+  // The writes about the issue or its PR that didn't go out (#501, §7):
+  // the page says which and offers sending them again or discarding them.
+  // Read apart (service.ts), from the model.
+  stuckWrites?: StuckWrites[];
+  error?: string;
+}
+
+export interface PreviewDetail {
+  prNumber: number;
+  users: PreviewUser[];
+  data?: PreviewData;
+  // What followed /preview: what was asked to be prepared.
+  args?: string;
+}
+
+export interface PrFiles {
+  fetchedAt: string;
+  prId: string;
+  // Who opened the PR: they can't approve it or ask for changes on it.
+  author: string;
+  headSha: string;
+  baseSha: string;
+  files: PrFile[];
+  threads: DiffThread[];
+  error?: string;
+}
+
+export interface PreviewView {
+  prNumber: number;
+  appName: string;
+  url: string;
+  startedAt?: string;
+  expiresAt?: string;
+  // Still making the PR's test data (preview.ts).
+  preparing?: boolean;
+  // The commit it's on, and whether it's moving to a newer one.
+  sha: string;
+  updating?: boolean;
+  // A live edit session on it (#752): its time doesn't run while it's open.
+  live?: { id: string; owner: string; status: 'starting' | 'open' | 'finishing'; files: number };
+  // What the last session that closed without finishing kept on a branch
+  // apart, until its owner decides: why it closed, and when.
+  kept?: { id: string; owner: string; branch: string; files: number; endedAt: string | null; reason: 'idle' | 'closed' | 'lost' | null; by: string | null };
+}
+
+export interface RepoGithub {
+  repo: string;
+  fetchedAt: string;
+  // The specs being talked over (#772), read again on every call like the previews.
+  specs?: SpecView[];
+  // ronin's works of the repo, from the model (works.ts).
+  issues: IssueView[];
+  // Every open issue, ronin's included.
+  openIssues: OpenIssue[];
+  prs: OpenPr[];
+  // The open issue each open PR belongs to, by PR number (linkPrs).
+  prIssue: Record<number, number>;
+  // How the latest closed issues and PRs closed, by number (#129).
+  closed?: Record<number, GithubState>;
+  // Their titles, and the PR that closed each issue: a closed issue's page
+  // keeps its title, its PR and its files.
+  closedTitles?: Record<number, string>;
+  closedBy?: Record<number, number>;
+  previews: PreviewView[];
+  blocks: Record<string, BlockRecord>;
+  error?: string;
+}
+
+// A work as the sidebar lists it. `id` is the dashboard's: the key itself in
+// GitHub Issues (owner/repo#552, so its URL and its runs stay as they were),
+// the workspace and the key in any other tracker (`<workspace>/ENG-12`, as
+// two workspaces can each have an ENG-12). `number` only when it's an issue
+// of the repo itself, the one its runs and PRs name.
+export interface IssueView {
+  id: string;
+  key: string;
+  number?: number;
+  title: string;
+  url: string;
+  // As the tracker shows it: in progress while ronin is on it or its PR is
+  // in review, blocked while a person has to act; 'other' while it waits
+  // to be taken.
+  status: 'in-progress' | 'blocked' | 'other';
+  slices: Slice[];
+  // Its issue in the tracker, to read it and write to it by the contract.
+  tracker?: ExternalRef;
+  // Its id in the model: what its runs record (#501, B6b).
+  workId?: string;
+  // In the model and nobody delegated it yet: the team's, like a portal
+  // request's big one. Its page offers to delegate it.
+  undelegated?: true;
+}

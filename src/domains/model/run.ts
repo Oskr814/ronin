@@ -8,12 +8,13 @@ import { loadRepos } from '@platform/config/repos.js';
 import { teamAdmins } from '@domains/access/team.js';
 import type { Db } from '@platform/db/db.js';
 import { readStateDb } from '@platform/state/local-state-db.js';
-import { applyRepo, type Diff } from './apply.js';
-import { bootstrap, importRequests, linkbackConnection, type ClaudeAccount } from './bootstrap.js';
+import { applyRepo } from './apply.js';
+import type { Diff, ClaudeAccount, Snapshot, Counts, ImportResult, ImportCursor } from './types.js';
+import { bootstrap, importRequests, linkbackConnection } from './bootstrap.js';
 import { readSnapshot } from './github-read.js';
 import { modelIssueNumbers } from './ingest.js';
-import { mapRepo, ownSnapshot, type Snapshot } from './mapping.js';
-import { Recorder, type Counts } from './recorder.js';
+import { mapRepo, ownSnapshot } from './mapping.js';
+import { Recorder } from './recorder.js';
 import { install } from '@platform/config/reach.js';
 
 // One pass of the import of a project (#501, §8 step 1): read GitHub, map
@@ -30,25 +31,6 @@ import { install } from '@platform/config/reach.js';
 // would be the installation's.
 
 export const DEFAULT_DAYS = 30;
-
-export interface ImportCursor {
-  lastPassAt: string;
-  // The first pass of the current run of passes without a mismatch; null
-  // while the last one had any (or there was only the first pass).
-  matchingSince: string | null;
-  lastMismatchAt: string | null;
-  lastDiffAt: string | null;
-}
-
-export interface ImportResult {
-  repo: string;
-  dryRun: boolean;
-  firstPass: boolean;
-  calls: number;
-  counts: Record<string, Counts>;
-  diffs: Diff[];
-  cursor: ImportCursor;
-}
 
 export interface ImportOptions {
   repo: string;

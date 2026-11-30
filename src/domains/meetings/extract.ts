@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import mammoth from 'mammoth';
 import { extractText, getDocumentProxy } from 'unpdf';
+import type { SourceKind, Extracted } from './types.js';
 
 // The notes of a meeting (#62), as text: uploaded as a file (a PDF, a Word
 // .docx, plain text or Markdown) or pasted. What the file is comes from its
@@ -11,15 +12,6 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 200_000;
 // Less than this isn't notes either: a scanned PDF has no text to read.
 export const MIN_TEXT_CHARS = 40;
-
-export type SourceKind = 'pdf' | 'docx' | 'text';
-
-export interface Extracted {
-  kind: SourceKind;
-  text: string;
-  // A PDF's.
-  pages?: number;
-}
 
 export class ExtractError extends Error {}
 
@@ -57,11 +49,14 @@ export function tidy(text: string): string {
 function checked(extracted: Extracted): Extracted {
   const text = tidy(extracted.text);
   if (text.length < MIN_TEXT_CHARS) {
-    throw new ExtractError(extracted.kind === 'pdf'
-      ? 'El PDF no tiene texto que leer: ¿es una imagen escaneada? Bájalo de Google Docs como PDF o .docx, o pega el texto.'
-      : 'Las notas están vacías o son demasiado cortas.');
+    throw new ExtractError(
+      extracted.kind === 'pdf'
+        ? 'El PDF no tiene texto que leer: ¿es una imagen escaneada? Bájalo de Google Docs como PDF o .docx, o pega el texto.'
+        : 'Las notas están vacías o son demasiado cortas.',
+    );
   }
-  if (text.length > MAX_TEXT_CHARS) throw new ExtractError(`Las notas tienen más de ${MAX_TEXT_CHARS.toLocaleString('es')} caracteres: no parecen las notas de una reunión.`);
+  if (text.length > MAX_TEXT_CHARS)
+    throw new ExtractError(`Las notas tienen más de ${MAX_TEXT_CHARS.toLocaleString('es')} caracteres: no parecen las notas de una reunión.`);
   return { ...extracted, text };
 }
 

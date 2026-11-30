@@ -1,10 +1,9 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
-import type { ReviewFinding } from './output.js';
+import type { ReviewFinding, ChangedLines, ReviewMode } from './types.js';
 import type { BotThread } from '@platform/github/github.js';
 import { slug } from './render.js';
 import { host } from '@platform/host/host.js';
 import { fetchPrHead } from '@platform/git/worktree.js';
-
 
 // Which lines of the PR a review comment can be anchored to, and where each
 // finding ends up (inline vs. the review summary), and which lines changed
@@ -79,9 +78,10 @@ export async function diffContext(prNumber: number, headSha: string, baseRefName
   await fetchPrHead(prNumber, headSha);
   const mergeBase = (await git(['merge-base', `origin/${baseRefName}`, headSha])).trim();
   const lines = (await git(['diff', '--stat=200', mergeBase, headSha])).trimEnd().split('\n');
-  const stat = lines.length > DIFF_STAT_MAX_LINES
-    ? [...lines.slice(0, DIFF_STAT_MAX_LINES), `… (${lines.length - DIFF_STAT_MAX_LINES} líneas más: "git diff --stat ${mergeBase} HEAD")`].join('\n')
-    : lines.join('\n');
+  const stat =
+    lines.length > DIFF_STAT_MAX_LINES
+      ? [...lines.slice(0, DIFF_STAT_MAX_LINES), `… (${lines.length - DIFF_STAT_MAX_LINES} líneas más: "git diff --stat ${mergeBase} HEAD")`].join('\n')
+      : lines.join('\n');
   return { mergeBase, stat };
 }
 
@@ -90,10 +90,7 @@ export async function diffContext(prNumber: number, headSha: string, baseRefName
 // suggestion block replaces exactly the anchored range, so a "replace"
 // suggestion written for the full range can't survive that fallback and is
 // shown as plain code instead.
-export function placeFindings(
-  findings: ReviewFinding[],
-  commentable: CommentableLines,
-): { inline: ReviewFinding[]; outOfDiff: ReviewFinding[] } {
+export function placeFindings(findings: ReviewFinding[], commentable: CommentableLines): { inline: ReviewFinding[]; outOfDiff: ReviewFinding[] } {
   const inline: ReviewFinding[] = [];
   const outOfDiff: ReviewFinding[] = [];
   for (const finding of findings) {
@@ -135,8 +132,6 @@ export function placeFindings(
 // counts as changed when the previous diff did not add the same content in
 // the same file. Known limits, both conservative or harmless: a line moved
 // unchanged counts as reviewed; a renamed file counts as entirely changed.
-
-export type ChangedLines = Map<string, Set<number>>;
 
 export function parseAddedLines(unifiedDiff: string): Map<string, Array<{ line: number; content: string }>> {
   const result = new Map<string, Array<{ line: number; content: string }>>();
@@ -232,8 +227,6 @@ export function isOnChangedCode(finding: ReviewFinding, changed: ChangedLines): 
   for (let l = finding.startLine ?? finding.line; l <= finding.line; l += 1) if (has(finding.path, l)) return true;
   return (finding.extraLocations ?? []).some((l) => has(l.path, l.line));
 }
-
-export type ReviewMode = { mode: 'full' } | { mode: 'incremental'; changed: ChangedLines };
 
 // On code an earlier round already reviewed, only what that round should
 // not have missed is still worth a comment: minor findings and improvements

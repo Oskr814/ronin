@@ -3,8 +3,7 @@ import { handleAuth, readSession, type AuthConfig, type AuthDeps } from './auth.
 import { GITHUB_WEB } from '@domains/settings/github-app.js';
 import { cachedSessions, sessionStore, type SessionStore } from './sessions.js';
 import { log } from '@platform/logger.js';
-import type { Session } from '@domains/access/http.js';
-import type { Access } from '@domains/access/access.js';
+import type { Session, Access } from '@domains/access/types.js';
 import { teamAccess } from '@domains/access/team.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { handleDashboard } from './dashboard.js';

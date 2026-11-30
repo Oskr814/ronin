@@ -1,5 +1,6 @@
 import type { PortalRequest, RequestEvent } from '../portal/requests.js';
-import { buckets, median, percentile, type Period } from './compute.js';
+import { buckets, median, percentile } from './compute.js';
+import type { Period } from './types.js';
 
 // Métricas → Pedidos (#428): how the portal's requests are attended to —
 // what comes in, how long each stretch takes and whose wait it is (ronin's,

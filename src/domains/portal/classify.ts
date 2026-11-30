@@ -7,7 +7,8 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { removeWorktreeDir } from '@platform/git/worktree.js';
-import { getUser, type PortalUser } from './accounts.js';
+import { getUser } from './accounts.js';
+import type { PortalUser } from './types.js';
 import { interviewText, MAX_ROUNDS, parseQuestions, parseUnderstood } from './interview.js';
 import { interviewMail, proposalMail, replyMail, understoodMail } from './mail.js';
 import { handOverMail, sendPortalMails } from './notify.js';
@@ -34,7 +35,8 @@ import { host } from '@platform/host/host.js';
 import { precedentsOf } from './precedents.js';
 import { parseTechnical, proposalFacts, scopeOf, type ScopeReading, type TechnicalProposal } from '@platform/agents/scope.js';
 import { readZones } from '@platform/agents/zones.js';
-import { knowledgeForRun, parseLearned, saveLearned, type Learned } from '../knowledge/knowledge.js';
+import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
+import type { Learned } from '@domains/knowledge/types.js';
 
 // ronin reads a portal request (#114) and does one of six things: asks the
 // person something, answers them, or decides it's a small change (the

@@ -1,63 +1,8 @@
 import { config } from '@platform/config/config.js';
 import { DomainError } from '@platform/errors.js';
+import type { ActionView } from '../types.js';
 
 // What an action is, as the item's page shows it, and the comment it writes.
-
-export type ActionId =
-  | 'resolve-conflicts'
-  | 'preview'
-  | 'preview-stop'
-  | 'auto-merge-on'
-  | 'auto-merge-off'
-  | 'unblock'
-  | 'assign'
-  | 'spike'
-  | 'spec'
-  | 'prototype'
-  | 'explore'
-  | 'close-issue'
-  | 'finish-work'
-  | 'discard-work'
-  | 'rerun-checks'
-  | 'internal-review'
-  | 'retry-writes'
-  | 'discard-writes'
-  | 'live-edit'
-  | 'spec-stop'
-  | 'spec-pr';
-
-export interface ActionView {
-  id: ActionId;
-  label: string;
-  // How it's written on GitHub, to recognize it.
-  command: string;
-  help: string;
-  // The issue or PR it acts on and comments on: an issue's actions on its PR
-  // go to the PR. None for what's done to a work of another tracker (B5c),
-  // which has no number.
-  target?: number;
-  // Whether it takes words: what to prepare for a preview, the answer that unblocks an issue.
-  text?: { required: boolean; label: string; placeholder: string };
-  // The app it runs on, one of the repo's ronin.app.json: `{app}` in the preview stands for it.
-  apps?: string[];
-  // The repo it's done in, when there's a choice: an issue of another
-  // tracker whose workspace has several (#699). The first, the item's.
-  repos?: string[];
-  // The one picked to start with, and why, next to it in the list: for a
-  // preview, the one up now or the only app the PR changes.
-  app?: string;
-  appNote?: string;
-  // The one that fits what the item is waiting for.
-  primary?: boolean;
-  // The comment that will be left, shown before it's sent; with text, `…` stands for it.
-  preview: string;
-  // Asked straight to ronin, without a comment on GitHub (#446).
-  direct?: boolean;
-  // Opens a page instead of asking ronin anything: a live edit session
-  // (#752), which the dashboard opens itself (POST /api/live).
-  // A spec's conversation (#772): asked for (POST /api/spec) or stopped.
-  opens?: 'live' | 'spec' | 'spec-stop' | 'spec-pr';
-}
 
 export const MAX_TEXT = 4000;
 

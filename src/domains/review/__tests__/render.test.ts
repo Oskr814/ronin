@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ReviewFinding } from '../output.js';
+import type { ReviewFinding, RenderContext } from '../types.js';
 import {
   neutralizeMentions,
   findingMarker,
@@ -9,7 +9,6 @@ import {
   renderReviewSummary,
   renderClosing,
   SUMMARY_MAX,
-  type RenderContext,
 } from '../render.js';
 
 const ctx: RenderContext = { repo: 'northwind/shoppingcart', headSha: 'abcdef1234567890', criteriaHash: 'a6bbe981a8748cb8', mode: 'full' };

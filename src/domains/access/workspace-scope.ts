@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { getDb } from '@platform/db/db.js';
-import type { Access } from './access.js';
+import type { Access, WorkspaceScope, WorkspaceOption } from './types.js';
 
 // The workspace the dashboard is in: everything it reads and does is that
 // workspace's, as in Linear. The page keeps the choice in a cookie (an
@@ -13,21 +13,6 @@ import type { Access } from './access.js';
 
 export const WORKSPACE_COOKIE = 'ronin_workspace';
 const SLUG = /^[a-z0-9-]{1,40}$/;
-
-export interface WorkspaceOption {
-  slug: string;
-  name: string;
-  repos: string[];
-  // The slugs it had before (#662): a cookie or a link with one of them still finds it.
-  aliases: string[];
-}
-
-// `current`: the one applied, null when there's nothing to choose.
-// `list`: the person's, each with only the repos they see there.
-export interface WorkspaceScope {
-  current: string | null;
-  list: WorkspaceOption[];
-}
 
 export const NO_SCOPE: WorkspaceScope = { current: null, list: [] };
 

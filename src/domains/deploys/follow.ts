@@ -5,7 +5,8 @@ import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { addEvent, listRequests, updateRequest, type PortalRequest } from '../portal/requests.js';
 import { recordFoundReleases } from './deploy.js';
 import { announceUpdate } from '../updates/announce.js';
-import { listDeploys, updateDeploy, type DeployRecord } from './store.js';
+import { listDeploys, updateDeploy } from './store.js';
+import type { DeployRecord } from './types.js';
 
 // The tick and the workflow_run webhook (#158), inside withActiveRepo:
 // follows the workflow runs of each release until they end — the ones
@@ -38,11 +39,16 @@ export function deployState(runs: WorkflowRun[], ageMs: number): DeployRecord['s
 // planned: their issue closes a moment after its last PR merges.
 async function finishedBigRequests(record: DeployRecord): Promise<PortalRequest[]> {
   const repo = activeRepo().productRepo;
-  const waiting = (await listRequests()).filter((r) => r.repo === repo && r.issue && (r.status === 'resolved' || r.status === 'done') && !r.deployed && !record.pedidos.includes(r.number));
+  const waiting = (await listRequests()).filter(
+    (r) => r.repo === repo && r.issue && (r.status === 'resolved' || r.status === 'done') && !r.deployed && !record.pedidos.includes(r.number),
+  );
   if (!waiting.length) return [];
   const issues = new Set<number>();
   for (const pr of record.changes.flatMap((c) => (c.pr ? [c.pr] : []))) {
-    const body = await getPullRequestStatus(pr).then((p) => p.body ?? '', () => '');
+    const body = await getPullRequestStatus(pr).then(
+      (p) => p.body ?? '',
+      () => '',
+    );
     for (const ref of closingRefs(body)) if (/^#\d+$/.test(ref)) issues.add(Number(ref.slice(1)));
     for (const m of body.matchAll(/\bParte de #(\d+)\b/gi)) issues.add(Number(m[1]));
   }
@@ -50,17 +56,20 @@ async function finishedBigRequests(record: DeployRecord): Promise<PortalRequest[
 }
 
 async function tellRequests(record: DeployRecord, state: 'deployed' | 'failed'): Promise<void> {
-  const big = state === 'deployed' && !record.prerelease
-    ? await finishedBigRequests(record).catch((error) => (log.error(`deploy: no se pudieron buscar los pedidos grandes de ${record.tag}`, error), []))
-    : [];
+  const big =
+    state === 'deployed' && !record.prerelease
+      ? await finishedBigRequests(record).catch((error) => (log.error(`deploy: no se pudieron buscar los pedidos grandes de ${record.tag}`, error), []))
+      : [];
   const told: PortalRequest[] = [];
   for (const n of [...record.pedidos, ...big.map((r) => r.number)]) {
     try {
-      told.push(await updateRequest(n, (r) => {
-        addEvent(r, { kind: 'deploy', tag: record.tag, state, prerelease: record.prerelease });
-        if (state === 'deployed' && !record.prerelease) r.deployed = { tag: record.tag, at: record.endedAt ?? new Date().toISOString() };
-        return r;
-      }));
+      told.push(
+        await updateRequest(n, (r) => {
+          addEvent(r, { kind: 'deploy', tag: record.tag, state, prerelease: record.prerelease });
+          if (state === 'deployed' && !record.prerelease) r.deployed = { tag: record.tag, at: record.endedAt ?? new Date().toISOString() };
+          return r;
+        }),
+      );
     } catch (error) {
       log.error(`deploy: no se pudo anotar ${record.tag} en el pedido P-${n}`, error);
     }
@@ -108,7 +117,9 @@ export async function followDeploys(now = Date.now()): Promise<void> {
   }
   // Live but not announced yet: waiting for its entry in Novedades (#462).
   // Past the wait, it goes without it.
-  for (const record of records.filter((d) => d.state === 'deployed' && !d.prerelease && !d.notifiedAt && now - Date.parse(d.endedAt ?? d.at) < ANNOUNCE_WITHIN_MS)) {
+  for (const record of records.filter(
+    (d) => d.state === 'deployed' && !d.prerelease && !d.notifiedAt && now - Date.parse(d.endedAt ?? d.at) < ANNOUNCE_WITHIN_MS,
+  )) {
     await announceUpdate(record, now).catch((error) => log.error(`deploy: no se pudo anunciar ${record.tag}`, error));
   }
 }

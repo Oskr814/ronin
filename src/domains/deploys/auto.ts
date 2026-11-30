@@ -6,8 +6,9 @@ import { getAutoDeploy, setAutoDeploy } from '@platform/state/local-state.js';
 import { recipientsFor } from '@platform/notify/notifications.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { addEvent, listRequests, updateRequest, type PortalRequest } from '../portal/requests.js';
-import { DeployError, lastRelease, pendingChanges, planRelease, problemText, publishRelease, readRepo, type Problem } from './deploy.js';
-import { nextTag, type TagProblem } from './tag-pattern.js';
+import { DeployError, lastRelease, pendingChanges, planRelease, problemText, publishRelease, readRepo } from './deploy.js';
+import type { Problem, TagProblem } from './types.js';
+import { nextTag } from './tag-pattern.js';
 import { followSoon } from './follow.js';
 
 // The automatic deploy of the portal's requests (#353), a step of the tick

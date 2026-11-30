@@ -1,16 +1,18 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/x' }] }));
 vi.mock('@domains/metrics/subscription-view.js', () => ({
-  subscriptionView: async (_entries: unknown, account: string | null) => (account === 'nadie' ? null : { accounts: ['acme'], cuentas: [{ account: account ?? 'acme' }] }),
+  subscriptionView: async (_entries: unknown, account: string | null) =>
+    account === 'nadie' ? null : { accounts: ['acme'], cuentas: [{ account: account ?? 'acme' }] },
 }));
 
 const { dashboardApp } = await import('@apps/api/routes.js');
 
 const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', permission: 'admin' }] };
 const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage' }] };
-const call = (path: string, access: Access) => dashboardApp.request(path, {}, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
+const call = (path: string, access: Access) =>
+  dashboardApp.request(path, {}, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
 
 describe('the subscription in Métricas, in Hono', () => {
   it('is for admins only, by account', async () => {

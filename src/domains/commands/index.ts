@@ -1,3 +1,4 @@
+export type * from './types.js';
 export * from './auto-merge.js';
 export * from './conflicts.js';
 export * from './help.js';

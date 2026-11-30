@@ -1,37 +1,11 @@
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { SPEC_EVENT, type SpecSession } from './store.js';
+import type { SpecPrototype, PrototypeStatus, PrototypeShot } from './types.js';
 
 // The prototypes of a spec's conversation (#801): asked for in the
 // conversation, each made by a worker of its own (prototype-worker.ts) with
 // the portal's engine. An adjustment starts from the diff of the one before.
-
-export type PrototypeStatus = 'queued' | 'running' | 'done' | 'failed';
-
-export interface PrototypeShot {
-  kind: 'antes' | 'despues';
-  url: string;
-  note?: string;
-  viewport: 'desktop' | 'mobile';
-}
-
-export interface SpecPrototype {
-  n: number;
-  fromN: number | null;
-  instruction: string;
-  requestedBy: string;
-  status: PrototypeStatus;
-  // For whoever asked, and for the team.
-  message: string | null;
-  summary: string | null;
-  shots: PrototypeShot[];
-  patch: string | null;
-  patchUrl: string | null;
-  error: string | null;
-  told: boolean;
-  createdAt: string;
-  endedAt: string | null;
-}
 
 // What the dashboard reads of one: the diff is read from where it was published.
 export type SpecPrototypeView = Omit<SpecPrototype, 'patch' | 'told'>;

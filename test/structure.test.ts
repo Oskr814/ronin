@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -90,5 +90,21 @@ describe('the layers of src/', () => {
       .map((file) => relative(SRC, file));
 
     expect(loose).toEqual([]);
+  });
+
+  // A domain's types.ts (#824) has only types: no values, and imports of
+  // types alone, so importing it never loads code.
+  it("a domain's types.ts has only types", () => {
+    const valued = readdirSync(join(SRC, 'domains'))
+      .map((domain) => join(SRC, 'domains', domain, 'types.ts'))
+      .filter((file) => existsSync(file))
+      .flatMap((file) =>
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .filter((line) => /^(import (?!type )|export (?!(type|interface) )|(const|let|function|class|enum) )/.test(line))
+          .map((line) => `${relative(SRC, file)}: ${line}`),
+      );
+
+    expect(valued).toEqual([]);
   });
 });

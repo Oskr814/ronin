@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { openBlock, openBlocksOf, resolveBlock, resolveDueBlocks } from '../blocks.js';
-import type { EventContext } from '../events.js';
+import type { EventContext } from '../types.js';
 import { InvalidMoveError } from '../states.js';
 import { moveChange, moveTask, moveWork } from '../work.js';
 

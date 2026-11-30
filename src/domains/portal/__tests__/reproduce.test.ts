@@ -4,7 +4,8 @@ import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
-import type { AppRun, PrototypeTarget } from '../app-run.js';
+import type { PrototypeTarget } from '../app-run.js';
+import type { AppRun } from '../types.js';
 import { createUser, setMailPrefs } from '../accounts.js';
 import { createRequest, getRequest, MAX_REPRODUCTIONS, prototypePatchPath, requestImagePath, updateRequest } from '../requests.js';
 

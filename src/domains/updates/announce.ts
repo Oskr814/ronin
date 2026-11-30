@@ -2,11 +2,14 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { sendMail } from '@platform/notify/notifier.js';
-import { listUsers, mailPrefs, type PortalUser } from '../portal/accounts.js';
+import { listUsers, mailPrefs } from '../portal/accounts.js';
+import type { PortalUser } from '@domains/portal/types.js';
 import { PORTAL_FROM_NAME, updateMail, updateUrl } from '../portal/mail.js';
 import { listRequests, noteEvent, type PortalRequest } from '../portal/requests.js';
-import { claimNotice, type DeployRecord } from '../deploys/store.js';
-import { getUpdate, MAX_ATTEMPTS, type UpdateEntry } from './store.js';
+import { claimNotice } from '../deploys/store.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
+import { getUpdate, MAX_ATTEMPTS } from './store.js';
+import type { UpdateEntry } from './types.js';
 
 // Tells the people of the portal an update is live (#462): everyone with
 // access to an app it touches, if they keep «Cuando sale una actualización»
@@ -27,7 +30,8 @@ function waitsForEntry(entry: UpdateEntry | undefined, record: DeployRecord, now
 }
 
 // Who can see an app of the repo: their account works, and it's granted.
-const canSee = (user: PortalUser, repo: string, app: string) => !user.disabled && Boolean(user.passwordHash) && user.grants.some((g) => g.repo === repo && g.app === app);
+const canSee = (user: PortalUser, repo: string, app: string) =>
+  !user.disabled && Boolean(user.passwordHash) && user.grants.some((g) => g.repo === repo && g.app === app);
 
 export async function announceUpdate(record: DeployRecord, now = Date.now()): Promise<void> {
   if (record.state !== 'deployed' || record.prerelease || record.notifiedAt) return;
@@ -49,7 +53,7 @@ export async function announceUpdate(record: DeployRecord, now = Date.now()): Pr
   // The whole update, as on its page: every app it touches.
   const update = {
     apps: apps.map((app) => portal.apps[app].name),
-    title: ready ? ready.title ?? ready.items[0].title : `Actualización ${record.tag}`,
+    title: ready ? (ready.title ?? ready.items[0].title) : `Actualización ${record.tag}`,
     ...(ready ? (ready.description ? { description: ready.description } : {}) : { requests: carried.map((r) => r.title) }),
   };
   for (const user of await listUsers()) {
@@ -59,13 +63,18 @@ export async function announceUpdate(record: DeployRecord, now = Date.now()): Pr
       told.set(user.id, { ok: true, muted: true, subject: mail.subject });
       continue;
     }
-    const ok = await sendMail(mail, PORTAL_FROM_NAME).then(() => true, (error) => {
-      log.error(`novedades: no se pudo avisar ${record.tag} a ${user.email}`, error);
-      return false;
-    });
+    const ok = await sendMail(mail, PORTAL_FROM_NAME).then(
+      () => true,
+      (error) => {
+        log.error(`novedades: no se pudo avisar ${record.tag} a ${user.email}`, error);
+        return false;
+      },
+    );
     told.set(user.id, { ok, muted: false, subject: mail.subject });
   }
-  log.info(`novedades: ${record.tag} de ${record.repo} anunciada a ${[...told.values()].filter((t) => t.ok && !t.muted).length} persona(s)${ready ? '' : ', sin la novedad escrita'}`);
+  log.info(
+    `novedades: ${record.tag} de ${record.repo} anunciada a ${[...told.values()].filter((t) => t.ok && !t.muted).length} persona(s)${ready ? '' : ', sin la novedad escrita'}`,
+  );
   // In each request it carried, whether its person got the email.
   await noteCarried(carried, told);
 }

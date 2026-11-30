@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import type { Access } from '../access.js';
+import type { Access } from '../types.js';
 import { forgetWorkspaces, scopeRequest } from '../workspace-scope.js';
 
 // The workspace of each request (#708), against a real Postgres: its repos

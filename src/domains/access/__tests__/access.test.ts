@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { enough, highest, resetAccessCache, sees, sessionAccess, type Permission } from '../access.js';
+import { enough, highest, resetAccessCache, sees, sessionAccess } from '../access.js';
+import type { Permission } from '../types.js';
 import { GithubUserError } from '@platform/github/github-as-user.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));

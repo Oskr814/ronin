@@ -1,8 +1,8 @@
 import { sameLogin } from '@platform/github/login.js';
 import type { Discussion } from '@platform/github/github.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
-import type { Session } from '../access/http.js';
-import type { PrFiles } from './files.js';
+import type { Session } from '@domains/access/types.js';
+import type { PrFiles, Wake } from './types.js';
 import {
   addReviewThread,
   closeIssue,
@@ -143,13 +143,6 @@ function textOf(body: Record<string, unknown>): string {
 
 // A spec ronin wrote (/spec): its branch is ronin/<issue>/spec.
 export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => /^ronin\/\d+\/spec$/.test(pr.headRefName ?? '');
-
-// Whether a PR's page offers the decisions: open and not a draft, whoever opened it —
-// but for a spec, which an older one may still be: approving it is what
-// starts it, and ronin takes it out of draft then.
-// Starts the run that takes a PR's mentions now (apps/api/routes.ts hands it the job queue).
-// `flows`: which of the run's flows, the issues' by default.
-export type Wake = (repo: string, resources: string[], flows?: string[]) => Promise<void>;
 
 // A PR ronin didn't open is taken by the review's flow (fix-comments-external,
 // domains/review/external.ts), its own by the issues'.

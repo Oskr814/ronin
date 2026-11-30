@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TurnResult } from '@platform/agents/live-claude.js';
 import { LiveRefused, LiveSession, prompt, type LiveAgent, type LiveOps } from '../session.js';
-import type { LiveFile } from '../store.js';
+import type { LiveFile } from '../types.js';
 
 // An agent that answers each request when told to, and a checkout of
 // photos: each request writes one file.

@@ -12,19 +12,15 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { evidenceUrl, publishEvidence } from '../product-app/evidence-store.js';
-import { makePrototype, PrototypeDeclined, releasePrototypeLock, waitForPrototypeLock, type PrototypeDraft } from '../portal/app-run.js';
+import { makePrototype, PrototypeDeclined, releasePrototypeLock, waitForPrototypeLock } from '../portal/app-run.js';
+import type { PrototypeDraft } from '@domains/portal/types.js';
 import { distinctPairs } from '../portal/prototype.js';
 import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
 import { branchIdOf } from '../slices/stack.js';
-import { getPrototype, updatePrototype, type PrototypeShot, type SpecPrototype } from './prototypes.js';
+import { getPrototype, updatePrototype } from './prototypes.js';
+import type { PrototypeShot, SpecPrototype, SpecPrototypeRequest } from './types.js';
 import { specPrototypeTask } from './prototype-task.js';
 import { getSession, type SpecSession } from './store.js';
-
-export interface SpecPrototypeRequest {
-  repo: string;
-  session: string;
-  n: number;
-}
 
 const request = workerRequest<SpecPrototypeRequest>();
 

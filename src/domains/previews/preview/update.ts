@@ -21,18 +21,8 @@ import { completeData } from './data.js';
 import { previewDirFor } from './dirs.js';
 import { changedFiles, previewManifest } from './manifest.js';
 import { startPreview } from './start.js';
-import { previewManifestPath, readPreviewState, writePreviewState, type PreviewData, type PreviewResult, type PreviewState } from './state.js';
-
-export type PreviewUpdate =
-  // Already on the PR's head: nothing to do.
-  | { kind: 'current' }
-  // Same app, same stack, ports and data; `rerun` names the manifest steps
-  // that ran again (none when the dev servers took the change on their own).
-  // `data`: what was added for the new commits; `dataKept`: why what was
-  // there still covers them (see completeData).
-  | { kind: 'in-place'; from: string; sha: string; url: string; rerun: string[]; data?: PreviewData; dataKept?: string }
-  // Brought up from scratch, like /preview, because of `reason`.
-  | { kind: 'rebuilt'; from: string; reason: string; result: PreviewResult };
+import { previewManifestPath, readPreviewState, writePreviewState } from './state.js';
+import type { PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
 
 // Moves the checkout to the PR's head and works out which steps have to
 // run again on the app that's up, or why it can't be done in place: the

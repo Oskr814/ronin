@@ -25,7 +25,8 @@ import {
 } from '@platform/config/settings-store.js';
 import { taskDefaultEffort, taskDefaultModel, taskEnvEffort, taskEnvModel } from '@platform/config/config.js';
 import { sendMail } from '@platform/notify/notifier.js';
-import { readTeam, withTeam, type Member } from '../access/team.js';
+import { readTeam, withTeam } from '../access/team.js';
+import type { Member } from '@domains/access/types.js';
 import { renameAccount } from '../access/dashboard-accounts.js';
 import { EVENTS, eventsOf, isEvent } from '@platform/notify/notifications.js';
 import { DomainError } from '@platform/errors.js';

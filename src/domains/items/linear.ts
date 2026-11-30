@@ -10,7 +10,7 @@ import {
 } from '@platform/linear/linear-api.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { RepoGithub } from './github.js';
+import type { RepoGithub } from './types.js';
 
 // What the dashboard reads from Linear (#101), per repo with an API key: the
 // Linear issue of each open issue (its project and cycle, for the sidebar and

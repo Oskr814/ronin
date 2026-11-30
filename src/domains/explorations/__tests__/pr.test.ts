@@ -26,7 +26,8 @@ import {
   renderDigest,
   renderFindingIssue,
 } from '../pr.js';
-import { findingFileName, parseFinding, serializeFinding, type Finding, type FindingMeta } from '../memory.js';
+import { findingFileName, parseFinding, serializeFinding } from '../memory.js';
+import type { Finding, FindingMeta } from '../types.js';
 
 function meta(overrides: Partial<FindingMeta> = {}): FindingMeta {
   return {

@@ -1,5 +1,5 @@
-import type { SpecAttachment, SpecChange, SpecMessage, SpecSuggestion } from './store.js';
-import type { SpecPrototype } from './prototypes.js';
+import type { SpecAttachment, SpecMessage } from './store.js';
+import type { SpecPrototype, ReadAnswer, IssueText } from './types.js';
 
 // What a turn of a spec's conversation (#772) is made of, and what ronin
 // reads of its answer: the pure part, apart from the process (daemon.ts).
@@ -11,18 +11,6 @@ import type { SpecPrototype } from './prototypes.js';
 const BLOCK = /<!--\s*ronin:turn\s*([\s\S]*?)-->/g;
 const MAX_SUGGESTIONS = 4;
 const MAX_CHANGES = 12;
-
-export interface ReadAnswer {
-  text: string;
-  suggestions: SpecSuggestion[];
-  changed: SpecChange[];
-  // A turn's: nothing important is left to decide. The check's: the pull
-  // request can open, and its title.
-  ready?: boolean;
-  title?: string;
-  // A prototype someone asked for (#801): what it has to show.
-  prototype?: { instruction: string };
-}
 
 const MAX_INSTRUCTION = 4_000;
 
@@ -106,14 +94,6 @@ export function fenced(label: string, text: string): string {
   const safe = text.replaceAll(`</${label}>`, `<\\/${label}>`);
 
   return `<${label}>\n${safe}\n</${label}>`;
-}
-
-export interface IssueText {
-  key: string;
-  url: string | null;
-  title: string;
-  body: string;
-  comments: Array<{ author: string | null; at: string; body: string }>;
 }
 
 export interface IntroInput {

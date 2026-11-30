@@ -2,7 +2,8 @@
 // it. The API writes the team's messages and wakes the process; the process
 // (daemon.ts) answers them, one turn at a time, and writes ronin's.
 
-export * from './store-types.js';
+export * from './types.js';
+export * from './constants.js';
 // changed() stays out: it's what the sessions and the messages share.
 export {
   claimStart,
@@ -16,7 +17,6 @@ export {
   specViews,
   SpecTaken,
   updateSession,
-  type NewSession,
-  type SessionPatch,
 } from './store-sessions.js';
+export type { NewSession, SessionPatch } from './types.js';
 export * from './store-messages.js';

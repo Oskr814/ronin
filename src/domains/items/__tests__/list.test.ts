@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { OpenPr } from '@platform/github/github.js';
 import type { RunSummary } from '@domains/runs/data.js';
-import type { RepoGithub } from '../github.js';
+import type { RepoGithub } from '../types.js';
 import { buildItems, itemRunKeys, prNote } from '../list.js';
 
 const REPO = 'acme/product';

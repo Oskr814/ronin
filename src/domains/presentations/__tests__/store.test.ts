@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { addPresentationRun, finishPresentation, latestPresentation, requestPresentation, startPresentation } from '../store.js';
-import type { Presentation } from '../parts.js';
+import type { Presentation } from '../types.js';
 
 const DATA: Presentation = { summary: ['Pagina los pedidos.'], files: [], lines: 0, covered: 0, dropped: [] };
 const HEAD = { repo: 'acme/web', pr: 12, headSha: 'aaa111' };

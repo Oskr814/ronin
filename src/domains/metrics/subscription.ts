@@ -1,6 +1,6 @@
 import type { UsageMeasurement } from '@platform/claude/claude-usage.js';
 import type { AccountPlan } from '@platform/claude/claude-plans.js';
-import type { RepoData } from './collect.js';
+import type { RepoData } from './types.js';
 import { percentile } from './compute.js';
 
 // Métricas → Suscripción (#234): how much of each Claude account's quota
@@ -65,8 +65,17 @@ export interface SubscriptionInput {
   now: number;
 }
 
-interface Point { at: number; u: number }
-interface Week { start: number; reset: number; points: Point[]; fiveHour: Array<{ at: number; u: number; reset: number }>; limitHits: number[] }
+interface Point {
+  at: number;
+  u: number;
+}
+interface Week {
+  start: number;
+  reset: number;
+  points: Point[];
+  fiveHour: Array<{ at: number; u: number; reset: number }>;
+  limitHits: number[];
+}
 
 const t = (iso: string | undefined) => (iso ? Date.parse(iso) : NaN);
 const round = (x: number, digits = 4) => Math.round(x * 10 ** digits) / 10 ** digits;
@@ -263,9 +272,12 @@ export function computeSubscription(input: SubscriptionInput) {
 // count too: they were spent on it.
 export function perResult(repoData: RepoData[], runs: SubRun[], since: number, now: number) {
   const priced = runs.filter((r) => typeof r.costUsd === 'number');
-  const cost = (repo: string, issues: number[], prs: number[]) => priced
-    .filter((r) => r.repo === repo && ((r.issueNumber !== undefined && issues.includes(r.issueNumber)) || (r.prNumber !== undefined && prs.includes(r.prNumber))))
-    .reduce((sum, r) => sum + r.costUsd!, 0);
+  const cost = (repo: string, issues: number[], prs: number[]) =>
+    priced
+      .filter(
+        (r) => r.repo === repo && ((r.issueNumber !== undefined && issues.includes(r.issueNumber)) || (r.prNumber !== undefined && prs.includes(r.prNumber))),
+      )
+      .reduce((sum, r) => sum + r.costUsd!, 0);
   const average = (costs: number[]) => {
     const worked = costs.filter((c) => c > 0);
     return { count: worked.length, avgUsd: worked.length ? round(worked.reduce((a, b) => a + b, 0) / worked.length, 2) : null };
@@ -277,7 +289,13 @@ export function perResult(repoData: RepoData[], runs: SubRun[], since: number, n
     for (const issue of Object.values(data.issues)) {
       const closed = t(issue.closedAt ?? undefined);
       if (issue.reason !== 'completed' || !(closed >= since && closed < now)) continue;
-      issueCosts.push(cost(data.repo, [issue.number], prs.filter((p) => p.closes.includes(issue.number)).map((p) => p.number)));
+      issueCosts.push(
+        cost(
+          data.repo,
+          [issue.number],
+          prs.filter((p) => p.closes.includes(issue.number)).map((p) => p.number),
+        ),
+      );
     }
     for (const pr of prs) {
       const merged = t(pr.mergedAt ?? undefined);

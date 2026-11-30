@@ -1,12 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const launched = vi.fn(async (_n: number) => {});
-vi.mock('@domains/meetings/launch.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@domains/meetings/launch.js')>()), launchMeetingWorker: (n: number) => launched(n) }));
+vi.mock('@domains/meetings/launch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/meetings/launch.js')>()),
+  launchMeetingWorker: (n: number) => launched(n),
+}));
 vi.mock('@platform/config/repos.js', () => ({
-  loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/x' }, { productRepo: 'acme/otra', productRepoPath: '/y' }],
+  loadRepos: async () => [
+    { productRepo: 'acme/tienda', productRepoPath: '/x' },
+    { productRepo: 'acme/otra', productRepoPath: '/y' },
+  ],
 }));
 
 const { config } = await import('@platform/config/config.js');
@@ -19,7 +25,8 @@ const READER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission
 const STRANGER: Access = { admin: false, repos: [{ repo: 'acme/otra', permission: 'triage' }] };
 const call = (path: string, init: RequestInit = {}, access = MEMBER) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
-const post = (path: string, body: unknown, access = MEMBER) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
+const post = (path: string, body: unknown, access = MEMBER) =>
+  call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
 const NOTES = { repo: 'acme/tienda', title: 'Planificación', text: 'Decidimos agregar el teléfono del cliente al pedido.' };
 
 beforeEach(async () => {
@@ -31,7 +38,7 @@ describe('Reuniones from the dashboard, in Hono', () => {
   it('uploads pasted notes, starts reading them, and refuses the same notes twice', async () => {
     const res = await post('/api/meetings', NOTES);
     expect(res.status).toBe(200);
-    const row = await res.json() as { number: number; title: string };
+    const row = (await res.json()) as { number: number; title: string };
     expect(row.title).toBe('Planificación');
     expect(launched).toHaveBeenCalledWith(row.number);
     const again = await post('/api/meetings', NOTES);
@@ -49,7 +56,7 @@ describe('Reuniones from the dashboard, in Hono', () => {
   });
 
   it('shows a meeting only to who sees its repo, and its original only when it was a file', async () => {
-    const { number } = await (await post('/api/meetings', NOTES)).json() as { number: number };
+    const { number } = (await (await post('/api/meetings', NOTES)).json()) as { number: number };
     expect((await (await call('/api/meetings')).json()).meetings.map((m: { number: number }) => m.number)).toEqual([number]);
     expect((await (await call('/api/meetings', {}, STRANGER)).json()).meetings).toEqual([]);
     expect((await call(`/api/meetings/${number}`)).status).toBe(200);
@@ -60,9 +67,11 @@ describe('Reuniones from the dashboard, in Hono', () => {
   });
 
   it('retries only a failed reading, approves only one under review, and discards with the right permission', async () => {
-    const { number } = await (await post('/api/meetings', NOTES)).json() as { number: number };
+    const { number } = (await (await post('/api/meetings', NOTES)).json()) as { number: number };
     expect((await post(`/api/meetings/${number}/retry`, {})).status).toBe(409);
-    await updateMeeting(number, (m) => { m.status = 'failed'; });
+    await updateMeeting(number, (m) => {
+      m.status = 'failed';
+    });
     launched.mockClear();
     expect((await post(`/api/meetings/${number}/retry`, {})).status).toBe(200);
     expect(launched).toHaveBeenCalledWith(number);
@@ -70,7 +79,9 @@ describe('Reuniones from the dashboard, in Hono', () => {
     expect(approve.status).toBe(409);
     expect((await approve.json()).error).toBe('Esa reunión no espera revisión.');
     expect((await post(`/api/meetings/${number}/discard`, {}, READER)).status).toBe(403);
-    await updateMeeting(number, (m) => { m.status = 'review'; });
+    await updateMeeting(number, (m) => {
+      m.status = 'review';
+    });
     expect(await (await post(`/api/meetings/${number}/discard`, {})).json()).toEqual({ status: 'discarded' });
   });
 });

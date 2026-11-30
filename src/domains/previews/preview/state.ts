@@ -3,64 +3,11 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { appStateDir, type AppUser } from '@domains/product-app/index.js';
+import { appStateDir } from '@domains/product-app/index.js';
 import { PreviewReservations } from '../reservations.js';
 import { previewDirFor, previewDirs, previewPrFromDirName, previewWorkerBusy } from './dirs.js';
 import { personal, servePort, unservePort } from './publish.js';
-
-export interface PreviewState {
-  prNumber: number;
-  appName: string;
-  sha: string;
-  url: string;
-  published?: Array<{ public: number; local: number }>;
-  // Before the preview range: published on the local port itself.
-  ports?: number[];
-  // When it came up (ISO), what PREVIEW_TTL_MINUTES counts from. A state
-  // from before the TTL has none: the sweep stamps it on first sight.
-  startedAt?: string;
-  // Up, but prepare-preview-data is still making the data the PR's test
-  // steps need: the dashboard says so instead of offering a URL that would
-  // be tried without them. Cleared once the data is done (or failed).
-  preparing?: boolean;
-  // What followed /preview, so a full rebuild during an update (see
-  // updatePreview) prepares the same data again; and the part of it that
-  // describes the data, for completing it on an update in place.
-  args?: string;
-  instruction?: string;
-  // Moving to a new commit of the PR right now (updatePreview).
-  updating?: boolean;
-  // When it last moved to a new commit (ISO). startedAt doesn't change:
-  // the TTL counts from the first boot.
-  updatedAt?: string;
-  // Asked from the tablero (#446): its updates are told there, not on the PR.
-  origin?: 'tablero';
-  // Who to log in as and what was prepared to try the PR with (#518): the
-  // tablero shows them in the item's Preview tab. `data` is what the latest
-  // preparation left: an update's added to the first's.
-  users?: PreviewUser[];
-  data?: PreviewData;
-  // While a live session is open (#752): the port of its proxy, which the
-  // preview's first public port points at instead of the app.
-  liveProxy?: number;
-}
-
-export type PreviewUser = Pick<AppUser, 'role' | 'username' | 'password'>;
-
-// What prepare-preview-data left ready, or why it couldn't run — the preview
-// is delivered either way. `base`: the seeded records to try the PR with,
-// when the agent found the base seed enough and prepared nothing.
-export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[] } | { error: string };
-
-export interface PreviewResult {
-  appName: string;
-  sha: string;
-  url: string;
-  users: AppUser[];
-  // Why this app, when the PR doesn't change it — see untouchedAppNote.
-  note?: string;
-  data?: PreviewData;
-}
+import type { PreviewState, PreviewData, PreviewPublication } from '../types.js';
 
 export const reservations = (): PreviewReservations => new PreviewReservations(config.previewReservationsDir);
 
@@ -142,12 +89,6 @@ export async function listPreviewStates(): Promise<PreviewState[]> {
     states.push(state);
   }
   return states;
-}
-
-// A port of the preview range published to one the app listens on.
-export interface PreviewPublication {
-  public: number;
-  local: number;
 }
 
 // The active repo's previews' ports, as their states say: what the local

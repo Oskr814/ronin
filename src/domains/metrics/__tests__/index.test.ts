@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { RepoData } from '../collect.js';
+import type { RepoData } from '../types.js';
 
 const syncRepo = vi.fn();
 vi.mock('../collect.js', async (importOriginal) => ({

@@ -1,5 +1,4 @@
-import type { ChangeState, TaskState, WorkOrigin } from '@platform/db/schema.js';
-import type { ReviewDecision } from '@platform/integrations/contract/code.js';
+import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 
 // What the planner decides about a work (#501, S3 step 3): a pure function
 // of what it knows of the work right now (the snapshot), with no GitHub and
@@ -17,104 +16,6 @@ import type { ReviewDecision } from '@platform/integrations/contract/code.js';
 // adjustment, the answers to its questions, #446) is answered, and nothing
 // else: the run may push, so the rest is decided again after it, as the
 // tick reads the PR again (§8 step 4).
-
-export interface Limits {
-  // fix-review attempts on a change.
-  slice: number;
-  // The same CI failure coming back, and attempts when the checks can't say why.
-  e2eRetries: number;
-  // fix-e2e attempts on a change, each failing differently.
-  e2eHard: number;
-  // Passes with the checks still running.
-  checksPending: number;
-  // Passes waiting for the bottom change's base to be the root branch.
-  retarget: number;
-}
-
-export type ChecksState = 'passing' | 'pending' | 'failing';
-
-// Why the checks of a change fail, read only when the decision needs it.
-export interface Failure {
-  // Every failing check failed because the repo's Actions minutes ran out
-  // (#474): nothing in the code to fix.
-  outOfMinutes: boolean;
-  // Its fingerprint (failure-signature.ts); null when the checks can't be read.
-  signature: string | null;
-  // How many times that signature was seen before.
-  seen: number;
-}
-
-export interface ChangeView {
-  // Its key in the code integration: owner/repo#N.
-  key: string;
-  // The position of its task.
-  position: number;
-  base: string;
-  draft: boolean;
-  checks: ChecksState;
-  reviewDecision: ReviewDecision | null;
-  // Somebody's request for changes is on the head commit, not an older one.
-  changesOnHead: boolean;
-  attempts: number;
-  checksPendingCount: number;
-  internalReviewDue: boolean;
-  failure?: Failure;
-  // What was asked from the tablero on it and waits for an answer.
-  requests: number;
-}
-
-export interface TaskView {
-  position: number;
-  state: TaskState;
-  // The state of its change; null without one.
-  changeState: ChangeState | null;
-}
-
-export interface WorkSnapshot {
-  origin: WorkOrigin;
-  // The next task starts while the stack is still open.
-  stackPrs: boolean;
-  // The work comes from a spec whose plan can run again.
-  hasSpec: boolean;
-  tasks: TaskView[];
-  // The open ones, from the bottom of the stack up.
-  changes: ChangeView[];
-  rootBranch: string;
-  // The agent can run now.
-  quota: boolean;
-}
-
-export type WaitReason = 'draft' | 'base' | 'approved' | 'old_review' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review';
-
-export type BlockReason =
-  | 'empty_checklist'
-  | 'orphan_task'
-  | 'base_not_root'
-  | 'review_not_converging'
-  | 'checks_never_reported'
-  | 'checks_failing'
-  | 'same_failure'
-  | 'not_converging';
-
-// What a wait or an agent's run counts: an attempt of the change, or one
-// more pass with its checks running.
-export type Count = 'attempts' | 'checks_pending';
-
-export type Action =
-  | { kind: 'start_task'; position: number }
-  | { kind: 'plan' }
-  | { kind: 'finish' }
-  // What it counts before blocking, as the tick does: the attempt that
-  // went over the limit, and the failure that came back.
-  | { kind: 'block'; reason: BlockReason; change?: string; count?: Count; signature?: string }
-  | { kind: 'wait'; reason: WaitReason; change?: string; count?: Count }
-  | { kind: 'internal_review'; change: string }
-  | { kind: 'fix_review'; change: string }
-  | { kind: 'fix_checks'; change: string; signature: string | null }
-  // Answer what was asked from the tablero on it.
-  | { kind: 'answer'; change: string }
-  // Deciding needs why its checks fail: read it and decide again.
-  | { kind: 'read_failure'; change: string };
 
 export function decide(work: WorkSnapshot, limits: Limits): Action[] {
   // From the bottom up, as the tick. Without quota they wait in line, and

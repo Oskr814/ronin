@@ -3,7 +3,8 @@ import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { getUser, setLogin } from '../accounts.js';
 import { createRequest } from '../requests.js';
-import { portalAdminView, runPortalAdmin, type PortalAdminContext } from '../admin.js';
+import { portalAdminView, runPortalAdmin } from '../admin.js';
+import type { PortalAdminContext } from '../types.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 

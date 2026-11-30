@@ -1,12 +1,4 @@
-import {
-  listAllOpenExternalPrs,
-  listBotReviewThreads,
-  listAllOpenReviewThreads,
-  getLastReviewedShaFromGitHub,
-  type BotThread,
-  type Comment,
-  type ReviewThread,
-} from '@platform/github/github.js';
+import { listAllOpenExternalPrs, listBotReviewThreads, listAllOpenReviewThreads, getLastReviewedShaFromGitHub } from '@platform/github/github.js';
 import { isCommitAvailable, fetchCommit, pruneReviewedPins } from '@platform/git/worktree.js';
 import { getLastReviewedSha, pruneLastReviewedSha } from '@platform/state/local-state.js';
 import { findUnprocessedMentions, trustedFixCommands, trustedThreadMentions } from '../commands/index.js';
@@ -14,29 +6,7 @@ import { isTableroMention, refuseTableroMention } from '@platform/commands/menti
 import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-
-export interface ReviewCandidate {
-  prNumber: number;
-  headRefName: string;
-  headSha: string;
-  // The branch the PR merges into — its merge base with headSha is what the
-  // review's commentable lines are computed against (domains/review/scope.ts).
-  baseRefName: string;
-  // The SHA the last review of this PR looked at, when there is one and its
-  // commit is available locally — the review is incremental against it.
-  previousSha?: string;
-  // Every thread the bot opened on this PR, open and resolved.
-  threadHistory: BotThread[];
-  openThreads: ReviewThread[];
-  // Whether the review may run the PR's code to verify a finding with a
-  // test: only for a branch on this same repo, whose author already has
-  // write access. A fork's code is never executed.
-  canExecute: boolean;
-  mentions: Comment[];
-  // One of ronin's own PRs, reviewed internally (#194, internal.ts): the
-  // review prompt says so, and nothing of it is published.
-  own?: boolean;
-}
+import type { ReviewCandidate, TrustedFixCandidate, ThreadMentionCandidate } from './types.js';
 
 // The last reviewed SHA as GitHub shows it (ronin's review marker), else the
 // local cache — which also covers reviews published before the marker
@@ -49,28 +19,6 @@ async function resolvePreviousSha(prNumber: number, localSha: string | undefined
   if (await isCommitAvailable(sha)) return sha;
   log.info(`external-review pull request #${prNumber}: el último SHA revisado (${sha.slice(0, 7)}) no está disponible, se revisa completo`);
   return undefined;
-}
-
-// A non-fork PR with a trusted /fix-comments command — see
-// docs/superpowers/specs/2026-08-22-trusted-external-fix-comments-design.md.
-// Distinct from ReviewCandidate: no headSha (fix-comments-external always
-// targets the PR's current head, same as the internal fix-comments task),
-// and trigger/openThreads use the "not opened by the bot" filter instead of
-// "opened by the bot".
-export interface TrustedFixCandidate {
-  prNumber: number;
-  headRefName: string;
-  trigger: Comment[];
-  openThreads: ReviewThread[];
-}
-
-// A non-fork PR where someone mentioned ronin inside a review thread — each
-// mention is handled in its own thread by thread-reply-external, instead of
-// triggering a review of the whole PR.
-export interface ThreadMentionCandidate {
-  prNumber: number;
-  headRefName: string;
-  mentions: Comment[];
 }
 
 // How many open PRs findPrsNeedingReview evaluates at once — only `gh` reads,

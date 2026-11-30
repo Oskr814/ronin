@@ -5,8 +5,9 @@ import { createRelease, listMergedPrs, listReleases, type Release } from '@platf
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { errorLine, listRequests, noteEvent, type PortalRequest } from '../portal/requests.js';
-import { addDeploy, FOUND_BY, listDeploys, type DeployRecord } from './store.js';
+import { errorLine, listRequests, noteEvent } from '../portal/requests.js';
+import { addDeploy, FOUND_BY, listDeploys } from './store.js';
+import type { DeployRecord, Plan, RepoRead, Pending, PendingChange, Problem, ReleaseRequest, PublishRequest } from './types.js';
 import { host } from '@platform/host/host.js';
 
 // A deploy (#158) is a GitHub release: ronin publishes it on the tag someone
@@ -33,64 +34,6 @@ export class DeployError extends Error {
   }
 }
 
-export interface PendingChange {
-  // The commit on the branch: a squash-merged PR is one.
-  sha: string;
-  subject: string;
-  pr: number | null;
-  files: string[];
-  // The apps of ronin.app.json it touches.
-  apps: string[];
-  // The portal requests whose PR it is.
-  pedidos: number[];
-}
-
-export interface Pending {
-  branch: string;
-  head: string;
-  // The last release of the same kind (a pre-release, or a full one). Null:
-  // the repo has none yet, so there's nothing to compare with.
-  base: { tag: string; sha: string } | null;
-  // Oldest first, as they merged.
-  changes: PendingChange[];
-}
-
-export type Problem =
-  | { kind: 'tag-invalid' }
-  | { kind: 'tag-exists' }
-  | { kind: 'nothing' }
-  | { kind: 'not-selective' }
-  | { kind: 'no-base' }
-  | { kind: 'unknown-pr'; pr: number }
-  // A picked PR that doesn't apply onto the last release: the files that
-  // clash, and the PRs not picked that changed them before it.
-  | { kind: 'conflict'; pr: number | null; sha: string; files: string[]; needs: number[] };
-
-export interface ReleaseRequest {
-  tag: string;
-  // The PRs to carry, or everything on the branch.
-  prs: number[] | 'all';
-  prerelease?: boolean;
-}
-
-export interface Plan {
-  repo: string;
-  tag: string;
-  prerelease: boolean;
-  mode: 'all' | 'pick';
-  branch: string;
-  base: Pending['base'];
-  // The commit the tag goes on: the branch's head, or the cherry-picks'.
-  // Null while there's a problem.
-  target: string | null;
-  changes: PendingChange[];
-  apps: string[];
-  notes: string;
-  problems: Problem[];
-  // What it was planned on: publishing refuses if that moved since.
-  fingerprint: string;
-}
-
 // The branch ronin works from (worktreeBaseRef, "origin/develop").
 export const deployBranch = () => (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
 
@@ -106,15 +49,6 @@ async function tagExists(tag: string): Promise<boolean> {
 export function lastRelease(all: Release[], prerelease: boolean) {
   const releases = all.filter((r) => !r.isDraft && r.isPrerelease === prerelease);
   return releases.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0] ?? null;
-}
-
-// What the pending changes come from: the checkout, fetched, and GitHub's
-// releases and merged PRs, with the portal's requests. Read all at once, and
-// once for both kinds of release (and the dashboard's card of releases).
-export interface RepoRead {
-  releases: Release[];
-  merged: Array<{ number: number; title: string; mergeCommit: string }>;
-  requests: PortalRequest[];
 }
 
 export async function readRepo(): Promise<RepoRead> {
@@ -341,15 +275,6 @@ export async function planRelease(req: ReleaseRequest): Promise<Plan> {
     problems,
     fingerprint: `${mode}:${pending.base?.sha ?? ''}:${mode === 'all' ? pending.head : changes.map((c) => c.sha).join(',')}`,
   };
-}
-
-export interface PublishRequest extends ReleaseRequest {
-  title?: string;
-  notes?: string;
-  // Who asked for it (a GitHub login), for the record.
-  by: string;
-  // The plan's, as it was shown: refuses if what goes in changed since.
-  fingerprint?: string;
 }
 
 // One release at a time per repo: two at once would compare with the same

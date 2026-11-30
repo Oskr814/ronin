@@ -1,41 +1,30 @@
 import { dirname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
-import { explorationTask, type ExistingFindingSummary } from './prompts.js';
+import { explorationTask } from './prompts.js';
+import type {
+  ExistingFindingSummary,
+  ExplorationMemory,
+  Finding,
+  Inventory,
+  ExploreFocus,
+  ExplorationPlan,
+  PlannedFunction,
+  Candidate,
+  TriedTask,
+  RunSummary,
+  FunctionOutcome,
+} from './types.js';
 import { appDown, appUp, checkoutAgent } from '../product-app/index.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { loginAllUsers } from '../product-app/index.js';
 import { loadAppDefinition } from '../product-app/index.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import {
-  addFunctions,
-  ensureMemoryDir,
-  findDuplicate,
-  loadMemory,
-  nextFindingId,
-  recordCoverage,
-  saveInventory,
-  VIEWPORTS,
-  writeFinding,
-  type ExplorationMemory,
-  type Finding,
-  type Inventory,
-} from './memory.js';
+import { addFunctions, ensureMemoryDir, findDuplicate, loadMemory, nextFindingId, recordCoverage, saveInventory, VIEWPORTS, writeFinding } from './memory.js';
 import { refreshInventory, explorationOutDir } from './inventory.js';
-import {
-  changedFunctions,
-  codeHistory,
-  hasFocus,
-  newSeed,
-  planChosen,
-  planRun,
-  riskByFunction,
-  type ExploreFocus,
-  type ExplorationPlan,
-  type PlannedFunction,
-} from './plan.js';
-import { capCandidates, parseFunctionResult, parseVerdicts, renderFindingBody, type Candidate, type TriedTask } from './output.js';
+import { changedFunctions, codeHistory, hasFocus, newSeed, planChosen, planRun, riskByFunction } from './plan.js';
+import { capCandidates, parseFunctionResult, parseVerdicts, renderFindingBody } from './output.js';
 import { host } from '@platform/host/host.js';
 import { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
 import { planFocus } from './run-focus.js';
@@ -71,30 +60,6 @@ export interface RunOptions {
   // Checked before each function: false stops the run there (a more urgent
   // task arrived, or the night window closed). What was explored is kept.
   shouldContinue?: () => boolean | Promise<boolean>;
-}
-
-export interface FunctionOutcome {
-  planned: PlannedFunction;
-  status: 'explorada' | 'fallo' | 'omitida';
-  tareas: TriedTask[];
-  error?: string;
-}
-
-export interface RunSummary {
-  runId: string;
-  seed: number;
-  plan: ExplorationPlan;
-  outcomes: FunctionOutcome[];
-  findings: Finding[];
-  discarded: Array<{ titulo: string; funcion: string; motivo: string }>;
-  runFile: string;
-  inventory: { added: string[]; retired: string[]; refreshed: boolean };
-  // Candidates the evaluator couldn't see for lack of Claude quota (#382):
-  // kept for the app's next run, which evaluates them with its own.
-  deferred: Array<{ titulo: string; funcion: string }>;
-  focus?: ExploreFocus;
-  // A focused run whose request no function fits: why, in the agent's words.
-  unfocused?: string;
 }
 
 interface PendingCandidate extends Candidate {

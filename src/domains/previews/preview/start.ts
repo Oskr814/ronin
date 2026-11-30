@@ -11,17 +11,8 @@ import { previewDirFor } from './dirs.js';
 import { prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
-import {
-  markPrepared,
-  previewManifestPath,
-  previewStatePath,
-  readPreviewState,
-  reservations,
-  slotKey,
-  writePreviewState,
-  type PreviewResult,
-  type PreviewState,
-} from './state.js';
+import { markPrepared, previewManifestPath, previewStatePath, readPreviewState, reservations, slotKey, writePreviewState } from './state.js';
+import type { PreviewResult, PreviewState } from '../types.js';
 
 // Unpublishes and stops whatever preview `dir` has up, keeping the worktree.
 // Never throws, like appDown.

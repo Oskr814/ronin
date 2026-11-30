@@ -19,7 +19,7 @@ import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { spikeBranch, branchIdOf, answerSpecCandidate, answerWorkSpecs } from '@domains/slices/index.js';
 import { removeWorktree } from '@platform/git/worktree.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/index.js';
-import type { DeployRecord } from '@domains/deploys/store.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
 import { updatesToWrite, writeUpdate } from '@domains/updates/write.js';
 import { concurrencyFor } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';

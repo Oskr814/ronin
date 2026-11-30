@@ -3,7 +3,8 @@ import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import { itemKey, workRunKey, type RunState, type RunSummary } from '../runs/data.js';
-import type { IssueView, PreviewView, RepoGithub } from './github.js';
+import type { IssueView } from './github.js';
+import type { PreviewView, RepoGithub } from './types.js';
 
 // The dashboard's sidebar (#65, #100): every open issue of each repo, put
 // together from GitHub (the issues, ronin's slices, the open PRs and the

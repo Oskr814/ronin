@@ -1,4 +1,5 @@
-import { recordEvent, type Querier } from '@domains/work/events.js';
+import { recordEvent } from '@domains/work/events.js';
+import type { Querier } from '@domains/work/types.js';
 import { connectionRow, missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 
 // The workspace's integrations that are its decision (#501, the plan of 15

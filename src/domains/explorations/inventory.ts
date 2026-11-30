@@ -3,7 +3,8 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { explorationTask } from './prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import { mergeInventory, saveInventory, type ExplorationMemory, type Inventory } from './memory.js';
+import { mergeInventory, saveInventory } from './memory.js';
+import type { ExplorationMemory, Inventory } from './types.js';
 import { codeHistory, lastCommitTouching, parseDiscoveredFunctions } from './plan.js';
 import type { AppDefinition } from '../product-app/index.js';
 import { host } from '@platform/host/host.js';
@@ -39,15 +40,17 @@ export async function refreshInventory(opts: {
   await host().fs.rm(outDir, { recursive: true, force: true });
   await host().fs.mkdir(outDir, { recursive: true });
   const outputPath = join(outDir, 'functions.json');
-  await runAgentTask(explorationTask({
-    type: 'explore-inventory',
-    appName,
-    appPath: app.path,
-    checkoutDir: codeDir,
-    outputPath,
-    roles: app.users.map((u) => u.role),
-    known: memory.inventory.funciones.filter((f) => !f.retirada).map((f) => ({ id: f.id, nombre: f.nombre, rutas: f.rutas })),
-  }));
+  await runAgentTask(
+    explorationTask({
+      type: 'explore-inventory',
+      appName,
+      appPath: app.path,
+      checkoutDir: codeDir,
+      outputPath,
+      roles: app.users.map((u) => u.role),
+      known: memory.inventory.funciones.filter((f) => !f.retirada).map((f) => ({ id: f.id, nombre: f.nombre, rutas: f.rutas })),
+    }),
+  );
 
   let raw: string;
   try {

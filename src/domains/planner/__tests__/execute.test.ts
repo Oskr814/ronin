@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, ChangeView, WorkSnapshot } from '../decide.js';
-import { execute, type Effects } from '../execute.js';
+import type { Action, ChangeView, WorkSnapshot, Effects } from '../types.js';
+import { execute } from '../execute.js';
 
 const KEY = 'contoso/contoso#40';
 const ABOVE = 'contoso/contoso#41';

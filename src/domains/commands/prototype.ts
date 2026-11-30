@@ -4,26 +4,18 @@ import { getItemDiscussions } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { evidenceUrl, publishEvidence } from '../product-app/evidence-store.js';
-import { makePrototype, type PrototypeDraft } from '../portal/app-run.js';
+import { makePrototype } from '../portal/app-run.js';
+import type { PrototypeDraft } from '@domains/portal/types.js';
 import { distinctPairs } from '../portal/prototype.js';
 import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
 import { commandTask } from './prompts.js';
+import type { PrototypeWorkerRequest } from './types.js';
 
 // A prototype of what an issue asks (/prototype <app> [qué], or Prototipar
 // in the tablero): the app brought up from the base branch, the before, a
 // draft change and the after, answered on the issue with the images and the
 // diff. No branch nor PR is left. The engine is the portal's (app-run.ts);
 // only the delivery is the issue's. See docs/DESIGN.md §11.11.
-
-export interface PrototypeWorkerRequest {
-  repo: string;
-  issueNumber: number;
-  appName: string;
-  instruction?: string;
-  // The issue comments that asked for it, and what was asked from the
-  // tablero (#446): each is answered.
-  trigger: { commentIds: number[]; commands?: number[] };
-}
 
 export function launchPrototypeWorker(request: PrototypeWorkerRequest): void {
   const pid = launchWorker('domains/commands/prototype-worker', request);

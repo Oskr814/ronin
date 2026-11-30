@@ -14,7 +14,7 @@ import {
   type ProposedCycle,
   type ProposedIssue,
 } from './index.js';
-import type { Session } from '../access/http.js';
+import type { Session } from '@domains/access/types.js';
 import { commentOnIssue, createIssue, GithubUserError } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';

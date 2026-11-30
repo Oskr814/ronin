@@ -15,11 +15,11 @@ import {
   setEmail,
   setLogin,
   updateUser as updateAccount,
-  type LinkKind,
-  type PortalUser,
 } from '@domains/portal/accounts.js';
+import type { LinkKind, PortalUser } from '@domains/portal/types.js';
 import { readTeam, withTeam } from './team.js';
 import { forgetAccount } from './account-cache.js';
+import type { Send, AccountOf } from './types.js';
 
 // The dashboard's own accounts (#617): ronin's accounts (portal/accounts.ts),
 // the same the portal uses, with the login each one enters the dashboard as.
@@ -33,8 +33,6 @@ import { forgetAccount } from './account-cache.js';
 // (linkByEmail, when the server starts); else an admin gives it by hand.
 
 export class DashboardAccountError extends DomainError {}
-
-export type Send = (mail: Mail, fromName: string) => Promise<void>;
 
 const FROM_NAME = 'ronin';
 
@@ -89,13 +87,6 @@ export async function sendDashboardLink(
     log.error(`tablero: no se pudo enviar el enlace a ${fresh.email}`, error);
     return { sent: false, url };
   }
-}
-
-export interface AccountOf {
-  email: string;
-  hasPassword: boolean;
-  disabled: boolean;
-  link?: { kind: LinkKind; expiresAt: string };
 }
 
 export const accountView = (user: PortalUser): AccountOf => ({
