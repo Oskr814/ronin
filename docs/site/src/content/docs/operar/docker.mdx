@@ -15,6 +15,7 @@ Con Docker Compose, ronin se instala y se recupera en pocos pasos: clonar, `scri
 |---|---|
 | `ronin` | El servidor: los webhooks, el portal y el tablero. Solo encola el trabajo, así que se redespliega en segundos sin cortar nada. |
 | `runner` | El planificador y el runner de la cola: los ticks, los handlers de los webhooks, los agentes y los workers. Usa la misma imagen que `ronin`, con todo lo que usan los agentes: Node y pnpm, git, `gh`, Claude Code, el cliente de Docker y Chromium para el navegador. La imagen pesa unos 2 GB. |
+| `net` | Un contenedor mínimo que solo sostiene la red que comparten los demás y publica `SERVER_PORT`. No se redespliega ni se reinicia. |
 | `procs` | Un contenedor mínimo que no se redespliega. `ronin` y `runner` comparten sus procesos, para que cada uno vea vivos los agentes y los locks del otro. |
 | `postgres` | [La base](/ronin/operar/base-de-datos/). Solo se alcanza desde adentro del compose. |
 | `tailscale` | El nodo de ronin en la tailnet, el del tablero. Lo publica con `tailscale serve`. |
@@ -22,7 +23,9 @@ Con Docker Compose, ronin se instala y se recupera en pocos pasos: clonar, `scri
 | `ci-runner` y `ci-docker` | Solo con `--profile ci`: el CI de un repositorio mientras le faltan minutos de GitHub Actions. Ver [CI sin minutos de Actions](/ronin/operar/runner-ci/). |
 | `docker` | Un Docker propio (Docker-in-Docker) donde corren las previews, los prototipos y las reproducciones. ronin le habla por TCP con TLS; **el socket del host nunca se monta**. |
 
-`ronin`, `runner`, `docker` y `tailscale-previews` comparten la red del servicio `tailscale`: para todos, `127.0.0.1` es el mismo. Por eso el tablero, que escucha solo en `127.0.0.1`, y los puertos de las previews se publican igual que en una instalación a mano.
+`tailscale`, `tailscale-previews`, `ronin`, `runner` y `docker` comparten la red del servicio `net`: para todos, `127.0.0.1` es el mismo. Por eso el tablero, que escucha solo en `127.0.0.1`, y los puertos de las previews se publican igual que en una instalación a mano.
+
+La red vive en `net` y no en `tailscale` porque un contenedor que usa la red de otro se queda sin red cuando ese otro se reinicia, hasta que se lo vuelve a crear. `tailscale` se reinicia solo cuando arranca sin conexión, por ejemplo al volver la luz antes que el router; `net` no hace nada que pueda fallar. Así, al reiniciar la máquina, todo vuelve solo.
 
 Lo que guarda, en volúmenes:
 
@@ -290,6 +293,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
 - **El tablero no abre:** `docker compose logs ronin | grep tablero` dice si se publicó. `docker compose exec ronin tailscale serve status` muestra lo publicado. La primera vez, el nodo necesita su auth key (`TS_AUTHKEY`) y HTTPS habilitado en la tailnet. Si la key no tenía tag, el nodo entra como dispositivo de quien la creó: la política de las previews no le aplica y su key vence. Pónselo en la consola de Tailscale (el nodo → *Edit ACL tags*); después la auth key ya no hace falta y se puede revocar.
 - **Las previews no se publican:** `docker compose logs tailscale-previews` dice si el nodo entró a la tailnet; sin `TS_PREVIEWS_AUTHKEY`, se queda esperando un login. `docker compose exec runner tailscale --socket=/var/run/tailscale-previews/tailscaled.sock serve status` muestra lo publicado. Como con el del tablero, si la key no tenía tag, pónselo en la consola de Tailscale.
+- **Después de un corte de luz, ronin no responde:** en una instalación anterior a `net`, los servicios quedaban colgados de la red vieja de `tailscale`. `docker compose up -d --force-recreate` los vuelve a crear; con `net`, no hace falta.
 - **Docker no responde adentro:** `docker compose exec ronin docker info`. Los certificados los genera el servicio `docker` al arrancar; los primeros segundos puede fallar.
 - **Claude no tiene sesión:** el paso 4, en la cuenta que use el repositorio.
 - **Los webhooks o el portal no llegan:** el proxy no alcanza `SERVER_PORT`. Si corre en otro contenedor o en otra máquina, necesita `RONIN_PUBLIC_BIND=0.0.0.0` (ver [Instalar](#instalar), paso 6) y `docker compose up -d`.
