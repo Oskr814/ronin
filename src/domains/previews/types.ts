@@ -1,0 +1,93 @@
+import type { CommentKind } from '@platform/github/github.js';
+import type { AppUser } from '@domains/product-app/types.js';
+
+// The types of the domain that more than one of its files uses, or that
+// other domains use (#824). The ones a single file uses stay in it.
+
+// `update` moves a preview that's up to its PR's new head (updatePreview):
+// nobody asked for it in a comment, so it answers on the PR.
+export type PreviewWorkerRequest =
+  | {
+      repo: string;
+      prNumber: number;
+      action: 'up' | 'stop';
+      // What followed the command: an app and/or what the data should look
+      // like — see resolvePreviewArgs.
+      args?: string;
+      // The /preview comment, to answer in its own place; or the command
+      // asked from the tablero (#446), to answer there.
+      comment?: { id: number; kind: CommentKind };
+      command?: string;
+    }
+  | { repo: string; prNumber: number; action: 'update' };
+
+export interface PreviewState {
+  prNumber: number;
+  appName: string;
+  sha: string;
+  url: string;
+  published?: Array<{ public: number; local: number }>;
+  // Before the preview range: published on the local port itself.
+  ports?: number[];
+  // When it came up (ISO), what PREVIEW_TTL_MINUTES counts from. A state
+  // from before the TTL has none: the sweep stamps it on first sight.
+  startedAt?: string;
+  // Up, but prepare-preview-data is still making the data the PR's test
+  // steps need: the dashboard says so instead of offering a URL that would
+  // be tried without them. Cleared once the data is done (or failed).
+  preparing?: boolean;
+  // What followed /preview, so a full rebuild during an update (see
+  // updatePreview) prepares the same data again; and the part of it that
+  // describes the data, for completing it on an update in place.
+  args?: string;
+  instruction?: string;
+  // Moving to a new commit of the PR right now (updatePreview).
+  updating?: boolean;
+  // When it last moved to a new commit (ISO). startedAt doesn't change:
+  // the TTL counts from the first boot.
+  updatedAt?: string;
+  // Asked from the tablero (#446): its updates are told there, not on the PR.
+  origin?: 'tablero';
+  // Who to log in as and what was prepared to try the PR with (#518): the
+  // tablero shows them in the item's Preview tab. `data` is what the latest
+  // preparation left: an update's added to the first's.
+  users?: PreviewUser[];
+  data?: PreviewData;
+  // While a live session is open (#752): the port of its proxy, which the
+  // preview's first public port points at instead of the app.
+  liveProxy?: number;
+}
+
+export type PreviewUser = Pick<AppUser, 'role' | 'username' | 'password'>;
+
+// What prepare-preview-data left ready, or why it couldn't run — the preview
+// is delivered either way. `base`: the seeded records to try the PR with,
+// when the agent found the base seed enough and prepared nothing.
+export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[] } | { error: string };
+
+export interface PreviewResult {
+  appName: string;
+  sha: string;
+  url: string;
+  users: AppUser[];
+  // Why this app, when the PR doesn't change it — see untouchedAppNote.
+  note?: string;
+  data?: PreviewData;
+}
+
+// A port of the preview range published to one the app listens on.
+export interface PreviewPublication {
+  public: number;
+  local: number;
+}
+
+export type PreviewUpdate =
+  // Already on the PR's head: nothing to do.
+  | { kind: 'current' }
+  // Same app, same stack, ports and data; `rerun` names the manifest steps
+  // that ran again (none when the dev servers took the change on their own).
+  // `data`: what was added for the new commits; `dataKept`: why what was
+  // there still covers them (see completeData).
+  | { kind: 'in-place'; from: string; sha: string; url: string; rerun: string[]; data?: PreviewData; dataKept?: string }
+  // Brought up from scratch, like /preview, because of `reason`.
+  | { kind: 'rebuilt'; from: string; reason: string; result: PreviewResult };

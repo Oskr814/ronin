@@ -10,18 +10,11 @@ import { answerTask } from './prompts.js';
 import { finishQuestion, getQuestion, noteQuestionRun } from './questions.js';
 import { getPresentation } from './store.js';
 import { transcriptOf } from './transcript.js';
+import type { AnswerRequest } from './types.js';
 
 // A question about a part of a PR's presentation (#479), answered inside
 // its worker (answer-worker.ts) by a short read-only run on the head the
 // presentation was made for.
-
-export interface AnswerRequest {
-  repo: string;
-  questionId: string;
-  // The runs that wrote the PR's code (transcript.ts's codeRuns): none for someone else's PR.
-  runIds: string[];
-  issueNumber?: number;
-}
 
 export const MAX_ANSWER = 3000;
 

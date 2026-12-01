@@ -2,7 +2,8 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { log } from '@platform/logger.js';
 import { body, jsonBody, onError, type NodeEnv } from '@platform/http/middleware.js';
-import { findUserByEmail, mailPrefs, normalizeEmail, recordLogin, redeemLink, setMailPrefs, userForLink, type PortalUser } from './accounts.js';
+import { findUserByEmail, mailPrefs, normalizeEmail, recordLogin, redeemLink, setMailPrefs, userForLink } from './accounts.js';
+import type { PortalUser, PortalConfig, PortalDeps } from './types.js';
 import { grantedApps } from './apps.js';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
 import { RateLimit } from './rate-limit.js';
@@ -11,7 +12,7 @@ import { requestRoutes } from './routes-requests.js';
 import { updateRoutes } from './routes-updates.js';
 import { sendPasswordLink } from './send-link.js';
 import { portalCookie, sealPortalSession } from './session.js';
-import { clientIp, portalUser, type PortalConfig, type PortalDeps } from './http.js';
+import { clientIp, portalUser } from './http.js';
 import { unreadUpdates } from '../updates/view.js';
 
 // The request portal's API (#114), on the public listener, in Hono (#235,
@@ -51,7 +52,10 @@ export function resetPortalLimits(): void {
 }
 
 function sessionCookie(user: PortalUser, config: PortalConfig): string {
-  return portalCookie(sealPortalSession({ userId: user.id, version: user.sessionVersion }, config.sessionSecret, config.sessionDays), config.sessionDays * 24 * 60 * 60);
+  return portalCookie(
+    sealPortalSession({ userId: user.id, version: user.sessionVersion }, config.sessionSecret, config.sessionDays),
+    config.sessionDays * 24 * 60 * 60,
+  );
 }
 
 async function me(user: PortalUser, config: PortalConfig, deps: PortalDeps) {
@@ -60,12 +64,22 @@ async function me(user: PortalUser, config: PortalConfig, deps: PortalDeps) {
   const apps = grantedApps(user.grants, await deps.entries());
   // Novedades (#462): how many came out since they last looked.
   const updates = await unreadUpdates(user, apps).catch(() => 0);
-  return { name: user.name, email: user.email, apps, today: { used: await startedToday(user.id), limit, priorityUsed: await prioritizedToday(user.id), priorityLimit: config.priorityDailyLimit }, mails: mailPrefs(user), updates };
+  return {
+    name: user.name,
+    email: user.email,
+    apps,
+    today: { used: await startedToday(user.id), limit, priorityUsed: await prioritizedToday(user.id), priorityLimit: config.priorityDailyLimit },
+    mails: mailPrefs(user),
+    updates,
+  };
 }
 
 // Whatever comes that isn't a string counts as an empty one, as the checks
 // below expect (an empty email is a failed login, not a 400).
-const text = z.unknown().optional().transform((value) => (typeof value === 'string' ? value : ''));
+const text = z
+  .unknown()
+  .optional()
+  .transform((value) => (typeof value === 'string' ? value : ''));
 const json = () => jsonBody(MAX_BODY, BAD_BODY);
 const tooMany = (c: Context) => c.json({ error: TOO_MANY }, 429);
 
@@ -85,13 +99,22 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
     })
 
     // The emails about their requests they want (#461): one switch or more.
-    .post('/mails', json(), body(z.object({ answer: z.boolean().optional(), updates: z.boolean().optional(), deployed: z.boolean().optional() }).strict()), async (c) => {
-      const user = await portalUser(c.env.incoming, config);
-      if (!user) return c.json({ error: 'sin sesión' }, 401);
-      const mails = await setMailPrefs(user.id, c.req.valid('json'));
-      log.info(`portal: ${user.email} eligió sus correos: ${Object.entries(mails).map(([k, v]) => `${k}=${v ? 'sí' : 'no'}`).join(', ')}`);
-      return c.json({ mails }, 200);
-    })
+    .post(
+      '/mails',
+      json(),
+      body(z.object({ answer: z.boolean().optional(), updates: z.boolean().optional(), deployed: z.boolean().optional() }).strict()),
+      async (c) => {
+        const user = await portalUser(c.env.incoming, config);
+        if (!user) return c.json({ error: 'sin sesión' }, 401);
+        const mails = await setMailPrefs(user.id, c.req.valid('json'));
+        log.info(
+          `portal: ${user.email} eligió sus correos: ${Object.entries(mails)
+            .map(([k, v]) => `${k}=${v ? 'sí' : 'no'}`)
+            .join(', ')}`,
+        );
+        return c.json({ mails }, 200);
+      },
+    )
 
     .post('/logout', (c) => {
       c.header('Set-Cookie', portalCookie('', 0));
@@ -126,7 +149,8 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       forgotByEmail.hit(email);
       const user = email ? await findUserByEmail(email) : undefined;
       // An account still waiting on its invitation gets a new invitation.
-      if (user && !user.disabled) await sendPasswordLink(user, user.passwordHash ? 'reset' : 'invite', { portalUrl: config.url, entries: await deps.entries(), send: deps.send });
+      if (user && !user.disabled)
+        await sendPasswordLink(user, user.passwordHash ? 'reset' : 'invite', { portalUrl: config.url, entries: await deps.entries(), send: deps.send });
       return c.body(null, 204);
     })
 

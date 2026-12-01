@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import type { PresentationSource } from './store.js';
+import type { PresentationSource } from './types.js';
 
 // What the agent is told to present a PR (#479); platform/agents/agent-task.ts
 // runs it and present.ts checks what it wrote (parts.ts).
@@ -51,7 +51,9 @@ export function buildPresentTask(task: PresentTask): PreparedTask {
       ...(task.issueNumber !== undefined ? [`Resuelve el issue #${task.issueNumber}: léelo con \`gh issue view ${task.issueNumber} --comments\`.`] : []),
       `El commit que presentas: ${task.headSha}. El diff, con el número de cada línea antes y después: ${task.diffPath}.`,
       ...(task.previous
-        ? [`Es la segunda vuelta. Tu presentación anterior está en ${task.previous.path} y estas líneas de código cambiado quedaron sin explicar:\n${fenceBlock('MISSING', task.previous.missing)}\nEscribe la presentación entera otra vez, con lo que ya tenía y partes para lo que falta.`]
+        ? [
+            `Es la segunda vuelta. Tu presentación anterior está en ${task.previous.path} y estas líneas de código cambiado quedaron sin explicar:\n${fenceBlock('MISSING', task.previous.missing)}\nEscribe la presentación entera otra vez, con lo que ya tenía y partes para lo que falta.`,
+          ]
         : []),
       `Tu salida, el JSON de la skill: ${task.outputPath}`,
     ].join('\n\n'),

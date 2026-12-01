@@ -1,5 +1,5 @@
 import { sameLogin } from '@platform/github/login.js';
-import type { MIssue, MPr, RepoData } from './collect.js';
+import type { MIssue, MPr, RepoData, Period } from './types.js';
 import { blockCategory, type BlockEvent } from './blocks.js';
 
 // Métricas (#222), computed from what collect.ts keeps: pure, so the page's
@@ -7,7 +7,6 @@ import { blockCategory, type BlockEvent } from './blocks.js';
 // days (a weekend counts), and "resolved" is an issue closed as completed:
 // one closed as not planned is counted apart and never in the times.
 
-export type Period = 7 | 30 | 90;
 export const PERIODS: Period[] = [7, 30, 90];
 
 const DAY = 86_400_000;

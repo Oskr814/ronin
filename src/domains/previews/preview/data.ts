@@ -4,14 +4,17 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { checkoutAgent, type AppSession, type TemplateContext } from '@domains/product-app/index.js';
+import { checkoutAgent } from '@domains/product-app/runtime.js';
+import type { AppSession, TemplateContext } from '@domains/product-app/types.js';
 import { appStack } from '@domains/product-app/services.js';
-import { HELP_FOOTER_MARKER } from '@domains/commands/index.js';
-import { knowledgeForRun, parseLearned, saveLearned, type KnowledgeForRun } from '@domains/knowledge/knowledge.js';
+import { HELP_FOOTER_MARKER } from '@domains/commands/help.js';
+import { knowledgeForRun, parseLearned, saveLearned } from '@domains/knowledge/knowledge.js';
+import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { previewTask } from '../prompts.js';
 import { parseSeedCatalog, readSeedCatalog, saveSeedCatalog, seedCatalogPath } from '../seed-catalog.js';
 import { resetCheckout } from './checkout.js';
-import { markPrepared, readPreviewState, writePreviewState, type PreviewData } from './state.js';
+import { markPrepared, readPreviewState, writePreviewState } from './state.js';
+import type { PreviewData } from '../types.js';
 
 // What preview-data-delta answers: whether the new commits need more data.
 export function parseDataDecision(raw: string): { completar: boolean; motivo: string } {

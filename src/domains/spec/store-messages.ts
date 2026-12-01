@@ -1,7 +1,8 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { changed } from './store-sessions.js';
-import { RONIN, type MessageStatus, type SpecAttachment, type SpecChange, type SpecMessage, type SpecSession, type SpecSuggestion } from './store-types.js';
+import { RONIN } from './constants.js';
+import type { MessageStatus, SpecAttachment, SpecChange, SpecMessage, SpecSession, SpecSuggestion } from './types.js';
 
 // A spec session's messages (store.ts): the team's, queued for ronin's next turn, and ronin's answers.
 

@@ -3,18 +3,17 @@ import { dirname, join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
-import type { ImageUpload } from './images.js';
+import type { ImageUpload, PortalRequest, RequestEvent } from './types.js';
 import { documentStore, type Counter } from '@platform/store/document-store.js';
 import { DomainError } from '@platform/errors.js';
 import { MAX_EVENTS, MAX_PROTOTYPES, OPEN_FOR_PERSON, roundsSinceRedirect } from './requests-rules.js';
-import type { PortalRequest, RequestEvent } from './requests-types.js';
 
 // The portal's requests (#114): what a person asked, the conversation with
 // ronin, and where it stands. One folder per request under
 // <PORTAL_DATA_DIR>/requests/<n>/: request.json and the images (img/).
 // Numbered across every repo (P-1, P-2…), like the people see them.
 
-export * from './requests-types.js';
+export * from './types.js';
 export * from './requests-rules.js';
 
 const requestsDir = () => join(config.portal.dataDir, 'requests');

@@ -5,7 +5,7 @@ import { log } from '@platform/logger.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { recipientsFor } from '@platform/notify/notifications.js';
 import { getUser } from './accounts.js';
-import type { ImageUpload } from './images.js';
+import type { ImageUpload } from './types.js';
 import { personRepliedMail, teamWroteMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { addEvent, hasIssue, issueName, nextMessageId, RequestError, saveImages, TEAM_HELD, updateRequest, type PortalRequest } from './requests.js';

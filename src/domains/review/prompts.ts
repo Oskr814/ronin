@@ -5,8 +5,9 @@ import type { AgentDefinition, AgentTask, PreparedTask } from '@platform/agents/
 import { config, reviewWorkerModel } from '@platform/config/config.js';
 import { getPullRequestStatus, type BotThread, type Comment, type PullRequestStatus, type ReviewThread } from '@platform/github/github.js';
 import { describeMention, fence, fenceBlock, repoUrl, THREAD_REPLY_MAX } from '@platform/agents/prompts.js';
-import { loadReviewCriteria, type ReviewCriteria } from './criteria.js';
-import { FINDINGS_JSON_CONTRACT, type ReviewFinding } from './output.js';
+import { loadReviewCriteria } from './criteria.js';
+import type { ReviewCriteria, ReviewFinding } from './types.js';
+import { FINDINGS_JSON_CONTRACT } from './output.js';
 import { renderCombinedAgentPrompt } from './render.js';
 import { runServices } from '../product-app/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';

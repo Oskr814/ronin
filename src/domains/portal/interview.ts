@@ -1,9 +1,21 @@
 import { log } from '@platform/logger.js';
 import { getUser } from './accounts.js';
-import type { ImageUpload } from './images.js';
+import type { ImageUpload } from './types.js';
 import { launchPortalWorker } from './launch.js';
 import { handOverMail } from './notify.js';
-import { addEvent, addRoninMessage, nextMessageId, RequestError, saveImages, updateRequest, type InterviewAnswer, type InterviewQuestion, type PortalMessage, type PortalRequest, type Understood } from './requests.js';
+import {
+  addEvent,
+  addRoninMessage,
+  nextMessageId,
+  RequestError,
+  saveImages,
+  updateRequest,
+  type InterviewAnswer,
+  type InterviewQuestion,
+  type PortalMessage,
+  type PortalRequest,
+  type Understood,
+} from './requests.js';
 
 // The interview (#225): before a big request goes to the team, ronin asks
 // the person what the team would otherwise have to ask them, in a form —
@@ -19,7 +31,8 @@ const MAX_TEXT = 1000;
 
 export const UNSURE = 'No sé, que lo decida el equipo';
 
-export const SKIPPED_REPLY = 'Se lo envié al equipo de desarrollo con tu pedido y tus imágenes. Si les falta algo, te lo preguntan. Te aviso por correo cuando esté resuelto.';
+export const SKIPPED_REPLY =
+  'Se lo envié al equipo de desarrollo con tu pedido y tus imágenes. Si les falta algo, te lo preguntan. Te aviso por correo cuando esté resuelto.';
 export const CONFIRMED_REPLY = 'Se lo envié al equipo de desarrollo con tu pedido, tus respuestas y tus imágenes. Te aviso por correo cuando esté resuelto.';
 
 // The questions waiting on the person: ronin's last message's, while the
@@ -55,7 +68,8 @@ export function readAnswers(questions: InterviewQuestion[], raw: unknown): Inter
   if (!Array.isArray(raw)) throw new RequestError('Las respuestas no llegaron bien.');
   const given = new Map<string, Record<string, unknown>>();
   for (const item of raw) {
-    if (typeof item !== 'object' || item === null || typeof (item as { id?: unknown }).id !== 'string') throw new RequestError('Las respuestas no llegaron bien.');
+    if (typeof item !== 'object' || item === null || typeof (item as { id?: unknown }).id !== 'string')
+      throw new RequestError('Las respuestas no llegaron bien.');
     const id = (item as { id: string }).id;
     if (!questions.some((q) => q.id === id)) throw new RequestError('Una respuesta no corresponde a ninguna pregunta.');
     given.set(id, item as Record<string, unknown>);
@@ -79,7 +93,8 @@ function answerOf(q: InterviewQuestion, a: Record<string, unknown>): InterviewAn
   }
   const choices = a.choices ?? [];
   const options = q.options ?? [];
-  if (!Array.isArray(choices) || choices.some((c) => !Number.isInteger(c) || c < 0 || c >= options.length)) throw new RequestError('Una opción elegida no existe.');
+  if (!Array.isArray(choices) || choices.some((c) => !Number.isInteger(c) || c < 0 || c >= options.length))
+    throw new RequestError('Una opción elegida no existe.');
   const other = str(a.other, MAX_OTHER, 'Lo que escribiste en «Otra»');
   if (other && !q.other) throw new RequestError('Esa pregunta no acepta otra respuesta.');
   const picked = [...new Set(choices as number[])].sort((x, y) => x - y).map((c) => options[c]);
@@ -91,7 +106,12 @@ function answerOf(q: InterviewQuestion, a: Record<string, unknown>): InterviewAn
 
 // The person's answers to the questions on screen, with an optional note
 // and images: ronin reads them next.
-export async function answerInterview(n: number, input: { answers: unknown; note: string; images: ImageUpload[] }, launch = launchPortalWorker, now = new Date()): Promise<PortalRequest> {
+export async function answerInterview(
+  n: number,
+  input: { answers: unknown; note: string; images: ImageUpload[] },
+  launch = launchPortalWorker,
+  now = new Date(),
+): Promise<PortalRequest> {
   const answered = await updateRequest(n, async (r) => {
     const questions = openQuestions(r);
     if (!questions.length) throw new RequestError('Este pedido no espera respuestas ahora.');
@@ -115,7 +135,14 @@ export async function skipInterview(n: number, launch = launchPortalWorker, now 
 
 // The summary on screen: right ("ok"), it goes to the team; or what ronin
 // got wrong, and ronin writes it again.
-export async function confirmUnderstood(n: number, ok: boolean, text: string, images: ImageUpload[] = [], launch = launchPortalWorker, now = new Date()): Promise<PortalRequest> {
+export async function confirmUnderstood(
+  n: number,
+  ok: boolean,
+  text: string,
+  images: ImageUpload[] = [],
+  launch = launchPortalWorker,
+  now = new Date(),
+): Promise<PortalRequest> {
   if (ok) return handOver(n, 'confirmed', now, launch);
   if (!text.trim()) throw new RequestError('Escribe qué entendió mal ronin o qué falta.');
   const corrected = await updateRequest(n, async (r) => {
@@ -194,7 +221,10 @@ export function parseQuestions(raw: unknown): InterviewQuestion[] {
       const example = clean(q.ejemplo, MAX_QUESTION);
       if (example) question.example = example;
     } else {
-      const options = [...new Set((Array.isArray(q.opciones) ? q.opciones : []).map((o) => clean(o, MAX_OPTION)).filter((o): o is string => Boolean(o)))].slice(0, MAX_OPTIONS);
+      const options = [...new Set((Array.isArray(q.opciones) ? q.opciones : []).map((o) => clean(o, MAX_OPTION)).filter((o): o is string => Boolean(o)))].slice(
+        0,
+        MAX_OPTIONS,
+      );
       if (options.length < 2) continue;
       question.options = options;
       if (q.otra === true) question.other = true;
@@ -213,7 +243,12 @@ export function parseQuestions(raw: unknown): InterviewQuestion[] {
 // questions it left, or the person's answers in words.
 export function interviewText(m: Pick<PortalMessage, 'text' | 'questions' | 'answers' | 'understood' | 'skipped' | 'confirmed'>): string {
   if (m.questions) {
-    const form = m.questions.map((q, i) => `${i + 1}. ${q.text}${q.options ? ` (options: ${q.options.join(' | ')}${q.other ? ' | Otra' : ''})` : ' (free text)'}${q.optional ? ' (optional)' : ''}`).join('\n');
+    const form = m.questions
+      .map(
+        (q, i) =>
+          `${i + 1}. ${q.text}${q.options ? ` (options: ${q.options.join(' | ')}${q.other ? ' | Otra' : ''})` : ' (free text)'}${q.optional ? ' (optional)' : ''}`,
+      )
+      .join('\n');
     return `${m.text}\n\n[The form you left them:]\n${form}`;
   }
   if (m.answers) {
@@ -247,11 +282,21 @@ export function parseUnderstood(raw: unknown): Understood | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
   const r = raw as Record<string, unknown>;
   const decisions = (Array.isArray(r.decisiones) ? r.decisiones : [])
-    .map((d) => (typeof d === 'object' && d !== null ? { topic: clean((d as Record<string, unknown>).tema, MAX_TOPIC), decision: clean((d as Record<string, unknown>).decision, MAX_DECISION) } : {}))
+    .map((d) =>
+      typeof d === 'object' && d !== null
+        ? { topic: clean((d as Record<string, unknown>).tema, MAX_TOPIC), decision: clean((d as Record<string, unknown>).decision, MAX_DECISION) }
+        : {},
+    )
     .filter((d): d is { topic: string; decision: string } => Boolean(d.topic && d.decision))
     .slice(0, MAX_DECISIONS);
   if (!decisions.length) return undefined;
-  const list = (value: unknown) => (Array.isArray(value) ? value.map((v) => clean(v, MAX_DECISION)).filter((v): v is string => Boolean(v)).slice(0, MAX_DECISIONS) : []);
+  const list = (value: unknown) =>
+    Array.isArray(value)
+      ? value
+          .map((v) => clean(v, MAX_DECISION))
+          .filter((v): v is string => Boolean(v))
+          .slice(0, MAX_DECISIONS)
+      : [];
   return { decisions, out: list(r.fuera), team: list(r.equipo) };
 }
 

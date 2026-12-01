@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/config/repos.js', () => ({
-  loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/x', explore: ['web'] }, { productRepo: 'acme/otra', productRepoPath: '/y', explore: ['web'] }],
+  loadRepos: async () => [
+    { productRepo: 'acme/tienda', productRepoPath: '/x', explore: ['web'] },
+    { productRepo: 'acme/otra', productRepoPath: '/y', explore: ['web'] },
+  ],
 }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => ({ prs: [] }) }));
 // A plain function, not vi.fn: its spy left the rejected promise of a
@@ -30,7 +33,8 @@ const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission
 const READER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage', perms: { ...PERMS, acciones: false } }] };
 const call = (path: string, init: RequestInit = {}, access = MEMBER) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
-const run = (path: string, body: unknown, access = MEMBER) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
+const run = (path: string, body: unknown, access = MEMBER) =>
+  call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
 
 beforeEach(() => {
   explored.length = 0;

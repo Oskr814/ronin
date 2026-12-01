@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { sql } from 'kysely';
 import { extname } from 'node:path';
-import { evidenceUrl, publishEvidence } from '../product-app/index.js';
+import { evidenceUrl, publishEvidence } from '@domains/product-app/evidence-store.js';
 import { config, LABEL_PORTAL } from '@platform/config/config.js';
 import { closeIssueNotPlanned, createIssue, listIssuesWithLabel } from '@platform/github/github.js';
 import { roninAssignable, roninAssignees } from '@platform/github/assignable.js';
@@ -9,7 +9,8 @@ import { getDb } from '@platform/db/db.js';
 import { delegateRepoIssue } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { getUser, type PortalUser } from './accounts.js';
+import { getUser } from './accounts.js';
+import type { PortalUser } from './types.js';
 import { interviewRecord } from './interview.js';
 import { sendPortalMails, teamMail } from './notify.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';

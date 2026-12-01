@@ -6,8 +6,9 @@ import { postReview, resolveReviewThread, replyToComment, type ReviewThread } fr
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import { loadReviewCriteria, type ReviewCriteria } from './criteria.js';
-import { parseReviewOutput, type ExternalReviewOutput, type ReviewFinding } from './output.js';
+import { loadReviewCriteria } from './criteria.js';
+import type { ReviewCriteria, ExternalReviewOutput, ReviewFinding, ReviewMode, ClosingState, RenderContext, ReviewCandidate } from './types.js';
+import { parseReviewOutput } from './output.js';
 import {
   applyScopeRules,
   changedLinesSince,
@@ -17,11 +18,9 @@ import {
   formatChangedLines,
   isOnChangedCode,
   placeFindings,
-  type ReviewMode,
 } from './scope.js';
 import { pinReviewedSha } from '@platform/git/worktree.js';
-import { neutralizeMentions, renderClosing, renderFindingComment, renderReviewSummary, reviewMarker, type ClosingState, type RenderContext } from './render.js';
-import type { ReviewCandidate } from './external.js';
+import { neutralizeMentions, renderClosing, renderFindingComment, renderReviewSummary, reviewMarker } from './render.js';
 
 // The external review end to end: run the agent, validate the findings.json
 // it wrote, place and render every finding, and publish — the agent itself

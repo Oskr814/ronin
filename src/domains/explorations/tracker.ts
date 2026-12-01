@@ -4,7 +4,8 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { issueRef, type IssueId } from './memory.js';
+import { issueRef } from './memory.js';
+import type { IssueId } from './types.js';
 
 // The issues an exploration opens, closes and writes on (#501, B7e): a
 // GitHub issue of the repo, as always, or — when the repo's workspace has

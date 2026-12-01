@@ -1,4 +1,4 @@
-import type { Action, BlockReason, Count, WorkSnapshot } from './decide.js';
+import type { Action, BlockReason, Count, WorkSnapshot, Effects } from './types.js';
 
 // Carries out what the planner decided (#501, S3 step 3). The order and the bookkeeping are the
 // tick's: what a wait counts, the attempt and the failure counted before
@@ -7,27 +7,6 @@ import type { Action, BlockReason, Count, WorkSnapshot } from './decide.js';
 // block of a wait for the quota in the model. Each effect is the caller's:
 // the tick writes the model (domains/model/writes.ts, plan B's B2c), and the
 // labels go out from it by the outbox.
-
-export interface Effects {
-  startTask(position: number): Promise<void>;
-  plan(): Promise<void>;
-  finish(): Promise<void>;
-  block(reason: BlockReason, change: string | null): Promise<void>;
-  internalReview(change: string): Promise<void>;
-  fixReview(change: string): Promise<void>;
-  fixChecks(change: string): Promise<void>;
-  // What was asked from the tablero on the change.
-  answer(change: string): Promise<void>;
-  count(change: string, what: Count): Promise<void>;
-  uncount(change: string): Promise<void>;
-  recordFailure(change: string, signature: string): Promise<void>;
-  forgetFailure(change: string, signature: string): Promise<void>;
-  resetChecksPending(change: string): Promise<void>;
-  // It waits for the agent's quota: its block in the model (quota-blocks.ts).
-  waitQuota(change: string | null): Promise<void>;
-  // The agent didn't get to run: out of quota (#508).
-  isQuotaCut(error: unknown): boolean;
-}
 
 export async function execute(work: WorkSnapshot, actions: Action[], effects: Effects): Promise<void> {
   // Concluded, pass or fail: a later wait on the same change starts with

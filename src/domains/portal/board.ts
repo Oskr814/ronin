@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { PortalUser } from './accounts.js';
+import type { PortalUser, PatchScope } from './types.js';
 import {
   activePriority,
   hasIssue,
@@ -14,7 +14,7 @@ import {
   type RequestEvent,
   type Verdict,
 } from './requests.js';
-import { patchScope, type PatchScope } from './team-notes.js';
+import { patchScope } from './team-notes.js';
 import type { RunSummary } from '../runs/data.js';
 import { expiry } from './expire.js';
 

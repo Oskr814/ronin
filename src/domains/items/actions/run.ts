@@ -1,14 +1,13 @@
 import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
-import type { Session } from '@domains/access/http.js';
+import type { Session } from '@domains/access/types.js';
 import { closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, type Command } from '@platform/commands/store.js';
 import { issueResource } from '@platform/locks/locks.js';
-import { stuckScope, type ItemDetail, type ItemRef } from '../detail.js';
-import type { RepoGithub } from '../github.js';
-import type { Wake } from '../decision.js';
+import { stuckScope } from '../detail.js';
+import type { ItemDetail, ItemRef, RepoGithub, Wake } from '../types.js';
 import { askRonin } from './ask.js';
 import { listActions } from './list.js';
 import { closeWork, delegateIssue, unblockIssue } from './model.js';

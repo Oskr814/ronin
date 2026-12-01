@@ -4,23 +4,17 @@ import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
 import { getDiscussion } from '@platform/github/github.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { ensureAppWorktree } from '../product-app/index.js';
+import { ensureAppWorktree } from '@domains/product-app/runtime.js';
 import { memoryDirFor } from './memory.js';
-import { runExploration, type RunSummary } from './run.js';
-import { hasFocus, type ExploreFocus } from './plan.js';
+import { runExploration } from './run.js';
+import type { RunSummary, ExploreFocus, ExploreWorkerRequest, PublishedRun } from './types.js';
+import { hasFocus } from './plan.js';
 import { commitAndPush, currentBatch, ensureBatchWorktree, explorationBranch, reconcileApproved, upsertExplorationPr } from './pr.js';
 import { runCommitChange } from './commit-changes.js';
-import type { ExploreWorkerRequest } from './worker-launch.js';
 
 // One run of one app, published: committed to the open exploration PR's
 // branch (or a new one), with that PR opened or refreshed. And the focus of
 // an /explore, read from its issue.
-
-export interface PublishedRun {
-  summary: RunSummary;
-  prNumber: number;
-  batch: string;
-}
 
 // Today in the exploration's zone (EXPLORE_TIMEZONE): the date of a run, and
 // the name of the batch a new PR starts.

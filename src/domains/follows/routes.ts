@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireDb } from '@platform/db/db.js';
 import { body, onError, onlyJson } from '@platform/http/middleware.js';
 import { sees } from '../access/access.js';
-import type { DashboardEnv } from '../access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 import { follow, FOLLOW_KINDS, listFollows, unfollow } from './store.js';
 
 // What the session's person follows, under /api/follows:

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { checkoutGit, type AppDefinition } from '../product-app/index.js';
+import { checkoutGit } from '@domains/product-app/runtime.js';
+import type { AppDefinition } from '@domains/product-app/types.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 

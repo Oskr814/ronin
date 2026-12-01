@@ -3,53 +3,14 @@ import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
 import { onStore } from '@platform/store/backend.js';
 import { readJson, withJson } from '@platform/fs/atomic-json.js';
+import type { UpdateSection, UpdateEntry } from './types.js';
 
 // Novedades (#462): what each release brought, written for the people of
 // the portal by the write-update run (write.ts), and shown in the portal
 // once its deploy is live. In Postgres with DATABASE_URL (table
 // portal_updates), else in <PORTAL_DATA_DIR>/updates.json.
 
-// What kind of change an item is: Novedades marks the fixes.
-export type UpdateSection = 'nuevo' | 'correcciones' | 'otros';
 export const SECTIONS: UpdateSection[] = ['nuevo', 'correcciones', 'otros'];
-
-export interface UpdateItem {
-  title: string;
-  text: string;
-  // The portal app it's in: its badge, and who hears of it.
-  app: string;
-  // The PR it came from, if one: what marks a person's request as theirs.
-  pr: number | null;
-  // Absent in an entry written before the old changelog's format: 'nuevo'.
-  section?: UpdateSection;
-  // Its screenshots, downloaded from the PR into ronin's data dir: the
-  // files' names (updateMediaDir). Absent: none.
-  images?: string[];
-}
-
-export interface UpdateEntry {
-  repo: string;
-  tag: string;
-  // Being written, written, or the run couldn't (its people still hear of
-  // the update, without the summary).
-  state: 'writing' | 'ready' | 'failed';
-  // How many times it was tried: a failed one is tried once more.
-  attempts: number;
-  // The update's headline and a paragraph about it: the email's (Novedades
-  // shows its items).
-  // Absent in an entry written before that format (v1.13.119).
-  title?: string;
-  description?: string;
-  // Before the old changelog's format: a few lines per app.
-  summaries?: Record<string, string>;
-  items: UpdateItem[];
-  // The issues each PR names ("Closes #N", "Parte de #N"): a big request's
-  // item is theirs through its issue.
-  prIssues: Record<string, number[]>;
-  createdAt: string;
-  writtenAt?: string;
-  error?: string;
-}
 
 // Where an update's screenshots are kept: ronin's data dir, served by the
 // portal behind its session (routes-updates.ts).
@@ -96,23 +57,27 @@ export function claimWriting(repo: string, tag: string, now = new Date()): Promi
     return { repo, tag, state: 'writing', attempts: (current?.attempts ?? 0) + 1, items: [], prIssues: {}, createdAt: current?.createdAt ?? now.toISOString() };
   };
   return onStore({
-    db: (db) => db.transaction().execute(async (trx) => {
-      const row = await trx.selectFrom('portal_updates').select('data').where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
-      const next = take(row?.data as UpdateEntry | undefined);
-      if (!next) return null;
-      await trx.insertInto('portal_updates').values({ repo, tag, data: JSON.stringify(next) })
-        .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(next), updated_at: sql<string>`now()` }))
-        .execute();
-      return next;
-    }),
-    files: () => withJson(path(), empty, (file) => {
-      const at = file.updates.findIndex((u) => u.repo === repo && u.tag === tag);
-      const next = take(at >= 0 ? file.updates[at] : undefined);
-      if (!next) return null;
-      if (at >= 0) file.updates[at] = next;
-      else file.updates.push(next);
-      return next;
-    }),
+    db: (db) =>
+      db.transaction().execute(async (trx) => {
+        const row = await trx.selectFrom('portal_updates').select('data').where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
+        const next = take(row?.data as UpdateEntry | undefined);
+        if (!next) return null;
+        await trx
+          .insertInto('portal_updates')
+          .values({ repo, tag, data: JSON.stringify(next) })
+          .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(next), updated_at: sql<string>`now()` }))
+          .execute();
+        return next;
+      }),
+    files: () =>
+      withJson(path(), empty, (file) => {
+        const at = file.updates.findIndex((u) => u.repo === repo && u.tag === tag);
+        const next = take(at >= 0 ? file.updates[at] : undefined);
+        if (!next) return null;
+        if (at >= 0) file.updates[at] = next;
+        else file.updates.push(next);
+        return next;
+      }),
   });
 }
 
@@ -120,14 +85,17 @@ export function claimWriting(repo: string, tag: string, now = new Date()): Promi
 export function saveUpdate(entry: UpdateEntry): Promise<void> {
   return onStore({
     db: async (db) => {
-      await db.insertInto('portal_updates').values({ repo: entry.repo, tag: entry.tag, data: JSON.stringify(entry) })
+      await db
+        .insertInto('portal_updates')
+        .values({ repo: entry.repo, tag: entry.tag, data: JSON.stringify(entry) })
         .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(entry), updated_at: sql<string>`now()` }))
         .execute();
     },
-    files: () => withJson(path(), empty, (file) => {
-      const at = file.updates.findIndex((u) => u.repo === entry.repo && u.tag === entry.tag);
-      if (at >= 0) file.updates[at] = entry;
-      else file.updates.push(entry);
-    }),
+    files: () =>
+      withJson(path(), empty, (file) => {
+        const at = file.updates.findIndex((u) => u.repo === entry.repo && u.tag === entry.tag);
+        if (at >= 0) file.updates[at] = entry;
+        else file.updates.push(entry);
+      }),
   });
 }

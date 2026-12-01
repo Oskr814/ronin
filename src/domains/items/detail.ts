@@ -1,15 +1,13 @@
 import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { StuckWrites } from '@domains/model/stuck-writes.js';
 import { getItemDiscussions, type Discussion } from '@platform/github/github.js';
-import { issueQuestions, questionsIn, type PrQuestion } from '@platform/github/pr-body.js';
-import { linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
+import { issueQuestions, questionsIn } from '@platform/github/pr-body.js';
+import { linearRefFrom } from '@platform/linear/linear.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
-import type { RepoGithub } from './github.js';
-import type { PreviewData, PreviewUser } from '../previews/index.js';
+import type { RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail } from './types.js';
 
 // An item's page in the dashboard (#85): the issue's and the PR's bodies,
 // each with its conversation (comments; a PR's reviews and review threads too), so the center has something to show whether or
@@ -20,80 +18,6 @@ import type { PreviewData, PreviewUser } from '../previews/index.js';
 // the repo reads (items/github.ts): DASHBOARD_GITHUB_TTL_SECONDS, or
 // sooner when one of the item's runs started or ended since, or a write or a
 // webhook changed it (expireDetails).
-
-export type ItemRef = GithubItemRef | WorkItemRef;
-
-export interface GithubItemRef {
-  kind: 'issue' | 'pr';
-  number: number;
-  // The other half: an issue's moving PR, a slice PR's issue.
-  issue?: number;
-  pr?: number;
-}
-
-// A work of a tracker other than GitHub Issues (#501, B5b): its dashboard id
-// (`<workspace>/ENG-12`), its key, its issue in the tracker, and its moving PR.
-export interface WorkItemRef {
-  kind: 'work';
-  id: string;
-  key: string;
-  tracker: ExternalRef;
-  pr?: number;
-  // One the model doesn't have yet (#699): an open issue of the workspace's
-  // tracker, its page offering to delegate it, in one of `repos`.
-  pending?: { workspace: string; repos: string[] };
-}
-
-// A work of another tracker as its page shows it (#501, B5b): read by the
-// issues contract, the last comments only.
-export interface WorkDoc {
-  // The tracker's name, as people say it: 'Linear'.
-  tracker: string;
-  key: string;
-  title: string;
-  body: string;
-  url: string;
-  status: 'open' | 'closed';
-  // The tracker's name for its state: 'In Progress'.
-  stateName: string;
-  comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
-}
-
-export interface ItemDetail {
-  fetchedAt: string;
-  issue?: Discussion;
-  // In place of `issue`, a work of a tracker other than GitHub Issues.
-  work?: WorkDoc;
-  pr?: Discussion;
-  // The issue's Linear issue, from the Linear bot's comment on it (#101).
-  linear?: LinearRef;
-  // The questions ronin's internal review left in its PR's description
-  // (#194), with their suggested answers: the page asks them.
-  questions?: PrQuestion[];
-  // The ones ronin left on the issue (#660), in its body (a spike) or in
-  // the comment where it stopped to ask, with their suggested answers.
-  issueQuestions?: PrQuestion[];
-  // ronin's internal review didn't run on the PR's head (#491): the page
-  // says so and offers asking for it again. Read apart (service.ts), not cached.
-  internalReviewFailed?: boolean;
-  // The preview of its PR (#518): who to log in as and what was prepared to
-  // try it. Read apart (service.ts), with the item, to whoever can see it:
-  // never in the snapshot everyone gets.
-  preview?: PreviewDetail;
-  // The writes about the issue or its PR that didn't go out (#501, §7):
-  // the page says which and offers sending them again or discarding them.
-  // Read apart (service.ts), from the model.
-  stuckWrites?: StuckWrites[];
-  error?: string;
-}
-
-export interface PreviewDetail {
-  prNumber: number;
-  users: PreviewUser[];
-  data?: PreviewData;
-  // What followed /preview: what was asked to be prepared.
-  args?: string;
-}
 
 // The GitHub numbers an item's page shows: an issue or PR and its other
 // half; a work of another tracker, only its PR.

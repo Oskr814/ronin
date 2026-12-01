@@ -8,7 +8,7 @@ import { log } from '@platform/logger.js';
 import { launchScript } from '@platform/workers/worker-launch.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { runWorker, workerRequest } from '@platform/workers/run.js';
-import type { LiveDaemonRequest } from './daemon.js';
+import type { LiveDaemonRequest } from './types.js';
 
 const request = workerRequest<LiveDaemonRequest>();
 

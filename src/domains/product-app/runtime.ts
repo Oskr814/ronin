@@ -5,7 +5,8 @@
 // lifecycle.ts (up, rerun, attach, down) and checkout.ts (the checkout an
 // app runs from).
 export { appEnv, appProjectName, rewriteComposeConfig } from './runtime/env.js';
-export { APP_STATE_DIR, appStateDir, removeAppState, type AppSession, type AppUpOptions } from './runtime/state.js';
+export { APP_STATE_DIR, appStateDir, removeAppState } from './runtime/state.js';
+export type { AppSession, AppUpOptions } from './types.js';
 export { stepLabel, waitForUrl } from './runtime/steps.js';
 export { appCompose, appDown, appRerun, appUp, attachApp } from './runtime/lifecycle.js';
 export { appWorktreeDirFor, checkoutAgent, checkoutGit, ensureAppWorktree, isAgentCheckout, removeAppCheckout } from './runtime/checkout.js';

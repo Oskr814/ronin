@@ -1,4 +1,5 @@
-import { renderTemplate, type TemplateContext } from './manifest.js';
+import { renderTemplate } from './manifest.js';
+import type { TemplateContext } from './types.js';
 
 // What an app on a checkout of the agent's (#257, AppUpOptions.as) may ask
 // of ronin's Docker. Its compose and its steps run as root, and what they

@@ -3,11 +3,11 @@ import type { WorkState } from '@platform/db/schema.js';
 import { withWorkReference } from '@platform/github/pr-body.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { Querier } from '@domains/work/events.js';
+import type { Querier } from '@domains/work/types.js';
 import { enqueueWrite } from '@domains/outbox/outbox.js';
 import { reflectWork, trackerRef } from './reflect.js';
 import { codeConnection } from './writes-rows.js';
-import type { ModelWritesDeps, OpenTaskChange, WorkRef } from './writes-types.js';
+import type { ModelWritesDeps, OpenTaskChange, WorkRef } from './types.js';
 
 // What the model's writes ask of a work's tracker and its code (writes.ts):
 // opening its change, linking it, the spec's assignment and its links, and

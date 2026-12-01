@@ -1,10 +1,5 @@
 import type { PullRequestStatus } from '@platform/github/github.js';
-
-// A work's branches are named after its key (#501, plan B, step B1): the
-// part of `ronin/<id>/…` that says whose they are. On GitHub Issues the key
-// is owner/repo#552 and the id its number, as always (`ronin/552/…`); on
-// another tracker, its key in lowercase (ENG-12 → `ronin/eng-12/…`).
-export type BranchId = number | string;
+import type { BranchId, StackedPr } from './types.js';
 
 export function branchIdOf(key: string): string {
   const github = /#(\d+)$/.exec(key);
@@ -85,10 +80,6 @@ export function workBranchOf(branch: string): string | null {
 export function sliceIndexFromBranch(branch: string): number | null {
   const match = branch.match(SLICE_BRANCH_RE);
   return match ? Number(match[1]) - 1 : null;
-}
-
-export interface StackedPr extends PullRequestStatus {
-  sliceIndex: number;
 }
 
 // Slice branches are created as `ronin/<issue>/<slice-slug>` (see

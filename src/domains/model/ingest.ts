@@ -1,12 +1,12 @@
 import type { Db } from '@platform/db/db.js';
 import type { WorkState } from '@platform/db/schema.js';
-import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, WorkReflection } from '@platform/integrations/contract/issues.js';
 import { log } from '@platform/logger.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
-import type { EventContext, Querier } from '@domains/work/events.js';
+import type { EventContext, Querier } from '@domains/work/types.js';
 import { moveWork } from '@domains/work/work.js';
-import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refOfTarget, type WorkTarget } from './keys.js';
+import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refOfTarget } from './keys.js';
+import type { WorkTarget, TickWork, WorkingWork } from './types.js';
 import { reflectWork } from './reflect.js';
 
 // What happened outside, in the tracker, to the works of a repo, whose
@@ -39,19 +39,6 @@ export async function workingIssues(db: Querier, repo: string): Promise<Set<stri
   return new Set((await workingWorks(db, repo)).map((w) => w.workId));
 }
 
-// A work as the tick takes it (#501, B6a): its issue in its tracker (the
-// ref and the key people call it by, ENG-12 or owner/repo#552), and the
-// number of that issue when it's one of the repo's on GitHub (null on
-// another tracker).
-export interface TickWork {
-  workId: string;
-  number: number | null;
-  ref: ExternalRef;
-  key: string;
-  title: string;
-  url: string | null;
-}
-
 function tickWork(r: { workId: string; externalId: string; connectionId: string; workKey: string | null; title: string; url: string | null }): TickWork {
   return {
     workId: r.workId,
@@ -61,19 +48,6 @@ function tickWork(r: { workId: string; externalId: string; connectionId: string;
     title: r.title,
     url: r.url,
   };
-}
-
-// The same works, with what the tick needs of each to work on it (#501,
-// plan B, B2b): its issue (TickWork) and its url, its title and
-// description, where it came from and its attempts. From the model, not
-// from the labels.
-export interface WorkingWork extends TickWork {
-  connectionId: string;
-  title: string;
-  body: string | null;
-  origin: string;
-  options: Record<string, unknown>;
-  attempts: number;
 }
 
 // `blocked`: also the ones a block stops (a merge finishing one, #773).

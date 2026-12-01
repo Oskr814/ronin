@@ -12,27 +12,15 @@
 //
 // Each part lives in its own module; this file only re-exports them.
 
-export { explorationDay, exploreAndPublish, issueFocus, issueRequest, renderRunReply, type PublishedRun } from './publish.js';
-export {
-  approveCommitChange,
-  developCommitChange,
-  feedbackCommitChange,
-  idList,
-  redoCommitChange,
-  runCommitChange,
-  type FeedbackChange,
-} from './commit-changes.js';
+export { explorationDay, exploreAndPublish, issueFocus, issueRequest, renderRunReply } from './publish.js';
+export type { PublishedRun } from './types.js';
+export { approveCommitChange, developCommitChange, feedbackCommitChange, idList, redoCommitChange, runCommitChange } from './commit-changes.js';
+export type { FeedbackChange } from './types.js';
 export { developRequest } from './comments.js';
-export { renderRejectedIssueClose, type RedoItem } from './feedback.js';
+export { renderRejectedIssueClose } from './feedback.js';
+export type { RedoItem } from './types.js';
 export { renderOriginReply } from './approve.js';
 export { developNow } from './develop.js';
 export { explorationPrs, processExplorationPr, redoAndPublish } from './pr-jobs.js';
-export {
-  acquireExploreLock,
-  exploreWorkerBusy,
-  launchExploreWorker,
-  reactToTrigger,
-  releaseExploreLock,
-  triggerAsker,
-  type ExploreWorkerRequest,
-} from './worker-launch.js';
+export { acquireExploreLock, exploreWorkerBusy, launchExploreWorker, reactToTrigger, releaseExploreLock, triggerAsker } from './worker-launch.js';
+export type { ExploreWorkerRequest } from './types.js';

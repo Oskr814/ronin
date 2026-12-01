@@ -1,11 +1,12 @@
 import { config } from '@platform/config/config.js';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 import { getDb } from '@platform/db/db.js';
 import { listRequests } from '@domains/portal/requests.js';
 import { requestBehind } from '@domains/portal/follow.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
 import { askReasonForRequest, listActions } from '../actions.js';
-import { refIssue, type ItemRef } from '../detail.js';
+import { refIssue } from '../detail.js';
+import type { ItemRef } from '../types.js';
 import { repoAppPaths } from '../new-issue.js';
 import { workOfChange } from '../works.js';
 import { itemContext } from './context.js';

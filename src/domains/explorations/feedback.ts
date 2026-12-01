@@ -7,15 +7,16 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { listIssueComments, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
-import { mentionsHandle } from '../commands/index.js';
-import { explorationTask, type FindingFeedback, type FindingSummary, type GeneralFeedback } from './prompts.js';
-import { appendKnowledge, findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding, type IssueId } from './memory.js';
+import { mentionsHandle } from '@domains/commands/mentions.js';
+import { explorationTask } from './prompts.js';
+import type { FindingFeedback, FindingSummary, GeneralFeedback, IssueId, FeedbackChange, FichaComment, RedoItem } from './types.js';
+import { appendKnowledge, findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';
 import { explorationOutDir } from './inventory.js';
 import { appsWithMemory, commitAndPush, ensureBatchWorktree, explorationBranch, upsertExplorationPr } from './pr.js';
 import { closeExplorationIssue, openExplorationIssue } from './tracker.js';
 import { clip, LIMITS, replaceProposal } from './output.js';
-import { feedbackCommitChange, type FeedbackChange } from './commit-changes.js';
-import { before, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand, type FichaComment } from './comments.js';
+import { feedbackCommitChange } from './commit-changes.js';
+import { before, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand } from './comments.js';
 
 // The reviewers' comments on the open exploration PR, applied: reject,
 // edit, add to the knowledge, open a follow-up issue. Redoing an after image
@@ -82,16 +83,6 @@ async function pendingGeneralFeedback(pr: PullRequestStatus, asked: Comment[] = 
     result.push({ commentId: c.id, author: c.authorLogin, body: c.body, conversacion, ...(isCommand(c) ? { command: true } : {}) });
   }
   return result;
-}
-
-export interface RedoItem {
-  app: string;
-  findingId: string;
-  instruction: string;
-  commentId: number;
-  // A general PR comment is answered as a new comment, not in a thread;
-  // one asked from the tablero (#446), there.
-  kind?: 'issue' | 'review' | 'command';
 }
 
 interface FindingAction {

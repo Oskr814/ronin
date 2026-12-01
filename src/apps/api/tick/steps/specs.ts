@@ -15,17 +15,10 @@ import {
   markPrReady,
   type TrackingIssue,
 } from '@platform/github/github.js';
-import {
-  fetchOriginMain,
-  readSpecFile,
-  extractTitle,
-  githubTaskIssue,
-  sliceTask,
-  type TaskIssue,
-  planBranch,
-  issueFromSpecBranch,
-  branchIdOf,
-} from '@domains/slices/index.js';
+import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/slices/spec-content.js';
+import { githubTaskIssue, sliceTask } from '@domains/slices/prompts.js';
+import type { TaskIssue } from '@domains/slices/types.js';
+import { planBranch, issueFromSpecBranch, branchIdOf } from '@domains/slices/stack.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';

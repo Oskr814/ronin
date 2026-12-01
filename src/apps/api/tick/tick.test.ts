@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
-import type { StackedPr } from '@domains/slices/stack.js';
+import type { StackedPr } from '@domains/slices/types.js';
 import { HELP_FOOTER_MARKER } from '@domains/commands/help.js';
 
 const existsSync = vi.fn();

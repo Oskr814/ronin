@@ -2,7 +2,7 @@
 import type { Job } from '@platform/workers/concurrency.js';
 import { priorityOf } from '@platform/workers/priority.js';
 import { issueResource, prResource, withResourceLock, withSlots } from '@platform/locks/locks.js';
-import type { BranchId } from '@domains/slices/index.js';
+import type { BranchId } from '@domains/slices/types.js';
 import { concurrencyFor, config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 

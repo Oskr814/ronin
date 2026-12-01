@@ -37,7 +37,7 @@ import { addUser, giveUserAccount, removeUser, sendUserLink, takeUserAccount, up
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import { connectGithub, disconnectGithub, myAccounts } from '@domains/access/my-accounts.js';
-import type { DashboardEnv } from '../access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 
 // Integraciones of a workspace (#501, workspaces): `?workspace=<slug>`, the default without it.
 const inWorkspace = zValidator(

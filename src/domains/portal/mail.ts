@@ -1,6 +1,5 @@
 import type { Mail } from '@platform/notify/notifier.js';
-import type { LinkKind, MailTopic, PortalUser } from './accounts.js';
-import type { PortalApp } from './apps.js';
+import type { LinkKind, MailTopic, PortalUser, PortalApp, PersonMail } from './types.js';
 import { interviewRecord } from './interview.js';
 import { activePriority, impactLine, type PortalRequest } from './requests.js';
 
@@ -9,10 +8,6 @@ import { activePriority, impactLine, type PortalRequest } from './requests.js';
 // account as the blockers, for every repo.
 
 export const PORTAL_FROM_NAME = 'ronin · Pedidos de ajustes';
-
-// An email to the person about their request, with the group it belongs to:
-// it's sent only if they keep that group on (#461, accounts.ts's mailPrefs).
-export type PersonMail = Mail & { topic: MailTopic };
 
 const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 

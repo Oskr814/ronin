@@ -1,23 +1,16 @@
 import { keptOf, openSessions } from '../live-edit/store.js';
-import { specViews, type SpecView } from '../spec/store.js';
+import { specViews } from '@domains/spec/store.js';
+import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
-import {
-  listOpenIssues,
-  listOpenPrsWithChecks,
-  listPrClosingIssues,
-  listRecentlyClosed,
-  type GithubState,
-  type RecentlyClosed,
-  type OpenIssue,
-  type OpenPr,
-} from '@platform/github/github.js';
-import { approvedHere, getBlocks, getOwnApprovals, type BlockRecord } from '@platform/state/local-state.js';
+import { listOpenIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type RecentlyClosed, type OpenPr } from '@platform/github/github.js';
+import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
-import { listPreviewStates } from '../previews/index.js';
-import { modelWorks, type IssueView } from './works.js';
+import { listPreviewStates } from '@domains/previews/preview.js';
+import { modelWorks } from './works.js';
+import type { IssueView, RepoGithub, PreviewView } from './types.js';
 
 // What the dashboard reads from GitHub (#65), per repo: every open issue, for
 // the search and to delegate one (#100); every open PR with its checks and the issues it closes; and
@@ -37,47 +30,6 @@ import { modelWorks, type IssueView } from './works.js';
 // the works are the model's (#501, B5), a query to the database.
 
 export type { IssueView };
-
-export interface PreviewView {
-  prNumber: number;
-  appName: string;
-  url: string;
-  startedAt?: string;
-  expiresAt?: string;
-  // Still making the PR's test data (preview.ts).
-  preparing?: boolean;
-  // The commit it's on, and whether it's moving to a newer one.
-  sha: string;
-  updating?: boolean;
-  // A live edit session on it (#752): its time doesn't run while it's open.
-  live?: { id: string; owner: string; status: 'starting' | 'open' | 'finishing'; files: number };
-  // What the last session that closed without finishing kept on a branch
-  // apart, until its owner decides: why it closed, and when.
-  kept?: { id: string; owner: string; branch: string; files: number; endedAt: string | null; reason: 'idle' | 'closed' | 'lost' | null; by: string | null };
-}
-
-export interface RepoGithub {
-  repo: string;
-  fetchedAt: string;
-  // The specs being talked over (#772), read again on every call like the previews.
-  specs?: SpecView[];
-  // ronin's works of the repo, from the model (works.ts).
-  issues: IssueView[];
-  // Every open issue, ronin's included.
-  openIssues: OpenIssue[];
-  prs: OpenPr[];
-  // The open issue each open PR belongs to, by PR number (linkPrs).
-  prIssue: Record<number, number>;
-  // How the latest closed issues and PRs closed, by number (#129).
-  closed?: Record<number, GithubState>;
-  // Their titles, and the PR that closed each issue: a closed issue's page
-  // keeps its title, its PR and its files.
-  closedTitles?: Record<number, string>;
-  closedBy?: Record<number, number>;
-  previews: PreviewView[];
-  blocks: Record<string, BlockRecord>;
-  error?: string;
-}
 
 const BRANCH_NUMBER = /(?:^|[/_-])(\d+)(?=$|[/_-])/;
 

@@ -1,43 +1,10 @@
 import { SEVERITIES, SIGNALS, VIEWPORTS, type Severity, type Signal, type ViewportName } from './memory.js';
+import type { TriedTask, Candidate, Evidence, FindingImage, FindingBodyParts } from './types.js';
 
 // What an explore-function run writes (result.json) and what the evaluator
 // writes (verdicts.json), and their validation — same pattern as the
 // external review's findings.json (domains/review/output.ts): the agent only writes
 // a file, the supervisor checks every field and drops what doesn't hold.
-
-export interface Evidence {
-  tipo: 'screenshot' | 'consola' | 'red' | 'medicion';
-  // screenshot: a path inside the run's output dir. Others: what was seen.
-  detalle: string;
-  nota?: string;
-}
-
-export interface Candidate {
-  tipo: 'hallazgo' | 'idea';
-  titulo: string;
-  senal: Signal | 'idea';
-  gravedad: Severity;
-  viewport: ViewportName;
-  huella: string;
-  pasos: string[];
-  observado: string;
-  esperado: string;
-  evidencia: Evidence[];
-  propuesta: string;
-  // The "after" of the proposal, inside the run's output dir: a screenshot
-  // of the app with a draft change, or a self-contained HTML drawing it.
-  despues?: { imagen: string; nota?: string };
-  // The draft change used for the "after" screenshot, if one was made.
-  parche?: string;
-}
-
-export interface TriedTask {
-  viewport: ViewportName;
-  tarea: string;
-  completada: boolean;
-  pasos: number;
-  notas?: string;
-}
 
 export interface FunctionResult {
   tareas: TriedTask[];
@@ -243,11 +210,6 @@ const SIGNAL_LABEL: Record<Signal | 'idea', string> = {
   idea: 'Idea',
 };
 
-export interface FindingImage {
-  url: string;
-  nota?: string;
-}
-
 // Shown at a readable size: a full-page phone screenshot is very tall.
 export function image(img: FindingImage, viewport: ViewportName): string {
   const alt = (img.nota ?? 'captura').replace(/"/g, "'");
@@ -280,22 +242,6 @@ export function renderFindingBody(c: Candidate, opts: { functionName: string; pa
   if (opts.patch)
     lines.push('<details><summary>Cambio borrador usado para el después</summary>', '', '```diff', opts.patch.trim(), '```', '', '</details>', '');
   return lines.join('\n');
-}
-
-// A finding body read back into its parts, for the dashboard (#93): the
-// inverse of renderFindingBody, also after replaceProposal,
-// replaceAfterImage and replaceDraftPatch touched it. A part a body doesn't
-// have (an idea without steps, a finding without an after) comes back empty.
-export interface FindingBodyParts {
-  functionName: string;
-  pasos: string[];
-  observado: string;
-  esperado: string;
-  evidencia: Array<{ tipo: string; detalle: string }>;
-  antes: FindingImage[];
-  propuesta: string;
-  despues?: FindingImage;
-  parche?: string;
 }
 
 const IMG_SRC_RE = /<img src="([^"]+)"/;

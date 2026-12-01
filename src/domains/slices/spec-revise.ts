@@ -1,13 +1,14 @@
 import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import { setReviewStatus, type Comment, type PullRequestStatus } from '@platform/github/github.js';
+import { setReviewStatus, type PullRequestStatus } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { findUnprocessedMentions } from '../commands/mentions.js';
 import { sliceTask } from './prompts.js';
-import { specIdFromBranch, type BranchId } from './stack.js';
+import { specIdFromBranch } from './stack.js';
+import type { BranchId, SpecRevisionCandidate } from './types.js';
 import { host } from '@platform/host/host.js';
 
 // Talking about a spec on its PR (#241). While the PR of a spec ronin wrote
@@ -22,13 +23,6 @@ import { host } from '@platform/host/host.js';
 // repo's PR is only visible to people with access to it.
 
 export const SPEC_STATUS_CONTEXT = 'ronin/spec';
-
-export interface SpecRevisionCandidate {
-  prNumber: number;
-  // The issue it came from: a GitHub issue's number, or a work's key in lowercase (#501, B7c).
-  issue: BranchId;
-  mentions: Comment[];
-}
 
 // The spec PRs among ronin's open PRs, with the issue each came from.
 export function openSpecPrs(prs: Pick<PullRequestStatus, 'number' | 'headRefName'>[]): Array<{ prNumber: number; issue: BranchId }> {

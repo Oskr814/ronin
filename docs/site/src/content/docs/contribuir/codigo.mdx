@@ -48,3 +48,28 @@ pages/requests/
 - Un módulo grande pasa a ser una carpeta por tema: `platform/github/` con `issues.ts`, `pulls.ts`, `checks.ts`…
 - Las rutas de un dominio con muchas van en un archivo por subrecurso, montados en su `routes.ts`.
 - La lógica sin efectos va aparte, con su test.
+- Los tipos que usan varios archivos de un dominio, u otro dominio, van en su `types.ts`. Un tipo que usa un solo archivo se queda en ese archivo, y uno que sale de un valor (`typeof`, `z.infer`) se queda junto al valor. `types.ts` lleva solo tipos.
+- El `index.ts` de un dominio es su contrato: lista lo que los otros dominios y las aplicaciones pueden usar, y de qué archivo. Se importa ese archivo, nunca el índice:
+
+  ```ts
+  // src/domains/portal/index.ts
+  export { listRequests, updateRequest } from './requests.js';
+  export type { PortalRequest } from './types.js';
+
+  // src/domains/deploys/auto.ts
+  import { listRequests } from '@domains/portal/requests.js';
+  ```
+
+  Para usar algo de otro dominio que no está en la lista, se suma a su `index.ts` en el mismo cambio. `test/structure.test.ts` falla si falta, si se importa el índice o si la lista tiene algo que nadie usa.
+- Los tests de un dominio van en una carpeta `__tests__/` dentro de la carpeta del código que prueban, con el mismo nombre que su archivo:
+
+  ```
+  src/domains/portal/
+  ├── accounts.ts
+  ├── mail.ts
+  └── __tests__/
+      ├── accounts.test.ts
+      └── mail.test.ts
+  ```
+
+  Las que cruzan capas, como el HTTP del tablero a través de la API entera, van en `test/`, con la misma estructura que `src/`. `test/structure.test.ts` falla si un test de un dominio queda fuera de `__tests__/`.

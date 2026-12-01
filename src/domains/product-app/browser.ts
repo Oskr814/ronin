@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
 import type { AppSession } from './runtime.js';
-import type { AppUser, LoginStep, Viewport } from './manifest.js';
+import type { AppUser, LoginStep, Viewport } from './types.js';
 
 // The browser side of running an app: log each manifest user in once and
 // keep the session (cookies + localStorage) as a Playwright storage state,

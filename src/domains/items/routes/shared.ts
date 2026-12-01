@@ -1,5 +1,6 @@
 import type { filesContext } from '../service.js';
-import { refNumbers, type ItemRef } from '../detail.js';
+import { refNumbers } from '../detail.js';
+import type { ItemRef } from '../types.js';
 
 // What the item routes share: their refusals, the size of a body, and what a
 // write expires.

@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
-import { recordEvent, type Querier } from '@domains/work/events.js';
+import { recordEvent } from '@domains/work/events.js';
+import type { Querier } from '@domains/work/types.js';
 import { missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 
 // The workspaces of an installation (#501, the plan of 15 Nov): each one

@@ -1,7 +1,8 @@
 import { higher, scopeOf, type Scope, type ScopeReading, type TechnicalProposal } from '@platform/agents/scope.js';
 import type { Zone } from '@platform/agents/zones.js';
-import { deviationOf, diffFacts, type Deviation } from './outcomes.js';
-import { allowed, LEVEL_NAME, type ReviewLevel } from './levels.js';
+import { deviationOf, diffFacts } from './outcomes.js';
+import type { Deviation, ReviewLevel } from './types.js';
+import { allowed, LEVEL_NAME } from './levels.js';
 
 // The gates a change of ronin's passes before it merges without a dev
 // (#739), on the diff of its PR's head: the scope the diff shows can't be

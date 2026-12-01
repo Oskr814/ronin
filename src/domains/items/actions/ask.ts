@@ -5,13 +5,13 @@ import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';
 import { clearInternalReviewFailure } from '@platform/state/local-state.js';
-import { launchConflictsWorker, setAutoMerge } from '@domains/commands/index.js';
-import { launchPreviewWorker } from '@domains/previews/index.js';
-import { refIssue, stuckScope, type ItemRef } from '../detail.js';
-import type { Wake } from '../decision.js';
+import { launchConflictsWorker } from '@domains/commands/conflicts.js';
+import { setAutoMerge } from '@domains/commands/auto-merge.js';
+import { launchPreviewWorker } from '@domains/previews/preview.js';
+import { refIssue, stuckScope } from '../detail.js';
+import type { ItemRef, Wake, ActionView } from '../types.js';
 import { unblockIssue } from './model.js';
 import { stuckNote } from './parts.js';
-import type { ActionView } from './view.js';
 
 // Asked straight to ronin: the command, and what answers it started with
 // it, to answer there. A preview or resolving conflicts, in their worker;

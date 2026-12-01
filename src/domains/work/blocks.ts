@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
-import { recordEvent, type EventContext, type Querier } from './events.js';
+import { recordEvent } from './events.js';
+import type { EventContext, Querier, BlockedThing } from './types.js';
 
 // The blocks of the own model (§3): why a work or a change waits on a
 // person, and what unblocks it. Blocked isn't a state: a thing is blocked
@@ -11,11 +12,6 @@ import { recordEvent, type EventContext, type Querier } from './events.js';
 // `missing_responsible`), the outbox's (`write_failed`, `write_expired`),
 // the core's. A block whose `unblock.resolveAt` says when resolves itself
 // then (resolveDueBlocks): a quota that comes back.
-
-export interface BlockedThing {
-  type: 'work' | 'change';
-  id: string;
-}
 
 export interface OpenBlock {
   on: BlockedThing;

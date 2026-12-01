@@ -4,10 +4,9 @@ import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import type { AppDefinition, AppStep } from '../product-app/index.js';
+import type { AppDefinition, AppStep } from '@domains/product-app/types.js';
 import { writeFileAtomic } from '@platform/fs/atomic-json.js';
 import { host } from '@platform/host/host.js';
-
 
 // What an app has right after its base seed (#202): per entity, how many
 // records, the cases they cover and how to find them in the app. An agent
@@ -32,9 +31,7 @@ export interface TreeEntry {
 // that define the base data.
 export function seedEntries(lsTree: string, seedPaths?: string[]): TreeEntry[] {
   const prefixes = seedPaths?.map((p) => p.replace(/^\.?\/+|\/+$/g, ''));
-  const wanted = (path: string) => prefixes
-    ? prefixes.some((p) => path === p || path.startsWith(`${p}/`))
-    : CONVENTION_RE.test(path);
+  const wanted = (path: string) => (prefixes ? prefixes.some((p) => path === p || path.startsWith(`${p}/`)) : CONVENTION_RE.test(path));
   return lsTree.split('\n').flatMap((line) => {
     const tab = line.indexOf('\t');
     if (tab < 0) return [];
@@ -54,7 +51,9 @@ export function seedHash(entries: TreeEntry[], steps: AppStep[]): string {
 }
 
 function repoSlug(): string {
-  return activeRepo().productRepo.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return activeRepo()
+    .productRepo.toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
 }
 
 // Where the catalog of `app` at commit `sha` of the active repo lives. Read
@@ -83,12 +82,19 @@ export function parseSeedCatalog(raw: string): string {
   const text = raw.trim();
   if (Buffer.byteLength(text) > MAX_CATALOG_BYTES) throw new Error(`el catálogo pesa más de ${MAX_CATALOG_BYTES / 1024} KB`);
   const parsed: unknown = parseYaml(text);
-  if (typeof parsed !== 'object' || parsed === null || Object.keys(parsed).length === 0) throw new Error('el catálogo está vacío o no es un YAML con entidades');
+  if (typeof parsed !== 'object' || parsed === null || Object.keys(parsed).length === 0)
+    throw new Error('el catálogo está vacío o no es un YAML con entidades');
   return text;
 }
 
 // Written whole or not at all: two previews with the same hash may write
 // it at once, and a reader never sees half of one.
 export async function saveSeedCatalog(path: string, text: string, header: string): Promise<void> {
-  await writeFileAtomic(path, `${header.split('\n').map((l) => `# ${l}`).join('\n')}\n${text}\n`);
+  await writeFileAtomic(
+    path,
+    `${header
+      .split('\n')
+      .map((l) => `# ${l}`)
+      .join('\n')}\n${text}\n`,
+  );
 }

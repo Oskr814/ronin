@@ -4,17 +4,9 @@ import { createProject, linearKey, teamContext, type LinearContext } from '@plat
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
-import {
-  addEvent,
-  getMeeting,
-  updateMeeting,
-  type Meeting,
-  type ProposalOutcome,
-  type ProposalResult,
-  type ProposedCycle,
-  type ProposedIssue,
-} from './index.js';
-import type { Session } from '../access/http.js';
+import { addEvent, getMeeting, updateMeeting } from './meetings.js';
+import type { Meeting, ProposalOutcome, ProposalResult, ProposedCycle, ProposedIssue } from './types.js';
+import type { Session } from '@domains/access/types.js';
 import { commentOnIssue, createIssue, GithubUserError } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';

@@ -1,46 +1,14 @@
-import type { Db } from '@platform/db/db.js';
 import type { ChangeState, WorkOrigin } from '@platform/db/schema.js';
 import type { CodeIntegration, ExternalChange } from '@platform/integrations/contract/code.js';
-import { refOfTarget, type WorkTarget } from '@domains/model/keys.js';
-import type { ChangeView, ChecksState, Failure, TaskView, WorkSnapshot } from './decide.js';
+import { refOfTarget } from '@domains/model/keys.js';
+import type { WorkTarget } from '@domains/model/types.js';
+import type { ChangeView, ChecksState, Failure, TaskView, WorkSnapshot, SnapshotDeps, ReadWork, Counters } from './types.js';
 
 // The snapshot the planner decides with (#501, S3 step 3): the work, its
 // tasks and its changes from the model; what only the code integration
 // knows of each open change (its base, draft, checks and reviews); and
 // ronin's own counters, which live in repo_state for now. Reading writes
 // nothing.
-
-export interface SnapshotDeps {
-  db: Db;
-  // owner/name of the project.
-  repo: string;
-  rootBranch: string;
-  code: (connectionId: string) => Promise<CodeIntegration>;
-  counters: () => Promise<Counters>;
-  // The work's issue links spec files its plan can read again.
-  hasSpec: (work: WorkTarget) => Promise<boolean>;
-  // The agent can run now.
-  quota: () => Promise<boolean>;
-  // How many of the tablero's requests on the PR wait for an answer (#446).
-  // Absent: none is read, as when the tick already answered them.
-  requests?: (prNumber: number) => Promise<number>;
-}
-
-// ronin's own counters per PR number (platform/state/local-state.ts).
-export interface Counters {
-  checksPendingCounts: Record<string, number>;
-  failureSignatures: Record<string, Record<string, number>>;
-  internalReviewedSha: Record<string, string>;
-  internalReviewFailed: Record<string, string>;
-  internalReviewSeeded?: boolean;
-}
-
-export interface ReadWork {
-  workId: string;
-  snapshot: WorkSnapshot;
-  // The PR number of each open change, by its key.
-  numbers: Map<string, number>;
-}
 
 // The work of the project's issue; null if the model doesn't have it.
 export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Promise<ReadWork | null> {

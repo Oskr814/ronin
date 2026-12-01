@@ -6,9 +6,10 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import type { Db } from '@platform/db/db.js';
 import { numberedDiff } from './diff.js';
-import { missingLines, parsePresentation, type Presentation } from './parts.js';
+import { missingLines, parsePresentation } from './parts.js';
+import type { Presentation, PresentationSource, PresentRequest } from './types.js';
 import { presentTask } from './prompts.js';
-import { addPresentationRun, finishPresentation, startPresentation, type PresentationSource } from './store.js';
+import { addPresentationRun, finishPresentation, startPresentation } from './store.js';
 import { transcriptOf } from './transcript.js';
 
 // One PR presented (#479), inside its worker (worker.ts): the diff GitHub
@@ -18,15 +19,6 @@ import { transcriptOf } from './transcript.js';
 // code unexplained (secondPass), a second run told what's missing. The
 // better of the two is kept, whatever its coverage: the tablero marks what's
 // still unexplained.
-
-export interface PresentRequest {
-  repo: string;
-  pr: number;
-  headSha: string;
-  // The runs that wrote its code (transcript.ts's codeRuns): none for someone else's PR.
-  runIds: string[];
-  issueNumber?: number;
-}
 
 // A second run rewrites the whole presentation: worth it for more than a
 // few loose lines, not for one or two, which stay marked in the diff.

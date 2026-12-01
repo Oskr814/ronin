@@ -2,7 +2,7 @@ import { dirname } from 'node:path';
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import type { RunApp } from '@platform/actions/executors.js';
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import type { KnowledgeForRun } from '../knowledge/knowledge.js';
+import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 
 // What the agent is told for each preview task; platform/agents/agent-task.ts runs it.
 

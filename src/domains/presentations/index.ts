@@ -1,20 +1,10 @@
-import { launchWorker } from '@platform/workers/worker-launch.js';
-import { log } from '@platform/logger.js';
-import type { PresentRequest } from './present.js';
-import type { AnswerRequest } from './answer.js';
+// The contract of the domain (#824): what the other domains and the apps may
+// take from it, and from which file. They import that file, never this one:
+// an index that loads the whole domain would tie the domains in cycles.
+// test/structure.test.ts fails on an import that this list doesn't have.
 
+export { launchAnswerWorker, launchPresentWorker } from './launch.js';
+export { MAX_QUESTION, askQuestion, listQuestions, listReviewed, setReviewed } from './questions.js';
+export { getPresentation, latestPresentation, requestPresentation } from './store.js';
 export { codeRuns } from './transcript.js';
-export { latestPresentation, requestPresentation, type PresentationRow } from './store.js';
-export type { PresentRequest } from './present.js';
-export { askQuestion, listQuestions, listReviewed, MAX_QUESTION, setReviewed, type AskedQuestion } from './questions.js';
-export { getPresentation } from './store.js';
-
-export function launchPresentWorker(request: PresentRequest): void {
-  const pid = launchWorker('domains/presentations/worker', request);
-  log.info(`presentación: worker lanzado para el pull request #${request.pr} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
-}
-
-export function launchAnswerWorker(request: AnswerRequest): void {
-  const pid = launchWorker('domains/presentations/answer-worker', request);
-  log.info(`presentación: worker lanzado para la pregunta ${request.questionId} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
-}
+export type { AskedQuestion, Part, Presentation, PresentationRow, PresentedFile } from './types.js';

@@ -2,10 +2,10 @@ import { dirname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import type { AppDefinition } from '../product-app/index.js';
+import type { AppDefinition } from '@domains/product-app/types.js';
 import { explorationTask } from './prompts.js';
-import type { ExplorationMemory, Inventory } from './memory.js';
-import { parseFocusPlan, type ExploreFocus } from './plan.js';
+import type { ExplorationMemory, Inventory, ExploreFocus } from './types.js';
+import { parseFocusPlan } from './plan.js';
 
 // The plan of a run with a request in words (#376): the explore-focus agent
 // reads it with the functions to choose among (the ones picked by hand, or

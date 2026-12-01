@@ -26,8 +26,10 @@ import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { issueResource, unlockResource, waitLockResource } from '@platform/locks/locks.js';
 import { repoVocabularies } from '../items/vocabulary.js';
-import { changedPaths, headSha, pendingFiles, restore, snapshot, type LiveCheckout } from '../live-edit/checkout.js';
-import { SpecConversation, type SpecOps } from './conversation.js';
+import { changedPaths, headSha, pendingFiles, restore, snapshot } from '../live-edit/checkout.js';
+import type { LiveCheckout } from '@domains/live-edit/types.js';
+import { SpecConversation } from './conversation.js';
+import type { SpecOps, SpecPrototypeRequest, SpecDaemonRequest } from './types.js';
 import { issueTextOf } from './issue.js';
 import { getSession, SPEC_EVENT, updateSession, type SpecFile, type SpecSession } from './store.js';
 import { introOf, readerPrompt } from './turn.js';
@@ -38,13 +40,7 @@ import { announce } from './milestones.js';
 import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
 import { createPrototype, listPrototypes, PROTOTYPE_WORKER, PrototypeBusy, takeUntold } from './prototypes.js';
-import type { SpecPrototypeRequest } from './prototype-worker.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
-
-export interface SpecDaemonRequest {
-  repo: string;
-  session: string;
-}
 
 const request = workerRequest<SpecDaemonRequest>();
 

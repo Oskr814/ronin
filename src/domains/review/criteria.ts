@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import type { ReviewAgentSpec, ReviewCriteria } from './types.js';
 
 // Lives in ronin's own checkout, never in the product repo: the external
 // review worktree is the head of an untrusted PR, and a PR must not be able to
@@ -13,26 +14,6 @@ export const REVIEW_CRITERIA_PATH = 'prompts/external-review-criteria.md';
 // worker's instructions reach it verbatim instead of through the
 // orchestrator's paraphrase.
 export const REVIEW_AGENTS_DIR = 'prompts/review-agents';
-
-export interface ReviewAgentSpec {
-  // The file name without .md — also the subagent_type the orchestrator uses.
-  name: string;
-  description: string;
-  // Only launched in an incremental review (the delta worker).
-  incrementalOnly: boolean;
-  body: string;
-}
-
-export interface ReviewCriteria {
-  // What every worker shares: types, origin, severity, systemic classes and
-  // "No marcar".
-  common: string;
-  agents: ReviewAgentSpec[];
-  // The common criteria plus every dimension's checklist — for whoever judges
-  // findings across all dimensions (the orchestrator, the fix self-review).
-  text: string;
-  blobHash: string;
-}
 
 // Same hash `git hash-object` computes. Taken over the criteria file followed
 // by every agent file in name order, so
@@ -78,10 +59,6 @@ export async function loadReviewCriteria(): Promise<ReviewCriteria> {
   const agents = names.map((f, i) => parseAgentFile(f.slice(0, -3), agentFiles[i].toString('utf8')));
 
   const common = criteria.toString('utf8').trim();
-  const text = [
-    common,
-    '## Detalle por dimensión',
-    ...agents.map((a) => `### Agente \`${a.name}\`\n\n${nestHeadings(a.body)}`),
-  ].join('\n\n');
+  const text = [common, '## Detalle por dimensión', ...agents.map((a) => `### Agente \`${a.name}\`\n\n${nestHeadings(a.body)}`)].join('\n\n');
   return { common, agents, text, blobHash: gitBlobHash(Buffer.concat([criteria, ...agentFiles])) };
 }

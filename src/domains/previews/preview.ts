@@ -12,15 +12,8 @@
 // up leaves recorded), manifest.ts (which manifest and which app),
 // checkout.ts, data.ts (the data to try the PR with), start.ts (up and
 // down), update.ts (moving to a new commit), sweep.ts and replies.ts.
-export {
-  acquirePreviewLock,
-  launchPreviewWorker,
-  previewDirFor,
-  previewPrFromDirName,
-  previewWorkerBusy,
-  releasePreviewLock,
-  type PreviewWorkerRequest,
-} from './preview/dirs.js';
+export { acquirePreviewLock, launchPreviewWorker, previewDirFor, previewPrFromDirName, previewWorkerBusy, releasePreviewLock } from './preview/dirs.js';
+export type { PreviewWorkerRequest } from './types.js';
 export {
   LOCAL_PREVIEW_HOST,
   LOCAL_PUBLISH_TIMEOUT_MS,
@@ -30,23 +23,13 @@ export {
   unservePort,
   waitForLocalPublish,
 } from './preview/publish.js';
-export {
-  listPreviewStates,
-  pausePreviewTtl,
-  pointPreviewAt,
-  previewOrigin,
-  publishedPreviewPorts,
-  readPreviewOf,
-  type PreviewData,
-  type PreviewPublication,
-  type PreviewResult,
-  type PreviewState,
-  type PreviewUser,
-} from './preview/state.js';
+export { listPreviewStates, pausePreviewTtl, pointPreviewAt, previewOrigin, publishedPreviewPorts, readPreviewOf } from './preview/state.js';
+export type { PreviewData, PreviewPublication, PreviewResult, PreviewState, PreviewUser } from './types.js';
 export { chooseManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './preview/manifest.js';
 export { parseDataDecision, parsePreviewData } from './preview/data.js';
 export { startPreview, stopPreview } from './preview/start.js';
-export { planInPlaceUpdate, updatePreview, type PreviewUpdate } from './preview/update.js';
+export { planInPlaceUpdate, updatePreview } from './preview/update.js';
+export type { PreviewUpdate } from './types.js';
 export { launchPreviewUpdates, stopLeftoverPreviews, sweepPreviews } from './preview/sweep.js';
 export {
   describeTtl,

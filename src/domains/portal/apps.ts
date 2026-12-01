@@ -1,18 +1,9 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { PortalGrant } from './accounts.js';
+import type { PortalGrant, PortalApp } from './types.js';
 
 // What the portal offers (#114): each app of a repo's `portal.apps` in
 // repos.json, with the names people see. A grant for an app that's no longer
 // there is kept on the account but offers nothing.
-
-export interface PortalApp {
-  repo: string;
-  // The repo's owner as the portal shows it ("Northwind").
-  org: string;
-  app: string;
-  name: string;
-  description?: string;
-}
 
 export function portalApps(entries: RepoEntry[]): PortalApp[] {
   return entries.flatMap((entry) =>

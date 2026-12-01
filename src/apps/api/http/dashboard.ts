@@ -1,6 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Access } from '@domains/access/access.js';
-import type { Session } from '@domains/access/http.js';
+import type { Access, Session } from '@domains/access/types.js';
 import { scopeRequest } from '@domains/access/workspace-scope.js';
 import { dashboardApp } from '../routes.js';
 import { answer } from './hono.js';

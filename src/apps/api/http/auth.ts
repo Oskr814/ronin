@@ -2,11 +2,13 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { log } from '@platform/logger.js';
 import { parseCookies } from '@platform/http/cookies.js';
-import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink, type PortalUser } from '@domains/portal/accounts.js';
+import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink } from '@domains/portal/accounts.js';
+import type { PortalUser } from '@domains/portal/types.js';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/portal/password.js';
 import { RateLimit } from '@domains/portal/rate-limit.js';
 import { clientIp } from '@domains/portal/http.js';
-import { sendDashboardLink, type Send } from '@domains/access/dashboard-accounts.js';
+import { sendDashboardLink } from '@domains/access/dashboard-accounts.js';
+import type { Send } from '@domains/access/types.js';
 import { accountOf, forgetAccount } from '@domains/access/account-cache.js';
 import { authLog } from './auth-log.js';
 import { newSessionId, sessionStore, type SessionStore } from './sessions.js';

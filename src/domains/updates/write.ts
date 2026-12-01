@@ -11,11 +11,13 @@ import { notifyBlocker } from '@platform/notify/notifier.js';
 import { listRequests } from '../portal/requests.js';
 import { APP_MANIFEST_FILE } from '../product-app/manifest.js';
 import { recordFoundReleases } from '../deploys/deploy.js';
-import { getDeploy, listDeploys, type DeployRecord } from '../deploys/store.js';
+import { getDeploy, listDeploys } from '../deploys/store.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
 import { announceUpdate } from './announce.js';
-import { updateTask, type UpdateApp } from './prompts.js';
+import { updateTask } from './prompts.js';
+import type { UpdateApp, UpdateItem, UpdateSection } from './types.js';
 import { downloadImage, MAX_IMAGES_PER_ITEM } from './media.js';
-import { claimWriting, getUpdate, MAX_ATTEMPTS, saveUpdate, SECTIONS, updateMediaDir, type UpdateItem, type UpdateSection } from './store.js';
+import { claimWriting, getUpdate, MAX_ATTEMPTS, saveUpdate, SECTIONS, updateMediaDir } from './store.js';
 
 // Writes a release's entry in Novedades (#462): the write-update run reads
 // its PRs and leaves a summary per app and an item per change people will
