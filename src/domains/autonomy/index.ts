@@ -5,7 +5,21 @@
 
 export { gateOf } from './gate.js';
 export { IMPROVE_EVERY_MS, ProposalError, decideProposal, listProposals, runImprove } from './improve.js';
-export { CEILING, LEVELS, LEVEL_NAME, LevelError, TACIT_WINDOW_MS, autonomyDb, goesAlone, levelOf, lowerLevel, setLevel } from './levels.js';
+export {
+  CEILING,
+  LEVELS,
+  LEVEL_NAME,
+  LevelError,
+  TACIT_HOURS,
+  autonomyDb,
+  goesAlone,
+  levelOf,
+  listLevels,
+  lowerLevel,
+  setLevel,
+  setTacitHours,
+  tacitWindowOf,
+} from './levels.js';
 export { listOutcomes, noteMergedChange } from './outcomes.js';
 export { readinessByRepo, titlesOf } from './readiness.js';
 export type { ReviewLevel } from './types.js';
