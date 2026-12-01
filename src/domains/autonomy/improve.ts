@@ -10,8 +10,10 @@ import { removeWorktreeDir } from '@platform/git/worktree.js';
 import { host } from '@platform/host/host.js';
 import { workspaceOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
-import { listRequests, type PortalRequest } from '../portal/requests.js';
-import { listOutcomes, type Outcome } from './outcomes.js';
+import { listRequests } from '@domains/portal/requests.js';
+import type { PortalRequest } from '@domains/portal/types.js';
+import { listOutcomes } from './outcomes.js';
+import type { Outcome } from './types.js';
 
 // The periodic review (#739): once a week per repo, an agent reads what the
 // team decided (declines, another way, what stopped going alone) and how

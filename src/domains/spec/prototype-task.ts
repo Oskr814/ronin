@@ -1,8 +1,8 @@
 import type { AgentTask } from '@platform/agents/agent-task.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import type { KnowledgeForRun } from '../knowledge/knowledge.js';
+import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { knowledgeLine, runningApp } from '../portal/prompts.js';
-import type { PrototypeTaskBase } from '../portal/app-run.js';
+import type { PrototypeTaskBase } from '@domains/portal/types.js';
 
 // What the agent that makes a spec's prototype (#801) is told: the spec as
 // it is, what the prototype has to show, and, for an adjustment, that the

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/config/repos.js', () => ({
@@ -21,7 +21,13 @@ vi.mock('@domains/deploys/board.js', async (importOriginal) => ({
 const { dashboardApp } = await import('@apps/api/routes.js');
 const { DeployBoardError } = await import('@domains/deploys/board.js');
 
-const DEPLOYER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } }, { repo: 'acme/docs', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } }] };
+const DEPLOYER: Access = {
+  admin: false,
+  repos: [
+    { repo: 'acme/tienda', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } },
+    { repo: 'acme/docs', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } },
+  ],
+};
 const call = (path: string, init: RequestInit = {}, access = DEPLOYER) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
 const post = (path: string, body: unknown) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

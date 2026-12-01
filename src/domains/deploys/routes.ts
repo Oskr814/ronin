@@ -4,7 +4,7 @@ import { deploysView, parseRelease, planBoardRelease, publishBoardRelease } from
 import { can } from '../access/team.js';
 import { refusal, visibleRepos } from '../access/visible.js';
 import { anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
-import type { DashboardEnv } from '../access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 
 // Despliegues (#158) from the dashboard, in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them under /api/deploys. Admins, and whoever

@@ -1,6 +1,7 @@
 import { LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
 import { addIssueLabels } from '@platform/github/github.js';
-import { modelWrites, type ClosedAs, type WorkTarget } from '@domains/model/writes.js';
+import { modelWrites } from '@domains/model/writes.js';
+import type { ClosedAs, WorkTarget } from '@domains/model/types.js';
 import { InvalidMoveError } from '@domains/work/states.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';

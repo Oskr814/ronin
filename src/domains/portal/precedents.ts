@@ -1,5 +1,6 @@
 import { fenceBlock } from '@platform/agents/prompts.js';
 import type { PortalRequest } from './requests.js';
+import type { Precedent } from './types.js';
 
 // What was already decided about an app's requests (#739), for the run that
 // reads a new one: declined by the team, with the reason, resolved by the
@@ -9,14 +10,6 @@ import type { PortalRequest } from './requests.js';
 // already solved is answered as such. The requests already done by ronin
 // are in the app's bitácora (Pedidos resueltos). They describe decisions,
 // not people: the title is the one ronin wrote, and the reason is the team's.
-
-export interface Precedent {
-  number: number;
-  title: string;
-  outcome: 'declined' | 'resolved' | 'redirected';
-  reason?: string;
-  at: string;
-}
 
 // The most a prompt carries: the newest ones.
 export const MAX_PRECEDENTS = 40;

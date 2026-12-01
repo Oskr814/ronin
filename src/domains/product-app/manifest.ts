@@ -1,5 +1,6 @@
 import { join, matchesGlob } from 'node:path';
 import { host } from '@platform/host/host.js';
+import type { AppDefinition, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
 
 // ronin.app.json, at the root of the product repo: how to bring each of its
 // apps up in a worktree so ronin can use it — see docs/DESIGN.md §11.2. It is
@@ -7,61 +8,6 @@ import { host } from '@platform/host/host.js';
 // starts. Written by the repo's own team, so its commands get the same trust
 // as the repo's CLAUDE.md: they run on this host.
 export const APP_MANIFEST_FILE = 'ronin.app.json';
-
-// One step of bringing an app up, run in order:
-// - compose: start the manifest's compose files, with every published port
-//   remapped to a free one (see domains/product-app/runtime/env.ts's rewriteComposeConfig).
-// - run: a command that has to finish (install, seed, migrate).
-// - start: a long-running process (a dev server), stopped by appDown.
-// - wait: poll a URL until it answers, e.g. an API that migrates on startup.
-//
-// `rerunOn`: globs over the repo's paths (`pnpm-lock.yaml`,
-// `apps/api/src/migrations/**`). When a running preview moves to a new
-// commit of its PR, only the steps whose globs match a changed file run
-// again — the dev servers pick up the rest on their own (see
-// stepsToRerun).
-export type AppStep =
-  | { compose: 'up'; rerunOn?: string[] }
-  | { run: string; name?: string; cwd?: string; env?: Record<string, string>; timeoutSeconds?: number; rerunOn?: string[] }
-  | { start: string; name: string; cwd?: string; env?: Record<string, string>; rerunOn?: string[] }
-  | { wait: string; name?: string; timeoutSeconds?: number; rerunOn?: string[] };
-
-// A step of the browser login, run with Playwright for each user — see
-// domains/product-app/browser.ts. `{{username}}`/`{{password}}` are filled per user.
-export type LoginStep = { goto: string } | { click: string } | { fill: string; value: string } | { waitForUrl: string } | { waitFor: string };
-
-export interface AppUser {
-  role: string;
-  username: string;
-  password: string;
-  // Free text the team adds about who uses this role and how ("bodega lo
-  // usa desde el teléfono") — exploration reads it as context.
-  notes?: string;
-}
-
-export interface Viewport {
-  width: number;
-  height: number;
-  isMobile?: boolean;
-}
-
-export interface AppDefinition {
-  // The app's own directory in the repo — what exploration diffs to find
-  // out which of its functions changed.
-  path: string;
-  compose?: { files: string[] };
-  steps: AppStep[];
-  baseUrl: string;
-  // Where a logged-in user lands; exploration starts there.
-  homePath?: string;
-  users: AppUser[];
-  login: LoginStep[];
-  viewports: { desktop: Viewport; mobile: Viewport };
-  // The files and directories whose content defines the base data (seeds,
-  // migrations), for the preview's seed catalog — see domains/previews/seed-catalog.ts.
-  // Without it, a convention finds them.
-  seedPaths?: string[];
-}
 
 export interface AppManifest {
   apps: Record<string, AppDefinition>;
@@ -276,40 +222,6 @@ export async function loadAppDefinition(checkoutDir: string, appName: string, ma
   const app = parseAppManifest(raw).apps[appName];
   if (!app) throw new Error(`${APP_MANIFEST_FILE} no define la aplicación "${appName}"`);
   return app;
-}
-
-// What a template in the manifest can reference: `{{ports.<service>.<port>}}`
-// (the host port a compose service's container port was remapped to),
-// `{{port.<name>}}` (a free port reserved by name, e.g. for a dev server),
-// `{{compose}}` (the docker compose command for this app's stack, with its
-// project and file) and `{{dir}}` (the checkout's absolute path).
-//
-// For whatever a browser reaches — the page itself, and the API it calls —
-// `{{public.ports.<service>.<port>}}` and `{{public.port.<name>}}` render
-// the URL that port answers on for whoever is looking at the app, and
-// `{{publicHost}}` its host (for a dev server that checks the Host header).
-// Normally that's http://127.0.0.1:<port>; in a /preview it's the runner's
-// tailnet name over HTTPS, so another machine can use the app (see
-// preview.ts), and in personal mode's (#596) http://localhost on a port of
-// the preview range.
-//
-// `{{local.port.<name>}}` and `{{local.ports.<service>.<port>}}` are the same
-// port as without `local.`, but a loopback URL written with them in a
-// `start` step's env stays loopback (publicizeTemplate): for a URL only the
-// app's server calls, like the API a Next.js server action reaches. The
-// runner can't reach its own tailnet name from inside its container.
-export interface TemplateContext {
-  ports: Record<string, Record<string, number>>;
-  port: Record<string, number>;
-  compose: string;
-  dir: string;
-  publicHost?: string;
-  // With publicHost: https (the tailnet), unless it says http (personal
-  // mode's localhost, #596).
-  publicScheme?: 'http' | 'https';
-  // The port each local one is published on, when that isn't the same
-  // number: a preview publishes in its own range (preview.ts).
-  publicPorts?: Record<string, number>;
 }
 
 const TEMPLATE_RE = /\{\{\s*([\w.-]+)\s*\}\}/g;

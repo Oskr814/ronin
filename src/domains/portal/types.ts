@@ -1,6 +1,9 @@
+// size: keep — declarativo: solo los tipos que comparte el portal (#824).
 import type { ScopeReading, TechnicalProposal } from '@platform/agents/scope.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { TeamNotes } from './team-notes.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
+import type { Learned } from '@domains/knowledge/types.js';
+import type { Mail } from '@platform/notify/notifier.js';
 
 // The shape of a portal request (requests.ts): its status, its messages,
 // its prototypes and reproductions, and what happened to it.
@@ -376,4 +379,200 @@ export interface RequestWork {
   key: string;
   url: string;
   ref: ExternalRef;
+}
+
+export interface PortalGrant {
+  // productRepo, and an app of its `portal.apps` in repos.json.
+  repo: string;
+  app: string;
+}
+
+export interface PortalUser {
+  id: string;
+  email: string;
+  name: string;
+  // The dashboard's login it enters as (#617): its key in the team, the
+  // admins and everything the dashboard says who did. For whoever entered
+  // with GitHub before, their GitHub login. Absent: a portal account only.
+  login?: string;
+  // Absent until the person sets it from their invitation.
+  passwordHash?: string;
+  grants: PortalGrant[];
+  // Requests per day; absent, PORTAL_DAILY_LIMIT.
+  dailyLimit?: number;
+  disabled: boolean;
+  // Every session cookie carries it; changing the password or disabling the
+  // account bumps it, so every session open until then stops working.
+  sessionVersion: number;
+  link?: { tokenHash: string; kind: LinkKind; expiresAt: string };
+  createdAt: string;
+  // The dashboard login of the admin who created it.
+  createdBy: string;
+  lastLoginAt?: string;
+  // When they last opened Novedades (#462): what came out since is new to them.
+  updatesSeenAt?: string;
+  // The emails about their requests they chose (#461); what's absent is
+  // MAIL_DEFAULTS.
+  mails?: Partial<MailPrefs>;
+}
+
+// The person's emails about their requests, in three groups (#461): when
+// ronin or the team asks or writes them something, the request's other
+// news, and when it's live in the app. The account's own (invitation,
+// password) always go.
+export type MailTopic = 'answer' | 'updates' | 'deployed';
+
+export type MailPrefs = Record<MailTopic, boolean>;
+
+export type LinkKind = 'invite' | 'reset';
+
+export interface UserFields {
+  name: string;
+  grants: PortalGrant[];
+  dailyLimit?: number | null;
+}
+
+export interface PortalAdminContext {
+  // PORTAL_URL; empty while the portal isn't configured.
+  url: string;
+  enabled: boolean;
+  dailyLimit: number;
+  entries: RepoEntry[];
+  admin: string;
+  send?: Send;
+}
+
+// A shot ready to deliver: always an image file (an HTML after is rendered),
+// still inside the run's output dir.
+export interface PrototypeShot {
+  path: string;
+  nota?: string;
+  viewport: 'desktop' | 'mobile';
+}
+
+export interface PrototypeDraft {
+  appName: string;
+  resumen: string;
+  // The same for the dev who decides, in parts (#406).
+  team?: TeamNotes;
+  // What the agent wrote for whoever asked, when the task asks for it (the
+  // request portal).
+  mensaje?: string;
+  antes: PrototypeShot[];
+  despues: PrototypeShot[];
+  patch: string;
+  // The script its captures came from (#411), when it wrote one.
+  script?: string;
+  // What it learned about the app, for its bitácora (#412).
+  learned?: Learned;
+}
+
+// What every task run on the app gets, from runOnApp.
+export interface PrototypeTaskBase extends RunningApp {
+  checkoutDir: string;
+  // With a diff to start from: whether it applied (false: the base moved
+  // and it no longer does, so the run starts from the base).
+  startedFrom?: { applied: boolean };
+  outputPath: string;
+  mcpConfigPath: string;
+  // The captures from a script (#411): the command that runs one, to which
+  // the agent adds its script and the phase, and where it writes it.
+  shots: { command: string; scriptPath: string };
+}
+
+// What a run on the app left, for whoever reads its result: while it lasts,
+// its output dir and checkout still exist.
+export interface AppRun {
+  appName: string;
+  dir: string;
+  outDir: string;
+  outputPath: string;
+  // What the app's own startup changed, left out of the diff.
+  generated: string[];
+  // The draft the agent left in the checkout, as a diff (draftDiff).
+  diff: () => Promise<string>;
+  // A screenshot or an HTML file the agent named, as an image file.
+  shot: (path: string, name: string) => Promise<{ path: string; viewport: 'desktop' | 'mobile' }>;
+  // The script of captures the agent left (#411), if any.
+  script: () => Promise<string | undefined>;
+}
+
+export interface PortalApp {
+  repo: string;
+  // The repo's owner as the portal shows it ("Northwind").
+  org: string;
+  app: string;
+  name: string;
+  description?: string;
+}
+
+export interface PortalConfig {
+  url: string;
+  sessionSecret: string;
+  sessionDays: number;
+  // Requests per person per day, unless their account sets its own.
+  dailyLimit: number;
+  // Of those, the ones they may approve as prioritario per day.
+  priorityDailyLimit: number;
+}
+
+export interface PortalDeps {
+  entries: () => Promise<RepoEntry[]>;
+  send?: Send;
+  // Starts the worker that reads a request (domains/portal/launch.ts).
+  launch?: (n: number) => Promise<void>;
+}
+
+export interface ImageUpload {
+  ext: 'png' | 'jpg' | 'webp' | 'gif';
+  data: Buffer;
+}
+
+// An email to the person about their request, with the group it belongs to:
+// it's sent only if they keep that group on (#461, accounts.ts's mailPrefs).
+export type PersonMail = Mail & { topic: MailTopic };
+
+export interface Precedent {
+  number: number;
+  title: string;
+  outcome: 'declined' | 'resolved' | 'redirected';
+  reason?: string;
+  at: string;
+}
+
+export interface PrototypeBrowser {
+  // The MCP server's name, e.g. "admin-desktop".
+  server: string;
+  role: string;
+  viewport: 'desktop' | 'mobile';
+  notes?: string;
+}
+
+// The app a task runs on (app-run.ts's runOnApp).
+export interface RunningApp {
+  appName: string;
+  appPath: string;
+  outDir: string;
+  baseUrl: string;
+  homePath: string;
+  browsers: PrototypeBrowser[];
+}
+
+export type Send = (mail: Mail, fromName: string) => Promise<void>;
+
+export interface TeamNotes {
+  changes: string[];
+  tests: Array<{ ok: boolean; text: string }>;
+  decide: string[];
+  risks: string[];
+}
+
+// A diff's files and their lines added and removed, and the areas they
+// touch: a monorepo's apps or packages by name ("api", "backoffice"),
+// otherwise the top folder.
+export interface PatchScope {
+  files: Array<{ path: string; add: number; del: number }>;
+  areas: string[];
+  add: number;
+  del: number;
 }

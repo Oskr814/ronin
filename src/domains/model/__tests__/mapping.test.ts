@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapRepo, originOf, optionsOf, workStateOf, type GithubIssue, type GithubPr, type MappingContext, type Snapshot } from '../mapping.js';
+import { mapRepo, originOf, optionsOf, workStateOf, type MappingContext } from '../mapping.js';
+import type { GithubIssue, GithubPr, Snapshot } from '../types.js';
 
 // From the labels to the model (#501, §8 step 1), with invented issues.
 

@@ -1,4 +1,5 @@
 import { DomainError } from '@platform/errors.js';
+import type { ImageUpload } from './types.js';
 
 // The images a person attaches to a message (#114): sent as data URLs inside
 // the JSON (the portal only takes JSON, which a plain form can't send). What
@@ -7,11 +8,6 @@ import { DomainError } from '@platform/errors.js';
 
 export const MAX_IMAGES = 4;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-
-export interface ImageUpload {
-  ext: 'png' | 'jpg' | 'webp' | 'gif';
-  data: Buffer;
-}
 
 export const IMAGE_TYPES: Record<ImageUpload['ext'], string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 

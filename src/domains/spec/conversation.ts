@@ -12,13 +12,12 @@ import {
   takeQueued,
   updateMessage,
   updateSession,
-  type SpecFile,
   type SpecMessage,
   type SpecSession,
 } from './store.js';
-import { checkText, prBody, readAnswer, sectionOf, splitWrites, turnText, type ReadAnswer } from './turn.js';
+import { checkText, prBody, readAnswer, sectionOf, splitWrites, turnText } from './turn.js';
+import type { ReadAnswer, SpecPrototype, SpecOps } from './types.js';
 import { PR_NOTE } from './pr.js';
-import type { SpecPrototype } from './prototypes.js';
 
 // A spec's conversation while its process runs (#772): it takes the team's
 // messages, all those queued since the last answer as one turn, gives them
@@ -37,39 +36,6 @@ export interface SpecAgent {
   readonly busy: boolean;
   readonly sessionId: string | null;
   ask(text: string, onStep: (line: string) => void): Promise<TurnResult>;
-}
-
-// The checkout, as the conversation works on it (live-edit's checkout.ts
-// and branch.ts, as its user), and the pull request.
-export interface SpecOps {
-  snapshot(): Promise<string>;
-  changedPaths(from: string, to: string): Promise<string[]>;
-  restore(tree: string, paths: string[]): Promise<void>;
-  // The draft against the base: the spec folder's files.
-  draft(tree: string, changedIn: Map<string, number>): Promise<SpecFile[]>;
-  // The attachments of these messages, where the agent can read them.
-  hand(messages: SpecMessage[]): Promise<Map<string, string>>;
-  // A file of the spec's folder, '' when it isn't there.
-  read(file: string): Promise<string>;
-  // With the pull request open, a turn holds the branch (revise-spec writes
-  // to it too) and starts from what's on GitHub.
-  exclusive<T>(fn: () => Promise<T>): Promise<T>;
-  sync(): Promise<void>;
-  // The folder's changes as a commit, pushed: its SHA, or null when nothing changed.
-  publish(message: string, expected: string | null): Promise<string | null>;
-  // What a reader who'll implement the spec finds in it; `earlier`, the
-  // answers to the earlier reads.
-  review(earlier: string[]): Promise<string>;
-  // A prototype the agent asked for (#801): launched, or why not — another
-  // is still being made, or the spec has no app to make it in.
-  prototype(input: { instruction: string; by: string }): Promise<{ n: number } | { busy: number } | { noApp: true }>;
-  // The prototypes that ended since the agent last heard, now told.
-  untold(): Promise<SpecPrototype[]>;
-  // The last prototype that came out, for the pull request's description.
-  lastPrototype(): Promise<SpecPrototype | null>;
-  openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;
-  // The tracker's milestone once it's open (milestones.ts).
-  announce?(pr: { number: number; url: string; decisions: string }): Promise<void>;
 }
 
 export interface ConversationInit {

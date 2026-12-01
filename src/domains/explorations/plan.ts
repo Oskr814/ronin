@@ -1,42 +1,16 @@
-import { CHARTERS, VIEWPORTS, type Charter, type DiscoveredFunction, type Inventory, type InventoryFunction } from './memory.js';
+import { CHARTERS, VIEWPORTS, type Charter } from './memory.js';
+import type { DiscoveredFunction, Inventory, InventoryFunction, ExploreFocus, ExplorationPlan, PlannedFunction } from './types.js';
 import { host } from '@platform/host/host.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { isAgentCheckout } from '../product-app/index.js';
+import { isAgentCheckout } from '@domains/product-app/runtime.js';
 
 // What one exploration run tests: at most N functions, each with a charter
 // drawn for it and both viewports — see docs/DESIGN.md §11.4. Pure apart from
 // the git helpers at the bottom, and deterministic for a given seed: the seed
 // goes into the run file and every finding, so a run can be replayed.
 
-export interface PlannedFunction {
-  functionId: string;
-  charter: Charter;
-  role: string;
-  reason: 'nueva' | 'cambiada' | 'prioritaria' | 'antigua' | 'azar' | 'foco' | 'elegida';
-  // With a focus (#376): what to look at in this function, in words, drawn
-  // from the request by the explore-focus agent.
-  encargo?: string;
-}
-
-// Where a run looks, when someone says (#376): functions picked from the
-// inventory by hand, a request in words (an issue's, or the dashboard's
-// text), or both — the words then choose among the functions picked.
-// Without one, the run plans as at night (planRun).
-export interface ExploreFocus {
-  functions?: string[];
-  text?: string;
-  // The issue the request came from: every finding links to it. A GitHub
-  // issue's number, or a work's key in another tracker (ENG-12, #501 B7e).
-  issue?: number | string;
-}
-
 export const hasFocus = (focus: ExploreFocus | undefined): focus is ExploreFocus => Boolean(focus && (focus.functions?.length || focus.text?.trim()));
-
-export interface ExplorationPlan {
-  seed: number;
-  functions: PlannedFunction[];
-}
 
 // mulberry32: tiny, fast and good enough to draw a handful of choices; what
 // matters here is that the same seed always draws the same plan.

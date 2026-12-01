@@ -1,44 +1,39 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import type { Presentation } from './parts.js';
+import type { Presentation, PresentationRow, PresentationStatus, PresentationSource } from './types.js';
 
 // A PR's presentation (#479), one per head it was made at: asked from
 // Archivos, made by its worker (worker.ts), read by every screen on the PR.
 // A new head doesn't touch the one before: the tablero shows it as of an
 // earlier version until someone presents again.
 
-export type PresentationStatus = 'pending' | 'running' | 'ready' | 'failed';
-// From the run that wrote the PR's code, or ronin's reading of someone else's.
-export type PresentationSource = 'run' | 'reading';
-
-export interface PresentationRow {
-  repo: string;
-  pr: number;
-  headSha: string;
-  status: PresentationStatus;
-  source: PresentationSource | null;
-  data: Presentation | null;
-  error: string | null;
-  // The agent runs that made it, for their transcripts.
-  runIds: string[];
-  requestedBy: string;
-  requestedAt: string;
-  finishedAt: string | null;
-}
-
 // Longer than any run takes: one still pending or running after this, its worker died.
 export const STALE_MS = 2 * 60 * 60 * 1000;
 
 const COLUMNS = ['repo', 'pr', 'head_sha', 'status', 'source', 'data', 'error', 'run_ids', 'requested_by', 'requested_at', 'finished_at'] as const;
-type Row = { repo: string; pr: number; head_sha: string; status: string; source: string | null; data: unknown; error: string | null; run_ids: unknown; requested_by: string; requested_at: Date; finished_at: Date | null };
+type Row = {
+  repo: string;
+  pr: number;
+  head_sha: string;
+  status: string;
+  source: string | null;
+  data: unknown;
+  error: string | null;
+  run_ids: unknown;
+  requested_by: string;
+  requested_at: Date;
+  finished_at: Date | null;
+};
 
 function toPresentation(row: Row, now = Date.now()): PresentationRow {
   const open = row.status === 'pending' || row.status === 'running';
   const died = open && now - row.requested_at.getTime() > STALE_MS;
   return {
-    repo: row.repo, pr: row.pr, headSha: row.head_sha,
-    status: died ? 'failed' : row.status as PresentationStatus,
+    repo: row.repo,
+    pr: row.pr,
+    headSha: row.head_sha,
+    status: died ? 'failed' : (row.status as PresentationStatus),
     source: row.source as PresentationSource | null,
     data: (row.data ?? null) as Presentation | null,
     error: died ? 'la corrida se cortó sin terminar' : row.error,
@@ -63,17 +58,34 @@ export async function requestPresentation(db: Db, k: Key & { by: string; again?:
   const current = await getPresentation(db, k);
   const busy = current && (current.status === 'pending' || current.status === 'running');
   if (current && (busy || (current.status === 'ready' && !k.again))) return { row: current, existing: true };
-  const row = await db.insertInto('pr_presentations')
+  const row = await db
+    .insertInto('pr_presentations')
     .values({ repo: k.repo, pr: k.pr, head_sha: k.headSha, status: 'pending', requested_by: k.by })
-    .onConflict((oc) => oc.columns(['repo', 'pr', 'head_sha']).doUpdateSet({ status: 'pending', source: null, data: null, error: null, run_ids: '[]', requested_by: k.by, requested_at: sql<string>`now()`, finished_at: null }))
+    .onConflict((oc) =>
+      oc.columns(['repo', 'pr', 'head_sha']).doUpdateSet({
+        status: 'pending',
+        source: null,
+        data: null,
+        error: null,
+        run_ids: '[]',
+        requested_by: k.by,
+        requested_at: sql<string>`now()`,
+        finished_at: null,
+      }),
+    )
     .returning(COLUMNS)
     .executeTakeFirstOrThrow();
   return { row: told(db, toPresentation(row)), existing: false };
 }
 
 export async function getPresentation(db: Db, k: Key): Promise<PresentationRow | null> {
-  const row = await db.selectFrom('pr_presentations').select(COLUMNS)
-    .where('repo', '=', k.repo).where('pr', '=', k.pr).where('head_sha', '=', k.headSha).executeTakeFirst();
+  const row = await db
+    .selectFrom('pr_presentations')
+    .select(COLUMNS)
+    .where('repo', '=', k.repo)
+    .where('pr', '=', k.pr)
+    .where('head_sha', '=', k.headSha)
+    .executeTakeFirst();
   return row ? toPresentation(row) : null;
 }
 
@@ -81,8 +93,14 @@ export async function getPresentation(db: Db, k: Key): Promise<PresentationRow |
 export async function latestPresentation(db: Db, repo: string, pr: number, headSha: string): Promise<PresentationRow | null> {
   const own = await getPresentation(db, { repo, pr, headSha });
   if (own) return own;
-  const row = await db.selectFrom('pr_presentations').select(COLUMNS)
-    .where('repo', '=', repo).where('pr', '=', pr).orderBy('requested_at', 'desc').limit(1).executeTakeFirst();
+  const row = await db
+    .selectFrom('pr_presentations')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .orderBy('requested_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
   return row ? toPresentation(row) : null;
 }
 
@@ -93,12 +111,20 @@ export async function startPresentation(db: Db, k: Key, source: PresentationSour
 }
 
 export async function addPresentationRun(db: Db, k: Key, runId: string): Promise<void> {
-  await at(db, k).set({ run_ids: sql<string>`run_ids || ${JSON.stringify([runId])}::jsonb` }).execute();
+  await at(db, k)
+    .set({ run_ids: sql<string>`run_ids || ${JSON.stringify([runId])}::jsonb` })
+    .execute();
 }
 
 export async function finishPresentation(db: Db, k: Key, outcome: { data: Presentation } | { error: string }): Promise<void> {
   const row = await at(db, k)
-    .set({ status: 'data' in outcome ? 'ready' : 'failed', data: 'data' in outcome ? JSON.stringify(outcome.data) : null, error: 'error' in outcome ? outcome.error : null, finished_at: sql<string>`now()` })
-    .returning(COLUMNS).executeTakeFirst();
+    .set({
+      status: 'data' in outcome ? 'ready' : 'failed',
+      data: 'data' in outcome ? JSON.stringify(outcome.data) : null,
+      error: 'error' in outcome ? outcome.error : null,
+      finished_at: sql<string>`now()`,
+    })
+    .returning(COLUMNS)
+    .executeTakeFirst();
   if (row) told(db, toPresentation(row));
 }

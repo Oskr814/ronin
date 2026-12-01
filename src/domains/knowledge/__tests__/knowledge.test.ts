@@ -18,8 +18,8 @@ import {
   saveResolved,
   staleIds,
   type Knowledge,
-  type Screen,
 } from '../knowledge.js';
+import type { Screen } from '../types.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 

@@ -4,10 +4,11 @@ import { log } from '@platform/logger.js';
 import { AGENT_ENV_KEYS } from '@platform/integrations/claude/process.js';
 import { host } from '@platform/host/host.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-import { namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose, type AppStep, type TemplateContext } from '../manifest.js';
+import { namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose } from '../manifest.js';
+import type { AppStep, TemplateContext, AppState, AppUpOptions } from '../types.js';
 import { stackCommand } from '../confine.js';
 import { appEnv } from './env.js';
-import { composeArgs, stateDirOf, writeState, type AppState, type AppUpOptions } from './state.js';
+import { composeArgs, stateDirOf, writeState } from './state.js';
 
 // How a step runs: as ronin, with appEnv; or, for an agent's checkout, as
 // the agent's user with an environment built from scratch. A step there

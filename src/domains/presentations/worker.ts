@@ -8,7 +8,8 @@ import { getDb } from '@platform/db/db.js';
 import { tryLockResource, unlockResource, withSlots } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
-import { presentPr, type PresentRequest } from './present.js';
+import { presentPr } from './present.js';
+import type { PresentRequest } from './types.js';
 
 const request = workerRequest<PresentRequest>();
 

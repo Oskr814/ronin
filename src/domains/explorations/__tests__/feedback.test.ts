@@ -86,7 +86,8 @@ vi.mock('node:child_process', async (importOriginal) => ({
 }));
 
 import { processExplorationPr } from '../flow.js';
-import { ensureMemoryDir, loadMemory, memoryDirFor, writeFinding, type Finding } from '../memory.js';
+import { ensureMemoryDir, loadMemory, memoryDirFor, writeFinding } from '../memory.js';
+import type { Finding } from '../types.js';
 
 const memoryDir = () => memoryDirFor(join(base, 'batch'), 'backoffice');
 const pr = (overrides: Record<string, unknown> = {}) =>

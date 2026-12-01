@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
+import type { ReviewLevel, LevelRow } from './types.js';
 
 // How much review each scope of an app needs (#739). Scopes aren't steps:
 // each earns its level with its own cases.
@@ -19,24 +20,12 @@ import { SCOPES, type Scope } from '@platform/agents/scope.js';
 // fixed: what's structural gets to tacit at most, and the team's never
 // leaves review.
 
-export type ReviewLevel = 'review' | 'shadow' | 'tacit' | 'free';
 export const LEVELS: readonly ReviewLevel[] = ['review', 'shadow', 'tacit', 'free'];
 export const CEILING: Record<Scope, ReviewLevel> = { A1: 'free', A2: 'free', A3: 'tacit', A4: 'review' };
 export const TACIT_HOURS = { default: 24, min: 1, max: 168 } as const;
 const HOUR_MS = 60 * 60 * 1000;
 
 export const LEVEL_NAME: Record<ReviewLevel, string> = { review: 'con revisión', shadow: 'en sombra', tacit: 'aprobación tácita', free: 'libre' };
-
-export interface LevelRow {
-  repo: string;
-  app: string;
-  scope: Scope;
-  level: ReviewLevel;
-  since: string;
-  by: string;
-  why?: string;
-  tacitHours?: number;
-}
 
 // The database the levels live in: none, and everything is as before.
 export const autonomyDb = (): Db | null => getDb();

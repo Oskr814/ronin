@@ -27,7 +27,8 @@
 // one, a comment, an issue's answers), actions/ask.ts (asked straight to
 // ronin) and actions/model.ts (what they write in the model).
 
-export { ActionError, actionComment, askReasonForRequest, NOT_PLANNED, REASON_FOR_REQUEST, type ActionId, type ActionView } from './actions/view.js';
+export { ActionError, actionComment, askReasonForRequest, NOT_PLANNED, REASON_FOR_REQUEST } from './actions/view.js';
+export type { ActionId, ActionView } from './types.js';
 export { listActions, specIssueOf } from './actions/list.js';
 export { recordIssueAnswers, runAction, runComment } from './actions/run.js';
 export { autoMergeDirect, autoMergesSettled } from './actions/ask.js';

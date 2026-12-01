@@ -3,8 +3,8 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { FakeCode } from '@platform/integrations/fakes/code.js';
-import type { Counters } from '../snapshot.js';
-import { planWork, type PlannerDeps } from '../planner.js';
+import type { Counters, PlannerDeps } from '../types.js';
+import { planWork } from '../planner.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
 

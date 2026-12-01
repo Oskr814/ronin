@@ -1,11 +1,13 @@
 import { sql, type Kysely, type Selectable } from 'kysely';
-import { openBlock as openModelBlock, resolveBlock, type BlockedThing } from '@domains/work/blocks.js';
+import { openBlock as openModelBlock, resolveBlock } from '@domains/work/blocks.js';
+import type { BlockedThing } from '@domains/work/types.js';
 import { recordEvent } from '@domains/work/events.js';
 import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
 import type { Actor, ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { IntegrationError, isIntegrationError } from '@platform/integrations/contract/errors.js';
-import { OPERATIONS, isOperation, signature, type OperationName, type OperationPayloads, type Roles, type WriteRole } from './operations.js';
+import { OPERATIONS, isOperation, signature } from './operations.js';
+import type { OperationName, OperationPayloads, Roles, WriteRole, UnblockAction } from './types.js';
 
 // The outbox (#501, docs/INTEGRATIONS.md §7): the core notes each write to
 // an integration in the same transaction in which it changes its state
@@ -210,8 +212,6 @@ export async function hasDueWrites(db: Querier, now = new Date()): Promise<boole
 
   return row !== undefined;
 }
-
-export type UnblockAction = 'retry' | 'discard';
 
 // A person unblocks the writes about a thing that failed or expired: with
 // 'retry' its rows go back to pending, due now; with 'discard' they stay

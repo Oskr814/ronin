@@ -1,7 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import { getIssueText, listIssueComments } from '@platform/github/github.js';
 import { modelWrites } from '../model/writes.js';
-import type { IssueText } from './turn.js';
+import type { IssueText } from './types.js';
 import type { SpecSession } from './store.js';
 
 const LAST_COMMENTS = 30;

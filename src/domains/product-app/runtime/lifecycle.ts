@@ -2,10 +2,11 @@ import { join } from 'node:path';
 import { getFreePort } from '@platform/git/worktree.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import { loadAppDefinition, renderTemplate, type AppDefinition, type AppStep, type TemplateContext } from '../manifest.js';
+import { loadAppDefinition, renderTemplate } from '../manifest.js';
+import type { AppDefinition, AppStep, TemplateContext, AppSession, AppState, AppUpOptions } from '../types.js';
 import { confineCompose } from '../confine.js';
 import { appEnv, appProjectName, rewriteComposeConfig } from './env.js';
-import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState, type AppSession, type AppState, type AppUpOptions } from './state.js';
+import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState } from './state.js';
 import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
 
 // Brings the app up in `dir` (any checkout of the product repo: an

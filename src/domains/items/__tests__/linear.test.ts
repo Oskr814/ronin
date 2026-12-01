@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
-import type { RepoGithub } from '../github.js';
+import type { RepoGithub } from '../types.js';
 import { cycleView, type RepoLinear } from '../linear.js';
 
 const issue = (id: string, number: number | undefined, type: LinearIssue['state']['type'], extra: Partial<LinearIssue> = {}): LinearIssue => ({

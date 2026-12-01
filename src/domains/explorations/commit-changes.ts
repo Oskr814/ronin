@@ -1,5 +1,6 @@
 import type { CommitChange } from '@platform/git/commit-style.js';
-import { issueRef, type IssueId } from './memory.js';
+import { issueRef } from './memory.js';
+import type { IssueId, FeedbackChange } from './types.js';
 
 // What each commit of the exploration flow says: the change for the commit
 // style, with a fallback subject in English and Spanish.
@@ -29,14 +30,6 @@ export function runCommitChange(appName: string, runId: string, findings: Array<
           }
         : { en: `record ${appName} run ${runId} with no new findings`, es: `registrar la corrida ${runId} de ${appName} sin hallazgos nuevos` },
   };
-}
-
-export interface FeedbackChange {
-  findingId: string;
-  titulo: string;
-  kind: 'rechazada' | 'editada';
-  detail: string;
-  redo?: boolean;
 }
 
 export function feedbackCommitChange(prNumber: number, changes: FeedbackChange[], knowledge: Array<{ app: string; texto: string }> = []): CommitChange {

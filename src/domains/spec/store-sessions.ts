@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import { RONIN, SPEC_EVENT, type PrState, type SpecFile, type SpecOutcome, type SpecSession, type SpecStatus, type SpecView } from './store-types.js';
+import { RONIN, SPEC_EVENT } from './constants.js';
+import type { PrState, SpecFile, SpecOutcome, SpecSession, SpecStatus, SpecView, NewSession, SessionPatch } from './types.js';
 
 // A spec's sessions (store.ts): one per time a spec is asked for on an issue.
 
@@ -82,19 +83,6 @@ export class SpecTaken extends Error {
   }
 }
 
-export interface NewSession {
-  repo: string;
-  issue: string;
-  issueNumber: number | null;
-  issueKey: string;
-  workId: string | null;
-  item: string;
-  appName: string | null;
-  requestedBy: string;
-  branch: string;
-  specDir: string;
-}
-
 // A new session, starting. Refused when the issue has one that isn't closed.
 export async function createSession(db: Db, s: NewSession): Promise<SpecSession> {
   const id = randomBytes(9).toString('base64url');
@@ -165,25 +153,6 @@ export async function openSessions(db: Db, repo?: string): Promise<SpecSession[]
   if (repo) q = q.where('repo', '=', repo);
 
   return (await q.execute()).map((row) => toSession(row as SessionRow));
-}
-
-export interface SessionPatch {
-  status?: SpecStatus;
-  outcome?: SpecOutcome;
-  baseSha?: string;
-  checkout?: string | null;
-  pid?: number | null;
-  agentSession?: string;
-  files?: SpecFile[];
-  prNumber?: number;
-  prState?: PrState | null;
-  prRequestedBy?: string | null;
-  headSha?: string;
-  costUsd?: number;
-  agentMs?: number;
-  error?: string | null;
-  stoppedBy?: string;
-  active?: boolean;
 }
 
 export async function updateSession(db: Db, id: string, patch: SessionPatch): Promise<void> {

@@ -6,7 +6,7 @@ import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { FakeCode } from '@platform/integrations/fakes/code.js';
 import { FakeClock } from '@platform/integrations/fakes/common.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
-import type { Roles, WriteRole } from '../operations.js';
+import type { Roles, WriteRole } from '../types.js';
 import { BACKOFF_BASE_MS, EXPIRE_MS, LEASE_MS, dispatchOutbox, enqueueWrite, hasDueWrites, unblockWrites, type IntegrationRegistry } from '../outbox.js';
 
 // The outbox (#501, §7) against a real Postgres, with the in-memory fakes of

@@ -1,22 +1,24 @@
 import { basename, join, resolve } from 'node:path';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
-import type { PrototypeBrowser, RunningApp } from './prompts.js';
-import { appDown, appUp, removeAppCheckout } from '../product-app/index.js';
+import type { PrototypeBrowser, RunningApp, TeamNotes, PrototypeTaskBase, AppRun, PrototypeDraft, PrototypeShot } from './types.js';
+import { appDown, appUp, removeAppCheckout } from '@domains/product-app/runtime.js';
 import { appStack } from '../product-app/services.js';
 import type { RunApp } from '@platform/actions/executors.js';
 import { agentUsersOn, asAgent, type AgentUser } from '@platform/agents/agent-user.js';
-import { loginAllUsers, renderHtmlToPng } from '../product-app/index.js';
-import { loadAppDefinition, type AppDefinition } from '../product-app/index.js';
+import { loginAllUsers, renderHtmlToPng } from '@domains/product-app/browser.js';
+import { loadAppDefinition } from '@domains/product-app/manifest.js';
+import type { AppDefinition } from '@domains/product-app/types.js';
 import { config } from '@platform/config/config.js';
-import { insideDir } from '../explorations/index.js';
-import { mcpServer, originsOf } from '../explorations/index.js';
+import { insideDir } from '@domains/explorations/output.js';
+import { mcpServer, originsOf } from '@domains/explorations/run.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { leasedCloneAt } from '@platform/git/worktree.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
 import { requestImagePath, type PortalRequest } from './requests.js';
-import { parseTeamNotes, type TeamNotes } from './team-notes.js';
-import { parseLearned, type Learned } from '../knowledge/knowledge.js';
+import { parseTeamNotes } from './team-notes.js';
+import { parseLearned } from '../knowledge/knowledge.js';
+import type { Learned } from '@domains/knowledge/types.js';
 
 // A run of an agent on the app, brought up from the base branch in a
 // checkout of its own with one logged-in browser per role and viewport: a
@@ -127,47 +129,9 @@ export function parsePrototypeResult(raw: string, outDir: string): PrototypeOutp
   };
 }
 
-// A shot ready to deliver: always an image file (an HTML after is rendered),
-// still inside the run's output dir.
-export interface PrototypeShot {
-  path: string;
-  nota?: string;
-  viewport: 'desktop' | 'mobile';
-}
-
-export interface PrototypeDraft {
-  appName: string;
-  resumen: string;
-  // The same for the dev who decides, in parts (#406).
-  team?: TeamNotes;
-  // What the agent wrote for whoever asked, when the task asks for it (the
-  // request portal).
-  mensaje?: string;
-  antes: PrototypeShot[];
-  despues: PrototypeShot[];
-  patch: string;
-  // The script its captures came from (#411), when it wrote one.
-  script?: string;
-  // What it learned about the app, for its bitácora (#412).
-  learned?: Learned;
-}
-
 // The agent said no meaningful prototype could be made (its "error"), as
 // opposed to the run failing: trying again won't change its mind.
 export class PrototypeDeclined extends Error {}
-
-// What every task run on the app gets, from runOnApp.
-export interface PrototypeTaskBase extends RunningApp {
-  checkoutDir: string;
-  // With a diff to start from: whether it applied (false: the base moved
-  // and it no longer does, so the run starts from the base).
-  startedFrom?: { applied: boolean };
-  outputPath: string;
-  mcpConfigPath: string;
-  // The captures from a script (#411): the command that runs one, to which
-  // the agent adds its script and the phase, and where it writes it.
-  shots: { command: string; scriptPath: string };
-}
 
 // bin/ronin-shots.mjs, next to ronin's own code: in the image, /app/bin. It
 // imports ronin's Playwright from there.
@@ -199,23 +163,6 @@ export async function stagedConversation(request: Pick<PortalRequest, 'number' |
     conversation.push({ from: m.from, text: m.text, images });
   }
   return conversation;
-}
-
-// What a run on the app left, for whoever reads its result: while it lasts,
-// its output dir and checkout still exist.
-export interface AppRun {
-  appName: string;
-  dir: string;
-  outDir: string;
-  outputPath: string;
-  // What the app's own startup changed, left out of the diff.
-  generated: string[];
-  // The draft the agent left in the checkout, as a diff (draftDiff).
-  diff: () => Promise<string>;
-  // A screenshot or an HTML file the agent named, as an image file.
-  shot: (path: string, name: string) => Promise<{ path: string; viewport: 'desktop' | 'mobile' }>;
-  // The script of captures the agent left (#411), if any.
-  script: () => Promise<string | undefined>;
 }
 
 // Detached at the base branch, fresh every time: a prototype starts from

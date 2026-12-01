@@ -3,7 +3,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { readiness, setConnectionCredential, workspaceBySlug, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
-import type { GithubIssue, Snapshot } from '../mapping.js';
+import type { GithubIssue, Snapshot } from '../types.js';
 import { useGithubIssues, useLinearIssues } from '../connections.js';
 import { runModelImport } from '../run.js';
 import {

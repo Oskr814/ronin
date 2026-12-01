@@ -1,29 +1,17 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
 import { getPullRequestStatus, type Comment } from '@platform/github/github.js';
-import { AGENT_NOTES_REMINDER, COMMIT_STYLE_RULE, describeMention, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
+import { COMMIT_STYLE_RULE, describeMention, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
-import { baseBranchFor, planBranch, sliceBranch, specBranch, type BranchId } from './stack.js';
+import { baseBranchFor, planBranch, sliceBranch, specBranch } from './stack.js';
+import type { BranchId, TaskIssue } from './types.js';
 import { runServices } from '../product-app/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';
 import { modelWrites } from '../model/writes.js';
-import type { WorkTarget } from '../model/keys.js';
 
 // What the agent is told for each task of an issue's own work — planning,
 // slices, its PRs' CI and its spec; platform/agents/agent-task.ts runs it.
-
-// The work a task is for (#501, B6a): the number of its GitHub issue in
-// the repo (null on another tracker), how the model names it, the id of its
-// branches and the key people call it by (ENG-12, owner/repo#552).
-export interface TaskIssue {
-  number: number | null;
-  target: WorkTarget;
-  branch: BranchId;
-  key: string;
-  // Its work's id in the model, for the run's record (B6b).
-  workId?: string;
-}
 
 // A GitHub issue of the repo, as a task's issue.
 export const githubTaskIssue = (number: number): TaskIssue => ({ number, target: number, branch: number, key: `${activeRepo().productRepo}#${number}` });

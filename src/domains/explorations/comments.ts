@@ -1,7 +1,6 @@
 import { sameLogin } from '@platform/github/login.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { config } from '@platform/config/config.js';
-import type { FileReviewComment } from '@platform/github/github.js';
 import { settleTableroMention } from '@platform/commands/mentions.js';
 import { EXPLORATION_DIR } from './memory.js';
 
@@ -11,9 +10,6 @@ import { EXPLORATION_DIR } from './memory.js';
 
 export const FINDING_PATH_RE = new RegExp(`^${EXPLORATION_DIR}/([^/]+)/findings/(F-\\d+)[^/]*\\.md$`);
 
-// A comment on a finding's file, or what was asked on it from the tablero
-// (#446), which is answered there.
-export type FichaComment = FileReviewComment & { kind?: 'command' };
 export const askerOf = (c: { id: number; kind?: string }) => ({ id: c.id, kind: c.kind === 'command' ? ('command' as const) : ('review' as const) });
 export const isCommand = (c: { kind?: string }) => c.kind === 'command';
 // Done with: marked on GitHub, or its command ended.

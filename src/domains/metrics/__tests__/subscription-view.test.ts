@@ -24,7 +24,7 @@ vi.mock('@domains/runs/data.js', () => ({ listRuns: () => runs }));
 const readUsageHistory = vi.fn((_account: string) => []);
 vi.mock('@platform/claude/claude-usage.js', () => ({ usageHistory: async (a: string) => readUsageHistory(a) }));
 const repoDataOf = vi.fn(async (_repos: string[]) => []);
-vi.mock('../index.js', () => ({ repoDataOf: (r: string[]) => repoDataOf(r) }));
+vi.mock('../view.js', () => ({ repoDataOf: (r: string[]) => repoDataOf(r) }));
 
 const { subscriptionView } = await import('../subscription-view.js');
 const NOW = Date.parse('2026-10-20T12:00:00Z');

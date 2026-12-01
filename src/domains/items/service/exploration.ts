@@ -1,12 +1,13 @@
 import { config } from '@platform/config/config.js';
-import { listDecisions, type FindingDecision } from '@domains/explorations/decisions.js';
+import { listDecisions } from '@domains/explorations/decisions.js';
+import type { FindingDecision, ExplorationReview } from '@domains/explorations/types.js';
 import { listCommands, type Command } from '@platform/commands/store.js';
 import type { Db } from '@platform/db/db.js';
 import { getDb } from '@platform/db/db.js';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { HISTORY_DAYS, itemKey } from '@domains/runs/data.js';
-import { explorationReview, isExplorationPr, type ExplorationReview } from '@domains/explorations/review.js';
+import { explorationReview, isExplorationPr } from '@domains/explorations/review.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
 

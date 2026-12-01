@@ -7,7 +7,8 @@ import { getUpdate, updateMediaDir } from '../updates/store.js';
 import { canSeeRelease, changesFor } from '../updates/view.js';
 import { markUpdatesSeen } from './accounts.js';
 import { grantedApps, portalApps } from './apps.js';
-import { portalUser, type PortalConfig, type PortalDeps } from './http.js';
+import { portalUser } from './http.js';
+import type { PortalConfig, PortalDeps } from './types.js';
 
 // Novedades (#462), behind the person's session — routes.ts mounts them
 // under /api/portal/updates:

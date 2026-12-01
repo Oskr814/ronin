@@ -3,7 +3,7 @@ import { sql, type Kysely } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { Database } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
-import type { Member, TeamFile } from './team.js';
+import type { Member, TeamFile } from './types.js';
 import { personOfLogin } from './people.js';
 
 // The team in the database (#663): what people.json kept, read and written

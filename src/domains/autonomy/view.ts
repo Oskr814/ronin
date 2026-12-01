@@ -1,5 +1,5 @@
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
-import type { Outcome } from './outcomes.js';
+import type { Outcome, Miss, Shadowed, Readiness } from './types.js';
 
 // Métricas → Autonomía (#739): per app, how its merged changes came out by
 // scope, how the estimate before the code compared with the diff, and how
@@ -69,37 +69,6 @@ export function computeAutonomy(outcomes: Outcome[]): AutonomyView {
 // ronin would have done. ronin only says so; a person raises the level.
 export const READY_CASES = 15;
 export const READY_SHARE = 0.9;
-
-export interface Shadowed {
-  app: string;
-  scope: Scope;
-  request: number;
-  // Undefined while it waits for a dev's decision.
-  agreed?: boolean;
-}
-
-// A case that keeps a scope from being ready, to open and look at: a merged
-// change that came out bigger than estimated or went past its proposal, or a
-// request in shadow where the dev decided otherwise.
-export interface Miss {
-  pr?: number;
-  request?: number;
-  why: string;
-}
-
-export interface Readiness {
-  app: string;
-  scope: Scope;
-  level: string;
-  cases: number;
-  clean: number;
-  shadowCases: number;
-  shadowAgreed: number;
-  // In shadow, still waiting for a dev.
-  shadowPending: number;
-  misses: Miss[];
-  ready: boolean;
-}
 
 const short = (files: string[]) =>
   files

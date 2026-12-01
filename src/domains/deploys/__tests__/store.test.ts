@@ -3,7 +3,8 @@ import { rmSync } from 'node:fs';
 import { config } from '@platform/config/config.js';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { addDeploy, listDeploys, putDeploy, updateDeploy, type DeployRecord } from '../store.js';
+import { addDeploy, listDeploys, putDeploy, updateDeploy } from '../store.js';
+import type { DeployRecord } from '../types.js';
 
 const deploy = (tag: string, at: string, over: Partial<DeployRecord> = {}): DeployRecord => ({
   repo: 'acme/app',

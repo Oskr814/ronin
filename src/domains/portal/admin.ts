@@ -1,9 +1,10 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import { AccountError, adminView, createUser, getUser, listUsers, updateUser, type PortalUser, type UserFields } from './accounts.js';
+import { AccountError, adminView, createUser, getUser, listUsers, updateUser } from './accounts.js';
+import type { PortalUser, UserFields, Send, PortalAdminContext } from './types.js';
 import { portalApps, validGrants } from './apps.js';
 import { startedTodayByUser } from './requests.js';
-import { sendPasswordLink, type Send } from './send-link.js';
+import { sendPasswordLink } from './send-link.js';
 import { record } from '../settings/settings.js';
 import { DomainError } from '@platform/errors.js';
 
@@ -17,16 +18,6 @@ import { DomainError } from '@platform/errors.js';
 // When an email fails, the answer carries the link so the admin can pass it on.
 
 export class PortalAdminError extends DomainError {}
-
-export interface PortalAdminContext {
-  // PORTAL_URL; empty while the portal isn't configured.
-  url: string;
-  enabled: boolean;
-  dailyLimit: number;
-  entries: RepoEntry[];
-  admin: string;
-  send?: Send;
-}
 
 export async function portalAdminView(ctx: PortalAdminContext) {
   const [users, used] = await Promise.all([listUsers(), startedTodayByUser()]);

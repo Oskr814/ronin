@@ -1,6 +1,5 @@
-import { issueRef, type Inventory } from './memory.js';
-import type { ExploreFocus } from './plan.js';
-import type { RunSummary } from './run.js';
+import { issueRef } from './memory.js';
+import type { Inventory, ExploreFocus, RunSummary } from './types.js';
 
 // The run file: what a run planned, tried, proposed and discarded, written
 // into the memory directory next to the findings.

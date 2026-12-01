@@ -1,45 +1,13 @@
-import { listOpenUnmanagedIssues, type Comment } from '@platform/github/github.js';
+import { listOpenUnmanagedIssues } from '@platform/github/github.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { issuesWithTableroCommands } from '@platform/commands/mentions.js';
 import { findTrustedIssueCommands, parseExploreCommand, parsePrototypeCommand, parseSpecCommand, parseSpikeCommand } from './mentions.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { config } from '@platform/config/config.js';
-import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { asIssueCommand } from '@platform/commands/mentions.js';
 import { waitingWorkCommands, type Command } from '@platform/commands/store.js';
-
-export interface SpikeCandidate {
-  issueNumber: number;
-  appName: string;
-  instruction?: string;
-  trigger: Comment[];
-}
-
-export interface SpecCandidate {
-  issueNumber: number;
-  appName: string;
-  instruction?: string;
-  trigger: Comment[];
-}
-
-export interface ExploreCandidate {
-  // A GitHub issue of the repo; null for a work of another tracker (#501,
-  // B7e), asked from the tablero.
-  issueNumber: number | null;
-  // `text`: what to look at besides what the issue asks for.
-  work?: { key: string; ref: ExternalRef; text?: string };
-  appName: string;
-  maxFunctions?: number;
-  trigger: Comment[];
-}
-
-export interface PrototypeCandidate {
-  issueNumber: number;
-  appName: string;
-  instruction?: string;
-  trigger: Comment[];
-}
+import type { SpikeCandidate, ExploreCandidate, SpecCandidate, PrototypeCandidate } from './types.js';
 
 export interface IssueCommandCandidates {
   spikes: SpikeCandidate[];

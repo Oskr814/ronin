@@ -11,16 +11,17 @@ import {
   tableroFichaComments,
   tableroGeneralComments,
 } from '@platform/commands/mentions.js';
-import { ensureAppWorktree } from '../product-app/index.js';
+import { ensureAppWorktree } from '@domains/product-app/runtime.js';
 import { loadMemory, memoryDirFor } from './memory.js';
 import { batchOfBranch, commitAndPush, ensureBatchWorktree, explorationBranch, EXPLORATION_BRANCH_PREFIX, upsertExplorationPr } from './pr.js';
 import { redoAfterImages } from './redo.js';
 import { redoCommitChange } from './commit-changes.js';
-import { developRequest, type FichaComment } from './comments.js';
+import { developRequest } from './comments.js';
+import type { FichaComment, ExploreWorkerRequest } from './types.js';
 import { applyFeedback } from './feedback.js';
 import { approveAndMerge } from './approve.js';
 import { developNow } from './develop.js';
-import { exploreWorkerBusy, launchExploreWorker, type ExploreWorkerRequest } from './worker-launch.js';
+import { exploreWorkerBusy, launchExploreWorker } from './worker-launch.js';
 
 // --- exploration PR maintenance, run from the tick ---
 

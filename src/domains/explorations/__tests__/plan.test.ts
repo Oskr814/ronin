@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hasFocus, parseDiscoveredFunctions, parseFocusPlan, pickCharter, planChosen, planRun, seededRandom } from '../plan.js';
-import { CHARTERS, type InventoryFunction } from '../memory.js';
+import { CHARTERS } from '../memory.js';
+import type { InventoryFunction } from '../types.js';
 
 function fn(id: string, overrides: Partial<InventoryFunction> = {}): InventoryFunction {
   return {

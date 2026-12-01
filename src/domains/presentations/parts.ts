@@ -1,5 +1,6 @@
 import type { PrFile } from '@platform/github/github.js';
-import { isCode, isCommentLine, rowsOf, type Row } from './diff.js';
+import { isCode, isCommentLine, rowsOf } from './diff.js';
+import type { Row, Question, Part, PresentedFile, Uncovered, Presentation } from './types.js';
 
 // What the present-pr skill writes (#479), checked against the diff it
 // presents before anyone sees it: each part points at lines that are in the
@@ -14,50 +15,6 @@ export type PartKind = (typeof KINDS)[number];
 
 export const LIMITS = { summary: 6, parts: 400, questions: 3 };
 const MAX = { summary: 1500, name: 100, text: 2500, question: 300, answer: 2000 };
-
-export interface Question {
-  question: string;
-  answer: string;
-}
-
-export interface Part {
-  // The lines, in the new file; `old`: in the old one (code only removed).
-  from: number;
-  to: number;
-  old?: boolean;
-  name: string;
-  text: string;
-  // An important one, and what kind of thing it is.
-  kind?: PartKind;
-  questions?: Question[];
-}
-
-// Lines no part explains, as ranges, on the side they're on.
-export interface Uncovered {
-  from: number;
-  to: number;
-  old?: boolean;
-}
-
-export interface PresentedFile {
-  path: string;
-  summary: string;
-  parts: Part[];
-  uncovered: Uncovered[];
-  // Changed lines with code on them, and how many of them the parts explain.
-  lines: number;
-  covered: number;
-}
-
-export interface Presentation {
-  summary: string[];
-  // In the order the walk tells them: the skill's, then any it left out.
-  files: PresentedFile[];
-  lines: number;
-  covered: number;
-  // What was dropped and why, for the log and a second pass.
-  dropped: string[];
-}
 
 const text = (value: unknown, max: number): string => {
   if (typeof value !== 'string') return '';

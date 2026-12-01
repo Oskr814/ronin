@@ -20,9 +20,8 @@ import {
   serializeInventory,
   slugify,
   writeFinding,
-  type Finding,
-  type Inventory,
 } from '../memory.js';
+import type { Finding, Inventory } from '../types.js';
 
 const inventory: Inventory = {
   actualizado: { fecha: '2026-10-12', sha: 'abc123' },

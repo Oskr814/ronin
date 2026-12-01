@@ -1,11 +1,13 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { resolveBlock } from '@domains/work/blocks.js';
-import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
+import { recordEvent } from '@domains/work/events.js';
+import type { EventContext, Querier } from '@domains/work/types.js';
 import { moveWork } from '@domains/work/work.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
-import { WORKING, type ClosedAs, type ModelSlice, type WorkRef } from './writes-types.js';
+import { WORKING } from './constants.js';
+import type { ClosedAs, ModelSlice, WorkRef } from './types.js';
 
 // The steps of the model's writes that are more than a line (writes.ts):
 // each runs inside the write's transaction, on the work it found.

@@ -2,8 +2,9 @@ import { config } from '@platform/config/config.js';
 import { listFileReviewComments } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
-import { EXPLORATION_DIR, parseFinding, type FindingMeta } from './memory.js';
-import { parseFindingBody, type FindingBodyParts, type FindingImage } from './output.js';
+import { EXPLORATION_DIR, parseFinding } from './memory.js';
+import type { FindingMeta, FindingBodyParts, FindingImage, ExplorationPr, ExplorationReview, FindingCard, FindingCardComment } from './types.js';
+import { parseFindingBody } from './output.js';
 import { EXPLORATION_BRANCH_PREFIX, findingsAddedOverBase } from './pr.js';
 import { host } from '@platform/host/host.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
@@ -17,57 +18,6 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 // The findings are read from the product repo's own clone, at the PR's
 // branch, as runs/evidence.ts reads the screenshots; the threads come
 // from GitHub. Cached like an item's page (items/detail.ts).
-
-export interface FindingCardComment {
-  id: number;
-  replyTo?: number;
-  author: string;
-  body: string;
-  createdAt?: string;
-  url?: string;
-}
-
-export interface FindingCard extends FindingBodyParts {
-  app: string;
-  id: string;
-  tipo: FindingMeta['tipo'];
-  titulo: string;
-  funcion: string;
-  senal: FindingMeta['senal'];
-  gravedad: FindingMeta['gravedad'];
-  charter: FindingMeta['charter'];
-  viewport: FindingMeta['viewport'];
-  rol: string;
-  estado: FindingMeta['estado'];
-  motivo?: string;
-  // Who decided it in the review (GitHub login), and when.
-  revisor?: string;
-  revisado?: string;
-  // A GitHub issue's number, or a work's key in another tracker (ENG-12).
-  issue?: number | string;
-  entorno?: boolean;
-  // The file in the PR's branch: its path, where a comment on it goes, and on GitHub.
-  path: string;
-  url: string;
-  // The after it had before ronin redid it, when it did.
-  previousAfterImage?: FindingImage;
-  comments: FindingCardComment[];
-}
-
-export interface ExplorationReview {
-  fetchedAt: string;
-  branch: string;
-  base: string;
-  fichas: FindingCard[];
-  runs: Array<{ app: string; id: string; url: string }>;
-  error?: string;
-}
-
-export interface ExplorationPr {
-  number: number;
-  headRefName: string;
-  baseRefName: string;
-}
 
 export const isExplorationPr = (pr: { headRefName: string }) => pr.headRefName.startsWith(EXPLORATION_BRANCH_PREFIX);
 

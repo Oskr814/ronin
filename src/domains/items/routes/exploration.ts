@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { getDb } from '@platform/db/db.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
-import type { DashboardEnv } from '@domains/access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { expireExploration } from '@domains/explorations/review.js';
 import { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from '@domains/explorations/review-actions.js';
-import type { Wake } from '../decision.js';
+import type { Wake } from '../types.js';
 import { expireItem } from '../freshness.js';
 import { exploration, explorationContext, explorationPedidos } from '../service.js';
 import { MAX_BODY, NO_EXPLORATION } from './shared.js';

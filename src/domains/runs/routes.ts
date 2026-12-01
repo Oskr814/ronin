@@ -5,7 +5,7 @@ import { sees } from '../access/access.js';
 import { readRunLines, runPath, summarizeRun } from './data.js';
 import { readEvidence } from './evidence.js';
 import { visibleRepos } from '../access/visible.js';
-import type { DashboardEnv } from '../access/http.js';
+import type { DashboardEnv } from '@domains/access/types.js';
 
 // The runs from the dashboard (#65), in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them:
@@ -25,51 +25,53 @@ export function runsRoutes() {
     return file && summary && sees(access, summary.repo) ? { file, summary } : null;
   };
   const missing = { error: 'no existe esa corrida' };
-  return new Hono<DashboardEnv>()
-    .get('/:runId', (c) => {
-      const run = visibleRun(c.req.param('runId'), c.env.access);
-      if (!run) return c.json(missing, 404);
-      return c.json({ summary: run.summary, lines: readRunLines(run.file) }, 200);
-    })
-    // Each new line as an event, every second; `end` with how it ended once
-    // it did, and a comment now and then so no proxy takes it for dead.
-    .get('/:runId/stream', (c) => {
-      const run = visibleRun(c.req.param('runId'), c.env.access);
-      if (!run) return c.json(missing, 404);
-      const from = Number(c.req.query('from') ?? 0);
-      c.header('Cache-Control', 'no-store');
-      return streamSSE(c, async (stream) => {
-        let sent = Number.isInteger(from) && from >= 0 ? from : 0;
-        let lastWrite = Date.now();
-        let open = true;
-        stream.onAbort(() => {
-          open = false;
+  return (
+    new Hono<DashboardEnv>()
+      .get('/:runId', (c) => {
+        const run = visibleRun(c.req.param('runId'), c.env.access);
+        if (!run) return c.json(missing, 404);
+        return c.json({ summary: run.summary, lines: readRunLines(run.file) }, 200);
+      })
+      // Each new line as an event, every second; `end` with how it ended once
+      // it did, and a comment now and then so no proxy takes it for dead.
+      .get('/:runId/stream', (c) => {
+        const run = visibleRun(c.req.param('runId'), c.env.access);
+        if (!run) return c.json(missing, 404);
+        const from = Number(c.req.query('from') ?? 0);
+        c.header('Cache-Control', 'no-store');
+        return streamSSE(c, async (stream) => {
+          let sent = Number.isInteger(from) && from >= 0 ? from : 0;
+          let lastWrite = Date.now();
+          let open = true;
+          stream.onAbort(() => {
+            open = false;
+          });
+          while (open) {
+            let lines;
+            try {
+              lines = readRunLines(run.file);
+            } catch {
+              return;
+            }
+            for (const line of lines.slice(sent)) {
+              await stream.writeSSE({ data: JSON.stringify(line) });
+              lastWrite = Date.now();
+            }
+            sent = Math.max(sent, lines.length);
+            const summary = summarizeRun(lines);
+            if (!summary || summary.state !== 'running') {
+              await stream.writeSSE({ event: 'end', data: JSON.stringify(summary?.state ?? 'error') });
+              return;
+            }
+            if (Date.now() - lastWrite > STREAM_HEARTBEAT_MS) {
+              await stream.write(': sigue\n\n');
+              lastWrite = Date.now();
+            }
+            await stream.sleep(STREAM_POLL_MS);
+          }
         });
-        while (open) {
-          let lines;
-          try {
-            lines = readRunLines(run.file);
-          } catch {
-            return;
-          }
-          for (const line of lines.slice(sent)) {
-            await stream.writeSSE({ data: JSON.stringify(line) });
-            lastWrite = Date.now();
-          }
-          sent = Math.max(sent, lines.length);
-          const summary = summarizeRun(lines);
-          if (!summary || summary.state !== 'running') {
-            await stream.writeSSE({ event: 'end', data: JSON.stringify(summary?.state ?? 'error') });
-            return;
-          }
-          if (Date.now() - lastWrite > STREAM_HEARTBEAT_MS) {
-            await stream.write(': sigue\n\n');
-            lastWrite = Date.now();
-          }
-          await stream.sleep(STREAM_POLL_MS);
-        }
-      });
-    });
+      })
+  );
 }
 
 // Segments arrive one by one URI-encoded, as evidenceUrl writes them; a sha

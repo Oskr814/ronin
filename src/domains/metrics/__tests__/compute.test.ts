@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buckets, computeMetrics, issueKind, median, percentile } from '../compute.js';
-import type { MIssue, MPr, RepoData } from '../collect.js';
+import type { MIssue, MPr, RepoData } from '../types.js';
 import type { BlockEvent } from '../blocks.js';
 
 const NOW = Date.parse('2026-10-19T12:00:00Z');

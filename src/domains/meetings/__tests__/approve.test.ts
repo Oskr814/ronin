@@ -26,7 +26,8 @@ vi.mock('@platform/linear/linear-assign.js', () => ({
   applyLinearSoon: (...args: unknown[]) => applyLinearSoon(...args),
 }));
 
-const { createMeeting, getMeeting, updateMeeting, extractPasted } = await import('../index.js');
+const { createMeeting, getMeeting, updateMeeting } = await import('../meetings.js');
+const { extractPasted } = await import('../extract.js');
 const { GithubUserError } = await import('@platform/github/github-as-user.js');
 const { approveMeeting, discardMeeting, origin } = await import('../approve.js');
 

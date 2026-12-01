@@ -3,20 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  changedPaths,
-  discard,
-  finish,
-  FinishRefused,
-  keep,
-  pendingFiles,
-  reset,
-  restore,
-  resume,
-  snapshot,
-  splitPatch,
-  type LiveCheckout,
-} from '../checkout.js';
+import { changedPaths, discard, finish, FinishRefused, keep, pendingFiles, reset, restore, resume, snapshot, splitPatch } from '../checkout.js';
+import type { LiveCheckout } from '../types.js';
 
 // A GitHub of its own (a bare repo), the shared clone, and the preview's
 // checkout as a worktree of it: the layout without agent users.

@@ -4,6 +4,7 @@ import { getDb } from '@platform/db/db.js';
 import { ghGraphql } from '@platform/github/github.js';
 import { readJson, writeJson } from '@platform/fs/atomic-json.js';
 import { parseRepo } from '@platform/github/rest.js';
+import type { MIssue, MPr, MRelease, RepoData } from './types.js';
 
 // What Métricas reads from GitHub (#222), per repo: issues and PRs with what
 // their times come from (when they closed and how, who they're assigned to,
@@ -11,55 +12,6 @@ import { parseRepo } from '@platform/github/rest.js';
 // releases. Kept in METRICS_DATA_DIR so each read only asks for what changed
 // since the last one, by updatedAt; the first one brings HISTORY_DAYS back,
 // and every open issue and PR however old.
-
-export interface MIssue {
-  number: number;
-  title: string;
-  author: string;
-  createdAt: string;
-  updatedAt: string;
-  closedAt: string | null;
-  // How it closed; null while open. A duplicate counts as not planned.
-  reason: 'completed' | 'not_planned' | null;
-  assignees: string[];
-  labels: string[];
-  reopenedAt: string[];
-  // Each time ronin:blocked was put on it.
-  blockedAt: string[];
-}
-
-export interface MPr {
-  number: number;
-  title: string;
-  author: string;
-  createdAt: string;
-  updatedAt: string;
-  mergedAt: string | null;
-  closedAt: string | null;
-  draft: boolean;
-  // The last time it left draft: a review asked of a draft waits for this.
-  readyAt: string | null;
-  requests: Array<{ reviewer: string; at: string }>;
-  reviews: Array<{ author: string; state: string; at: string }>;
-  // Its fix attempts, by review or CI: the ronin:attempts-<n> labels it got
-  // or, since #501's B2c, the attempts of its change in the model.
-  attempts: number;
-  closes: number[];
-}
-
-export interface MRelease {
-  tag: string;
-  publishedAt: string;
-  prerelease: boolean;
-}
-
-export interface RepoData {
-  repo: string;
-  syncedAt: string;
-  issues: Record<string, MIssue>;
-  prs: Record<string, MPr>;
-  releases: MRelease[];
-}
 
 export const HISTORY_DAYS = 180;
 // Read again from a little before the last read: an item updated while it

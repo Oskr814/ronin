@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { runExternalReview } from '@domains/review/index.js';
+import { runExternalReview } from '@domains/review/publish.js';
 import { listBotReviewThreads } from '@platform/github/github.js';
 
 const execFileAsync = promisify(execFile);

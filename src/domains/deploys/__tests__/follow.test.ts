@@ -28,7 +28,8 @@ import { config } from '@platform/config/config.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import type { WorkflowRun } from '@platform/github/github.js';
 import { checkDeploy, deployState, followDeploys, followSoon, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from '../follow.js';
-import { addDeploy, claimNotice, listDeploys, type DeployRecord } from '../store.js';
+import { addDeploy, claimNotice, listDeploys } from '../store.js';
+import type { DeployRecord } from '../types.js';
 
 const run = (status: string, conclusion = '', sha = 'abc'): WorkflowRun => ({
   databaseId: 1,

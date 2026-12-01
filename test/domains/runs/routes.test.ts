@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import type { Access } from '@domains/access/access.js';
+import type { Access } from '@domains/access/types.js';
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/x' }] }));
 
@@ -16,7 +16,17 @@ const RUN = '20261021T030000-fix-issue-12-abcd';
 const OTHER = '20261021T030100-fix-issue-13-dcba';
 const file = (id: string) => join(logsDir(), 'runs', '2026-10-21', `${id}.jsonl`);
 const line = (entry: object) => `${JSON.stringify(entry)}\n`;
-const start = (id: string, repo: string) => ({ type: 'run_start', runId: id, repo, taskType: 'fix-issue', label: 'issue #12', account: 'acme', worktree: '/w', pid: process.pid, startedAt: '2026-10-21T03:00:00.000Z' });
+const start = (id: string, repo: string) => ({
+  type: 'run_start',
+  runId: id,
+  repo,
+  taskType: 'fix-issue',
+  label: 'issue #12',
+  account: 'acme',
+  worktree: '/w',
+  pid: process.pid,
+  startedAt: '2026-10-21T03:00:00.000Z',
+});
 
 // Through answer() on a real server, as the dashboard serves it.
 let server: Server;

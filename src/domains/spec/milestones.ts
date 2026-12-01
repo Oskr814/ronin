@@ -2,7 +2,7 @@ import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { modelWrites } from '../model/writes.js';
-import type { WorkTarget } from '../model/keys.js';
+import type { WorkTarget } from '@domains/model/types.js';
 import type { SpecSession } from './store.js';
 
 // What the tracker shows of a spec's conversation (#772), by the model and

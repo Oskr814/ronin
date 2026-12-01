@@ -1,5 +1,4 @@
-import type { ItemDetail } from '../detail.js';
-import type { ActionView } from './view.js';
+import type { ItemDetail, ActionView } from '../types.js';
 
 // The actions that several kinds of item share: the writes that didn't go
 // out, Destrabar, closing a work, and an issue nobody delegated yet.

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 vi.mock('@platform/config/config.js', () => ({ config: { seedCatalogs: { dataDir: '/data/seed-catalog-data' } } }));
 
 import { parseSeedCatalog, readSeedCatalog, saveSeedCatalog, seedEntries, seedHash } from '../seed-catalog.js';
-import type { AppStep } from '@domains/product-app/manifest.js';
+import type { AppStep } from '@domains/product-app/types.js';
 
 const tree = [
   '100644 blob aaa\tserver/db/dumps/seed_users.sql',

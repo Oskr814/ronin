@@ -3,6 +3,7 @@ import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { host } from '@platform/host/host.js';
 import { withResourceLock } from '@platform/locks/locks.js';
+import type { EvidenceFile } from './types.js';
 
 // Screenshots for the team — the exploration's before/after, a prototype's,
 // a spec's prototype's diff — live in an orphan branch of the product repo, never merged: only
@@ -16,13 +17,6 @@ import { withResourceLock } from '@platform/locks/locks.js';
 
 export const EVIDENCE_BRANCH = 'ronin/evidence';
 const REMOTE_REF = `refs/remotes/origin/${EVIDENCE_BRANCH}`;
-
-export interface EvidenceFile {
-  // The local file.
-  src: string;
-  // Where it goes inside the branch, e.g. "backoffice/2026-10-12-7/F-0003/antes-1.png".
-  path: string;
-}
 
 async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const { stdout } = await host().exec('git', args, { cwd, env, maxBuffer: 16 * 1024 * 1024 });

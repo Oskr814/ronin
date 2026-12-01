@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { decide, type Action, type ChangeView, type Limits, type TaskView, type WorkSnapshot } from '../decide.js';
+import { decide } from '../decide.js';
+import type { Action, ChangeView, Limits, TaskView, WorkSnapshot } from '../types.js';
 
 const LIMITS: Limits = { slice: 3, e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 };
 const KEY = 'contoso/contoso#40';

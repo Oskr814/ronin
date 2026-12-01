@@ -19,7 +19,7 @@ import {
   untouchedAppNote,
 } from '../preview.js';
 import { appsTouched } from '@domains/product-app/manifest.js';
-import type { AppDefinition, TemplateContext } from '@domains/product-app/manifest.js';
+import type { AppDefinition, TemplateContext } from '@domains/product-app/types.js';
 
 const app = {
   steps: [

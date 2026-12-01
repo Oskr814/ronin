@@ -1,5 +1,5 @@
 import { enqueueWrite } from '@domains/outbox/outbox.js';
-import type { Querier } from '@domains/work/events.js';
+import type { Querier } from '@domains/work/types.js';
 import type { TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
 import { BLOCK_CLOSED_OUTSIDE, REFLECTED_BLOCK_REASONS } from './keys.js';
 

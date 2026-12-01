@@ -27,7 +27,7 @@ const { parseUpdate, updatesToWrite, writeUpdate } = await import('../write.js')
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
 const { getUpdate, saveUpdate, updateMediaDir } = await import('../store.js');
 const { addDeploy } = await import('@domains/deploys/store.js');
-import type { DeployRecord } from '@domains/deploys/store.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
 
 const entry: RepoEntry = {
   productRepo: 'acme/app',

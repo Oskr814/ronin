@@ -1,8 +1,10 @@
-import type { PortalUser } from '../portal/accounts.js';
-import type { PortalApp } from '../portal/apps.js';
-import { listRequests, type PortalRequest } from '../portal/requests.js';
-import { listDeploys, type DeployRecord } from '../deploys/store.js';
-import { listUpdates, SECTIONS, type UpdateEntry } from './store.js';
+import type { PortalUser, PortalApp } from '@domains/portal/types.js';
+import { listRequests } from '@domains/portal/requests.js';
+import type { PortalRequest } from '@domains/portal/types.js';
+import { listDeploys } from '../deploys/store.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
+import { listUpdates, SECTIONS } from './store.js';
+import type { UpdateEntry } from './types.js';
 
 // What a person sees in Novedades (#462): one list of the changes that went
 // live lately, newest first, without the releases' numbers or pages. Each
@@ -36,7 +38,8 @@ export const MIN_CHANGES = 15;
 // app keeps its color everywhere.
 const COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#db2777', '#0891b2'];
 
-export const imageUrl = (repo: string, tag: string, file: string) => `/api/portal/updates/${repo}/${encodeURIComponent(tag)}/images/${encodeURIComponent(file)}`;
+export const imageUrl = (repo: string, tag: string, file: string) =>
+  `/api/portal/updates/${repo}/${encodeURIComponent(tag)}/images/${encodeURIComponent(file)}`;
 
 const live = (d: DeployRecord) => d.state === 'deployed' && !d.prerelease;
 
@@ -47,7 +50,14 @@ function isMine(pr: number | null, entry: UpdateEntry, mine: PortalRequest[]): b
   return mine.some((r) => r.pr === pr || (r.issue !== undefined && issues.includes(r.issue.number)));
 }
 
-function changesOf(record: DeployRecord, entry: UpdateEntry | undefined, granted: PortalApp[], all: PortalApp[], requests: PortalRequest[], user: PortalUser): ChangeView[] {
+function changesOf(
+  record: DeployRecord,
+  entry: UpdateEntry | undefined,
+  granted: PortalApp[],
+  all: PortalApp[],
+  requests: PortalRequest[],
+  user: PortalUser,
+): ChangeView[] {
   if (entry?.state === 'ready' && !entry.items.length) return [];
   const repoApps = all.filter((a) => a.repo === record.repo);
   const badge = (app: string) => {
@@ -60,13 +70,20 @@ function changesOf(record: DeployRecord, entry: UpdateEntry | undefined, granted
   if (entry?.state === 'ready') {
     const mine = requests.filter((r) => r.userId === user.id && r.repo === record.repo);
     const order = (s?: string) => SECTIONS.indexOf((s ?? 'nuevo') as never);
-    changes = [...entry.items].sort((a, b) => order(a.section) - order(b.section)).map((i) => ({
-      ...base, app: badge(i.app), title: i.title, ...(i.text ? { text: i.text } : {}),
-      fix: i.section === 'correcciones', mine: isMine(i.pr, entry, mine),
-      images: (i.images ?? []).map((file) => imageUrl(record.repo, record.tag, file)),
-    }));
+    changes = [...entry.items]
+      .sort((a, b) => order(a.section) - order(b.section))
+      .map((i) => ({
+        ...base,
+        app: badge(i.app),
+        title: i.title,
+        ...(i.text ? { text: i.text } : {}),
+        fix: i.section === 'correcciones',
+        mine: isMine(i.pr, entry, mine),
+        images: (i.images ?? []).map((file) => imageUrl(record.repo, record.tag, file)),
+      }));
   } else {
-    changes = requests.filter((r) => r.repo === record.repo && r.deployed?.tag === record.tag)
+    changes = requests
+      .filter((r) => r.repo === record.repo && r.deployed?.tag === record.tag)
       .map((r) => ({ ...base, app: badge(r.app), title: r.title, fix: false, mine: r.userId === user.id, images: [] }));
   }
   // Theirs to see, whole: at least one of its apps.
@@ -84,9 +101,7 @@ async function allChanges(user: PortalUser, granted: PortalApp[], all: PortalApp
     listRequests(),
   ]);
   const entryOf = (d: DeployRecord) => entries.find((e) => e.repo === d.repo && e.tag === d.tag);
-  return records
-    .sort((a, b) => (b.endedAt ?? b.at).localeCompare(a.endedAt ?? a.at))
-    .flatMap((d) => changesOf(d, entryOf(d), granted, all, requests, user));
+  return records.sort((a, b) => (b.endedAt ?? b.at).localeCompare(a.endedAt ?? a.at)).flatMap((d) => changesOf(d, entryOf(d), granted, all, requests, user));
 }
 
 // What Novedades shows: the last WINDOW_DAYS, or the last MIN_CHANGES if
@@ -105,5 +120,11 @@ export async function unreadUpdates(user: PortalUser, apps: PortalApp[]): Promis
 
 // Whether they can see a release: its screenshots are theirs to open.
 export async function canSeeRelease(user: PortalUser, granted: PortalApp[], repo: string, tag: string): Promise<boolean> {
-  return (await allChanges(user, granted.filter((a) => a.repo === repo), granted)).some((c) => c.tag === tag);
+  return (
+    await allChanges(
+      user,
+      granted.filter((a) => a.repo === repo),
+      granted,
+    )
+  ).some((c) => c.tag === tag);
 }

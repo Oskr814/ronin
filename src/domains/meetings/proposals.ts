@@ -1,4 +1,4 @@
-import type { Discarded, Proposals, ProposedComment, ProposedCycle, ProposedIssue, ProposedProject } from './meetings.js';
+import type { Discarded, Proposals, ProposedComment, ProposedCycle, ProposedIssue, ProposedProject } from './types.js';
 
 // What ronin's agent proposes out of a meeting's notes (#62), checked
 // against what's really there before anyone sees it: every proposal cites

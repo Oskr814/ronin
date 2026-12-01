@@ -1,23 +1,13 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
+import type { FindingDecision, FindingDecisionKind } from './types.js';
 
 // The team's decision on each finding of an exploration PR (#446): approve
 // or reject, kept in ronin instead of a comment on its file, so everyone
 // reviewing sees it at once (platform/events/bus.ts) and nothing waits on an
 // agent. Finishing the review writes them into the PR (flow.ts's
 // approveAndMerge): the rejected ones with their reason, the rest approved.
-
-export type FindingDecisionKind = 'aprobar' | 'rechazar';
-
-export interface FindingDecision {
-  ficha: string;
-  decision: FindingDecisionKind;
-  reason: string | null;
-  by: string;
-  at: string;
-  applied: boolean;
-}
 
 const COLUMNS = ['ficha', 'decision', 'reason', 'decided_by', 'decided_at', 'applied_at'] as const;
 type Row = { ficha: string; decision: string; reason: string | null; decided_by: string; decided_at: Date; applied_at: Date | null };

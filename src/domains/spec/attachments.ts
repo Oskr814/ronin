@@ -3,6 +3,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import type { SpecAttachment } from './store.js';
+import type { Upload } from './types.js';
 
 // What the team attaches to a message of a spec's conversation (#772):
 // kept in ronin's data, outside every checkout, and handed to the agent by
@@ -28,12 +29,6 @@ const TYPES: Record<string, string> = {
 export const ACCEPTED = Object.keys(TYPES);
 
 export class AttachmentRefused extends Error {}
-
-export interface Upload {
-  name: string;
-  size: number;
-  bytes: () => Promise<ArrayBuffer>;
-}
 
 // A name that's safe as a file's: its extension kept, the rest plain.
 export function safeName(name: string): string {

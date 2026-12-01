@@ -1,4 +1,4 @@
-import type { CommentKind } from '@platform/github/github.js';
+import type { FindingType, FindingSeverity, ReviewFinding, Scenario, FindingOrigin, ExternalReviewOutput } from './types.js';
 
 // Contract between the external-review agent and the supervisor: the agent
 // writes one JSON object of this shape, the supervisor validates it here and
@@ -7,54 +7,6 @@ import type { CommentKind } from '@platform/github/github.js';
 // Everything in it derives from untrusted PR content, so validation is
 // defensive: one bad finding is dropped (with a reason for the log) and never
 // takes the rest of the review down with it.
-
-export type FindingType = 'bug' | 'decision' | 'improvement';
-export type FindingSeverity = 'critical' | 'important' | 'minor';
-// Whether the PR brought the problem in. It is the first thing a reader
-// needs to accept or dismiss a finding, so it is a field, not prose.
-export type FindingOrigin = 'new' | 'worsened' | 'preexisting';
-
-// A race or a failure path reads as numbered steps, not one long sentence.
-export interface Scenario {
-  steps: string[];
-  result: string;
-  expected?: string;
-}
-
-export interface CodeLocation {
-  path: string;
-  line: number;
-}
-
-export interface ReviewFinding {
-  path: string;
-  line: number;
-  startLine?: number;
-  type: FindingType;
-  severity: FindingSeverity;
-  category: string;
-  title: string;
-  origin?: { kind: FindingOrigin; note?: string };
-  scenario?: Scenario;
-  impact: string;
-  evidence: Array<CodeLocation & { note: string }>;
-  verification: { status: 'verified' | 'reasoned'; reason?: string; test?: { path: string; code: string; output: string } };
-  // One sentence saying what to change; the code, when there is some, goes
-  // in suggestion — "replace" is GitHub's one-click block, "snippet" is plain
-  // code for a fix that doesn't fit the anchored lines.
-  fix?: string;
-  suggestion?: { kind: 'replace' | 'snippet'; code: string };
-  affectedCode: string;
-  extraLocations?: CodeLocation[];
-  detail?: string;
-  mentionId?: number;
-}
-
-export interface ExternalReviewOutput {
-  findings: ReviewFinding[];
-  resolveThreads: Array<{ threadId: string; reason: string }>;
-  mentionReplies: Array<{ commentId: number; kind: CommentKind; body: string }>;
-}
 
 // The shape above, as the external-review prompt shows it to the agent. Kept
 // next to the types so a contract change updates both in the same diff.

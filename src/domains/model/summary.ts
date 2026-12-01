@@ -1,5 +1,4 @@
-import type { Diff } from './apply.js';
-import type { ImportCursor, ImportResult } from './run.js';
+import type { Diff, ImportCursor, ImportResult } from './types.js';
 
 // How a pass of the import reads, for the log (one line) and the CLI.
 

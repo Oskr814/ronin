@@ -8,9 +8,8 @@ const { canSeeRelease, changesFor, unreadUpdates } = await import('../view.js');
 const { saveUpdate } = await import('../store.js');
 const { addDeploy } = await import('@domains/deploys/store.js');
 const { createRequest, updateRequest } = await import('@domains/portal/requests.js');
-import type { DeployRecord } from '@domains/deploys/store.js';
-import type { PortalUser } from '@domains/portal/accounts.js';
-import type { PortalApp } from '@domains/portal/apps.js';
+import type { DeployRecord } from '@domains/deploys/types.js';
+import type { PortalUser, PortalApp } from '@domains/portal/types.js';
 
 const ana = { id: 'ana', name: 'Ana', email: 'ana@example.com', grants: [], disabled: false, sessionVersion: 1, createdAt: '', createdBy: 'x' } as PortalUser;
 const app = (a: string, name: string): PortalApp => ({ repo: 'acme/app', org: 'Acme', app: a, name });

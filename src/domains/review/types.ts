@@ -1,0 +1,134 @@
+import type { BotThread, ReviewThread, Comment, CommentKind } from '@platform/github/github.js';
+
+// The types of the domain that more than one of its files uses, or that
+// other domains use (#824). The ones a single file uses stay in it.
+
+export interface ReviewAgentSpec {
+  // The file name without .md — also the subagent_type the orchestrator uses.
+  name: string;
+  description: string;
+  // Only launched in an incremental review (the delta worker).
+  incrementalOnly: boolean;
+  body: string;
+}
+
+export interface ReviewCriteria {
+  // What every worker shares: types, origin, severity, systemic classes and
+  // "No marcar".
+  common: string;
+  agents: ReviewAgentSpec[];
+  // The common criteria plus every dimension's checklist — for whoever judges
+  // findings across all dimensions (the orchestrator, the fix self-review).
+  text: string;
+  blobHash: string;
+}
+
+export interface ReviewCandidate {
+  prNumber: number;
+  headRefName: string;
+  headSha: string;
+  // The branch the PR merges into — its merge base with headSha is what the
+  // review's commentable lines are computed against (domains/review/scope.ts).
+  baseRefName: string;
+  // The SHA the last review of this PR looked at, when there is one and its
+  // commit is available locally — the review is incremental against it.
+  previousSha?: string;
+  // Every thread the bot opened on this PR, open and resolved.
+  threadHistory: BotThread[];
+  openThreads: ReviewThread[];
+  // Whether the review may run the PR's code to verify a finding with a
+  // test: only for a branch on this same repo, whose author already has
+  // write access. A fork's code is never executed.
+  canExecute: boolean;
+  mentions: Comment[];
+  // One of ronin's own PRs, reviewed internally (#194, internal.ts): the
+  // review prompt says so, and nothing of it is published.
+  own?: boolean;
+}
+
+// A non-fork PR with a trusted /fix-comments command — see
+// docs/superpowers/specs/2026-08-22-trusted-external-fix-comments-design.md.
+// Distinct from ReviewCandidate: no headSha (fix-comments-external always
+// targets the PR's current head, same as the internal fix-comments task),
+// and trigger/openThreads use the "not opened by the bot" filter instead of
+// "opened by the bot".
+export interface TrustedFixCandidate {
+  prNumber: number;
+  headRefName: string;
+  trigger: Comment[];
+  openThreads: ReviewThread[];
+}
+
+// A non-fork PR where someone mentioned ronin inside a review thread — each
+// mention is handled in its own thread by thread-reply-external, instead of
+// triggering a review of the whole PR.
+export interface ThreadMentionCandidate {
+  prNumber: number;
+  headRefName: string;
+  mentions: Comment[];
+}
+
+export type FindingType = 'bug' | 'decision' | 'improvement';
+
+export type FindingSeverity = 'critical' | 'important' | 'minor';
+
+// Whether the PR brought the problem in. It is the first thing a reader
+// needs to accept or dismiss a finding, so it is a field, not prose.
+export type FindingOrigin = 'new' | 'worsened' | 'preexisting';
+
+// A race or a failure path reads as numbered steps, not one long sentence.
+export interface Scenario {
+  steps: string[];
+  result: string;
+  expected?: string;
+}
+
+export interface CodeLocation {
+  path: string;
+  line: number;
+}
+
+export interface ReviewFinding {
+  path: string;
+  line: number;
+  startLine?: number;
+  type: FindingType;
+  severity: FindingSeverity;
+  category: string;
+  title: string;
+  origin?: { kind: FindingOrigin; note?: string };
+  scenario?: Scenario;
+  impact: string;
+  evidence: Array<CodeLocation & { note: string }>;
+  verification: { status: 'verified' | 'reasoned'; reason?: string; test?: { path: string; code: string; output: string } };
+  // One sentence saying what to change; the code, when there is some, goes
+  // in suggestion — "replace" is GitHub's one-click block, "snippet" is plain
+  // code for a fix that doesn't fit the anchored lines.
+  fix?: string;
+  suggestion?: { kind: 'replace' | 'snippet'; code: string };
+  affectedCode: string;
+  extraLocations?: CodeLocation[];
+  detail?: string;
+  mentionId?: number;
+}
+
+export interface ExternalReviewOutput {
+  findings: ReviewFinding[];
+  resolveThreads: Array<{ threadId: string; reason: string }>;
+  mentionReplies: Array<{ commentId: number; kind: CommentKind; body: string }>;
+}
+
+export interface RenderContext {
+  repo: string;
+  headSha: string;
+  criteriaHash: string;
+  mode: 'full' | 'incremental';
+  // Stage 1 has no incremental scope yet: every finding is on changed code.
+  scopeOf?: (finding: ReviewFinding) => 'changed' | 'reviewed';
+}
+
+export type ClosingState = 'lgtm' | 'confirmed' | { open: Array<{ url: string; title: string }> };
+
+export type ChangedLines = Map<string, Set<number>>;
+
+export type ReviewMode = { mode: 'full' } | { mode: 'incremental'; changed: ChangedLines };

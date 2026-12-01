@@ -1,6 +1,6 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { usageHistory } from '@platform/claude/claude-usage.js';
-import { repoDataOf } from './index.js';
+import { repoDataOf } from './view.js';
 import { computeSubscription, type Subscription } from './subscription.js';
 import { accountsView } from '../settings/claude-accounts.js';
 import { listRuns } from '../runs/data.js';

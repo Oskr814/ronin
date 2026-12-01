@@ -9,7 +9,7 @@ import { createCommand, type Command } from '@platform/commands/store.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { ActionError, type ActionView } from './actions.js';
-import type { WorkItemRef } from './detail.js';
+import type { WorkItemRef } from './types.js';
 
 // The issues of a workspace's tracker that ronin can be handed (#501, B6d):
 // a Linear team's open issues that the model doesn't have, in the sidebar,

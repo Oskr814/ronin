@@ -16,7 +16,7 @@ vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 const modelWorks = vi.fn();
 vi.mock('../works.js', () => ({ modelWorks: (...args: unknown[]) => modelWorks(...args) }));
 const listPreviewStates = vi.fn();
-vi.mock('@domains/previews/index.js', () => ({ listPreviewStates: () => listPreviewStates() }));
+vi.mock('@domains/previews/preview.js', () => ({ listPreviewStates: () => listPreviewStates() }));
 
 const { linkPrs, repoGithub, resetGithubCache } = await import('../github.js');
 

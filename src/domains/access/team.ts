@@ -3,8 +3,8 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { readJson, withJson } from '@platform/fs/atomic-json.js';
-import { sessionAccess, type Access } from './access.js';
-import type { NotifyEvent } from '@platform/notify/notifications.js';
+import { sessionAccess } from './access.js';
+import type { Access, SetPerms, TeamFile, RepoGrant, Perms } from './types.js';
 import { install } from '@platform/config/reach.js';
 import { getDb } from '@platform/db/db.js';
 import { readTeamDb, withTeamDb } from './team-store.js';
@@ -23,12 +23,7 @@ import { repoWorkspaces } from './workspace-scope.js';
 
 export const PERMS = ['notas', 'aprobar', 'acciones', 'desplegar'] as const;
 export type Perm = (typeof PERMS)[number];
-export type Perms = Record<Perm, boolean>;
 
-// What a member does in a repo: one of these sets, or their own choice of
-// the three. Deploying goes apart, given repo by repo: it was admins only
-// before (#158), and no set turns it on for everyone.
-type SetPerms = Omit<Perms, 'desplegar'>;
 export const SETS = {
   todo: { notas: true, aprobar: true, acciones: true },
   reuniones: { notas: true, aprobar: true, acciones: false },
@@ -43,52 +38,6 @@ export const isSetName = (value: unknown): value is SetName => typeof value === 
 export const ROLES = ['todo', 'reuniones', 'lectura', 'ninguno'] as const;
 export type Role = (typeof ROLES)[number];
 export const isRole = (value: unknown): value is Role => typeof value === 'string' && (ROLES as readonly string[]).includes(value);
-
-export interface WorkspaceGrant {
-  role?: Role;
-  desplegar?: boolean;
-}
-
-// A repo's exception to the workspace's role (#713): `role` and `desplegar`.
-// What was saved repo by repo before (#174) still reads as one: `set` is
-// its role, `hidden` is none, and `custom` (Personalizado, gone) the
-// nearest role.
-export interface RepoGrant {
-  role?: Role;
-  desplegar?: boolean;
-  set?: SetName;
-  custom?: SetPerms;
-  hidden?: boolean;
-}
-
-export interface Member {
-  name?: string;
-  email?: string;
-  // Who they are in each repo's Linear team, by productRepo.
-  linear?: Record<string, { id: string; name: string }>;
-  role?: 'admin' | 'member';
-  // Their role in each workspace, by slug (#713).
-  workspaces?: Record<string, WorkspaceGrant>;
-  repos?: Record<string, RepoGrant>;
-  addedBy?: string;
-  addedAt?: string;
-  lastSeenAt?: string;
-  // The emails they chose per repo (#174, stage 4; platform/notify/notifications.ts reads them).
-  notify?: Record<string, NotifyEvent[]>;
-}
-
-export interface TeamFile {
-  people: Record<string, Member>;
-  // Who gets in: anyone GitHub lets triage a repo, or only the people listed
-  // here (and the admins). Unset, DASHBOARD_ALLOWED_USERS decides, as before.
-  entrada?: 'github' | 'lista';
-  // The set of a member in a repo they have none chosen for. Unset: todo.
-  // Since #713, what a workspace without its own default takes.
-  porDefecto?: SetName;
-  // Each workspace's default role, by slug (#713): the one of whoever
-  // enters it without one chosen.
-  workspaceDefaults?: Record<string, Role>;
-}
 
 export const teamPath = () => join(config.settings.dataDir, 'people.json');
 const empty = (): TeamFile => ({ people: {} });

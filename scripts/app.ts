@@ -14,8 +14,9 @@ import { parseArgs } from 'node:util';
 import { join } from 'node:path';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { appDown, appUp, appWorktreeDirFor, attachApp, checkoutAgent, ensureAppWorktree, type AppSession } from '@domains/product-app/index.js';
-import { loginAllUsers, smokeScreenshots } from '@domains/product-app/index.js';
+import { appDown, appUp, appWorktreeDirFor, attachApp, checkoutAgent, ensureAppWorktree } from '@domains/product-app/runtime.js';
+import type { AppSession } from '@domains/product-app/types.js';
+import { loginAllUsers, smokeScreenshots } from '@domains/product-app/browser.js';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

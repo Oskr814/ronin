@@ -8,17 +8,8 @@ import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { runOn } from '@platform/agents/agent-task.js';
 import { repoAgent } from '@platform/agents/repo-agent.js';
 import { createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
-import {
-  EXPLORATION_DIR,
-  findingFileName,
-  loadMemory,
-  parseFinding,
-  serializeFinding,
-  type ExplorationMemory,
-  type Finding,
-  type FindingMeta,
-  type IssueId,
-} from './memory.js';
+import { EXPLORATION_DIR, findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
+import type { ExplorationMemory, Finding, FindingMeta, IssueId } from './types.js';
 import { host } from '@platform/host/host.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 import { issueRef, openExplorationIssue } from './tracker.js';

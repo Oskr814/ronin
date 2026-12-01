@@ -1,14 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  DEFAULT_VIEWPORTS,
-  namedPortsIn,
-  parseAppManifest,
-  publicizeTemplate,
-  publicPortsIn,
-  renderTemplate,
-  stepsToRerun,
-  type AppStep,
-} from '../manifest.js';
+import { DEFAULT_VIEWPORTS, namedPortsIn, parseAppManifest, publicizeTemplate, publicPortsIn, renderTemplate, stepsToRerun } from '../manifest.js';
+import type { AppStep } from '../types.js';
 
 function manifest(app: Record<string, unknown> = {}) {
   return JSON.stringify({

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ReviewFinding } from '../output.js';
+import type { ReviewFinding } from '../types.js';
 
 const execFile = vi.fn();
 vi.mock('node:child_process', () => ({ execFile }));

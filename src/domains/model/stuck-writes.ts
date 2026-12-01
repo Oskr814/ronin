@@ -1,9 +1,10 @@
 import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { BLOCK_WRITE_EXPIRED, BLOCK_WRITE_FAILED, unblockWrites, type UnblockAction } from '@domains/outbox/outbox.js';
-import type { Querier } from '@domains/work/events.js';
-import type { BlockedThing } from '@domains/work/blocks.js';
+import { BLOCK_WRITE_EXPIRED, BLOCK_WRITE_FAILED, unblockWrites } from '@domains/outbox/outbox.js';
+import type { UnblockAction } from '@domains/outbox/types.js';
+import type { Querier, BlockedThing } from '@domains/work/types.js';
 import { refKey } from './keys.js';
+import type { StuckWrites } from './types.js';
 
 // The writes about an issue or a PR that didn't go out (#501, §7): a
 // write_failed or write_expired block on its work or change, with the
@@ -31,22 +32,6 @@ const WHAT: Record<string, string> = {
   'code.setStatus': 'un estado del pull request',
   'notify.send': 'un aviso',
 };
-
-export interface StuckWrite {
-  operation: string;
-  what: string;
-  error: string | null;
-}
-
-export interface StuckWrites {
-  // The issue's work or the PR's change, by its number; a work of another
-  // tracker, by its key there (ENG-12).
-  number?: number;
-  key?: string;
-  // Failed, or a day without going out.
-  expired: boolean;
-  writes: StuckWrite[];
-}
 
 export interface StuckScope {
   numbers: number[];

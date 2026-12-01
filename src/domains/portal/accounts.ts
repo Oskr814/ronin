@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import { onStore, takeTurn } from '@platform/store/backend.js';
+import type { MailTopic, MailPrefs, PortalUser, UserFields, PortalGrant, LinkKind } from './types.js';
 
 // ronin's accounts: the request portal's since #114, and the dashboard's
 // since #617 — the same account, with an email and a password. One with a
@@ -15,54 +16,11 @@ import { onStore, takeTurn } from '@platform/store/backend.js';
 // person sets their password from a link sent by email (an invitation, or a
 // reset when they forgot it). The link's token is stored only as its hash.
 
-export interface PortalGrant {
-  // productRepo, and an app of its `portal.apps` in repos.json.
-  repo: string;
-  app: string;
-}
-
-export interface PortalUser {
-  id: string;
-  email: string;
-  name: string;
-  // The dashboard's login it enters as (#617): its key in the team, the
-  // admins and everything the dashboard says who did. For whoever entered
-  // with GitHub before, their GitHub login. Absent: a portal account only.
-  login?: string;
-  // Absent until the person sets it from their invitation.
-  passwordHash?: string;
-  grants: PortalGrant[];
-  // Requests per day; absent, PORTAL_DAILY_LIMIT.
-  dailyLimit?: number;
-  disabled: boolean;
-  // Every session cookie carries it; changing the password or disabling the
-  // account bumps it, so every session open until then stops working.
-  sessionVersion: number;
-  link?: { tokenHash: string; kind: LinkKind; expiresAt: string };
-  createdAt: string;
-  // The dashboard login of the admin who created it.
-  createdBy: string;
-  lastLoginAt?: string;
-  // When they last opened Novedades (#462): what came out since is new to them.
-  updatesSeenAt?: string;
-  // The emails about their requests they chose (#461); what's absent is
-  // MAIL_DEFAULTS.
-  mails?: Partial<MailPrefs>;
-}
-
-// The person's emails about their requests, in three groups (#461): when
-// ronin or the team asks or writes them something, the request's other
-// news, and when it's live in the app. The account's own (invitation,
-// password) always go.
-export type MailTopic = 'answer' | 'updates' | 'deployed';
-export type MailPrefs = Record<MailTopic, boolean>;
 export const MAIL_TOPICS: MailTopic[] = ['answer', 'updates', 'deployed'];
 // Fewer emails (#461): only the one that says it's live, unless they choose.
 export const MAIL_DEFAULTS: MailPrefs = { answer: false, updates: false, deployed: true };
 
 export const mailPrefs = (user: Pick<PortalUser, 'mails'>): MailPrefs => ({ ...MAIL_DEFAULTS, ...user.mails });
-
-export type LinkKind = 'invite' | 'reset';
 
 interface AccountsFile {
   users: PortalUser[];
@@ -192,12 +150,6 @@ export async function setLogin(id: string, login: string | null): Promise<Portal
     user.sessionVersion += 1;
     return user;
   });
-}
-
-export interface UserFields {
-  name: string;
-  grants: PortalGrant[];
-  dailyLimit?: number | null;
 }
 
 function checkFields(fields: Partial<UserFields>): void {

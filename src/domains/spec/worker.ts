@@ -9,7 +9,7 @@ import { log } from '@platform/logger.js';
 import { launchScript } from '@platform/workers/worker-launch.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
-import type { SpecDaemonRequest } from './daemon.js';
+import type { SpecDaemonRequest } from './types.js';
 import { getSession } from './store.js';
 import { cleanUp } from './cleanup.js';
 

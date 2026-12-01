@@ -3,7 +3,9 @@ import { config } from '@platform/config/config.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { appDown, appsTouched, appUp, checkoutAgent, parseAppManifest, publicUrl, removeAppCheckout, type AppSession } from '@domains/product-app/index.js';
+import { appDown, appUp, checkoutAgent, removeAppCheckout } from '@domains/product-app/runtime.js';
+import { appsTouched, parseAppManifest, publicUrl } from '@domains/product-app/manifest.js';
+import type { AppSession } from '@domains/product-app/types.js';
 import { parsePortRange } from '../reservations.js';
 import { ensurePreviewWorktree } from './checkout.js';
 import { prepareData } from './data.js';
@@ -11,17 +13,8 @@ import { previewDirFor } from './dirs.js';
 import { prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
-import {
-  markPrepared,
-  previewManifestPath,
-  previewStatePath,
-  readPreviewState,
-  reservations,
-  slotKey,
-  writePreviewState,
-  type PreviewResult,
-  type PreviewState,
-} from './state.js';
+import { markPrepared, previewManifestPath, previewStatePath, readPreviewState, reservations, slotKey, writePreviewState } from './state.js';
+import type { PreviewResult, PreviewState } from '../types.js';
 
 // Unpublishes and stops whatever preview `dir` has up, keeping the worktree.
 // Never throws, like appDown.

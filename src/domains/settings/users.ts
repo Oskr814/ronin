@@ -2,7 +2,8 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { SettingsError, notificationsOf, record } from './settings.js';
-import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, readTeam, withTeam, type Member, type TeamFile } from '../access/team.js';
+import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, readTeam, withTeam } from '../access/team.js';
+import type { Member, TeamFile, AccountOf } from '@domains/access/types.js';
 import { githubFetch } from '@platform/github/rest.js';
 import {
   accountsByLogin,
@@ -13,7 +14,6 @@ import {
   renameAccount,
   resendAccountLink,
   takeAccount,
-  type AccountOf,
 } from '../access/dashboard-accounts.js';
 import { isLogin } from '../portal/accounts.js';
 import { rolesByWorkspace, workspacesOf } from './access.js';

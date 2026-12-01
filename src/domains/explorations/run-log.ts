@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { logsDir } from '@platform/agents/run-files.js';
-import type { RunSummary } from './run.js';
+import type { RunSummary, ExplorationRunRecord } from './types.js';
 import { writeFileAtomic } from '@platform/fs/atomic-json.js';
 
 // The runner's record of each exploration run (#155), for the dashboard's
@@ -13,46 +13,6 @@ import { writeFileAtomic } from '@platform/fs/atomic-json.js';
 // One JSON file per run in logs/exploration/<owner>-<repo>/, written when the
 // worker starts and again when it ends. A run whose file still says
 // `running` once the repo's exploration lock is free was cut.
-
-// An /explore on a work of another tracker (#501, B7e): its key.
-export type ExplorationTrigger = { kind: 'noche' } | { kind: 'issue'; issueNumber: number } | { kind: 'work'; key: string } | { kind: 'manual'; by?: string };
-
-export interface ExplorationRunFunction {
-  id: string;
-  charter: string;
-  role: string;
-  reason: string;
-  status: 'explorada' | 'fallo' | 'omitida';
-  viewports: string[];
-  error?: string;
-}
-
-export interface ExplorationRunRecord {
-  id: string;
-  repo: string;
-  app: string;
-  trigger: ExplorationTrigger;
-  startedAt: string;
-  endedAt?: string;
-  state: 'running' | 'ok' | 'error';
-  error?: string;
-  maxFunctions?: number;
-  until?: string;
-  // Once it ran: the run's id in the repo (runs/<runId>.md), its seed and the PR it went to.
-  runId?: string;
-  seed?: number;
-  prNumber?: number;
-  functions?: ExplorationRunFunction[];
-  findings?: Array<{ id: string; titulo: string; tipo: string; gravedad: string }>;
-  discarded?: number;
-  // Left for the next run: the evaluator had no Claude quota (#382).
-  deferred?: number;
-  inventory?: { added: string[]; retired: string[] };
-  // Where it looked, when someone said (#376): the request, cut short, and
-  // the functions picked by hand. `unfocused`: why it explored nothing.
-  focus?: { text?: string; functions?: string[]; issue?: number | string };
-  unfocused?: string;
-}
 
 const FOCUS_SHOWN = 300;
 

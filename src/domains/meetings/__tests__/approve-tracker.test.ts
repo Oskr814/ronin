@@ -21,7 +21,8 @@ vi.mock('@domains/model/tracker-work.js', () => ({
   otherTracker: async () => ({ db: null, connectionId: 'conn-linear', issues: tracker.issues }),
 }));
 
-const { createMeeting, getMeeting, updateMeeting, extractPasted } = await import('../index.js');
+const { createMeeting, getMeeting, updateMeeting } = await import('../meetings.js');
+const { extractPasted } = await import('../extract.js');
 const { approveMeeting, origin } = await import('../approve.js');
 
 const SC = 'northwind/shoppingcart';

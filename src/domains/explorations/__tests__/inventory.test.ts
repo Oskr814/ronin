@@ -14,7 +14,7 @@ vi.mock('../plan.js', async (importOriginal) => ({
 }));
 
 import { refreshInventory } from '../inventory.js';
-import type { AppDefinition } from '@domains/product-app/manifest.js';
+import type { AppDefinition } from '@domains/product-app/types.js';
 
 const app = { path: 'apps/backoffice', users: [{ role: 'Sales', username: 'u', password: 'p' }] } as AppDefinition;
 const known = {

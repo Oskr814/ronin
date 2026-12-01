@@ -30,23 +30,16 @@ import {
   previewDirFor,
   readPreviewOf,
   releasePreviewLock,
-} from '@domains/previews/index.js';
+} from '@domains/previews/preview.js';
 import { LiveClaude } from '@platform/agents/live-claude.js';
-import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot, type LiveCheckout } from './checkout.js';
+import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot } from './checkout.js';
+import type { LiveCheckout, LiveOutcome, LiveDaemonRequest } from './types.js';
 import { host } from '@platform/host/host.js';
 import { createLiveProxy } from './proxy.js';
 import { checkoutOps, keptBranch, LiveSession } from './session.js';
 import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
-import { getSession, lastClosedOf, supersedeKept, updateSession, useToken, type LiveOutcome } from './store.js';
+import { getSession, lastClosedOf, supersedeKept, updateSession, useToken } from './store.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
-
-export interface LiveDaemonRequest {
-  repo: string;
-  prNumber: number;
-  session: string;
-  // A closed session whose kept changes this one takes up again.
-  resumeFrom?: string;
-}
 
 const request = workerRequest<LiveDaemonRequest>();
 

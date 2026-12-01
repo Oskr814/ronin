@@ -5,17 +5,13 @@ import { log } from '@platform/logger.js';
 import { getNightlyExploration, setNightlyExploration } from '@platform/state/local-state.js';
 import { exploreWorkerBusy, launchExploreWorker } from './flow.js';
 import { addDays, instantAt, wallClock } from '@platform/config/timezone.js';
+import type { NightWindow } from './types.js';
 
 // Nightly exploration — docs/DESIGN.md §11.8. No cron of its own: every tick
 // asks "is it night, and is there an app of this repo not explored yet
 // tonight?", and if so starts the worker for it (a separate process, so the
 // tick keeps handling urgent work meanwhile). One app at a time per repo
 // (the worker's lock), each started at most once per night.
-
-export interface NightWindow {
-  startMinutes: number;
-  endMinutes: number;
-}
 
 export function parseNightWindow(value: string): NightWindow {
   const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);

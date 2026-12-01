@@ -1,7 +1,7 @@
 import { sameLogin } from '@platform/github/login.js';
 import { LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_PORTAL, LABEL_STACK_PRS, LABEL_STATES } from '@platform/config/config.js';
 import type { ChangeState, TaskState, WorkOrigin, WorkState } from '@platform/db/schema.js';
-import { linearIdInPr, linearRefFrom, type LinearRef } from '@platform/linear/linear.js';
+import { linearIdInPr, linearRefFrom } from '@platform/linear/linear.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import { parseSlices } from '@platform/integrations/github/checklist.js';
 import { issueFromSliceBranch, issueFromSpecBranch, sliceIndexFromBranch } from '@domains/slices/stack.js';
@@ -11,119 +11,6 @@ import { LABEL_IDEA, LABEL_PROPOSAL } from '@domains/explorations/pr.js';
 // GitHub says today, as the works, tasks, changes and blocks the model
 // would have. Pure: the GitHub read (github-read.ts) and the database
 // (store.ts) are elsewhere, so this is tested with invented issues.
-
-export interface GithubComment {
-  author: string;
-  body: string;
-}
-
-export interface GithubIssue {
-  number: number;
-  title: string;
-  url: string;
-  body: string;
-  state: 'OPEN' | 'CLOSED';
-  createdAt: string;
-  updatedAt: string;
-  closedAt: string | null;
-  labels: string[];
-  assignees: string[];
-  // The first ones: Linear's bot leaves its linkback right after the issue opens.
-  comments: GithubComment[];
-}
-
-export interface GithubPr {
-  number: number;
-  title: string;
-  url: string;
-  body: string;
-  state: 'OPEN' | 'CLOSED' | 'MERGED';
-  isDraft: boolean;
-  headRefName: string;
-  headRefOid: string | null;
-  createdAt: string;
-  updatedAt: string;
-  labels: string[];
-  // The last ones: where a spec PR says which issue its work went to.
-  comments: GithubComment[];
-}
-
-export interface Snapshot {
-  repo: string;
-  issues: GithubIssue[];
-  prs: GithubPr[];
-}
-
-export interface MappedTask {
-  position: number;
-  title: string;
-  state: TaskState;
-  prNumber: number | null;
-}
-
-export interface MappedBlock {
-  reason: string;
-  detail: string | null;
-  unblock: Record<string, unknown>;
-}
-
-export interface MappedWork {
-  number: number;
-  key: string;
-  url: string;
-  title: string;
-  // The issue's description, as it is (#501, B1).
-  body: string;
-  origin: WorkOrigin;
-  // The portal request's number (legacy_portal_number) of a work that came from one.
-  requestNumber: number | null;
-  state: WorkState;
-  responsible: string | null;
-  options: Record<string, unknown>;
-  attempts: number;
-  runnerId: string | null;
-  createdAt: string;
-  closedAt: string | null;
-  tasks: MappedTask[];
-  blocks: MappedBlock[];
-  linear: LinearRef | null;
-  // The latest update on GitHub of the issue or any of its PRs: whether a
-  // difference is GitHub having moved since the last pass.
-  touchedAt: string;
-}
-
-export interface MappedChange {
-  number: number;
-  key: string;
-  url: string;
-  branch: string;
-  state: ChangeState;
-  headSha: string | null;
-  autoMerge: boolean;
-  draft: boolean;
-  attempts: number;
-  workNumber: number | null;
-  blocks: MappedBlock[];
-  createdAt: string;
-  touchedAt: string;
-}
-
-// Something of today's state the model can't say as it is: noted as a
-// difference on every pass until someone fixes it on GitHub.
-export interface Anomaly {
-  what: string;
-  number: number;
-  detail: string;
-  touchedAt: string;
-}
-
-export interface MappedRepo {
-  works: MappedWork[];
-  changes: MappedChange[];
-  anomalies: Anomaly[];
-  // Logins of the people seen as assignees (never ronin's).
-  people: string[];
-}
 
 export interface MappingContext {
   repo: string;
@@ -142,6 +29,7 @@ export interface MappingContext {
 }
 
 import { BLOCK_LABELED, BLOCK_MISSING_RESPONSIBLE, refKey } from './keys.js';
+import type { GithubPr, GithubIssue, MappedTask, MappedBlock, Snapshot, MappedRepo, Anomaly, MappedWork, MappedChange } from './types.js';
 
 export { BLOCK_LABELED, BLOCK_MISSING_RESPONSIBLE, IMPORT_BLOCK_REASONS, refKey } from './keys.js';
 

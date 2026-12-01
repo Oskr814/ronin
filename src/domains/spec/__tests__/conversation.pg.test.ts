@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { TurnResult } from '@platform/agents/live-claude.js';
-import { CHECK_STEP, SpecConversation, type SpecAgent, type SpecOps } from '../conversation.js';
+import { CHECK_STEP, SpecConversation, type SpecAgent } from '../conversation.js';
+import type { SpecOps, SpecPrototype } from '../types.js';
 import {
   addMessage,
   claimStart,
@@ -16,7 +17,6 @@ import {
   updateSession,
   type NewSession,
 } from '../store.js';
-import type { SpecPrototype } from '../prototypes.js';
 
 const REPO = 'northwind/shoppingcart';
 const DIR = 'docs/ronin/specs/2026-11-24-descuentos';

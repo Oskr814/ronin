@@ -1,22 +1,8 @@
-import type { Kysely } from 'kysely';
-import type { ActorProfile, Database } from '@platform/db/schema.js';
+import type { Querier, EventContext } from './types.js';
 
 // The events of the own model (§7): what happened, where it came from, on
 // whose behalf and as which actor. Every move of the core, every block and
 // every write of the outbox leaves one.
-
-export type Querier = Kysely<Database>;
-
-// Who's behind a change of the model: what wrote it (the core's planner,
-// the dashboard, the outbox, the import), on whose behalf, as which
-// profile, and when.
-export interface EventContext {
-  source: string;
-  at?: Date;
-  connectionId?: string | null;
-  onBehalfOf?: string | null;
-  actingAs?: ActorProfile | null;
-}
 
 export interface EventEntity {
   type: string;

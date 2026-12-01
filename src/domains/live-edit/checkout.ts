@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { host } from '@platform/host/host.js';
-import { asAgent, type AgentUser } from '@platform/agents/agent-user.js';
-import type { LiveFile } from './store.js';
+import { asAgent } from '@platform/agents/agent-user.js';
+import type { LiveFile, LiveCheckout } from './types.js';
 
 // The preview's checkout, as a live session works on it (#752): the agent
 // edits its files, and ronin reads what changed, takes photos of it to undo
@@ -12,13 +12,6 @@ import type { LiveFile } from './store.js';
 // commit goes to GitHub the way an agent's push does (actions/executors.ts):
 // a bundle the agent's user writes, fetched into the shared repo, and pushed
 // from there with a lease.
-
-export interface LiveCheckout {
-  dir: string;
-  // The shared clone of the repo, root's.
-  repo: string;
-  user: AgentUser | null;
-}
 
 const MAX_PATCH_CHARS = 200_000;
 

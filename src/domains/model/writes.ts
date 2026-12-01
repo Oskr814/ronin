@@ -11,9 +11,11 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
 import { openBlock, resolveBlock } from '@domains/work/blocks.js';
-import { recordEvent, type EventContext, type Querier } from '@domains/work/events.js';
+import { recordEvent } from '@domains/work/events.js';
+import type { EventContext, Querier } from '@domains/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
-import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey, type WorkTarget } from './keys.js';
+import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
+import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkRef } from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 import {
@@ -39,7 +41,7 @@ import {
   showsTasks,
   writeSpecMilestone,
 } from './writes-tracker.js';
-import { WORKING, type ClosedAs, type ModelSlice, type ModelWritesDeps, type OpenTaskChange, type SlicePr, type WorkRef } from './writes-types.js';
+import { WORKING } from './constants.js';
 
 // What the tick and the dashboard write of a work (#501, plan B, B2c): the
 // model, and only the model. Each write goes through the core's state
@@ -70,8 +72,7 @@ import { WORKING, type ClosedAs, type ModelSlice, type ModelWritesDeps, type Ope
 // (the issue of a spec the tick just made) brings an import of its repo
 // first, once per work and process.
 
-export type { ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr } from './writes-types.js';
-export type { WorkTarget } from './keys.js';
+export type { ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkTarget } from './types.js';
 
 const imported = new Set<string>();
 

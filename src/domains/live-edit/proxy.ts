@@ -6,7 +6,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { log } from '@platform/logger.js';
 import { LiveRefused, type LiveSession } from './session.js';
-import type { LivePick, LiveRole } from './store.js';
+import type { LivePick, LiveRole } from './types.js';
 
 // The proxy in front of a preview's dev server while a live session is open
 // (#752). The preview's public port points here instead of at the app
