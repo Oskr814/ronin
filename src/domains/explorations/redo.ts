@@ -1,12 +1,12 @@
 import { extname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { explorationTask } from './prompts.js';
-import { appDown, appUp, checkoutAgent } from '../product-app/index.js';
+import { appDown, appUp, checkoutAgent } from '@domains/product-app/runtime.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { loginAllUsers, renderHtmlToPng } from '../product-app/index.js';
-import { loadAppDefinition } from '../product-app/index.js';
+import { loginAllUsers, renderHtmlToPng } from '@domains/product-app/browser.js';
+import { loadAppDefinition } from '@domains/product-app/manifest.js';
 import { log } from '@platform/logger.js';
-import { evidenceUrl, publishEvidence } from '../product-app/index.js';
+import { evidenceUrl, publishEvidence } from '@domains/product-app/evidence-store.js';
 import { findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
 import { explorationOutDir } from './inventory.js';
 import { afterImagePath, parseRedoResult, replaceAfterImage, replaceDraftPatch } from './output.js';
@@ -54,25 +54,30 @@ export async function redoAfterImages(opts: { appName: string; codeDir: string; 
       await host().fs.mkdir(join(outDir, meta.viewport), { recursive: true });
       const mcpConfigPath = join(outDir, 'mcp.json');
       const login = await loginIn(outDir, authStates[meta.rol], meta.rol);
-      await host().fs.writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { browser: mcpServer(app, meta.viewport, login, join(outDir, meta.viewport), origins) } }, null, 2));
+      await host().fs.writeFile(
+        mcpConfigPath,
+        JSON.stringify({ mcpServers: { browser: mcpServer(app, meta.viewport, login, join(outDir, meta.viewport), origins) } }, null, 2),
+      );
       const outputPath = join(outDir, 'result.json');
       try {
-        await runAgentTask(explorationTask({
-          type: 'explore-redo-after',
-          appName: opts.appName,
-          appPath: app.path,
-          checkoutDir: opts.codeDir,
-          outDir,
-          outputPath,
-          mcpConfigPath,
-          baseUrl: session.baseUrl,
-          homePath: app.homePath ?? '/',
-          role: meta.rol,
-          viewport: meta.viewport,
-          findingId: meta.id,
-          findingFile,
-          instruction: request.instruction,
-        }));
+        await runAgentTask(
+          explorationTask({
+            type: 'explore-redo-after',
+            appName: opts.appName,
+            appPath: app.path,
+            checkoutDir: opts.codeDir,
+            outDir,
+            outputPath,
+            mcpConfigPath,
+            baseUrl: session.baseUrl,
+            homePath: app.homePath ?? '/',
+            role: meta.rol,
+            viewport: meta.viewport,
+            findingId: meta.id,
+            findingFile,
+            instruction: request.instruction,
+          }),
+        );
         const result = parseRedoResult(await host().fs.readFile(outputPath, 'utf8'), outDir);
         let src = result.imagen;
         if (/\.html?$/i.test(src)) {

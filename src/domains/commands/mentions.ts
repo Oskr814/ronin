@@ -5,7 +5,7 @@ import { classifyMetaCommand, renderMetaReply, renderMovedReply } from './help.j
 import type { CommandContext, AutoMergeAction } from './types.js';
 import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { launchPreviewWorker } from '../previews/index.js';
+import { launchPreviewWorker } from '@domains/previews/preview.js';
 import { tableroIssueCommands, tableroMentions } from '@platform/commands/mentions.js';
 import { applyAutoMergeCommand } from './auto-merge.js';
 import { launchConflictsWorker } from './conflicts.js';

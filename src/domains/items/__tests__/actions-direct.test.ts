@@ -5,7 +5,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 // A preview asked from the tablero (#446): kept as a command and its worker
 // launched with it, without a word on GitHub.
 const launchPreviewWorker = vi.fn();
-vi.mock('@domains/previews/index.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
+vi.mock('@domains/previews/preview.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' }, LABEL_AUTO_MERGE: 'ronin:auto-merge', LABEL_MANAGED: 'ronin' }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/github/github.js', () => ({}));
@@ -14,10 +14,8 @@ const unblock = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ unblock: (...args: unknown[]) => unblock(...args) }) }));
 const launchConflictsWorker = vi.fn();
 const setAutoMerge = vi.fn();
-vi.mock('@domains/commands/index.js', () => ({
-  launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args),
-  setAutoMerge: (...args: unknown[]) => setAutoMerge(...args),
-}));
+vi.mock('@domains/commands/conflicts.js', () => ({ launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args) }));
+vi.mock('@domains/commands/auto-merge.js', () => ({ setAutoMerge: (...args: unknown[]) => setAutoMerge(...args) }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
 const clearInternalReviewFailure = vi.fn(async () => {});
 vi.mock('@platform/state/local-state.js', () => ({ clearInternalReviewFailure: (...args: unknown[]) => clearInternalReviewFailure(...(args as [])) }));

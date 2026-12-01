@@ -108,3 +108,71 @@ describe('the layers of src/', () => {
     expect(valued).toEqual([]);
   });
 });
+
+// A domain's index.ts is its contract (#824): the names the other domains and
+// the apps may take from it, each from its file. They import the file, never
+// the index, so a domain doesn't load the whole of another one.
+describe('the contract of each domain', () => {
+  const DOMAINS = join(SRC, 'domains');
+  const domainOf = (file: string) => relative(DOMAINS, file).match(/^([^./][^/]*)\//)?.[1] ?? null;
+  const isTest = (file: string) => /(^|\/)__tests__\/|\.test\.tsx?$/.test(file);
+  const toTs = (path: string) => [path.replace(/\.js$/, '.ts'), path.replace(/\.js$/, '.tsx')].find((p) => existsSync(p)) ?? path;
+  const target = (file: string, spec: string) => toTs(spec.startsWith('@') ? join(SRC, spec.slice(1)) : resolve(dirname(file), spec));
+  const NAMED = /(import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*'((?:\.{1,2}|@(?:apps|domains|platform|ui))\/[^']+)'/g;
+  const names = (list: string) =>
+    list
+      .split(',')
+      .map(
+        (e) =>
+          e
+            .trim()
+            .replace(/^type\s+/, '')
+            .split(/\s+as\s+/)[0],
+      )
+      .filter(Boolean);
+
+  // domain → "file#name" it exposes.
+  const contract = new Map<string, Set<string>>();
+  for (const domain of readdirSync(DOMAINS)) {
+    const index = join(DOMAINS, domain, 'index.ts');
+    const exposed = new Set<string>();
+    if (existsSync(index))
+      for (const [, , list, spec] of readFileSync(index, 'utf8').matchAll(NAMED)) for (const n of names(list)) exposed.add(`${target(index, spec)}#${n}`);
+    contract.set(domain, exposed);
+  }
+
+  const outside = files(SRC).flatMap((file) =>
+    isTest(file)
+      ? []
+      : [...readFileSync(file, 'utf8').matchAll(NAMED)].flatMap(([, , list, spec]) => {
+          const to = target(file, spec);
+          const domain = domainOf(to);
+
+          return domain && domain !== domainOf(file) ? names(list).map((n) => ({ file, domain, to, n })) : [];
+        }),
+  );
+
+  it('takes from another domain only what its index.ts lists', () => {
+    const unlisted = outside
+      .filter(({ domain, to, n }) => !contract.get(domain)?.has(`${to}#${n}`))
+      .map(({ file, to, n }) => `${relative(SRC, file)} → ${n} (${relative(SRC, to)})`);
+
+    expect(unlisted).toEqual([]);
+  });
+
+  it('imports the file, never the index', () => {
+    const throughIndex = files(SRC)
+      .flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/(?:from|import\(|vi\.mock\()\s*'([^']+)'/g)].map(([, spec]) => ({ file, spec })))
+      .filter(({ file, spec }) => /^(\.|@domains\/)/.test(spec) && /^[^/]+\/index\.ts$/.test(relative(DOMAINS, target(file, spec))))
+      .map(({ file, spec }) => `${relative(SRC, file)} → ${spec}`);
+
+    expect(throughIndex).toEqual([]);
+  });
+
+  it('lists nothing nobody takes', () => {
+    const taken = new Set(outside.map(({ to, n }) => `${to}#${n}`));
+    const unused = [...contract].flatMap(([, exposed]) => [...exposed].filter((key) => !taken.has(key)).map((key) => relative(SRC, key)));
+
+    expect(unused).toEqual([]);
+  });
+});

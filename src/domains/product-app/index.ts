@@ -1,5 +1,22 @@
-export type * from './types.js';
-export * from './browser.js';
-export * from './evidence-store.js';
-export * from './manifest.js';
-export * from './runtime.js';
+// The contract of the domain (#824): what the other domains and the apps may
+// take from it, and from which file. They import that file, never this one:
+// an index that loads the whole domain would tie the domains in cycles.
+// test/structure.test.ts fails on an import that this list doesn't have.
+
+export { loginAllUsers, renderHtmlToPng } from './browser.js';
+export { EVIDENCE_BRANCH, evidenceUrl, publishEvidence } from './evidence-store.js';
+export { APP_MANIFEST_FILE, appsTouched, loadAppDefinition, parseAppManifest, publicPortsIn, publicUrl, publicizeTemplate, stepsToRerun } from './manifest.js';
+export {
+  appDown,
+  appRerun,
+  appStateDir,
+  appUp,
+  checkoutAgent,
+  checkoutGit,
+  ensureAppWorktree,
+  isAgentCheckout,
+  removeAppCheckout,
+  stepLabel,
+} from './runtime.js';
+export { appStack, runServices } from './services.js';
+export type { AppDefinition, AppSession, AppStep, AppUser, EvidenceFile, TemplateContext } from './types.js';

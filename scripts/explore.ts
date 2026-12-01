@@ -17,13 +17,13 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { ensureAppWorktree } from '@domains/product-app/index.js';
-import { loadAppDefinition } from '@domains/product-app/index.js';
-import { ensureMemoryDir, loadMemory, memoryDirFor } from '@domains/explorations/index.js';
-import { refreshInventory } from '@domains/explorations/index.js';
-import { changedFunctions, newSeed, planRun, riskByFunction } from '@domains/explorations/index.js';
-import { runExploration } from '@domains/explorations/index.js';
-import { explorationDay } from '@domains/explorations/index.js';
+import { ensureAppWorktree } from '@domains/product-app/runtime.js';
+import { loadAppDefinition } from '@domains/product-app/manifest.js';
+import { ensureMemoryDir, loadMemory, memoryDirFor } from '@domains/explorations/memory.js';
+import { refreshInventory } from '@domains/explorations/inventory.js';
+import { changedFunctions, newSeed, planRun, riskByFunction } from '@domains/explorations/plan.js';
+import { runExploration } from '@domains/explorations/run.js';
+import { explorationDay } from '@domains/explorations/flow.js';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -70,7 +70,8 @@ await withActiveRepo(entry, async () => {
       publishEvidence: !values['no-evidence'],
     });
     console.log(`corrida ${summary.runId}: ${summary.findings.length} propuesta(s), ${summary.discarded.length} descartada(s)`);
-    for (const o of summary.outcomes) console.log(`- ${o.planned.functionId} (${o.planned.charter}, ${o.planned.role}): ${o.status}${o.error ? ` — ${o.error}` : ''}`);
+    for (const o of summary.outcomes)
+      console.log(`- ${o.planned.functionId} (${o.planned.charter}, ${o.planned.role}): ${o.status}${o.error ? ` — ${o.error}` : ''}`);
     for (const f of summary.findings) console.log(`  ${f.id} [${f.tipo}/${f.gravedad}] ${f.titulo}`);
     console.log(`detalle: ${summary.runFile}`);
     return;
@@ -88,7 +89,9 @@ await withActiveRepo(entry, async () => {
   });
 
   console.log(`memoria: ${memoryDir}`);
-  console.log(`inventario: ${inventory.funciones.filter((f) => !f.retirada).length} funciones${added.length ? `, nuevas: ${added.join(', ')}` : ''}${retired.length ? `, retiradas: ${retired.join(', ')}` : ''}`);
+  console.log(
+    `inventario: ${inventory.funciones.filter((f) => !f.retirada).length} funciones${added.length ? `, nuevas: ${added.join(', ')}` : ''}${retired.length ? `, retiradas: ${retired.join(', ')}` : ''}`,
+  );
   console.log(`semilla: ${plan.seed}`);
   for (const p of plan.functions) console.log(`- ${p.functionId} (${p.reason}) — charter ${p.charter}, rol ${p.role}`);
 });

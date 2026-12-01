@@ -1,6 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
-import { listRequests, type PortalRequest } from '../portal/requests.js';
+import { listRequests } from '@domains/portal/requests.js';
+import type { PortalRequest } from '@domains/portal/types.js';
 import { listLevels } from './levels.js';
 import type { LevelRow, Readiness, Shadowed } from './types.js';
 import { listOutcomes } from './outcomes.js';

@@ -3,7 +3,8 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { APP_MANIFEST_FILE, publicizeTemplate, publicPortsIn, type AppSession, type AppStep } from '@domains/product-app/index.js';
+import { APP_MANIFEST_FILE, publicizeTemplate, publicPortsIn } from '@domains/product-app/manifest.js';
+import type { AppSession, AppStep } from '@domains/product-app/types.js';
 
 // Read the way appUp renders them: a `start` step's env goes through
 // publicizeTemplate.

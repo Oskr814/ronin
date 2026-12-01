@@ -10,11 +10,15 @@ import {
 } from '@platform/github/github.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask, toStackedPrs, prsForIssue, sliceIndexFromBranch, type StackedPr } from '@domains/slices/index.js';
-import { reviewTask, runInternalReview } from '@domains/review/index.js';
+import { sliceTask } from '@domains/slices/prompts.js';
+import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/slices/stack.js';
+import type { StackedPr } from '@domains/slices/types.js';
+import { reviewTask } from '@domains/review/prompts.js';
+import { runInternalReview } from '@domains/review/internal.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
-import { answerPrMentions, commentOrders, sweepAutoMerge, sweepOwnApproved } from '@domains/commands/index.js';
+import { answerPrMentions, commentOrders } from '@domains/commands/mentions.js';
+import { sweepAutoMerge, sweepOwnApproved } from '@domains/commands/auto-merge.js';
 import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { WorkTarget } from '@domains/model/types.js';

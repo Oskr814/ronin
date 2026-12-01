@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { sql } from 'kysely';
 import { extname } from 'node:path';
-import { evidenceUrl, publishEvidence } from '../product-app/index.js';
+import { evidenceUrl, publishEvidence } from '@domains/product-app/evidence-store.js';
 import { config, LABEL_PORTAL } from '@platform/config/config.js';
 import { closeIssueNotPlanned, createIssue, listIssuesWithLabel } from '@platform/github/github.js';
 import { roninAssignable, roninAssignees } from '@platform/github/assignable.js';

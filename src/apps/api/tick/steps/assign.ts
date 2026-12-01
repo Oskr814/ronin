@@ -2,7 +2,7 @@
 import { listAssignedIssues, addIssueLabel, type TrackingIssue } from '@platform/github/github.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask } from '@domains/slices/index.js';
+import { sliceTask } from '@domains/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
 import { LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';

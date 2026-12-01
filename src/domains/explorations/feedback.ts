@@ -7,7 +7,7 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { listIssueComments, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
-import { mentionsHandle } from '../commands/index.js';
+import { mentionsHandle } from '@domains/commands/mentions.js';
 import { explorationTask } from './prompts.js';
 import type { FindingFeedback, FindingSummary, GeneralFeedback, IssueId, FeedbackChange, FichaComment, RedoItem } from './types.js';
 import { appendKnowledge, findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';

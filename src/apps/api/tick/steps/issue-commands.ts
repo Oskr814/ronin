@@ -5,20 +5,15 @@ import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleT
 import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import {
-  commandTask,
-  findIssueCommands,
-  findWorkExplores,
-  launchPrototypeWorker,
-  type ExploreCandidate,
-  type PrototypeCandidate,
-  type SpecCandidate,
-  type SpikeCandidate,
-} from '@domains/commands/index.js';
+import { commandTask } from '@domains/commands/prompts.js';
+import { findIssueCommands, findWorkExplores } from '@domains/commands/spike.js';
+import { launchPrototypeWorker } from '@domains/commands/prototype.js';
+import type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidate } from '@domains/commands/types.js';
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
-import { spikeBranch, branchIdOf, answerSpecCandidate, answerWorkSpecs } from '@domains/slices/index.js';
+import { spikeBranch, branchIdOf } from '@domains/slices/stack.js';
+import { answerSpecCandidate, answerWorkSpecs } from '@domains/slices/spec-flow.js';
 import { removeWorktree } from '@platform/git/worktree.js';
-import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/index.js';
+import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/flow.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
 import { updatesToWrite, writeUpdate } from '@domains/updates/write.js';
 import { concurrencyFor } from '@platform/config/config.js';

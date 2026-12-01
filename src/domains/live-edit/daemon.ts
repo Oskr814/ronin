@@ -30,7 +30,7 @@ import {
   previewDirFor,
   readPreviewOf,
   releasePreviewLock,
-} from '@domains/previews/index.js';
+} from '@domains/previews/preview.js';
 import { LiveClaude } from '@platform/agents/live-claude.js';
 import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot } from './checkout.js';
 import type { LiveCheckout, LiveOutcome, LiveDaemonRequest } from './types.js';

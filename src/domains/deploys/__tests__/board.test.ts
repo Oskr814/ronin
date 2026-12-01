@@ -8,18 +8,24 @@ const listDeploys = vi.fn();
 const planRelease = vi.fn();
 const publishRelease = vi.fn();
 const followSoon = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('../follow.js', () => ({ followSoon: (...args: unknown[]) => followSoon(...args) }));
-vi.mock('../index.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../index.js')>()),
+vi.mock('../follow.js', () => ({
+  followSoon: (...args: unknown[]) => followSoon(...args),
+  followDeploys: (...args: unknown[]) => followDeploys(...args),
+}));
+vi.mock('../deploy.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../deploy.js')>()),
   pendingChanges: (...args: unknown[]) => pendingChanges(...args),
   readRepo: async () => ({ releases: await listReleases(), merged: [], requests: [] }),
-  followDeploys: (...args: unknown[]) => followDeploys(...args),
-  listDeploys: (...args: unknown[]) => listDeploys(...args),
   planRelease: (...args: unknown[]) => planRelease(...args),
   publishRelease: (...args: unknown[]) => publishRelease(...args),
 }));
+vi.mock('../store.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../store.js')>()),
+  listDeploys: (...args: unknown[]) => listDeploys(...args),
+}));
 
-import { DeployError, type DeployRecord, type Plan } from '../index.js';
+import { DeployError } from '../deploy.js';
+import type { DeployRecord, Plan } from '../types.js';
 import { DeployBoardError, deploysView, parseRelease, planBoardRelease, publishBoardRelease, resetDeployReads } from '../board.js';
 
 const entry = { productRepo: 'acme/app', productRepoPath: '/tmp/app', deploy: { prerelease: true, selective: true } };

@@ -6,7 +6,7 @@ import { subscriptionView } from './subscription-view.js';
 import { visibleRepos } from '../access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { adminsOnly, anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
-import { metricsView, parsePeriod, requestMetricsView } from './index.js';
+import { metricsView, parsePeriod, requestMetricsView } from './view.js';
 import { getDb } from '@platform/db/db.js';
 import { listOutcomes } from '../autonomy/outcomes.js';
 import { computeAutonomy } from '../autonomy/view.js';

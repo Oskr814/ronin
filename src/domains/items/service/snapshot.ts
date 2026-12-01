@@ -10,7 +10,7 @@ import { loadRepos } from '@platform/config/repos.js';
 import type { RunSummary } from '@platform/agents/run-record.js';
 import { timed } from '@platform/timing.js';
 import { getDb } from '@platform/db/db.js';
-import { listMeetings } from '@domains/meetings/index.js';
+import { listMeetings } from '@domains/meetings/meetings.js';
 import { listUsers } from '@domains/portal/accounts.js';
 import type { PortalUser } from '@domains/portal/types.js';
 import { listRequests } from '@domains/portal/requests.js';
