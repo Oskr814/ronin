@@ -36,15 +36,8 @@ vi.mock('@platform/config/config.js', () => ({
   LABEL_STATES: { ready: 'ronin:ready', 'in-progress': 'ronin:in-progress', blocked: 'ronin:blocked', done: 'ronin:done' },
 }));
 
-// What a scoped run did, in order (runScoped).
-const order = vi.hoisted(() => [] as string[]);
 // The repo is there: each pass doesn't clone it (#688, git/clone.ts).
 vi.mock('@platform/git/clone.js', () => ({ ensureCloned: async () => true }));
-vi.mock('@domains/ci/quota.js', () => ({
-  followCiQuota: async () => {
-    order.push('ci-quota');
-  },
-}));
 
 // The kind and priority each job took its slot with, in order (#508).
 const slotTurns = vi.hoisted(() => [] as Array<[string, number | undefined]>);
@@ -61,12 +54,8 @@ vi.mock('@platform/locks/locks.js', () => ({
     slotTurns.push([kind, priority]);
     return fn();
   },
-  pinResources: async (resources: string[]) => {
-    order.push(`pin ${resources.join(',')}`);
-  },
-  unpinResources: async () => {
-    order.push('unpin');
-  },
+  pinResources: async () => {},
+  unpinResources: async () => {},
 }));
 
 const activeRepo = vi.fn();
@@ -889,25 +878,6 @@ describe('runScoped', () => {
     expect(runExternalReview).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 41 }));
     // The issue pipeline isn't one of the event's flows: not even listed.
     expect(listTrackingIssues).not.toHaveBeenCalled();
-  });
-  // #474: a review holding the PR kept the CI parked for as long as it ran.
-  it("checks the Actions minutes before waiting for the event's PR", async () => {
-    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [], threadMentionCandidates: [] });
-    order.length = 0;
-
-    await runScoped({ flows: ['review', 'ci-quota'], resources: ['pr-575'] });
-
-    expect(order).toEqual(['ci-quota', 'pin pr-575', 'unpin']);
-  });
-
-  it('takes no PR at all when the minutes are all the event moves', async () => {
-    order.length = 0;
-    const onPinned = vi.fn(async () => {});
-
-    await runScoped({ flows: ['ci-quota'], resources: ['pr-575'] }, onPinned);
-
-    expect(order).toEqual(['ci-quota']);
-    expect(onPinned).toHaveBeenCalledOnce();
   });
 });
 

@@ -25,8 +25,6 @@ export const PRIORITY = {
   work: 20,
   // Background: exploration, Novedades.
   background: 10,
-  // A CI job ronin runs as runner (#474): when it fails, it's sent again.
-  ci: -1,
 } as const;
 
 export type PriorityLevel = keyof typeof PRIORITY;
@@ -54,7 +52,6 @@ const BY_KIND: Record<string, PriorityLevel> = {
   update: 'background',
   'explore-launch': 'background',
   'exploration-pr': 'background',
-  ci: 'ci',
 };
 
 // A kind not in the table counts as work.

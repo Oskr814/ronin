@@ -203,7 +203,7 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
         kind,
       );
     const waiting: Array<Promise<void>> = [];
-    for (const kind of ['ci', 'update', 'spike', 'external-review', 'fix-comments-external']) {
+    for (const kind of ['update', 'spike', 'external-review', 'fix-comments-external']) {
       waiting.push(job(kind));
       await vi.waitFor(async () => expect((await waitingDb(db)).length).toBe(waiting.length));
     }
@@ -212,12 +212,12 @@ describe.skipIf(!TEST_DATABASE_URL)('locks and slots in Postgres', () => {
     open();
     await Promise.all([holding, ...waiting]);
 
-    expect(order).toEqual(['update', 'fix-comments-external', 'external-review', 'spike', 'ci']);
+    expect(order).toEqual(['update', 'fix-comments-external', 'external-review', 'spike']);
   }, 60_000);
 
   it('lets a newcomer by when a slot is free and nobody waits for it', async () => {
     const ran = vi.fn(async () => 'ok');
-    expect(await withSlots('ci', 2, {}, ran, 'ci', -1)).toBe('ok');
+    expect(await withSlots('update', 2, {}, ran, 'update')).toBe('ok');
     expect(await waitingDb(db)).toEqual([]);
   });
 });

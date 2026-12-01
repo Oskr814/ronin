@@ -12,7 +12,7 @@ beforeEach(() => {
 
 describe('Actions minutes', () => {
   it('puts a repo out until the 1st of next month', async () => {
-    await recordActionsExhausted('Acme/App', { hostedBy: 'ronin' }, new Date('2026-10-25T12:00:00Z'));
+    await recordActionsExhausted('Acme/App', new Date('2026-10-25T12:00:00Z'));
 
     const quota = await quotaFor(actionsQuotaKey('acme/app'), new Date('2026-10-31T23:59:00Z'));
     const nextMonth = await quotaFor(actionsQuotaKey('acme/app'), new Date('2026-11-01T00:00:00Z'));
@@ -22,7 +22,6 @@ describe('Actions minutes', () => {
       name: 'acme/app',
       state: 'exhausted',
       resetAt: '2026-11-01T00:00:00.000Z',
-      hostedBy: 'ronin',
       source: 'ci',
     });
     expect(nextMonth.state).toBe('available');

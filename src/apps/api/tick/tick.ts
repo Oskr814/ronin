@@ -14,7 +14,6 @@ import { maybeLaunchNightlyExploration } from '@domains/explorations/schedule.js
 import { sweepPreviews } from '@domains/previews/preview.js';
 import { sweepSpecs } from '@domains/spec/lifecycle.js';
 import { followPortalIssues } from '@domains/portal/follow.js';
-import { followCiQuota } from '@domains/ci/quota.js';
 import { followDeploys } from '@domains/deploys/follow.js';
 import { autoDeploy } from '@domains/deploys/auto.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
@@ -192,14 +191,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
         : sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con el label', error)),
     steps,
   );
-  // A repo out of Actions minutes runs its CI on ronin's runner (#474).
-  if (!personal)
-    await repoStep(
-      scope,
-      'ci-quota',
-      () => followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repositorio se le acabaron los minutos de Actions', error)),
-      steps,
-    );
   if (!personal)
     await repoStep(
       scope,
@@ -358,27 +349,11 @@ async function settleModelQuotas(): Promise<void> {
 // withActiveRepo. Takes every resource of the scope first, waiting for
 // whoever holds them, so everything it reads after is fresh. `onPinned`
 // runs once it has them, before reading anything.
-// Repo-wide steps that never touch the event's issue or PR, run before
-// waiting for them (#474): a suite failed for lack of Actions minutes comes
-// with its PR, and a long review holding that PR kept the CI from moving to
-// ronin's runner for as long as the review took.
-const UNPINNED: Flow[] = ['ci-quota'];
-
 export async function runScoped(scope: Scope, onPinned: () => Promise<void> = async () => {}): Promise<void> {
-  if (scope.flows.includes('ci-quota')) {
-    await repoStep(scope, 'ci-quota', () =>
-      followCiQuota().catch((error) => log.error('ci: no se pudo revisar si al repositorio se le acabaron los minutos de Actions', error)),
-    );
-  }
-  const pinned = { ...scope, flows: scope.flows.filter((flow) => !UNPINNED.includes(flow)) };
-  if (pinned.flows.length === 0) {
-    await onPinned();
-    return;
-  }
-  await pinResources(pinned.resources);
+  await pinResources(scope.resources);
   try {
     await onPinned();
-    await tickOneRepo(pinned);
+    await tickOneRepo(scope);
   } finally {
     await unpinResources();
   }

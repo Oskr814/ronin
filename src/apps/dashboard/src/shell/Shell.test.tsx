@@ -418,7 +418,7 @@ describe('the shell, in React', () => {
       quotas: [
         { resource: 'claude:cuenta-a', kind: 'claude', name: 'cuenta-a', state: 'exhausted', resetAt: reset(72), window: 'seven_day', source: 'claude-run' },
         { resource: 'github-api:ronin-bot', kind: 'github-api', name: 'ronin-bot', state: 'exhausted', resetAt: reset(0.5), source: 'headers' },
-        { resource: 'actions:acme/web', kind: 'actions', name: 'acme/web', state: 'exhausted', resetAt: reset(24 * 11), source: 'ci', hostedBy: 'ronin' },
+        { resource: 'actions:acme/web', kind: 'actions', name: 'acme/web', state: 'exhausted', resetAt: reset(24 * 11), source: 'ci' },
       ],
     };
 
@@ -430,7 +430,7 @@ describe('the shell, in React', () => {
     expect(meter.getAttribute('title')).toContain('se agotó la semanal');
     expect(bar.textContent).toContain('API de GitHub sin cuota hasta');
     expect(bar.textContent).toContain('Actions de web sin minutos hasta');
-    expect(bar.querySelector('[title*="runner de ronin"]')).not.toBeNull();
+    expect(bar.querySelector('[title*="minutos de GitHub Actions"]')).not.toBeNull();
   });
 
   // #508: an item of a repo whose account is out says until when, and that it costs no attempt.

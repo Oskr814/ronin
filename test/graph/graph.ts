@@ -38,7 +38,6 @@ export const DELETED = 'deleted';
 export const DESTINATION: Record<string, string> = {
   access: 'access',
   autonomy: 'develop',
-  ci: DELETED,
   commands: DELETED,
   'commands/auto-merge': 'develop',
   'commands/conflicts': 'develop',
@@ -142,7 +141,7 @@ export function outside(): string[] {
   const found = new Set<string>();
   for (const file of files(DOMAINS)) {
     const from = destination(file);
-    if (from === DELETED || from === APPS) continue;
+    if (from === undefined || from === DELETED || from === APPS) continue;
 
     for (const target of imported(file)) {
       const to = destination(target);

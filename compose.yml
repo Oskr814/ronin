@@ -23,10 +23,6 @@
 #              reproductions run here, never on the host's. ronin talks to it
 #              over TCP with TLS; the host's socket is never mounted.
 #   postgres   the database, only reachable inside the compose.
-# And, with the profile `ci` (#474), a product repo's CI while its Actions
-# minutes are out: ci-runner (GitHub's runner) and ci-docker (its own
-# Docker, for the workflows' `services:`), on a network of their own,
-# without ronin's database or secrets.
 # And `init` (profile tools): `ronin init` and the backups' helper.
 #
 # The values come from .env (scripts/init.sh writes it). The paths are fixed
@@ -55,7 +51,6 @@ x-ronin-env: &ronin-env
   # Its worktrees next to each repo's clone (repo-context.ts), in the volume
   # that the DinD service also mounts.
   WORKTREE_BASE_PATH: ""
-  CI_TURNS_DIR: /ci-turns
   DOCKER_HOST: tcp://localhost:2376
   DOCKER_TLS_VERIFY: "1"
   DOCKER_CERT_PATH: /certs/client
@@ -159,8 +154,6 @@ services:
       - docker-certs-client:/certs/client:ro
       - tailscale-socket:/var/run/tailscale
       - tailscale-previews-socket:/var/run/tailscale-previews
-      # The CI runner's turns (#474, src/domains/ci/turns.ts).
-      - ci-turns:/ci-turns
     depends_on: &ronin-depends
       postgres:
         condition: service_healthy
@@ -233,54 +226,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # A product repo's CI while its Actions minutes are out (#474,
-  # docker/ci-runner/entrypoint.sh). Only with `--profile ci`. Its jobs run
-  # the repo's code: nothing of ronin's but the turns' folder, and a network
-  # without the database.
-  ci-docker:
-    image: docker:29-dind
-    profiles: [ci]
-    privileged: true
-    restart: unless-stopped
-    # Only for ci-runner, through a socket in a volume they share, owned by
-    # the runner's group (docker, 123 in its image). ci-runner shares its
-    # network too: a workflow's `services:` publish their ports on this
-    # localhost.
-    command: ["dockerd", "--host=unix:///var/run/ci-docker/docker.sock", "--group=123"]
-    # The CI comes last on the machine too: pinned to CI_RUNNER_CPUSET's
-    # cores, and a low weight, so anything else that needs them gets them
-    # first. Pinned, not a quota: the tools size their workers by the cores
-    # they see (nproc), and with a quota they saw all of them, ran a worker
-    # per core on three and a test timed out.
-    cpuset: ${CI_RUNNER_CPUSET:-0-2}
-    cpu_shares: 256
-    networks: [ci]
-    volumes:
-      - ci-docker-sock:/var/run/ci-docker
-      - ci-docker-data:/var/lib/docker
-      # The same path in both: what a job mounts, this daemon finds.
-      - ci-work:/work
-
-  ci-runner:
-    build: docker/ci-runner
-    image: ronin-ci-runner:local
-    profiles: [ci]
-    restart: unless-stopped
-    network_mode: service:ci-docker
-    # As ci-docker: a job's own processes run here, its services there.
-    cpuset: ${CI_RUNNER_CPUSET:-0-2}
-    cpu_shares: 256
-    environment:
-      DOCKER_HOST: unix:///var/run/ci-docker/docker.sock
-      CI_TURNS_DIR: /ci-turns
-    volumes:
-      - ci-docker-sock:/var/run/ci-docker
-      - ci-runner-state:/state
-      - ci-work:/work
-      - ci-turns:/ci-turns
-    depends_on:
-      - ci-docker
-
   # `docker compose run --rm init`: ronin init, writing the checkout's .env
   # (mounted at /install) and migrating the database. Never started
   # by `up`. scripts/backup.sh and restore.sh use it too, to reach the
@@ -311,11 +256,3 @@ volumes:
   docker-data:
   docker-certs-ca:
   docker-certs-client:
-  ci-turns:
-  ci-runner-state:
-  ci-work:
-  ci-docker-data:
-  ci-docker-sock:
-
-networks:
-  ci:
