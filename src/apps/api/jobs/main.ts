@@ -12,7 +12,6 @@ import { log } from '@platform/logger.js';
 import { drainOnSignals } from './stop.js';
 import { startRunner } from './runner.js';
 import { startScheduler } from './scheduler.js';
-import { watchCiTurns } from '@domains/ci/turns.js';
 
 const db = requireDb();
 
@@ -30,15 +29,12 @@ await bootCredentials(db).catch((error) => log.error('integraciones: no se pudie
 const stopScheduler = startScheduler(db);
 const stopToken = watchGithubToken(db);
 const stopRunner = startRunner(db);
-// The turns of the CI jobs ronin runs (#474).
-const stopCiTurns = watchCiTurns();
 // Keeps the process up: the timers above don't.
 const alive = setInterval(() => {}, 1 << 30);
 
 drainOnSignals('runner', async () => {
   stopScheduler();
   stopToken();
-  stopCiTurns();
   await stopRunner();
   clearInterval(alive);
 });

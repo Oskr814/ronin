@@ -29,7 +29,6 @@ const LINEAR = 'linear-pending';
 const AUTO_MERGE = 'auto-merge-defaulted';
 const INTERNAL_REVIEW_SEEDED = 'internal-review-seeded';
 const AUTO_DEPLOY = 'auto-deploy';
-const CI_HOSTING = 'ci-hosting';
 const REPO_CI = 'repo-ci';
 
 export function toEntries(state: LocalState): Entry[] {
@@ -42,7 +41,6 @@ export function toEntries(state: LocalState): Entry[] {
   if (state.autoMergeDefaulted) entries.push({ kind: AUTO_MERGE, key: '', value: state.autoMergeDefaulted });
   if (state.internalReviewSeeded) entries.push({ kind: INTERNAL_REVIEW_SEEDED, key: '', value: true });
   if (state.autoDeploy) entries.push({ kind: AUTO_DEPLOY, key: '', value: state.autoDeploy });
-  if (state.ciHosting) entries.push({ kind: CI_HOSTING, key: '', value: state.ciHosting });
   if (state.repoCi) entries.push({ kind: REPO_CI, key: '', value: state.repoCi });
   return entries;
 }
@@ -70,7 +68,6 @@ export function fromEntries(entries: Entry[]): LocalState {
     else if (kind === AUTO_MERGE) state.autoMergeDefaulted = value as number[];
     else if (kind === INTERNAL_REVIEW_SEEDED) state.internalReviewSeeded = true;
     else if (kind === AUTO_DEPLOY) state.autoDeploy = value as LocalState['autoDeploy'];
-    else if (kind === CI_HOSTING) state.ciHosting = value as LocalState['ciHosting'];
     else if (kind === REPO_CI) state.repoCi = value as LocalState['repoCi'];
   }
   state.claimedIssues.sort((a, b) => a - b);

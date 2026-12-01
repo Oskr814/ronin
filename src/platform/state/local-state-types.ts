@@ -4,16 +4,6 @@
 // keeps since #501's B2c (works.runner_id). Never committed (see .gitignore). With
 // DATABASE_URL (#235, stage 3.3), it's rows of repo_state instead
 // (local-state-db.ts), one per entry.
-export interface CiHostingState {
-  since?: string;
-  label?: string;
-  seen: string[];
-  // Runs already sent again once: one whose workflow doesn't ask for the
-  // runner by the variable fails the same way again, and isn't sent a
-  // second time.
-  rerun?: number[];
-}
-
 export interface LocalState {
   claimedIssues: number[];
   // PR number -> consecutive-tick count of "checks still pending" — kept
@@ -55,10 +45,6 @@ export interface LocalState {
   // The last pass of the automatic deploy (#353, domains/deploys/auto.ts):
   // the batch it published, or why the repo isn't deploying on its own.
   autoDeploy?: AutoDeployState;
-  // ronin hosting the repo's CI while its Actions minutes are out (#474,
-  // domains/ci/quota.ts): since when, with which runner label, and the
-  // failed workflow runs already looked at.
-  ciHosting?: CiHostingState;
   // Issue or PR number -> why ronin last blocked it (notifier.ts), for the
   // dashboard (#65). Today the reason only goes out by
   // email and to the log. Shown only while the item has ronin:blocked, so

@@ -48,7 +48,7 @@ function QuotaOut({ quota }: { quota: Quota }) {
     ? `Actions de ${repoShort(quota.name)} sin minutos hasta ${untilShort(quota.resetAt!)}`
     : `API de GitHub sin cuota hasta ${untilShort(quota.resetAt!)}`;
   const title = actions
-    ? `${quota.name} se quedó sin minutos de GitHub Actions hasta ${when(quota.resetAt)}.${quota.hostedBy ? ` Mientras, su CI corre en el runner de ronin (${quota.hostedBy}).` : ''}`
+    ? `${quota.name} se quedó sin minutos de GitHub Actions hasta ${when(quota.resetAt)}.`
     : `La cuenta ${quota.name} gastó su límite de la API de GitHub. ${outTitle(quota)}`;
   return (
     <span className="hide-m bad" title={title}>

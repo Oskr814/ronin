@@ -7,10 +7,10 @@ import { getDb } from '../db/db.js';
 import { release, tryTake } from '../locks/locks-db.js';
 import { readStateDb, writeStateDb } from './local-state-db.js';
 import { writeFileAtomic } from '../fs/atomic-json.js';
-import type { AutoDeployState, BlockRecord, CiHostingState, LocalState, OwnApproval } from './local-state-types.js';
+import type { AutoDeployState, BlockRecord, LocalState, OwnApproval } from './local-state-types.js';
 
 // The state's shape is in local-state-types.ts.
-export type { AutoDeployState, BlockRecord, CiHostingState, LinearPending, LocalState, OwnApproval } from './local-state-types.js';
+export type { AutoDeployState, BlockRecord, LinearPending, LocalState, OwnApproval } from './local-state-types.js';
 
 // Serializes the read-modify-write span around this file: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event
@@ -85,7 +85,6 @@ export async function readStateFile(path: string): Promise<LocalState> {
       ownApprovals: raw.ownApprovals ?? {},
       ...(raw.autoMergeDefaulted ? { autoMergeDefaulted: raw.autoMergeDefaulted } : {}),
       ...(raw.autoDeploy ? { autoDeploy: raw.autoDeploy } : {}),
-      ...(raw.ciHosting ? { ciHosting: raw.ciHosting } : {}),
       ...(raw.repoCi ? { repoCi: raw.repoCi } : {}),
     };
   } catch {
@@ -305,18 +304,6 @@ export async function setAutoDeploy(next: AutoDeployState): Promise<void> {
     // The last batch stays known until another goes out.
     const tag = next.tag ?? state.autoDeploy?.tag;
     state.autoDeploy = { ...next, ...(tag ? { tag } : {}) };
-    await writeLocalState(state);
-  });
-}
-
-export async function getCiHosting(): Promise<CiHostingState> {
-  return (await readLocalState()).ciHosting ?? { seen: [] };
-}
-
-export async function setCiHosting(next: CiHostingState): Promise<void> {
-  return withLocalStateLock(async () => {
-    const state = await readLocalState();
-    state.ciHosting = next;
     await writeLocalState(state);
   });
 }

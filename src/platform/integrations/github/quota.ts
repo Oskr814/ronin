@@ -22,9 +22,6 @@ export const actionsQuotaKey = (repo: string) => `actions:${repo.toLowerCase()}`
 // The registry's quota of the API: what's left of the hour's calls, from its last answer.
 export type GithubApiQuota = Quota & { remaining?: number; limit?: number };
 
-// The registry's quota of a repo's Actions: the label of ronin's runner while it takes the repo's CI.
-export type ActionsQuota = Quota & { hostedBy?: string };
-
 // What a token has left of the API's hour, from the last reading of each
 // limit (REST's, GraphQL's): out while one of them is and its reset hasn't
 // come; else the fuller one's use.
@@ -48,13 +45,12 @@ export function nextMonthStart(now = new Date()): string {
 }
 
 // A repo whose Actions minutes ran out: until the month ends.
-export async function recordActionsExhausted(repo: string, opts: { hostedBy?: string } = {}, now = new Date()): Promise<void> {
+export async function recordActionsExhausted(repo: string, now = new Date()): Promise<void> {
   await recordQuota({
     resource: actionsQuotaKey(repo),
     state: 'exhausted',
     source: 'ci',
     measuredAt: now.toISOString(),
     resetAt: nextMonthStart(now),
-    ...(opts.hostedBy ? { hostedBy: opts.hostedBy } : {}),
   });
 }

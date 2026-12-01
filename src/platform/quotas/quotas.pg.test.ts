@@ -51,7 +51,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the quota registry', () => {
       remaining: 0,
     });
     await recordQuota({ resource: githubApiQuotaKey('ronin'), state: 'available', source: 'headers', measuredAt: '2026-10-16T02:45:00.000Z', remaining: 4999 });
-    await recordActionsExhausted('acme/app', {}, new Date('2026-10-25T12:00:00Z'));
+    await recordActionsExhausted('acme/app', new Date('2026-10-25T12:00:00Z'));
 
     const quotas = await listQuotas(new Date('2026-10-26T00:00:00Z'));
 
