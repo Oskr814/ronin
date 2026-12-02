@@ -29,7 +29,6 @@ async function answerIssue(body: string, failed: boolean): Promise<void> {
 
 async function answerCommands(body: string, error?: string): Promise<void> {
   const db = getDb();
-  if (!db) return;
   for (const id of commands) {
     await noteCommand(db, id, body).catch((e) => log.error(`${tag}: no se pudo responder el pedido ${id}`, e));
     await finishCommand(db, id, error ? { error } : {}).catch((e) => log.error(`${tag}: no se pudo cerrar el pedido ${id}`, e));
@@ -39,7 +38,7 @@ async function answerCommands(body: string, error?: string): Promise<void> {
 // Who asked from the tablero, for the comment ronin writes in their place.
 async function asker(): Promise<string | undefined> {
   const db = getDb();
-  if (!db || !commands.length || request.trigger.commentIds.length) return undefined;
+  if (!commands.length || request.trigger.commentIds.length) return undefined;
   return (await getCommand(db, commands[0]))?.requestedBy;
 }
 

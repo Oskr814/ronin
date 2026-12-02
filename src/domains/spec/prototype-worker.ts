@@ -101,7 +101,6 @@ async function make(db: Db, session: SpecSession, prototype: SpecPrototype): Pro
 
 async function main(): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('el prototipo de un spec necesita la base de datos de ronin');
   const session = await getSession(db, request.session);
   const prototype = session && (await getPrototype(db, session.id, request.n));
   if (!session || !prototype || prototype.status !== 'queued') return;

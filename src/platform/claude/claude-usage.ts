@@ -1,10 +1,7 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { sql } from 'kysely';
 import { log } from '../logger.js';
-import { logsDir } from '../agents/run-files.js';
 import { getDb, type Db } from '../db/db.js';
-import { writeFileAtomicSync } from '../fs/atomic-json.js';
 import { recordClaudeQuota } from '../integrations/claude/quota.js';
 
 // Each Claude account's last known usage, for the dashboard's status bar
@@ -19,9 +16,8 @@ import { recordClaudeQuota } from '../integrations/claude/quota.js';
 // undocumented, and with an expired access token it would have to refresh it,
 // racing Claude Code itself over the same .credentials.json.
 //
-// With DATABASE_URL (#235, stage 3.5), in the tables claude_usage (the last
-// measurement of each account) and claude_usage_history instead of
-// logs/usage/.
+// In the tables claude_usage (the last measurement of each account) and
+// claude_usage_history, every measurement (#235, stage 3.5).
 
 export interface UsageWindow {
   utilization: number; // 0..1
@@ -132,15 +128,6 @@ export function accountName(claudeConfigDir: string): string {
   return basename(claudeConfigDir).replace(/^\.?claude-?/, '') || 'default';
 }
 
-function usagePath(account: string): string {
-  return join(logsDir(), 'usage', `${account}.json`);
-}
-
-// Every measurement too, one line each, oldest first: how full each window
-// got before it reset, for the subscription's use in Métricas. Its own
-// folder, so the readers of usage/*.json never take it for an account.
-export const usageHistoryPath = (account: string) => join(logsDir(), 'usage', 'history', `${account}.jsonl`);
-
 export interface UsageMeasurement {
   at: string;
   status?: string;
@@ -150,53 +137,21 @@ export interface UsageMeasurement {
   limitHit?: true;
 }
 
-function appendHistory(account: string, entry: UsageMeasurement): void {
-  mkdirSync(join(logsDir(), 'usage', 'history'), { recursive: true });
-  appendFileSync(usageHistoryPath(account), `${JSON.stringify(entry)}\n`);
-}
-
-// Oldest first; a line that can't be read (cut by a crash) is skipped.
-export function readUsageHistory(account: string): UsageMeasurement[] {
-  let text: string;
-  try {
-    text = readFileSync(usageHistoryPath(account), 'utf8');
-  } catch {
-    return [];
-  }
-  const entries: UsageMeasurement[] = [];
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      entries.push(JSON.parse(line) as UsageMeasurement);
-    } catch {
-      // Half a line.
-    }
-  }
-  return entries;
-}
-
 // Every account's last measurement, by name.
 export async function listUsage(): Promise<AccountUsage[]> {
-  const db = getDb();
-  if (db) return (await db.selectFrom('claude_usage').select('data').orderBy('account').execute()).map((r) => r.data as AccountUsage);
-  const dir = join(logsDir(), 'usage');
-  if (!existsSync(dir)) return [];
-  const usage: AccountUsage[] = [];
-  for (const file of readdirSync(dir)) {
-    if (!file.endsWith('.json')) continue;
-    try {
-      usage.push(JSON.parse(readFileSync(join(dir, file), 'utf8')) as AccountUsage);
-    } catch {
-      // Being replaced right now; the next read has it.
-    }
-  }
-  return usage.sort((a, b) => a.account.localeCompare(b.account));
+  return (await getDb().selectFrom('claude_usage').select('data').orderBy('account').execute()).map((r) => r.data as AccountUsage);
+}
+
+// An account's last measurement, or null.
+export async function accountUsage(account: string): Promise<AccountUsage | null> {
+  const row = await getDb().selectFrom('claude_usage').select('data').where('account', '=', account).executeTakeFirst();
+
+  return (row?.data as AccountUsage | undefined) ?? null;
 }
 
 // An account's measurements, oldest first.
 export async function usageHistory(account: string): Promise<UsageMeasurement[]> {
   const db = getDb();
-  if (!db) return readUsageHistory(account);
   return (await db.selectFrom('claude_usage_history').select('data').where('account', '=', account).orderBy('at').orderBy('id').execute()).map(
     (r) => r.data as UsageMeasurement,
   );
@@ -224,19 +179,6 @@ export function usageWindowOf(raw: any): UsageWindow | undefined {
   return { utilization: raw.utilization, resetsAt: new Date(raw.resetsAt * 1000).toISOString() };
 }
 
-// Written whole and renamed into place: the dashboard never reads half a file.
-function write(usage: AccountUsage): void {
-  writeFileAtomicSync(usagePath(usage.account), `${JSON.stringify(usage, null, 2)}\n`);
-}
-
-export function readAccountUsage(account: string): AccountUsage | null {
-  try {
-    return JSON.parse(readFileSync(usagePath(account), 'utf8')) as AccountUsage;
-  } catch {
-    return null;
-  }
-}
-
 // Never throws (nor rejects): a usage figure that can't be written must
 // never fail the run that reported it.
 export async function recordRateLimit(claudeConfigDir: string, info: any, now = new Date()): Promise<void> {
@@ -262,13 +204,8 @@ export async function recordRateLimit(claudeConfigDir: string, info: any, now = 
         ? { at: usage.measuredAt, ...(usage.status ? { status: usage.status } : {}), ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}) }
         : null;
     const db = getDb();
-    if (db) {
-      await putUsage(db, usage);
-      if (entry) await addUsageHistory(db, usage.account, entry);
-    } else {
-      write(usage);
-      if (entry) appendHistory(usage.account, entry);
-    }
+    await putUsage(db, usage);
+    if (entry) await addUsageHistory(db, usage.account, entry);
     // Its quota, into the registry (#508): out while rejected, else available.
     await recordClaudeQuota(usage);
   } catch (error) {
@@ -294,32 +231,23 @@ export async function recordUsageLimitHit(claudeConfigDir: string, hint: LimitHi
 
 async function recordLimit(account: string, claudeConfigDir: string, hint: LimitHint, now: Date): Promise<LimitReset> {
   const db = getDb();
-  if (db) {
-    const previous = (await db.selectFrom('claude_usage').select('data').where('account', '=', account).executeTakeFirst())?.data as AccountUsage | undefined;
-    const reset = limitResetOf(previous ?? null, hint, now);
-    const fields = limitFields(now, reset);
-    // On top of the last measurement, in one statement: a measurement of
-    // another run landing meanwhile is never lost. The fields of an
-    // older limit go first, so none of them outlives this one.
-    const first = JSON.stringify({ account, claudeConfigDir, measuredAt: now.toISOString(), ...fields });
-    await db
-      .insertInto('claude_usage')
-      .values({ account, data: first })
-      .onConflict((oc) =>
-        oc.column('account').doUpdateSet({
-          data: sql<string>`(claude_usage.data - 'limitWindow' - 'limitResetEstimated') || ${JSON.stringify(fields)}::jsonb`,
-          updated_at: sql<string>`now()`,
-        }),
-      )
-      .execute();
-    await addUsageHistory(db, account, { at: now.toISOString(), limitHit: true });
-    return reset;
-  }
-
-  const previous = readAccountUsage(account);
-  const reset = limitResetOf(previous, hint, now);
-  const { limitWindow: _w, limitResetEstimated: _e, ...rest } = previous ?? { account, claudeConfigDir, measuredAt: now.toISOString() };
-  write({ ...rest, ...limitFields(now, reset) });
-  appendHistory(account, { at: now.toISOString(), limitHit: true });
+  const previous = (await db.selectFrom('claude_usage').select('data').where('account', '=', account).executeTakeFirst())?.data as AccountUsage | undefined;
+  const reset = limitResetOf(previous ?? null, hint, now);
+  const fields = limitFields(now, reset);
+  // On top of the last measurement, in one statement: a measurement of
+  // another run landing meanwhile is never lost. The fields of an
+  // older limit go first, so none of them outlives this one.
+  const first = JSON.stringify({ account, claudeConfigDir, measuredAt: now.toISOString(), ...fields });
+  await db
+    .insertInto('claude_usage')
+    .values({ account, data: first })
+    .onConflict((oc) =>
+      oc.column('account').doUpdateSet({
+        data: sql<string>`(claude_usage.data - 'limitWindow' - 'limitResetEstimated') || ${JSON.stringify(fields)}::jsonb`,
+        updated_at: sql<string>`now()`,
+      }),
+    )
+    .execute();
+  await addUsageHistory(db, account, { at: now.toISOString(), limitHit: true });
   return reset;
 }

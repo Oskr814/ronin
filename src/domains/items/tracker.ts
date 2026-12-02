@@ -98,7 +98,6 @@ export function forgetOpen(connectionId?: string): void {
 
 async function readQueues(repos: RepoEntry[]): Promise<Array<TrackerQueue & { connectionId: string }>> {
   const db = getDb();
-  if (!db) return [];
 
   const rows = await db
     .selectFrom('workspaces')
@@ -166,7 +165,6 @@ const issueOf = (w: ExternalWork): TrackerIssue => ({ id: w.ref.id, key: w.key, 
 // work is made in that repo's project, ready, as `login`. Returns its key.
 export async function delegateTrackerIssue(entry: RepoEntry, workspace: string, issueId: string, login: string): Promise<{ key: string; workId: string }> {
   const db = getDb();
-  if (!db) throw new ActionError('Para delegar hace falta la base de datos.');
 
   const ext = await trackerIssue(entry, workspace, issueId);
   const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
@@ -188,7 +186,6 @@ export async function exploreTrackerIssue(
   ask: { app: string; text?: string },
 ): Promise<{ key: string; workId: string; command: Command; existing: boolean }> {
   const db = getDb();
-  if (!db) throw new ActionError('Para pedir una exploración hace falta la base de datos.');
 
   const ext = await trackerIssue(entry, workspace, issueId);
   const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);

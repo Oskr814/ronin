@@ -55,7 +55,6 @@ const MAX_CONTENT_CHARS = 200_000;
 
 async function main(): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('la conversación de un spec necesita la base de datos de ronin');
   const row = await getSession(db, request.session);
   if (!row || row.status !== 'starting') throw new Error(`el spec ${request.session} no está por arrancar`);
 

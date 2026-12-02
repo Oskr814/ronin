@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { log } from '../logger.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 
 // The quota registry (#508): one place that keeps, for each thing ronin
 // spends, whether there is quota now and when it comes back. It knows no
@@ -87,11 +87,11 @@ async function readRecords(): Promise<QuotaRecord[]> {
 }
 
 async function readAll(): Promise<QuotaRecord[]> {
-  return (await requireDb().selectFrom('quotas').select('data').orderBy('resource').execute()).map((r) => r.data as QuotaRecord);
+  return (await getDb().selectFrom('quotas').select('data').orderBy('resource').execute()).map((r) => r.data as QuotaRecord);
 }
 
 async function readRecord(resource: string): Promise<QuotaRecord | null> {
-  const row = await requireDb().selectFrom('quotas').select('data').where('resource', '=', resource).executeTakeFirst();
+  const row = await getDb().selectFrom('quotas').select('data').where('resource', '=', resource).executeTakeFirst();
 
   return (row?.data as QuotaRecord | undefined) ?? null;
 }
@@ -101,7 +101,7 @@ async function readRecord(resource: string): Promise<QuotaRecord | null> {
 export async function recordQuota(record: QuotaRecord): Promise<void> {
   try {
     const data = JSON.stringify(record);
-    await requireDb()
+    await getDb()
       .insertInto('quotas')
       .values({ resource: record.resource, data })
       .onConflict((oc) => oc.column('resource').doUpdateSet({ data, updated_at: sql<string>`now()` }))
@@ -151,5 +151,5 @@ async function clearNotices(now: Date): Promise<void> {
     .map((r) => r.resource);
   if (!expired.length) return;
 
-  await requireDb().deleteFrom('quotas').where('resource', 'in', expired).execute();
+  await getDb().deleteFrom('quotas').where('resource', 'in', expired).execute();
 }

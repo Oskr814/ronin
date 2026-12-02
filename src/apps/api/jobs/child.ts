@@ -12,7 +12,7 @@ export async function runAsJob(fn: () => Promise<void>): Promise<void> {
   // Not for whatever this process launches in turn (a worker).
   delete process.env.RONIN_JOB_ID;
   const db = getDb();
-  if (!id || !db) return fn();
+  if (!id) return fn();
 
   await heartbeat(db, id, process.pid);
   const timer = setInterval(() => {
@@ -21,7 +21,9 @@ export async function runAsJob(fn: () => Promise<void>): Promise<void> {
   timer.unref();
   // Cut short (the handler's own time cap, a kill): said so before going.
   const onSignal = (signal: NodeJS.Signals) => {
-    finish(db, id, { error: `cortado (${signal})` }).catch(() => {}).finally(() => process.exit(1));
+    finish(db, id, { error: `cortado (${signal})` })
+      .catch(() => {})
+      .finally(() => process.exit(1));
   };
   process.once('SIGTERM', onSignal);
   process.once('SIGINT', onSignal);

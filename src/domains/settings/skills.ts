@@ -1,4 +1,4 @@
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
 import { ALL_RUNS, instructionHistory, MAX_INSTRUCTION, readSkills, saveInstruction, SKILL_FLOWS } from '@platform/agents/skills.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
@@ -10,7 +10,7 @@ import { record, SettingsError } from './settings.js';
 // with ronin.
 
 export async function skillsView(slug: string) {
-  const db = requireDb();
+  const db = getDb();
   if (!(await workspaceBySlug(db, slug))) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
   const [skills, history] = await Promise.all([readSkills(PLUGIN_DIR), instructionHistory(db, slug)]);
   const versionsOf = (skill: string) => history.filter((i) => i.skill === skill);
@@ -28,7 +28,7 @@ export async function skillsView(slug: string) {
 }
 
 export async function saveSkillInstruction(login: string, slug: string, body: Record<string, unknown>) {
-  const db = requireDb();
+  const db = getDb();
   if (!(await workspaceBySlug(db, slug))) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
   const skill = typeof body.skill === 'string' ? body.skill : '';
   const text = typeof body.text === 'string' ? body.text : '';

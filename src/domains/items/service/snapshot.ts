@@ -9,7 +9,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RunSummary } from '@platform/agents/run-record.js';
 import { timed } from '@platform/timing.js';
-import { getDb, requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { listMeetings } from '@domains/meetings/meetings.js';
 import { listUsers } from '@domains/portal/accounts.js';
 import type { PortalUser } from '@domains/portal/types.js';
@@ -26,7 +26,7 @@ import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { missingPortalConfig } from '@domains/portal/http.js';
 import { repoGithub } from '../github.js';
 import type { RepoGithub } from '../types.js';
-import { repoVocabularies } from '../vocabulary.js';
+import { githubVocabularies, repoVocabularies } from '../vocabulary.js';
 import { buildItems } from '../list.js';
 import { cycleView, repoLinear } from '../linear.js';
 import { repoApps } from '../new-issue.js';
@@ -46,14 +46,14 @@ export async function warmDashboard(): Promise<void> {
 
 // What waits for a slot (platform/locks/locks-db.ts).
 async function waitingQueue() {
-  const db = requireDb();
+  const db = getDb();
   return timed('db', () => waitingDb(db));
 }
 
 // Each repo's agent slots, taken and its limit (its own queue, platform/locks/locks.ts),
 // and the sum of them for the status bar.
 async function slotsView(entries: RepoEntry[]) {
-  const db = requireDb();
+  const db = getDb();
   const used = await timed('db', () => slotsInUseDb(db));
   const repos = entries.map((entry) => ({ repo: entry.productRepo, used: used[entry.productRepo] ?? 0, limit: entry.concurrency ?? config.tickConcurrency }));
   return { used: repos.reduce((n, r) => n + r.used, 0), limit: repos.reduce((n, r) => n + r.limit, 0), repos };
@@ -80,7 +80,6 @@ async function integrations(
   admin: boolean,
 ): Promise<(Readiness & { workspaces: WorkspaceReadiness[]; list: Array<{ slug: string; name: string }>; none: boolean }) | null> {
   const db = getDb();
-  if (!db) return null;
   if (!readinessMemo || Date.now() - readinessMemo.at >= 10_000) {
     const [all, base, list] = await timed('db', () =>
       Promise.all([
@@ -175,7 +174,7 @@ export async function snapshot(access: Access, login: string) {
     // How each repo's integrations name a change and an issue (#611).
     vocabulary: await repoVocabularies(getDb(), repos).catch((error: unknown) => {
       log.error('tablero: no se pudo leer el vocabulario de las integraciones', error);
-      return repoVocabularies(null, repos);
+      return githubVocabularies(repos);
     }),
     // Each repo's apps (ronin.app.json), for /spike and /spec on a new issue.
     apps: Object.fromEntries(await Promise.all(entries.map(async (entry) => [entry.productRepo, await repoApps(entry)] as const))),

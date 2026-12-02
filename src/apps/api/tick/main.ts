@@ -1,6 +1,5 @@
 // Entrypoint for a single supervisor tick. Queued by the server's scheduler
-// with DATABASE_URL (apps/api/jobs/scheduler.ts, #235 stage 3), else invoked by cron
-// (see scripts/setup-cron.sh) — each tick is its own process, so no state leaks
+// (apps/api/jobs/scheduler.ts, #235 stage 3) — each tick is its own process, so no state leaks
 // between runs beyond what's in GitHub (and the local claim cache, see
 // claim.ts).
 import { tick } from './tick.js';

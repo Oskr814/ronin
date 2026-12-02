@@ -178,7 +178,7 @@ export async function followPortalIssues(): Promise<void> {
   };
   const prOf = async (r: PortalRequest): Promise<number | null> => {
     const db = getDb();
-    if (r.work) return db ? requestWorkChange(db, r.work, repo) : null;
+    if (r.work) return requestWorkChange(db, r.work, repo);
     closing ??= await listPrClosingIssues();
     const found = Object.entries(closing).find(([, issues]) => issues.includes(r.issue!.number))?.[0];
     return found ? Number(found) : null;

@@ -1,4 +1,4 @@
-import { requireDb, type Db } from '../db/db.js';
+import { getDb, type Db } from '../db/db.js';
 import { takeTurn } from '../store/backend.js';
 import { log } from '../logger.js';
 import { timed } from '../timing.js';
@@ -47,7 +47,7 @@ export async function readFromDb(conn: Pick<Db, 'selectFrom'>): Promise<Settings
 // stops for it.
 export async function readSettings(): Promise<SettingsFile> {
   try {
-    const conn = requireDb();
+    const conn = getDb();
     return await timed('db', () => readFromDb(conn));
   } catch (error) {
     log.error(`ajustes: no se pudieron leer de la base, uso los de .env: ${(error as Error).message}`);
@@ -62,7 +62,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // processes. In the database, only what `fn` changed is written, with who.
 export function updateSettings<R>(by: string, fn: (file: SettingsFile) => R | Promise<R>): Promise<R> {
   return timed('db', () =>
-    requireDb()
+    getDb()
       .transaction()
       .execute(async (trx) => {
         await takeTurn(trx, 'settings');
@@ -109,15 +109,12 @@ export function updateSettings<R>(by: string, fn: (file: SettingsFile) => R | Pr
 
 // One more line in the record of changes; the record is never rewritten.
 export async function appendSettingsLog(entry: SettingsLogEntry): Promise<void> {
-  await requireDb()
-    .insertInto('settings_log')
-    .values({ at: entry.at, login: entry.login, what: entry.what, from_value: entry.from, to_value: entry.to })
-    .execute();
+  await getDb().insertInto('settings_log').values({ at: entry.at, login: entry.login, what: entry.what, from_value: entry.from, to_value: entry.to }).execute();
 }
 
 // The last SETTINGS_LOG_MAX, newest first.
 export async function readSettingsLog(limit = SETTINGS_LOG_MAX): Promise<SettingsLogEntry[]> {
-  const rows = await requireDb()
+  const rows = await getDb()
     .selectFrom('settings_log')
     .select(['at', 'login', 'what', 'from_value', 'to_value'])
     .orderBy('at', 'desc')

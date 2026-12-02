@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { checkLinearKey, type LinearCheck } from '@platform/linear/linear-api.js';
 import { applyLinearKeys } from '@platform/integrations/registry/boot.js';
 import { openCredential, setConnectionCredential, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
@@ -49,7 +49,7 @@ async function checked(id: string, key: string): Promise<LinearCheck> {
   return value;
 }
 
-const needDb = (): Querier => requireDb();
+const needDb = (): Querier => getDb();
 
 const linearRows = (db: Querier) =>
   db

@@ -50,10 +50,6 @@ const { positionals, values } = parseArgs({
   },
 });
 const db = getDb();
-if (!db) {
-  console.error('Hace falta DATABASE_URL: las integraciones viven en la base.');
-  process.exit(2);
-}
 const key = config.connectionsKey;
 const by = values.by ?? process.env.USER ?? 'terminal';
 const slug = values.workspace;

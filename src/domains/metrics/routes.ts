@@ -73,12 +73,12 @@ export function metricsRoutes() {
           if (repo && !repos.includes(repo)) return c.json({ error: `no hay un repositorio ${repo}` }, 404);
           const db = getDb();
           const shown = repo ? [repo] : repos;
-          const outcomes = db ? await listOutcomes(db, { repos: shown, since: new Date(Date.now() - days! * 24 * 60 * 60 * 1000) }) : [];
+          const outcomes = await listOutcomes(db, { repos: shown, since: new Date(Date.now() - days! * 24 * 60 * 60 * 1000) });
           // What a scope's level is earned from: all its cases, not only the period's.
-          const ready = db ? await readinessByRepo(db, shown) : { levels: [], byRepo: [], requests: [] };
-          const proposals = db ? await listProposals(db, shown) : [];
+          const ready = await readinessByRepo(db, shown);
+          const proposals = await listProposals(db, shown);
           // Where each repo's levels are set: its workspace's Autonomía.
-          const workspaces = db ? await listWorkspaces(db) : [];
+          const workspaces = await listWorkspaces(db);
           const workspaceOf = (name: string) => workspaces.find((w) => w.repos.includes(name))?.slug ?? null;
           const byRepo = ready.byRepo.map((r) => ({ ...r, workspace: workspaceOf(r.repo) }));
           const view = computeAutonomy(outcomes);
@@ -89,7 +89,7 @@ export function metricsRoutes() {
             ...proposals.flatMap((p) => p.cases.flatMap((c) => (/^P-(\d+)$/.exec(c) ? [Number(c.slice(2))] : []))),
           ];
           const titles = titlesOf(ready.requests, numbers);
-          return c.json({ repos, repo: repo || null, days: days!, database: db !== null, ...view, levels: ready.levels, byRepo, proposals, titles }, 200);
+          return c.json({ repos, repo: repo || null, days: days!, database: true, ...view, levels: ready.levels, byRepo, proposals, titles }, 200);
         },
       )
       // A person's decision on what the periodic review proposed (#739).
@@ -97,7 +97,6 @@ export function metricsRoutes() {
         const { action } = c.req.valid('json') as Record<string, unknown>;
         if (action !== 'apply' && action !== 'dismiss') return c.json({ error: 'action: apply o dismiss' }, 400);
         const db = getDb();
-        if (!db) return c.json({ error: 'Sin base de datos, no hay propuestas.' }, 409);
         const visible = await visibleRepos(c.env.access);
         const mine = await listProposals(
           db,

@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
-import { requireDb, type Db } from '@platform/db/db.js';
+import { getDb, type Db } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { DomainError } from '@platform/errors.js';
 import { PERSON_ACCOUNT_PURPOSE } from '@platform/integrations/registry/purpose.js';
@@ -28,7 +28,7 @@ export interface MyAccount {
   connectedAt: string;
 }
 
-const needDb = (): Db => requireDb();
+const needDb = (): Db => getDb();
 
 // ronin's user of a dashboard login, made if it isn't there (as the model's
 // import makes them: the login is the GitHub account's id for now).
@@ -53,7 +53,7 @@ export async function connectedGithubToken(login: string, now = Date.now()): Pro
   const key = login.toLowerCase();
   const hit = held.get(key);
   if (hit && hit.until > now) return hit.token;
-  const db = requireDb();
+  const db = getDb();
   let token: string | null = null;
   if (config.connectionsKey) {
     // By their username in ronin (#663), not a GitHub account of that login.
@@ -71,7 +71,7 @@ export async function connectedGithubToken(login: string, now = Date.now()): Pro
 }
 
 export async function myAccounts(login: string): Promise<MyAccount[]> {
-  const db = requireDb();
+  const db = getDb();
   const userId = await userOfLogin(db, login);
   const rows = await db
     .selectFrom('person_accounts')

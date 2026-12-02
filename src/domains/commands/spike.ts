@@ -76,7 +76,6 @@ export async function findIssueCommands(only?: number[], now = Date.now()): Prom
 // worker starts.
 export async function findWorkExplores(repo: string): Promise<ExploreCandidate[]> {
   const db = getDb();
-  if (!db) return [];
   const byWork = new Map<string, Command[]>();
   for (const c of await waitingWorkCommands(db, repo, ['explore'])) byWork.set(c.workId!, [...(byWork.get(c.workId!) ?? []), c]);
 

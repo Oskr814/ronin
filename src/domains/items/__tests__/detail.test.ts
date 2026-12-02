@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The tracker's name is read from the database (#831).
+useTestDb([]);
 
 const getDiscussion = vi.fn();
 // The page's one query (#368), made of what each half reads.

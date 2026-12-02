@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { readRepoData, syncRepo, toIssue, toPr, type RawIssue, type RawPr } from '../collect.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quotas, the locks and the runs are in the database (#831).
+useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
 
 const NOW = Date.parse('2026-10-19T12:00:00Z');
 const DAY = 86_400_000;

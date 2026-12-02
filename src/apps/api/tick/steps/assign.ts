@@ -71,7 +71,6 @@ export async function discoverAssignedIssues(): Promise<TrackingIssue[]> {
 // assigned to it is just the dev's.
 export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
-  if (!db) return [];
 
   const started: TrackingIssue[] = [];
   for (const issue of await delegatedIssues(db, activeRepo().productRepo)) {

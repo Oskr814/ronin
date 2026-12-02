@@ -160,7 +160,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         const numbers = entry
           ? keys.flatMap((key) => (key.startsWith(`${entry.productRepo}#`) ? [Number(key.slice(entry.productRepo.length + 1))] : [])).filter(Number.isInteger)
           : [];
-        const commands = db && entry ? await listCommands(db, entry.productRepo, numbers) : [];
+        const commands = entry ? await listCommands(db, entry.productRepo, numbers) : [];
         return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands }, 200);
       })
       .get('/:id/detail', async (c) => {

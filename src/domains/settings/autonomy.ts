@@ -1,4 +1,4 @@
-import { requireDb, type Db } from '@platform/db/db.js';
+import { getDb, type Db } from '@platform/db/db.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
@@ -16,7 +16,7 @@ import { record, SettingsError } from './settings.js';
 // Next to each, whether Métricas says it's ready, so the choice is made
 // here and the evidence is read there.
 
-const needDb = (): Db => requireDb();
+const needDb = (): Db => getDb();
 
 async function reposOf(db: Db, slug: string): Promise<string[]> {
   if (!(await workspaceBySlug(db, slug))) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });

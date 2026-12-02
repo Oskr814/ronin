@@ -1,6 +1,6 @@
 // One webhook event's run, in its own process — started the moment the
 // event arrives, instead of waiting for a whole tick: by the job queue's
-// runner (apps/api/jobs/runner.ts) with DATABASE_URL, else by the server (github.ts). Runs tick.ts's flows for the event's scope only (runScoped): the
+// runner (apps/api/jobs/runner.ts). Runs tick.ts's flows for the event's scope only (runScoped): the
 // issue or PR it's about, the flows that event can move. The cron tick keeps
 // running everything as the reconciliation pass. See docs/DESIGN.md §14.
 import { createHash } from 'node:crypto';

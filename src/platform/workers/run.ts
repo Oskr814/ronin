@@ -1,5 +1,5 @@
 import { log } from '../logger.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import { loadRepos } from '../config/repos.js';
 import { withActiveRepo, type RepoEntry } from '../agents/repo-context.js';
 
@@ -29,7 +29,7 @@ export function runWorker(failed: string, main: () => Promise<void>, onFailure?:
 // that runs out in an hour, so a worker that goes on for longer (an
 // exploration, a meeting) mints it again as they do.
 async function freshGithubToken(): Promise<void> {
-  const db = requireDb();
+  const db = getDb();
   const { refreshGithubToken, watchGithubToken } = await import('../integrations/registry/boot.js');
   await refreshGithubToken(db).catch((error) => log.error('integraciones: no se pudo leer el token de la conexión de código', error));
   watchGithubToken(db);

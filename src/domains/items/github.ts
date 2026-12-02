@@ -103,10 +103,9 @@ async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
 }
 
 // The repo's works in the model: only this installation's, so in personal
-// mode only what the dev delegated (#592). Without the database, none.
+// mode only what the dev delegated (#592).
 async function readWorks(repo: string): Promise<IssueView[]> {
   const db = getDb();
-  if (!db) return [];
   try {
     return await modelWorks(db, repo);
   } catch (error) {
@@ -120,8 +119,8 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
   try {
     const previews = await withActiveRepo(entry, () => listPreviewStates());
     const db = getDb();
-    const sessions = db && previews.length ? await openSessions(db, entry.productRepo).catch(() => []) : [];
-    const kept = db && previews.length ? await keptOf(db, entry.productRepo).catch(() => []) : [];
+    const sessions = previews.length ? await openSessions(db, entry.productRepo).catch(() => []) : [];
+    const kept = previews.length ? await keptOf(db, entry.productRepo).catch(() => []) : [];
     return previews.map((p) => {
       const session = sessions.find((x) => x.prNumber === p.prNumber && x.status !== 'closed');
       const live = session ? { id: session.id, owner: session.owner, status: session.status as 'open', files: session.files.length } : undefined;
@@ -184,7 +183,6 @@ export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.
 
 async function readSpecs(repo: string): Promise<SpecView[]> {
   const db = getDb();
-  if (!db) return [];
   try {
     return await specViews(db, repo);
   } catch (error) {

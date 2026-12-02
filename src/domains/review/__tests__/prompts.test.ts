@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 // What a review does is in its skill (#257); the prompt carries the run.
 const skill = readFileSync('plugin/skills/review-pr/SKILL.md', 'utf8');
 import { githubTaskIssue, sliceTask } from '@domains/slices/prompts.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quotas, the locks and the runs are in the database (#831).
+useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
 
 vi.mock('@platform/config/config.js', () => ({
   config: {

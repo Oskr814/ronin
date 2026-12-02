@@ -458,11 +458,9 @@ export class ModelWrites {
   }
 }
 
-// The writes of the active repo. Without a database ronin doesn't take
-// work (B2a), so there's nothing to write without one.
+// The writes of the active repo.
 export function modelWrites(source = 'tick'): ModelWrites {
   const db = getDb();
-  if (!db) throw new Error('sin base de datos: ronin no trabaja issues sin su modelo');
 
   return new ModelWrites({
     db,

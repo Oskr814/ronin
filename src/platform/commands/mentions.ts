@@ -19,10 +19,9 @@ const asMention = (c: Command): Comment => ({
   createdAt: c.createdAt,
 });
 
-// The ones waiting on the PR, as mentions. None without a database.
+// The ones waiting on the PR, as mentions.
 export async function tableroMentions(repo: string, prNumber: number): Promise<Comment[]> {
   const db = getDb();
-  if (!db) return [];
   return (await waitingCommands(db, repo, prNumber, TABLERO_MENTION_KINDS)).map(asMention);
 }
 
@@ -34,7 +33,7 @@ export async function claimTableroMentions<T extends Pick<Comment, 'id' | 'kind'
   const kept: T[] = [];
   for (const m of mentions) {
     if (!isTableroMention(m)) kept.push(m);
-    else if (db && (await claimCommand(db, String(m.id)))) kept.push(m);
+    else if (await claimCommand(db, String(m.id))) kept.push(m);
   }
   return kept;
 }
@@ -42,7 +41,6 @@ export async function claimTableroMentions<T extends Pick<Comment, 'id' | 'kind'
 // Answered: done. Not answered (the run failed): back to waiting, saying so.
 export async function settleTableroMention(m: Pick<Comment, 'id'>, outcome: { error?: string } = {}): Promise<void> {
   const db = getDb();
-  if (!db) return;
   if (outcome.error) await requeueCommand(db, String(m.id), `No pude terminarlo (${outcome.error}). Lo vuelvo a intentar en la próxima pasada.`);
   else await finishCommand(db, String(m.id));
 }
@@ -50,7 +48,7 @@ export async function settleTableroMention(m: Pick<Comment, 'id'>, outcome: { er
 // One ronin can't do at all: taken, said why where it was asked, and ended.
 export async function refuseTableroMention(m: Pick<Comment, 'id'>, why: string): Promise<void> {
   const db = getDb();
-  if (!db || !(await claimCommand(db, String(m.id)))) return;
+  if (!(await claimCommand(db, String(m.id)))) return;
   await noteCommand(db, String(m.id), why);
   await finishCommand(db, String(m.id), { error: why });
 }
@@ -59,7 +57,6 @@ export async function refuseTableroMention(m: Pick<Comment, 'id'>, why: string):
 // later): back to waiting, quietly.
 export async function releaseTableroMentions(ids: number[]): Promise<void> {
   const db = getDb();
-  if (!db) return;
   for (const id of ids) {
     const command = await getCommand(db, String(id));
     if (command?.status === 'running') await requeueCommand(db, String(id));
@@ -69,7 +66,6 @@ export async function releaseTableroMentions(ids: number[]): Promise<void> {
 // The agent's answer to one.
 export async function answerTableroMention(id: number, body: string): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('sin base de datos: no se puede responder un pedido del tablero');
   await noteCommand(db, String(id), body);
 }
 
@@ -78,7 +74,6 @@ export async function answerTableroMention(id: number, body: string): Promise<vo
 // isn't on GitHub. The newest last; `except`, the ones it's answering now.
 export async function tableroConversation(repo: string, numbers: number[], except: number[] = [], limit = 10): Promise<string> {
   const db = getDb();
-  if (!db) return '';
   const done = (await listCommands(db, repo, numbers, 50))
     .filter((c) => !except.includes(Number(c.id)) && c.messages.length > 0)
     .slice(0, limit)
@@ -100,10 +95,9 @@ export const asIssueCommand = (c: Command, login: string): Comment => ({
   body: `@${login} /${c.kind}${typeof c.args.app === 'string' ? ` ${c.args.app}` : ''}${typeof c.args.text === 'string' && c.args.text ? ` ${c.args.text}` : ''}`,
 });
 
-// The ones waiting on an issue, as its comments with the command. None without a database.
+// The ones waiting on an issue, as its comments with the command.
 export async function tableroIssueCommands(repo: string, issueNumber: number, login: string): Promise<Comment[]> {
   const db = getDb();
-  if (!db) return [];
   return (await waitingCommands(db, repo, issueNumber, TABLERO_ISSUE_KINDS)).map((c) => asIssueCommand(c, login));
 }
 
@@ -111,7 +105,6 @@ export async function tableroIssueCommands(repo: string, issueNumber: number, lo
 // `repo`, asked only with a database.
 export async function issuesWithTableroCommands(repo: () => string): Promise<number[]> {
   const db = getDb();
-  if (!db) return [];
   const rows = await db
     .selectFrom('commands')
     .select('number')
@@ -149,7 +142,6 @@ export interface TableroFileComment {
 
 export async function tableroFichaComments(repo: string, prNumber: number): Promise<TableroFileComment[]> {
   const db = getDb();
-  if (!db) return [];
   return (await waitingCommands(db, repo, prNumber, [TABLERO_FICHA_KIND])).map((c) => ({
     id: Number(c.id),
     kind: 'command',
@@ -163,6 +155,5 @@ export async function tableroFichaComments(repo: string, prNumber: number): Prom
 
 export async function tableroGeneralComments(repo: string, prNumber: number, login: string): Promise<Comment[]> {
   const db = getDb();
-  if (!db) return [];
   return (await waitingCommands(db, repo, prNumber, [TABLERO_GENERAL_KIND])).map((c) => ({ ...asMention(c), body: `@${login} ${String(c.args.text ?? '')}` }));
 }

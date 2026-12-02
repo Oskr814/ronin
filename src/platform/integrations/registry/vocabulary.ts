@@ -51,6 +51,5 @@ export function vocabularyOf(code: string | null | undefined, issues: string | n
   };
 }
 
-// GitHub's, the only code host for now and the one of an installation
-// without a database (repos.json).
+// GitHub's, the only code host for now.
 export const GITHUB_VOCABULARY = vocabularyOf('github', 'github');

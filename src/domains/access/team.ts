@@ -4,7 +4,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { sessionAccess } from './access.js';
 import type { Access, SetPerms, TeamFile, RepoGrant, Perms } from './types.js';
 import { install } from '@platform/config/reach.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { readTeamDb, withTeamDb } from './team-store.js';
 import { repoWorkspaces } from './workspace-scope.js';
 
@@ -39,11 +39,11 @@ export const isRole = (value: unknown): value is Role => typeof value === 'strin
 const empty = (): TeamFile => ({ people: {} });
 
 export async function readTeam(): Promise<TeamFile> {
-  return readTeamDb(requireDb());
+  return readTeamDb(getDb());
 }
 
 export function withTeam<R>(fn: (team: TeamFile) => R | Promise<R>): Promise<R> {
-  return withTeamDb(requireDb(), fn);
+  return withTeamDb(getDb(), fn);
 }
 
 const envLogins = (value: string | undefined) =>

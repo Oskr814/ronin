@@ -12,8 +12,8 @@ import { DomainError } from '@platform/errors.js';
 // across every repo (R-1, R-2…). One meeting is of one repo: what it says
 // of another stays out.
 //
-// With DATABASE_URL (#235, stage 2), meeting.json and counter.json are the
-// table meetings instead; the notes and the file stay in the folder.
+// The meetings are the table meetings (#235, stage 2); the notes and the
+// file stay in the folder.
 
 const meetingsDir = () => join(config.meetings.dataDir, 'meetings');
 export const meetingDir = (n: number) => join(meetingsDir(), String(n));

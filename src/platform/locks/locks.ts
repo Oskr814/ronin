@@ -1,7 +1,7 @@
 import { priorityOf } from '../workers/priority.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { activeRepo } from '../agents/repo-context.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import { aheadOf, clearWaiting, freeSlots, markWaiting, queueForSlot, release as releaseInDb, tryTake } from './locks-db.js';
 
 // Who works on what, across every ronin process on this runner: the cron
@@ -42,14 +42,14 @@ function resourceKey(resource: string): Key {
 async function take(key: Key): Promise<boolean> {
   if (held.has(idOf(key))) return false;
   held.add(idOf(key));
-  if (await tryTake(requireDb(), key.scope, key.name)) return true;
+  if (await tryTake(getDb(), key.scope, key.name)) return true;
   held.delete(idOf(key));
   return false;
 }
 
 async function release(key: Key): Promise<void> {
   if (!held.delete(idOf(key))) return;
-  await releaseInDb(requireDb(), key.scope, key.name);
+  await releaseInDb(getDb(), key.scope, key.name);
 }
 
 // Never waits: false means another process (or another job of this one) has
@@ -152,7 +152,7 @@ class WaitMark {
   // Whether one of the repo's `limit` slots is its to take (#474): with
   // nobody in line ahead of it for a free one.
   async myTurn(limit: number, priority: number): Promise<boolean> {
-    const db = requireDb();
+    const db = getDb();
     const repo = repoName();
     try {
       return (await aheadOf(db, repo ?? null, priority, this.queued ? this.row : null)) < (await freeSlots(db, repo ?? '', limit));
@@ -165,7 +165,7 @@ class WaitMark {
   async queue(priority: number): Promise<void> {
     if (this.queued) return;
     const repo = repoName();
-    this.row = await queueForSlot(requireDb(), { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }, priority, this.row).catch(() => this.row);
+    this.row = await queueForSlot(getDb(), { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }, priority, this.row).catch(() => this.row);
     this.queued = true;
   }
 
@@ -173,14 +173,14 @@ class WaitMark {
     if (this.row) return;
     const repo = repoName();
     // Only the dashboard loses it when it can't be written; the job waits all the same.
-    this.row = await markWaiting(requireDb(), { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }).catch(() => null);
+    this.row = await markWaiting(getDb(), { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }).catch(() => null);
   }
 
   async clear(): Promise<void> {
     if (!this.row) return;
     const row = this.row;
     this.row = null;
-    await clearWaiting(requireDb(), row).catch(() => {});
+    await clearWaiting(getDb(), row).catch(() => {});
   }
 }
 

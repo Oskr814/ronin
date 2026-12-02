@@ -25,7 +25,6 @@ export function itemExplorationRoutes({ wake }: { wake?: Wake } = {}) {
       .post('/:id/exploration/decision', onlyJson, jsonBody(MAX_BODY, 'falta la decisión'), anyObject(), async (c) => {
         const given = c.req.valid('json');
         const db = getDb();
-        if (!db) return c.json({ error: 'sin base de datos: las decisiones van como comentarios' }, 404);
         const ctx = await explorationContext(c.env.access, c.req.param('id'));
         if (!ctx) return c.json(NO_EXPLORATION, 404);
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
@@ -42,7 +41,7 @@ export function itemExplorationRoutes({ wake }: { wake?: Wake } = {}) {
         const what = c.req.param('what');
         // Straight to ronin (#446), with a database and a way to wake the PR's pass.
         const db = getDb();
-        const ask = db && wake ? { db, wake } : undefined;
+        const ask = wake ? { db, wake } : undefined;
         const done =
           what === 'approve'
             ? await runApprove(
@@ -52,7 +51,7 @@ export function itemExplorationRoutes({ wake }: { wake?: Wake } = {}) {
                 c.env.session,
                 given,
                 undefined,
-                db ? await explorationPedidos(db, ctx.entry.productRepo, ctx.pr.number) : [],
+                await explorationPedidos(db, ctx.entry.productRepo, ctx.pr.number),
               )
             : what === 'general'
               ? await runGeneralComment(ctx.entry, ctx.pr, c.env.session, given, undefined, ask)

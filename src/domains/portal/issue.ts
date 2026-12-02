@@ -405,7 +405,7 @@ export async function openPortalIssue(n: number): Promise<void> {
   // A GitHub App can't be assigned (#610): an approved one is handed to it in the model.
   if (approved && !roninAssignable()) {
     const db = getDb();
-    const requestId = db ? await modelRequestId(db, n) : null;
+    const requestId = await modelRequestId(db, n);
     await delegateRepoIssue(activeRepo().productRepo, issue.number, { origin: 'request', requestId, options: { portal: n }, by: null });
   }
   const updated = await updateRequest(n, (r) => {

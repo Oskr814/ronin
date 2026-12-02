@@ -59,7 +59,7 @@ async function prLinks(entries: RepoEntry[]): Promise<(repo: string) => Record<n
 async function withWorkPrs(requests: PortalRequest[]): Promise<PortalRequest[]> {
   const db = getDb();
   const asked = requests.filter((r) => r.work && !r.pr).map((r) => ({ work: r.work!, repo: r.repo }));
-  if (!db || !asked.length) return requests;
+  if (!asked.length) return requests;
 
   const prs = await requestWorkChanges(db, asked);
 
@@ -81,7 +81,7 @@ async function detailOf(access: Access, given: PortalRequest) {
   );
   // Its issue in another tracker, as the tablero opens it (#501).
   const db = getDb();
-  const workItem = request.work && db ? await requestWorkItem(db, request.work) : null;
+  const workItem = request.work ? await requestWorkItem(db, request.work) : null;
 
   return { ...detail, workItem };
 }

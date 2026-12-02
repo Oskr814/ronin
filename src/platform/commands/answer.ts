@@ -13,23 +13,25 @@ export interface Answerer {
 }
 
 export function answerer(command: string | undefined, onGithub: (body: string) => Promise<unknown>, what: string): Answerer {
-  const db = command ? getDb() : null;
   let failure: string | null = null;
   return {
     async say(body, failed = false) {
       if (failed) failure = body;
       try {
-        if (db && command) await noteCommand(db, command, body);
+        if (command) await noteCommand(getDb(), command, body);
         else await onGithub(body);
       } catch (error) {
         log.error(`${what}: no se pudo responder`, error);
       }
     },
     async start() {
-      if (db && command) await startCommand(db, command).catch((error) => log.error(`${what}: no se pudo marcar el comando ${command} como empezado`, error));
+      if (command) await startCommand(getDb(), command).catch((error) => log.error(`${what}: no se pudo marcar el comando ${command} como empezado`, error));
     },
     async done() {
-      if (db && command) await finishCommand(db, command, failure ? { error: failure } : {}).catch((error) => log.error(`${what}: no se pudo cerrar el comando ${command}`, error));
+      if (command)
+        await finishCommand(getDb(), command, failure ? { error: failure } : {}).catch((error) =>
+          log.error(`${what}: no se pudo cerrar el comando ${command}`, error),
+        );
     },
   };
 }

@@ -1,6 +1,6 @@
 import { config } from '../config/config.js';
 import { log } from '../logger.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import type { RepoEntry } from '../agents/repo-context.js';
 
 // Who of the team gets each email ronin sends them (#174, stage 4). Each
@@ -52,7 +52,7 @@ export function eventsOf(person: Person, repo: string, entry: Pick<RepoEntry, 'p
 // domains/access/team-store.ts).
 async function readPeople(): Promise<Record<string, Person>> {
   try {
-    const rows = await requireDb()
+    const rows = await getDb()
       .selectFrom('team_members')
       .innerJoin('users', 'users.id', 'team_members.user_id')
       .select(['team_members.login', 'team_members.notify', 'users.email'])

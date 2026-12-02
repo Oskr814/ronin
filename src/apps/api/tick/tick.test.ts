@@ -199,10 +199,12 @@ vi.mock('@platform/notify/notifier.js', () => ({
 
 const findPrsNeedingReview = vi.fn();
 // What's waiting from the dashboard, by PR (personal mode's adjustments).
-const waiting = vi.hoisted(() => ({ numbers: [] as number[] }));
+const waiting = vi.hoisted(() => ({ numbers: [] as number[], claims: true }));
 vi.mock('@platform/commands/store.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   waitingNumbers: async () => waiting.numbers,
+  // Whether this process takes a request from the tablero, or another has it.
+  claimCommand: async () => waiting.claims,
 }));
 vi.mock('@domains/review/external.js', () => ({
   findPrsNeedingReview: (...args: unknown[]) => findPrsNeedingReview(...args),
@@ -460,14 +462,6 @@ describe('finishClosedIssues — the works whose issue was closed outside', () =
     await finishClosedIssues([]);
 
     expect(ingest.finished).toEqual([228]);
-  });
-
-  it('does nothing without a database', async () => {
-    ingest.db = null;
-
-    await finishClosedIssues([]);
-
-    expect(ingest.finished).toEqual([]);
   });
 });
 
@@ -794,8 +788,12 @@ describe('processTrustedFixCandidate', () => {
 
   it("leaves alone a request from the tablero it couldn't take: another process has it", async () => {
     const asked = { id: 31, kind: 'command' as const, body: 'Agregá un test', reactionsEyes: 0, authorLogin: 'ana-dev' };
+    waiting.claims = false;
+
     await processTrustedFixCandidate({ ...candidate, trigger: [asked] });
+
     expect(runAgentTask).not.toHaveBeenCalled();
+    waiting.claims = true;
   });
 
   it('swallows the error instead of propagating it', async () => {

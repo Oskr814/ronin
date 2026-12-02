@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import type { Access, WorkspaceScope, WorkspaceOption } from './types.js';
 
 // The workspace the dashboard is in: everything it reads and does is that
@@ -8,8 +8,7 @@ import type { Access, WorkspaceScope, WorkspaceOption } from './types.js';
 // person sees to that workspace's, so each page follows without filtering
 // on its own. Ajustes isn't narrowed: an admin sets up every workspace there.
 //
-// A repo no workspace has stays in all of them; without a database there
-// are no workspaces, and nothing is narrowed.
+// A repo no workspace has stays in all of them.
 
 export const WORKSPACE_COOKIE = 'ronin_workspace';
 const SLUG = /^[a-z0-9-]{1,40}$/;
@@ -26,7 +25,7 @@ export function forgetWorkspaces(): void {
 }
 
 async function workspaces(now = Date.now()): Promise<WorkspaceOption[]> {
-  const db = requireDb();
+  const db = getDb();
   if (!memo || now - memo.at >= TTL_MS) {
     const value = Promise.all([
       db
@@ -61,7 +60,7 @@ async function workspaces(now = Date.now()): Promise<WorkspaceOption[]> {
 }
 
 // Each repo's workspace, by slug (#713): the role of a member is the
-// workspace's. Empty without a database: everything is `default`.
+// workspace's.
 export async function repoWorkspaces(): Promise<Map<string, string>> {
   return new Map((await workspaces()).flatMap((w) => w.repos.map((repo) => [repo, w.slug] as const)));
 }

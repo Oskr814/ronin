@@ -124,8 +124,14 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
 
 const TRACKER_NAMES: Record<string, string> = { github: 'GitHub', linear: 'Linear', jira: 'Jira', gitlab: 'GitLab' };
 
+// Only its name on the page: one that can't be read is «el tracker».
 async function trackerName(connectionId: string): Promise<string> {
-  const row = await getDb()?.selectFrom('connections').select('integration').where('id', '=', connectionId).executeTakeFirst();
+  const row = await getDb()
+    .selectFrom('connections')
+    .select('integration')
+    .where('id', '=', connectionId)
+    .executeTakeFirst()
+    .catch(() => undefined);
   return row ? (TRACKER_NAMES[row.integration] ?? row.integration) : 'el tracker';
 }
 

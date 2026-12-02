@@ -13,7 +13,6 @@ runWorker('model-import', async () => {
 
   await runAsJob(async () => {
     const db = getDb();
-    if (!db) throw new Error('DATABASE_URL no está seteado: el modelo vive en Postgres');
 
     // In the repo's context: it reads GitHub with its workspace's (#688).
     log.info(`modelo: ${summaryLine(await withProductRepo(repo, () => runModelImport(db, { repo })))}`);

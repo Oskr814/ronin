@@ -91,8 +91,7 @@ async function tickOneRepo(scope?: Scope): Promise<void> {
 // A workspace needs its integrations before ronin works in it (#501): one
 // for issues, chosen by hand; one for code, and an agent, with their
 // credentials. Until then nothing of the repo runs, by tick or by event,
-// and the dashboard says what's missing. Without a database there are no
-// workspaces, and it runs as before.
+// and the dashboard says what's missing.
 const MISSING_TEXT: Record<Missing, string> = {
   key: 'RONIN_CONNECTIONS_KEY en .env',
   code: 'una conexión de código con su credencial',
@@ -102,7 +101,6 @@ const MISSING_TEXT: Record<Missing, string> = {
 
 async function integrationsReady(): Promise<boolean> {
   const db = getDb();
-  if (!db) return true;
   const repo = activeRepo().productRepo;
   const { ready, missing } = await readiness(db, config.connectionsKey, repo);
   if (!ready) log.info(`${repo}: ronin no toma trabajo hasta que tenga ${missing.map((m) => MISSING_TEXT[m]).join(', ')} (Ajustes → Workspaces)`);
@@ -166,7 +164,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       const db = getDb();
-      if (db) await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));
+      await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));
       try {
         if (!open) return;
         await sweepOrphanedWorktrees(open);
@@ -337,7 +335,6 @@ export async function tick(opts: { repo?: string } = {}): Promise<void> {
 
 async function settleModelQuotas(): Promise<void> {
   const db = getDb();
-  if (!db) return;
 
   const resolved = await settleQuotaBlocks(db, { source: 'tick' }, async (resource) => (await canLaunch(resource)).ok);
   if (resolved > 0) log.info(`modelo: ${resolved} bloqueo(s) de cuota resueltos, la cuota volvió`);

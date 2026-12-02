@@ -28,7 +28,6 @@ export async function answerSpecCandidate(candidate: SpecCandidate): Promise<voi
 // The /spec the tablero queued on works of another tracker before #772: answered once each.
 export async function answerWorkSpecs(repo: string): Promise<void> {
   const db = getDb();
-  if (!db) return;
   const commands = await waitingWorkCommands(db, repo, ['spec']);
   for (const c of commands) await answerSpec([asIssueCommand(c, config.githubLogin)], repo, null);
 }

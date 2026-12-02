@@ -17,7 +17,6 @@ import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest
 // dev's review. Free approves it in ronin when they pass; tacit waits its
 // scope's window first (fixed when it starts), and someone stopping it in
 // that time lowers the level.
-// Without a database, everything is as before.
 
 // Right after the person approved: true when ronin decided it itself (no
 // dev is asked).
@@ -25,7 +24,7 @@ export async function autonomyOnApproval(n: number, launch: (n: number) => Promi
   const db = autonomyDb();
   const request = await getRequest(n);
   const estimate = request?.technical?.estimate;
-  if (!db || !request || request.status !== 'awaiting-dev' || request.bug || !estimate) return false;
+  if (!request || request.status !== 'awaiting-dev' || request.bug || !estimate) return false;
   const level = await levelOf(db, { repo: request.repo, app: request.app, scope: estimate.scope });
   // What ronin left for the dev to decide before approving: with any, it
   // can't go on by itself, whatever the level.
@@ -76,7 +75,7 @@ export async function autonomyStep(
 ): Promise<'none' | 'fallback' | 'window' | 'approved' | 'stopped'> {
   const kind = request.devDecision?.autonomy;
   const db = autonomyDb();
-  if (!kind || !request.pr || !request.technical || request.autonomy?.stopped || !db) return 'none';
+  if (!kind || !request.pr || !request.technical || request.autonomy?.stopped) return 'none';
   const entry = activeRepo();
   const pr = seen ?? (await getPullRequestStatus(request.pr));
   if (pr.state !== 'OPEN') return 'none';

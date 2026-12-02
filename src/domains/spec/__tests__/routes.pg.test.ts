@@ -10,7 +10,6 @@ const launched: Array<{ name: string; request: unknown }> = [];
 vi.mock('@platform/db/db.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/db/db.js')>()),
   getDb: () => db,
-  requireDb: () => db,
 }));
 vi.mock('@platform/workers/worker-launch.js', () => ({
   launchWorker: (name: string, request: unknown) => {

@@ -1,6 +1,6 @@
 import type { RepoEntry, AgentDefaults, DeployConfig, PortalRepoConfig } from '../agents/repo-context.js';
 import { log } from '../logger.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import { reposInDb } from './repos-store.js';
 
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
@@ -16,7 +16,7 @@ const DECIDE_VALUES: unknown[] = [undefined, false, true, 'shadow'];
 // The repos ronin works on, from the database (#662, repos-store.ts): what
 // Ajustes → Workspaces adds. None yet (a new installation) is an empty list.
 export async function loadRepos(): Promise<RepoEntry[]> {
-  const stored = await reposInDb(requireDb());
+  const stored = await reposInDb(getDb());
 
   return stored ? validateRepos(stored) : [];
 }

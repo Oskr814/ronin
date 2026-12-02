@@ -13,7 +13,7 @@ const at = vi.hoisted(() => ({
   // What Linear answers for each key.
   keys: {} as Record<string, { org: { name: string; urlKey: string }; teams: Array<{ id: string; key: string; name: string }> }>,
 }));
-vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db, requireDb: () => at.db }));
+vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
 vi.mock('../settings.js', async (original) => ({
   ...(await original<object>()),
   record: async (entry: { what: string; from: string; to: string }) => void at.log.push({ what: entry.what, from: entry.from, to: entry.to }),

@@ -4,7 +4,7 @@ import type { AgentTask, PreparedTask } from './agent-task.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The quota registry and the repo's state are in the database (#831).
-useTestDb(['quotas', 'repo_state']);
+const testDb = useTestDb(['quotas', 'repo_state']);
 
 vi.mock('../config/config.js', () => ({
   config: { worktreeBaseRef: 'origin/main' },
@@ -46,7 +46,11 @@ vi.mock('node:fs/promises', () => ({
 const findGuidelines = vi.fn(async (_dir: string, _ref?: string): Promise<string[]> => []);
 vi.mock('./guidelines.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./guidelines.js')>()), findGuidelines }));
 
-const getDb = vi.fn((): unknown => null);
+// No database by default, as getDb does without one: it throws.
+const noDb = (): unknown => {
+  throw new Error('sin base');
+};
+const getDb = vi.fn(noDb);
 vi.mock('../db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../db/db.js')>()), getDb: () => getDb() }));
 vi.mock('../integrations/registry/credentials.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../integrations/registry/credentials.js')>()),
@@ -122,13 +126,13 @@ describe('runAgentTask — the workspace’s instructions (#739)', () => {
     try {
       await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }));
     } finally {
-      getDb.mockImplementation(() => null);
+      getDb.mockImplementation(noDb);
     }
 
     expect(runAgent.mock.calls[0][0].prompt).toContain('Para la skill implement:\nUsa los componentes del paquete de UI.');
   });
 
-  it('without a database, runs as before', async () => {
+  it("when the workspace's instructions can't be read, runs as before", async () => {
     await runAgentTask(task({ type: 'implement-slice', issueNumber: 228 }));
 
     expect(runAgent.mock.calls[0][0].prompt).toBe('the prompt');
@@ -425,6 +429,8 @@ describe('runAgentTask without quota', () => {
     const logs = process.env.RONIN_LOGS_DIR;
     process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-gated-'));
     const resetAt = new Date(Date.now() + 3_600_000).toISOString();
+    // The quota registry, in the database.
+    getDb.mockImplementation(() => testDb());
     await recordUsageLimitHit('', { resetAt });
     const prepare = vi.fn();
 
@@ -437,6 +443,7 @@ describe('runAgentTask without quota', () => {
       expect(runAgent).not.toHaveBeenCalled();
     } finally {
       process.env.RONIN_LOGS_DIR = logs;
+      getDb.mockImplementation(noDb);
     }
   });
 });

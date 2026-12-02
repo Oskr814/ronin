@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { workspacesReadiness, type Querier } from '@platform/integrations/registry/credentials.js';
 import {
   addRepo,
@@ -33,7 +33,7 @@ import { record, SettingsError } from './settings.js';
 
 const WHAT = 'Workspaces';
 
-const needDb = (): Querier => requireDb();
+const needDb = (): Querier => getDb();
 
 // The model's words, as the dashboard's errors.
 async function run<T>(change: () => Promise<T>): Promise<T> {
@@ -46,7 +46,7 @@ async function run<T>(change: () => Promise<T>): Promise<T> {
 }
 
 export async function workspacesView(): Promise<unknown> {
-  const db = requireDb();
+  const db = getDb();
 
   const [workspaces, states, agents] = await Promise.all([
     listWorkspaces(db),

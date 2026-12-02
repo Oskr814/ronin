@@ -12,7 +12,6 @@ const request = workerRequest<AnswerRequest>();
 
 async function main(): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('responder una pregunta necesita la base de datos');
   await withProductRepo(request.repo, () =>
     withSlots('present-answer', concurrencyFor(), {}, () => answerQuestion(db, request), `pregunta ${request.questionId}`),
   );

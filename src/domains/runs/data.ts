@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } fro
 import { cpus, freemem, loadavg, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { logsDir, localDay } from '@platform/agents/run-files.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { overBudget, tickMetricsOf, type SlowTicks } from '@platform/timing-report.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { listRunsDb, putRun, thisHost } from '@platform/agents/runs-store.js';
@@ -84,7 +84,7 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
 // never reached the index — is caught up from the file.
 export async function listRuns(days: number, now = new Date()): Promise<RunSummary[]> {
   const wanted = new Set(Array.from({ length: days }, (_, i) => localDay(new Date(now.getTime() - i * 24 * 60 * 60 * 1000))));
-  const db = requireDb();
+  const db = getDb();
   return Promise.all(
     (await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
       if (summary.endedAt) return summary;

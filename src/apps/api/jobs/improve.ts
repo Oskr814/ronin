@@ -10,7 +10,6 @@ runWorker('improve', async () => {
 
   await runAsJob(async () => {
     const db = getDb();
-    if (!db) throw new Error('DATABASE_URL no está seteado: las propuestas viven en Postgres');
 
     await withProductRepo(repo, () => runImprove(db));
   });
