@@ -27,6 +27,10 @@ vi.mock('../store.js', async (importOriginal) => ({
 import { DeployError } from '../deploy.js';
 import type { DeployRecord, Plan } from '../types.js';
 import { DeployBoardError, deploysView, parseRelease, planBoardRelease, publishBoardRelease, resetDeployReads } from '../board.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+const db = useTestDb(['locks', 'lock_waits', 'runs', 'deploys']);
 
 const entry = { productRepo: 'acme/app', productRepoPath: '/tmp/app', deploy: { prerelease: true, selective: true } };
 const change = { sha: 'c1', subject: 'fix: algo (#3)', pr: 3, files: ['apps/web/a.ts'], apps: ['web'], pedidos: [7] };
@@ -114,6 +118,8 @@ describe('deploysView', () => {
       const [repo] = (await deploysView([entry])) as any[];
       await vi.waitFor(() => expect(followDeploys).toHaveBeenCalledTimes(1));
       done();
+      // Its lock, let go once the follow ends.
+      await vi.waitFor(async () => expect(await db().selectFrom('locks').select('name').execute()).toEqual([]));
       await deploysView([entry]);
       vi.setSystemTime(Date.parse('2026-10-20T10:00:21Z'));
       await deploysView([entry]);

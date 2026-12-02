@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostLoad, listRuns, readQueue, readTickInfo, slotsInUse, summarizeRun, type RunLine } from '../data.js';
+import { hostLoad, readTickInfo, summarizeRun, type RunLine } from '../data.js';
 
 let logs: string;
 beforeEach(() => {
@@ -68,71 +68,7 @@ describe('summarizeRun', () => {
   });
 });
 
-describe('listRuns', () => {
-  it('lists the last days only, newest first', async () => {
-    const now = new Date(2026, 9, 16, 12);
-    writeRun('2026-10-16', [
-      start('20261016T100000-implement-slice-879-aaaa'),
-      { type: 'run_end', outcome: 'ok', endedAt: '2026-10-16T10:05:00.000Z', durationMs: 1 },
-    ]);
-    writeRun('2026-10-16', [start('20261016T110000-fix-comments-879-bbbb', { taskType: 'fix-comments', startedAt: '2026-10-16T11:00:00.000Z' })]);
-    writeRun('2026-10-15', [
-      start('20261015T090000-external-review-412-cccc', {
-        taskType: 'external-review',
-        issueNumber: undefined,
-        prNumber: 412,
-        startedAt: '2026-10-15T09:00:00.000Z',
-      }),
-      { type: 'run_end', outcome: 'error', endedAt: 'x', durationMs: 1 },
-    ]);
-    writeRun('2026-10-01', [start('20261001T090000-plan-1-dddd', { startedAt: '2026-10-01T09:00:00.000Z' })]);
-
-    const runs = await listRuns(3, now);
-    expect(runs.map((r) => r.runId)).toEqual([
-      '20261016T110000-fix-comments-879-bbbb',
-      '20261016T100000-implement-slice-879-aaaa',
-      '20261015T090000-external-review-412-cccc',
-    ]);
-  });
-});
-
-describe('slots, queue and tick', () => {
-  it('counts only the slots a live process holds', () => {
-    const root = mkdtempSync(join(tmpdir(), 'ronin-root-'));
-    mkdirSync(join(root, '.ronin-slots'));
-    writeFileSync(join(root, '.ronin-slots', 'all-0.lock'), String(process.pid));
-    writeFileSync(join(root, '.ronin-slots', 'all-1.lock'), String(DEAD_PID));
-    writeFileSync(join(root, '.ronin-slots', 'kind-update-0.lock'), String(process.pid));
-    expect(slotsInUse(root)).toEqual({ '': 1 });
-  });
-
-  it('counts each repo on its own: every repo is its own queue', () => {
-    const root = mkdtempSync(join(tmpdir(), 'ronin-root-'));
-    mkdirSync(join(root, '.ronin-slots'));
-    const slot = (repo: string, name: string, pid: number) =>
-      writeFileSync(join(root, '.ronin-slots', `${encodeURIComponent(repo)}~${name}.lock`), String(pid));
-    slot('acme/product', 'all-0', process.pid);
-    slot('acme/product', 'all-1', process.pid);
-    slot('acme/other', 'all-0', process.pid);
-    slot('acme/other', 'all-1', DEAD_PID);
-    slot('acme/other', 'kind-external-review-0', process.pid);
-    expect(slotsInUse(root)).toEqual({ 'acme/product': 2, 'acme/other': 1 });
-  });
-
-  it('lists what waits for a slot, skipping marks of dead processes', () => {
-    const root = mkdtempSync(join(tmpdir(), 'ronin-root-'));
-    mkdirSync(join(root, '.ronin-slots', 'waiting'), { recursive: true });
-    writeFileSync(
-      join(root, '.ronin-slots', 'waiting', 'a.json'),
-      JSON.stringify({ pid: process.pid, kind: 'issue', label: 'issue #880', repo: 'acme/product', since: '2026-10-16T10:00:00Z' }),
-    );
-    writeFileSync(
-      join(root, '.ronin-slots', 'waiting', 'b.json'),
-      JSON.stringify({ pid: DEAD_PID, kind: 'issue', label: 'viejo', since: '2026-10-16T09:00:00Z' }),
-    );
-    expect(readQueue(root)).toEqual([{ kind: 'issue', label: 'issue #880', repo: 'acme/product', since: '2026-10-16T10:00:00Z' }]);
-  });
-
+describe('the tick', () => {
   it("reads the last tick and event from today's log", () => {
     const now = new Date(2026, 9, 16, 12);
     writeFileSync(

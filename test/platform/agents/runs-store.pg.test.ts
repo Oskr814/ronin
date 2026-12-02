@@ -1,26 +1,20 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setDb, type Db } from '@platform/db/db.js';
-import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { setDb } from '@platform/db/db.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
 import { RunRecord } from '@platform/agents/run-record.js';
 import { listRunsDb } from '@platform/agents/runs-store.js';
 import { listRuns } from '@domains/runs/data.js';
 
 // The index of the runs in Postgres (#235, stage 3.4): what RunRecord
 // writes, and what the dashboard lists from it.
-describe.skipIf(!TEST_DATABASE_URL)('the runs index', () => {
-  let db: Db;
-  let drop: () => Promise<void>;
-  beforeAll(async () => ({ db, drop } = await testDb()));
-  afterAll(async () => {
-    setDb(null);
-    await drop();
-  });
+describe('the runs index', () => {
+  const testDb = useTestDb(['runs']);
+  let db: ReturnType<typeof testDb>;
   beforeEach(async () => {
-    setDb(db);
-    await db.deleteFrom('runs').execute();
+    db = testDb();
     process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-runs-db-'));
   });
 
@@ -71,19 +65,15 @@ describe.skipIf(!TEST_DATABASE_URL)('the runs index', () => {
     await record.end('ok');
 
     const fromDb = (await listRuns(1)).find((r) => r.runId === record.runId);
-    setDb(null);
-    const fromFile = (await listRuns(1)).find((r) => r.runId === record.runId);
-    setDb(db);
 
     expect(fromDb).toMatchObject({ workId: work, label: 'ENG-12' });
     expect(fromDb).not.toHaveProperty('issueNumber');
-    expect(fromFile).toMatchObject({ workId: work });
     await db.deleteFrom('runs').execute();
     await db.deleteFrom('works').execute();
     await db.deleteFrom('workspaces').execute();
   });
 
-  it('keeps a run paid by API apart, in the row and in the file (#421)', async () => {
+  it('keeps a run paid by API apart (#421)', async () => {
     const api = RunRecord.start({ ...context, billing: 'api' });
     await api.end('ok');
     const plain = RunRecord.start(context);
@@ -91,9 +81,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the runs index', () => {
     const runs = await listRuns(1);
     expect(runs.find((r) => r.runId === api.runId)).toMatchObject({ billing: 'api' });
     expect(runs.find((r) => r.runId === plain.runId)).not.toHaveProperty('billing');
-    setDb(null);
-    expect((await listRuns(1)).find((r) => r.runId === api.runId)).toMatchObject({ billing: 'api' });
-    setDb(db);
   });
 
   it('lists a run still going with its steps from the file, and catches up one whose end only the file has', async () => {

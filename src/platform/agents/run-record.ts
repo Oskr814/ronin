@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { log, redact } from '../logger.js';
 import { localDay, logsDir } from './run-files.js';
-import { getDb } from '../db/db.js';
+import { requireDb } from '../db/db.js';
 import { runEnded, runStarted } from './runs-store.js';
 
 // One file per agent run, logs/runs/<day>/<runId>.jsonl: what the dashboard
@@ -144,11 +144,11 @@ export class RunRecord implements RunSink {
   static start(context: RunContext, now = new Date()): RunRecord {
     const record = new RunRecord(context, now);
     record.write({ type: 'run_start', runId: record.runId, ...context, pid: process.pid, startedAt: now.toISOString() });
-    const db = getDb();
-    if (db)
-      record.indexed = runStarted(db, record.runId, context, now.toISOString()).catch((error) =>
-        log.error(`no se pudo indexar la corrida ${record.runId}`, error),
-      );
+    // Like its file: an index that can't be written never fails the run.
+    record.indexed = Promise.resolve()
+      .then(() => runStarted(requireDb(), record.runId, context, now.toISOString()))
+      .catch((error) => log.error(`no se pudo indexar la corrida ${record.runId}`, error));
+
     return record;
   }
 
@@ -176,12 +176,10 @@ export class RunRecord implements RunSink {
       ...(message ? { error: redact(message.slice(0, 2000)) } : {}),
     };
     this.write({ type: 'run_end', ...end, ...this.stats });
-    const db = getDb();
-    if (!db) return;
     await this.indexed;
-    await runEnded(db, this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep }).catch((e) =>
-      log.error(`no se pudo indexar el final de la corrida ${this.runId}`, e),
-    );
+    await Promise.resolve()
+      .then(() => runEnded(requireDb(), this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep }))
+      .catch((e) => log.error(`no se pudo indexar el final de la corrida ${this.runId}`, e));
   }
 
   // A record that can't be written must never fail the run it describes:

@@ -1,21 +1,16 @@
 import { priorityOf } from '../workers/priority.js';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { acquireLock } from '../workers/worker-launch.js';
 import { activeRepo } from '../agents/repo-context.js';
-import { getDb } from '../db/db.js';
+import { requireDb } from '../db/db.js';
 import { aheadOf, clearWaiting, freeSlots, markWaiting, queueForSlot, release as releaseInDb, tryTake } from './locks-db.js';
 
 // Who works on what, across every ronin process on this runner: the cron
 // tick and the event handlers the webhook server starts
 // (apps/api/webhooks/handler.ts) can run at the same time, so two of them must never
-// take the same issue or PR at once. Each lock is a file holding its
-// process's pid (worker-launch.ts's acquireLock), so one left behind by a
-// process that died is taken over instead of blocking forever. See
-// docs/DESIGN.md §14. With DATABASE_URL (#235, stage 3.2), each lock is a row
-// in Postgres instead, with a lease its process renews (locks-db.ts): the
-// same rules, without files.
+// take the same issue or PR at once. Each lock is a row in Postgres with a
+// lease its process renews (locks-db.ts, #235 stage 3.2), so one left behind
+// by a process that died is taken over instead of blocking forever. See
+// docs/DESIGN.md §14.
 
 // A resource is what a lock protects, inside the active repo: an issue
 // (its whole stack of slice PRs, and its ronin/<n>/* worktrees), a PR ronin
@@ -25,40 +20,36 @@ export const prResource = (n: number): string => `pr-${n}`;
 
 const POLL_MS = 2000;
 
-// A lock: its file, or its row (scope: the repo; name: issue-12, all-0…).
-// `id` names it either way, inside this process.
+// A lock: its row (scope: the repo; name: issue-12, all-0…). `id` names it
+// inside this process.
 interface Key {
-  path: string;
   scope: string;
   name: string;
 }
-const idOf = (key: Key) => `${key.scope}\u0000${key.path}`;
+const idOf = (key: Key) => `${key.scope}\u0000${key.name}`;
 
 // Locks this process took, so two of its own concurrent jobs never share
-// one (a file alone can't tell them apart: both hold the same pid).
+// one (a row alone can't tell them apart: both belong to the same process).
 const held = new Set<string>();
 // Held for the whole run of an event handler (pinResources): a job for one
 // of these finds it already taken by its own process, and goes ahead.
 const pinned = new Set<string>();
 
 function resourceKey(resource: string): Key {
-  return { path: join(activeRepo().worktreeBasePath, '.locks', `${resource}.lock`), scope: activeRepo().productRepo, name: resource };
+  return { scope: activeRepo().productRepo, name: resource };
 }
 
 async function take(key: Key): Promise<boolean> {
   if (held.has(idOf(key))) return false;
   held.add(idOf(key));
-  const db = getDb();
-  if (await (db ? tryTake(db, key.scope, key.name) : acquireLock(key.path))) return true;
+  if (await tryTake(requireDb(), key.scope, key.name)) return true;
   held.delete(idOf(key));
   return false;
 }
 
 async function release(key: Key): Promise<void> {
   if (!held.delete(idOf(key))) return;
-  const db = getDb();
-  if (db) await releaseInDb(db, key.scope, key.name);
-  else await rm(key.path, { force: true });
+  await releaseInDb(requireDb(), key.scope, key.name);
 }
 
 // Never waits: false means another process (or another job of this one) has
@@ -118,11 +109,10 @@ export async function unpinResources(): Promise<void> {
 // so a repo with a lot assigned never holds another back. `limit` slots
 // overall in the repo (its `concurrency`, see config.ts's concurrencyFor),
 // and caps[kind] of one kind — the same numbers runJobs applies inside one
-// process. Named <repo, URI-encoded>~all-<i>.lock (runs/data.ts's
-// slotsInUse reads them).
+// process. Rows all-<i> and kind-<kind>-<i> of the repo (locks-db.ts's
+// slotsInUseDb counts them).
 function slotKey(name: string): Key {
-  const repo = repoName();
-  return { path: join(process.cwd(), '.ronin-slots', `${repo ? `${encodeURIComponent(repo)}~` : ''}${name}.lock`), scope: repo ?? '', name };
+  return { scope: repoName() ?? '', name };
 }
 
 function repoName(): string | undefined {
@@ -146,13 +136,10 @@ async function takeSlot(prefix: string, count: number, onWait: () => Promise<voi
   }
 }
 
-// What's waiting for a slot right now, for the dashboard's queue
-// (#65): a file per waiting job, from its first failed try
-// until it has its slots. One left by a dead process is ignored (its pid).
-let waitSeq = 0;
-
+// What's waiting for a slot right now, for the dashboard's queue (#65) and
+// for its turn (#474): a row of lock_waits, from its first failed try until
+// it has its slots.
 class WaitMark {
-  private path: string | null = null;
   private row: string | null = null;
   // Its row has its turn for a slot (queue), not only the dashboard's mark.
   private queued = false;
@@ -163,11 +150,9 @@ class WaitMark {
   ) {}
 
   // Whether one of the repo's `limit` slots is its to take (#474): with
-  // nobody in line ahead of it for a free one. Without the database, first
-  // come first served, as always.
+  // nobody in line ahead of it for a free one.
   async myTurn(limit: number, priority: number): Promise<boolean> {
-    const db = getDb();
-    if (!db) return true;
+    const db = requireDb();
     const repo = repoName();
     try {
       return (await aheadOf(db, repo ?? null, priority, this.queued ? this.row : null)) < (await freeSlots(db, repo ?? '', limit));
@@ -178,51 +163,30 @@ class WaitMark {
 
   // In line for a slot, at `priority`: the dashboard shows it waiting as set() does.
   async queue(priority: number): Promise<void> {
-    const db = getDb();
-    if (!db) return this.set();
     if (this.queued) return;
     const repo = repoName();
-    this.row = await queueForSlot(db, { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }, priority, this.row).catch(() => this.row);
+    this.row = await queueForSlot(requireDb(), { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }, priority, this.row).catch(() => this.row);
     this.queued = true;
   }
 
   async set(): Promise<void> {
-    if (this.path || this.row) return;
-    const db = getDb();
-    if (db) {
-      const repo = repoName();
-      this.row = await markWaiting(db, { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }).catch(() => null);
-      return;
-    }
-    this.path = join(process.cwd(), '.ronin-slots', 'waiting', `${process.pid}-${++waitSeq}.json`);
+    if (this.row) return;
     const repo = repoName();
-    try {
-      await mkdir(dirname(this.path), { recursive: true });
-      await writeFile(this.path, JSON.stringify({ pid: process.pid, kind: this.kind, label: this.label, repo, since: new Date().toISOString() }));
-    } catch {
-      // Only the dashboard loses it; the job waits all the same.
-    }
+    // Only the dashboard loses it when it can't be written; the job waits all the same.
+    this.row = await markWaiting(requireDb(), { kind: this.kind, label: this.label, ...(repo ? { repo } : {}) }).catch(() => null);
   }
 
   async clear(): Promise<void> {
-    if (this.row) {
-      const row = this.row;
-      this.row = null;
-      const db = getDb();
-      if (db) await clearWaiting(db, row).catch(() => {});
-      return;
-    }
-    if (!this.path) return;
-    const path = this.path;
-    this.path = null;
-    await rm(path, { force: true }).catch(() => {});
+    if (!this.row) return;
+    const row = this.row;
+    this.row = null;
+    await clearWaiting(requireDb(), row).catch(() => {});
   }
 }
 
 // `priority` orders what waits for the repo's slots, the higher first, and
 // in line otherwise (#474). By default the kind's, from the one table of
-// priorities (workers/priority.ts, #508): what a person waits on first, a
-// CI job ronin runs last. The kind's own cap is first come first served.
+// priorities (workers/priority.ts, #508): what a person waits on first. The kind's own cap is first come first served.
 export async function withSlots<T>(
   kind: string,
   limit: number,

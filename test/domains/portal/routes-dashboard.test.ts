@@ -14,6 +14,10 @@ vi.mock('@platform/config/repos.js', () => ({
 }));
 
 import type { Access } from '@domains/access/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+useTestDb(['locks', 'lock_waits', 'runs', 'portal_requests', 'portal_users']);
 
 const { config } = await import('@platform/config/config.js');
 const { dashboardApp } = await import('@apps/api/routes.js');

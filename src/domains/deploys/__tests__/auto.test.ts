@@ -40,6 +40,10 @@ vi.mock('@domains/portal/requests.js', async (importOriginal) => ({
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { autoDeploy } from '../auto.js';
 import { listDeploys } from '../store.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+useTestDb(['locks', 'lock_waits', 'runs', 'deploys']);
 
 const execFileAsync = promisify(execFile);
 const git = async (cwd: string, args: string[]) => (await execFileAsync('git', args, { cwd })).stdout.trim();

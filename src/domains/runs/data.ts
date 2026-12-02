@@ -1,8 +1,8 @@
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { cpus, freemem, loadavg, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { logsDir, localDay } from '@platform/agents/run-files.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { overBudget, tickMetricsOf, type SlowTicks } from '@platform/timing-report.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { listRunsDb, putRun, thisHost } from '@platform/agents/runs-store.js';
@@ -78,18 +78,13 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
   };
 }
 
-// Parsed files, kept while their size doesn't change: a finished run's file
-// never does, so a snapshot only re-reads the runs still going.
-const cache = new Map<string, { size: number; summary: RunSummary | null }>();
-
-// With DATABASE_URL (#235, stage 3.4), from the index (platform/agents/runs-store.ts):
+// From the index (platform/agents/runs-store.ts):
 // only a run still going is read from its file, for its steps so far and to
 // see whether its process is still there. One the file says ended — its end
 // never reached the index — is caught up from the file.
 export async function listRuns(days: number, now = new Date()): Promise<RunSummary[]> {
   const wanted = new Set(Array.from({ length: days }, (_, i) => localDay(new Date(now.getTime() - i * 24 * 60 * 60 * 1000))));
-  const db = getDb();
-  if (!db) return listRunFiles(wanted);
+  const db = requireDb();
   return Promise.all(
     (await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
       if (summary.endedAt) return summary;
@@ -106,33 +101,6 @@ export async function listRuns(days: number, now = new Date()): Promise<RunSumma
   );
 }
 
-function listRunFiles(wanted: Set<string>): RunSummary[] {
-  const root = join(logsDir(), 'runs');
-  if (!existsSync(root)) return [];
-  const runs: RunSummary[] = [];
-  for (const day of readdirSync(root)) {
-    if (!wanted.has(day)) continue;
-    for (const file of readdirSync(join(root, day))) {
-      if (!file.endsWith('.jsonl')) continue;
-      const path = join(root, day, file);
-      try {
-        const { size } = statSync(path);
-        let entry = cache.get(path);
-        if (!entry || entry.size !== size) {
-          entry = { size, summary: summarizeRun(readRunLines(path)) };
-          cache.set(path, entry);
-        }
-        // A run still going is re-checked every time: its process may have died.
-        const summary = entry.summary && !entry.summary.endedAt ? summarizeRun(readRunLines(path)) : entry.summary;
-        if (summary) runs.push(summary);
-      } catch {
-        // Gone between the listing and the read (the daily prune).
-      }
-    }
-  }
-  return runs.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-}
-
 // What the dashboard calls an item: the issue or PR a run was about, or —
 // for runs about neither (a release's entry in Novedades, an exploration) — its task and
 // label.
@@ -145,49 +113,6 @@ export function itemKey(run: Pick<RunSummary, 'repo' | 'issueNumber' | 'prNumber
 
 // The key of the runs of a work that has no issue of its repo on GitHub.
 export const workRunKey = (workId: string) => `work:${workId}`;
-
-// The agent slots taken in each repo (platform/locks/locks.ts): one lock file per slot,
-// holding its process's pid. Repo → how many; '' for a slot taken outside
-// any repo.
-export function slotsInUse(root = process.cwd()): Record<string, number> {
-  const dir = join(root, '.ronin-slots');
-  const used: Record<string, number> = {};
-  if (!existsSync(dir)) return used;
-  for (const file of readdirSync(dir)) {
-    const match = /^(?:(.+)~)?all-\d+\.lock$/.exec(file);
-    if (!match) continue;
-    try {
-      if (!pidAlive(Number(readFileSync(join(dir, file), 'utf8').trim()))) continue;
-      const repo = match[1] ? decodeURIComponent(match[1]) : '';
-      used[repo] = (used[repo] ?? 0) + 1;
-    } catch {
-      // Released between the listing and the read.
-    }
-  }
-  return used;
-}
-
-export interface QueuedJob {
-  kind: string;
-  label: string;
-  repo?: string;
-  since: string;
-}
-
-export function readQueue(root = process.cwd()): QueuedJob[] {
-  const dir = join(root, '.ronin-slots', 'waiting');
-  if (!existsSync(dir)) return [];
-  const queue: QueuedJob[] = [];
-  for (const file of readdirSync(dir)) {
-    try {
-      const mark = JSON.parse(readFileSync(join(dir, file), 'utf8')) as QueuedJob & { pid: number };
-      if (pidAlive(mark.pid)) queue.push({ kind: mark.kind, label: mark.label, ...(mark.repo ? { repo: mark.repo } : {}), since: mark.since });
-    } catch {
-      // Cleared between the listing and the read.
-    }
-  }
-  return queue.sort((a, b) => a.since.localeCompare(b.since));
-}
 
 const TAIL_BYTES = 2 * 1024 * 1024;
 
