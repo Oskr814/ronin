@@ -4,11 +4,11 @@ import { byPriority, issueJobPriority, PRIORITY, priorityOf } from './priority.j
 // #508: what a person waits on first, then new work, then the background.
 describe('the priority of a job', () => {
   it('puts what a person waits on first, then reviews of others, new work and the background', () => {
-    const order = ['update', 'spike', 'external-review', 'fix-comments-external', 'portal-request', 'exploration-pr', 'revise-spec'].sort(
+    const order = ['update', 'spike', 'external-review', 'fix-comments-external', 'portal-request', 'exploration-pr', 'present-pr'].sort(
       (a, b) => priorityOf(b) - priorityOf(a),
     );
 
-    expect(order.slice(0, 3).sort()).toEqual(['fix-comments-external', 'portal-request', 'revise-spec']);
+    expect(order.slice(0, 3).sort()).toEqual(['fix-comments-external', 'portal-request', 'present-pr']);
     expect(order.slice(3)).toEqual(['external-review', 'spike', 'update', 'exploration-pr']);
     expect(priorityOf('something-new')).toBe(PRIORITY.work);
   });

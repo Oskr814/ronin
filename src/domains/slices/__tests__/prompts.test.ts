@@ -241,31 +241,3 @@ describe('sliceTask — plan (#257)', () => {
     expect(prompt).not.toContain('## Slices');
   });
 });
-
-describe('sliceTask — revise-spec (#241, #257)', () => {
-  const mention = { id: 77, kind: 'review' as const, body: '@ronin-agent sumá al alcance separar los clientes', reactionsEyes: 0, authorLogin: 'persona' };
-
-  it('works on the spec branch as origin has it, with the mention fenced as data', async () => {
-    const task = await buildTask({ type: 'revise-spec', spec: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
-    expect(task.branch).toBe('ronin/1026/spec');
-    expect(task.checkout).toEqual({ kind: 'pr-branch' });
-    expect(task.prompt).toContain('ronin:revise-spec');
-    expect(task.prompt).toContain('spec del PR #1027');
-    expect(task.prompt).toContain('(id 77, kind "review")');
-    expect(task.prompt).toContain('sumá al alcance separar los clientes');
-    expect(task.prompt).not.toContain('mockup');
-    expect(task.prompt).toContain(COMMIT_STYLE_RULE);
-  });
-
-  it('only adds commits on top, answers each mention, and writes its result in its output directory', async () => {
-    const task = await buildTask({ type: 'revise-spec', spec: 1026, prNumber: 1027, mentions: [mention], outDir: '/tmp/out' });
-    expect(task.actions).toMatchObject({
-      prNumber: 1027,
-      headRef: 'ronin/1026/spec',
-      push: { mode: 'fast-forward' },
-      triggers: [{ id: 77, kind: 'review' }],
-      allowed: ['pr.reply', 'pr.comment', 'pr.update-body', 'git.push', 'result.report'],
-    });
-    expect(task.sealed).toEqual({ outputDir: '/tmp/out' });
-  });
-});

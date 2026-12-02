@@ -24,6 +24,18 @@ const sweepOwnApproved = vi.fn();
 vi.mock('@domains/commands/auto-merge.js', () => ({ sweepOwnApproved: (...args: unknown[]) => sweepOwnApproved(...args) }));
 vi.mock('@platform/state/local-state.js', () => ({ recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...args) }));
 
+// A spec's conversation (#831): the database is there only for those tests.
+const DB = { name: 'db' };
+const getDb = vi.fn();
+const openSessionOf = vi.fn();
+const addMessage = vi.fn();
+const wakeSpec = vi.fn();
+vi.mock('@platform/db/db.js', () => ({ getDb: () => getDb() }));
+vi.mock('@domains/spec/store.js', () => ({ openSessionOf: (...args: unknown[]) => openSessionOf(...args) }));
+vi.mock('@domains/spec/store-messages.js', () => ({ addMessage: (...args: unknown[]) => addMessage(...args) }));
+vi.mock('@domains/spec/lifecycle.js', () => ({ wake: (...args: unknown[]) => wakeSpec(...args) }));
+vi.mock('@domains/spec/milestones.js', () => ({ conversationUrl: () => 'https://ronin.example.com/acme/product/issues/912' }));
+
 const { DecisionError, decidable, runDecision } = await import('../decision.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
@@ -61,6 +73,10 @@ beforeEach(() => {
   addReviewThread.mockReset().mockImplementation(async () => ({ commentId: ++comment }));
   recordOwnApproval.mockReset().mockResolvedValue(undefined);
   sweepOwnApproved.mockReset().mockResolvedValue(undefined);
+  getDb.mockReset().mockReturnValue(null);
+  openSessionOf.mockReset().mockResolvedValue(null);
+  addMessage.mockReset().mockResolvedValue(3);
+  wakeSpec.mockReset().mockResolvedValue(true);
 });
 
 describe('decidable', () => {
@@ -86,28 +102,60 @@ describe('runDecision on a spec ronin wrote', () => {
     expect(done).toEqual({ url: 'review' });
   });
 
-  it('sends the line comments as a review that mentions ronin, which the spec conversation answers', async () => {
-    pendingReview.mockResolvedValue(PENDING);
-    await run({ decision: 'adjust', text: 'sumá los clientes sin pedidos' }, SPEC);
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', {
-      prId: 'PR_1',
-      commitId: SHA,
-      pendingId: 'PRR_1',
-      event: 'COMMENT',
-      body: '@ronin-agent sumá los clientes sin pedidos',
+  describe('an adjustment goes to its conversation', () => {
+    const OPEN = { id: 's1', repo: 'acme/product', issue: '912', item: 'acme/product#912', status: 'idle' };
+    beforeEach(() => {
+      getDb.mockReturnValue(DB);
+      openSessionOf.mockResolvedValue(OPEN);
     });
-    expect(commentOnIssue).not.toHaveBeenCalled();
-    await run({ decision: 'adjust', text: '' }, SPEC);
-    expect(submitReview).toHaveBeenLastCalledWith(
-      'gho_user',
-      'acme/product',
-      expect.objectContaining({ body: '@ronin-agent atiende los comentarios de esta revisión.' }),
-    );
-  });
 
-  it('asks for an adjustment without line comments with a plain mention, as on any PR', async () => {
-    await run({ decision: 'adjust', text: 'separá los clientes' }, SPEC);
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 918, '@ronin-agent separá los clientes');
+    it('as a message of the person, and wakes it', async () => {
+      const done = await run({ decision: 'adjust', text: 'Suma los clientes sin pedidos' }, SPEC);
+
+      expect(openSessionOf).toHaveBeenCalledWith(DB, 'acme/product', '912');
+      expect(addMessage).toHaveBeenCalledWith(DB, OPEN, { author: 'oskr814', text: 'Suma los clientes sin pedidos', status: 'queued' });
+      expect(wakeSpec).toHaveBeenCalledWith(DB, OPEN);
+      expect(done).toEqual({ url: 'https://ronin.example.com/acme/product/issues/912' });
+      expect(submitReview).not.toHaveBeenCalled();
+      expect(commentOnIssue).not.toHaveBeenCalled();
+    });
+
+    it('with the comments left in Archivos, which leave GitHub', async () => {
+      pendingReview.mockResolvedValue({
+        id: 'PRR_1',
+        threads: [
+          {
+            id: 'T1',
+            path: 'docs/ronin/specs/x/spec.md',
+            subject: 'line',
+            side: 'RIGHT',
+            line: 12,
+            startLine: null,
+            originalLine: 12,
+            isNew: true,
+            comments: [{ nodeId: 'C1', id: 1, body: 'Falta el caso vacío', createdAt: '' }],
+          },
+        ],
+      });
+
+      await run({ decision: 'adjust', text: '' }, SPEC);
+
+      expect(addMessage).toHaveBeenCalledWith(DB, OPEN, {
+        author: 'oskr814',
+        text: 'En `docs/ronin/specs/x/spec.md`, línea 12:\nFalta el caso vacío',
+        status: 'queued',
+      });
+      expect(discardReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_1');
+      expect(submitReview).not.toHaveBeenCalled();
+    });
+
+    it('not without a conversation open, nor empty', async () => {
+      openSessionOf.mockResolvedValueOnce(null);
+
+      await expect(run({ decision: 'adjust', text: 'Otra sección' }, SPEC)).rejects.toThrow('este spec no tiene una conversación abierta en ronin');
+      await expect(run({ decision: 'adjust', text: '' }, SPEC)).rejects.toThrow('escribe qué debería cambiar ronin');
+      expect(addMessage).not.toHaveBeenCalled();
+    });
   });
 });
 

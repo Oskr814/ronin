@@ -85,9 +85,11 @@ export function useDecide(v: ItemPage | null) {
               ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
               : `Aprobaste ${w.change.the}.`
           : given.kind === 'adjust'
-            ? sent.command
-              ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.'
-              : `Se lo mandaste a ronin${pending ? ` con ${oneOr(pending, 'un comentario', `${pending} comentarios`)} de Archivos` : ''}: lo toma en el próximo tick.`
+            ? spec
+              ? 'Se lo mandaste a la conversación del spec: ronin contesta ahí.'
+              : sent.command
+                ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.'
+                : `Se lo mandaste a ronin${pending ? ` con ${oneOr(pending, 'un comentario', `${pending} comentarios`)} de Archivos` : ''}: lo toma en el próximo tick.`
             : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
         sent.url,
       );
@@ -322,10 +324,10 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       )}
       {n > 0 && <div className="carry">✎ Incluye {oneOr(n, 'tu comentario', `tus ${n} comentarios`)} de Archivos</div>}
       <p className="how">
-        {n && spec ? (
+        {spec ? (
           <>
-            Se manda una revisión con {oneOr(n, 'tu comentario', `tus ${n} comentarios`)} y este texto, que menciona a <code>{`@${bot}`}</code>, a tu nombre.
-            ronin cambia el spec en un commit nuevo y contesta.
+            Va a la conversación del spec como un mensaje tuyo{n ? `, con ${oneOr(n, 'tu comentario', `tus ${n} comentarios`)}, que dejan GitHub` : ''}. ronin
+            cambia el spec en un commit nuevo y contesta ahí.
           </>
         ) : n ? (
           <>

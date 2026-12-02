@@ -6,7 +6,6 @@
 export { githubTaskIssue, sliceTask } from './prompts.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';
 export { answerSpecCandidate, answerWorkSpecs } from './spec-flow.js';
-export { findSpecRevisionCandidates, processSpecRevision } from './spec-revise.js';
 export {
   branchIdOf,
   issueFromSliceBranch,

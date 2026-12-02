@@ -240,7 +240,7 @@ function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, h
 
   return {
     read: (file) => readFile(join(checkout.dir, row.specDir, file), 'utf8').catch(() => ''),
-    // revise-spec (Ajustar) holds the issue while it writes to the branch: a turn waits for it, and it for the turn.
+    // A turn holds the issue while it writes to the branch.
     exclusive: async (fn) => {
       await waitLockResource(lock);
       try {

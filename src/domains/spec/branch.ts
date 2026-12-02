@@ -4,10 +4,9 @@ import { takeHead } from '../live-edit/checkout.js';
 import type { LiveCheckout } from '@domains/live-edit/types.js';
 
 // The spec's branch on GitHub (#772): its first commit opens the pull
-// request, and each answer after that pushes one more. revise-spec (Ajustar
-// on the pull request) writes to the same branch from its own clone: before
-// a turn the checkout takes what it pushed, and a push that finds the
-// branch moved takes it and tries once more. The push goes the way an
+// request, and each answer after that pushes one more. Before a turn the
+// checkout takes what's on GitHub, and a push that finds the branch moved
+// takes it and tries once more. The push goes the way an
 // agent's does (live-edit's takeHead): a bundle the agent's user writes,
 // fetched into the shared repo and pushed from there, leased.
 

@@ -326,7 +326,6 @@ const {
   runScoped,
   runIssueStep,
   idleCommandJobs,
-  specRevisionJobs,
   finishClosedIssues,
   finishMergedWorks,
   adoptSpecOrigin,
@@ -1084,24 +1083,6 @@ describe('idleCommandJobs', () => {
     for (const job of jobs) await job.run();
 
     expect(findUnprocessedMentions.mock.calls).toEqual([[1], [2]]);
-  });
-});
-
-describe('specRevisionJobs (#241)', () => {
-  it('makes one job per spec PR with mentions to answer, draft or not, found by an event on the PR or on its issue', async () => {
-    const mention = { id: 9, kind: 'review', body: '@ronin-agent sumá esto', reactionsEyes: 0, authorLogin: 'persona' };
-    findUnprocessedMentions.mockReset().mockImplementation(async (n: number) => (n === 1027 ? [mention] : []));
-    const prs = [
-      { number: 1027, headRefName: 'ronin/1026/spec', isDraft: true },
-      { number: 1030, headRefName: 'ronin/1029/spec', isDraft: false },
-      { number: 1031, headRefName: 'ronin/1028/slice-1', isDraft: true },
-    ] as any[];
-
-    const jobs = await specRevisionJobs(prs);
-
-    expect(findUnprocessedMentions.mock.calls).toEqual([[1027], [1030]]);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ kind: 'revise-spec', lock: 'pr-1027', resources: ['pr-1027', 'issue-1026'] });
   });
 });
 

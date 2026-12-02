@@ -109,12 +109,10 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     ).rejects.toThrow('el pull request no cambia ese archivo');
   });
 
-  it('keeps on GitHub what lives there: line comments from Archivos, a spec, or no way to wake the run', async () => {
+  it('keeps on GitHub what lives there: line comments from Archivos, or no way to wake the run', async () => {
     pendingReview.mockResolvedValueOnce({ id: 'PRR_1', threads: [] });
     await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Mirá los comentarios' }, 'ronin-agent', wake);
     expect(commentOnIssue).toHaveBeenLastCalledWith('gho_user', 'acme/product', 918, '@ronin-agent /fix-comments\n\nMirá los comentarios');
-    await runDecision(ENTRY, target({ headRefName: 'ronin/912/spec' }), SESSION, { decision: 'adjust', text: 'Otra sección' }, 'ronin-agent', wake);
-    expect(commentOnIssue).toHaveBeenLastCalledWith('gho_user', 'acme/product', 918, '@ronin-agent Otra sección');
     await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Sin cola' }, 'ronin-agent');
     expect(commentOnIssue).toHaveBeenLastCalledWith('gho_user', 'acme/product', 918, '@ronin-agent Sin cola');
     expect(await listCommands(db, 'acme/product', [918])).toEqual([]);
