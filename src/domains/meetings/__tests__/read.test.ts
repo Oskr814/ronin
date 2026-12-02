@@ -2,6 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 // The agent, GitHub, Linear, git and Gmail are stand-ins: what's checked is
 // what ronin gives the agent and what it makes of its answer.

@@ -19,13 +19,6 @@ const meetingsDir = () => join(config.meetings.dataDir, 'meetings');
 export const meetingDir = (n: number) => join(meetingsDir(), String(n));
 export const notesPath = (n: number) => join(meetingDir(n), 'notes.txt');
 
-// The last number, and each repo's notes by their hash.
-interface Counter {
-  last: number;
-  hashes: Record<string, Record<string, number>>;
-}
-const emptyCounter = (): Counter => ({ last: 0, hashes: {} });
-
 export class DuplicateMeeting extends DomainError {
   constructor(readonly number: number) {
     super(`Esas notas ya se subieron: R-${number}.`, { status: 409, details: { number } });
@@ -34,15 +27,12 @@ export class DuplicateMeeting extends DomainError {
 
 class MissingMeeting extends Error {}
 
-// meeting.json and counter.json, or the table meetings (#235, stage 2). A
-// new number and its check for repeated notes take turns under one lock.
-const store = documentStore<Meeting, Counter>({
+// The table meetings (#235, stage 2). A new number and its check for
+// repeated notes take turns under one lock.
+const store = documentStore<Meeting>({
   table: 'meetings',
   lock: 'meetings',
   columns: (m) => ({ repo: m.repo, hash: m.hash, status: m.status }),
-  dir: meetingsDir,
-  file: 'meeting.json',
-  emptyCounter,
   missing: () => {
     throw new MissingMeeting('No existe esa reunión.');
   },
@@ -95,24 +85,14 @@ export function meetingTitle(title: string | undefined, fileName: string | undef
 // without its notes.
 export function createMeeting(input: NewMeeting, now = new Date()): Promise<Meeting> {
   const hash = notesHash(input.notes.text);
-  return store.create((number) => writeMeetingFiles(number, hash, input, now), {
-    db: async (trx) => {
+  return store.create(
+    (number) => writeMeetingFiles(number, hash, input, now),
+    async (trx) => {
       const seen = await trx.selectFrom('meetings').select('number').where('repo', '=', input.repo).where('hash', '=', hash).executeTakeFirst();
       if (seen) throw new DuplicateMeeting(seen.number);
     },
-    files: async (counter, next) => {
-      const seen = counter.hashes[input.repo]?.[hash];
-      // One whose files never got written (the disk failed halfway) doesn't count.
-      if (seen && (await getMeeting(seen))) throw new DuplicateMeeting(seen);
-      (counter.hashes[input.repo] ??= {})[hash] = next;
-    },
-  });
+  );
 }
-
-// For the import (scripts/db-import-meetings.ts): writes one as it is, and
-// the meetings in the folder as meeting.json has them.
-export const putMeeting = store.put;
-export const fileMeetings = store.files;
 
 // Its folder, with the notes and the file, and the record that goes with them.
 async function writeMeetingFiles(number: number, hash: string, input: NewMeeting, now: Date): Promise<Meeting> {

@@ -28,6 +28,23 @@ const { AgentQuotaError } = await import('@platform/agents/errors.js');
 const { getUpdate, saveUpdate, updateMediaDir } = await import('../store.js');
 const { addDeploy } = await import('@domains/deploys/store.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 const entry: RepoEntry = {
   productRepo: 'acme/app',
@@ -76,7 +93,6 @@ beforeEach(async () => {
   vi.clearAllMocks();
   gate.wait = null;
   await rm(config.portal.dataDir, { recursive: true, force: true });
-  await rm(config.deploys.dataDir, { recursive: true, force: true });
 });
 
 describe('a release’s entry in Novedades (#462)', () => {

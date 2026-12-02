@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { cachedSessions, memorySessionStore, newSessionId, sessionStore } from './sessions.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The sessions, in dashboard_sessions (only there since #831).
+const db = useTestDb(['dashboard_sessions']);
 
 const DAY = 86_400_000;
 
-describe('sessionStore, in the files', () => {
-  const path = join(process.env.SETTINGS_DATA_DIR!, 'dashboard-sessions.json');
+describe('sessionStore', () => {
+  const stored = async () => JSON.stringify(await db().selectFrom('dashboard_sessions').selectAll().execute());
 
   it('keeps a session by its id, and never the id itself', async () => {
     const sid = newSessionId();
@@ -15,7 +17,7 @@ describe('sessionStore, in the files', () => {
 
     expect(await sessionStore.find(sid)).toMatchObject({ login: 'persona' });
     expect(await sessionStore.find(newSessionId())).toBeNull();
-    expect(readFileSync(path, 'utf8')).not.toContain(sid);
+    expect(await stored()).not.toContain(sid);
   });
 
   it('forgets one at logout, and all of a person at once', async () => {
@@ -39,7 +41,7 @@ describe('sessionStore, in the files', () => {
     await sessionStore.add(newSessionId(), { login: 'ana', expiresAt: Date.now() + DAY });
 
     expect(await sessionStore.find(old)).toBeNull();
-    expect(existsSync(path)).toBe(true);
+    expect(await db().selectFrom('dashboard_sessions').select('login').execute()).toHaveLength(1);
   });
 });
 

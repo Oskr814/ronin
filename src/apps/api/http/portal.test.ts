@@ -13,12 +13,33 @@ import { resetPortalLimits, type PortalApi } from '@domains/portal/routes.js';
 import { createPortalHandler, portalVersion } from './portal.js';
 import { addDeploy } from '@domains/deploys/store.js';
 import { saveUpdate, updateMediaDir } from '@domains/updates/store.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const PORTAL = { url: 'https://ronin-agent.example.com', sessionSecret: 'p'.repeat(40), sessionDays: 30, dailyLimit: 2, priorityDailyLimit: 1 };
 const entries = [
-  { productRepo: 'northwind/shoppingcart', productRepoPath: '/x', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos' }, tienda: { name: 'Tienda' } } } },
+  {
+    productRepo: 'northwind/shoppingcart',
+    productRepoPath: '/x',
+    portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice', description: 'Pedidos' }, tienda: { name: 'Tienda' } } },
+  },
   { productRepo: 'Contoso/contoso', productRepoPath: '/y' },
 ];
 const send = vi.fn(async () => {});
@@ -52,7 +73,15 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0];
 
 async function maria(password = 'clave-de-maria') {
-  const user = await createUser({ email: 'mfernandez@example.com', name: 'María Fernández', grants: [{ repo: 'northwind/shoppingcart', app: 'backoffice' }, { repo: 'gone/repo', app: 'web' }], createdBy: 'oskr814' });
+  const user = await createUser({
+    email: 'mfernandez@example.com',
+    name: 'María Fernández',
+    grants: [
+      { repo: 'northwind/shoppingcart', app: 'backoffice' },
+      { repo: 'gone/repo', app: 'web' },
+    ],
+    createdBy: 'oskr814',
+  });
   const { token } = await issueLink(user.id, 'invite');
   return (await redeemLink(token, await hashPassword(password)))!;
 }
@@ -93,7 +122,11 @@ describe('request portal', () => {
 
   it('refuses a POST from another origin, or not as JSON', async () => {
     expect((await post('/api/portal/login', {}, { Origin: 'https://evil.example' })).status).toBe(403);
-    const form = await fetch(`${base}/api/portal/login`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: PORTAL.url }, body: 'email=a' });
+    const form = await fetch(`${base}/api/portal/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: PORTAL.url },
+      body: 'email=a',
+    });
     expect(form.status).toBe(403);
   });
 
@@ -105,7 +138,14 @@ describe('request portal', () => {
     expect(setCookie).toMatch(/^ronin_portal=.+HttpOnly; Secure; SameSite=Lax/);
     const me = await (await fetch(`${base}/api/portal/me`, { headers: { Cookie: cookieOf(res) } })).json();
     // The grant for a repo that's no longer in the portal offers nothing.
-    expect(me).toEqual({ name: 'María Fernández', email: 'mfernandez@example.com', apps: [{ repo: 'northwind/shoppingcart', org: 'Northwind', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }], today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true }, updates: 0 });
+    expect(me).toEqual({
+      name: 'María Fernández',
+      email: 'mfernandez@example.com',
+      apps: [{ repo: 'northwind/shoppingcart', org: 'Northwind', app: 'backoffice', name: 'Backoffice', description: 'Pedidos' }],
+      today: { used: 0, limit: 2, priorityUsed: 0, priorityLimit: 1 },
+      mails: { answer: false, updates: false, deployed: true },
+      updates: 0,
+    });
   });
 
   it('shows Novedades only behind a session (#462)', async () => {
@@ -121,13 +161,36 @@ describe('request portal', () => {
 
   it('serves an update’s screenshots only to who can see it, and only the ones it has (#462)', async () => {
     await maria();
-    await rm(config.deploys.dataDir, { recursive: true, force: true });
-    await addDeploy({ repo: 'northwind/shoppingcart', tag: 'v1.2.3', prerelease: false, mode: 'all', base: null, sha: 'abc', url: '', changes: [], pedidos: [], by: 'persona', at: '2026-10-24T10:00:00Z', endedAt: '2026-10-24T10:10:00Z', state: 'deployed' });
-    await saveUpdate({ repo: 'northwind/shoppingcart', tag: 'v1.2.3', state: 'ready', attempts: 1, createdAt: '', title: 'Algo nuevo', items: [{ title: 'Algo', text: 'x', app: 'backoffice', pr: null, images: ['1-1.png'] }], prIssues: {} });
+    await addDeploy({
+      repo: 'northwind/shoppingcart',
+      tag: 'v1.2.3',
+      prerelease: false,
+      mode: 'all',
+      base: null,
+      sha: 'abc',
+      url: '',
+      changes: [],
+      pedidos: [],
+      by: 'persona',
+      at: '2026-10-24T10:00:00Z',
+      endedAt: '2026-10-24T10:10:00Z',
+      state: 'deployed',
+    });
+    await saveUpdate({
+      repo: 'northwind/shoppingcart',
+      tag: 'v1.2.3',
+      state: 'ready',
+      attempts: 1,
+      createdAt: '',
+      title: 'Algo nuevo',
+      items: [{ title: 'Algo', text: 'x', app: 'backoffice', pr: null, images: ['1-1.png'] }],
+      prIssues: {},
+    });
     mkdirSync(updateMediaDir('northwind/shoppingcart', 'v1.2.3'), { recursive: true });
     writeFileSync(join(updateMediaDir('northwind/shoppingcart', 'v1.2.3'), '1-1.png'), 'png');
     writeFileSync(join(updateMediaDir('northwind/shoppingcart', 'v1.2.3'), 'otro.png'), 'png');
-    const image = (file: string, cookie?: string) => fetch(`${base}/api/portal/updates/northwind/shoppingcart/v1.2.3/images/${file}`, cookie ? { headers: { Cookie: cookie } } : {});
+    const image = (file: string, cookie?: string) =>
+      fetch(`${base}/api/portal/updates/northwind/shoppingcart/v1.2.3/images/${file}`, cookie ? { headers: { Cookie: cookie } } : {});
     expect((await image('1-1.png')).status).toBe(401);
     const cookie = cookieOf(await post('/api/portal/login', { email: 'mfernandez@example.com', password: 'clave-de-maria' }));
     const ok = await image('1-1.png', cookie);
@@ -158,7 +221,11 @@ describe('request portal', () => {
   it('answers the same to a wrong password, an unknown email and an account without a password', async () => {
     await maria();
     await createUser({ email: 'nueva@x.com', name: 'Nueva', grants: [], createdBy: 'oskr814' });
-    for (const [email, password] of [['mfernandez@example.com', 'otra-clave-x'], ['nadie@x.com', 'clave-de-maria'], ['nueva@x.com', 'clave-de-maria']]) {
+    for (const [email, password] of [
+      ['mfernandez@example.com', 'otra-clave-x'],
+      ['nadie@x.com', 'clave-de-maria'],
+      ['nueva@x.com', 'clave-de-maria'],
+    ]) {
       const res = await post('/api/portal/login', { email, password });
       expect(res.status, email).toBe(401);
       expect((await res.json()).error).toBe('Correo o contraseña incorrectos.');

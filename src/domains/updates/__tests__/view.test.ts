@@ -10,6 +10,23 @@ const { addDeploy } = await import('@domains/deploys/store.js');
 const { createRequest, updateRequest } = await import('@domains/portal/requests.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
 import type { PortalUser, PortalApp } from '@domains/portal/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 const ana = { id: 'ana', name: 'Ana', email: 'ana@example.com', grants: [], disabled: false, sessionVersion: 1, createdAt: '', createdBy: 'x' } as PortalUser;
 const app = (a: string, name: string): PortalApp => ({ repo: 'acme/app', org: 'Acme', app: a, name });
@@ -26,14 +43,14 @@ const record = (tag: string, over: Partial<DeployRecord> = {}): DeployRecord => 
   changes: [],
   pedidos: [],
   by: 'persona',
-  at: '2026-10-20T10:00:00Z',
-  endedAt: '2026-10-20T10:10:00Z',
+  at: '2026-10-20T10:00:00.000Z',
+  endedAt: '2026-10-20T10:10:00.000Z',
   state: 'deployed',
   ...over,
 });
 
 beforeEach(async () => {
-  for (const dir of [config.portal.dataDir, config.deploys.dataDir]) await rm(dir, { recursive: true, force: true });
+  await rm(config.portal.dataDir, { recursive: true, force: true });
 });
 
 describe('what a person sees in Novedades (#462)', () => {
@@ -46,7 +63,7 @@ describe('what a person sees in Novedades (#462)', () => {
     await updateRequest(big.number, (r) => {
       r.issue = { number: 40, url: '' } as never;
     });
-    await addDeploy(record('v1.0.2', { endedAt: '2026-10-22T10:00:00Z' }));
+    await addDeploy(record('v1.0.2', { endedAt: '2026-10-22T10:00:00.000Z' }));
     await addDeploy(record('v1.0.1'));
     await addDeploy(record('v1.0.3', { state: 'running' }));
     await addDeploy(record('v1.0.4', { prerelease: true }));
@@ -76,9 +93,9 @@ describe('what a person sees in Novedades (#462)', () => {
         items: [{ title: tag, text: 'x', app: 'backoffice', pr: null }],
         prIssues: {},
       });
-    const now = new Date('2026-10-25T00:00:00Z');
+    const now = new Date('2026-10-25T00:00:00.000Z');
     const seen = await changesFor(ana, [backoffice], [backoffice, tienda], now);
-    const at = '2026-10-22T10:00:00Z';
+    const at = '2026-10-22T10:00:00.000Z';
     const bo = { app: 'backoffice', name: 'Backoffice', color: '#7c3aed' };
     expect(seen).toEqual([
       // By section, the fixes after what's new.
@@ -106,7 +123,7 @@ describe('what a person sees in Novedades (#462)', () => {
         images: [],
       },
       { repo: 'acme/app', tag: 'v1.0.2', at, app: bo, title: 'El tablero de ventas', text: 'En Inicio.', fix: false, mine: true, images: [] },
-      { repo: 'acme/app', tag: 'v1.0.1', at: '2026-10-20T10:10:00Z', app: bo, title: 'v1.0.1', text: 'x', fix: false, mine: false, images: [] },
+      { repo: 'acme/app', tag: 'v1.0.1', at: '2026-10-20T10:10:00.000Z', app: bo, title: 'v1.0.1', text: 'x', fix: false, mine: false, images: [] },
     ]);
     expect(await changesFor(ana, [], [backoffice], now)).toEqual([]);
     // Only another app's: not theirs to see, nor its screenshots.
@@ -117,7 +134,7 @@ describe('what a person sees in Novedades (#462)', () => {
   });
 
   it('the last two weeks, or the last few changes if fewer came out in them', async () => {
-    await addDeploy(record('v1', { endedAt: '2026-09-01T10:00:00Z' }));
+    await addDeploy(record('v1', { endedAt: '2026-09-01T10:00:00.000Z' }));
     await saveUpdate({
       repo: 'acme/app',
       tag: 'v1',
@@ -127,7 +144,7 @@ describe('what a person sees in Novedades (#462)', () => {
       items: Array.from({ length: 20 }, (_, i) => ({ title: `viejo ${i}`, text: 'x', app: 'backoffice', pr: null })),
       prIssues: {},
     });
-    await addDeploy(record('v2', { endedAt: '2026-10-20T10:00:00Z' }));
+    await addDeploy(record('v2', { endedAt: '2026-10-20T10:00:00.000Z' }));
     await saveUpdate({
       repo: 'acme/app',
       tag: 'v2',
@@ -137,11 +154,11 @@ describe('what a person sees in Novedades (#462)', () => {
       items: [{ title: 'reciente', text: 'x', app: 'backoffice', pr: null }],
       prIssues: {},
     });
-    const shown = await changesFor(ana, [backoffice], [backoffice], new Date('2026-10-25T00:00:00Z'));
+    const shown = await changesFor(ana, [backoffice], [backoffice], new Date('2026-10-25T00:00:00.000Z'));
     expect(shown).toHaveLength(15);
     expect(shown[0].title).toBe('reciente');
-    expect((await changesFor(ana, [backoffice], [backoffice], new Date('2026-12-25T00:00:00Z'))).length).toBe(15);
-    await addDeploy(record('v3', { endedAt: '2026-10-21T10:00:00Z' }));
+    expect((await changesFor(ana, [backoffice], [backoffice], new Date('2026-12-25T00:00:00.000Z'))).length).toBe(15);
+    await addDeploy(record('v3', { endedAt: '2026-10-21T10:00:00.000Z' }));
     await saveUpdate({
       repo: 'acme/app',
       tag: 'v3',
@@ -152,14 +169,17 @@ describe('what a person sees in Novedades (#462)', () => {
       prIssues: {},
     });
     // 17 in the two weeks: all of them, and nothing older.
-    expect((await changesFor(ana, [backoffice], [backoffice], new Date('2026-10-25T00:00:00Z'))).map((c) => c.tag)).toEqual([...Array(16).fill('v3'), 'v2']);
+    expect((await changesFor(ana, [backoffice], [backoffice], new Date('2026-10-25T00:00:00.000Z'))).map((c) => c.tag)).toEqual([
+      ...Array(16).fill('v3'),
+      'v2',
+    ]);
   });
 
   it('counts what came out since they last opened Novedades, or since their account was made', async () => {
     for (const [tag, endedAt] of [
-      ['v1', '2026-10-20T10:00:00Z'],
-      ['v2', '2026-10-22T10:00:00Z'],
-      ['v3', '2026-10-24T10:00:00Z'],
+      ['v1', '2026-10-20T10:00:00.000Z'],
+      ['v2', '2026-10-22T10:00:00.000Z'],
+      ['v3', '2026-10-24T10:00:00.000Z'],
     ]) {
       await addDeploy(record(tag, { endedAt }));
       await saveUpdate({
@@ -172,9 +192,9 @@ describe('what a person sees in Novedades (#462)', () => {
         prIssues: {},
       });
     }
-    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-21T00:00:00Z' }, [backoffice])).toBe(2);
-    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z', updatesSeenAt: '2026-10-23T00:00:00Z' }, [backoffice])).toBe(1);
-    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z' }, [])).toBe(0);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-21T00:00:00.000Z' }, [backoffice])).toBe(2);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00.000Z', updatesSeenAt: '2026-10-23T00:00:00.000Z' }, [backoffice])).toBe(1);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00.000Z' }, [])).toBe(0);
   });
 
   it('without its entry, the requests it carried; and nothing when it carried none of their apps', async () => {
@@ -196,6 +216,6 @@ describe('what a person sees in Novedades (#462)', () => {
     await addDeploy(record('v1.0.0'));
     await saveUpdate({ repo: 'acme/app', tag: 'v1.0.0', state: 'ready', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: '' });
     expect(await changesFor(ana, [backoffice])).toEqual([]);
-    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00Z' }, [backoffice])).toBe(0);
+    expect(await unreadUpdates({ ...ana, createdAt: '2026-10-01T00:00:00.000Z' }, [backoffice])).toBe(0);
   });
 });

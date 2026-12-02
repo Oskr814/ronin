@@ -10,6 +10,9 @@ import { createUser, setMailPrefs } from '../accounts.js';
 import { createRequest, getRequest, MAX_PROTOTYPES, prototypePatchPath, requestImagePath, updateRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
+// The portal, its quotas and locks are in the database (#831).
+useTestDb(['portal_requests', 'portal_users', 'quotas', 'repo_state', 'locks', 'lock_waits', 'runs', 'settings_log']);
+
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
@@ -230,9 +233,6 @@ describe('portal prototype', () => {
 // #508: without quota it isn't a failure, nor the team's: it waits, and the
 // person hears when, once.
 describe('portal prototype without Claude quota', () => {
-  // The quota registry is in the database (#831).
-  useTestDb(['quotas', 'repo_state']);
-
   it('stays where it was, tells the person when it resumes once, and goes to nobody', async () => {
     const { withActiveRepo } = await import('@platform/agents/repo-context.js');
     const { AgentQuotaError } = await import('@platform/agents/errors.js');

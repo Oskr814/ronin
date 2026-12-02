@@ -75,7 +75,7 @@ Desde la ficha se le pide a ronin lo mismo que comentando en GitHub: resolver co
 - [Changelog](https://oskr814.github.io/ronin/operar/changelog/): publicación automática de releases
 - [Bloqueos](https://oskr814.github.io/ronin/referencia/bloqueos/): cuándo ronin se detiene y avisa por email
 - Portal de pedidos: `PORTAL_URL` y `PORTAL_SESSION_SECRET` en `.env`, y el bloque `portal` en la configuración del repositorio (Ajustes) ([`docs/DESIGN.md` §16.9](docs/DESIGN.md))
-- Despliegues: el bloque `deploy` en la configuración del repositorio (Ajustes), `DEPLOYS_DATA_DIR` en `.env` (respaldarlo) y el evento `workflow_run` en los webhooks (`scripts/init-webhooks.sh`) ([`docs/DESIGN.md` §18.8](docs/DESIGN.md))
+- Despliegues: el bloque `deploy` en la configuración del repositorio (Ajustes), el evento `workflow_run` en los webhooks (`scripts/init-webhooks.sh`) ([`docs/DESIGN.md` §18.8](docs/DESIGN.md))
 - Ajustes: nada que configurar; `SETTINGS_DATA_DIR` (por defecto `settings-data/`) guarda lo que se cambia en el tablero, el equipo y el registro: respaldarlo ([`docs/DESIGN.md` §19.10](docs/DESIGN.md))
 - Reuniones: `MEETINGS_DATA_DIR` en `.env` (respaldarlo), y la key de Linear del repo para los proyectos ([`docs/DESIGN.md` §17.7](docs/DESIGN.md))
 

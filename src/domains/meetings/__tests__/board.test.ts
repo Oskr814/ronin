@@ -3,6 +3,23 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { createMeeting } from '../meetings.js';
 import type { Meeting } from '../types.js';
 import { meetingOriginal, parseUpload } from '../board.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 const SC = 'northwind/shoppingcart';
 const ENTRIES = [{ productRepo: SC }] as RepoEntry[];

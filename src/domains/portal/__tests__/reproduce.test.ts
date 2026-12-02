@@ -8,6 +8,10 @@ import type { PrototypeTarget } from '../app-run.js';
 import type { AppRun } from '../types.js';
 import { createUser, setMailPrefs } from '../accounts.js';
 import { createRequest, getRequest, MAX_REPRODUCTIONS, prototypePatchPath, requestImagePath, updateRequest } from '../requests.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, its quotas and locks are in the database (#831).
+const db = useTestDb(['portal_requests', 'portal_users', 'quotas', 'repo_state', 'locks', 'lock_waits', 'runs', 'settings_log']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async () => {});
@@ -101,6 +105,13 @@ async function errorRequest(over: { questions?: number; tries?: number } = {}) {
   return r.number;
 }
 
+// The portal as new: its requests and accounts, and their files.
+async function reset() {
+  await rm(config.portal.dataDir, { recursive: true, force: true });
+  await db().deleteFrom('portal_requests').execute();
+  await db().deleteFrom('portal_users').execute();
+}
+
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   sendMail.mockClear();
@@ -192,7 +203,7 @@ describe('reproduceRequest', () => {
       [{ ...reproduced, test: undefined }, /sin un test que lo pruebe/],
     ];
     for (const [result, reason] of cases) {
-      await rm(config.portal.dataDir, { recursive: true, force: true });
+      await reset();
       sendMail.mockClear();
       const n = await errorRequest();
       agentWrites(result);
@@ -205,7 +216,7 @@ describe('reproduceRequest', () => {
       // The person hears now; the team, once the worker opened its issue.
       expect(sendMail.mock.calls.map((c) => (c as unknown as [{ subject: string }])[0].subject)).toEqual([expect.stringMatching(/^Recibimos tu pedido/)]);
     }
-    await rm(config.portal.dataDir, { recursive: true, force: true });
+    await reset();
     const n = await errorRequest();
     draftDiff.mockResolvedValueOnce('');
     agentWrites(reproduced);
@@ -226,7 +237,7 @@ describe('reproduceRequest', () => {
 
   it('not reproduced on its last try, or out of questions: the team’s, never closed', async () => {
     for (const over of [{ tries: MAX_REPRODUCTIONS - 1 }, { questions: 3 }]) {
-      await rm(config.portal.dataDir, { recursive: true, force: true });
+      await reset();
       const n = await errorRequest(over);
       agentWrites(notReproduced, async (target) => expect(await target.task({} as never, extra)).toMatchObject({ canAsk: false }));
       await reproduceRequest(n);
@@ -247,7 +258,7 @@ describe('reproduceRequest', () => {
     expect(r.events?.map((e) => e.kind)).toEqual(['failed', 'failed', 'classified', 'mail']);
     expect(r.events?.[0]).toMatchObject({ step: 'reproduce' });
 
-    await rm(config.portal.dataDir, { recursive: true, force: true });
+    await reset();
     runOnApp.mockReset();
     const m = await errorRequest();
     runOnApp.mockRejectedValue(new ReproductionDeclined('La pantalla no existe'));

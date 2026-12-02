@@ -1,22 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { extractPasted } from '../extract.js';
-import {
-  createMeeting,
-  DuplicateMeeting,
-  getMeeting,
-  listMeetings,
-  meetingDir,
-  meetingTitle,
-  putMeeting,
-  readNotes,
-  readOriginal,
-  updateMeeting,
-} from '../meetings.js';
-import { setDb, type Db } from '@platform/db/db.js';
-import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { createMeeting, DuplicateMeeting, getMeeting, listMeetings, meetingDir, meetingTitle, readNotes, readOriginal, updateMeeting } from '../meetings.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
 
 const SC = 'northwind/shoppingcart';
 const BM = 'Contoso/contoso';
@@ -27,22 +15,10 @@ beforeEach(async () => {
   await rm(config.meetings.dataDir, { recursive: true, force: true });
 });
 
-// The same behavior, whichever keeps them.
-let db: Db | undefined;
-let drop: (() => Promise<void>) | undefined;
-if (TEST_DATABASE_URL) {
-  beforeAll(async () => ({ db, drop } = await testDb()));
-  afterAll(async () => {
-    setDb(null);
-    await drop?.();
-  });
-}
-
-describe.each([['in files', false], ...(TEST_DATABASE_URL ? [['in Postgres', true] as const] : [])] as const)('createMeeting, %s', (_name, inDb) => {
-  beforeEach(async () => {
-    setDb(inDb ? db! : null);
-    if (inDb) await db!.deleteFrom('meetings').execute();
-  });
+// The meetings in the table meetings (#235, stage 2; only there since #831),
+// their notes and file in their folder.
+describe('createMeeting', () => {
+  useTestDb(['meetings']);
 
   it("keeps the notes and the file in the meeting's folder, readable only by ronin", async () => {
     const file = { name: 'Seguimiento semanal – 16 oct.txt', data: Buffer.from(NOTES) };
@@ -103,42 +79,6 @@ describe.each([['in files', false], ...(TEST_DATABASE_URL ? [['in Postgres', tru
     expect(m.events.map((e) => (e as { by?: string }).by).sort()).toEqual(['a', 'p1', 'p2', 'p3', 'p4']);
     expect(m.updatedAt > NOW.toISOString()).toBe(true);
     await expect(updateMeeting(9, () => {})).rejects.toThrow('No existe esa reunión.');
-  });
-});
-
-describe('createMeeting, in files only', () => {
-  beforeEach(() => setDb(null));
-
-  it('lets the notes in again when the meeting that had them never got written', async () => {
-    await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) }, NOW);
-    await rm(meetingDir(1), { recursive: true });
-    expect((await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) }, NOW)).number).toBe(2);
-    expect(JSON.parse(await readFile(join(config.meetings.dataDir, 'meetings', 'counter.json'), 'utf8')).last).toBe(2);
-  });
-});
-
-describe.skipIf(!TEST_DATABASE_URL)('meetings, imported to Postgres', () => {
-  it('keep their number, and the next one comes after the last', async () => {
-    setDb(db!);
-    await db!.deleteFrom('meetings').execute();
-    const old = {
-      number: 7,
-      repo: SC,
-      title: 'Vieja',
-      by: 'a',
-      source: { kind: 'pasted' as const },
-      chars: 3,
-      hash: 'h7',
-      status: 'done' as const,
-      events: [],
-      createdAt: NOW.toISOString(),
-      updatedAt: NOW.toISOString(),
-    };
-    await putMeeting(old);
-    await putMeeting({ ...old, status: 'discarded' });
-    expect(await getMeeting(7)).toEqual({ ...old, status: 'discarded' });
-    expect((await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) }, NOW)).number).toBe(8);
-    setDb(null);
   });
 });
 

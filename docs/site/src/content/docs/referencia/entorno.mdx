@@ -104,7 +104,6 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_ALLOWED_USERS` | — | Si tiene logins, solo ellos entran, hasta que se elija la Entrada en Ajustes. |
 | `DASHBOARD_SESSION_DAYS` | `7` | Cuánto dura una sesión. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
-| `SETTINGS_DATA_DIR` | `settings-data` | Las sesiones del tablero, sin `DATABASE_URL`. Única copia: respáldalo. |
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda: los repositorios, los workspaces, el equipo, Ajustes, Despliegues, Reuniones y el Portal. **Obligatoria:** sin ella, ronin no arranca. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |
 | `TEST_DATABASE_URL` | — | Solo para las pruebas que necesitan un Postgres real. |
@@ -124,7 +123,6 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 | `PORTAL_EXPIRE_HOURS` | `24` | Horas sin respuesta de la persona hasta que el pedido se cancela solo. |
 | `PORTAL_DATA_DIR` | `portal-data` | Las imágenes de los pedidos y, sin `DATABASE_URL`, los pedidos y las cuentas. Única copia: respáldalo. |
 | `MEETINGS_DATA_DIR` | `meetings-data` | Las notas de las reuniones. Única copia: respáldalo. |
-| `DEPLOYS_DATA_DIR` | `deploys-data` | Qué llevó cada release, sin `DATABASE_URL`. Única copia: respáldalo. |
 | `METRICS_DATA_DIR` | `metrics-data` | Lo que Métricas lee de GitHub y el registro de los bloqueos. Lo de GitHub se vuelve a traer solo; los motivos de los bloqueos no: respáldalo. |
 
 ## Exploración y previews

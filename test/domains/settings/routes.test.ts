@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { rm } from 'node:fs/promises';
 import type { Access } from '@domains/access/types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
@@ -22,7 +21,6 @@ vi.mock('@platform/config/repos.js', async (importOriginal) => ({
   loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/x' }],
 }));
 
-const { config } = await import('@platform/config/config.js');
 const { dashboardApp } = await import('@apps/api/routes.js');
 
 const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', permission: 'admin' }] };
@@ -32,9 +30,7 @@ const call = (path: string, init: RequestInit = {}, access = ADMIN) =>
 const post = (path: string, body: unknown, access = ADMIN) =>
   call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, access);
 
-beforeEach(async () => {
-  await rm(config.settings.dataDir, { recursive: true, force: true });
-});
+beforeEach(async () => {});
 
 describe('Ajustes from the dashboard, in Hono', () => {
   it('gives everyone their profile, and the rest only to admins', async () => {

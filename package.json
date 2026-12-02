@@ -35,11 +35,6 @@
     "backup": "bash scripts/backup.sh",
     "restore": "bash scripts/restore.sh",
     "db:migrate": "tsx --env-file=.env scripts/db-migrate.ts",
-    "db:import-deploys": "tsx --env-file=.env scripts/db-import-deploys.ts",
-    "db:import-meetings": "tsx --env-file=.env scripts/db-import-meetings.ts",
-    "db:import-portal": "tsx --env-file=.env scripts/db-import-portal.ts",
-    "db:import-runs": "tsx --env-file=.env scripts/db-import-runs.ts",
-    "db:import-usage": "tsx --env-file=.env scripts/db-import-usage.ts",
     "model:import": "tsx --env-file=.env src/apps/cli/model-import.ts",
     "connections": "tsx --env-file=.env src/apps/cli/connections.ts",
     "accounts": "tsx --env-file=.env src/apps/cli/accounts.ts"

@@ -129,7 +129,6 @@ describe('portal admin', () => {
   });
 
   it('records each change in the Registro of Ajustes (#174)', async () => {
-    await rm(config.settings.dataDir, { recursive: true, force: true });
     const { user } = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'persona@x.com', name: 'María', grants: [grant] });
     await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { name: 'María José', dailyLimit: 9, disabled: true });
     const { readSettingsLog } = await import('@domains/settings/settings.js');

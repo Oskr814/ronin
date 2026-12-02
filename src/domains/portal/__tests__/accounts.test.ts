@@ -1,20 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFile, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { adminView, createUser, findUserByEmail, getUser, issueLink, LINK_TTL_MS, listUsers, redeemLink, updateUser, userForLink } from '../accounts.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal's accounts, in portal_users (only there since #831).
+useTestDb(['portal_requests', 'portal_users', 'settings_log']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
-const file = () => join(config.portal.dataDir, 'accounts.json');
-// store.pg.test.ts runs these again with the accounts in Postgres. What's
-// kept, as text: the file, or the table's rows.
-const onFiles = process.env.RONIN_TEST_STORE !== 'pg';
-const stored = async () => {
-  const db = getDb();
-  return db ? JSON.stringify(await db.selectFrom('portal_users').selectAll().execute()) : readFile(file(), 'utf8');
-};
+// What's kept, as text: the table's rows.
+const stored = async () => JSON.stringify(await requireDb().selectFrom('portal_users').selectAll().execute());
 const maria = {
   email: ' MFernandez@Example.com ',
   name: 'María Fernández',
@@ -27,12 +24,11 @@ beforeEach(async () => {
 });
 
 describe('portal accounts', () => {
-  it('creates an account by its normalized email, without a password, readable only by the runner', async () => {
+  it('creates an account by its normalized email, without a password', async () => {
     const user = await createUser(maria);
     expect(user).toMatchObject({ email: 'mfernandez@example.com', name: 'María Fernández', disabled: false, sessionVersion: 1, createdBy: 'oskr814' });
     expect(user.passwordHash).toBeUndefined();
     expect((await findUserByEmail('MFERNANDEZ@example.com'))?.id).toBe(user.id);
-    if (onFiles) expect((await stat(file())).mode & 0o777).toBe(0o600);
   });
 
   it('refuses a second account with the same email, and an invalid one', async () => {
@@ -101,12 +97,5 @@ describe('portal accounts', () => {
     const view = adminView((await getUser(user.id))!);
     expect(view).toMatchObject({ hasPassword: true, link: { kind: 'reset' } });
     expect(JSON.stringify(view)).not.toMatch(/scrypt|tokenHash/);
-  });
-
-  it.skipIf(!onFiles)('a file that does not read is an error, never an empty list', async () => {
-    await createUser(maria);
-    const { writeFile } = await import('node:fs/promises');
-    await writeFile(file(), '{ roto');
-    await expect(listUsers()).rejects.toThrow();
   });
 });

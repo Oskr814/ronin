@@ -1,13 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { rmSync } from 'node:fs';
-import { config } from '@platform/config/config.js';
-import { setDb, type Db } from '@platform/db/db.js';
-import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { claimWriting, getUpdate, listUpdates, MAX_ATTEMPTS, saveUpdate } from '../store.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// In the database (#235, stage 2; only there since #831).
+useTestDb(['portal_updates']);
 
 const NOW = new Date('2026-10-25T12:00:00Z');
 
-// The same behavior, whichever keeps them.
 function behaves(name: string, setup: () => Promise<void>) {
   describe(name, () => {
     beforeEach(setup);
@@ -44,23 +43,4 @@ function behaves(name: string, setup: () => Promise<void>) {
   });
 }
 
-behaves('updates store, in a file (without DATABASE_URL)', async () => {
-  setDb(null);
-  rmSync(`${config.portal.dataDir}/updates.json`, { force: true });
-});
-
-describe.skipIf(!TEST_DATABASE_URL)('with Postgres', () => {
-  let db: Db;
-  let drop: () => Promise<void>;
-  beforeAll(async () => {
-    ({ db, drop } = await testDb());
-  });
-  afterAll(async () => {
-    setDb(null);
-    await drop();
-  });
-  behaves('updates store, in Postgres', async () => {
-    setDb(db);
-    await db.deleteFrom('portal_updates').execute();
-  });
-});
+behaves('the updates store', async () => {});

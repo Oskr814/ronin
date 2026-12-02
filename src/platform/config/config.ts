@@ -296,18 +296,6 @@ export const config = {
   meetings: {
     dataDir: resolve(process.env.MEETINGS_DATA_DIR || 'meetings-data'),
   },
-  // The deploys ronin published (#158, deploy/): what each release carried
-  // (its PRs and portal requests), who published it and how its workflow
-  // ended. GitHub has the releases; only this says which requests to tell.
-  deploys: {
-    dataDir: resolve(process.env.DEPLOYS_DATA_DIR || 'deploys-data'),
-  },
-  // What the dashboard's Ajustes keep (#174): the values changed there, who
-  // the team are (their profile) and the record of every change. The only
-  // copy, like the portal's.
-  settings: {
-    dataDir: resolve(process.env.SETTINGS_DATA_DIR || 'settings-data'),
-  },
   // What each app's base seed has (#202), per repo, app and hash of what
   // defines it — see domains/previews/seed-catalog.ts. Never in the product repo: it
   // names the seeded clients and users, and ronin regenerates it on its own.

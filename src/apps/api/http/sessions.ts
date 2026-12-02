@@ -1,9 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { join } from 'node:path';
 import { sql } from 'kysely';
-import { config } from '@platform/config/config.js';
 import { onStore } from '@platform/store/backend.js';
-import { readJson, withJson } from '@platform/fs/atomic-json.js';
 
 // The dashboard's sessions, on the server. The cookie (auth.ts) carries a
 // random id next to the login and the token; here only that id's hash is
@@ -12,8 +9,7 @@ import { readJson, withJson } from '@platform/fs/atomic-json.js';
 // and GitHub refusing the token end it right away, not when the cookie
 // expires.
 //
-// With DATABASE_URL, in dashboard_sessions; else in
-// <SETTINGS_DATA_DIR>/dashboard-sessions.json, readable only by ronin.
+// In dashboard_sessions.
 
 export interface StoredSession {
   login: string;
@@ -33,63 +29,37 @@ export interface SessionStore {
 export const newSessionId = () => randomBytes(32).toString('base64url');
 const hashOf = (sid: string) => createHash('sha256').update(sid).digest('hex');
 
-interface FileSession {
-  login: string;
-  createdAt: string;
-  expiresAt: string;
-}
-type SessionFile = Record<string, FileSession>;
-
-const sessionsPath = () => join(config.settings.dataDir, 'dashboard-sessions.json');
-const empty = (): SessionFile => ({});
-
 export const sessionStore: SessionStore = {
   async add(sid, { login, expiresAt }) {
     const expires = new Date(expiresAt).toISOString();
-    await onStore({
+    await onStore(
       // The expired ones go on the way: nobody else deletes them.
-      db: async (db) => {
-        await db.deleteFrom('dashboard_sessions').where('expires_at', '<', sql<Date>`now()`).execute();
-        await db.insertInto('dashboard_sessions').values({ session_hash: hashOf(sid), login, expires_at: expires }).execute();
+      async (db) => {
+        await db
+          .deleteFrom('dashboard_sessions')
+          .where('expires_at', '<', sql<Date>`now()`)
+          .execute();
+        await db
+          .insertInto('dashboard_sessions')
+          .values({ session_hash: hashOf(sid), login, expires_at: expires })
+          .execute();
       },
-      files: () => withJson<SessionFile, void>(sessionsPath(), empty, (file) => {
-        for (const [hash, s] of Object.entries(file)) if (Date.parse(s.expiresAt) <= Date.now()) delete file[hash];
-        file[hashOf(sid)] = { login, createdAt: new Date().toISOString(), expiresAt: expires };
-      }),
-    });
+    );
   },
   async find(sid) {
-    const row = await onStore({
-      db: async (db) => {
-        const r = await db.selectFrom('dashboard_sessions').select(['login', 'expires_at']).where('session_hash', '=', hashOf(sid)).executeTakeFirst();
-        return r ? { login: r.login, expiresAt: new Date(r.expires_at).getTime() } : null;
-      },
-      files: async () => {
-        const s = (await readJson(sessionsPath(), empty))[hashOf(sid)];
-        return s ? { login: s.login, expiresAt: Date.parse(s.expiresAt) } : null;
-      },
+    const row = await onStore(async (db) => {
+      const r = await db.selectFrom('dashboard_sessions').select(['login', 'expires_at']).where('session_hash', '=', hashOf(sid)).executeTakeFirst();
+      return r ? { login: r.login, expiresAt: new Date(r.expires_at).getTime() } : null;
     });
     return row;
   },
   async remove(sid) {
-    await onStore({
-      db: async (db) => {
-        await db.deleteFrom('dashboard_sessions').where('session_hash', '=', hashOf(sid)).execute();
-      },
-      files: () => withJson<SessionFile, void>(sessionsPath(), empty, (file) => {
-        delete file[hashOf(sid)];
-      }),
+    await onStore(async (db) => {
+      await db.deleteFrom('dashboard_sessions').where('session_hash', '=', hashOf(sid)).execute();
     });
   },
   async removeLogin(login) {
-    return onStore({
-      db: async (db) => Number((await db.deleteFrom('dashboard_sessions').where('login', '=', login).executeTakeFirst()).numDeletedRows),
-      files: () => withJson<SessionFile, number>(sessionsPath(), empty, (file) => {
-        const theirs = Object.keys(file).filter((hash) => file[hash].login === login);
-        for (const hash of theirs) delete file[hash];
-        return theirs.length;
-      }),
-    });
+    return onStore(async (db) => Number((await db.deleteFrom('dashboard_sessions').where('login', '=', login).executeTakeFirst()).numDeletedRows));
   },
 };
 
