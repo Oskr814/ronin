@@ -1,5 +1,5 @@
 import { log } from '../logger.js';
-import { getDb } from '../db/db.js';
+import { requireDb } from '../db/db.js';
 import { loadRepos } from '../config/repos.js';
 import { withActiveRepo, type RepoEntry } from '../agents/repo-context.js';
 
@@ -27,11 +27,9 @@ export function runWorker(failed: string, main: () => Promise<void>, onFailure?:
 // The GitHub token of the code connection, as the processes that start
 // workers keep it: with ronin's GitHub App (#610), an installation token
 // that runs out in an hour, so a worker that goes on for longer (an
-// exploration, a meeting) mints it again as they do. Without a database,
-// the one it was started with.
+// exploration, a meeting) mints it again as they do.
 async function freshGithubToken(): Promise<void> {
-  const db = getDb();
-  if (!db) return;
+  const db = requireDb();
   const { refreshGithubToken, watchGithubToken } = await import('../integrations/registry/boot.js');
   await refreshGithubToken(db).catch((error) => log.error('integraciones: no se pudo leer el token de la conexión de código', error));
   watchGithubToken(db);

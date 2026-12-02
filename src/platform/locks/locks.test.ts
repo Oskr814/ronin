@@ -1,12 +1,13 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { hostname } from 'node:os';
+import { sql } from 'kysely';
+import { useTestDb } from '../db/use-test-db.js';
 
-let base = '';
+// The locks and slots, as rows of Postgres (locks-db.ts; only there since #831).
+const db = useTestDb(['locks', 'lock_waits']);
+
 let repo: string | undefined;
-vi.mock('../agents/repo-context.js', () => ({ activeRepo: () => ({ worktreeBasePath: base, productRepo: repo }) }));
+vi.mock('../agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: repo ?? 'acme/product' }) }));
 async function withActiveRepoName<T>(name: string, fn: () => Promise<T>): Promise<T> {
   repo = name;
   try {
@@ -18,17 +19,18 @@ async function withActiveRepoName<T>(name: string, fn: () => Promise<T>): Promis
 
 const { tryLockResource, unlockResource, withResourceLock, pinResources, unpinResources, withSlots } = await import('./locks.js');
 
-const lockFile = (resource: string) => join(base, '.locks', `${resource}.lock`);
+const held = async (name: string, scope = 'acme/product') =>
+  Boolean(await db().selectFrom('locks').select('name').where('scope', '=', scope).where('name', '=', name).executeTakeFirst());
 
-beforeEach(async () => {
-  base = await mkdtemp(join(tmpdir(), 'ronin-locks-'));
-  vi.spyOn(process, 'cwd').mockReturnValue(base);
-});
+// A lock of another process of this host, live or gone.
+const heldBy = (name: string, pid: number, scope = 'acme/product') =>
+  db()
+    .insertInto('locks')
+    .values({ scope, name, holder: `${hostname()}:${pid}`, host: hostname(), pid, lease_until: sql<string>`now() + interval '1 minute'` })
+    .execute();
 
 afterEach(async () => {
   await unpinResources();
-  vi.restoreAllMocks();
-  await rm(base, { recursive: true, force: true });
 });
 
 describe('tryLockResource', () => {
@@ -36,17 +38,17 @@ describe('tryLockResource', () => {
     expect(await tryLockResource('issue-1')).toBe(true);
     expect(await tryLockResource('issue-1')).toBe(false);
     await unlockResource('issue-1');
-    expect(existsSync(lockFile('issue-1'))).toBe(false);
+    expect(await held('issue-1')).toBe(false);
     expect(await tryLockResource('issue-1')).toBe(true);
     await unlockResource('issue-1');
   });
 
   it('respects a lock held by another live process, and takes over one left by a dead one', async () => {
-    await mkdir(join(base, '.locks'), { recursive: true });
-    await writeFile(lockFile('pr-2'), String(process.ppid));
+    await heldBy('pr-2', process.ppid);
     expect(await tryLockResource('pr-2')).toBe(false);
 
-    await writeFile(lockFile('pr-2'), '999999999');
+    await db().deleteFrom('locks').execute();
+    await heldBy('pr-2', 999_999_999);
     expect(await tryLockResource('pr-2')).toBe(true);
     await unlockResource('pr-2');
   });
@@ -62,8 +64,12 @@ describe('withResourceLock', () => {
   });
 
   it('releases the resource even when fn throws', async () => {
-    await expect(withResourceLock('issue-4', 'wait', async () => { throw new Error('boom'); })).rejects.toThrow('boom');
-    expect(existsSync(lockFile('issue-4'))).toBe(false);
+    await expect(
+      withResourceLock('issue-4', 'wait', async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await held('issue-4')).toBe(false);
   });
 });
 
@@ -72,11 +78,11 @@ describe('pinResources', () => {
     await pinResources(['pr-5', 'issue-5']);
     expect(await tryLockResource('issue-5')).toBe(true);
     await unlockResource('issue-5');
-    expect(existsSync(lockFile('issue-5'))).toBe(true);
+    expect(await held('issue-5')).toBe(true);
 
     await unpinResources();
-    expect(existsSync(lockFile('issue-5'))).toBe(false);
-    expect(existsSync(lockFile('pr-5'))).toBe(false);
+    expect(await held('issue-5')).toBe(false);
+    expect(await held('pr-5')).toBe(false);
   });
 });
 
@@ -84,52 +90,48 @@ describe('withSlots', () => {
   it('never runs more than `limit` at once', async () => {
     let running = 0;
     let peak = 0;
-    const job = () => withSlots('issue', 1, {}, async () => {
-      running++;
-      peak = Math.max(peak, running);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      running--;
-    });
+    const job = () =>
+      withSlots('issue', 1, {}, async () => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        running--;
+      });
     await Promise.all([job(), job()]);
     expect(peak).toBe(1);
   });
 
   it('gives each repo its own slots: a full repo never holds another back', async () => {
-    const { readdir } = await import('node:fs/promises');
-    await mkdir(join(base, '.ronin-slots'), { recursive: true });
     // acme/busy has its only slot taken by another live process.
-    await writeFile(join(base, '.ronin-slots', `${encodeURIComponent('acme/busy')}~all-0.lock`), String(process.ppid));
-    const ran = await withActiveRepoName('acme/idle', () => withSlots('issue', 1, {}, async () => readdir(join(base, '.ronin-slots'))));
-    expect(ran).toContain(`${encodeURIComponent('acme/idle')}~all-0.lock`);
+    await heldBy('all-0', process.ppid, 'acme/busy');
+
+    const ran = await withActiveRepoName('acme/idle', () => withSlots('issue', 1, {}, async () => held('all-0', 'acme/idle')));
+
+    expect(ran).toBe(true);
   });
 
   it("returns fn's result and frees its slots", async () => {
     expect(await withSlots('update', 2, { update: 1 }, async () => 7)).toBe(7);
-    expect(existsSync(join(base, '.ronin-slots', 'all-0.lock'))).toBe(false);
-    expect(existsSync(join(base, '.ronin-slots', 'kind-update-0.lock'))).toBe(false);
+    expect(await db().selectFrom('locks').select('name').execute()).toEqual([]);
   });
 
   it('marks a job as waiting while it has no slot, and clears the mark once it has one', async () => {
-    const { readdir, readFile } = await import('node:fs/promises');
-    const waitingDir = join(base, '.ronin-slots', 'waiting');
+    const waiting = () => db().selectFrom('lock_waits').select(['kind', 'label', 'repo']).execute();
     let release!: () => void;
-    const first = withSlots('issue', 1, {}, () => new Promise<void>((resolve) => { release = resolve; }), 'issue #1');
+    const first = withSlots('issue', 1, {}, () => new Promise<void>((resolve) => (release = resolve)), 'issue #1');
     await vi.waitFor(() => expect(release).toBeDefined());
     const second = withSlots('issue', 1, {}, async () => 'ran', 'issue #2');
 
-    await vi.waitFor(async () => expect(await readdir(waitingDir)).toHaveLength(1));
-    const [file] = await readdir(waitingDir);
-    expect(JSON.parse(await readFile(join(waitingDir, file), 'utf8'))).toMatchObject({ pid: process.pid, kind: 'issue', label: 'issue #2', since: expect.any(String) });
+    await vi.waitFor(async () => expect(await waiting()).toEqual([{ kind: 'issue', label: 'issue #2', repo: 'acme/product' }]));
 
     release();
     await first;
     expect(await second).toBe('ran');
-    expect(await readdir(waitingDir)).toEqual([]);
+    expect(await waiting()).toEqual([]);
   });
 
   it('leaves no mark for a job that got its slot right away', async () => {
     await withSlots('issue', 1, {}, async () => {});
-    expect(existsSync(join(base, '.ronin-slots', 'waiting'))).toBe(false);
+    expect(await db().selectFrom('lock_waits').select('id').execute()).toEqual([]);
   });
 });
-

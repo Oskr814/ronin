@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Access } from '@domains/access/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+useTestDb(['locks', 'lock_waits', 'runs']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/config/repos.js', () => ({

@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import type { Access } from '@domains/access/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const launched = vi.fn(async (_n: number) => {});

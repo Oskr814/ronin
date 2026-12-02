@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 
 // GitHub as the person, Linear and its queue are stand-ins: what's checked
 // is what gets created, with what, and that nothing is created twice.

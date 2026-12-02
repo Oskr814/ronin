@@ -3,6 +3,10 @@ import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks and the runs are in the database (#831).
+useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 
 // A meeting approved when the workspace's issues are in Linear (#501, B7f):
 // all of it goes there through the issues contract, against the fake as
