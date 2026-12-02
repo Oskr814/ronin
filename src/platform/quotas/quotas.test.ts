@@ -1,14 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { useTestDb } from '../db/use-test-db.js';
 import { listQuotas, noticeOnce, quotaFor, recordQuota } from './quotas.js';
 
-// The quota registry (#508), on the files (no DATABASE_URL). It knows no
-// integration: these tests use a kind of their own.
-beforeEach(() => {
-  process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-quotas-'));
-});
+// The quota registry (#508). It knows no integration: these tests use a
+// kind of their own.
+useTestDb(['quotas']);
 
 describe('quotaFor', () => {
   it('keeps what was last seen, with its details, and an exhausted one expires when its reset passes', async () => {

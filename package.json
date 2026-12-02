@@ -7,7 +7,7 @@
   "description": "Supervisor autonomo para implementacion de specs via GitHub como maquina de estados",
   "scripts": {
     "tick": "tsx src/apps/api/tick/main.ts",
-    "test": "vitest run",
+    "test": "bash scripts/test.sh",
     "typecheck": "tsc -p tsconfig.test.json && tsc --noEmit -p src/apps/portal && tsc --noEmit -p src/apps/dashboard && tsc --noEmit -p src/apps/live",
     "format": "bash scripts/format.sh",
     "tone": "tsx scripts/tone.ts",
@@ -39,7 +39,6 @@
     "db:import-deploys": "tsx --env-file=.env scripts/db-import-deploys.ts",
     "db:import-meetings": "tsx --env-file=.env scripts/db-import-meetings.ts",
     "db:import-portal": "tsx --env-file=.env scripts/db-import-portal.ts",
-    "db:import-local-state": "tsx --env-file=.env scripts/db-import-local-state.ts",
     "db:import-runs": "tsx --env-file=.env scripts/db-import-runs.ts",
     "db:import-usage": "tsx --env-file=.env scripts/db-import-usage.ts",
     "model:import": "tsx --env-file=.env src/apps/cli/model-import.ts",

@@ -6,6 +6,10 @@ import { config } from '../config/config.js';
 import { quotaFor } from '../quotas/quotas.js';
 import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { forgetRateLimitMeasures, noteGhRateLimit, noteRateLimit, readRateLimit } from './rate-limit.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 // The GitHub API's rate limit into the quota registry (#508).
 beforeEach(() => {

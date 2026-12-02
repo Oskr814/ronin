@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { quotaFor } from '@platform/quotas/quotas.js';
 import { actionsQuotaKey, apiQuotaView, githubApiQuotaKey, nextMonthStart, recordActionsExhausted } from './quota.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 // GitHub's quotas in the registry (#508), on the files (no DATABASE_URL).
 beforeEach(() => {

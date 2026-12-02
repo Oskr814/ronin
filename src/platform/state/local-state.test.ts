@@ -1,12 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect } from 'vitest';
+import { useTestDb } from '../db/use-test-db.js';
+import { fromEntries, toEntries } from './local-state-db.js';
+import type { LocalState } from './local-state.js';
 
-let localStatePath = '';
-vi.mock('../config/config.js', () => ({
-  config: new Proxy({}, { get: (_t, prop) => (prop === 'localStatePath' ? localStatePath : undefined) }),
-}));
+// Each repo's state, in repo_state (#235, stage 3.3; only there since #831).
+const db = useTestDb(['repo_state']);
 
 const {
   incrementChecksPendingCount,
@@ -22,21 +20,8 @@ const {
   recordBlock,
   rememberedRepoCi,
 } = await import('./local-state.js');
+const { readLocalState: read, writeLocalState } = await import('./local-state.js');
 const { withActiveRepo } = await import('../agents/repo-context.js');
-
-// local-state.pg.test.ts runs these again with the state in Postgres.
-const onFiles = process.env.RONIN_TEST_STORE !== 'pg';
-
-let dir: string;
-
-beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'ronin-local-state-test-'));
-  localStatePath = join(dir, 'state.json');
-});
-
-afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-});
 
 function withRepo<T>(repo: string, fn: () => Promise<T>): Promise<T> {
   return withActiveRepo({ productRepo: repo, productRepoPath: '/tmp/unused' }, fn);
@@ -83,12 +68,7 @@ describe('incrementChecksPendingCount — concurrent calls', () => {
     await withRepo('owner/repo-a', async () => {
       await Promise.all([incrementChecksPendingCount(229), incrementChecksPendingCount(229), resetChecksPendingCount(229), incrementChecksPendingCount(229)]);
 
-      if (onFiles) {
-        const raw = await readFile(join(dir, 'state.json.owner-repo-a.json'), 'utf8');
-        expect(() => JSON.parse(raw)).not.toThrow();
-      } else {
-        expect((await readLocalState()).checksPendingCounts['229']).toBeGreaterThanOrEqual(1);
-      }
+      expect((await readLocalState()).checksPendingCounts['229']).toBeGreaterThanOrEqual(1);
     });
   });
 });
@@ -245,5 +225,50 @@ describe('rememberedRepoCi', () => {
     expect(unknown).toBe(true);
     expect(outside).toBe(false);
     expect(kept.repoCi).toBeUndefined();
+  });
+});
+
+describe('repo_state', () => {
+  it('writes only the entries that changed, and deletes the ones gone', async () => {
+    await withActiveRepo({ productRepo: 'acme/product', productRepoPath: '/tmp/unused' }, async () => {
+      const state = await read();
+      state.claimedIssues = [3, 1];
+      state.checksPendingCounts = { 7: 2 };
+      await writeLocalState(state);
+      const before = await db().selectFrom('repo_state').select(['kind', 'key', 'updated_at']).execute();
+      expect(before).toHaveLength(3);
+
+      await new Promise((r) => setTimeout(r, 20));
+      state.claimedIssues = [3];
+      await writeLocalState(state);
+      const after = await db().selectFrom('repo_state').select(['kind', 'key', 'updated_at']).orderBy('key').execute();
+      expect(after.map((r) => r.key)).toEqual(['3', '7']);
+      const same = (key: string) => before.find((r) => r.key === key)!.updated_at.getTime() === after.find((r) => r.key === key)!.updated_at.getTime();
+      expect(same('3') && same('7')).toBe(true);
+      expect((await read()).claimedIssues).toEqual([3]);
+    });
+  });
+});
+
+describe('toEntries / fromEntries', () => {
+  it('round-trips every field, and tells "never seeded" from empty', () => {
+    const state: LocalState = {
+      claimedIssues: [4, 12],
+      checksPendingCounts: { 30: 2 },
+      lastReviewedSha: { 31: 'abc' },
+      internalReviewedSha: { 32: 'def' },
+      internalReviewFailed: { 33: 'fed' },
+      internalReviewSeeded: true,
+      failureSignatures: { 30: { h1: 2 } },
+      nightlyExploration: { web: '2026-10-20' },
+      processedComments: { 'issue-1': '2026-10-20T00:00:00Z' },
+      blocks: { 4: { reason: 'r', url: 'u', at: '2026-10-20T00:00:00Z' } },
+      linearPending: [{ number: 12, projectName: 'P', since: '2026-10-20T00:00:00Z' }],
+      ownApprovals: { 34: { sha: 'aaa', by: 'ana-dev', at: '2026-11-18T00:00:00Z' } },
+      autoMergeDefaulted: [],
+    };
+    expect(fromEntries(toEntries(state))).toEqual(state);
+    const { autoMergeDefaulted: _, ...unseeded } = state;
+    expect(fromEntries(toEntries(unseeded))).toEqual(unseeded);
   });
 });

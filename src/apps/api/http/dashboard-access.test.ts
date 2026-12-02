@@ -3,6 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 // Two repos; the session below sees only shoppingcart (#106). Every
 // endpoint must keep contoso out: in lists, it isn't there; asked by
@@ -78,6 +82,16 @@ vi.mock('@domains/runs/data.js', async (importOriginal) => ({
   readTickInfo: () => ({ slow: [SC, BM].map((repo) => ({ repo, ticks: 6, p50Ms: 40_000, githubCalls: 30, budget: { ms: 15_000, githubCalls: 20 } })) }),
   slotsInUse: () => ({}),
   runPath: (runId: string) => join(dir, `${runId}.jsonl`),
+}));
+
+// With the database (#831), what waits for a slot comes from it.
+vi.mock('@platform/locks/locks-db.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/locks/locks-db.js')>()),
+  waitingDb: async () => [
+    { kind: 'issue', label: '#1', repo: SC, since: '' },
+    { kind: 'issue', label: '#2', repo: BM, since: '' },
+  ],
+  slotsInUseDb: async () => ({}),
 }));
 
 vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({

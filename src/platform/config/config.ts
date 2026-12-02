@@ -211,7 +211,6 @@ export const config = {
   // Base path for the per-machine claim/checks-pending cache — namespaced
   // per active repo by local-state.ts, never read directly as a file path
   // here anymore.
-  localStatePath: process.env.LOCAL_STATE_PATH ?? '.ronin-state.json',
   // The following three are only read by the ronin server (src/server/) —
   // deliberately not requireEnv'd here so `pnpm tick`/the cron path keeps
   // working for anyone who never sets it up. The server validates

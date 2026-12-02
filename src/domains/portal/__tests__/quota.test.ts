@@ -5,6 +5,10 @@ import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
 import { createUser, setMailPrefs } from '../accounts.js';
 import { createRequest, getRequest, updateRequest } from '../requests.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async () => {});
