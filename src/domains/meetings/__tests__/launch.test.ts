@@ -4,6 +4,23 @@ import { config } from '@platform/config/config.js';
 import { extractPasted } from '../extract.js';
 import { createMeeting, getMeeting, updateMeeting } from '../meetings.js';
 import { retryMeeting, sweepMeetings } from '../launch.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 const NOTES = 'Exportar pedidos: bodega pidió bajar a Excel la lista de pedidos con los filtros puestos.';
 const NOW = Date.parse('2026-10-17T20:00:00Z');

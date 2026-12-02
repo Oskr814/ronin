@@ -796,7 +796,7 @@ La tailnet ya limita quién llega. El login suma una segunda barrera, y es de ro
 - **Quién entra.** Una cuenta con `login`, activa, con contraseña, y que las listas dejan (`DASHBOARD_ADMINS`, `DASHBOARD_ALLOWED_USERS` y el equipo de Ajustes). Se vuelve a mirar en cada pedido, así que sacar a alguien lo deja afuera en el momento. Quitarlo de la lista le quita también el `login` a su cuenta, que sigue para el portal.
 - **Sesión.** Es una cookie, `__Host-ronin_session` (formato `v4`), con el login, la cuenta y su `sessionVersion`, el vencimiento (`DASHBOARD_SESSION_DAYS`, 7) y un id al azar, cifrada con AES-256-GCM con una clave derivada de `DASHBOARD_SESSION_SECRET`: GCM rechaza una cookie cambiada a mano. No lleva ningún token. Es `HttpOnly`, `Secure` y `SameSite=Lax`, y el prefijo `__Host-` hace que el navegador solo la acepte con `Secure`, `Path=/` y sin `Domain`: otro sitio en el mismo host no puede ponerle una encima. Cambiar el secreto cierra todas las sesiones, y una cookie de un formato anterior (`v3`, la del OAuth) pide volver a entrar.
 - **La cuenta, en cada pedido** (`domains/access/account-cache.ts`, unos segundos de caché): activa, con el mismo `login` y la misma `sessionVersion`. Cambiar la contraseña, desactivar la cuenta o quitarle el `login` cierra todas sus sesiones.
-- **En el servidor** (`apps/api/http/sessions.ts`). El id de la cookie nombra la sesión en `dashboard_sessions` (o en `<SETTINGS_DATA_DIR>/dashboard-sessions.json` sin `DATABASE_URL`), que guarda solo su hash, el login y hasta cuándo vale. Cada pedido comprueba que siga ahí y no haya vencido, con una caché en memoria de unos segundos. Una cookie cuya sesión ya no está no sirve, aunque descifre. Una persona puede tener sesiones en varios navegadores; salir cierra la de ese.
+- **En el servidor** (`apps/api/http/sessions.ts`). El id de la cookie nombra la sesión en `dashboard_sessions`, que guarda solo su hash, el login y hasta cuándo vale. Cada pedido comprueba que siga ahí y no haya vencido, con una caché en memoria de unos segundos. Una cookie cuya sesión ya no está no sirve, aunque descifre. Una persona puede tener sesiones en varios navegadores; salir cierra la de ese.
 - **Actuar en GitHub como la persona** (15.11, 15.12) va con la cuenta que conectó en «Mis cuentas» (19.3, `domains/access/my-accounts.ts`), sellada en `person_accounts`. `tailnet.ts` la pone en `session.token` en cada pedido; sin ella, `session.token` es vacío y lo que la necesita responde 409 con `NOT_CONNECTED` (`platform/github/github-as-user.ts`), sin pedírselo a GitHub. Un 401 de GitHub con esa cuenta responde 409 con `ACCOUNT_REFUSED`: pide conectarla de nuevo y la sesión del tablero sigue. Con una sola persona (el preajuste personal), sin conectar nada, va con su propio token.
 - **Las entradas,** las salidas y los intentos fallidos van también a `logs/auth-<día>.log`, que sobrevive a los despliegues.
 - **Lo demás:**
@@ -1215,10 +1215,10 @@ Una página pública, en `PORTAL_URL`, para que la gente que usa las aplicacione
 
 ```
 src/domains/portal/    el dominio: cuentas, pedidos, la conversación, el prototipo y los issues
-  accounts.ts          las cuentas (tabla portal_users, o accounts.json), sus permisos y los enlaces para la contraseña
+  accounts.ts          las cuentas (tabla portal_users), sus permisos y los enlaces para la contraseña
   password.ts          scrypt, y el chequeo de mentira que iguala los tiempos
   session.ts           la cookie firmada del portal
-  requests.ts          los pedidos: tabla portal_requests (o requests/<n>/request.json), y img/ y proto/
+  requests.ts          los pedidos: tabla portal_requests, y img/ y proto/
   types.ts             los tipos del portal: la forma de un pedido (su estado, sus mensajes, sus prototipos y su actividad) y los que usan otros archivos
   requests-rules.ts    qué deja hacer cada estado, los prioritarios y las rondas
   classify.ts          ronin lee el pedido: preguntar, responder, menor, error, grande o entrevistar
@@ -1533,7 +1533,7 @@ Las reuniones ya dejan notas escritas (las de Gemini en Meet, u otro agente), pe
 ```
 src/domains/meetings/    el dominio: las reuniones, sus notas y lo que ronin propone
   extract.ts             el texto de un PDF (unpdf), un .docx (mammoth), texto o lo pegado
-  meetings.ts            las reuniones: tabla meetings (o meeting.json), y meetings/<n>/ con notes.txt y el original
+  meetings.ts            las reuniones: tabla meetings, y meetings/<n>/ con notes.txt y el original
   prompts.ts             lo que se le dice al agente que las lee
   proposals.ts           lo que propone, contrastado con las notas, los issues y Linear
   read.ts                la lectura: el contexto, el agente, las propuestas y el correo
@@ -1560,7 +1560,7 @@ Cada reunión es de **un** repo y se numera entre todos los repos (R-1, R-2…).
 
 - **Qué se acepta:** un PDF, un Word `.docx`, texto o Markdown (hasta 10 MB), o el texto pegado. De Google Docs se bajan como PDF o `.docx`. El tipo sale de los primeros bytes, nunca del nombre. Un PDF escaneado no tiene texto y se rechaza explicando por qué.
 - **El archivo** viaja como data URL dentro del JSON, como las imágenes del portal: solo JSON pasa las defensas del tablero.
-- **Dónde queda:** en `MEETINGS_DATA_DIR/meetings/<n>/` se guardan `notes.txt` (el texto extraído) y el original, con permisos 0600 y 0700. El registro de la reunión (sus propuestas, lo creado, su actividad) es la tabla `meetings` de Postgres con `DATABASE_URL` (un documento `jsonb` por reunión, con `repo`, `hash` y `status` como columnas; el número y el control de notas repetidas van en una transacción con un lock de Postgres, #235), o si no `meeting.json` en esa misma carpeta, numerado con `counter.json`. Es la única copia y **nunca va al repo del producto ni a GitHub**: las notas de una reunión dicen más de lo que debería decir un issue.
+- **Dónde queda:** en `MEETINGS_DATA_DIR/meetings/<n>/` se guardan `notes.txt` (el texto extraído) y el original, con permisos 0600 y 0700. El registro de la reunión (sus propuestas, lo creado, su actividad) es la tabla `meetings` de Postgres (un documento `jsonb` por reunión, con `repo`, `hash` y `status` como columnas; el número y el control de notas repetidas van en una transacción con un lock de Postgres, #235). Es la única copia y **nunca va al repo del producto ni a GitHub**: las notas de una reunión dicen más de lo que debería decir un issue.
 - **Sin duplicados:** se guarda un hash del texto normalizado, sin espacios ni mayúsculas. Las mismas notas en el mismo repo se rechazan, diciendo qué reunión las tiene. El control va bajo el mismo lock que el contador, así que dos subidas a la vez no pasan las dos.
 - **Quién:** cualquiera que vea el repo en el tablero (#106) sube y ve sus reuniones. Una reunión de un repo que no ve no existe para esa sesión. La configuración fina (quién sube, quién aprueba) es #145.
 
@@ -1643,7 +1643,7 @@ Los repos de producto despliegan publicando un release de GitHub: su workflow co
 src/domains/deploys/  el dominio: deploy.ts no sabe quién lo llama
   deploy.ts          lo pendiente, el plan (con la prueba del cherry-pick) y la publicación
   follow.ts          el seguimiento del workflow y el aviso a los pedidos
-  store.ts           el registro: tabla deploys, o deploys-data/deploys.json
+  store.ts           el registro: tabla deploys
   routes.ts          sus rutas en el tablero, en Hono (/api/deploys/*)
   board.ts           la página, el plan y la publicación del tablero
 ```
@@ -1660,7 +1660,7 @@ Un bloque `deploy` por repo en la configuración del repo. Un repo sin él no ap
 - **`selective`:** un release puede llevar solo algunos de los PRs sin desplegar (18.3). Hace falta que el workflow del repo despliegue el commit al que apunta el tag aunque no esté en la rama. Un workflow que solo acepta commits de la rama lo rechazaría: ese repo va sin `selective`.
 - **`auto`:** `{ "tag": "<patrón>" }`, los pedidos del portal se despliegan solos (18.9). Solo con `selective`: Ajustes → Workspaces → el repositorio no lo deja prender sin él.
 
-La rama es la de `worktreeBaseRef`. `DEPLOYS_DATA_DIR` (por defecto `deploys-data`) guarda el registro de lo que se publicó.
+La rama es la de `worktreeBaseRef`. La tabla `deploys` guarda el registro de lo que se publicó.
 
 #### 18.2 Lo que falta desplegar (`pendingChanges`)
 
@@ -1694,7 +1694,7 @@ Lo que haría publicar, sin publicar nada:
 
 #### 18.5 El registro (`store.ts`)
 
-La tabla `deploys` de Postgres con `DATABASE_URL` (#235: los cambios y los pedidos van en el mismo registro, como `jsonb` e `integer[]`; un cambio de estado toma la fila con `FOR UPDATE`), o si no `deploys-data/deploys.json`, con tope de 500. Es la única copia: respaldarla. Por cada release que publicó ronin: el repo y el tag, si es pre-release, si lleva todo o lo elegido, el release base, el sha, la URL, sus cambios (PR y asunto), sus pedidos, quién lo publicó y cuándo, y cómo terminó su workflow. GitHub tiene los releases; solo esto dice qué pedidos llevó cada uno.
+La tabla `deploys` de Postgres (#235: los cambios y los pedidos van en el mismo registro, como `jsonb` e `integer[]`; un cambio de estado toma la fila con `FOR UPDATE`). Es la única copia: respaldarla. Por cada release que publicó ronin: el repo y el tag, si es pre-release, si lleva todo o lo elegido, el release base, el sha, la URL, sus cambios (PR y asunto), sus pedidos, quién lo publicó y cuándo, y cómo terminó su workflow. GitHub tiene los releases; solo esto dice qué pedidos llevó cada uno.
 
 #### 18.6 El seguimiento (`followDeploys`) y los pedidos
 
@@ -1713,7 +1713,7 @@ La tabla `deploys` de Postgres con `DATABASE_URL` (#235: los cambios y los pedid
 - **Los pedidos grandes** (#462, `finishedBigRequests`): no tienen `pr`, así que no entran por sus cambios. Al desplegarse un release, cuenta un pedido cerrado como hecho (`resolved` o `done`), sin `deployed`, cuyo issue nombra alguno de sus PRs: una slice («Parte de #N») o el que lo cerró (`closingRefs`). Se decide al terminar, no al planear: el issue se cierra un momento después de mergearse su último PR. Solo se leen los PRs si hay alguno esperando.
 
 **Novedades (#462, `domains/updates/`).** Lo que trae cada release, escrito para las personas del portal, en vez del changelog público que publicaba un repo aparte (el trabajo `update-changelog` y `changelogRepo` salieron de ronin). La migración 0015 marca como anunciados los releases de antes, con una entrada vacía: Novedades empieza con el release siguiente.
-- **La entrada** (`store.ts`, tabla `portal_updates`, migración 0014; sin base de datos, `<PORTAL_DATA_DIR>/updates.json`), con un título y una descripción (los del correo), un ítem por cambio que se nota (título, texto, app, PR, sección `nuevo`/`correcciones`/`otros` y sus capturas), y los issues que nombra cada PR (`prIssues`) para marcar el ítem de un pedido grande.
+- **La entrada** (`store.ts`, tabla `portal_updates`, migración 0014), con un título y una descripción (los del correo), un ítem por cambio que se nota (título, texto, app, PR, sección `nuevo`/`correcciones`/`otros` y sus capturas), y los issues que nombra cada PR (`prIssues`) para marcar el ítem de un pedido grande.
 - **Las capturas** (`media.ts`): la corrida devuelve los enlaces de las imágenes de cada PR. ronin baja solo las de GitHub de ese repo (`user-attachments`, un archivo del repo por la API, un enlace firmado), nunca un `antes-<n>`, solo imágenes y de hasta 8 MB, con su token, a `<PORTAL_DATA_DIR>/updates-media/<repo>/<tag>/`. El portal las sirve con la sesión, solo las que la entrada nombra (`GET /api/portal/updates/<owner>/<repo>/<tag>/images/<archivo>`). Estado: *escribiéndose*, *escrita* o *falló*. `claimWriting` la toma una sola vez, y otra vez si falló (`MAX_ATTEMPTS`, 2).
 - **Quién la escribe** (`write.ts`): la corrida `write-update` (skill `write-update`), sellada, con su carpeta de salida como checkout, en `<worktreeBasePath>/update-out/<tag>`: el usuario del agente no puede entrar al directorio de datos de ronin y el token de lectura para `gh pr view`. Recibe los PRs del release, las apps del portal con su carpeta de `ronin.app.json` y los títulos de los pedidos que trae. Deja un JSON, y `parseUpdate` se queda con lo que tiene forma usable (apps del portal, PRs del release, un resumen solo para una app con ítems). Si falla, queda *falló* y un `notifyBlocker`.
 - **Cuándo:** el webhook `release` (`released`) corre el flujo `updates`, y el tick también (`updateJobs`): los releases reales de los últimos 3 días sin entrada, o con una que falló y le queda un intento. Antes busca los releases hechos fuera de ronin (`recordFoundReleases`), para que tengan su registro.
@@ -1742,8 +1742,7 @@ Para los admins, y para quien tenga *Desplegar* en ese repo (Ajustes → Usuario
 #### 18.8 Activarlo
 
 1. `deploy` en el bloque de cada repo en la configuración del repo (18.1).
-2. `DEPLOYS_DATA_DIR` en `.env`, si no sirve el de por defecto. Hay que respaldarlo.
-3. `scripts/init-webhooks.sh <url-pública>/api/webhooks/github`, para que llegue `workflow_run`. Sin el evento, el tick lo sigue igual, cada 30 minutos.
+2. `scripts/init-webhooks.sh <url-pública>/api/webhooks/github`, para que llegue `workflow_run`. Sin el evento, el tick lo sigue igual, cada 30 minutos.
 
 #### 18.9 Los pedidos se despliegan solos (`auto.ts`, #353)
 

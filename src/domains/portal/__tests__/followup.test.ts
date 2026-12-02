@@ -4,6 +4,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { createRequest, getRequest, updateRequest, type PortalRequest } from '../requests.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 let output: string | Error = '';

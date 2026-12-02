@@ -1,4 +1,3 @@
-import { config } from '@platform/config/config.js';
 import { requireDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';

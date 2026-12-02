@@ -11,13 +11,36 @@ import { hashPassword } from '@domains/portal/password.js';
 import { getRequest, updateRequest } from '@domains/portal/requests.js';
 import { resetPortalLimits } from '@domains/portal/routes.js';
 import { createPortalHandler } from './portal.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
 
 const PORTAL = { url: 'https://ronin-agent.example.com', sessionSecret: 'p'.repeat(40), sessionDays: 30, dailyLimit: 2, priorityDailyLimit: 1 };
-const entries = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/x', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda' } } } }];
+const entries = [
+  {
+    productRepo: 'northwind/shoppingcart',
+    productRepoPath: '/x',
+    portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' }, tienda: { name: 'Tienda' } } },
+  },
+];
 const launch = vi.fn(async () => {});
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const png = `data:image/png;base64,${PNG.toString('base64')}`;
@@ -46,32 +69,52 @@ async function person(email: string, grants = [{ repo: 'northwind/shoppingcart',
   const user = await createUser({ email, name: 'María Fernández', grants, createdBy: 'oskr814' });
   const { token } = await issueLink(user.id, 'invite');
   await redeemLink(token, await hashPassword('clave-de-prueba'));
-  const res = await fetch(`${base}/api/portal/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: PORTAL.url }, body: JSON.stringify({ email, password: 'clave-de-prueba' }) });
+  const res = await fetch(`${base}/api/portal/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: PORTAL.url },
+    body: JSON.stringify({ email, password: 'clave-de-prueba' }),
+  });
   return { user, cookie: (res.headers.get('set-cookie') ?? '').split(';')[0] };
 }
-const post = (cookie: string, path: string, body: unknown) => fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: PORTAL.url, Cookie: cookie }, body: JSON.stringify(body) });
+const post = (cookie: string, path: string, body: unknown) =>
+  fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: PORTAL.url, Cookie: cookie }, body: JSON.stringify(body) });
 const get = (cookie: string, path: string) => fetch(`${base}${path}`, { headers: { Cookie: cookie } });
 
 describe('portal requests API', () => {
   it('opens a request in an app the person has, with images, and starts ronin reading it', async () => {
     const { cookie } = await person('mf@x.com');
-    const res = await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Que el nombre del cliente sea un enlace', images: [png] });
+    const res = await post(cookie, '/api/portal/requests', {
+      repo: 'northwind/shoppingcart',
+      app: 'backoffice',
+      text: 'Que el nombre del cliente sea un enlace',
+      images: [png],
+    });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ number: 1, title: 'Que el nombre del cliente sea un enlace', appName: 'Northwind · Backoffice', status: 'thinking', messages: [{ from: 'person', images: ['/api/portal/requests/1/images/1-1.png'] }] });
+    expect(body).toMatchObject({
+      number: 1,
+      title: 'Que el nombre del cliente sea un enlace',
+      appName: 'Northwind · Backoffice',
+      status: 'thinking',
+      messages: [{ from: 'person', images: ['/api/portal/requests/1/images/1-1.png'] }],
+    });
     expect(body).not.toHaveProperty('userId');
     expect(launch).toHaveBeenCalledWith(1);
 
     const img = await get(cookie, '/api/portal/requests/1/images/1-1.png');
     expect(img.headers.get('content-type')).toBe('image/png');
     expect(Buffer.from(await img.arrayBuffer())).toEqual(PNG);
-    expect((await (await get(cookie, '/api/portal/requests')).json()).map((r: { number: number; messages: number }) => [r.number, r.messages])).toEqual([[1, 1]]);
+    expect((await (await get(cookie, '/api/portal/requests')).json()).map((r: { number: number; messages: number }) => [r.number, r.messages])).toEqual([
+      [1, 1],
+    ]);
   });
 
   it('refuses an app the person does not have, and an empty message', async () => {
     const { cookie } = await person('mf@x.com');
     expect((await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'tienda', text: 'x' })).status).toBe(400);
-    expect((await (await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: '  ' })).json()).error).toMatch(/Escribe qué necesitas/);
+    expect((await (await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: '  ' })).json()).error).toMatch(
+      /Escribe qué necesitas/,
+    );
     expect(launch).not.toHaveBeenCalled();
   });
 
@@ -100,7 +143,9 @@ describe('portal requests API', () => {
     await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola' });
     launch.mockClear();
     expect((await post(cookie, '/api/portal/requests/1/messages', { text: 'apuro' })).status).toBe(400);
-    await updateRequest(1, (r) => { r.status = 'asking'; });
+    await updateRequest(1, (r) => {
+      r.status = 'asking';
+    });
     const res = await post(cookie, '/api/portal/requests/1/messages', { text: 'En las tres pantallas' });
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe('thinking');
@@ -111,7 +156,10 @@ describe('portal requests API', () => {
   it('never shows someone else’s request, nor the team’s summary', async () => {
     const a = await person('mf@x.com');
     await post(a.cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Hola', images: [png] });
-    await updateRequest(1, (r) => { r.status = 'minor'; r.verdict = { kind: 'minor', summary: 'ClientInfoPanel.tsx', instruction: 'secreto', at: '' }; });
+    await updateRequest(1, (r) => {
+      r.status = 'minor';
+      r.verdict = { kind: 'minor', summary: 'ClientInfoPanel.tsx', instruction: 'secreto', at: '' };
+    });
     expect(JSON.stringify(await (await get(a.cookie, '/api/portal/requests/1')).json())).not.toMatch(/ClientInfoPanel|secreto/);
     const b = await person('otro@x.com');
     for (const path of ['/api/portal/requests/1', '/api/portal/requests/1/images/1-1.png']) expect((await get(b.cookie, path)).status, path).toBe(404);
@@ -130,7 +178,11 @@ describe('portal requests API', () => {
       r.prototypes = [{ round: 1, summary: 'Link en ClientInfoPanel', patch: '1.diff', messageId: 2, at: '' }];
     });
     const view = await (await get(cookie, '/api/portal/requests/1')).json();
-    expect(view).toMatchObject({ status: 'proposed', adjustmentsLeft: 2, messages: [{}, { images: ['/api/portal/requests/1/images/p1-antes-1.png'], captions: ['Antes: hoy'] }] });
+    expect(view).toMatchObject({
+      status: 'proposed',
+      adjustmentsLeft: 2,
+      messages: [{}, { images: ['/api/portal/requests/1/images/p1-antes-1.png'], captions: ['Antes: hoy'] }],
+    });
     expect(JSON.stringify(view)).not.toMatch(/ClientInfoPanel|secreto|1\.diff/);
     expect((await post(cookie, '/api/portal/requests/1/decision', { decision: 'quizás' })).status).toBe(400);
     const res = await post(cookie, '/api/portal/requests/1/decision', { decision: 'rechazar', text: 'No era eso' });
@@ -160,10 +212,17 @@ describe('portal requests API', () => {
 
     const res = await decide(1, { impact: 'deadline', reason: 'Cierre de mes', deadline: '2999-10-31' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: 'awaiting-dev', prioritized: true, priority: { impact: 'deadline', deadline: '2999-10-31', reason: 'Cierre de mes', removed: false } });
+    expect(await res.json()).toMatchObject({
+      status: 'awaiting-dev',
+      prioritized: true,
+      priority: { impact: 'deadline', deadline: '2999-10-31', reason: 'Cierre de mes', removed: false },
+    });
     expect((await getRequest(1))!.events!.map((e) => e.kind)).toContain('priority');
     // The team's email says it.
-    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ subject: expect.stringMatching(/^\[ronin\] Prioritario · Pedido P-1/), text: expect.stringContaining('Cierre de mes') }), expect.anything());
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: expect.stringMatching(/^\[ronin\] Prioritario · Pedido P-1/), text: expect.stringContaining('Cierre de mes') }),
+      expect.anything(),
+    );
     expect((await (await get(cookie, '/api/portal/me')).json()).today).toMatchObject({ priorityUsed: 1, priorityLimit: 1 });
 
     // One a day: the second waits for tomorrow; approving it without, it goes.
@@ -173,7 +232,10 @@ describe('portal requests API', () => {
     expect((await post(cookie, '/api/portal/requests/2/decision', { decision: 'aprobar' })).status).toBe(200);
 
     // Newest first, but the prioritario above.
-    expect((await (await get(cookie, '/api/portal/requests')).json()).map((r: { number: number; prioritized: boolean }) => [r.number, r.prioritized])).toEqual([[1, true], [2, false]]);
+    expect((await (await get(cookie, '/api/portal/requests')).json()).map((r: { number: number; prioritized: boolean }) => [r.number, r.prioritized])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
   });
 
   it('shows the interview’s questions, takes the answers, the summary’s confirmation or correction, and skipping it (#225)', async () => {
@@ -195,19 +257,34 @@ describe('portal requests API', () => {
     expect((await post(cookie, '/api/portal/requests/1/interview', { answers: [{ id: 'quien', choices: [7] }] })).status).toBe(400);
     const answered = await post(cookie, '/api/portal/requests/1/interview', { answers: [{ id: 'quien', choices: [1] }], note: 'Nada más' });
     expect(answered.status).toBe(200);
-    expect(await answered.json()).toMatchObject({ status: 'thinking', messages: [{}, {}, { from: 'person', text: 'Nada más', answers: [{ id: 'quien', question: '¿Quién decide?', answer: 'Administración' }] }] });
+    expect(await answered.json()).toMatchObject({
+      status: 'thinking',
+      messages: [{}, {}, { from: 'person', text: 'Nada más', answers: [{ id: 'quien', question: '¿Quién decide?', answer: 'Administración' }] }],
+    });
     expect(launch).toHaveBeenCalledTimes(2);
 
     await updateRequest(1, (r) => {
       r.status = 'confirming';
-      r.messages.push({ id: 4, from: 'ronin', text: 'Así lo entendí', images: [], understood: { decisions: [{ topic: 'Quién decide', decision: 'Administración' }], out: [], team: [] }, at: '' });
+      r.messages.push({
+        id: 4,
+        from: 'ronin',
+        text: 'Así lo entendí',
+        images: [],
+        understood: { decisions: [{ topic: 'Quién decide', decision: 'Administración' }], out: [], team: [] },
+        at: '',
+      });
     });
     expect((await post(cookie, '/api/portal/requests/1/understood', { text: 'x' })).status).toBe(400);
     const corrected = await post(cookie, '/api/portal/requests/1/understood', { ok: false, text: 'También ventas' });
     expect(await corrected.json()).toMatchObject({ status: 'thinking', interview: { correctionsLeft: 1 } });
-    await updateRequest(1, (r) => { r.status = 'confirming'; });
+    await updateRequest(1, (r) => {
+      r.status = 'confirming';
+    });
     const confirmed = await post(cookie, '/api/portal/requests/1/understood', { ok: true });
-    expect(await confirmed.json()).toMatchObject({ status: 'big', messages: [{}, {}, {}, { understood: { decisions: [{ topic: 'Quién decide' }] } }, {}, { confirmed: true }, { from: 'ronin' }] });
+    expect(await confirmed.json()).toMatchObject({
+      status: 'big',
+      messages: [{}, {}, {}, { understood: { decisions: [{ topic: 'Quién decide' }] } }, {}, { confirmed: true }, { from: 'ronin' }],
+    });
     expect((await post(cookie, '/api/portal/requests/1/skip', {})).status).toBe(400);
 
     await post(cookie, '/api/portal/requests', { repo: 'northwind/shoppingcart', app: 'backoffice', text: 'Otro' });
@@ -215,7 +292,10 @@ describe('portal requests API', () => {
       r.status = 'interviewing';
       r.messages.push({ id: 2, from: 'ronin', text: 'Respóndeme esto', images: [], questions: questions as never, at: '' });
     });
-    expect(await (await post(cookie, '/api/portal/requests/2/skip', {})).json()).toMatchObject({ status: 'big', messages: [{}, {}, { skipped: true }, { from: 'ronin' }] });
+    expect(await (await post(cookie, '/api/portal/requests/2/skip', {})).json()).toMatchObject({
+      status: 'big',
+      messages: [{}, {}, { skipped: true }, { from: 'ronin' }],
+    });
     // The mail goes out after the answer (#411): noted before the next test
     // empties the data.
     await vi.waitFor(async () => expect((await getRequest(2))?.events?.some((e) => e.kind === 'mail')).toBe(true));
@@ -231,7 +311,9 @@ describe('portal requests API', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ status: 'cancelled', cancellable: false });
     expect((await post(cookie, '/api/portal/requests/1/cancel', {})).status).toBe(400);
-    await updateRequest(1, (r) => { r.status = 'approved'; });
+    await updateRequest(1, (r) => {
+      r.status = 'approved';
+    });
     expect(await (await get(cookie, '/api/portal/requests/1')).json()).toMatchObject({ cancellable: false });
   });
 

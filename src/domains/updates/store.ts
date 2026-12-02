@@ -2,13 +2,11 @@ import { join } from 'node:path';
 import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
 import { onStore } from '@platform/store/backend.js';
-import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import type { UpdateSection, UpdateEntry } from './types.js';
 
 // Novedades (#462): what each release brought, written for the people of
 // the portal by the write-update run (write.ts), and shown in the portal
-// once its deploy is live. In Postgres with DATABASE_URL (table
-// portal_updates), else in <PORTAL_DATA_DIR>/updates.json.
+// once its deploy is live. In Postgres (table portal_updates).
 
 export const SECTIONS: UpdateSection[] = ['nuevo', 'correcciones', 'otros'];
 
@@ -20,31 +18,18 @@ export const updateMediaDir = (repo: string, tag: string) =>
 // A failed entry is written again once.
 export const MAX_ATTEMPTS = 2;
 
-interface UpdatesFile {
-  updates: UpdateEntry[];
-}
-
-const path = () => join(config.portal.dataDir, 'updates.json');
-const empty = (): UpdatesFile => ({ updates: [] });
-
 export function getUpdate(repo: string, tag: string): Promise<UpdateEntry | undefined> {
-  return onStore({
-    db: async (db) => {
-      const row = await db.selectFrom('portal_updates').select('data').where('repo', '=', repo).where('tag', '=', tag).executeTakeFirst();
-      return row ? (row.data as UpdateEntry) : undefined;
-    },
-    files: async () => (await readJson(path(), empty)).updates.find((u) => u.repo === repo && u.tag === tag),
+  return onStore(async (db) => {
+    const row = await db.selectFrom('portal_updates').select('data').where('repo', '=', repo).where('tag', '=', tag).executeTakeFirst();
+    return row ? (row.data as UpdateEntry) : undefined;
   });
 }
 
 export function listUpdates(repos?: string[]): Promise<UpdateEntry[]> {
-  return onStore({
-    db: async (db) => {
-      let query = db.selectFrom('portal_updates').select('data');
-      if (repos) query = repos.length ? query.where('repo', 'in', repos) : query.where(sql<boolean>`false`);
-      return (await query.execute()).map((r) => r.data as UpdateEntry);
-    },
-    files: async () => (await readJson(path(), empty)).updates.filter((u) => !repos || repos.includes(u.repo)),
+  return onStore(async (db) => {
+    let query = db.selectFrom('portal_updates').select('data');
+    if (repos) query = repos.length ? query.where('repo', 'in', repos) : query.where(sql<boolean>`false`);
+    return (await query.execute()).map((r) => r.data as UpdateEntry);
   });
 }
 
@@ -56,46 +41,28 @@ export function claimWriting(repo: string, tag: string, now = new Date()): Promi
     if (current && (current.state !== 'failed' || current.attempts >= MAX_ATTEMPTS)) return null;
     return { repo, tag, state: 'writing', attempts: (current?.attempts ?? 0) + 1, items: [], prIssues: {}, createdAt: current?.createdAt ?? now.toISOString() };
   };
-  return onStore({
-    db: (db) =>
-      db.transaction().execute(async (trx) => {
-        const row = await trx.selectFrom('portal_updates').select('data').where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
-        const next = take(row?.data as UpdateEntry | undefined);
-        if (!next) return null;
-        await trx
-          .insertInto('portal_updates')
-          .values({ repo, tag, data: JSON.stringify(next) })
-          .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(next), updated_at: sql<string>`now()` }))
-          .execute();
-        return next;
-      }),
-    files: () =>
-      withJson(path(), empty, (file) => {
-        const at = file.updates.findIndex((u) => u.repo === repo && u.tag === tag);
-        const next = take(at >= 0 ? file.updates[at] : undefined);
-        if (!next) return null;
-        if (at >= 0) file.updates[at] = next;
-        else file.updates.push(next);
-        return next;
-      }),
-  });
+  return onStore((db) =>
+    db.transaction().execute(async (trx) => {
+      const row = await trx.selectFrom('portal_updates').select('data').where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
+      const next = take(row?.data as UpdateEntry | undefined);
+      if (!next) return null;
+      await trx
+        .insertInto('portal_updates')
+        .values({ repo, tag, data: JSON.stringify(next) })
+        .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(next), updated_at: sql<string>`now()` }))
+        .execute();
+      return next;
+    }),
+  );
 }
 
 // Writes it as it is now (the run's result).
 export function saveUpdate(entry: UpdateEntry): Promise<void> {
-  return onStore({
-    db: async (db) => {
-      await db
-        .insertInto('portal_updates')
-        .values({ repo: entry.repo, tag: entry.tag, data: JSON.stringify(entry) })
-        .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(entry), updated_at: sql<string>`now()` }))
-        .execute();
-    },
-    files: () =>
-      withJson(path(), empty, (file) => {
-        const at = file.updates.findIndex((u) => u.repo === entry.repo && u.tag === entry.tag);
-        if (at >= 0) file.updates[at] = entry;
-        else file.updates.push(entry);
-      }),
+  return onStore(async (db) => {
+    await db
+      .insertInto('portal_updates')
+      .values({ repo: entry.repo, tag: entry.tag, data: JSON.stringify(entry) })
+      .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet({ data: JSON.stringify(entry), updated_at: sql<string>`now()` }))
+      .execute();
   });
 }

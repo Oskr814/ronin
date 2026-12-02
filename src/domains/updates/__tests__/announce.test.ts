@@ -14,6 +14,10 @@ const { createUser, issueLink, redeemLink, setMailPrefs, updateUser } = await im
 const { createRequest, getRequest, updateRequest } = await import('@domains/portal/requests.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
 import type { PortalGrant } from '@domains/portal/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+const db = useTestDb(['portal_requests', 'portal_users', 'deploys', 'portal_updates', 'quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
 
 const entry: RepoEntry = {
   productRepo: 'acme/app',
@@ -63,7 +67,7 @@ const ready = (items: Array<{ app: string; pr: number | null }>) =>
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  for (const dir of [config.portal.dataDir, config.deploys.dataDir]) await rm(dir, { recursive: true, force: true });
+  await rm(config.portal.dataDir, { recursive: true, force: true });
 });
 
 describe('announcing an update that is live (#462)', () => {
@@ -119,7 +123,7 @@ describe('announcing an update that is live (#462)', () => {
     await ready([{ app: 'backoffice', pr: 3 }]);
     await announce(LATER);
     expect(sentTo()).toEqual(['back@example.com']);
-    await rm(config.deploys.dataDir, { recursive: true, force: true });
+    await db().deleteFrom('deploys').execute();
     await addDeploy(record());
     await saveUpdate({ repo: 'acme/app', tag: 'v1.0.1', state: 'failed', attempts: 1, items: [], prIssues: {}, createdAt: ENDED });
     await announce(Date.parse(ENDED) + WAIT_FOR_RETRY_MS + 1);
@@ -133,9 +137,9 @@ describe('announcing an update that is live (#462)', () => {
     await announce(LATER);
     expect(sendMail).not.toHaveBeenCalled();
     expect((await listDeploys())[0].notifiedAt).toBeDefined();
-    await rm(config.deploys.dataDir, { recursive: true, force: true });
+    await db().deleteFrom('deploys').execute();
     for (const over of [{ prerelease: true }, { state: 'running' as const }]) {
-      await rm(config.deploys.dataDir, { recursive: true, force: true });
+      await db().deleteFrom('deploys').execute();
       await addDeploy(record(over));
       await ready([{ app: 'backoffice', pr: 3 }]);
       await announce(LATER);

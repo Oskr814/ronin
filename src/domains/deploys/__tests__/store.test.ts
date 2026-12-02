@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { rmSync } from 'node:fs';
-import { config } from '@platform/config/config.js';
-import { setDb, type Db } from '@platform/db/db.js';
-import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { addDeploy, listDeploys, putDeploy, updateDeploy } from '../store.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { addDeploy, listDeploys, updateDeploy } from '../store.js';
 import type { DeployRecord } from '../types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// In the database (#235, stage 2; only there since #831).
+useTestDb(['deploys']);
 
 const deploy = (tag: string, at: string, over: Partial<DeployRecord> = {}): DeployRecord => ({
   repo: 'acme/app',
@@ -25,7 +25,6 @@ const deploy = (tag: string, at: string, over: Partial<DeployRecord> = {}): Depl
   ...over,
 });
 
-// The same behavior, whichever keeps them.
 function behaves(name: string, setup: () => Promise<void>) {
   describe(name, () => {
     beforeEach(setup);
@@ -75,30 +74,4 @@ function behaves(name: string, setup: () => Promise<void>) {
   });
 }
 
-behaves('deploy store, in a file (without DATABASE_URL)', async () => {
-  setDb(null);
-  rmSync(config.deploys.dataDir, { recursive: true, force: true });
-});
-
-describe.skipIf(!TEST_DATABASE_URL)('with Postgres', () => {
-  let db: Db;
-  let drop: () => Promise<void>;
-  beforeAll(async () => ({ db, drop } = await testDb()));
-  afterAll(async () => {
-    setDb(null);
-    await drop();
-  });
-
-  behaves('deploy store, in Postgres', async () => {
-    setDb(db);
-    await db.deleteFrom('deploys').execute();
-  });
-
-  it('imports one over the one with its repo and tag', async () => {
-    setDb(db);
-    await db.deleteFrom('deploys').execute();
-    await putDeploy(deploy('v1.0.0', '2026-10-18T10:00:00.000Z'));
-    await putDeploy(deploy('v1.0.0', '2026-10-18T10:00:00.000Z', { state: 'deployed' }));
-    expect(await listDeploys()).toEqual([deploy('v1.0.0', '2026-10-18T10:00:00.000Z', { state: 'deployed' })]);
-  });
-});
+behaves('the deploy store', async () => {});

@@ -23,13 +23,28 @@ const announceUpdate = vi.fn(async (r: DeployRecord) => {
 });
 vi.mock('@domains/updates/announce.js', () => ({ announceUpdate: (r: DeployRecord) => announceUpdate(r) }));
 
-import { rm } from 'node:fs/promises';
-import { config } from '@platform/config/config.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import type { WorkflowRun } from '@platform/github/github.js';
 import { checkDeploy, deployState, followDeploys, followSoon, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from '../follow.js';
 import { addDeploy, claimNotice, listDeploys } from '../store.js';
 import type { DeployRecord } from '../types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 const run = (status: string, conclusion = '', sha = 'abc'): WorkflowRun => ({
   databaseId: 1,
@@ -61,7 +76,6 @@ const follow = (now = Date.parse(AT) + 10 * 60_000) => inRepo(() => followDeploy
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await rm(config.deploys.dataDir, { recursive: true, force: true });
   requests.clear();
   requests.set(7, { number: 7, userId: 'u1', repo: 'acme/app', status: 'done', title: 'El total más visible', events: [] });
   announced.length = 0;

@@ -8,6 +8,23 @@ import { forgetAccount } from '@domains/access/account-cache.js';
 import { cookie, missingAuthConfig, readSession, sealSession, sessionLogin, SESSION_COOKIE, type AuthConfig, type AuthSession } from './auth.js';
 import { memorySessionStore } from './sessions.js';
 import { parseCookies } from '@platform/http/cookies.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The portal, the meetings, the deploys and the sessions are in the database (#831).
+useTestDb([
+  'portal_requests',
+  'portal_users',
+  'meetings',
+  'deploys',
+  'portal_updates',
+  'dashboard_sessions',
+  'quotas',
+  'repo_state',
+  'locks',
+  'lock_waits',
+  'runs',
+  'settings_log',
+]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 

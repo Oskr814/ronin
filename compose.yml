@@ -36,8 +36,6 @@ x-ronin-env: &ronin-env
   RONIN_LOGS_DIR: /data/logs
   PORTAL_DATA_DIR: /data/portal-data
   MEETINGS_DATA_DIR: /data/meetings-data
-  DEPLOYS_DATA_DIR: /data/deploys-data
-  SETTINGS_DATA_DIR: /data/settings-data
   METRICS_DATA_DIR: /data/metrics-data
   SEED_CATALOG_DATA_DIR: /data/seed-catalog-data
   KNOWLEDGE_DATA_DIR: /data/knowledge

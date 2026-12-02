@@ -25,7 +25,6 @@ vi.mock('@domains/portal/requests.js', async (importOriginal) => ({
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { appsOf, pendingChanges, planRelease, prOf, publishRelease, recordFoundReleases, validTag } from '../deploy.js';
 import { addDeploy, FOUND_BY, listDeploys } from '../store.js';
-import { config } from '@platform/config/config.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
@@ -260,7 +259,6 @@ describe('releases made outside ronin (#462)', () => {
   const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString();
 
   beforeEach(async () => {
-    await rm(config.deploys.dataDir, { recursive: true, force: true });
     // Someone tagged main's head on GitHub, an hour ago.
     await git(clone, ['tag', 'v1.0.1', 'origin/main']);
     await git(clone, ['push', '-q', 'origin', 'v1.0.1']);
@@ -307,7 +305,6 @@ describe('releases made outside ronin (#462)', () => {
       state: 'deployed',
     });
     expect(await inRepo(() => recordFoundReleases(NOW))).toBe(0);
-    await rm(config.deploys.dataDir, { recursive: true, force: true });
     await inRepo(async () => {
       await tryLockResource('deploy-publish');
       try {

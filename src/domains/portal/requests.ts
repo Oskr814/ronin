@@ -4,7 +4,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
 import type { ImageUpload, PortalRequest, RequestEvent } from './types.js';
-import { documentStore, type Counter } from '@platform/store/document-store.js';
+import { documentStore } from '@platform/store/document-store.js';
 import { DomainError } from '@platform/errors.js';
 import { MAX_EVENTS, MAX_PROTOTYPES, OPEN_FOR_PERSON, roundsSinceRedirect } from './requests-rules.js';
 
@@ -23,15 +23,12 @@ export const prototypePatchPath = (n: number, file: string) => join(requestsDir(
 
 export class RequestError extends DomainError {}
 
-// request.json and counter.json, or the table portal_requests (#235,
-// stage 2): each request one document, as meetings are.
-const store = documentStore<PortalRequest, Counter>({
+// The table portal_requests (#235, stage 2): each request one document, as
+// meetings are.
+const store = documentStore<PortalRequest>({
   table: 'portal_requests',
   lock: 'portalRequests',
   columns: (r) => ({ user_id: r.userId, repo: r.repo, status: r.status }),
-  dir: requestsDir,
-  file: 'request.json',
-  emptyCounter: () => ({ last: 0 }),
   missing: () => {
     throw new RequestError('No existe ese pedido.');
   },
@@ -52,11 +49,6 @@ export async function updateUnlessClosed(n: number, fn: (request: PortalRequest)
 }
 
 export const listRequests = store.list;
-
-// The requests in the folder, as request.json has them, and writing one as
-// it is with its number (the import).
-export const fileRequests = store.files;
-export const putRequest = store.put;
 
 // Newest first.
 export async function listRequestsOf(userId: string): Promise<PortalRequest[]> {

@@ -1,13 +1,8 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'ronin-repos-'));
-const config = vi.hoisted(() => ({ settings: { dataDir: '' }, worktreeBaseRef: 'origin/main', agentModel: 'opus', agentEffort: 'high' }));
-config.settings.dataDir = join(dir, 'settings');
+const config = vi.hoisted(() => ({ worktreeBaseRef: 'origin/main', agentModel: 'opus', agentEffort: 'high' }));
 vi.mock('@platform/config/config.js', () => ({
   config,
   taskEnvModel: () => undefined,
@@ -41,7 +36,6 @@ afterAll(async () => {
 beforeEach(async () => {
   if (!TEST_DATABASE_URL) return;
   setDb(db);
-  rmSync(config.settings.dataDir, { recursive: true, force: true });
   await db.deleteFrom('projects').execute();
   const workspace =
     (await db.selectFrom('workspaces').select('id').where('slug', '=', 'tienda').executeTakeFirst()) ??

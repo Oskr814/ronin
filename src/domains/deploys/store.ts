@@ -1,30 +1,15 @@
-import { join } from 'node:path';
 import type { Selectable } from 'kysely';
-import { config } from '@platform/config/config.js';
-import { onStore, requireDb } from '@platform/store/backend.js';
+import { onStore } from '@platform/store/backend.js';
 import type { DeploysTable } from '@platform/db/schema.js';
-import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import type { DeployRecord } from './types.js';
 
 // The deploys ronin published (#158): GitHub has the releases, but only this
 // says what each one carried (which PRs, which portal requests), who
 // published it and how its workflow ended. The only copy, like the portal's.
 //
-// In Postgres with DATABASE_URL (#235, stage 2: table deploys), else in
-// <DEPLOYS_DATA_DIR>/deploys.json as before.
+// In Postgres (#235, stage 2: table deploys).
 
 export const FOUND_BY = 'GitHub';
-
-interface DeployFile {
-  deploys: DeployRecord[];
-}
-
-// Plenty for the dashboard's history; past it, the oldest go. Only the
-// file has a cap: the table keeps them all.
-export const MAX_DEPLOYS = 500;
-
-const path = () => join(config.deploys.dataDir, 'deploys.json');
-const empty = (): DeployFile => ({ deploys: [] });
 
 const fromRow = (r: Selectable<DeploysTable>): DeployRecord => ({
   repo: r.repo,
@@ -66,53 +51,33 @@ const toRow = (d: DeployRecord) => ({
 
 // Newest first.
 export function listDeploys(repo?: string): Promise<DeployRecord[]> {
-  return onStore({
-    db: async (db) => {
-      let query = db.selectFrom('deploys').selectAll().orderBy('at', 'desc');
-      if (repo) query = query.where('repo', '=', repo);
-      return (await query.execute()).map(fromRow);
-    },
-    files: async () => {
-      const { deploys } = await readJson(path(), empty);
-      return deploys.filter((d) => !repo || d.repo === repo).sort((a, b) => b.at.localeCompare(a.at));
-    },
+  return onStore(async (db) => {
+    let query = db.selectFrom('deploys').selectAll().orderBy('at', 'desc');
+    if (repo) query = query.where('repo', '=', repo);
+    return (await query.execute()).map(fromRow);
   });
 }
 
 export function addDeploy(record: DeployRecord): Promise<void> {
-  return onStore({
-    db: async (db) => {
-      await db.insertInto('deploys').values(toRow(record)).execute();
-    },
-    files: () =>
-      withJson(path(), empty, (file) => {
-        file.deploys.push(record);
-        if (file.deploys.length > MAX_DEPLOYS) file.deploys.splice(0, file.deploys.length - MAX_DEPLOYS);
-      }),
+  return onStore(async (db) => {
+    await db.insertInto('deploys').values(toRow(record)).execute();
   });
 }
 
 // Changes one through `fn`, taking turns with anyone else changing it (the
 // tick and the dashboard both follow a running deploy).
 export function updateDeploy(repo: string, tag: string, fn: (record: DeployRecord) => void): Promise<DeployRecord | undefined> {
-  return onStore({
-    db: (db) =>
-      db.transaction().execute(async (trx) => {
-        const row = await trx.selectFrom('deploys').selectAll().where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
-        if (!row) return undefined;
-        const record = fromRow(row);
-        fn(record);
-        const { repo: _r, tag: _t, ...rest } = toRow(record);
-        await trx.updateTable('deploys').set(rest).where('repo', '=', repo).where('tag', '=', tag).execute();
-        return record;
-      }),
-    files: () =>
-      withJson(path(), empty, (file) => {
-        const record = file.deploys.find((d) => d.repo === repo && d.tag === tag);
-        if (record) fn(record);
-        return record;
-      }),
-  });
+  return onStore((db) =>
+    db.transaction().execute(async (trx) => {
+      const row = await trx.selectFrom('deploys').selectAll().where('repo', '=', repo).where('tag', '=', tag).forUpdate().executeTakeFirst();
+      if (!row) return undefined;
+      const record = fromRow(row);
+      fn(record);
+      const { repo: _r, tag: _t, ...rest } = toRow(record);
+      await trx.updateTable('deploys').set(rest).where('repo', '=', repo).where('tag', '=', tag).execute();
+      return record;
+    }),
+  );
 }
 
 export async function getDeploy(repo: string, tag: string): Promise<DeployRecord | undefined> {
@@ -129,20 +94,4 @@ export async function claimNotice(record: Pick<DeployRecord, 'repo' | 'tag'>): P
     claimed = true;
   });
   return claimed;
-}
-
-// For the import (scripts/db-import-deploys.ts): every one in the file.
-export async function fileDeploys(dataDir = config.deploys.dataDir): Promise<DeployRecord[]> {
-  return (await readJson(join(dataDir, 'deploys.json'), empty)).deploys;
-}
-
-// Writes one as it is, over the one with its repo and tag (the import).
-export async function putDeploy(record: DeployRecord): Promise<void> {
-  const row = toRow(record);
-  const { repo: _r, tag: _t, ...rest } = row;
-  await requireDb()
-    .insertInto('deploys')
-    .values(row)
-    .onConflict((oc) => oc.columns(['repo', 'tag']).doUpdateSet(rest))
-    .execute();
 }
