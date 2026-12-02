@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AgentTask, PreparedTask } from './agent-task.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quotas, the locks and the runs are in the database (#831).
+useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
 
 // Which user a run goes as (agent-user.ts): one leased for the run alone,
 // released when it ends, or the one of the checkout it runs in.

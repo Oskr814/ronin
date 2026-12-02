@@ -1,5 +1,5 @@
 import { log } from '@platform/logger.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { SettingsError, record } from './settings.js';
 import { githubRole } from './users.js';
@@ -20,7 +20,7 @@ export const ROLE_NAME: Record<Role, string> = { todo: 'Todo', reuniones: 'Reuni
 
 // The workspaces, their names and repos.
 export async function workspacesOf(entries: RepoEntry[]): Promise<Array<{ slug: string; name: string; repos: string[] }>> {
-  const db = requireDb();
+  const db = getDb();
   return (await listWorkspaces(db)).map((w) => ({ slug: w.slug, name: w.name, repos: w.repos }));
 }
 

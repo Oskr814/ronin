@@ -134,11 +134,10 @@ export async function adoptRepoIssue(db: Db, repo: string, number: number, from:
 }
 
 // The tracker of a repo's workspace when it isn't GitHub Issues, or null
-// (GitHub Issues, no workspace, no database): the portal, the explorations
+// (GitHub Issues, no workspace): the portal, the explorations
 // and the rest go on with GitHub as before (#501, B7d, B7e).
 export async function otherTracker(repo: string): Promise<{ db: Db; connectionId: string; issues: IssuesIntegration } | null> {
   const db = getDb();
-  if (!db) return null;
 
   const row = await db
     .selectFrom('projects')
@@ -175,10 +174,10 @@ export async function workByKey(db: Db, repo: string, key: string): Promise<{ id
 // assigned it (its GitHub App, #610): its work, made in the model if it
 // isn't there, delegated, which is how the tick takes it
 // (discoverDelegatedIssues). Inside withActiveRepo. False when the model
-// can't have it (no database, issues in another tracker).
+// can't have it (issues in another tracker).
 export async function delegateRepoIssue(repo: string, number: number, from: WorkOriginOptions & { by: string | null }): Promise<boolean> {
   const db = getDb();
-  if (!db || !(await adoptRepoIssue(db, repo, number, from))) return false;
+  if (!(await adoptRepoIssue(db, repo, number, from))) return false;
   // Once: one delegated before, or being worked, stays as it is.
   const work = await db
     .selectFrom('works')

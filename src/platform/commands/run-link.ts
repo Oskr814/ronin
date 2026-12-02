@@ -18,6 +18,6 @@ export const currentCommands = (): string[] => store.getStore() ?? [];
 // The first run of each keeps it: a preview's later steps are in its group.
 export async function linkRun(ids: string[], runId: string): Promise<void> {
   const db = getDb();
-  if (!db) return;
-  for (const id of new Set(ids)) await linkCommandRun(db, id, runId).catch((error) => log.error(`no se pudo enlazar el comando ${id} con la corrida ${runId}`, error));
+  for (const id of new Set(ids))
+    await linkCommandRun(db, id, runId).catch((error) => log.error(`no se pudo enlazar el comando ${id} con la corrida ${runId}`, error));
 }

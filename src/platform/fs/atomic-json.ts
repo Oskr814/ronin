@@ -4,10 +4,8 @@ import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acquireLock } from '../workers/worker-launch.js';
 
-// JSON files that are the only copy of their data (the portal's accounts and
-// requests, meetings, deploys, Ajustes without DATABASE_URL) — unlike
-// .ronin-state.json, a cache — so a file that doesn't read is an error, never
-// an empty value; only a missing one gets the default.
+// JSON files that are the only copy of their data: a file that doesn't read
+// is an error, never an empty value; only a missing one gets the default.
 
 const LOCK_POLL_MS = 50;
 
@@ -64,6 +62,12 @@ export function withJson<T, R>(path: string, fallback: () => T, fn: (data: T) =>
     }
   };
   const result = (queues.get(path) ?? Promise.resolve()).then(locked, locked);
-  queues.set(path, result.then(() => {}, () => {}));
+  queues.set(
+    path,
+    result.then(
+      () => {},
+      () => {},
+    ),
+  );
   return result;
 }

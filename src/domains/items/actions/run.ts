@@ -40,7 +40,7 @@ export async function runAction(
   // A work of another tracker without a PR (#501, §7): its writes, decided right here.
   if ((action.id === 'retry-writes' || action.id === 'discard-writes') && action.target === undefined) {
     const db = getDb();
-    if (!db || ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    if (ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
     const handled = await unblockStuckWrites(db, entry.productRepo, stuckScope(ref), action.id === 'retry-writes' ? 'retry' : 'discard', session.login);
     await (wake ?? (async () => {}))(entry.productRepo, [], ['issues']).catch((error) => log.error(`tablero: no se pudo despertar ${ref.id}`, error));
     log.info(`tablero: ${session.login} ${action.id === 'retry-writes' ? 'reintentó' : 'descartó'} ${handled} escritura(s) de ${ref.id}`);
@@ -112,7 +112,6 @@ export async function runAction(
 // blocked issue's go with Destrabar instead, which takes it up again.
 export async function recordIssueAnswers(entry: RepoEntry, issueNumber: number, login: string, rawText: unknown): Promise<{ command: Command }> {
   const db = getDb();
-  if (!db) throw new ActionError('Sin base de datos, responde en el issue.');
   const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (!text) throw new ActionError('Elige o escribe al menos una respuesta.');
   const { command } = await createCommand(db, { repo: entry.productRepo, number: issueNumber, kind: 'issue-answers', args: { text }, requestedBy: login });

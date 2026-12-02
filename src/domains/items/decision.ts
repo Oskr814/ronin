@@ -222,8 +222,8 @@ export async function runDecision(
   async function toSpec(pending: PendingReview | null, wrote: <R>(write: Promise<R>) => Promise<R>, text: string): Promise<{ url?: string }> {
     const db = getDb();
     const issue = SPEC_BRANCH.exec(pr.headRefName ?? '')?.[1];
-    const open = db && issue ? await openSessionOf(db, repo, issue) : null;
-    if (!db || !open) throw new DecisionError('este spec no tiene una conversación abierta en ronin');
+    const open = issue ? await openSessionOf(db, repo, issue) : null;
+    if (!open) throw new DecisionError('este spec no tiene una conversación abierta en ronin');
 
     const comments = (pending?.threads ?? []).flatMap((t) => {
       const where = t.subject === 'file' ? `En \`${t.path}\`:` : `En \`${t.path}\`, línea ${t.line ?? t.originalLine}:`;

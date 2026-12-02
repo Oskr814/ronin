@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Access } from '@domains/access/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The runs, the locks and the quotas are in the database (#831).
+useTestDb(['runs', 'locks', 'lock_waits', 'quotas', 'repo_state']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/x' }] }));

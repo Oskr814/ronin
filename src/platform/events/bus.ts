@@ -37,7 +37,11 @@ export class EventHub {
   private stopped = false;
   private retry: NodeJS.Timeout | null = null;
 
-  constructor(private url: string, private channel = CHANNEL, private retryMs = 5000) {}
+  constructor(
+    private url: string,
+    private channel = CHANNEL,
+    private retryMs = 5000,
+  ) {}
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -95,7 +99,8 @@ export class EventHub {
 
 let shared: EventHub | null | undefined;
 
-// The process's hub, started on first use, or null without DATABASE_URL.
+// The process's hub, started on first use, or null without DATABASE_URL
+// (the tests that don't need one).
 export function eventHub(): EventHub | null {
   if (shared === undefined) {
     shared = process.env.DATABASE_URL ? new EventHub(process.env.DATABASE_URL) : null;

@@ -244,7 +244,6 @@ export type AttemptsOf = (repo: string) => Promise<Map<number, number>>;
 
 async function modelAttempts(repo: string): Promise<Map<number, number>> {
   const db = getDb();
-  if (!db) return new Map();
 
   const rows = await db
     .selectFrom('changes')

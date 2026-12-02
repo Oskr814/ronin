@@ -102,9 +102,9 @@ async function conversation(db: Db, session: SpecSession, last?: number) {
 
 async function seen(c: Context<DashboardEnv>): Promise<{ db: Db; session: SpecSession } | null> {
   const db = getDb();
-  const session = db ? await getSession(db, c.req.param('id') ?? '') : null;
+  const session = await getSession(db, c.req.param('id') ?? '');
 
-  return db && session && sees(c.env.access, session.repo) ? { db, session } : null;
+  return session && sees(c.env.access, session.repo) ? { db, session } : null;
 }
 
 export function specRoutes() {
@@ -112,7 +112,6 @@ export function specRoutes() {
     new Hono<DashboardEnv>()
       .post('/', limited, async (c) => {
         const db = getDb();
-        if (!db) return c.json({ error: 'el spec necesita la base de datos de ronin' }, 409);
         const { fields, files } = await readForm(c);
         const item = fields.item ?? '';
         const found = await issueOfItem(c.env.access, item);
@@ -180,8 +179,8 @@ export function specRoutes() {
       })
       .get('/', async (c) => {
         const db = getDb();
-        const found = db ? await issueOfItem(c.env.access, c.req.query('item') ?? '') : null;
-        if (!db || !found) return c.json({ session: null, messages: [], prototypes: [], earlier: 0 }, 200);
+        const found = await issueOfItem(c.env.access, c.req.query('item') ?? '');
+        if (!found) return c.json({ session: null, messages: [], prototypes: [], earlier: 0 }, 200);
         const ref = found.ref;
         const issue = ref.kind === 'issue' ? String(ref.number) : branchIdOf(ref.kind === 'work' ? ref.key : '');
         const session = await lastSessionOf(db, found.entry.productRepo, issue);

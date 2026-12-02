@@ -127,7 +127,6 @@ export async function itemContext(access: Access, id: string) {
 // go out, from the model (#501, §7).
 async function stuckWritesOn(ctx: { entry: RepoEntry; ref: ItemRef }): Promise<StuckWrites[]> {
   const db = getDb();
-  if (!db) return [];
   const numbers = refNumbers(ctx.ref);
   try {
     return await stuckWritesOf(db, ctx.entry.productRepo, stuckScope(ctx.ref));

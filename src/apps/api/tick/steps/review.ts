@@ -175,7 +175,6 @@ export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
 // without reviewing nor answering anything else. Before, it stayed queued.
 export async function askedExternalJobs(only?: number[]): Promise<TickJob[]> {
   const db = getDb();
-  if (!db) return [];
   const waiting = (await waitingNumbers(db, activeRepo().productRepo, TABLERO_MENTION_KINDS)).filter((n) => !only || only.includes(n));
   if (!waiting.length) return [];
 

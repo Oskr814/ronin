@@ -424,12 +424,10 @@ let shared: ConnectionRegistry | undefined;
 
 // The process's registry, over getDb(), with the dashboard's secret to open
 // people's tokens and RONIN_CONNECTIONS_KEY to open the connections'.
-// Without DATABASE_URL there are no connections.
 export function connectionRegistry(): ConnectionRegistry {
   if (shared) return shared;
 
   const db = getDb();
-  if (!db) throw new IntegrationError('unsupported', 'sin DATABASE_URL no hay conexiones');
 
   shared = dbConnectionRegistry(db, {
     sessionSecret: config.dashboard.sessionSecret,

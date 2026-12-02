@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { adminView, createUser, findUserByEmail, getUser, issueLink, LINK_TTL_MS, listUsers, redeemLink, updateUser, userForLink } from '../accounts.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
@@ -11,7 +11,7 @@ useTestDb(['portal_requests', 'portal_users', 'settings_log']);
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 // What's kept, as text: the table's rows.
-const stored = async () => JSON.stringify(await requireDb().selectFrom('portal_users').selectAll().execute());
+const stored = async () => JSON.stringify(await getDb().selectFrom('portal_users').selectAll().execute());
 const maria = {
   email: ' MFernandez@Example.com ',
   name: 'María Fernández',

@@ -100,7 +100,7 @@ export async function requestWorkIssue(work: RequestWork): Promise<ExternalWork>
 // or no longer new in the model (delegated, being worked).
 export async function requestWorkTaken(work: RequestWork): Promise<boolean> {
   const db = getDb();
-  const state = db ? (await db.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirst())?.state : undefined;
+  const state = (await db.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirst())?.state;
   if (state && state !== 'new') return true;
 
   return (await requestWorkIssue(work)).assignee !== null;

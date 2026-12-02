@@ -21,7 +21,6 @@ import { failureOf } from '@domains/planner/snapshot.js';
 // answers it (with orders in comments, or once answered in this pass).
 export function plannerDeps(hasSpec: () => Promise<boolean>, opts: { requests?: boolean } = {}): PlannerDeps {
   const db = getDb();
-  if (!db) throw new Error('sin base');
 
   const registry = connectionRegistry();
   const repo = activeRepo().productRepo;

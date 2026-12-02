@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { log, redact } from '../logger.js';
 import { localDay, logsDir } from './run-files.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import { runEnded, runStarted } from './runs-store.js';
 
 // One file per agent run, logs/runs/<day>/<runId>.jsonl: what the dashboard
@@ -16,7 +16,7 @@ import { runEnded, runStarted } from './runs-store.js';
 // run whose process died halfway. Everything goes through redact() first, the
 // same as the log: field by field, so a replacement can never break a line's JSON.
 //
-// With DATABASE_URL (#235, stage 3.4), the run also gets its row in the
+// The run also gets its row in the
 // index (runs-store.ts) when it starts and when it ends: what the dashboard
 // lists. A row that can't be written never fails the run either.
 
@@ -146,7 +146,7 @@ export class RunRecord implements RunSink {
     record.write({ type: 'run_start', runId: record.runId, ...context, pid: process.pid, startedAt: now.toISOString() });
     // Like its file: an index that can't be written never fails the run.
     record.indexed = Promise.resolve()
-      .then(() => runStarted(requireDb(), record.runId, context, now.toISOString()))
+      .then(() => runStarted(getDb(), record.runId, context, now.toISOString()))
       .catch((error) => log.error(`no se pudo indexar la corrida ${record.runId}`, error));
 
     return record;
@@ -178,7 +178,7 @@ export class RunRecord implements RunSink {
     this.write({ type: 'run_end', ...end, ...this.stats });
     await this.indexed;
     await Promise.resolve()
-      .then(() => runEnded(requireDb(), this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep }))
+      .then(() => runEnded(getDb(), this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep }))
       .catch((e) => log.error(`no se pudo indexar el final de la corrida ${this.runId}`, e));
   }
 

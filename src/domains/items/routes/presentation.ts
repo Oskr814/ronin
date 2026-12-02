@@ -42,21 +42,20 @@ export function presentationRoutes() {
     new Hono<DashboardEnv>()
       .onError(onError)
       // Its presentation (#479): the head's, or the last one made; null if
-      // none was asked for, or without a database to keep it.
+      // none was asked for.
       .get('/:id/files/presentation', async (c) => {
         const ctx = await filesContext(c.env.access, c.req.param('id'));
         if (!ctx) return c.json(NO_PR, 404);
         const db = getDb();
         const repo = ctx.entry.productRepo;
-        const presentation = db && ctx.files.headSha ? await latestPresentation(db, repo, ctx.prNumber, ctx.files.headSha) : null;
+        const presentation = ctx.files.headSha ? await latestPresentation(db, repo, ctx.prNumber, ctx.files.headSha) : null;
         // What's been asked about its parts, and what this person found convincing.
-        const [questions, reviewed] =
-          db && presentation
-            ? await Promise.all([
-                listQuestions(db, repo, ctx.prNumber, presentation.headSha),
-                listReviewed(db, repo, ctx.prNumber, presentation.headSha, c.env.session.login),
-              ])
-            : [[], []];
+        const [questions, reviewed] = presentation
+          ? await Promise.all([
+              listQuestions(db, repo, ctx.prNumber, presentation.headSha),
+              listReviewed(db, repo, ctx.prNumber, presentation.headSha, c.env.session.login),
+            ])
+          : [[], []];
         return c.json({ headSha: ctx.files.headSha, presentation, questions, reviewed }, 200);
       })
       // { again? }: the head's, made by its worker; again, made over.
@@ -67,7 +66,6 @@ export function presentationRoutes() {
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
         const db = getDb();
-        if (!db) return c.json({ error: 'presentar un pull request necesita la base de datos de ronin' }, 409);
         if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del pull request'}` }, 502);
         const repo = ctx.entry.productRepo;
         const { row, existing } = await requestPresentation(db, {
@@ -92,7 +90,6 @@ export function presentationRoutes() {
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
         const db = getDb();
-        if (!db) return c.json({ error: 'preguntar necesita la base de datos de ronin' }, 409);
         const at = partRef(ctx, given);
         const question = typeof given.question === 'string' ? given.question.trim() : '';
         if (!at || !question || question.length > MAX_QUESTION)
@@ -116,7 +113,6 @@ export function presentationRoutes() {
         const ctx = await filesContext(c.env.access, c.req.param('id'));
         if (!ctx) return c.json(NO_PR, 404);
         const db = getDb();
-        if (!db) return c.json({ error: 'marcar una parte necesita la base de datos de ronin' }, 409);
         const at = partRef(ctx, given);
         if (!at) return c.json({ error: 'falta la parte' }, 400);
         await setReviewed(db, at, c.env.session.login, given.on !== false);

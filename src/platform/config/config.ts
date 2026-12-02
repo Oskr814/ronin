@@ -148,7 +148,7 @@ export const config = {
   // so this bounds issues, external reviews, /spikes and entries in Novedades
   // together.
   // How often the scheduler queues the tick (apps/api/jobs/scheduler.ts), counted
-  // from the hour. Only with DATABASE_URL: without it, cron decides.
+  // from the hour.
   tickIntervalMinutes: Number(process.env.TICK_INTERVAL_MINUTES ?? 30),
   tickConcurrency: Number(process.env.TICK_CONCURRENCY ?? 3),
   // How much of Docker's build cache the scheduler keeps on ronin's own

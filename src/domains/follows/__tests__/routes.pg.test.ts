@@ -7,7 +7,6 @@ let db: Db | null = null;
 vi.mock('@platform/db/db.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/db/db.js')>()),
   getDb: () => db,
-  requireDb: () => db!,
 }));
 
 const { followsRoutes } = await import('../routes.js');

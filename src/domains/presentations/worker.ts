@@ -15,7 +15,6 @@ const request = workerRequest<PresentRequest>();
 
 async function main(): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('presentar un pull request necesita la base de datos');
   await withProductRepo(request.repo, async () => {
     const resource = `present-pr-${request.pr}`;
     if (!(await tryLockResource(resource))) {

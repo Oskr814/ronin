@@ -1,4 +1,4 @@
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
@@ -37,7 +37,7 @@ export interface AccountView {
 const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
 
 async function connectedDirs(): Promise<string[]> {
-  const db = requireDb();
+  const db = getDb();
 
   const rows = await db.selectFrom('connections').select('config').where('integration', '=', 'claude').where('disabled_at', 'is', null).execute();
   return rows

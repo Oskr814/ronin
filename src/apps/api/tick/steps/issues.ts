@@ -39,7 +39,6 @@ export function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus
 // What a person did in the tracker since the last pass (domains/model/ingest.ts).
 export async function ingestOutside(): Promise<void> {
   const db = getDb();
-  if (!db) return;
   const repo = activeRepo().productRepo;
 
   // One tracker failing leaves the others' reads standing.
@@ -61,11 +60,6 @@ export async function ingestOutside(): Promise<void> {
 // of an issue's labels comes from its work (trackingIssueOf).
 export async function inProgressIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
-  // The planner decides with the model (#501, B2a): without a database there's nothing to work issues with.
-  if (!db) {
-    log.info(`${activeRepo().productRepo}: sin DATABASE_URL ronin no toma issues: el planificador decide con la base`);
-    return [];
-  }
 
   const registry = connectionRegistry();
   const works = await workingWorks(db, activeRepo().productRepo);
@@ -138,7 +132,6 @@ export function commandJob(prNumber: number): TickJob {
 // still open waits for that PR.
 export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<void> {
   const db = getDb();
-  if (!db) return;
 
   const repo = activeRepo().productRepo;
   const open = new Set(openPrs.map((pr) => pr.number));
@@ -161,7 +154,6 @@ export async function finishClosedIssues(openPrs: PullRequestStatus[]): Promise<
 // outbox's next pass.
 export async function finishMergedWorks(prNumbers: number[], openPrs: PullRequestStatus[]): Promise<void> {
   const db = getDb();
-  if (!db) return;
 
   const merged = new Set<string>();
   for (const number of prNumbers) {

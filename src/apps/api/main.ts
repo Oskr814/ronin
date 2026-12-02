@@ -25,7 +25,7 @@ import { warmDashboard } from '@domains/items/service.js';
 import { applyLiveEvent } from '@domains/items/freshness.js';
 import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
 import { prepareInstallation } from '@domains/model/installation.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
@@ -46,7 +46,7 @@ const { install } = config;
 // is logged and the server comes up anyway: what reads the database falls
 // back as when it doesn't answer (settings-store.ts), and the dashboard
 // stays reachable.
-const db = requireDb();
+const db = getDb();
 try {
   const ran = await migrateToLatest(db);
   log.info(ran.length ? `base de datos: migraciones aplicadas: ${ran.join(', ')}` : 'base de datos: al día');
@@ -68,40 +68,38 @@ if (install.webhooks && !config.webhookSecret && !config.githubApp.webhookSecret
 }
 if (!install.ownAccount && !config.githubToken)
   log.error('integraciones: ronin no tiene con qué trabajar en GitHub: ni RONIN_GITHUB_TOKEN ni una GitHub App en su conexión de código');
-if (db) {
-  // What another process (the runner, the probe) says changed: the
-  // dashboard's caches read it again (#641).
-  eventHub()?.subscribe(applyLiveEvent);
-  // The job queue (#235, stage 3): the scheduler queues the tick at its
-  // times, and the local runner starts every job — the tick and the
-  // webhooks' handlers — in its own process. Cron isn't needed anymore.
-  // Started as `api` (RONIN_ROLE, #325), the runner is a container of its own
-  // (apps/api/jobs/main.ts): this one only queues, workers included, so
-  // redeploying it doesn't cut anything.
-  if (process.env.RONIN_ROLE === 'api') {
-    handWorkersTo((name, request) => {
-      const job: WorkerJob = { name, request };
-      const repo = (request as { repo?: unknown } | null)?.repo;
-      enqueue(db, 'worker', { payload: job, ...(typeof repo === 'string' ? { repo } : {}) }).catch((error) =>
-        log.error(`no se pudo encolar el worker ${name}`, error),
-      );
-    });
-    log.info('cola: el runner es un proceso aparte, este solo encola');
-  } else {
-    // Here the queue is this process's (personal mode, #503): stopping it
-    // waits for what's running, as the runner's own process does.
-    // Previews go on the dev's 127.0.0.1 through this process (#596): the
-    // ones the last one left go before the queue starts, so a preview asked
-    // right away isn't taken for one of them.
-    const stopPublisher = install.previews === 'local' ? await startLocalPublisher() : () => {};
-    const stopScheduler = startScheduler(db);
-    const stopRunner = startRunner(db);
-    drainOnSignals('ronin', async () => {
-      stopScheduler();
-      await stopRunner();
-      stopPublisher();
-    });
-  }
+// What another process (the runner, the probe) says changed: the
+// dashboard's caches read it again (#641).
+eventHub()?.subscribe(applyLiveEvent);
+// The job queue (#235, stage 3): the scheduler queues the tick at its
+// times, and the local runner starts every job — the tick and the
+// webhooks' handlers — in its own process. Cron isn't needed anymore.
+// Started as `api` (RONIN_ROLE, #325), the runner is a container of its own
+// (apps/api/jobs/main.ts): this one only queues, workers included, so
+// redeploying it doesn't cut anything.
+if (process.env.RONIN_ROLE === 'api') {
+  handWorkersTo((name, request) => {
+    const job: WorkerJob = { name, request };
+    const repo = (request as { repo?: unknown } | null)?.repo;
+    enqueue(db, 'worker', { payload: job, ...(typeof repo === 'string' ? { repo } : {}) }).catch((error) =>
+      log.error(`no se pudo encolar el worker ${name}`, error),
+    );
+  });
+  log.info('cola: el runner es un proceso aparte, este solo encola');
+} else {
+  // Here the queue is this process's (personal mode, #503): stopping it
+  // waits for what's running, as the runner's own process does.
+  // Previews go on the dev's 127.0.0.1 through this process (#596): the
+  // ones the last one left go before the queue starts, so a preview asked
+  // right away isn't taken for one of them.
+  const stopPublisher = install.previews === 'local' ? await startLocalPublisher() : () => {};
+  const stopScheduler = startScheduler(db);
+  const stopRunner = startRunner(db);
+  drainOnSignals('ronin', async () => {
+    stopScheduler();
+    await stopRunner();
+    stopPublisher();
+  });
 }
 
 // A request that throws answers 500 and is logged: it never takes the

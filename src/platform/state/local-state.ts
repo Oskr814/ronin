@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { activeRepo, currentRepo } from '../agents/repo-context.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import { release, tryTake } from '../locks/locks-db.js';
 import { readStateDb, writeStateDb } from './local-state-db.js';
 import type { AutoDeployState, BlockRecord, LocalState, OwnApproval } from './local-state-types.js';
@@ -21,7 +21,7 @@ const STATE_LOCK = 'local-state';
 let queue: Promise<unknown> = Promise.resolve();
 export function withLocalStateLock<T>(fn: () => Promise<T>): Promise<T> {
   const locked = async () => {
-    const db = requireDb();
+    const db = getDb();
     const scope = currentRepo()?.productRepo ?? '';
     while (!(await tryTake(db, scope, STATE_LOCK))) await sleep(STATE_LOCK_POLL_MS);
     try {
@@ -41,11 +41,11 @@ export function withLocalStateLock<T>(fn: () => Promise<T>): Promise<T> {
 // Each repo's own (repo_state): an issue #12 in one repo never shares
 // claimedIssues/checksPendingCounts with a #12 in another.
 export async function readLocalState(): Promise<LocalState> {
-  return readStateDb(requireDb(), activeRepo().productRepo);
+  return readStateDb(getDb(), activeRepo().productRepo);
 }
 
 export async function writeLocalState(state: LocalState): Promise<void> {
-  await writeStateDb(requireDb(), activeRepo().productRepo, state);
+  await writeStateDb(getDb(), activeRepo().productRepo, state);
 }
 
 export async function incrementChecksPendingCount(prNumber: number): Promise<number> {

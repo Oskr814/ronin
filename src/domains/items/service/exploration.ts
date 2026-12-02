@@ -28,8 +28,8 @@ export async function explorationContext(access: Access, id: string) {
   return { entry, pr, review: await explorationReview(entry, pr, changedSince) };
 }
 
-// With the team's decisions kept in ronin (#446), when there's a database:
-// `decisiones` is there (maybe empty) only then, and the page decides there.
+// With the team's decisions kept in ronin (#446): `decisiones` (maybe
+// empty), and the page decides there.
 // `pedidos`: what was asked on its findings from the tablero, and ronin's answers.
 export async function exploration(
   access: Access,

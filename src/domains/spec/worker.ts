@@ -17,7 +17,7 @@ const request = workerRequest<SpecDaemonRequest>();
 
 runWorker(`spec ${request.session}`, async () => {
   const db = getDb();
-  const session = db ? await getSession(db, request.session) : null;
+  const session = await getSession(db, request.session);
   if (!session || session.status === 'closed') {
     await withProductRepo(request.repo, () => cleanUp(request.session));
     return;

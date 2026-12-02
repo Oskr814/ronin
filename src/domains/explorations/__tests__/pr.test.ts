@@ -28,6 +28,10 @@ import {
 } from '../pr.js';
 import { findingFileName, parseFinding, serializeFinding } from '../memory.js';
 import type { Finding, FindingMeta } from '../types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quotas, the locks and the runs are in the database (#831).
+useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
 
 function meta(overrides: Partial<FindingMeta> = {}): FindingMeta {
   return {

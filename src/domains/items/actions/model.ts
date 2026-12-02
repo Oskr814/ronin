@@ -44,7 +44,6 @@ export async function closeWork(target: WorkTarget, as: ClosedAs, login: string,
 // and its reflection puts ronin:ready.
 export async function delegateIssue(entry: RepoEntry, issue: number, login: string): Promise<void> {
   const db = getDb();
-  if (!db) throw new ActionError('Para delegar hace falta la base de datos.');
 
   await withActiveRepo(entry, async () => {
     await addIssueLabels(issue, [LABEL_MANAGED, LABEL_DIRECT_ISSUE]);

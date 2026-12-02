@@ -47,7 +47,7 @@ async function reply(body: string, failed = false): Promise<void> {
     // In personal mode (#596) every preview is the dashboard's: its updates
     // never go to the PR, whatever its state says.
     const fromTablero = install().ownAccount || (await previewOrigin(request.prNumber)) === 'tablero';
-    if (request.action === 'update' && db && !command && fromTablero) {
+    if (request.action === 'update' && !command && fromTablero) {
       command = (await createCommand(db, { repo: request.repo, number: request.prNumber, kind: 'preview-update', requestedBy: config.githubLogin })).command.id;
       await startCommand(db, command);
     }
@@ -119,8 +119,8 @@ const LIVE_CLOSE_POLL_MS = 2_000;
 
 async function closeLiveSession(): Promise<boolean> {
   const db = getDb();
-  const session = db ? await openSessionOf(db, request.repo, request.prNumber) : null;
-  if (!db || !session) return false;
+  const session = await openSessionOf(db, request.repo, request.prNumber);
+  if (!session) return false;
 
   const by = (command ? (await getCommand(db, command))?.requestedBy : null) ?? config.githubLogin;
   if (session.status === 'open') {

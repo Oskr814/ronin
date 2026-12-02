@@ -31,10 +31,6 @@ if (!repo || !/^[^/\s]+\/[^/\s]+$/.test(repo) || !Number.isInteger(days) || days
 }
 
 const db = getDb();
-if (!db) {
-  console.error('Falta DATABASE_URL: el modelo vive en Postgres.');
-  process.exit(2);
-}
 
 try {
   if (args.status) console.log(`${repo}: ${matchingLine(await importStatus(db, repo))}`);

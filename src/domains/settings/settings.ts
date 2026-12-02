@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { linearKey, teamPeople, teamPeopleById } from '@platform/linear/linear-api.js';
 import { linearKeyEnv } from '@platform/linear/key-env.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import {
   applySettings,
   EFFORTS,
@@ -72,7 +72,7 @@ export async function profileOf(login: string): Promise<Profile> {
 
 // Who someone is in Linear, for Perfil (#713): one per workspace the
 // person sees whose Linear team is chosen, with that team's people; and,
-// for the repos of the others (or without a database), one per repo that
+// for the repos of the others, one per repo that
 // has Linear, as before. Each read once every few minutes; a Linear that
 // doesn't answer leaves it out.
 export interface LinearTeam {
@@ -104,7 +104,7 @@ async function cachedPeople(
 
 // The workspaces with their Linear team chosen: their repos, and the key of their connection.
 async function workspaceTeams(): Promise<Array<{ slug: string; name: string; repos: string[]; teamId: string; key: string | null }>> {
-  const db = requireDb();
+  const db = getDb();
   const rows = await db.selectFrom('workspaces').select(['id', 'slug', 'name', 'issues_scope']).execute();
   const projects = await db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).execute();
   const out = [];

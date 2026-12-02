@@ -153,9 +153,9 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
 }
 
 export async function workspaceInstructions(taskType: string): Promise<ReturnType<typeof instructionsFor>> {
-  const db = getDb();
-  if (!db) return { line: '', used: [] };
+  // Best effort: a run never stops for them.
   try {
+    const db = getDb();
     const workspace = await workspaceOf(db, activeRepo().productRepo);
 
     return workspace ? instructionsFor(taskType, await currentInstructions(db, workspace.slug)) : { line: '', used: [] };

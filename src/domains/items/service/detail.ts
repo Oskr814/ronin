@@ -53,7 +53,7 @@ async function requestOf(repo: string, ref: ItemRef) {
   const pr = ref.kind === 'pr' ? ref.number : ref.pr;
   const requests = (await listRequests()).filter((r) => r.repo === repo);
   const db = getDb();
-  const prWork = pr !== undefined && db && requests.some((r) => r.work) ? await workOfChange(db, repo, pr) : null;
+  const prWork = pr !== undefined && requests.some((r) => r.work) ? await workOfChange(db, repo, pr) : null;
   const request = requests.find(
     (r) =>
       (issue !== undefined && r.issue?.number === issue) ||

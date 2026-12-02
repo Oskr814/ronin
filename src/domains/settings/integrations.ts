@@ -1,5 +1,5 @@
 import { config } from '@platform/config/config.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
 import {
@@ -89,7 +89,7 @@ export async function checkGithubApp(token: string, login: string): Promise<Gith
   }
 }
 
-const needDb = (): Querier => requireDb();
+const needDb = (): Querier => getDb();
 
 // ronin's identity on GitHub (#617): its GitHub App, a service account
 // (an account of its own, a token of it) or a person's own account. That
@@ -121,7 +121,7 @@ export async function identityOf(db: Db, app: { slug: string } | null, login: st
 }
 
 export async function integrationsView(slug?: string | null): Promise<unknown> {
-  const db = requireDb();
+  const db = getDb();
   const key = config.connectionsKey;
   const mail = { user: config.gmailUser, password: Boolean(config.gmailAppPassword) };
 

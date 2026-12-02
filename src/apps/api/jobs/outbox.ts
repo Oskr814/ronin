@@ -12,7 +12,6 @@ import { runAsJob } from './child.js';
 runWorker('outbox', async () => {
   await runAsJob(async () => {
     const db = getDb();
-    if (!db) throw new Error('DATABASE_URL no está seteado: el outbox vive en Postgres');
 
     const s = await dispatchOutbox(db, { registry: connectionRegistry() });
     log.info(

@@ -56,7 +56,6 @@ const KEEP_ON_SIGNAL_MS = 30_000;
 
 async function main(): Promise<void> {
   const db = getDb();
-  if (!db) throw new Error('una sesión en vivo necesita la base de datos de ronin');
   // The workers it starts (the preview's update when it ends) go through the
   // queue, as the API's do: they're the runner's jobs, not this process's.
   handWorkersTo((name, req) => {

@@ -39,7 +39,7 @@ export async function approveAndMerge(pr: PullRequestStatus, batch: string): Pro
   // rest is approved.
   const db = getDb();
   const repo = activeRepo().productRepo;
-  const decided = db ? (await listDecisions(db, repo, pr.number)).filter((d) => !d.applied) : [];
+  const decided = (await listDecisions(db, repo, pr.number)).filter((d) => !d.applied);
   const rejected: Array<{ id: string; titulo: string; motivo: string; issue?: IssueId }> = [];
   for (const app of await appsWithMemory(batchDir)) {
     const memoryDir = memoryDirFor(batchDir, app);
@@ -70,13 +70,12 @@ export async function approveAndMerge(pr: PullRequestStatus, batch: string): Pro
   if (approved.length > 0) log.info(`exploración: pull request #${pr.number} aprobado, fichas aprobadas: ${approved.map((a) => a.id).join(', ')}`);
   if (rejected.length > 0) log.info(`exploración: pull request #${pr.number}, rechazadas desde el tablero: ${rejected.map((r) => r.id).join(', ')}`);
   if (await commitAndPush(batchDir, explorationBranch(batch), approveCommitChange(pr.number, approved, rejected))) await upsertExplorationPr(batch, batchDir);
-  if (db)
-    await markApplied(
-      db,
-      repo,
-      pr.number,
-      decided.map((d) => d.ficha),
-    ).catch((error) => log.error(`exploración: no se pudieron marcar como escritas las decisiones del pull request #${pr.number}`, error));
+  await markApplied(
+    db,
+    repo,
+    pr.number,
+    decided.map((d) => d.ficha),
+  ).catch((error) => log.error(`exploración: no se pudieron marcar como escritas las decisiones del pull request #${pr.number}`, error));
   for (const r of rejected.filter((x) => x.issue)) {
     await closeExplorationIssue(r.issue!, renderRejectedIssueClose(r.id, pr.number, r.motivo)).catch((error) =>
       log.error(`exploración: no se pudo cerrar el issue ${issueRef(r.issue!)} de ${r.id}, rechazada`, error),

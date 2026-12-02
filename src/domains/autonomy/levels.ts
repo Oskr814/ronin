@@ -27,8 +27,8 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export const LEVEL_NAME: Record<ReviewLevel, string> = { review: 'con revisión', shadow: 'en sombra', tacit: 'aprobación tácita', free: 'libre' };
 
-// The database the levels live in: none, and everything is as before.
-export const autonomyDb = (): Db | null => getDb();
+// The database the levels live in.
+export const autonomyDb = (): Db => getDb();
 
 export const allowed = (scope: Scope, level: ReviewLevel): boolean => LEVELS.indexOf(level) <= LEVELS.indexOf(CEILING[scope]);
 

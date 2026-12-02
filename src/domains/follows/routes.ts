@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { body, onError, onlyJson } from '@platform/http/middleware.js';
 import { sees } from '../access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
@@ -23,7 +23,7 @@ export function followsRoutes() {
     .onError(onError)
     .get('/', async (c) => {
       const access = c.env.access;
-      const follows = (await listFollows(requireDb(), c.env.session.login)).filter((f) => sees(access, f.repo));
+      const follows = (await listFollows(getDb(), c.env.session.login)).filter((f) => sees(access, f.repo));
 
       return c.json({ follows }, 200);
     })
@@ -31,12 +31,12 @@ export function followsRoutes() {
       const entry = c.req.valid('json');
       if (!sees(c.env.access, entry.repo)) return c.json({ error: 'No tienes acceso a ese repositorio.' }, 403);
 
-      await follow(requireDb(), c.env.session.login, entry);
+      await follow(getDb(), c.env.session.login, entry);
 
       return c.json({ ok: true as const }, 200);
     })
     .delete('/:item', async (c) => {
-      await unfollow(requireDb(), c.env.session.login, c.req.param('item'));
+      await unfollow(getDb(), c.env.session.login, c.req.param('item'));
 
       return c.json({ ok: true as const }, 200);
     });

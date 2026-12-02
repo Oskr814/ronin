@@ -24,6 +24,14 @@ vi.mock('../mentions.js', () => ({
 }));
 
 import { findIssueCommands, findIssuesNeedingSpike } from '../spike.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// What was asked from the tablero is in the database (#831); here, nothing.
+useTestDb(['commands']);
+vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/commands/mentions.js')>()),
+  issuesWithTableroCommands: async () => [],
+}));
 
 function issue(overrides: Partial<{ number: number; title: string; updatedAt: string }> = {}) {
   return { number: 500, title: 'Login redirects to 404', updatedAt: new Date().toISOString(), ...overrides };

@@ -3,7 +3,7 @@ import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
-import { requireDb } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
 import { repoApps } from '../items/new-issue.js';
 import { patternProblem } from '../deploys/tag-pattern.js';
@@ -384,7 +384,7 @@ type Change = { what: string; from: string; to: string };
 // Its project's entry, locked while it changes, and checked with the
 // others as loadRepos would read them.
 async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[]): Promise<Change[]> {
-  return requireDb()
+  return getDb()
     .transaction()
     .execute(async (trx) => {
       const rows = await trx.selectFrom('projects').select(['repo', 'config']).where('archived_at', 'is', null).orderBy('id').forUpdate().execute();

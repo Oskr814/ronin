@@ -8,7 +8,7 @@ import type { DashboardEnv } from '@domains/access/types.js';
 //   GET /api/events   every change the session can see, as it happens (SSE)
 // Each event names what changed (a command on acme/web#12); the page reads
 // it again. `reconnected` after the server lost Postgres for a moment: read
-// everything again. Without a database, 404: the pages keep polling.
+// everything again.
 
 const HEARTBEAT_MS = 15_000;
 

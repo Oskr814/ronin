@@ -114,7 +114,7 @@ export async function listOutcomes(db: Db, opts: { repos: string[]; since?: Date
 
 // A merged PR of the active repo, as an outcome: its files, the zones on the
 // base branch and, for a portal request, the technical proposal it came
-// with. Best effort: without a database, or when GitHub doesn't answer,
+// with. Best effort: when GitHub doesn't answer,
 // nothing is recorded and nothing else stops.
 export async function noteMergedChange(input: {
   pr: number;
@@ -126,7 +126,6 @@ export async function noteMergedChange(input: {
   mergedAt?: Date;
 }): Promise<Outcome | null> {
   const db = getDb();
-  if (!db) return null;
   const entry = activeRepo();
   try {
     const [files, zones, appPaths] = await Promise.all([

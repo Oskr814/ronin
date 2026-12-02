@@ -54,7 +54,6 @@ export function liveRoutes() {
       const refused = refusal(c, c.env.access, repo, 'acciones');
       if (refused) return refused;
       const db = getDb();
-      if (!db) return c.json({ error: 'editar en vivo necesita la base de datos de ronin' }, 409);
 
       const login = c.env.session.login;
       const open = await openSessionOf(db, repo, found.prNumber);
@@ -87,21 +86,21 @@ export function liveRoutes() {
     })
     .get('/:id', async (c) => {
       const db = getDb();
-      const session = db ? await getSession(db, c.req.param('id')) : null;
-      if (!db || !session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
+      const session = await getSession(db, c.req.param('id'));
+      if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
 
       return c.json({ session: shown(session), requests: await listRequests(db, session.id) }, 200);
     })
     .get('/:id/files', async (c) => {
       const db = getDb();
-      const session = db ? await getSession(db, c.req.param('id')) : null;
+      const session = await getSession(db, c.req.param('id'));
       if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
 
       return c.json({ base: session.baseSha, files: session.files }, 200);
     })
     .post('/:id/close', async (c) => {
       const db = getDb();
-      const session = db ? await getSession(db, c.req.param('id')) : null;
+      const session = await getSession(db, c.req.param('id'));
       if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
       if (!c.env.access.admin) return c.json({ error: 'solo un administrador cierra la sesión de otra persona' }, 403);
       const done = await toSession(session, 'close', { by: c.env.session.login });
@@ -112,8 +111,8 @@ export function liveRoutes() {
     })
     .post('/:id/kept/:action{apply|discard}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
       const db = getDb();
-      const session = db ? await getSession(db, c.req.param('id')) : null;
-      if (!db || !session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
+      const session = await getSession(db, c.req.param('id'));
+      if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
       if (session.leftover?.state !== 'kept') return c.json({ error: 'esos cambios ya no están guardados' }, 409);
       const action = c.req.param('action') as 'apply' | 'discard';
       const login = c.env.session.login;
@@ -135,7 +134,7 @@ export function liveRoutes() {
     })
     .post('/:id/:action{finish|discard}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
       const db = getDb();
-      const session = db ? await getSession(db, c.req.param('id')) : null;
+      const session = await getSession(db, c.req.param('id'));
       if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
       if (!sameLogin(session.owner, c.env.session.login)) return c.json({ error: `solo ${session.owner} finaliza o descarta esta sesión` }, 403);
       const action = c.req.param('action') as 'finish' | 'discard';
@@ -149,8 +148,8 @@ export function liveRoutes() {
     .get('/:id/enter', async (c) => {
       const db = getDb();
       const id = c.req.param('id');
-      let session = db ? await getSession(db, id) : null;
-      if (!db || !session || !sees(c.env.access, session.repo)) return c.html(page('No existe esa sesión en vivo.'), 404);
+      let session = await getSession(db, id);
+      if (!session || !sees(c.env.access, session.repo)) return c.html(page('No existe esa sesión en vivo.'), 404);
 
       const deadline = Date.now() + ENTER_WAIT_MS;
       while (session && session.status === 'starting' && Date.now() < deadline) {

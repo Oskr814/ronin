@@ -1,5 +1,5 @@
 import { config } from '../config/config.js';
-import { requireDb } from '../db/db.js';
+import { getDb } from '../db/db.js';
 import { claudeConnectionOf, openCredential, removeConnectionCredential, setConnectionCredential } from '../integrations/registry/credentials.js';
 
 // The token each Claude account runs with: the one `claude setup-token` gives
@@ -29,11 +29,11 @@ export function validClaudeToken(token: unknown): token is string {
 // The account's token, opened; null without one, or one sealed with
 // another key.
 export async function claudeAccountToken(account: string): Promise<string | null> {
-  return openCredential((await claudeConnectionOf(requireDb(), account))?.credential_sealed ?? null, config.connectionsKey);
+  return openCredential((await claudeConnectionOf(getDb(), account))?.credential_sealed ?? null, config.connectionsKey);
 }
 
 export async function setClaudeAccountToken(account: string, token: string, by: string): Promise<void> {
-  const db = requireDb();
+  const db = getDb();
   const connection = await claudeConnectionOf(db, account);
   if (!connection) throw new Error(`${account} todavía no tiene su conexión: ronin la arma al arrancar`);
 
@@ -43,7 +43,7 @@ export async function setClaudeAccountToken(account: string, token: string, by: 
 // Out of the connection, and out of where it lived before, so it isn't
 // moved back in.
 export async function removeClaudeAccountToken(account: string, by = 'tablero'): Promise<void> {
-  const db = requireDb();
+  const db = getDb();
   await db.deleteFrom('claude_account_tokens').where('account', '=', account).execute();
   const connection = await claudeConnectionOf(db, account);
   if (connection) await removeConnectionCredential(db, connection.id, by);

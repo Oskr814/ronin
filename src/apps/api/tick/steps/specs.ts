@@ -176,7 +176,6 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
 // hand starts its work before sweepSpecs closes its conversation.
 export async function specPrNumbers(): Promise<number[]> {
   const db = getDb();
-  if (!db) return [];
 
   return (await sessionsWithPr(db, activeRepo().productRepo)).map((s) => s.prNumber!);
 }

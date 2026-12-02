@@ -1,5 +1,5 @@
 import { sql, type Transaction } from 'kysely';
-import { requireDb, type Db } from '../db/db.js';
+import { getDb, type Db } from '../db/db.js';
 import type { Database } from '../db/schema.js';
 import { timed } from '../timing.js';
 
@@ -10,12 +10,10 @@ export type Trx = Transaction<Database>;
 
 // One operation on the store, timed as Server-Timing's db (#235, stage 1).
 export function onStore<T>(op: (db: Db) => Promise<T>): Promise<T> {
-  const db = requireDb();
+  const db = getDb();
 
   return timed('db', () => op(db));
 }
-
-export { requireDb };
 
 // Postgres's advisory locks, one key per store: changes that read and write
 // more than one row (a new number, a whole list) take turns on theirs, as
