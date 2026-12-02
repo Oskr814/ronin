@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
-import { getDb, type Db } from '@platform/db/db.js';
+import { requireDb, type Db } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { DomainError } from '@platform/errors.js';
 import { PERSON_ACCOUNT_PURPOSE } from '@platform/integrations/registry/purpose.js';
@@ -28,11 +28,7 @@ export interface MyAccount {
   connectedAt: string;
 }
 
-const needDb = (): Db => {
-  const db = getDb();
-  if (!db) throw new MyAccountsError('las cuentas conectadas viven en la base de datos: falta DATABASE_URL', { status: 409 });
-  return db;
-};
+const needDb = (): Db => requireDb();
 
 // ronin's user of a dashboard login, made if it isn't there (as the model's
 // import makes them: the login is the GitHub account's id for now).
@@ -57,9 +53,9 @@ export async function connectedGithubToken(login: string, now = Date.now()): Pro
   const key = login.toLowerCase();
   const hit = held.get(key);
   if (hit && hit.until > now) return hit.token;
-  const db = getDb();
+  const db = requireDb();
   let token: string | null = null;
-  if (db && config.connectionsKey) {
+  if (config.connectionsKey) {
     // By their username in ronin (#663), not a GitHub account of that login.
     const row = await db
       .selectFrom('person_accounts')
@@ -75,8 +71,7 @@ export async function connectedGithubToken(login: string, now = Date.now()): Pro
 }
 
 export async function myAccounts(login: string): Promise<MyAccount[]> {
-  const db = getDb();
-  if (!db) return [];
+  const db = requireDb();
   const userId = await userOfLogin(db, login);
   const rows = await db
     .selectFrom('person_accounts')

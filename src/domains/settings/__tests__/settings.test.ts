@@ -1,16 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { useTestDb } from '@platform/db/use-test-db.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'ronin-ajustes-'));
+// Ajustes, their record and the team, in the database (#831).
+useTestDb([
+  'settings',
+  'task_settings',
+  'claude_account_plans',
+  'settings_log',
+  'team_members',
+  'team_settings',
+  'person_accounts',
+  'identity_accounts',
+  'users',
+]);
+
 const config = vi.hoisted(() => ({
-  settings: { dataDir: '' },
   notifyTo: 'jefa@x.com',
   dashboard: { sessionDays: 7, githubTtlSeconds: 60, url: 'https://tablero' },
   portal: { dailyLimit: 5, sessionDays: 30, url: 'https://portal' },
 }));
-config.settings.dataDir = dir;
 vi.mock('@platform/config/config.js', () => ({
   config,
   taskEnvModel: () => undefined,
@@ -27,12 +35,12 @@ vi.mock('@platform/linear/linear-api.js', () => ({
 
 const { SettingsError, settingsPageView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue } = await import('../settings.js');
 const { withTeam } = await import('@domains/access/team.js');
+const { readSettings } = await import('@platform/config/settings-store.js');
 
 const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
 const BM = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/bm' };
 
 beforeEach(() => {
-  rmSync(dir, { recursive: true, force: true });
   config.portal.dailyLimit = 5;
   delete process.env.PORTAL_DAILY_LIMIT;
   teamPeople.mockResolvedValue({
@@ -51,7 +59,7 @@ describe('setValue', () => {
     const out = (await setValue('admin1', { key: 'portal.dailyLimit', value: 8 })) as { setting: { value: number; source: string } };
     expect(out.setting).toMatchObject({ value: 8, source: 'tablero' });
     expect(config.portal.dailyLimit).toBe(8);
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({ values: { 'portal.dailyLimit': 8 } });
+    expect(await readSettings()).toEqual({ values: { 'portal.dailyLimit': 8 } });
     expect(await readSettingsLog()).toEqual([expect.objectContaining({ login: 'admin1', what: 'General · portal.dailyLimit', from: '5 (.env)', to: '8' })]);
   });
 

@@ -1,6 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import type { Access } from '@domains/access/types.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// Ajustes, the team and the connected accounts are in the database (#831).
+useTestDb([
+  'settings',
+  'task_settings',
+  'claude_account_plans',
+  'settings_log',
+  'team_members',
+  'team_settings',
+  'person_accounts',
+  'identity_accounts',
+  'users',
+]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/config/repos.js', async (importOriginal) => ({

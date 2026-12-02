@@ -112,7 +112,7 @@ export function metricsRoutes() {
               fn,
             ),
           );
-          await appendSettingsLog(config.settings.dataDir, {
+          await appendSettingsLog({
             at: new Date().toISOString(),
             login: c.env.session.login,
             what: `Autonomía · ${done.repo} · propuesta ${done.id} (${done.target})`,

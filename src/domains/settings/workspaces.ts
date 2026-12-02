@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { workspacesReadiness, type Querier } from '@platform/integrations/registry/credentials.js';
 import {
   addRepo,
@@ -33,11 +33,7 @@ import { record, SettingsError } from './settings.js';
 
 const WHAT = 'Workspaces';
 
-const needDb = (): Querier => {
-  const db = getDb();
-  if (!db) throw new SettingsError('los workspaces viven en la base de datos: hace falta DATABASE_URL', { status: 409 });
-  return db;
-};
+const needDb = (): Querier => requireDb();
 
 // The model's words, as the dashboard's errors.
 async function run<T>(change: () => Promise<T>): Promise<T> {
@@ -50,8 +46,7 @@ async function run<T>(change: () => Promise<T>): Promise<T> {
 }
 
 export async function workspacesView(): Promise<unknown> {
-  const db = getDb();
-  if (!db) return { db: false, workspaces: [] };
+  const db = requireDb();
 
   const [workspaces, states, agents] = await Promise.all([
     listWorkspaces(db),

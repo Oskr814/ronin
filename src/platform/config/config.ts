@@ -337,7 +337,7 @@ export const config = {
 // again after saving one. Read from Postgres when DATABASE_URL is set
 // (settings-store.ts), hence the await: every module that imports config
 // waits for it.
-applySettings(config as unknown as Record<string, unknown>, await readSettings(config.settings.dataDir));
+applySettings(config as unknown as Record<string, unknown>, await readSettings());
 
 // ronin's token and login on GitHub depend on the repo (#688): each
 // workspace configures its own GitHub. In a repo's context, the ones of its

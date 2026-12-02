@@ -1,4 +1,4 @@
-import { getDb, type Db } from '@platform/db/db.js';
+import { requireDb, type Db } from '@platform/db/db.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
@@ -16,11 +16,7 @@ import { record, SettingsError } from './settings.js';
 // Next to each, whether Métricas says it's ready, so the choice is made
 // here and the evidence is read there.
 
-const needDb = (): Db => {
-  const db = getDb();
-  if (!db) throw new SettingsError('los niveles de autonomía viven en la base de datos: hace falta DATABASE_URL', { status: 409 });
-  return db;
-};
+const needDb = (): Db => requireDb();
 
 async function reposOf(db: Db, slug: string): Promise<string[]> {
   if (!(await workspaceBySlug(db, slug))) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });

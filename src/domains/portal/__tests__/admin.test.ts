@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
 import { getUser, setLogin } from '../accounts.js';
 import { createRequest } from '../requests.js';
 import { portalAdminView, runPortalAdmin } from '../admin.js';
 import type { PortalAdminContext } from '../types.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+
+// The accounts, the team and the Registro, in the database (#831).
+useTestDb(['portal_users', 'portal_requests', 'settings_log', 'team_members', 'team_settings', 'person_accounts', 'identity_accounts', 'users']);
 
 const send = vi.fn(async () => {});
 const ctx: PortalAdminContext = {

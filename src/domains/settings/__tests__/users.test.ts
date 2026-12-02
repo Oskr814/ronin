@@ -1,27 +1,26 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { useTestDb } from '@platform/db/use-test-db.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'ronin-usuarios-'));
-const config = vi.hoisted(() => ({
-  settings: { dataDir: '' },
-  portal: { dataDir: '' },
-  githubToken: 'ronin',
-  gmailUser: '',
-  dashboard: { url: 'https://ronin.example.com', admins: [] as string[], allowedUsers: [] as string[] },
-}));
-config.settings.dataDir = dir;
-config.portal.dataDir = dir;
-vi.mock('@platform/config/config.js', () => ({
-  config,
-  taskEnvModel: () => undefined,
-  taskEnvEffort: () => undefined,
-  taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined),
-}));
+// The team, its accounts, Ajustes' record and the workspaces, in the database (#831).
+const db = useTestDb(['settings_log', 'team_members', 'team_settings', 'person_accounts', 'identity_accounts', 'users', 'portal_users']);
+
+vi.mock('@platform/config/config.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@platform/config/config.js')>();
+  Object.assign(real.config, { githubToken: 'ronin', gmailUser: '' });
+  Object.assign(real.config.dashboard, { url: 'https://ronin.example.com', admins: [], allowedUsers: [] });
+
+  return {
+    ...real,
+    taskEnvModel: () => undefined,
+    taskEnvEffort: () => undefined,
+    taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined),
+  };
+});
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
+const { config } = await import('@platform/config/config.js');
 const { readSettingsLog } = await import('../settings.js');
+const { seedWorkspace } = await import('@domains/model/testing.js');
 const { addUser, giveUserAccount, removeUser, updateTeamDefaults, updateUser, userView, usersView } = await import('../users.js');
 
 const SC = 'northwind/shoppingcart';
@@ -40,8 +39,10 @@ const fetchMock = vi.fn(async (url: string) => {
   return new Response('', { status: 404 });
 });
 
+// The installation's one workspace, with both repos.
+beforeAll(() => seedWorkspace(db(), ENTRIES));
+
 beforeEach(() => {
-  rmSync(dir, { recursive: true, force: true });
   process.env.DASHBOARD_ADMINS = 'jefa';
   delete process.env.DASHBOARD_ALLOWED_USERS;
   config.dashboard.admins.splice(0);
@@ -58,7 +59,7 @@ describe('addUser', () => {
       people: Array<{ login: string; role: string; addedBy?: string; workspaces: unknown[] }>;
     };
     expect(view.people.map((p) => p.login)).toEqual(['ana', 'jefa']);
-    // #713: their role in each workspace; without a database, the one there is.
+    // #713: their role in each workspace, the one there is.
     expect(view.people[0]).toMatchObject({
       role: 'member',
       addedBy: 'jefa',

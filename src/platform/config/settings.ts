@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { log } from '../logger.js';
 import type { AccountPlanChoice } from '../claude/claude-plans.js';
 
 // The settings that can be changed from the dashboard (#174) instead of .env.
 // What wins: the dashboard's value, then .env, then the default. The
-// dashboard's values live in <SETTINGS_DATA_DIR>/settings.json, written only
+// dashboard's values live in the database (settings-store.ts), written only
 // by the server (domains/settings/settings.ts); every process applies them over
 // config when it loads it (config.ts), so the tick, a webhook handler or a
 // worker started after a change already has it, and the server applies them
@@ -147,8 +145,6 @@ export interface SettingsFile {
   accounts?: Record<string, AccountPlanChoice>;
 }
 
-export const settingsPath = (dataDir: string) => join(dataDir, 'settings.json');
-
 // Why a value can't be saved, or null if it can.
 export function invalidValue(def: SettingDef, value: unknown): string | null {
   switch (def.type) {
@@ -183,31 +179,6 @@ export function envValue(def: SettingDef, env: NodeJS.ProcessEnv = process.env):
       return raw;
     case 'text':
       return raw.trim() ? raw : undefined;
-  }
-}
-
-// The dashboard's values, read synchronously: config.ts loads at import. A
-// missing file is "nothing changed"; one that doesn't read, or a value out
-// of range (the file edited by hand), is left out with a warning instead of
-// stopping every process — .env still applies.
-export function readSettingsSync(dataDir: string): SettingsFile {
-  let raw: string;
-  try {
-    raw = readFileSync(settingsPath(dataDir), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log.error(`ajustes: no se pudo leer ${settingsPath(dataDir)}: ${(error as Error).message}`);
-    return { values: {} };
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<SettingsFile>;
-    return {
-      values: parsed.values && typeof parsed.values === 'object' ? parsed.values : {},
-      ...(parsed.tasks && typeof parsed.tasks === 'object' ? { tasks: parsed.tasks } : {}),
-      ...(parsed.accounts && typeof parsed.accounts === 'object' ? { accounts: parsed.accounts } : {}),
-    };
-  } catch (error) {
-    log.error(`ajustes: ${settingsPath(dataDir)} no es JSON válido, uso los de .env: ${(error as Error).message}`);
-    return { values: {} };
   }
 }
 

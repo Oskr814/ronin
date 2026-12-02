@@ -8,6 +8,10 @@ import type { AuthConfig } from './auth.js';
 import { consumeLoginLink, issueLoginLink, type PersonalAuth } from './local-login.js';
 import { memorySessionStore } from './sessions.js';
 import { createTailnetHandler } from './tailnet.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// Ajustes, the team and the connected accounts are in the database (#831).
+useTestDb(['person_accounts', 'identity_accounts', 'users', 'settings']);
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'contoso/contoso' }] }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));

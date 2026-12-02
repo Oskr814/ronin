@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '@platform/config/config.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
 import { botLogin, mintInstallationToken, type AppFetch, type AppSecrets } from '@platform/integrations/github/app.js';
 import { applyGithubApp, applyGithubToken } from '@platform/integrations/registry/boot.js';
@@ -94,11 +94,7 @@ const NAME_MAX = 34;
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
-const needDb = (): Querier => {
-  const db = getDb();
-  if (!db) throw new SettingsError('las integraciones viven en la base de datos: falta DATABASE_URL', { status: 409 });
-  return db;
-};
+const needDb = (): Querier => requireDb();
 
 // Back to its workspace's page; without one named, the list of them.
 const settingsPath = (workspace: string | null, outcome: string) =>

@@ -1785,10 +1785,10 @@ Las rutas (`/api/settings/*`) están en `domains/settings/routes.ts`, en Hono: q
 - *Exploración*: `EXPLORE_TIMEZONE`, `EXPLORE_NIGHT_WINDOW`, `EXPLORE_FUNCTIONS_PER_NIGHT`, `EXPLORE_FUNCTIONS_PER_RUN`, `EXPLORE_FINDINGS_PER_RUN`, `EXPLORE_IDEAS_PER_RUN`, `EXPLORE_PUBLISH_EVIDENCE`.
 - *Previews*: `PREVIEW_PREPARE_DATA`, `PREVIEW_TTL_MINUTES`, `PREVIEW_MAX_PER_REPO`.
 
-Lo que se cambia lo guarda `platform/config/settings-store.ts`: en Postgres con `DATABASE_URL` (tablas `settings`, `task_settings` y `claude_account_plans`, con quién y cuándo, #235), o si no en `<SETTINGS_DATA_DIR>/settings.json`. Cada fila dice de dónde viene su valor (`.env`, *Por defecto* o *Cambiado en el tablero*) y ofrece *Volver al de .env*.
+Lo que se cambia lo guarda `platform/config/settings-store.ts`: en Postgres (tablas `settings`, `task_settings` y `claude_account_plans`, con quién y cuándo, #235). Cada fila dice de dónde viene su valor (`.env`, *Por defecto* o *Cambiado en el tablero*) y ofrece *Volver al de .env*.
 
 - **Cómo llega a cada proceso:** `config.ts` los lee (con `await`, al cargarse) y los aplica sobre lo que dice `.env`, así el tick, cada handler de webhook y cada worker arrancan con los valores del tablero. El servidor los vuelve a aplicar sobre el mismo `config` después de guardar uno: como `apps/api/http/auth.ts`, el portal y las lecturas de GitHub usan `config.dashboard` y `config.portal`, el cambio vale al momento.
-- **Un archivo editado a mano o una base que no responde:** un `settings.json` que no se lee, una base caída o un valor fuera de rango se ignoran con un aviso en el log y vale el de `.env`. Nunca tumba un proceso.
+- **Una base que no responde o un valor fuera de rango:** se ignoran con un aviso en el log y vale el de `.env`. Nunca tumba un proceso.
 - **De a un cambio por vez:** con archivos, el lock de `withJson`; en la base, una transacción con un lock de Postgres (`pg_advisory_xact_lock`) que escribe solo lo que cambió.
 
 #### 19.3 Usuarios del equipo y permisos (`domains/access/team.ts`, `domains/settings/users.ts`)
@@ -1840,7 +1840,7 @@ Lo que ronin necesita de `.env` y no es una integración (#501): `RONIN_CONNECTI
 
 #### 19.8 Registro
 
-Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la tabla `settings_log` con `DATABASE_URL`, o `<SETTINGS_DATA_DIR>/registro.jsonl`. Cuándo, quién, qué, de qué a qué. Una línea por cambio, que nunca se reescribe; la página muestra las últimas 300.
+Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la tabla `settings_log`. Cuándo, quién, qué, de qué a qué. Una línea por cambio, que nunca se reescribe; la página muestra las últimas 300.
 
 #### 19.9 API
 
@@ -1861,7 +1861,7 @@ Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la ta
 
 #### 19.10 Activarlo
 
-Nada: sin `SETTINGS_DATA_DIR`, usa `settings-data/` en el checkout del runner (fuera de git). Con `DATABASE_URL`, los valores, las tareas, las cuentas y el registro van a Postgres (`pnpm db:import-settings` los copia de los archivos); el equipo y las copias de la configuración del repo siguen ahí. Es la única copia de lo que se cambió en el tablero, del equipo y del registro: hay que respaldarlo, como `portal-data/`.
+Nada: los valores, las tareas, las cuentas, el equipo y el registro están en Postgres (#831). Es la única copia de lo que se cambió en el tablero: se respalda con la base.
 
 #### 19.11 Cuentas de Claude, en la página de Claude de cada workspace (#234, #501, `platform/claude/claude-plans.ts`, `domains/settings/claude-accounts.ts`)
 
@@ -1869,10 +1869,10 @@ El plan que paga cada cuenta de Claude, para calcular en Métricas cuánto se ap
 
 - **Las cuentas:** una por `claudeConfigDir` de la configuración del repo, con el nombre que le da `accountName` (`.claude-northwind` → `northwind`; un repo sin `claudeConfigDir` usa `default`). También aparecen las que tienen uso registrado en `logs/usage/`, aunque ya ningún repo las use.
 - **Por cuenta:** los repos que la usan, el plan, el precio al mes, el uso de ahora (la última medición, §15.6) y el directorio de configuración, que solo se ve.
-- **El token** (`platform/claude/claude-tokens.ts`): el de `claude setup-token`, con el que corren los agentes de la cuenta (§7.3). Lo ponen y lo quitan los administradores (`POST /api/settings/accounts/<cuenta>/token` y `…/token/remove`). Tiene que empezar con `sk-ant-oat` y no tener espacios. Con la base, es la credencial de la conexión de la cuenta (`connections.credential_sealed`), sellada con `RONIN_CONNECTIONS_KEY` (#501, `integrations/registry/credentials.ts`). Los que antes guardaba `claude_account_tokens`, sellados con `DASHBOARD_SESSION_SECRET`, pasan una vez a su conexión (`migrateCredentials`); quitar uno lo saca de los dos lados, para que no vuelva. Sin la base, en `<SETTINGS_DATA_DIR>/claude-tokens.json`, sellado con `DASHBOARD_SESSION_SECRET`. Pegar uno para una cuenta que todavía no tiene su conexión (la arma la importación) lo dice y no lo guarda. Al tablero solo vuelve `tokenSet`; el valor no va al navegador, al log ni al Registro, que anota «sin token → conectada» y al revés. Uno sellado con otro secreto no abre y la cuenta se ve sin token.
+- **El token** (`platform/claude/claude-tokens.ts`): el de `claude setup-token`, con el que corren los agentes de la cuenta (§7.3). Lo ponen y lo quitan los administradores (`POST /api/settings/accounts/<cuenta>/token` y `…/token/remove`). Tiene que empezar con `sk-ant-oat` y no tener espacios. Es la credencial de la conexión de la cuenta (`connections.credential_sealed`), sellada con `RONIN_CONNECTIONS_KEY` (#501, `integrations/registry/credentials.ts`). Los que antes guardaba `claude_account_tokens`, sellados con `DASHBOARD_SESSION_SECRET`, pasan una vez a su conexión (`migrateCredentials`); quitar uno lo saca de los dos lados, para que no vuelva. Pegar uno para una cuenta que todavía no tiene su conexión (la arma la importación) lo dice y no lo guarda. Al tablero solo vuelve `tokenSet`; el valor no va al navegador, al log ni al Registro, que anota «sin token → conectada» y al revés. Uno sellado con otro secreto no abre y la cuenta se ve sin token.
 - **Planes:** Pro ($20), Max 5× ($100), Max 20× ($200), Team, Enterprise y Otro. Elegir un plan pone su precio de lista; los tres últimos no tienen y conservan el que había. El precio se puede cambiar a mano.
 - **Una cuenta sin elegir cuenta como Max 5× ($100).**
-- **Dónde queda:** con el resto de Ajustes (tabla `claude_account_plans`, o `settings.json` bajo `accounts.<cuenta>`): `{ plan, priceUsd? }`, con el precio solo si no es el de lista. Una entrada editada a mano que no se lee cuenta como sin elegir. Cada cambio queda en el Registro.
+- **Dónde queda:** con el resto de Ajustes (tabla `claude_account_plans`): `{ plan, priceUsd? }`, con el precio solo si no es el de lista. Una entrada editada a mano que no se lee cuenta como sin elegir. Cada cambio queda en el Registro.
 
 #### 19.12 Respaldo por API: ya no existe (#421, #508)
 

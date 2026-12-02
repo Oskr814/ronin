@@ -1,14 +1,12 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { config } from '../config/config.js';
 import { log } from '../logger.js';
-import { getDb } from '../db/db.js';
+import { requireDb } from '../db/db.js';
 import type { RepoEntry } from '../agents/repo-context.js';
 
 // Who of the team gets each email ronin sends them (#174, stage 4). Each
 // person chooses, repo by repo, in Ajustes → Notificaciones; their choice
-// and their email live in their entry of <SETTINGS_DATA_DIR>/people.json
-// (domains/access/team.ts writes it, this only reads it, from any process).
+// and their email live in the team's tables (domains/access/team-store.ts
+// writes them, this only reads them, from any process).
 //
 // Until someone chooses, it works as before:
 // - the request portal's emails go to the repo's portal.notifyTo (repos.json):
@@ -50,33 +48,21 @@ export function eventsOf(person: Person, repo: string, entry: Pick<RepoEntry, 'p
   return person.notify?.[repo] ?? defaultEvents(person.email, entry);
 }
 
-// The team's emails and what each chose: in the database since #663
-// (domains/access/team-store.ts), else people.json.
+// The team's emails and what each chose, in the database (#663,
+// domains/access/team-store.ts).
 async function readPeople(): Promise<Record<string, Person>> {
-  const db = getDb();
-  if (db) {
-    try {
-      const rows = await db
-        .selectFrom('team_members')
-        .innerJoin('users', 'users.id', 'team_members.user_id')
-        .select(['team_members.login', 'team_members.notify', 'users.email'])
-        .execute();
-      return Object.fromEntries(
-        rows.map((r) => [
-          r.login,
-          { ...(r.email ? { email: r.email } : {}), ...(Object.keys(r.notify).length ? { notify: r.notify as Person['notify'] } : {}) },
-        ]),
-      );
-    } catch (error) {
-      log.error('notificaciones: no se pudo leer el equipo de la base, uso los correos de .env y los del portal de cada repositorio', error);
-      return {};
-    }
-  }
   try {
-    return (JSON.parse(await readFile(join(config.settings.dataDir, 'people.json'), 'utf8')) as { people?: Record<string, Person> }).people ?? {};
+    const rows = await requireDb()
+      .selectFrom('team_members')
+      .innerJoin('users', 'users.id', 'team_members.user_id')
+      .select(['team_members.login', 'team_members.notify', 'users.email'])
+      .execute();
+
+    return Object.fromEntries(
+      rows.map((r) => [r.login, { ...(r.email ? { email: r.email } : {}), ...(Object.keys(r.notify).length ? { notify: r.notify as Person['notify'] } : {}) }]),
+    );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-      log.error('notificaciones: no se pudo leer people.json, uso los correos de .env y los del portal de cada repositorio', error);
+    log.error('notificaciones: no se pudo leer el equipo de la base, uso los correos de .env y los del portal de cada repositorio', error);
     return {};
   }
 }

@@ -1,20 +1,15 @@
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { getDb, type Db } from '../db/db.js';
-import { onStore, takeTurn } from '../store/backend.js';
-import { withJson } from '../fs/atomic-json.js';
+import { requireDb, type Db } from '../db/db.js';
+import { takeTurn } from '../store/backend.js';
 import { log } from '../logger.js';
 import { timed } from '../timing.js';
-import { readSettingsSync, settingsPath, type SettingsFile, type SettingValue } from './settings.js';
+import type { SettingsFile, SettingValue } from './settings.js';
 import type { AccountPlanChoice } from '../claude/claude-plans.js';
 
 // Where Ajustes keep what's changed from the dashboard (#174) and the record
-// of every change: Postgres when DATABASE_URL is set (#235, stage 2), else
-// the files of SETTINGS_DATA_DIR as before (settings.json, registro.jsonl).
-// The rest of ronin sees one shape, SettingsFile, either way.
+// of every change: Postgres (#235, stage 2; only there since #831). The rest
+// of ronin sees one shape, SettingsFile.
 //
-// Doesn't import config: config loads the settings from here. Each call
-// takes the data dir, which only the files use.
+// Doesn't import config: config loads the settings from here.
 
 export interface SettingsLogEntry {
   at: string;
@@ -28,7 +23,6 @@ export interface SettingsLogEntry {
 // The last ones Ajustes → Registro shows.
 export const SETTINGS_LOG_MAX = 300;
 
-const settingsLogPath = (dataDir: string) => join(dataDir, 'registro.jsonl');
 const emptySettings = (): SettingsFile => ({ values: {} });
 
 // Also for a process that lives for days and reads them again (the runner's
@@ -48,13 +42,12 @@ export async function readFromDb(conn: Pick<Db, 'selectFrom'>): Promise<Settings
   };
 }
 
-// The dashboard's values. A database that doesn't answer, like a file that
-// doesn't read, is "nothing changed" with an error in the log: .env still
-// applies, and no process stops for it.
-export async function readSettings(dataDir: string): Promise<SettingsFile> {
-  const conn = getDb();
-  if (!conn) return readSettingsSync(dataDir);
+// The dashboard's values. A database that doesn't answer is "nothing
+// changed" with an error in the log: .env still applies, and no process
+// stops for it.
+export async function readSettings(): Promise<SettingsFile> {
   try {
+    const conn = requireDb();
     return await timed('db', () => readFromDb(conn));
   } catch (error) {
     log.error(`ajustes: no se pudieron leer de la base, uso los de .env: ${(error as Error).message}`);
@@ -67,11 +60,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // Changes them through `fn`, which gets the current ones and edits them in
 // place (throwing leaves everything as it was). One change at a time, across
 // processes. In the database, only what `fn` changed is written, with who.
-export function updateSettings<R>(dataDir: string, by: string, fn: (file: SettingsFile) => R | Promise<R>): Promise<R> {
-  return onStore({
-    files: () => withJson(settingsPath(dataDir), emptySettings, fn),
-    db: (conn) =>
-      conn.transaction().execute(async (trx) => {
+export function updateSettings<R>(by: string, fn: (file: SettingsFile) => R | Promise<R>): Promise<R> {
+  return timed('db', () =>
+    requireDb()
+      .transaction()
+      .execute(async (trx) => {
         await takeTurn(trx, 'settings');
         const file = await readFromDb(trx);
         const before = structuredClone(file);
@@ -111,58 +104,26 @@ export function updateSettings<R>(dataDir: string, by: string, fn: (file: Settin
         if (goneAccounts.length) await trx.deleteFrom('claude_account_plans').where('account', 'in', goneAccounts).execute();
         return result;
       }),
-  });
+  );
 }
 
 // One more line in the record of changes; the record is never rewritten.
-export function appendSettingsLog(dataDir: string, entry: SettingsLogEntry): Promise<void> {
-  return onStore({
-    db: async (conn) => {
-      await conn
-        .insertInto('settings_log')
-        .values({ at: entry.at, login: entry.login, what: entry.what, from_value: entry.from, to_value: entry.to })
-        .execute();
-    },
-    files: async () => {
-      await mkdir(dataDir, { recursive: true, mode: 0o700 });
-      await appendFile(settingsLogPath(dataDir), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
-    },
-  });
+export async function appendSettingsLog(entry: SettingsLogEntry): Promise<void> {
+  await requireDb()
+    .insertInto('settings_log')
+    .values({ at: entry.at, login: entry.login, what: entry.what, from_value: entry.from, to_value: entry.to })
+    .execute();
 }
 
 // The last SETTINGS_LOG_MAX, newest first.
-export function readSettingsLog(dataDir: string, limit = SETTINGS_LOG_MAX): Promise<SettingsLogEntry[]> {
-  return onStore({
-    db: async (conn) => {
-      const rows = await conn
-        .selectFrom('settings_log')
-        .select(['at', 'login', 'what', 'from_value', 'to_value'])
-        .orderBy('at', 'desc')
-        .orderBy('id', 'desc')
-        .limit(limit)
-        .execute();
-      return rows.map((r) => ({ at: r.at.toISOString(), login: r.login, what: r.what, from: r.from_value, to: r.to_value }));
-    },
-    files: () => readSettingsLogFile(dataDir, limit),
-  });
-}
+export async function readSettingsLog(limit = SETTINGS_LOG_MAX): Promise<SettingsLogEntry[]> {
+  const rows = await requireDb()
+    .selectFrom('settings_log')
+    .select(['at', 'login', 'what', 'from_value', 'to_value'])
+    .orderBy('at', 'desc')
+    .orderBy('id', 'desc')
+    .limit(limit)
+    .execute();
 
-async function readSettingsLogFile(dataDir: string, limit: number): Promise<SettingsLogEntry[]> {
-  let raw: string;
-  try {
-    raw = await readFile(settingsLogPath(dataDir), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
-  const entries: SettingsLogEntry[] = [];
-  for (const line of raw.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      entries.push(JSON.parse(line) as SettingsLogEntry);
-    } catch {
-      // A torn line (a write cut short) doesn't hide the rest.
-    }
-  }
-  return entries.slice(-limit).reverse();
+  return rows.map((r) => ({ at: r.at.toISOString(), login: r.login, what: r.what, from: r.from_value, to: r.to_value }));
 }
