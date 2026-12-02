@@ -23,7 +23,7 @@ Solo para administradores:
 
 - **General:** la duración de las sesiones del tablero y del portal, cuánto se reusa lo leído de GitHub, los pedidos por día del portal, cuántos de ellos puede marcar cada persona como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) y las horas del recordatorio y del vencimiento de un pedido que espera a la persona. También los topes de tiempo de las corridas, la concurrencia, cada cuánto corre el tick (con la base de datos) y los reintentos antes de bloquear.
 - **Workspaces:** un workspace por equipo, con sus repositorios y sus integraciones. Cada uno aparece también debajo, en la barra lateral. Ver [Workspaces](#workspaces).
-- **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*. Con base de datos, el equipo vive en ella: un `people.json` que aparezca en `settings-data` se importa al arrancar (la primera vez tal cual; después solo suma personas nuevas) y queda como `people.json.importado`.
+- **Usuarios:** todos en un solo lugar, con un filtro *Todos · Equipo · Portal*. El equipo vive en la base de datos.
   - **El equipo** entra con su [cuenta de ronin](/ronin/operar/tablero/#entrar): correo y contraseña. Su rol es *Administrador* o *Miembro*. Los de `DASHBOARD_ADMINS` son administradores de respaldo y no se les quita el rol desde aquí.
   - **Agregar persona:** su usuario y su correo. Le llega un enlace para crear la contraseña. Si el portal ya tiene una cuenta con ese correo, es esa: desde ahora es la misma.
   - **El correo de cada persona** lo cambia un administrador en su página, nunca el suyo propio. Si tiene cuenta, cambia también con qué correo entra; uno que ya usa otra cuenta no se puede. Al arrancar, el correo y el nombre de cada persona del equipo con cuenta quedan iguales a los de su cuenta.
@@ -139,5 +139,5 @@ GitHub Issues se elige a mano también en una instalación que ya existía: al a
 Ninguna credencial se vuelve a mostrar: el tablero dice si está y si responde. Para cambiar una, se quita y se pone la nueva, y queda en el Registro sin su valor. Se guardan cifradas en la base, con `RONIN_CONNECTIONS_KEY` ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). Las direcciones viejas (`/ajustes/integraciones`, `/ajustes/cuentas`, `/ajustes/agentes`, `/ajustes/conexiones`) llevan a la página del workspace o a Instalación.
 
 <Aside type="caution">
-Agregar o quitar un repositorio, y sus rutas, se sigue haciendo en el archivo. Lo cambiado en Ajustes queda en `SETTINGS_DATA_DIR` o, con [la base de datos](/ronin/operar/base-de-datos/), en Postgres: es la única copia, respáldalo.
+Agregar o quitar un repositorio, y sus rutas, se sigue haciendo en el archivo. Lo cambiado en Ajustes queda en [la base de datos](/ronin/operar/base-de-datos/): es la única copia, respáldala.
 </Aside>

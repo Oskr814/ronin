@@ -2,18 +2,16 @@ import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { readJson, withJson } from '@platform/fs/atomic-json.js';
 import { sessionAccess } from './access.js';
 import type { Access, SetPerms, TeamFile, RepoGrant, Perms } from './types.js';
 import { install } from '@platform/config/reach.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { readTeamDb, withTeamDb } from './team-store.js';
 import { repoWorkspaces } from './workspace-scope.js';
 
 // The team that enters the dashboard with GitHub (#174, stage 2): who they
 // are (their profile), their role and what they can do in each repo. In the
-// database since #663 (team-store.ts); without one, in
-// <SETTINGS_DATA_DIR>/people.json. GitHub still says which repos each one
+// database (#663, team-store.ts). GitHub still says which repos each one
 // sees (access/access.ts); here an admin can only take some away and limit what
 // they do in them, never give more.
 //
@@ -39,24 +37,14 @@ export const ROLES = ['todo', 'reuniones', 'lectura', 'ninguno'] as const;
 export type Role = (typeof ROLES)[number];
 export const isRole = (value: unknown): value is Role => typeof value === 'string' && (ROLES as readonly string[]).includes(value);
 
-export const teamPath = () => join(config.settings.dataDir, 'people.json');
 const empty = (): TeamFile => ({ people: {} });
 
 export async function readTeam(): Promise<TeamFile> {
-  const db = getDb();
-  if (db) return readTeamDb(db);
-  const team = await readJson(teamPath(), empty);
-  team.people ??= {};
-  return team;
+  return readTeamDb(requireDb());
 }
 
 export function withTeam<R>(fn: (team: TeamFile) => R | Promise<R>): Promise<R> {
-  const db = getDb();
-  if (db) return withTeamDb(db, fn);
-  return withJson(teamPath(), empty, (team) => {
-    team.people ??= {};
-    return fn(team);
-  });
+  return withTeamDb(requireDb(), fn);
 }
 
 const envLogins = (value: string | undefined) =>
@@ -81,7 +69,7 @@ export function entryModeOf(team: TeamFile): 'github' | 'lista' {
 }
 
 // The lists apps/api/http/auth.ts reads at login and on every request (config.dashboard,
-// the same object it was given), rewritten from .env and people.json. Called
+// the same object it was given), rewritten from .env and the team. Called
 // when the server starts and after every change to the team. With entrada
 // "lista", DASHBOARD_ALLOWED_USERS stays in: nobody it let in is shut out
 // by switching.
@@ -116,7 +104,7 @@ export async function loadTeam(): Promise<void> {
   try {
     applyTeam(await readTeam());
   } catch (error) {
-    log.error(`equipo: no se pudo leer ${teamPath()}, quedan los de .env`, error);
+    log.error('equipo: no se pudo leer de la base, quedan los de .env', error);
   }
 }
 
@@ -169,7 +157,7 @@ function given(team: TeamFile, login: string, repo: string, workspace: string): 
 // repo's permissions, by its workspace (#713).
 export async function teamAccess(session: { login: string; token: string }, entries: RepoEntry[]): Promise<Access> {
   const team = await readTeam().catch((error) => {
-    log.error(`equipo: no se pudo leer ${teamPath()}, uso solo lo de .env`, error);
+    log.error('equipo: no se pudo leer de la base, uso solo lo de .env', error);
     return empty();
   });
   const base = await sessionAccess(session, entries, adminsOf(team));

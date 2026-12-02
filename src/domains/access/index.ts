@@ -19,7 +19,6 @@ export {
   takeAccount,
 } from './dashboard-accounts.js';
 export { connectGithub, connectedGithubToken, disconnectGithub, myAccounts } from './my-accounts.js';
-export { importPeopleFile } from './team-store.js';
 export {
   applyTeam,
   can,
@@ -34,7 +33,6 @@ export {
   roleIn,
   teamAccess,
   teamAdmins,
-  teamPath,
   touchSeen,
   withTeam,
   workspaceDefault,

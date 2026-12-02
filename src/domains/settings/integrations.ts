@@ -1,5 +1,5 @@
 import { config } from '@platform/config/config.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/github/rest.js';
 import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
 import {
@@ -89,11 +89,7 @@ export async function checkGithubApp(token: string, login: string): Promise<Gith
   }
 }
 
-const needDb = (): Querier => {
-  const db = getDb();
-  if (!db) throw new SettingsError('las integraciones viven en la base de datos: hace falta DATABASE_URL', { status: 409 });
-  return db;
-};
+const needDb = (): Querier => requireDb();
 
 // ronin's identity on GitHub (#617): its GitHub App, a service account
 // (an account of its own, a token of it) or a person's own account. That
@@ -125,10 +121,9 @@ export async function identityOf(db: Db, app: { slug: string } | null, login: st
 }
 
 export async function integrationsView(slug?: string | null): Promise<unknown> {
-  const db = getDb();
+  const db = requireDb();
   const key = config.connectionsKey;
   const mail = { user: config.gmailUser, password: Boolean(config.gmailAppPassword) };
-  if (!db) return { db: false, ready: true, missing: [], issues: null, code: null, mail };
 
   const [workspace, state, all] = await Promise.all([
     workspaceBySlug(db, slug),

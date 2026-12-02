@@ -20,14 +20,13 @@ import { missingPortalConfig } from '@domains/portal/http.js';
 import { createPublicHandler } from './http/public.js';
 import { createTailnetHandler } from './http/tailnet.js';
 import { alignWithAccounts, linkByEmail } from '@domains/access/dashboard-accounts.js';
-import { loadTeam, teamPath } from '@domains/access/team.js';
+import { loadTeam } from '@domains/access/team.js';
 import { warmDashboard } from '@domains/items/service.js';
 import { applyLiveEvent } from '@domains/items/freshness.js';
 import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
 import { requireDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
-import { importPeopleFile } from '@domains/access/team-store.js';
 import { prepareInstallation } from '@domains/model/installation.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { enqueue } from './jobs/store.js';
@@ -60,8 +59,6 @@ await prepareInstallation(db).catch((error) => log.error('integraciones: no se p
 // The integrations' credentials (#501): moved into the base once, and the
 // GitHub token ronin works with, before anything uses it.
 await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
-// people.json into the base (#663): the team lives there from here on.
-await importPeopleFile(db, teamPath()).catch((error) => log.error(`equipo: no se pudo importar ${teamPath()}`, error));
 watchGithubToken(db);
 
 // The repos' webhooks are signed with WEBHOOK_SECRET; with ronin's GitHub

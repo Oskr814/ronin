@@ -5,7 +5,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { dashboardTokens, personGithubToken } from '@platform/integrations/registry/store.js';
 
 const at = vi.hoisted(() => ({ db: null as unknown, github: { status: 200, login: 'ana', id: 7, expires: '2026-12-01 00:00:00 UTC' as string | null } }));
-vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
+vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db, requireDb: () => at.db }));
 vi.mock('@platform/github/rest.js', () => ({
   githubFetch: async () =>
     new Response(JSON.stringify({ login: at.github.login, id: at.github.id }), {

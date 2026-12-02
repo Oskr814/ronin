@@ -33,7 +33,7 @@ const ENTRIES = [
 ];
 const set = (account: string, body: Record<string, unknown>) => setAccountPlan('jefa', account, body, ENTRIES);
 const plan = async (account: string) => (await accountsView(ENTRIES)).cuentas.find((c) => c.account === account)!.plan;
-const saved = () => readSettings('');
+const saved = () => readSettings();
 
 // Each account's connection, as the API makes them when it starts: a token goes in it.
 beforeAll(() => seedWorkspace(db(), ENTRIES));
@@ -125,7 +125,7 @@ describe('setAccountPlan', () => {
   });
 
   it("doesn't touch the other settings", async () => {
-    await updateSettings('', 'jefa', (file) => {
+    await updateSettings('jefa', (file) => {
       file.values['tick.concurrency'] = 4;
       file.tasks = { plan: { model: 'sonnet' } };
     });

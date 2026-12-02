@@ -35,7 +35,6 @@
     "backup": "bash scripts/backup.sh",
     "restore": "bash scripts/restore.sh",
     "db:migrate": "tsx --env-file=.env scripts/db-migrate.ts",
-    "db:import-settings": "tsx --env-file=.env scripts/db-import-settings.ts",
     "db:import-deploys": "tsx --env-file=.env scripts/db-import-deploys.ts",
     "db:import-meetings": "tsx --env-file=.env scripts/db-import-meetings.ts",
     "db:import-portal": "tsx --env-file=.env scripts/db-import-portal.ts",

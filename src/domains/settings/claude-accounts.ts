@@ -1,5 +1,5 @@
 import { config } from '@platform/config/config.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
@@ -38,8 +38,7 @@ export interface AccountView {
 const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
 
 async function connectedDirs(): Promise<string[]> {
-  const db = getDb();
-  if (!db) return [];
+  const db = requireDb();
 
   const rows = await db.selectFrom('connections').select('config').where('integration', '=', 'claude').where('disabled_at', 'is', null).execute();
   return rows
@@ -50,7 +49,7 @@ async function connectedDirs(): Promise<string[]> {
 export async function accountsView(entries: RepoEntry[], given?: AccountUsage[]): Promise<{ plans: typeof PLANS; cuentas: AccountView[] }> {
   const usage = given ?? (await listUsage());
   const quotas = new Map((await listQuotas()).map((q) => [q.resource, q as ClaudeQuota]));
-  const file = await readSettings(config.settings.dataDir);
+  const file = await readSettings();
   const byAccount = new Map<string, AccountView>();
   const add = (claudeConfigDir: string) => {
     const account = accountName(claudeConfigDir);
@@ -96,7 +95,7 @@ export async function setAccountPlan(login: string, account: string, body: Recor
     throw new SettingsError(`El precio tiene que ser un número entre 0 y ${PRICE_MAX_USD}.`);
   if (body.plan === undefined && body.priceUsd === undefined) throw new SettingsError('Falta el plan o el precio.');
 
-  await updateSettings(config.settings.dataDir, login, (file) => {
+  await updateSettings(login, (file) => {
     const accounts = { ...(file.accounts ?? {}) };
     if (body.plan === null) delete accounts[account];
     else {

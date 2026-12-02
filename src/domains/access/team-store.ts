@@ -1,8 +1,6 @@
-import { readFile, rename, rm, stat } from 'node:fs/promises';
 import { sql, type Kysely } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { Database } from '@platform/db/schema.js';
-import { log } from '@platform/logger.js';
 import type { Member, TeamFile } from './types.js';
 import { personOfLogin } from './people.js';
 
@@ -10,8 +8,7 @@ import { personOfLogin } from './people.js';
 // as the same TeamFile, so whoever uses readTeam/withTeam (team.ts) doesn't
 // change. Each person is a user (their name, email and Linear), found by
 // their username in ronin, the login they enter with (people.ts); their
-// place in the team, a row of team_members by that login. people.json is only imported, at the API's
-// start (importPeopleFile), like repos.json (#677).
+// place in the team, a row of team_members by that login.
 
 type Querier = Kysely<Database>;
 
@@ -107,7 +104,7 @@ export async function writeTeamDb(trx: Querier, before: TeamFile, after: TeamFil
   }
 }
 
-// people.json's withJson, in the database: the team read, changed and
+// The team read, changed and
 // written inside one transaction, one at a time (a lock of the
 // transaction), so two changes never undo each other.
 export async function withTeamDb<R>(db: Db, fn: (team: TeamFile) => R | Promise<R>): Promise<R> {
@@ -120,41 +117,4 @@ export async function withTeamDb<R>(db: Db, fn: (team: TeamFile) => R | Promise<
     await writeTeamDb(trx, before, team);
     return result;
   });
-}
-
-const exists = (path: string) =>
-  stat(path).then(
-    () => true,
-    () => false,
-  );
-
-// people.json into the database, at the start (#663), as repos.json
-// (platform/config/repos-store.ts): the first time (no
-// `<file>.importado` yet) the file is the team; after that only the people
-// the base doesn't have go in. Kept, renamed, as a backup; one that brought
-// nothing goes.
-export async function importPeopleFile(db: Db, path: string): Promise<{ added: string[]; first: boolean } | null> {
-  if (!(await exists(path))) return null;
-  const file = JSON.parse(await readFile(path, 'utf8')) as TeamFile;
-  file.people ??= {};
-  const first = !(await exists(`${path}.importado`));
-  const added = await withTeamDb(db, (team) => {
-    const now = Object.keys(team.people);
-    const fresh = Object.keys(file.people).filter((login) => !(login in team.people));
-    if (first) {
-      Object.assign(team.people, file.people);
-      for (const key of SETTINGS) if (file[key] !== undefined) Object.assign(team, { [key]: file[key] });
-      return Object.keys(file.people).filter((login) => !now.includes(login));
-    }
-    for (const login of fresh) team.people[login] = file.people[login]!;
-    return fresh;
-  });
-  if (!first && !added.length) {
-    await rm(path);
-    return { added, first };
-  }
-  const backup = first ? `${path}.importado` : `${path}.importado-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-  await rename(path, backup);
-  log.info(`equipo: ${path} importado a la base (${added.length} personas nuevas); queda como ${backup}`);
-  return { added, first };
 }

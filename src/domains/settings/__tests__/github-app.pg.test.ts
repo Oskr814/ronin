@@ -10,7 +10,7 @@ import { setConnectionCredential } from '@platform/integrations/registry/credent
 const WORKSPACE_SLUG = 'default';
 
 const at = vi.hoisted(() => ({ db: null as unknown, log: [] as Array<{ what: string; from: string; to: string }> }));
-vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
+vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db, requireDb: () => at.db }));
 vi.mock('../settings.js', async (original) => ({
   ...(await original<object>()),
   record: async (entry: { what: string; from: string; to: string }) => void at.log.push({ what: entry.what, from: entry.from, to: entry.to }),

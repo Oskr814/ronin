@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import type { Access, WorkspaceScope, WorkspaceOption } from './types.js';
 
 // The workspace the dashboard is in: everything it reads and does is that
@@ -26,8 +26,7 @@ export function forgetWorkspaces(): void {
 }
 
 async function workspaces(now = Date.now()): Promise<WorkspaceOption[]> {
-  const db = getDb();
-  if (!db) return [];
+  const db = requireDb();
   if (!memo || now - memo.at >= TTL_MS) {
     const value = Promise.all([
       db

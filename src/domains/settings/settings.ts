@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { linearKey, teamPeople, teamPeopleById } from '@platform/linear/linear-api.js';
 import { linearKeyEnv } from '@platform/linear/key-env.js';
-import { getDb } from '@platform/db/db.js';
+import { requireDb } from '@platform/db/db.js';
 import {
   applySettings,
   EFFORTS,
@@ -33,14 +33,13 @@ import { DomainError } from '@platform/errors.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
-//   POST /api/settings/profile    { name?, email?, linear?: { key, id } }: their own profile (in people.json, access/team.ts); `key`, a workspace's slug or, where it has no Linear team, a repo
+//   POST /api/settings/profile    { name?, email?, linear?: { key, id } }: their own profile (in the team, access/team.ts); `key`, a workspace's slug or, where it has no Linear team, a repo
 //   POST /api/settings/values   { key, value }: a setting (admins); value null goes back to .env's
 //   GET  /api/settings/log  every change made here, newest first (admins)
 //   POST /api/settings/notifications  { repo, event, on }: one of their own emails (stage 4)
 //
 // The values, the task types' choices and the record of changes are kept by
-// platform/config/settings-store.ts: Postgres with DATABASE_URL, else SETTINGS_DATA_DIR's
-// settings.json and registro.jsonl. The team is people.json there (access/team.ts).
+// platform/config/settings-store.ts, in Postgres. The team too (access/team.ts).
 
 export class SettingsError extends DomainError {}
 
@@ -62,10 +61,10 @@ const LINEAR_TTL_MS = 10 * 60_000;
 const isEmail = (email: string) => email.length <= EMAIL_MAX && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 export async function record(entry: Omit<SettingsLogEntry, 'at'>, now = new Date()): Promise<void> {
-  await appendSettingsLog(config.settings.dataDir, { at: now.toISOString(), ...entry });
+  await appendSettingsLog({ at: now.toISOString(), ...entry });
 }
 
-const currentSettings = () => readSettings(config.settings.dataDir);
+const currentSettings = () => readSettings();
 
 export async function profileOf(login: string): Promise<Profile> {
   return profile((await readTeam()).people[login]);
@@ -105,8 +104,7 @@ async function cachedPeople(
 
 // The workspaces with their Linear team chosen: their repos, and the key of their connection.
 async function workspaceTeams(): Promise<Array<{ slug: string; name: string; repos: string[]; teamId: string; key: string | null }>> {
-  const db = getDb();
-  if (!db) return [];
+  const db = requireDb();
   const rows = await db.selectFrom('workspaces').select(['id', 'slug', 'name', 'issues_scope']).execute();
   const projects = await db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).execute();
   const out = [];
@@ -223,7 +221,7 @@ export async function setValue(login: string, body: Record<string, unknown>): Pr
   }
   const clean = typeof value === 'string' && def.type === 'text' ? value.trim() : value;
   const before = settingsView(await currentSettings()).find((s) => s.key === def.key)!;
-  await updateSettings(config.settings.dataDir, login, (file) => {
+  await updateSettings(login, (file) => {
     file.values ??= {};
     if (value === null) delete file.values[def.key];
     else file.values[def.key] = clean as SettingValue;
@@ -290,7 +288,7 @@ export async function saveProfile(
 
 // GET /api/settings/log: the last ones, newest first.
 export function readSettingsLog(): Promise<SettingsLogEntry[]> {
-  return readRegistroStore(config.settings.dataDir);
+  return readRegistroStore();
 }
 
 const EVENT_NAME: Record<string, string> = {
@@ -328,7 +326,7 @@ export async function setTask(login: string, body: Record<string, unknown>): Pro
   const task = typeof body.task === 'string' ? body.task : '';
   if (!TASK_TYPES.includes(task)) throw new SettingsError('Ese tipo de tarea no existe.');
   const changes: Array<{ what: string; from: string; to: string }> = [];
-  await updateSettings(config.settings.dataDir, login, (file) => {
+  await updateSettings(login, (file) => {
     const tasks = { ...(file.tasks ?? {}) };
     const choice = { ...(tasks[task] ?? {}) };
     for (const [field, allowed] of [

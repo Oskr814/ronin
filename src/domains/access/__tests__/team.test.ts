@@ -1,22 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { useTestDb } from '@platform/db/use-test-db.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'ronin-team-'));
-const config = vi.hoisted(() => ({
-  mode: 'team' as string,
-  githubLogin: 'ronin-bot',
-  settings: { dataDir: '' },
-  dashboard: { admins: [] as string[], allowedUsers: [] as string[] },
-}));
-config.settings.dataDir = dir;
-vi.mock('@platform/config/config.js', () => ({
-  config,
-  taskEnvModel: () => undefined,
-  taskEnvEffort: () => undefined,
-  taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined),
-}));
+// The team, in the database (#831).
+useTestDb(['team_members', 'team_settings', 'person_accounts', 'identity_accounts', 'users']);
+
+vi.mock('@platform/config/config.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@platform/config/config.js')>();
+  Object.assign(real.config.dashboard, { admins: [], allowedUsers: [] });
+
+  return {
+    ...real,
+    taskEnvModel: () => undefined,
+    taskEnvEffort: () => undefined,
+    taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined),
+  };
+});
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sessionAccess = vi.fn();
 vi.mock('../access.js', () => ({ sessionAccess: (...a: unknown[]) => sessionAccess(...a) }));
@@ -24,21 +22,19 @@ vi.mock('../access.js', () => ({ sessionAccess: (...a: unknown[]) => sessionAcce
 const inWorkspace = new Map<string, string>();
 vi.mock('../workspace-scope.js', () => ({ repoWorkspaces: async () => inWorkspace }));
 
-const { applyTeam, can, entryModeOf, permsFor, teamAccess } = await import('../team.js');
+const { applyTeam, can, entryModeOf, permsFor, teamAccess, withTeam } = await import('../team.js');
+const { config } = await import('@platform/config/config.js');
+const mutable = config as unknown as { mode: string; githubLogin: string };
 
 const SC = 'northwind/shoppingcart';
 const BM = 'Contoso/contoso';
-const write = (team: unknown) => {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'people.json'), JSON.stringify(team));
-};
+const write = (team: object) => withTeam((current) => Object.assign(current, structuredClone(team)));
 
 beforeEach(() => {
-  rmSync(dir, { recursive: true, force: true });
   process.env.DASHBOARD_ADMINS = 'jefa';
   delete process.env.DASHBOARD_ALLOWED_USERS;
-  config.mode = 'team';
-  config.githubLogin = 'ronin-bot';
+  mutable.mode = 'team';
+  mutable.githubLogin = 'ronin-bot';
   sessionAccess.mockReset();
   inWorkspace.clear();
 });
@@ -107,7 +103,7 @@ describe('applyTeam', () => {
 
 describe('teamAccess', () => {
   it("takes out the repos an admin hid and works out the rest's permissions", async () => {
-    write({ people: { ana: { repos: { [BM]: { hidden: true }, [SC]: { set: 'lectura' } } } } });
+    await write({ people: { ana: { repos: { [BM]: { hidden: true }, [SC]: { set: 'lectura' } } } } });
     sessionAccess.mockResolvedValue({
       admin: false,
       github: true,
@@ -126,7 +122,7 @@ describe('teamAccess', () => {
   // #713: a role of none in a workspace takes its repos out, though GitHub gives them.
   it('takes out the repos of a workspace where their role is none, and a repo where its own is', async () => {
     inWorkspace.set(SC, 'contoso');
-    write({
+    await write({
       workspaceDefaults: { contoso: 'ninguno' },
       people: { ana: { workspaces: { contoso: { role: 'lectura' } } }, luis: { repos: { [BM]: { role: 'ninguno' } } } },
     });
@@ -151,7 +147,7 @@ describe('teamAccess', () => {
 
   it("gives someone without their GitHub account the repos of a workspace an admin gave them, but not its default's", async () => {
     inWorkspace.set(SC, 'contoso');
-    write({ people: { ana: { workspaces: { contoso: { role: 'reuniones' } } } } });
+    await write({ people: { ana: { workspaces: { contoso: { role: 'reuniones' } } } } });
     sessionAccess.mockResolvedValue({ admin: false, github: false, repos: [] });
     const entries = [SC, BM].map((productRepo) => ({ productRepo, productRepoPath: '/x' }));
 
@@ -162,7 +158,7 @@ describe('teamAccess', () => {
 
   // #617: without their GitHub account connected, what an admin gave them.
   it('gives someone without their GitHub account the repos an admin gave them, and only those', async () => {
-    write({ people: { ana: { repos: { [SC]: { set: 'reuniones' }, [BM]: { set: 'todo', hidden: true } } } } });
+    await write({ people: { ana: { repos: { [SC]: { set: 'reuniones' }, [BM]: { set: 'todo', hidden: true } } } } });
     sessionAccess.mockResolvedValue({ admin: false, github: false, repos: [] });
     const entries = [SC, BM, 'northwind/otro'].map((productRepo) => ({ productRepo, productRepoPath: '/x' }));
 
@@ -173,8 +169,8 @@ describe('teamAccess', () => {
 
   // #503: the dashboard is the dev's own, and Cuentas de Claude, where its token goes, an admin's.
   it('makes the dev admin of their own dashboard in personal mode', async () => {
-    config.mode = 'personal';
-    config.githubLogin = 'Ana-Dev';
+    mutable.mode = 'personal';
+    mutable.githubLogin = 'Ana-Dev';
     delete process.env.DASHBOARD_ADMINS;
     sessionAccess.mockResolvedValue({ admin: true, repos: [{ repo: SC, permission: 'admin-del-tablero' }] });
 
@@ -193,7 +189,7 @@ describe('teamAccess', () => {
   });
 
   it("asks GitHub with the team's admins too", async () => {
-    write({ people: { luis: { role: 'admin' } } });
+    await write({ people: { luis: { role: 'admin' } } });
     sessionAccess.mockResolvedValue({ admin: true, repos: [{ repo: SC, permission: 'admin-del-tablero' }] });
     const access = await teamAccess({ login: 'luis', token: 't' }, []);
     expect(sessionAccess.mock.calls[0][2]).toEqual(['jefa', 'luis']);
