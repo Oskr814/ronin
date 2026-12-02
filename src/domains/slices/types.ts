@@ -1,5 +1,5 @@
 import type { WorkTarget } from '@domains/model/types.js';
-import type { Comment, PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@platform/github/github.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
@@ -14,13 +14,6 @@ export interface TaskIssue {
   key: string;
   // Its work's id in the model, for the run's record (B6b).
   workId?: string;
-}
-
-export interface SpecRevisionCandidate {
-  prNumber: number;
-  // The issue it came from: a GitHub issue's number, or a work's key in lowercase (#501, B7c).
-  issue: BranchId;
-  mentions: Comment[];
 }
 
 // A work's branches are named after its key (#501, plan B, step B1): the

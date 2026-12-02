@@ -2,10 +2,9 @@
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleTableroMention, TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { waitingNumbers } from '@platform/commands/store.js';
-import { listAllOpenRoninPrs, setReviewStatus, type PullRequestStatus } from '@platform/github/github.js';
+import { listAllOpenRoninPrs, setReviewStatus } from '@platform/github/github.js';
 import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
-import { issueResource, prResource } from '@platform/locks/locks.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { runExternalReview } from '@domains/review/publish.js';
@@ -14,7 +13,6 @@ import type { ReviewCandidate, ThreadMentionCandidate, TrustedFixCandidate } fro
 import { getDb } from '@platform/db/db.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { setLastReviewedSha } from '@platform/state/local-state.js';
-import { findSpecRevisionCandidates, processSpecRevision } from '@domains/slices/spec-revise.js';
 import { concurrencyFor } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
@@ -192,22 +190,6 @@ export async function askedExternalJobs(only?: number[]): Promise<TickJob[]> {
     const trigger = c.trigger.filter(isTableroMention);
     return trigger.length ? [prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate({ ...c, trigger }))] : [];
   });
-}
-
-// Mentions on the open PR of a spec ronin wrote (#241, domains/slices/spec-revise.ts).
-// Uses the run's list of ronin's PRs when it has one. Same isolation as the
-// other flows: a failed discovery only leaves its own jobs out.
-export async function specRevisionJobs(allPrs: PullRequestStatus[] | null, only?: number[]): Promise<TickJob[]> {
-  try {
-    const candidates = await findSpecRevisionCandidates(allPrs ?? (await listAllOpenRoninPrs()), only);
-    return candidates.map((c) => ({
-      ...prJob('revise-spec', c.prNumber, () => processSpecRevision(c)),
-      resources: [prResource(c.prNumber), issueResource(c.issue)],
-    }));
-  } catch (error) {
-    log.info(`tick: no se pudieron buscar los comentarios en pull requests de spec, reintentando en el próximo tick: ${(error as Error).message}`);
-    return [];
-  }
 }
 
 export async function runExternalReviews(): Promise<void> {

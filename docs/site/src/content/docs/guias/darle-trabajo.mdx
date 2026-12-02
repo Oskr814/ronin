@@ -95,7 +95,7 @@ Esa lectura busca lo que el equipo tiene que decidir y los errores del spec, no 
 
 **Abrir el pull request**, junto a la caja o en *Acciones*, cuando quieras. Si el spec no cambió desde la última revisión que pasó, se abre en el momento. Si cambió, o nunca se revisó, ronin lo revisa antes igual, pero la revisión no lo frena: lo que pida una decisión queda en las preguntas abiertas, y la respuesta dice cuáles conviene cerrar antes de mergear. Tú decides si las cierras: la conversación sigue hasta el merge. ronin hace el commit y abre el pull request **draft**, con las decisiones y las preguntas abiertas en la descripción, y el último prototipo si hay uno.
 
-Con el pull request abierto, la conversación sigue en el mismo lugar: cada respuesta que cambia el spec es un commit nuevo en el pull request. En *Archivos*, que ahora muestra el pull request, la vista formateada de un Markdown tiene el mismo menú que el borrador: seleccionas un texto, eliges *Comentar*, *Pedir un cambio* o *Preguntar*, y la barra de abajo los envía a la conversación. Los comentarios sobre una línea en *Código* son del pull request, y **Ajustar** con ellos sigue funcionando, en la misma rama. El spec termina **al mergear el pull request**: aprobarlo es la señal de siempre (ver abajo). Si se cierra sin mergear, el spec también termina, y el issue puede pedir otro.
+Con el pull request abierto, la conversación sigue en el mismo lugar: cada respuesta que cambia el spec es un commit nuevo en el pull request. En *Archivos*, que ahora muestra el pull request, la vista formateada de un Markdown tiene el mismo menú que el borrador: seleccionas un texto, eliges *Comentar*, *Pedir un cambio* o *Preguntar*, y la barra de abajo los envía a la conversación. Los comentarios sobre una línea en *Código* van a la conversación con **Ajustar**, en el mismo mensaje. El spec termina **al mergear el pull request**: aprobarlo es la señal de siempre (ver abajo). Si se cierra sin mergear, el spec también termina, y el issue puede pedir otro.
 
 El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
 
@@ -105,13 +105,7 @@ El spec va en una carpeta, `docs/ronin/specs/<fecha>-<tema>/`:
 
 ### Un spec que escribió ronin
 
-Desde la conversación del spec, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, puedes conversarlo ahí: **Ajustar** (`P`) en el tablero, o menciona a `@ronin-agent` en un comentario general, en una línea del spec o en el texto del review con que envías tus respuestas en los hilos (por ejemplo, para sumar algo al alcance o discutir una decisión que tomó solo). ronin:
-
-- si le pides un cambio, edita el spec en un commit nuevo, sin reescribir lo anterior;
-- te contesta en el mismo hilo qué cambió, o responde la pregunta;
-- si le falta algo para decidir, te lo pregunta.
-
-Mientras trabaja, el pull request muestra el estado `ronin/spec`.
+Desde la conversación del spec, ronin abre el pull request por ti, asignado a su cuenta. Mientras no lo apruebes, se sigue conversando en el tablero: en la conversación, o con **Ajustar** (`P`) en la ficha del pull request, que manda el texto y los comentarios de Archivos a la misma conversación. Si le pides un cambio, ronin edita el spec en un commit nuevo, sin reescribir lo anterior. Una mención a ronin en el pull request de GitHub no hace nada.
 
 Cuando esté listo, **apruébalo**: **Aprobar** (`A`) en la ficha del issue o del pull request, o *Approve* en GitHub. Es la señal de arranque, y ningún comentario la reemplaza. Si lo mergeas tú, sin aprobarlo, el trabajo arranca igual. ronin mergea el spec y sigue en **el mismo issue**: agrega al final de la descripción los enlaces al spec y el checklist de slices, sin tocar lo que escribió la persona, y abre un pull request por slice. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto.
 

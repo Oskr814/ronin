@@ -116,8 +116,8 @@ export interface SpecOps {
   hand(messages: SpecMessage[]): Promise<Map<string, string>>;
   // A file of the spec's folder, '' when it isn't there.
   read(file: string): Promise<string>;
-  // With the pull request open, a turn holds the branch (revise-spec writes
-  // to it too) and starts from what's on GitHub.
+  // With the pull request open, a turn holds the branch and starts from
+  // what's on GitHub.
   exclusive<T>(fn: () => Promise<T>): Promise<T>;
   sync(): Promise<void>;
   // The folder's changes as a commit, pushed: its SHA, or null when nothing changed.

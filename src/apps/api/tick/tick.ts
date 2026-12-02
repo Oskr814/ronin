@@ -32,7 +32,7 @@ import { install } from '@platform/config/reach.js';
 import { branchOf } from './work.js';
 import { discoverAssignedSpecs, specPrNumbers } from './steps/specs.js';
 import { discoverAssignedIssues, discoverDelegatedIssues } from './steps/assign.js';
-import { externalReviewJobs, askedExternalJobs, specRevisionJobs } from './steps/review.js';
+import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
 import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands.js';
 import { JOB_CAPS, guarded } from './jobs.js';
 import { issueJobs, ingestOutside, inProgressIssues, idleCommandJobs, commandJob, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
@@ -50,7 +50,6 @@ export {
   processThreadMentionCandidate,
   processTrustedFixCandidate,
   runExternalReviews,
-  specRevisionJobs,
 } from './steps/review.js';
 export { branchOf, nameOf, targetOf, trackingIssueOf } from './work.js';
 export { cycleFirst, finishClosedIssues, finishMergedWorks, idleCommandJobs } from './steps/issues.js';
@@ -269,7 +268,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // Only ever in an event's scope: a command on a PR, straight to it.
       runs('pr-commands') && prs ? prs.map((pr) => commandJob(pr)) : [],
       runs('review') ? externalReviewJobs(prs) : asksPersonal('review') ? askedExternalJobs(prs) : [],
-      runs('review') ? specRevisionJobs(allPrs, prs) : [],
       runs('issue-commands') ? spikeJobs(issues) : [],
       runs('updates') ? updateJobs() : [],
       runs('exploration') ? explorationPrJobs() : [],

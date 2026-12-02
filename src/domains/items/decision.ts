@@ -24,6 +24,10 @@ import { recordOwnApproval } from '@platform/state/local-state.js';
 import { autoMergeDirect } from './actions.js';
 import { sweepOwnApproved } from '../commands/auto-merge.js';
 import { withPending } from './pending.js';
+import { addMessage } from '@domains/spec/store-messages.js';
+import { openSessionOf } from '@domains/spec/store.js';
+import { wake as wakeSpec } from '@domains/spec/lifecycle.js';
+import { conversationUrl } from '@domains/spec/milestones.js';
 
 // What's decided about a PR ronin opened, from its page (#195), as whoever
 // is logged in (platform/github/github-as-user.ts): merge it, ask ronin for an adjustment, or
@@ -142,7 +146,8 @@ function textOf(body: Record<string, unknown>): string {
 }
 
 // A spec ronin wrote (/spec): its branch is ronin/<issue>/spec.
-export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => /^ronin\/\d+\/spec$/.test(pr.headRefName ?? '');
+const SPEC_BRANCH = /^ronin\/(\d+)\/spec$/;
+export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => SPEC_BRANCH.test(pr.headRefName ?? '');
 
 // A PR ronin didn't open is taken by the review's flow (fix-comments-external,
 // domains/review/external.ts), its own by the issues'.
@@ -212,6 +217,30 @@ export async function runDecision(
     return sent;
   }
 
+  // A spec's adjustment is one more message of its conversation (#831): the
+  // text, and the comments left in Archivos, which leave GitHub then.
+  async function toSpec(pending: PendingReview | null, wrote: <R>(write: Promise<R>) => Promise<R>, text: string): Promise<{ url?: string }> {
+    const db = getDb();
+    const issue = SPEC_BRANCH.exec(pr.headRefName ?? '')?.[1];
+    const open = db && issue ? await openSessionOf(db, repo, issue) : null;
+    if (!db || !open) throw new DecisionError('este spec no tiene una conversación abierta en ronin');
+
+    const comments = (pending?.threads ?? []).flatMap((t) => {
+      const where = t.subject === 'file' ? `En \`${t.path}\`:` : `En \`${t.path}\`, línea ${t.line ?? t.originalLine}:`;
+      return t.comments.map((c) => `${where}\n${c.body}`);
+    });
+    const message = [text, ...comments].filter(Boolean).join('\n\n');
+    if (!message) throw new DecisionError('escribe qué debería cambiar ronin');
+
+    await addMessage(db, open, { author: session.login, text: message, status: 'queued' });
+    if (pending) await wrote(discardReview(session.token, repo, pending.id));
+    await wakeSpec(db, open);
+    log.info(`tablero: ${session.login} mandó un ajuste a la conversación del spec ${repo}#${issue}`);
+    const url = conversationUrl(open);
+
+    return url ? { url } : {};
+  }
+
   async function decide(
     pending: PendingReview | null,
     wrote: <R>(write: Promise<R>) => Promise<R>,
@@ -254,43 +283,33 @@ export async function runDecision(
       }
       case 'adjust': {
         const text = textOf(body);
+        if (isSpecPr(pr)) return toSpec(pending, wrote, text);
         // After the mention, a "/" would read as one of its commands.
         if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usa Acciones');
         // With line comments, they're sent as a review and /fix-comments takes
         // them all, with the text as its trigger comment; without, the text
         // alone is a mention: the review-request flow.
-        // A spec's comments go to ronin as a review that mentions it: the spec
-        // conversation (revise-spec) answers mentions, not /fix-comments.
-        if (pending && isSpecPr(pr)) {
-          return wrote(
-            submitReview(session.token, repo, {
-              prId: files.prId,
-              commitId: files.headSha,
-              pendingId: pending.id,
-              event: 'COMMENT',
-              body: `@${botLogin} ${text || 'atiende los comentarios de esta revisión.'}`,
-            }),
-          );
-        }
         if (pending) {
           await wrote(submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' }));
           return commentOnIssue(session.token, repo, prNumber, `@${botLogin} /fix-comments${text ? `\n\n${text}` : ''}`);
         }
         if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
-        if (wake && getDb() && !isSpecPr(pr)) return wrote(askRonin(repo, target, session.login, 'adjust', text, wake, botLogin));
+        if (wake && getDb()) return wrote(askRonin(repo, target, session.login, 'adjust', text, wake, botLogin));
         return wrote(commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`));
       }
       case 'adjust-line': {
         const text = textOf(body);
         if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
         const asked = `${whereOf(body, files)}\n\n${text}`;
-        if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
+        if (isSpecPr(pr)) return toSpec(null, (write) => write, asked);
+        if (wake && getDb()) return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
         return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${asked}`);
       }
       case 'answer': {
         const text = textOf(body);
         if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
-        if (wake && getDb() && !isSpecPr(pr)) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
+        if (isSpecPr(pr)) return toSpec(null, (write) => write, text);
+        if (wake && getDb()) return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
         return commentOnIssue(session.token, repo, prNumber, `@${botLogin} ${text}`);
       }
       case 'notes': {

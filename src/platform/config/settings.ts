@@ -116,7 +116,6 @@ export const TASK_TYPES = [
   'fix-internal-review',
   'spike',
   'write-spec',
-  'revise-spec',
   'write-update',
   'explore-inventory',
   'explore-focus',

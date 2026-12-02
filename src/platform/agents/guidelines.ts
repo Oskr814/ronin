@@ -35,7 +35,6 @@ const FOLLOW = new Set([
   'resolve-conflicts',
   'spike',
   'write-spec',
-  'revise-spec',
   'issue-prototype',
   'spec-prototype',
   'portal-request',
