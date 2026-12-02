@@ -6,13 +6,12 @@ import { migrateToLatest } from './migrate.js';
 
 // For the tests that need a real Postgres (#235: repositories are tested
 // against one). TEST_DATABASE_URL points at it — a service in the CI, and
-// `docker compose -f compose.test.yml up -d` locally; without it, those
-// tests are skipped. Each test file gets a schema of its own, migrated, and
-// drops it at the end.
+// locally the one `pnpm test` starts (scripts/test.sh, compose.test.yml).
+// Each test file gets a schema of its own, migrated, and drops it at the end.
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
 export async function testDb(): Promise<{ db: Db; drop: () => Promise<void> }> {
-  if (!TEST_DATABASE_URL) throw new Error('falta TEST_DATABASE_URL');
+  if (!TEST_DATABASE_URL) throw new Error('falta TEST_DATABASE_URL: las pruebas corren con `pnpm test`, que levanta un Postgres');
   const schema = `t_${randomBytes(6).toString('hex')}`;
   const db = createDb(TEST_DATABASE_URL, { schema });
   await withDdlLock(async (admin) => {

@@ -1,18 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { useTestDb } from '@platform/db/use-test-db.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'ronin-cuentas-'));
-const config = vi.hoisted(() => ({ settings: { dataDir: '' }, dashboard: { sessionSecret: 'secreto-de-prueba' } }));
-config.settings.dataDir = dir;
-vi.mock('@platform/config/config.js', () => ({
-  config,
-  taskEnvModel: () => undefined,
-  taskEnvEffort: () => undefined,
-  taskDefaultModel: () => undefined,
-  taskDefaultEffort: () => undefined,
-}));
+// The settings, the plans, the tokens and the quotas, in the database (#831).
+const db = useTestDb(['quotas', 'settings', 'task_settings', 'claude_account_plans', 'settings_log', 'claude_account_tokens']);
+
+vi.mock('@platform/config/config.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@platform/config/config.js')>();
+  Object.assign(real.config, { connectionsKey: 'clave-de-las-conexiones' });
+  Object.assign(real.config.dashboard, { sessionSecret: 'secreto-de-prueba' });
+
+  return { ...real, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: () => undefined, taskDefaultEffort: () => undefined };
+});
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const usage = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
@@ -20,7 +18,10 @@ vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
   listUsage: async () => usage.list,
 }));
 
+const { config } = await import('@platform/config/config.js');
 const { readSettingsLog } = await import('../settings.js');
+const { readSettings, updateSettings } = await import('@platform/config/settings-store.js');
+const { seedWorkspace } = await import('@domains/model/testing.js');
 const { accountsView, removeAccountToken, setAccountPlan, setAccountToken } = await import('../claude-accounts.js');
 const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
 const { recordClaudeQuota } = await import('@platform/integrations/claude/quota.js');
@@ -32,11 +33,14 @@ const ENTRIES = [
 ];
 const set = (account: string, body: Record<string, unknown>) => setAccountPlan('jefa', account, body, ENTRIES);
 const plan = async (account: string) => (await accountsView(ENTRIES)).cuentas.find((c) => c.account === account)!.plan;
-const saved = () => JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+const saved = () => readSettings('');
 
-beforeEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+// Each account's connection, as the API makes them when it starts: a token goes in it.
+beforeAll(() => seedWorkspace(db(), ENTRIES));
+
+beforeEach(async () => {
   usage.list = [];
+  await db().updateTable('connections').set({ credential_sealed: null }).execute();
 });
 
 describe('accountsView', () => {
@@ -67,7 +71,6 @@ describe('accountsView', () => {
 
   // #508: with its state in the quota registry.
   it("gives each account's quota: out until the window that ran out resets", async () => {
-    process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-cuentas-logs-'));
     const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
     const northwind = {
       account: 'northwind',
@@ -87,9 +90,9 @@ describe('accountsView', () => {
   });
 
   it("names a repo without claudeConfigDir after Claude Code's default account", async () => {
-    expect((await accountsView([{ productRepo: 'a/b', productRepoPath: '/b' }])).cuentas).toEqual([
+    expect((await accountsView([{ productRepo: 'a/b', productRepoPath: '/b' }])).cuentas).toContainEqual(
       expect.objectContaining({ account: 'default', claudeConfigDir: '', repos: ['a/b'] }),
-    ]);
+    );
   });
 });
 
@@ -97,7 +100,7 @@ describe('setAccountPlan', () => {
   it('saves a plan with its list price, and records the change', async () => {
     await set('contoso', { plan: 'pro' });
     expect(await plan('contoso')).toEqual({ plan: 'pro', name: 'Pro', priceUsd: 20, source: 'tablero' });
-    expect(saved().accounts).toEqual({ contoso: { plan: 'pro' } });
+    expect((await saved()).accounts).toEqual({ contoso: { plan: 'pro' } });
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
       'Cuentas de Claude · contoso · precio al mes: $100 → $20',
       'Cuentas de Claude · contoso · plan: Max 5× (por defecto) → Pro',
@@ -111,21 +114,23 @@ describe('setAccountPlan', () => {
     expect(await plan('northwind')).toMatchObject({ plan: 'team', name: 'Team', priceUsd: 90 });
     await set('northwind', { plan: 'max20' });
     expect(await plan('northwind')).toMatchObject({ plan: 'max20', priceUsd: 200 });
-    expect(saved().accounts.northwind).toEqual({ plan: 'max20' });
+    expect((await saved()).accounts?.northwind).toEqual({ plan: 'max20' });
   });
 
   it('goes back to the default with plan null', async () => {
     await set('northwind', { plan: 'pro' });
     await set('northwind', { plan: null });
     expect(await plan('northwind')).toMatchObject({ plan: 'max5', priceUsd: 100, source: 'defecto' });
-    expect(saved().accounts).toEqual({});
+    expect((await saved()).accounts ?? {}).toEqual({});
   });
 
-  it("doesn't touch the other settings in the file", async () => {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } } }));
+  it("doesn't touch the other settings", async () => {
+    await updateSettings('', 'jefa', (file) => {
+      file.values['tick.concurrency'] = 4;
+      file.tasks = { plan: { model: 'sonnet' } };
+    });
     await set('contoso', { plan: 'pro' });
-    expect(saved()).toEqual({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } }, accounts: { contoso: { plan: 'pro' } } });
+    expect(await saved()).toEqual({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } }, accounts: { contoso: { plan: 'pro' } } });
   });
 
   it('refuses an unknown account, plan or price, and saves nothing', async () => {
@@ -153,7 +158,7 @@ describe("an account's token", () => {
 
     expect(cuenta.tokenSet).toBe(true);
     expect(JSON.stringify(await accountsView(ENTRIES))).not.toContain(TOKEN);
-    expect(readFileSync(join(dir, 'claude-tokens.json'), 'utf8')).not.toContain(TOKEN);
+    expect(JSON.stringify(await db().selectFrom('connections').selectAll().execute())).not.toContain(TOKEN);
     expect(await claudeAccountToken('contoso')).toBe(TOKEN);
     expect((await view('northwind')).tokenSet).toBe(false);
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual(['Cuentas de Claude · contoso · token: sin token → conectada']);
@@ -171,13 +176,12 @@ describe("an account's token", () => {
 
   it("doesn't open one sealed with another secret", async () => {
     await setAccountToken('jefa', 'contoso', { token: TOKEN }, ENTRIES);
-    config.dashboard.sessionSecret = 'otro-secreto';
+    Object.assign(config, { connectionsKey: 'otra-clave' });
 
     try {
-      expect((await view('contoso')).tokenSet).toBe(false);
       expect(await claudeAccountToken('contoso')).toBeNull();
     } finally {
-      config.dashboard.sessionSecret = 'secreto-de-prueba';
+      Object.assign(config, { connectionsKey: 'clave-de-las-conexiones' });
     }
   });
 

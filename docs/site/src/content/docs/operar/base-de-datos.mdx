@@ -80,11 +80,11 @@ docker exec ronin-postgres pg_dump -U ronin ronin > ronin-$(date +%F).sql
 
 ## Las pruebas
 
-Las pruebas de los repositorios corren contra un Postgres real. En el CI hay uno; en local, `compose.test.yml` levanta uno descartable:
+ronin siempre tiene su base, y sus pruebas también: lo que guarda ronin se prueba contra un Postgres real. En el CI hay uno; en local, `pnpm test` levanta uno descartable con `compose.test.yml` (en un proyecto propio, `ronin-test`, nunca el de la instalación) y apunta las pruebas a él:
 
 ```bash
-docker compose -f compose.test.yml up -d
-TEST_DATABASE_URL=postgres://ronin:ronin@127.0.0.1:54329/ronin_test pnpm test
+pnpm test                       # todas
+pnpm test src/platform/state    # una carpeta o un archivo
 ```
 
-Sin `TEST_DATABASE_URL`, esas pruebas se saltan y el resto corre igual.
+Con `TEST_DATABASE_URL` puesto, usa ese Postgres en lugar de levantar otro. Cada archivo de pruebas trabaja en un schema propio y lo borra al terminar.

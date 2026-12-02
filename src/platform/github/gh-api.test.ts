@@ -7,6 +7,10 @@ import { config } from '../config/config.js';
 import { quotaFor } from '../quotas/quotas.js';
 import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { forgetRateLimitMeasures } from './rate-limit.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 // #370: `gh api` sent with fetch, from the same arguments.
 describe('the request of a gh api call', () => {

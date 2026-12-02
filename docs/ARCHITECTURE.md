@@ -178,7 +178,7 @@ La base guarda la ruta y los metadatos.
 4. Los archivos viejos quedan un tiempo como respaldo.
 
 **Tests:**
-- Los de repositorios corren contra un Postgres real: un servicio en el CI y, en local, `docker compose -f compose.test.yml`.
+- Los de repositorios corren contra un Postgres real: un servicio en el CI y, en local, el que levanta `pnpm test` (`scripts/test.sh`, `compose.test.yml`). Desde #831, también los del código que lee la base (`useTestDb`).
 - Los de servicios siguen con dobles en memoria.
 
 ### Cola de trabajos y planificador

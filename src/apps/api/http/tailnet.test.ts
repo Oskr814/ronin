@@ -12,6 +12,10 @@ import { forgetAccount } from '@domains/access/account-cache.js';
 import { createTailnetHandler } from './tailnet.js';
 import { resetAuthLimits, sealSession, type AuthConfig } from './auth.js';
 import { memorySessionStore } from './sessions.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state', 'portal_users']);
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/product' }] }));
 vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));

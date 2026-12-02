@@ -1,26 +1,13 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { setDb, type Db } from '../db/db.js';
-import { TEST_DATABASE_URL, testDb } from '../db/testing.js';
+import { describe, expect, it } from 'vitest';
+import { useTestDb } from '../db/use-test-db.js';
 import { recordRateLimit, recordUsageLimitHit } from '../claude/claude-usage.js';
 import { claudeQuotaKey } from '../integrations/claude/quota.js';
 import { actionsQuotaKey, githubApiQuotaKey, recordActionsExhausted } from '../integrations/github/quota.js';
 import { listQuotas, noticeOnce, quotaFor, recordQuota } from './quotas.js';
 
-// The quota registry in Postgres (#508), in the table quotas.
-describe.skipIf(!TEST_DATABASE_URL)('the quota registry', () => {
-  let db: Db;
-  let drop: () => Promise<void>;
-  beforeAll(async () => ({ db, drop } = await testDb()));
-  afterAll(async () => {
-    setDb(null);
-    await drop();
-  });
-  beforeEach(async () => {
-    setDb(db);
-    await db.deleteFrom('quotas').execute();
-    await db.deleteFrom('claude_usage').execute();
-    await db.deleteFrom('claude_usage_history').execute();
-  });
+// The quota registry in Postgres (#508), in the table quotas, with what writes it.
+describe('the quota registry', () => {
+  const db = useTestDb(['quotas', 'claude_usage', 'claude_usage_history']);
 
   const info = {
     status: 'allowed',
@@ -70,7 +57,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the quota registry', () => {
     await noticeOnce('claude:b', '2026-10-16T07:00:00.000Z', new Date('2026-10-16T06:00:00Z'));
 
     expect([first, again]).toEqual([true, false]);
-    expect((await db.selectFrom('quotas').select('resource').execute()).map((r) => r.resource)).toEqual(['notice:claude:b']);
+    expect((await db().selectFrom('quotas').select('resource').execute()).map((r) => r.resource)).toEqual(['notice:claude:b']);
     expect(await listQuotas(now)).toEqual([]);
   });
 });

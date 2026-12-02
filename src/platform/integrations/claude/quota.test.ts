@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { recordRateLimit, recordUsageLimitHit } from '@platform/claude/claude-usage.js';
 import { quotaFor } from '@platform/quotas/quotas.js';
 import { claudeQuotaKey, claudeQuotaRecord } from './quota.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 // A Claude account's quota in the registry (#508), on the files (no DATABASE_URL).
 beforeEach(() => {

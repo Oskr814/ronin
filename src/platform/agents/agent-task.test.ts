@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AgentIntegration, AgentResult } from '../integrations/contract/agent.js';
 import type { AgentTask, PreparedTask } from './agent-task.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The quota registry and the repo's state are in the database (#831).
+useTestDb(['quotas', 'repo_state']);
 
 vi.mock('../config/config.js', () => ({
   config: { worktreeBaseRef: 'origin/main' },

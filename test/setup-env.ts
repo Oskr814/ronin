@@ -16,7 +16,6 @@ for (const name of ['RONIN_GITHUB_TOKEN', 'RONIN_GITHUB_LOGIN', 'GMAIL_USER', 'G
 // defaults wrote into its .ronin-state (2026-10-16). Always overridden, even
 // when the shell running the tests has the runner's .env loaded.
 const scratch = mkdtempSync(join(tmpdir(), 'ronin-test-'));
-process.env.LOCAL_STATE_PATH = join(scratch, '.ronin-state.json');
 process.env.WORKTREE_BASE_PATH = join(scratch, 'worktrees');
 process.env.RONIN_LOGS_DIR = join(scratch, 'logs');
 process.env.PORTAL_DATA_DIR = join(scratch, 'portal-data');

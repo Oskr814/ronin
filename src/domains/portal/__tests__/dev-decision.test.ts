@@ -177,13 +177,15 @@ describe("a dev's decision on a request (#353)", () => {
     // Arrange
     const n = await waiting({ status: 'big', verdict: { kind: 'big', reason: 'Toca el servidor.', summary: 's', at: '' }, issue: { number: 109, url: '' } });
 
-    // Act
-    const deploy = devDecide(n, { decision: 'deploy', note: 'Con el formato de siempre.', by: 'ana-dev', token: 'gho_inventado' });
-    const review = devDecide(n, { decision: 'review', by: 'ana-dev' });
+    // Act: both settled before looking, so neither rejects unheard while the other is awaited.
+    const [deploy, review] = await Promise.allSettled([
+      devDecide(n, { decision: 'deploy', note: 'Con el formato de siempre.', by: 'ana-dev', token: 'gho_inventado' }),
+      devDecide(n, { decision: 'review', by: 'ana-dev' }),
+    ]);
 
     // Assert
-    await expect(deploy).rejects.toThrow('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
-    await expect(review).rejects.toThrow('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
+    expect(deploy).toMatchObject({ status: 'rejected', reason: { message: 'Un pedido grande se decide pidiendo su spec, o no haciéndolo.' } });
+    expect(review).toMatchObject({ status: 'rejected', reason: { message: 'Un pedido grande se decide pidiendo su spec, o no haciéndolo.' } });
     expect(gh.commentOnIssue).not.toHaveBeenCalled();
     expect(gh.addIssueAssignees).not.toHaveBeenCalled();
     expect((await getRequest(n))?.status).toBe('big');

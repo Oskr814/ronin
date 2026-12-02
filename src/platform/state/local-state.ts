@@ -1,49 +1,33 @@
-import { readFile, rm } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { acquireLock } from '../workers/worker-launch.js';
-import { config } from '../config/config.js';
 import { activeRepo, currentRepo } from '../agents/repo-context.js';
-import { getDb } from '../db/db.js';
+import { requireDb } from '../db/db.js';
 import { release, tryTake } from '../locks/locks-db.js';
 import { readStateDb, writeStateDb } from './local-state-db.js';
-import { writeFileAtomic } from '../fs/atomic-json.js';
 import type { AutoDeployState, BlockRecord, LocalState, OwnApproval } from './local-state-types.js';
 
 // The state's shape is in local-state-types.ts.
 export type { AutoDeployState, BlockRecord, LinearPending, LocalState, OwnApproval } from './local-state-types.js';
 
-// Serializes the read-modify-write span around this file: tick() runs
+// Serializes the read-modify-write span of a repo's state: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event
-// handlers (apps/api/webhooks/handler.ts) are other processes writing it alongside the
-// tick. This file's own read-then-write functions below would otherwise race — two callers
-// can both read before either writes, and the second write silently clobbers
-// the first's update. Inside the process a promise queue; across processes a
-// lock file next to the state, held only for that quick span (label
-// reads/writes, never the long `claude -p` run). With the database, that
-// lock is a row of the locks table (one per repo, with a lease), not a
-// transaction: the span includes GitHub calls, and a transaction must never
-// stay open across them.
+// handlers (apps/api/webhooks/handler.ts) are other processes writing it
+// alongside the tick. Two callers could both read before either writes, and
+// the second write would clobber the first's update. Inside the process a
+// promise queue; across processes a row of the locks table (one per repo,
+// with a lease), not a transaction: the span includes GitHub calls, and a
+// transaction must never stay open across them.
 const STATE_LOCK_POLL_MS = 50;
 const STATE_LOCK = 'local-state';
 let queue: Promise<unknown> = Promise.resolve();
 export function withLocalStateLock<T>(fn: () => Promise<T>): Promise<T> {
   const locked = async () => {
-    const db = getDb();
-    if (db) {
-      const scope = currentRepo()?.productRepo ?? '';
-      while (!(await tryTake(db, scope, STATE_LOCK))) await sleep(STATE_LOCK_POLL_MS);
-      try {
-        return await fn();
-      } finally {
-        await release(db, scope, STATE_LOCK);
-      }
-    }
-    const lock = `${config.localStatePath}.lock`;
-    while (!(await acquireLock(lock))) await sleep(STATE_LOCK_POLL_MS);
+    const db = requireDb();
+    const scope = currentRepo()?.productRepo ?? '';
+    while (!(await tryTake(db, scope, STATE_LOCK))) await sleep(STATE_LOCK_POLL_MS);
     try {
       return await fn();
     } finally {
-      await rm(lock, { force: true });
+      await release(db, scope, STATE_LOCK);
     }
   };
   const result = queue.then(locked, locked);
@@ -54,63 +38,14 @@ export function withLocalStateLock<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
-// Namespaced per active repo so an issue #12 in one repo.json entry never
-// shares claimedIssues/checksPendingCounts with a #12 in another — see
-// docs/superpowers/specs/2026-08-19-multi-repo-pat-auth-design.md §4.
-export function statePath(repo = activeRepo().productRepo): string {
-  return `${config.localStatePath}.${repo.replaceAll('/', '-')}.json`;
-}
-
+// Each repo's own (repo_state): an issue #12 in one repo never shares
+// claimedIssues/checksPendingCounts with a #12 in another.
 export async function readLocalState(): Promise<LocalState> {
-  const db = getDb();
-  return db ? readStateDb(db, activeRepo().productRepo) : readStateFile(statePath());
+  return readStateDb(requireDb(), activeRepo().productRepo);
 }
 
-// The file of a repo, whatever the backend: for the import to the database.
-export async function readStateFile(path: string): Promise<LocalState> {
-  try {
-    const raw = JSON.parse(await readFile(path, 'utf8')) as Partial<LocalState>;
-    return {
-      claimedIssues: raw.claimedIssues ?? [],
-      checksPendingCounts: raw.checksPendingCounts ?? {},
-      lastReviewedSha: raw.lastReviewedSha ?? {},
-      internalReviewedSha: raw.internalReviewedSha ?? {},
-      internalReviewFailed: raw.internalReviewFailed ?? {},
-      ...(raw.internalReviewSeeded ? { internalReviewSeeded: true } : {}),
-      failureSignatures: raw.failureSignatures ?? {},
-      nightlyExploration: raw.nightlyExploration ?? {},
-      processedComments: raw.processedComments ?? {},
-      blocks: raw.blocks ?? {},
-      linearPending: raw.linearPending ?? [],
-      ownApprovals: raw.ownApprovals ?? {},
-      ...(raw.autoMergeDefaulted ? { autoMergeDefaulted: raw.autoMergeDefaulted } : {}),
-      ...(raw.autoDeploy ? { autoDeploy: raw.autoDeploy } : {}),
-      ...(raw.repoCi ? { repoCi: raw.repoCi } : {}),
-    };
-  } catch {
-    return {
-      claimedIssues: [],
-      checksPendingCounts: {},
-      lastReviewedSha: {},
-      internalReviewedSha: {},
-      internalReviewFailed: {},
-      failureSignatures: {},
-      nightlyExploration: {},
-      processedComments: {},
-      blocks: {},
-      linearPending: [],
-      ownApprovals: {},
-    };
-  }
-}
-
-// Written aside and renamed into place: another process reading it meanwhile
-// sees the old file or the new one, never half of one — which readLocalState
-// would take for an empty state, and the next write would persist.
 export async function writeLocalState(state: LocalState): Promise<void> {
-  const db = getDb();
-  if (db) return writeStateDb(db, activeRepo().productRepo, state);
-  await writeFileAtomic(statePath(), JSON.stringify(state, null, 2));
+  await writeStateDb(requireDb(), activeRepo().productRepo, state);
 }
 
 export async function incrementChecksPendingCount(prNumber: number): Promise<number> {

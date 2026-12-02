@@ -1,10 +1,6 @@
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { sql } from 'kysely';
 import { log } from '../logger.js';
-import { logsDir } from '../agents/run-files.js';
-import { getDb } from '../db/db.js';
-import { writeFileAtomicSync } from '../fs/atomic-json.js';
+import { requireDb } from '../db/db.js';
 
 // The quota registry (#508): one place that keeps, for each thing ronin
 // spends, whether there is quota now and when it comes back. It knows no
@@ -24,8 +20,7 @@ import { writeFileAtomicSync } from '../fs/atomic-json.js';
 // doesn't: ronin doesn't wait on what it hasn't seen run out. An exhausted
 // quota whose resetAt passed is available again without anyone writing it.
 //
-// In the table quotas (one document per resource) or, without
-// DATABASE_URL, in logs/quotas/.
+// In the table quotas, one document per resource.
 
 export type QuotaState = 'available' | 'exhausted' | 'unknown';
 
@@ -86,62 +81,31 @@ function quotaOfRecord(record: QuotaRecord, now: Date): Quota {
   return { ...detail, resource, kind, name, state, resetAt, ...(resetEstimated ? { resetEstimated } : {}), source, measuredAt };
 }
 
-const quotasDir = () => join(logsDir(), 'quotas');
-const quotaPath = (resource: string) => join(quotasDir(), `${encodeURIComponent(resource)}.json`);
-
 // Only the quotas: the notices (noticeOnce) live next to them.
 async function readRecords(): Promise<QuotaRecord[]> {
   return (await readAll()).filter((r) => isQuotaResource(r.resource));
 }
 
 async function readAll(): Promise<QuotaRecord[]> {
-  const db = getDb();
-  if (db) return (await db.selectFrom('quotas').select('data').orderBy('resource').execute()).map((r) => r.data as QuotaRecord);
-
-  let files: string[];
-  try {
-    files = readdirSync(quotasDir()).filter((f) => f.endsWith('.json'));
-  } catch {
-    return [];
-  }
-  const records: QuotaRecord[] = [];
-  for (const file of files.sort()) {
-    try {
-      records.push(JSON.parse(readFileSync(join(quotasDir(), file), 'utf8')) as QuotaRecord);
-    } catch {
-      // Being replaced right now; the next read has it.
-    }
-  }
-  return records;
+  return (await requireDb().selectFrom('quotas').select('data').orderBy('resource').execute()).map((r) => r.data as QuotaRecord);
 }
 
 async function readRecord(resource: string): Promise<QuotaRecord | null> {
-  const db = getDb();
-  if (db) return ((await db.selectFrom('quotas').select('data').where('resource', '=', resource).executeTakeFirst())?.data as QuotaRecord | undefined) ?? null;
+  const row = await requireDb().selectFrom('quotas').select('data').where('resource', '=', resource).executeTakeFirst();
 
-  try {
-    return JSON.parse(readFileSync(quotaPath(resource), 'utf8')) as QuotaRecord;
-  } catch {
-    return null;
-  }
+  return (row?.data as QuotaRecord | undefined) ?? null;
 }
 
 // Never throws (nor rejects): a quota that can't be written must never
 // fail the call that saw it.
 export async function recordQuota(record: QuotaRecord): Promise<void> {
   try {
-    const db = getDb();
-    if (db) {
-      const data = JSON.stringify(record);
-      await db
-        .insertInto('quotas')
-        .values({ resource: record.resource, data })
-        .onConflict((oc) => oc.column('resource').doUpdateSet({ data, updated_at: sql<string>`now()` }))
-        .execute();
-      return;
-    }
-
-    writeFileAtomicSync(quotaPath(record.resource), `${JSON.stringify(record, null, 2)}\n`);
+    const data = JSON.stringify(record);
+    await requireDb()
+      .insertInto('quotas')
+      .values({ resource: record.resource, data })
+      .onConflict((oc) => oc.column('resource').doUpdateSet({ data, updated_at: sql<string>`now()` }))
+      .execute();
   } catch (error) {
     log.error(`no se pudo guardar la cuota de ${record.resource}`, error);
   }
@@ -187,11 +151,5 @@ async function clearNotices(now: Date): Promise<void> {
     .map((r) => r.resource);
   if (!expired.length) return;
 
-  const db = getDb();
-  if (db) {
-    await db.deleteFrom('quotas').where('resource', 'in', expired).execute();
-    return;
-  }
-
-  for (const resource of expired) rmSync(quotaPath(resource), { force: true });
+  await requireDb().deleteFrom('quotas').where('resource', 'in', expired).execute();
 }
