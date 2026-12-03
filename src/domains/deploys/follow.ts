@@ -5,7 +5,7 @@ import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { addEvent, listRequests, updateRequest } from '@domains/portal/requests.js';
 import type { PortalRequest } from '@domains/portal/types.js';
 import { recordFoundReleases } from './deploy.js';
-import { announceUpdate } from '../updates/announce.js';
+import { announceUpdate } from './novedades/announce.js';
 import { listDeploys, updateDeploy } from './store.js';
 import type { DeployRecord } from './types.js';
 

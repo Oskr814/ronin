@@ -62,7 +62,6 @@ export const DESTINATION: Record<string, string> = {
   runtime: 'runtime',
   runs: APPS,
   spec: 'spec',
-  updates: 'deploys',
   workspaces: 'workspaces',
 };
 

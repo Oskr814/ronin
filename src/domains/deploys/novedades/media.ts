@@ -35,7 +35,11 @@ export function imageSource(raw: string, repo: string): { url: string; auth: boo
   const rawFile = url.hostname === 'raw.githubusercontent.com' ? /^\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url.pathname) : null;
   const m = blob ?? rawFile;
   if (m && m[1].toLowerCase() === owner.toLowerCase() && m[2].toLowerCase() === name.toLowerCase()) {
-    return { url: `https://api.github.com/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`, auth: true, accept: 'application/vnd.github.raw' };
+    return {
+      url: `https://api.github.com/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`,
+      auth: true,
+      accept: 'application/vnd.github.raw',
+    };
   }
   return null;
 }

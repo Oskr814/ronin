@@ -14,7 +14,7 @@ import { updateRoutes } from './routes-updates.js';
 import { sendPasswordLink } from './send-link.js';
 import { portalCookie, sealPortalSession } from '@domains/access/session.js';
 import { clientIp, portalUser } from './http.js';
-import { unreadUpdates } from '../updates/view.js';
+import { unreadUpdates } from '../deploys/novedades/view.js';
 
 // The request portal's API (#114), on the public listener, in Hono (#235,
 // stage 6) — apps/api/http/portal.ts mounts it under /api/portal:

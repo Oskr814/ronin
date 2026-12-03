@@ -15,7 +15,7 @@ import { answerSpecCandidate, answerWorkSpecs } from '@domains/spec/spec-flow.js
 import { removeWorktree } from '@platform/git/worktree.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/flow.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
-import { updatesToWrite, writeUpdate } from '@domains/updates/write.js';
+import { updatesToWrite, writeUpdate } from '@domains/deploys/novedades/write.js';
 import { concurrencyFor } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
